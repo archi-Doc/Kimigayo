@@ -443,8 +443,8 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
 
         // The valid twin, and the Origin relation that fails at the outer layer of the same Type (its facts name both Types).
         var layer = $"/({chain})";
-        Assert.Empty(this.Compile(Doubling(12) + $"func f(x: ref{{origin c}}{layer}, y: ref{{origin d}}{layer}) -> ref{{c}}{layer}\n    return x@move\n" + Main).Records);
-        var relation = Assert.Single(this.Compile(Doubling(12) + $"func f(x: ref{{origin c}}{layer}, y: ref{{origin d}}{layer}) -> ref{{d}}{layer}\n    return x@move\n" + Main).Records);
+        Assert.Empty(this.Compile(Doubling(12) + $"func f(x: ref{layer}, y: ref{layer}) -> ref{{x}}{layer}\n    return x@move\n" + Main).Records);
+        var relation = Assert.Single(this.Compile(Doubling(12) + $"func f(x: ref{layer}, y: ref{layer}) -> ref{{y}}{layer}\n    return x@move\n" + Main).Records);
         Assert.Equal(nameof(DiagnosticCode.UnprovenOriginRelation_Kd), relation.Code);
     }
 

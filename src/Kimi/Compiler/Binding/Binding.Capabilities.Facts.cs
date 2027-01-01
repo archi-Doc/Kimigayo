@@ -178,7 +178,7 @@ public sealed partial class Binding
     // under it with its own Condition, the entry rule). A `var` region of that body whose bounds are not complete is read so too, by those
     // recorded so far (none: no answer), for a question that owes its second one (proofOwed; PLAN G2331), else it has no answer yet. While
     // that body is being bound a later line may take either answer away, so ValueIn's read of it leaves the deferral fact beside it
-    // (StaticOrigin). A region slot or a local input (PLAN G1756) is read through ValueIn alone (its candidate, in a
+    // (StaticOrigin). A region slot (PLAN G1756) is read through ValueIn alone (its candidate, in a
     // nested body too, captured or only named, SPEC 15.6.5). Removed with PLAN G936's late solve.
     private bool SolvedStatic(BoundOrigin origin, Koto? function, BorrowPattern condition)
     {

@@ -150,7 +150,7 @@ public partial class OriginRecoveryTest(ITestOutputHelper output)
     [Theory]
     [InlineData("func f(x: ref/i32, y: ref/i32) -> i32\n    let z: ref{x and q}/i32 = x\n    return 0\n", "MissingOriginBinding_Kd q")]
     [InlineData("contract C<U>\n    func get(self: ref/Self) -> U\nstruct S<T is C<i32>{static}>\n", "InvalidOriginBinding_Kd C<i32>{static}")]
-    [InlineData("func f(x: ref{origin a}/i32) -> i32\n    let a = 1\n    let y: ref{a}/i32 = x\n    return 0\n", "DuplicateBinding_Kd a")]
+    [InlineData("func f {origin a} (x: ref{a}/ref{a}/i32) -> i32\n    let a = 1\n    let y: ref{a}/i32 = x@follow\n    return 0\n", "DuplicateBinding_Kd a")]
     [InlineData("func f(x: ref/i32, y: ref{x.z}/i32) -> i32 => 0\n", "InvalidOriginBinding_Kd x.z")]
     [InlineData("func f(x: ref/i32, y: ref{w.z}/i32) -> i32 => 0\n", "InvalidOriginBinding_Kd w.z")]
     [InlineData("func f(x: ref/i32, y: ref/i32) -> i32 => 0\n", "")]
@@ -169,13 +169,12 @@ public partial class OriginRecoveryTest(ITestOutputHelper output)
             errors.Select(x => x.Code + " " + (x.Span is { } span ? source.Substring(span.Start, span.Length) : string.Empty)));
     }
 
-    // SPEC 15.3.4, 23.1.2: a name that a signature declares at a slot or in its result rests on a failed clause that names it, as the place does where
-    // its Origin is omitted (the third row beside the second), so its uses record nothing. An input's own borrow does not rest, nor does a name that an
+    // SPEC 15.3.4, 23.1.2: a name that a signature declares for a slot or its result rests on a failed clause that names it, as the place does where
+    // its Origin is omitted (the second row), so its uses record nothing. An input's own borrow does not rest, nor does a name that an
     // equality fixes to one, to a meet of the inputs' Origins, or to an Origin that an input states and no failed clause writes; what no failed clause
     // names is judged. In two of the last rows the names rest: the failed clause writes the input's name, and the equality joins two names of the result.
     [Theory]
     [InlineData("struct V {origin s}\n    public let r: ref{s}/i32\nfunc f {origin r} (v: V) -> V{r}\n    r outlives v.zz\n    return v@move", "InvalidOriginBinding_Kd 4:18 zz, the Origin header")]
-    [InlineData("struct V {origin s}\n    public let r: ref{s}/i32\nfunc f(a: V{origin p}, b: ref/i32) -> ref{b}/i32\n    p outlives zz\n    return a.r", "MissingOriginBinding_Kd 4:16 zz")]
     [InlineData("struct V {origin s}\n    public let r: ref{s}/i32\nfunc f(a: V, b: ref/i32) -> ref{b}/i32\n    a.s outlives zz\n    return a.r", "MissingOriginBinding_Kd 4:18 zz")]
     [InlineData("struct V {origin s}\n    public let r: ref{s}/i32\nfunc f {origin r} (v: V) -> Option<V{r}>\n    r outlives zz\n    return .Some(v@move)", "MissingOriginBinding_Kd 4:16 zz")]
     [InlineData("func f {origin r} (v: ref/i32) -> ref{r}/i32\n    r outlives zz\n    return v", "MissingOriginBinding_Kd 2:16 zz")]

@@ -131,7 +131,7 @@ public sealed class FailedDeclarationUseTest
     [InlineData("func k(p: ref/i32, n: ref/i32) -> i32\n    let m: ref{m}/i32 = n\n    return m@follow\n", "MissingOriginBinding_Kd@2:16")]
     [InlineData("func id<T>(x: T) -> T => x@move\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    n outlives p\n    let t = nosuch(p)\n    let r = t\n    return id<ref{r}/i32>(n)@follow\n", "UnresolvedBinding_Kd@4:13")]
     [InlineData("func k(x: Nosuch, n: ref{x.s}/i32) -> i32 => 0\n", "UnresolvedBinding_Kd@1:11")]
-    [InlineData("func f(y: ref/i32, x: Missing{origin v}) -> i32\n    v.at outlives y\n    return 0\n", "UnresolvedBinding_Kd@1:23 | InvalidOriginBinding_Kd@2:5")]
+    [InlineData("func f {origin v} (y: ref/i32, x: Missing{v}) -> i32\n    v.at outlives y\n    return 0\n", "UnresolvedBinding_Kd@1:35 | InvalidOriginBinding_Kd@2:5")]
     [InlineData("func f(p: ref/i32) -> i32\n    let c: (ref/i32) -> i32 = func [] (x) -> i32\n        let h = func [] (v: ref{x}/i32) -> i32 => v@follow\n        return h(x)\n    return c(p)\n", "")]
     [InlineData("func f(p: ref/i32) -> i32\n    let c: (ref/i32) -> i32 = func [] (x) -> i32\n        let h = func [] (v: ref/i32) -> ref{x}/i32 => v\n        return h(x)@follow\n    return c(p)\n", "UnprovenOriginRelation_Kd@3:55")]
     public void ANamedFunctionsOriginRestsOnTheFailedTypeItReads(string declarations, string sites)

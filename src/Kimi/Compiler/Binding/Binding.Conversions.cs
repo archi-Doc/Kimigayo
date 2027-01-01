@@ -87,8 +87,8 @@ public sealed partial class Binding
     private static bool SuppliesOrigin(Koto use, int slot, Koto owner)
         => owner is not ConversionKoto conversion || IsOperationOrigin(use, slot, conversion) || TakesOperandOrigins(conversion);
 
-    // SPEC 13.5.1 (PLAN G203): whether `type` holds a target omission, which only the conversion completes; an operand's open Origin, a
-    // local input's included, is not one. The domain of the general path's NamesOperand call and its guard, and the typed borrow's case guard.
+    // SPEC 13.5.1 (PLAN G203): whether `type` holds a target omission, which only the conversion completes; an operand's open Origin
+    // is not one. The domain of the general path's NamesOperand call and its guard, and the typed borrow's case guard.
     private static bool HoldsTargetOmission(BoundType type, ConversionKoto conversion)
     {
         if (!type.CarriesOrigin)

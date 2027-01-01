@@ -7,8 +7,8 @@ namespace Kimi.Compiler.Parsing;
 /// <summary>Preserves Origin declaration locations without allocating storage on Origin-free nodes.</summary>
 internal sealed class OriginNameList : List<string>
 {
-    /// <summary>Gets each name's place: its span, and the written Name that declares it (<c>origin a</c>), whose parent is the Type it stands in; no Name for a header's slot.</summary>
-    internal List<(SourceSpan Span, Koto? Name)> Places { get; } = new();
+    /// <summary>Gets each name's span.</summary>
+    internal List<SourceSpan> Places { get; } = new();
 
     /// <summary>Gets or sets the written header, braces included, of a struct or enum Origin header.</summary>
     internal SourceSpan HeaderSpan { get; set; }
@@ -73,16 +73,10 @@ internal sealed class OriginNameList : List<string>
         builder.Append('}');
     }
 
-    /// <summary>Tells whether a written Name is the one that declares its Origin here, neither a repeated nor a refused one.</summary>
-    /// <param name="name">The Name of an entry <c>origin a</c>.</param>
-    /// <returns>Whether the list holds that Name.</returns>
-    internal bool DeclaredBy(IdentifierNameKoto name)
-        => this.IndexOf(name.IdentifierName) is var at and >= 0 && ReferenceEquals(this.Places[at].Name, name);
-
-    internal void Add(string name, SourceSpan span, Koto? declared = null)
+    internal void Add(string name, SourceSpan span)
     {
         this.Add(name);
-        this.Places.Add((span, declared));
+        this.Places.Add(span);
     }
 
     /// <summary>Appends parsed parameters into this exposed list, keeping spans.</summary>
@@ -96,7 +90,7 @@ internal sealed class OriginNameList : List<string>
 
         for (var i = 0; i < source.Count; i++)
         {
-            this.Add(source[i], source is OriginNameList located && i < located.Places.Count ? located.Places[i].Span : default);
+            this.Add(source[i], source is OriginNameList located && i < located.Places.Count ? located.Places[i] : default);
         }
     }
 }

@@ -97,8 +97,8 @@ public partial class TypeIdentityTest
             var slots = string.Join(", ", order.Select(static x => x[..1]).Concat(names).Distinct().Select(x =>
                 order.Where(y => y.StartsWith(x + " is ", StringComparison.Ordinal)).Select(static y => y[5..]).ToArray() is { Length: > 0 } parts ? $"{x} is {string.Join(" and ", parts)}" : x));
             var source = inBody ?
-                $"contract K\n    associate A\nfunc f<{slots}>(first: ref{{origin a}}/U, second: ref{{origin b}}/i32, value: T, x: X.(K).A) -> ref{{a}}/U\n    {c}\n    return x\n" :
-                $"func f<{slots}>(first: ref{{origin a}}/W, second: ref{{origin b}}/i32, value: T, u: U, v: V) -> i32\n    return 0\n";
+                $"contract K\n    associate A\nfunc f<{slots}>(a: ref/U, b: ref/i32, value: T, x: X.(K).A) -> ref{{a}}/U\n    {c}\n    return x\n" :
+                $"func f<{slots}>(a: ref/W, b: ref/i32, value: T, u: U, v: V) -> i32\n    return 0\n";
             Assert.Equal($"UnprovenConstraint_Kd@{(inBody ? 4 : 1)}", PremiseRecords(source));
         }
     }

@@ -70,8 +70,8 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
         "                    return old\n            _ => return 0\n";
 
     // The S3 demo (audit-origins 5): a local Function input bounded through a relation of the local's Type by another inferred slot.
-    private const string S3Demo = S3Signature + "    let pair: (View<T>{origin w}, (View<T>{origin k}) -> (), Option<Over{a: k, b: w}>) = (x@move, sink@move, .None)\n" +
-        "    return pair.0@move\npublic func main() => ()";
+    private const string S3Demo = S3Signature + "    var kSlot: Option<Ink{origin k}> = .None\n    let pair: (View<T>{origin w}, (View<T>{k}) -> (), Option<Over{a: k, b: w}>) = (x@move, sink@move, .None)\n" +
+        "    return pair.0@move\npublic func main() => ()\n" + LocalOriginClauseTest.InkType;
 
     // The S3 demo's View, with an init for the rows that build one, and its signature with its premise (R7-O2 A4-L's sibling rows).
     private const string S3View = OverType + "struct View<T> {origin source}\n    public let data: ref{source}/T\n";
@@ -85,7 +85,7 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
     private const string S3Sib = S3View + "func demo<T> {origin s} (x: View<T>, y: View<T>, anchor: ref{s}/i32, sink: (View<T>{s}) -> ()) -> View<T>{";
 
     private const string S3SibBody = "\n    x.source outlives s\n    y.source outlives s\n" +
-        "    let pair: (View<T>{origin w}, (View<T>{origin k}) -> (), View<T>{origin m}, Option<Over{a: k, b: w}>, Option<Over{a: m, b: k}>) = " +
+        "    let pair: (View<T>{origin w}, (View<T>{k}) -> (), View<T>{origin m}, Option<Over{a: origin k, b: w}>, Option<Over{a: m, b: k}>) = " +
         "(x@move, sink@move, y@move, .None, .None)\n    return pair.0@move\n";
 
     // sib_rev: a Type whose second slot outlives its first, so a local's xS reads its sibling xT; the result's Origin follows.
@@ -393,7 +393,7 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
     // (FixDeclaredRegions; the owner's O-544 (b); D-1641). Each row's records by code, labelled from SPEC before any run.
     [Theory]
     // s3_swap: V, as the S3 demo with its components swapped; the slot order changes nothing (15.3.6).
-    [InlineData(S3Signature + "    let pair: ((View<T>{origin k}) -> (), View<T>{origin w}, Option<Over{a: k, b: w}>) = (sink@move, x@move, .None)\n    return pair.1@move\n", "clean")]
+    [InlineData(S3Signature + "    var kSlot: Option<Ink{origin k}> = .None\n    let pair: ((View<T>{k}) -> (), View<T>{origin w}, Option<Over{a: k, b: w}>) = (sink@move, x@move, .None)\n    return pair.1@move\n" + LocalOriginClauseTest.InkType, "clean")]
     // s3_sib: V, 15.3.6: w's upper bounds are x.source (the fit) and the Function input's k (the Type's relation), which stays that region; k
     // is bounded by m, whose candidate is y.source; x.source and y.source outlive s by both premises. s3_sib_bad: I, the result
     // `{x.source}` needs the chain y.source, m, k, w to reach x.source, which nothing proves (15.6.5 Unknown): one record at the
@@ -407,10 +407,10 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
     [InlineData(SibRev + "q}/i32" + SibRevBody, "1*UnprovenOriginRelation_Kd")]
     // C5's s3_ref: V, 15.3.6 with D-1641 under O-544 (b) and O-646 R2: as C4, k's candidate is s, unread in demo's body, and w is l@ref's
     // Borrow and k; no edge enters k, an inferred region (15.6.5), so no chain passes it to a fixed end: no record (o544 ruling 2).
-    [InlineData(S3ViewInit + "func demo {origin s} (anchor: ref{s}/i32, sink: (View<i32>{s}) -> ()) -> i32\n    let l = 5\n    let pair: (View<i32>{origin w}, (View<i32>{origin k}) -> (), Option<Over{a: k, b: w}>) = (View<i32>.init(l@ref), sink@move, .None)\n    return pair.0.data@follow\n", "clean")]
+    [InlineData(S3ViewInit + "func demo {origin s} (anchor: ref{s}/i32, sink: (View<i32>{s}) -> ()) -> i32\n    let l = 5\n    let pair: (View<i32>{origin w}, (View<i32>{k}) -> (), Option<Over{a: origin k, b: w}>) = (View<i32>.init(l@ref), sink@move, .None)\n    return pair.0.data@follow\n", "clean")]
     // C5's cl_cut: I, 15.3.6 with 15.6.5 Refuted: the sibling relation replaced by one on another local's `var` region, k is at least s by
     // its fit and at most v's region, which holds l@ref.
-    [InlineData(S3ViewInit + "func demo {origin s} (anchor: ref{s}/i32, sink: (View<i32>{s}) -> ()) -> i32\n    let l = 5\n    var v = View<i32>.init(l@ref)\n    let pair: (View<i32>{origin w}, (View<i32>{origin k}) -> (), Option<Over{a: v.source, b: k}>) = (View<i32>.init(anchor), sink@move, .None)\n    return pair.0.data@follow + v.data@follow\n", "1*UnsatisfiedOriginRelation_Kd")]
+    [InlineData(S3ViewInit + "func demo {origin s} (anchor: ref{s}/i32, sink: (View<i32>{s}) -> ()) -> i32\n    let l = 5\n    var v = View<i32>.init(l@ref)\n    var kSlot: Option<Ink{origin k}> = .None\n    let pair: (View<i32>{origin w}, (View<i32>{k}) -> (), Option<Over{a: v.source, b: k}>) = (View<i32>.init(anchor), sink@move, .None)\n    return pair.0.data@follow + v.data@follow\n" + LocalOriginClauseTest.InkType, "1*UnsatisfiedOriginRelation_Kd")]
     // F's B1: V, 15.3.6: a `var` region is an atom of a `let` region's bound, so s's invariant slot is r's region itself, never a value
     // naming s's own region.
     [InlineData("func f(x: i32) -> i32\n    var r = x@ref\n    let s: uniq/(ref/i32) = r@uniq\n    return s@follow@follow\n", "clean")]

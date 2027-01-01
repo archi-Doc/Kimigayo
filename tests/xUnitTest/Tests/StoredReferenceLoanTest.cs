@@ -157,7 +157,7 @@ public class StoredReferenceLoanTest(ITestOutputHelper output)
     [InlineData(true)]
     public void PublicDiagnosticsIdentifyTheConflictAndRetainedReference(bool independent)
     {
-        var source = "func change(value: uniq/i32) => value@follow = 99\nfunc run(value: uniq{origin a}/i32)\n    let found = value@follow@ref\n    change(value)\n" +
+        var source = "func change(value: uniq/i32) => value@follow = 99\nfunc run(value: uniq/i32)\n    let found = value@follow@ref\n    change(value)\n" +
             (independent ? "    change(value)\n" : string.Empty) + "    require found == 42 else => $abort(\"value\")";
         var path = Path.GetFullPath("retained-loan.kimi");
         var c = MinimalEmissionTest.Analyze(source, path);
