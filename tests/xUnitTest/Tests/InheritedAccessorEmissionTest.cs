@@ -3,7 +3,6 @@
 using Kimi;
 using Kimi.Checking;
 using Kimi.Compiler;
-using Kimi.Lsp;
 using Xunit;
 
 namespace XunitTest;
@@ -62,26 +61,13 @@ public class InheritedAccessorEmissionTest
     public void GetterResultsRetainTheirSourceLoan(string body)
         => Assert.Equal("ComparisonLoanConflict_Kd", Assert.Single(DiagnosticCorpus.Check(Source + body).Diagnostics).Code);
 
+    // SPEC 11.3.1, 9.6.1, 13.7.2 (PLAN G1117): an inherited setter takes the base's part exclusively, on a value and on an object, and an
+    // update calls the getter and the setter on that one receiver; a Field of the heir is read beside the reservation.
     [Theory]
-    [InlineData("Leaf.init()", "x.number")]
-    [InlineData("Leaf.init()@obj", "x.number")] // U10b fix f1, Q13 (location): G1117 at the access as row 1, was x (R7-M171)
-    public void ASharedGetterDoesNotProveTheSeparateExclusiveSetter(string value, string span)
-    {
-        var code = "open struct Base\n    public computed number: i32\n        get(self: ref/Self) => 42\n        set(self: uniq/Self, value: i32) => ()\nstruct Leaf: Base\n    public init() => ()\nvar x = " + value + "\nx.number = 3";
-        var result = DiagnosticCorpus.Check(code);
-        var record = Assert.Single(result.Diagnostics);
-        Assert.Equal("Unsupported_Kd", record.Code);
-        Assert.Equal(span, code.Substring(record.Span!.Value.Start, record.Span.Value.Length));
-        var console = new DiagnosticContractTest.DiagnosticConsole();
-        new Kimigayo(console).Render(new(result.Diagnostics, result.Sources), string.Empty);
-        Assert.Contains(record.Message, console.Text, StringComparison.Ordinal);
-        var identity = SourceIdentity.FromPath(result.Sources[record.Source].Path);
-        foreach (var related in new[] { false, true })
-        {
-            var sent = Assert.Single(DiagnosticPlacement.Place(result, [identity], identity, related)[identity]);
-            Assert.Equal((record.Display!.Range, record.Code), (sent.Range, sent.Code));
-        }
-    }
+    [InlineData("Owner", "Leaf.init()")]
+    [InlineData("Object", "Leaf.init()@obj")]
+    public void AnInheritedSetterRunsThroughTheHeir(string name, string value)
+        => ScalarEmissionTest.EmitFixture("InheritedSetter" + name, "open struct Base\n    public var held: i32 = 0\n    public computed number: i32\n        get(self: ref/Self) => self.held\n        set(self: uniq/Self, value: i32) => self.held = value\nstruct Leaf: Base\n    public var own: i32 = 7\n    public init() => ()\nvar x = " + value + "\nx.number = 3\nx.number += x.own\nConsole.writeLine(\"\\(x.number) \\(x.own)\")", "10 7\n");
 
     [Theory]
     [InlineData("Owner", "let x = Leaf.init()@obj\nrequire x.number == 42 else => $abort(\"object getter\")")]
