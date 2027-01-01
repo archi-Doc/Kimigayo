@@ -140,19 +140,20 @@ public sealed class OutlineTest
         Assert.Equal(EditReason.ConfigurationRefused, Project("TestSources={\"t.kimi\" \"t.kimi\"}", ("a.kimi", string.Empty)).Unknown);
     }
 
-    // A long signature is shown whole, a longer one and a long comment as far as an entry may go, and the rest is counted.
+    // A long signature is shown whole, of a variable the first line and of a long comment as much as an entry may have, and the rest is counted.
     [Fact]
     public void WhatIsTooLongIsCounted()
     {
         var comment = string.Concat(Enumerable.Range(0, 200).Select(static i => $"/// Line {i:000} of a comment that says a lot of a function.\n"));
-        var (project, place) = Of($"{comment}func f(\n{string.Concat(Enumerable.Range(0, 8).Select(static i => $"    a{i}: i32,\n"))}) => ()\ngroup G\n    let table: [900 of i32] = [\n{string.Concat(Enumerable.Repeat("        1, 2, 3, 4, 5, 6, 7, 8, 9,\n", 300))}    ]\n");
+        var (project, place) = Of($"{comment}func f(\n{string.Concat(Enumerable.Range(0, 8).Select(static i => $"    a{i}: i32,\n"))}) => ()\ngroup G\n    let table: [900 of i32] = [\n{string.Concat(Enumerable.Repeat("        1, 2, 3, 4, 5, 6, 7, 8, 9,\n", 300))}    ]\n    let text: string = \"{new string('t', 3_000)}\"\n");
         var (f, table) = (new Outline(project, place, OutlineDetail.Full, null)[0], new Outline(project, place, OutlineDetail.Full, null)[2]);
         Assert.Equal(10, f.Signature!.Split('\n').Length);
         Assert.Null(f.SignatureLinesLeftOut);
         Assert.Equal(200, f.Comment!.Split('\n').Length + f.CommentLinesLeftOut);
         Assert.InRange(f.Comment.Length, 5_900, 6_000);
         Assert.Equal(302, table.Signature!.Split('\n').Length + table.SignatureLinesLeftOut);
-        Assert.Equal(1, table.Signature!.Split('\n').Length);
+        Assert.Equal("let table: [900 of i32] = [", table.Signature);
+        Assert.InRange(new Outline(project, place, OutlineDetail.Full, null)[3].Signature!.Length, 900, 1_000);
         Assert.Equal(199, new Outline(project, place, OutlineDetail.Normal, null)[0].CommentLinesLeftOut);
     }
 
