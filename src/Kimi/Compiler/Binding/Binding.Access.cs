@@ -278,7 +278,7 @@ public sealed partial class Binding
     // SPEC 9.4.1-9.4.2, 23.1.2: a clause, base clause or enum case whose projection access fails records its own problem (Record), beside
     // any earlier failure of that part; its owner's derives from it (RecordAccessOwner).
     // The access of the Constraint clauses' projections recorded from `from` on (BindConstraints', then a body's functions', PLAN G2426), and each short
-    // name among them by the whole list (SPEC 8.5.2): a clause bound behind it may supply the name too (BindClauses).
+    // name among them by the whole list (SPEC 8.5.2): a member bound behind it may supply the name too, or an identity leave another supplier (NextMember).
     private void ValidateConstraintProjectionAccess(int from)
     {
         for (var i = from; i < this.projectionUses.Count; i++)
@@ -288,7 +288,12 @@ public sealed partial class Binding
             {
                 var held = this.ConstraintScope(holder.Part);
                 var site = this.OpenQuerySite(held.Owner);
-                _ = this.FindAssociated(use.Type, held, name, null, use.Use);
+                if (this.FindAssociated(use.Type, held, name, null, use.Use, out var search) is { } found && HirTables.Symbol(use.Use) is { } bound &&
+                    (!ReferenceEquals(found, bound) || !this.SameFoundReference(search.Reference!, use.Contract, held, use.Use)))
+                {
+                    this.RecordAssociatedAmbiguity(use.Use, new(found, search.Reference!), new(bound, use.Contract), 2);
+                }
+
                 this.CloseQuerySite(site);
             }
 

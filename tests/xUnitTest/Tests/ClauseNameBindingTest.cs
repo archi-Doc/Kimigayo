@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Text.RegularExpressions;
 using Xunit;
 
 namespace XunitTest;
@@ -10,7 +11,7 @@ namespace XunitTest;
 public class ClauseNameBindingTest
 {
     private const string Contracts = "contract Source\n    associate Item\ncontract Mid<K>\n    associate M\ncontract Own<K>\n    associate M\ncontract Other<K>\n    associate Item\ncontract Deep<K>: Source\n" +
-        "contract Late<K>: Other<K>\ncontract Table<K, V>: Other<V>\ncontract Given<K>\n    K is Other<i32>\ncontract Shelf\n    associate Index\ncontract Keeper<K>\ncontract Marked\n";
+        "contract Late<K>: Other<K>\ncontract Table<K, V>: Other<V>\ncontract Given<K>\n    K is Other<i32>\ncontract Feed<A, B>\n    A is Other<B>\ncontract Shelf\n    associate Index\ncontract Keeper<K>\ncontract Marked\ncontract Viewer\n    associate View{origin a}\n";
 
     // Each declaration that has clauses, with the parameters T and U; its clauses stand at `#`.
     private static readonly string[] Places =
@@ -68,12 +69,23 @@ public class ClauseNameBindingTest
     [InlineData("T is U|T is Table<U.(Other<i32>).Item, i32>|T is Table<T.Item, bool>|T is Keeper<T.Item>", "clean")] // by any name of the Type,
     [InlineData("T is Table<T.(Other<i32>).Item, i32>|T is Table<T.Item, bool>", "clean")]
     [InlineData("T is Table<T.(Other<i32>).Item, i32>|T is Other<bool>|T is Keeper<T.Item>", "AmbiguousBinding_Kd@T.Item")] // which counts for a short one.
+    [InlineData("T is Table<T.(Other<i32>).Item, bool>|T is Table<T.Item, i32>", "UnprovenConstraint_Kd@T.(Other<i32>).Item | UnresolvedBinding_Kd@T.Item")] // A supplier whose own long name only the holder gives is none,
+    [InlineData("T is Mid<i32>|T is Table<T.(Other<i32>).Item, bool>|T is Table<T.Item, i32>|T is Other<T.M>", "clean")] // and the one that is left is the name's.
+    [InlineData("T is Table<T.(Other<bool>).Item, i32>|T is Table<T.(Other<i32>).Item, bool>|T is Keeper<T.Item>", "UnresolvedBinding_Kd@T.Item")] // Two that only give each other's evidence.
+    [InlineData("T is Mid<i32>|T is Own<T.M>|T is Own<T.(Mid<i32>).M>", "AmbiguousBinding_Kd@T.M")] // One requirement written twice counts by its long name,
+    [InlineData("T is Table<T.(Other<i32>).Item, i32>|T is Keeper<T.Item>|T is Table<T.Item, i32>", "clean")] // for every name.
+    [InlineData("T is Viewer|T.View{static} is Other<i32>|T.View{static} is Table<T.View{static}.Item, bool>|T is Keeper<T.View{static}.Item>", "clean")] // A family's application.
+    [InlineData("T is Source|T.Item is U|U is Other<i32>|T.Item is Table<U.Item, bool>|T.Item is Keeper<T.Item.Item>", "clean")] // An identity says that Table writes the name.
+    [InlineData("T is Source|T is Feed<T, T.Item>", "clean")] // What a member supplies by a clause of its Contract counts as the member does,
+    [InlineData("T is Source|T is Feed<T, T.Item>|T is Keeper<T.Item>", "clean")]
+    [InlineData("T is Source|T is Feed<T, i32>|T is Keeper<T.Item>", "AmbiguousBinding_Kd@T.Item")] // a parent's too.
+    [InlineData("T is Source|T is Feed<T, T.Item>|T is Feed<T, i32>", "AmbiguousBinding_Kd@T.Item")]
     public void TheOrderOfTheClausesDecidesNothing(string clauses, string records)
     {
         // What `T is C` states of a Type parameter, a Contract's parent C states of Self.
         if (clauses.Split('|') is var stated && stated.All(static x => x.StartsWith("T is ", StringComparison.Ordinal) && !x.Contains('U') && !x.Contains(" and ") && !x.Contains(" or ")))
         {
-            foreach (var order in Orders([.. stated.Select(static x => x["T is ".Length..].Replace("T.", "Self.", StringComparison.Ordinal))]))
+            foreach (var order in Orders([.. stated.Select(static x => Regex.Replace(x["T is ".Length..], @"\bT\b", "Self"))]))
             {
                 Check($"{Contracts}contract C: {string.Join(", ", order)}\n", records.Replace("@T.", "@Self.", StringComparison.Ordinal));
             }
@@ -137,12 +149,26 @@ public class ClauseNameBindingTest
         }
     }
 
+    // SPEC 8.5.2: which supplier a parent's name has shows where the Contract is used, and a parent writes a name by its text, also where its reference no longer names it.
+    [Theory]
+    [InlineData("Mid<i32>|Table<Self.(Other<i32>).Item, bool>|Rack<Self.Item, i32>|Other<Self.M>", "contract Rack<K, V>: Other<V>\n    func put(self: ref/Self, key: ref/K) -> i32\nfunc f<S>(s: ref/S, key: ref/S.(Other<S.(Mid<i32>).M>).Item) -> i32\n    S is C\n    return s.put(key)\n", "clean")]
+    [InlineData("Mid<i32>|Table<Self.(Other<i32>).Item, bool>|Rack<Self.Item, i32>|Other<Self.M>", "contract Rack<K, V>: Other<V>\n    func put(self: ref/Self, key: ref/K) -> i32\nfunc f<S>(s: ref/S, key: ref/S.(Other<bool>).Item) -> i32\n    S is C\n    return s.put(key)\n", "NoApplicableOverload_Kd@s.put(key)")]
+    [InlineData("Other<i64>|Near<Self.Item, i32>.Table", "open struct Shop<P>\n    public contract Table: Other<P>\nstruct Near<A, B>: Shop<B>\n", "clean")]
+    public void AParentsNameHasOneSupplierInEveryOrder(string parents, string rest, string records)
+    {
+        foreach (var order in Orders(parents.Split('|')))
+        {
+            Check($"{Contracts}contract C: {string.Join(", ", order)}\n{rest}", records);
+        }
+    }
+
     // SPEC 8.5.2: a Contract's own Constraints and its parents are one list; a signature is in none, so there every supplier counts.
     [Theory]
     [InlineData("contract C: Other<i32>, Table<Self.Item, bool>\n    Self.Item is Marked\n", "clean")]
     [InlineData("contract C: Other<i32>, Table<Self.Item, bool>\n    func f(self: ref/Self, x: ref/Self.(Other<i32>).Item) -> i32\n", "clean")]
     [InlineData("contract C: Other<i32>, Table<Self.Item, bool>\n    func f(self: ref/Self, x: ref/Self.Item) -> i32\n", "AmbiguousBinding_Kd@Self.Item")]
     [InlineData("func f<T>(x: ref/T, y: ref/T.Item) -> i32\n    T is Other<i32>\n    T is Table<T.Item, bool>\n    return 1\n", "AmbiguousBinding_Kd@T.Item")]
+    [InlineData("struct S<T>\n    T is Other<i32>\n    T is Table<T.Item, bool>\n    Self is Shelf\n    associate Shelf.Index is T.Item\n    public init() => ()\n", "AmbiguousBinding_Kd@T.Item")]
     public void OutsideAListEverySupplierCounts(string declaration, string records) => Check(Contracts + declaration, records);
 
     // SPEC 8.4.3: a parent that waits for a later one asks of a conformance all that it asks in the other order, though a reference to the later one is formed before it.
@@ -161,8 +187,8 @@ public class ClauseNameBindingTest
     [Fact]
     public void AWarmBindOfAWaitingListAllocatesNothing()
     {
-        var c = MinimalEmissionTest.Analyze(Contracts + Places[1].Replace("#", "T is Late<T.M>\n    T is Keeper<T.M>\n    T is Mid<T.Item>\n    T is Source", StringComparison.Ordinal) +
-            "contract Parents: Late<Self.M>, Keeper<Self.M>, Table<Self.Item, bool>, Mid<Self.Item>, Source\n");
+        var c = MinimalEmissionTest.Analyze(Contracts + Places[1].Replace("#", "T is Late<T.M>\n    T is Keeper<T.M>\n    T is Mid<T.Item>\n    T is Source\n    U is Keeper<U.View{static}.Item>\n    U.View{static} is Other<i32>\n    U is Viewer\n    T.Item is i32", StringComparison.Ordinal) +
+            "contract Parents: Late<Self.M>, Keeper<Self.M>, Table<Self.Item, bool>, Mid<Self.Item>, Feed<Self, Self.Item>, Source\n");
         Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
         Assert.Equal(0, AllocationMeasurement.Measure(() => c.Bind()));
     }

@@ -18,9 +18,8 @@ public sealed partial class Binding
     // specification clause (its candidates grouped by the reference relation) and a use's search (SearchAssociatedUse's sameness test).
     private readonly List<BoundRequirement> associatedCandidates = new();
 
-    // KeepStanding's parts that hold the name, and its premises: those that its running round has asked, and those that a round found to stand. Empty between its runs.
-    private readonly List<(Koto Part, IsKoto? Clause)> nameHolders = new();
-    private readonly HashSet<BoundConstraint> askedPremises = new(ReferenceEqualityComparer.Instance);
+    // KeepStanding's members that write the name, and whether short, and the premises that stand without it. Empty between its runs.
+    private readonly List<(Koto Part, IsKoto? Clause, bool Short)> nameHolders = new();
     private readonly HashSet<BoundConstraint> standingPremises = new(ReferenceEqualityComparer.Instance);
 
     // An ambiguous use's record members (FindAssociated's count, RecordAssociatedAmbiguity): the search's match and each alternative,
@@ -229,7 +228,7 @@ public sealed partial class Binding
     // in the terms a premise's reference is in, so one conformance reached both ways is one candidate, PLAN G798). The first is Found, its
     // Reference, and Source, the first conformance that supplies it. Alternative is the first candidate that names another associated Type
     // than it (SameFoundReference), and the first with every such candidate are the ambiguity's members (ambiguousAssociatedMatches). For a name in a
-    // clause several candidates are first those that stand without it (KeepStanding). The
+    // list the candidates are those that stand without it (KeepStanding). The
     // candidates are a search's scratch, removed here; a struct's or an enum's clause searches the tables' keys (BindAssociatedName).
     private AssociatedSearch SearchAssociatedUse(BoundType type, BindingScope scope, string name, BindingSymbol? qualifier, QuerySite site)
     {
@@ -258,7 +257,7 @@ public sealed partial class Binding
                 }
             }
 
-            if (this.associatedCandidates.Count > start + 1)
+            if (this.associatedCandidates.Count > start)
             {
                 this.KeepStanding(type, name, site.Node, classes, start);
             }
@@ -310,7 +309,7 @@ public sealed partial class Binding
     }
 
     // SPEC 8.3.2, 8.4.3, 8.5.2: the part of a Constraint, or the Contract's parent, that holds the name `use` and states nothing before it is known: a requirement (each part
-    // of an `and` is one), or for a name in the subject the subject, with its clause; null for a name that stands elsewhere.
+    // of an `and` is one), or for a name in the subject the subject, with its clause; null for a name in no list, such as a conforming Type's specification.
     private static (Koto Part, IsKoto? Clause)? NameHolder(Koto? use)
     {
         Koto? part = null;
@@ -318,7 +317,7 @@ public sealed partial class Binding
         {
             if (parent is IsKoto clause)
             {
-                return (part ?? use, clause);
+                return clause.IsAssociatedConstraint && clause.Parent is not ContractKoto ? null : (part ?? use, clause);
             }
 
             if (parent is ContractKoto contract && contract.Bases.Contains(use))
@@ -332,131 +331,125 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 8.5.2, 8.3.3 Finality: of a search's candidates from `start` for the short name `name` of `type`, where a Constraint or a Contract's parent holds it (NameHolder), keeps
-    // those that stand without that name being known: all that hold it are taken away, and of the scope's list counts what then still stands, step by step: a written premise for
-    // whose projections the evidence stands, what a standing premise gives, and what an enclosing scope holds. A round asks each premise once, so a circle stands on nothing; the
-    // round that finds no more is the last.
-    private void KeepStanding(BoundType type, string name, Koto? use, IdentityClasses? identities, int start)
+    // SPEC 8.5.2, 8.3.3 Finality: of a search's candidates from `start` for the short name `name` of `type` at `at`, in a list (NameHolder), keeps those that stand without it: no
+    // premise counts that every member stating it writes with that name of that Type; any other counts, with what it supplies, once the evidence of each projection in it stands, by
+    // itself, by what counts already or by a declaration around the list. So a circle counts for nothing, and the answer is one of what is bound, in no order.
+    private void KeepStanding(BoundType type, string name, Koto? at, IdentityClasses? identities, int start)
     {
-        if (NameHolder(use) is not { } holder || !OfInput(type))
+        if (NameHolder(at) is not { } holder || !ByPremiseAlone(type))
         {
             return;
         }
 
-        var scope = this.ConstraintScope(holder.Part);
-        this.nameHolders.Add(holder);
         for (var i = 0; i < this.projectionUses.Count; i++)
         {
-            if (this.ProjectionUse(i) is var found && ShortName(found.Use) == name && NameHolder(found.Use) is { } other && OneType(found.Type, type))
+            if (TypeSpelling((this.projectionUses[i].Use as MemberAccessKoto)?.Right ?? this.projectionUses[i].Use) == name && this.ProjectionUse(i) is var use && OneType(use.Type, type) &&
+                NameHolder(use.Use) is { } other)
             {
-                this.nameHolders.Add(other);
+                this.nameHolders.Add((other.Part, other.Clause, ShortName(use.Use) is not null));
             }
         }
 
-        for (var found = -1; found != this.standingPremises.Count;)
+        var (scope, standing) = (this.ConstraintScope(holder.Part), this.standingPremises);
+        var parents = (scope.Owner as ContractKoto)?.Bases;
+        var own = parents is null ? null : HirTables.Symbol(scope.Owner);
+        for (var found = -1; found != standing.Count;)
         {
-            found = this.standingPremises.Count;
-            this.askedPremises.Clear();
-            for (var i = start; i < this.associatedCandidates.Count; i++)
+            found = standing.Count;
+            for (var i = 0; i < parents?.Count; i++)
             {
-                _ = Stands(this.Proposition(type, this.associatedCandidates[i].Contract));
+                // A Contract states `Self is C` of each parent C (SPEC 8.4.3); its own scope files what C supplies as its own supply (ExpandScopeContractPremises).
+                if (this.ContractReferenceOf(parents[i]) is { Contract: { } shape } parent && this.ContractSelfType(own!) is var self && Stated(this.Proposition(self, parent)))
+                {
+                    foreach (var (_, _, given, _) in new ContractSupply(this, shape, self, scope))
+                    {
+                        if (given is not null)
+                        {
+                            AddConjuncts(standing, given);
+                        }
+                    }
+                }
+            }
+
+            if (scope.Constraints is { } environment)
+            {
+                foreach (var fact in environment.DirectFacts)
+                {
+                    _ = Stated(fact);
+                }
+
+                foreach (var (fact, from, clause) in environment.DerivedFacts)
+                {
+                    // Of a Contract's own `Self is C` a row of its own clause stands as the clause does; a parent's came with the parent.
+                    _ = ReferenceEquals(from.Contract, own) ? ReferenceEquals(clause?.Parent, scope.Owner) && Stated(fact) : standing.Contains(from) && standing.Add(fact);
+                }
             }
         }
 
         for (var i = this.associatedCandidates.Count - 1; i >= start; i--)
         {
-            if (!this.standingPremises.Contains(this.Proposition(type, this.associatedCandidates[i].Contract)))
+            if (!Stands(type, this.associatedCandidates[i].Contract))
             {
                 this.associatedCandidates.RemoveAt(i);
             }
         }
 
         this.nameHolders.Clear();
-        this.askedPremises.Clear();
-        this.standingPremises.Clear();
+        standing.Clear();
 
         bool OneType(BoundType left, BoundType right) => ReferenceEquals(left, right) || identities?.OneClass(left, right) == true;
 
-        bool Stands(BoundConstraint premise)
-            => this.standingPremises.Contains(premise) || (this.askedPremises.Add(premise) && (Given(premise) || GivenOtherwise(premise)) && this.standingPremises.Add(premise));
+        bool Stated(BoundConstraint premise)
+            => premise.Kind == ConstraintKind.Contract && !Held(premise) && EvidenceStands(premise) && standing.Add(premise);
 
         bool Held(BoundConstraint premise)
         {
-            foreach (var (part, clause) in this.nameHolders)
+            var held = false;
+            foreach (var (part, clause, written) in this.nameHolders)
             {
                 if ((clause is null || HoldsConjunct(HirTables.Constraint(clause), premise)) &&
                     (ReferenceEquals(premise.Contract, this.ContractReferenceOf(part)) || (clause is not null && IsWithin(part, clause.Left))))
                 {
-                    return true;
+                    held |= written;
+                    if (!written && !this.nameHolders.Contains((part, clause, true)))
+                    {
+                        return false; // This one states it without the short name.
+                    }
                 }
             }
 
-            return false;
+            return held;
         }
 
-        bool Given(BoundConstraint premise)
+        // Whether a standing premise, or one of a declaration around the list, supplies the conformance.
+        bool Stands(BoundType subject, BindingSymbol reference)
         {
-            // A Contract states `Self is C` of each parent (SPEC 8.4.3).
-            if (HirTables.Symbol(scope.Owner) is { Contract: not null } owner && OneType(premise.Subject!, this.ContractSelfType(owner)))
+            var stands = ReferenceEquals(subject.Symbol?.SelfOf, reference) || Any(standing);
+            for (var outer = scope.Parent; !stands && outer is not null; outer = outer.Parent)
             {
-                var (stated, parents) = (ReferenceEquals(premise.Contract, owner), ((ContractKoto)scope.Owner).Bases);
-                for (var i = 0; !stated && i < parents.Count; i++)
-                {
-                    stated = this.ContractReferenceOf(parents[i]) is { } reference && IsRefinement(reference, premise.Contract!) &&
-                        this.Proposition(premise.Subject!, reference) is var written && !Held(written) && EvidenceStands(written);
-                }
-
-                return stated;
+                stands = outer.Constraints is { } around && Any(around.Facts);
             }
 
-            for (var outer = scope.Parent; outer is not null; outer = outer.Parent)
-            {
-                if (outer.Constraints?.Facts.Contains(premise) == true)
-                {
-                    return true;
-                }
-            }
+            return stands;
 
-            if (scope.Constraints is not { } environment)
+            bool Any(HashSet<BoundConstraint> facts)
             {
+                foreach (var fact in facts)
+                {
+                    if (Supplies(fact, subject, reference))
+                    {
+                        return true;
+                    }
+                }
+
                 return false;
             }
-
-            var given = environment.DirectFacts.Contains(premise) && !Held(premise) && EvidenceStands(premise);
-            for (var row = environment.FirstRow(premise); !given && row >= 0; row = environment.NextRow(row))
-            {
-                var supply = environment.DerivedFacts[row]; // Of a Contract's own `Self is C`, which is no fact, a row stands as its clause does.
-                given = environment.Facts.Contains(supply.From) ? Stands(supply.From)
-                    : supply.Origin is null || (!Held(premise) && EvidenceStands(premise));
-            }
-
-            return given;
         }
 
-        // By a row of its subject (a Contract's own Self, a family's pattern, a reading), or by another name of the Type.
-        bool GivenOtherwise(BoundConstraint premise)
-        {
-            var (first, given) = (this.premiseRows.Count, false);
-            var classes = this.PremiseRows(premise.Subject!, scope);
-            for (var i = first; !given && i < this.premiseRows.Count; i++)
-            {
-                given = this.premiseRows[i] is { Symbol: { } contract } row && One(contract) && (row.Raw is not { } raw || Stands(raw));
-            }
-
-            this.premiseRows.RemoveRange(first, this.premiseRows.Count - first);
-            if (!given && classes is not null && scope.Constraints is { } environment)
-            {
-                foreach (var fact in environment.Facts)
-                {
-                    given = given || (fact is { Kind: ConstraintKind.Contract, Contract: { } contract } && classes.OneClass(fact.Subject!, premise.Subject!) && One(contract) && Stands(fact));
-                }
-            }
-
-            return given;
-
-            bool One(BindingSymbol contract) => ReferenceEquals(contract, premise.Contract) ||
-                (ReferenceEquals(contract.Declaration, premise.Contract!.Declaration) && classes?.Same(contract.Type!, premise.Contract.Type!) == true);
-        }
+        // Whether `fact` states the conformance or one that refines it, of the Type, of another name of it, or of each application of a family's pattern.
+        bool Supplies(BoundConstraint fact, BoundType subject, BindingSymbol reference)
+            => fact.Kind == ConstraintKind.Contract && (this.FactAt(fact, subject) ?? (OneType(fact.Subject!, subject) ? fact : null)) is { Contract: { } stated } &&
+                (IsRefinement(stated, reference) || (ReferenceEquals(stated.Declaration, reference.Declaration) && identities?.Same(stated.Type!, reference.Type!) == true));
 
         // The conformance that each projection over an input in the premise needs, whether its name was written short or long; the premise may give it itself.
         bool EvidenceStands(BoundConstraint premise)
@@ -478,8 +471,8 @@ public sealed partial class Binding
                     return true;
                 }
 
-                var stands = part is not { Kind: BoundTypeKind.AssociatedProjection, Components: [var subject, var contract] } || !OfInput(subject) ||
-                    (this.BoundContractReference(contract) is var needed && ((OneType(subject, premise.Subject!) && IsRefinement(premise.Contract!, needed)) || Stands(this.Proposition(subject, needed))));
+                var stands = part is not { Kind: BoundTypeKind.AssociatedProjection, Components: [var subject, var contract] } || !ByPremiseAlone(subject) ||
+                    (this.BoundContractReference(contract) is var needed && (Supplies(premise, subject, needed) || Stands(subject, needed)));
                 for (var i = 0; stands && i < part.Components.Count; i++)
                 {
                     stands = PartStands(part.Components[i]);
@@ -487,17 +480,6 @@ public sealed partial class Binding
 
                 return stands;
             }
-        }
-
-        // Whether premises alone say what a Type conforms to: a Type parameter, a pair's target, a Contract's Self, or a projection of one.
-        static bool OfInput(BoundType subject)
-        {
-            while (subject.Kind == BoundTypeKind.AssociatedProjection)
-            {
-                subject = subject.Components[0];
-            }
-
-            return subject.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection;
         }
     }
 
@@ -806,7 +788,7 @@ public sealed partial class Binding
         var type = receiver is MemberAccessKoto inner ? this.WrittenProjection(inner, scope) : HirTables.Symbol(receiver)?.Type;
         return type is not null && (qualified is null || contract is not null) && TypeSpelling(path.Right) is { } name &&
             this.SearchAssociatedUse(type, scope, name, contract, path) is { Found: { } associated, Alternative: null, Reference: { } reference } &&
-            this.AssociatedParameters(associated.Declaration).Length == 0 ? this.ProjectionIdentity(type, associated, reference) : null;
+            !this.UnappliedFamily(path, associated.Declaration) ? this.ApplyFamily(path, this.ProjectionIdentity(type, associated, reference), scope) : null;
     }
 
     // SPEC 8.6.1: a projection's Type, an associated Type identified by its receiver and its declaring Contract reference at that receiver (a

@@ -42,7 +42,7 @@ public class ArchitectureRulesTest
         "Binding.AdmittedForms.cs=2;" +
         "Binding.ArithmeticDiagnostics.cs=1;" +
         "Binding.ArithmeticOperators.cs=1;" +
-        "Binding.AssociatedTypes.cs=7;" +
+        "Binding.AssociatedTypes.cs=4;" +
         "Binding.Capabilities.cs=6;" +
         "Binding.ComparisonProofs.cs=1;" +
         "Binding.ComponentSummaries.cs=1;" +
@@ -957,7 +957,7 @@ public class ArchitectureRulesTest
     // A Contract in a proposition, other than a library one: each is a written reference, a premise's or a supply's at its subject, the
     // search's or the projection's at the receiver (ReferenceAt), or the one its caller was asked with. Q-1666: who asks what the premises supply names the
     // proposition (Supply), where a row's reader named the Contract alone (Capabilities 3 -> 6, ConformanceConditions, ContractSolver, Contracts, Sequences). PLAN G3899: a clause's or a parent's name asks
-    // which of its candidates stand without it (KeepStanding), each at the search's receiver, a parent's at the Contract's Self, and a projection's evidence at its subject (AssociatedTypes 3 -> 7).
+    // which of its candidates stand without it (KeepStanding), which reads a parent's at the Contract's Self (AssociatedTypes 3 -> 4).
     [InlineData("A Contract in a proposition", "src/Kimi/Compiler/Binding", PropositionContract, PropositionContractSites)]
     // R9-M37 (R9 G1733 (S)-op-1, op-2; R7-M214): the argument binder reads a call's positions only through PartAt and PartCount
     // (Binding.ArgumentParts.cs), so a prepared position is a part on every binder path; ArgumentNodes is read elsewhere in Binding only

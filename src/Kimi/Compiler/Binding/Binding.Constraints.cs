@@ -19,8 +19,8 @@ public sealed partial class Binding
 
     private readonly DeferredConstraintRows deferredConstraints;
 
-    // The clauses that a step binds together (BindClauses), each with its scope: a stack of ranges, each removed as its clauses are bound.
-    private readonly List<(IsKoto Clause, BindingScope Scope)> stepClauses = new();
+    // The members of the lists that a step binds together (NextMember), Constraint clauses or a Contract's parents, each with its scope: a stack of ranges, one for each walk.
+    private readonly List<(Koto Member, BindingScope Scope)> stepMembers = new();
 
     // The runs of AddConjuncts' readers (AddConstraintFact, AddSupply), each removed by its reader.
     private readonly List<BoundConstraint> conjuncts = new();
@@ -126,7 +126,7 @@ public sealed partial class Binding
     // conjunct's supply, appended to `into` in that order. The one split of a premise's supply; its readers are the environment's two intakes
     // (AddConstraintFact; AddSupply), each over its own run of `conjuncts`, so a
     // reader nested in another appends above it and removes its run before returning.
-    private static void AddConjuncts(List<BoundConstraint> into, BoundConstraint constraint)
+    private static void AddConjuncts(ICollection<BoundConstraint> into, BoundConstraint constraint)
     {
         into.Add(constraint);
         if (constraint.Kind == ConstraintKind.And)
@@ -469,7 +469,6 @@ public sealed partial class Binding
     {
         this.ResetSourceStates();
         this.constraintPasses.Clear();
-        this.stepClauses.Clear(); // A run that a throw ended left its own.
         this.closedContracts.Clear();
         this.bindingConstraintTypes = true;
         this.BindSemanticsPremises();
@@ -561,7 +560,7 @@ public sealed partial class Binding
                 if (this.laterHeaders[i].Declaration is FunctionKoto function && HeaderRank(this.laterHeaders[i]) == rank)
                 {
                     this.constraintPasses[this.laterHeaders[i]] = pass == 0 ? 1 : 2;
-                    var start = this.stepClauses.Count;
+                    var start = this.stepMembers.Count;
                     this.ListClauses(function, this.scopes[function], pass);
                     this.BindClauses(start);
                 }
@@ -616,10 +615,13 @@ public sealed partial class Binding
         };
     }
 
+    // A walk over stepMembers from Start on (NextMember): the next member stands at At, and the next that waits is kept at Kept. Rest: those left wait for what nothing supplies.
+    private record struct ListWalk(int Start, int At, int Kept, bool Rest);
+
     // Lists the clauses of a function, a Container or a conditional conformance's premises that BindConstraints' pass `pass` binds, for BindClauses.
     private void ListClauses(Koto node, BindingScope scope, int pass)
     {
-        var clauses = ClauseList(node);
+        var (clauses, first) = (ClauseList(node), this.stepMembers.Count);
         for (var i = 0; i < clauses.Count; i++)
         {
             List(clauses[i]);
@@ -634,38 +636,45 @@ public sealed partial class Binding
         {
             if (written is IsKoto clause && this.BindsConstraint(clause, scope, pass))
             {
-                this.stepClauses.Add((clause, scope));
+                // One that names no Contract supplies no name, but an identity among them says which members write one: it goes first.
+                this.stepMembers.Insert(pass != 0 && (this.DeferredConstraint(clause, scope) & ClauseOrder.NamesContract) == 0 ? first++ : this.stepMembers.Count, (clause, scope));
             }
         }
     }
 
-    // SPEC 8.3.2, 8.5.2: binds the listed clauses from `start` on. A short name is asked of all of them, whatever their order, so a clause waits while one of
-    // its names finds nothing (AwaitsName); one whose suppliers stand before it keeps its turn. When a walk binds none, the rest names what nothing supplies, or
-    // what it would supply itself, and is bound in order, for its records. No clause is bound inside another. ValidateConstraintProjectionAccess judges each name
-    // once more by the whole list.
+    // Binds the listed clauses from `start` on.
     private void BindClauses(int start)
     {
-        var (clauses, rest) = (this.stepClauses, false);
-        while (clauses.Count != start)
+        for (var walk = new ListWalk(start, start, start, false); this.NextMember(ref walk) is { } next;)
         {
-            rest |= clauses.Count == start + 1;
-            var kept = start;
-            for (var i = start; i < clauses.Count; i++)
+            this.BindConstraint((IsKoto)next.Member, next.Scope);
+        }
+    }
+
+    // SPEC 8.3.2, 8.4.3, 8.5.2: the next member of a walk to bind, null when all are. A short name is asked of the whole list, whatever its order, so a member waits while a name in it
+    // has no one supplier among those bound so far (AwaitsName): what stands for a name only grows with them (KeepStanding), so no order binds one to another supplier. When a walk
+    // binds none, those left name what nothing supplies, or two do, and each fails. ValidateConstraintProjectionAccess asks each name once more when the list is whole.
+    private (Koto Member, BindingScope Scope)? NextMember(ref ListWalk walk)
+    {
+        while (this.stepMembers.Count != walk.Start)
+        {
+            if (walk.At == this.stepMembers.Count)
             {
-                var (clause, scope) = clauses[i];
-                if (!rest && !IsRecovery(clause, out _) && (this.AwaitsName(clause.Left, scope) || this.AwaitsName(clause.Right, scope)))
-                {
-                    clauses[kept++] = (clause, scope);
-                }
-                else
-                {
-                    this.BindConstraint(clause, scope);
-                }
+                this.stepMembers.RemoveRange(walk.Kept, walk.At - walk.Kept);
+                walk = new(walk.Start, walk.Start, walk.Start, walk.Kept == walk.At);
+                continue;
             }
 
-            rest = kept == clauses.Count;
-            clauses.RemoveRange(kept, clauses.Count - kept);
+            var next = this.stepMembers[walk.At++];
+            if (walk.Rest || !this.AwaitsName(next.Member, next.Scope))
+            {
+                return next;
+            }
+
+            this.stepMembers[walk.Kept++] = next;
         }
+
+        return null;
     }
 
     // A recovery clause binds in each pass of its list; any other in the first, or in the later one when it waits for the
@@ -758,7 +767,7 @@ public sealed partial class Binding
     // name lookup over the written Type's components, never by the top node's shape.
     private bool ContainsProjection(Koto node, BindingScope scope) => this.AnyProjection(node, scope, static (_, _, _) => true);
 
-    // SPEC 8.5.2: whether a name in `node` that clauses supply names no associated Type by those bound so far, or several.
+    // SPEC 8.5.2: whether a short name in `node` names no associated Type by what is bound so far, or several.
     private bool AwaitsName(Koto node, BindingScope scope)
         => this.AnyProjection(node, scope, static (binding, path, scope) => ClausesSupply(path) && binding.WrittenProjection(path, scope) is null);
 
@@ -771,6 +780,8 @@ public sealed partial class Binding
         {
             case MemberAccessKoto { Right: ParenthesizedTypeKoto reference } when this.AnyProjection(reference.Type, scope, asked):
                 return true;
+            case IsKoto clause:
+                return !IsRecovery(clause, out _) && (this.AnyProjection(clause.Left, scope, asked) || this.AnyProjection(clause.Right, scope, asked));
             case ParenthesizedKoto group:
                 return this.AnyProjection(group.Operand, scope, asked);
             case UnaryKoto { Akind: KotoKind.Not } not:

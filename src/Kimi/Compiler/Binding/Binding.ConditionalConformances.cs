@@ -147,7 +147,7 @@ public sealed partial class Binding
             // Bind ordinary parameter facts before projections, independent of clause order.
             for (var pass = 0; pass < 2; pass++)
             {
-                var start = this.stepClauses.Count;
+                var start = this.stepMembers.Count;
                 this.ListClauses(syntax, scope, pass); // A Semantics premise is bound already (BindSemanticsPremises).
                 this.BindClauses(start);
             }
