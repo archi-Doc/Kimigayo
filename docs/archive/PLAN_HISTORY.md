@@ -2084,6 +2084,8 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G83** (an inherited conformance with an object receiver, `Lib.Api.call(value@objref)`; its other half, an exclusive object receiver, stands in G2608 and G156) by Q-1924 (W-783, DECISIONS R7-M921).
   - **G3685** (VALID programs refused: an heir fulfils a Contract through its base where the receiver is `objref/Self`) by Q-1924 (W-783, DECISIONS R7-M921).
   - **G4261** (everyday VALID programs refused: an owning iterator or an owning loop over borrows held their Loans to its end; the rest is G4330) by Q-1927 (W-783, DECISIONS R4-M256).
+  - **G4178** (HARM: a specialization writes a borrow out of its list into a cursor, and a caller that has the list from a family counted no Loan of it) by Q-1871 (W-783, DECISIONS R7-M895).
+  - **G4259** (HARM: a general function gives back a label at the Origin that its own Constraint gives the item, and its caller was not told (Q-1922 in the same unit)) by Q-1871 (W-783, DECISIONS R7-M895).
   - **G4286** (harm: a wrong value at O0 and O2; over a pair `s/T` one instance of a generic function ran another's code) by Q-1929 (W-778, DECISIONS R7-M909): row `FunctionCodegenTest.ATupleOverAPairsTargetHasItsShimInEachInstance`.
   - **G4280** (harm: an internal error on a VALID program: `n + 1` ended in `CheckFaulted_Kd`) by Q-1928 (W-778, DECISIONS R7-M910).
   - **G4252** (harm: freed text at O0 and O2; what the proof of a Constraint relates inside a nested body was never told to the outer judgement) by Q-1912 (W-778, DECISIONS R7-M898); what is left of it is G4306.
