@@ -120,7 +120,7 @@ public sealed partial class Binding
                     _ => BoundEnumConstruction.Of(this, node) is { } construction && Sourced(construction.PayloadOperations, -1),
                 };
             case HirOp.PrimitiveOp when node is MemberAccessKoto member: // A sequence's metadata, by its published form.
-                return SequenceMember(member) != BuiltinForm.None;
+                return SequenceMember(member) is not null;
             case HirOp.Let:
                 return HirTables.Symbol(node) is not null && this.SlotsStated(node);
             case HirOp.Body:
