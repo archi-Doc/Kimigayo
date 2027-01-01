@@ -16,6 +16,11 @@ namespace XunitTest;
 
 public sealed class EmissionArtifactsTest : IDisposable
 {
+    // A program that requires a library of its own.
+    private const string Foreign =
+        "group Native\n    #LibraryImport(\"codec\", \"f\")\n    public unsafe func f() -> i32\n" +
+        "public func main()\n    var x: i32 = 0\n    unsafe => x = Native.f()\n";
+
     // The product runtime's kernel32 imports, in the Windows row's order (WindowsPlatform.ll.in's declarations).
     private static readonly string[] ProductRuntime = ["GetStdHandle", "WriteFile", "GetLastError", "ExitProcess", "VirtualAlloc", "VirtualFree"];
 
@@ -72,6 +77,9 @@ public sealed class EmissionArtifactsTest : IDisposable
             $"{head.GetProperty("packageId").GetString()} {head.GetProperty("abiVersion").GetInt32()} {head.GetProperty("artifactSha256").GetString()}");
     }
 
+    // IMPL 20.2, 20.4 (PLAN G4364): the configuration's rules state what an Optimization, an OutputPath and a supply's Input may be
+    // (DependencyConfiguration, NativeConfiguration), for a project made in memory at its preparation, as at a project file's load; what
+    // is published was prepared, so publication asks for none of them again.
     [Theory]
     [InlineData("O3", "out/Hello.ll")]
     [InlineData("o2", "out/Hello.ll")]
@@ -79,15 +87,11 @@ public sealed class EmissionArtifactsTest : IDisposable
     [InlineData("O2", "")]
     [InlineData("O2", "-out.ll")]
     [InlineData("O2", "out/\0.ll")]
-    public void InvalidSettingsCannotPublish(string optimization, string outputPath)
-    {
-        var c = this.Create();
-        c.Project.ProjectFile.Optimization = optimization;
-        c.Project.ProjectFile.OutputPath = outputPath;
-        Assert.False(EmissionArtifacts.Publish(c, null));
-        Assert.NotEmpty(PublicationFailure(c));
-        Assert.Empty(Directory.EnumerateFiles(this.directory, "*", SearchOption.AllDirectories));
-    }
+    public void InvalidSettingsCannotPrepare(string optimization, string outputPath)
+        => AssertPreparation(
+            optimization == "O2" ? "OutputPath must be a .ll path without linker options." : "Optimization must be O0 or O2.",
+            TargetProfile.Windows,
+            settings => (settings.Optimization, settings.OutputPath) = (optimization, outputPath));
 
     [Theory]
     [InlineData("kimi_backend", "static", "backend.dll")]
@@ -96,32 +100,25 @@ public sealed class EmissionArtifactsTest : IDisposable
     [InlineData("kernel32", "import", "kernel32.lib\0")]
     [InlineData("kernel32", "import", "")]
     public void InvalidNativeInputsAreRejectedEvenWhenUnused(string name, string? kind, string input)
-    {
-        var c = this.Create();
-        c.Project.ProjectFile.NativeLibraries[TargetProfile.Windows.Target] = new() { [name] = new() { Kind = kind, Input = input } };
-        Assert.False(EmissionArtifacts.Publish(c, null));
-        Assert.NotEmpty(PublicationFailure(c));
-    }
+        => AssertPreparation(
+            InputNote(name, TargetProfile.Windows),
+            TargetProfile.Windows,
+            settings => settings.NativeLibraries[TargetProfile.Windows.Target] = new() { [name] = new() { Kind = kind, Input = input } });
 
-    // The Tatara plan's B7b7 (IMPL 20.4; design §5 row 18; O8): a program library's input has its row's extension, checked under the
-    // row's key even when unused, one text per row: a Linux pair takes native/codec.a and refuses native/codec.lib; Windows' text names
-    // its triple and .lib.
+    // The Tatara plan's B7b7 (IMPL 20.4; design §5 row 18; O8): a program library's input has its row's extension, checked under each
+    // key even when unused, one text per row: Linux takes native/codec.a and refuses native/codec.lib; Windows' text names its triple and
+    // .lib.
     [Theory]
-    [InlineData("x86_64-unknown-linux-musl", "native/codec.a", null)]
-    [InlineData("x86_64-unknown-linux-musl", "native/codec.lib", "NativeLibraries inputs for x86_64-unknown-linux-musl must be .a files.")]
-    [InlineData("x86_64-pc-windows-msvc", "native/codec.a", "NativeLibraries inputs for x86_64-pc-windows-msvc must be .lib files.")]
-    public void ANativeInputHasItsRowsExtension(string target, string input, string? failure)
+    [InlineData("x86_64-unknown-linux-musl", "native/codec.a", true)]
+    [InlineData("x86_64-unknown-linux-musl", "native/codec.lib", false)]
+    [InlineData("x86_64-pc-windows-msvc", "native/codec.a", false)]
+    public void ANativeInputHasItsRowsExtension(string target, string input, bool valid)
     {
         var row = TargetProfile.Find(target)!;
-        var c = MinimalEmissionTest.Analyze(row, "::Kimi.Console.writeLine(\"Hello, world!\")", "Hello.kimi", OutputKind.Application);
-        c.Project.Directory = this.directory;
-        c.Project.ProjectFile.NativeLibraries[target] = new() { ["codec"] = new() { Kind = "static", Input = input } };
-        var paths = ArtifactPaths.Create(Path.Combine(this.directory, "out", "Hello.ll"), "O2", row);
-        Assert.Equal(failure is null, EmissionArtifacts.Publish(c, paths));
-        if (failure is not null)
-        {
-            Assert.Contains(failure, PublicationFailure(c), StringComparison.Ordinal);
-        }
+        AssertPreparation(
+            valid ? null : InputNote("codec", row),
+            row,
+            settings => settings.NativeLibraries[target] = new() { ["codec"] = new() { Kind = "static", Input = input } });
     }
 
     // The Tatara plan's B7b7 (design §3.7, §3.11; T's rulings D4, D5, O7 and 10): a Linux pair's manifest is the row's: its head without
@@ -151,12 +148,10 @@ public sealed class EmissionArtifactsTest : IDisposable
     [InlineData(null, "/defaultlib:evil.lib")]
     [InlineData(null, "/WHOLEARCHIVE:evil.lib")]
     public void InvalidPackageTargetedSuppliesAreRejectedEvenWhenUnused(string? kind, string input)
-    {
-        var c = this.Create();
-        c.Project.ProjectFile.NativeLibraries[TargetProfile.Windows.Target] = new() { Packaged = [new() { Name = "codec", Package = new() { PackageId = "example.codec", PackageVersion = "1" }, Kind = kind, Input = input }] };
-        Assert.False(EmissionArtifacts.Publish(c, null));
-        Assert.NotEmpty(PublicationFailure(c));
-    }
+        => AssertPreparation(
+            InputNote("codec", TargetProfile.Windows),
+            TargetProfile.Windows,
+            settings => settings.NativeLibraries[TargetProfile.Windows.Target] = new() { Packaged = [new() { Name = "codec", Package = new() { PackageId = "example.codec", PackageVersion = "1" }, Kind = kind, Input = input }] });
 
     [Fact]
     public void FullyQualifiedNativePathsRemainValid()
@@ -383,28 +378,29 @@ public sealed class EmissionArtifactsTest : IDisposable
         Assert.Empty(c.Diagnostics.Finalize(DiagnosticPartition.Emission, DiagnosticPartition.Emission).Diagnostics);
     }
 
-    // PLAN G157 (7), DECISIONS R5-M181: code generation never reads the native configuration, so a publication-time configuration
-    // failure (an unused native input that is not a .lib) and a generation failure (a runtime Drop without a verdict, InternalInvariant_Kd
-    // at the Drop) are independent, and both are reported.
+    // PLAN G157 (7), DECISIONS R5-M181: code generation never reads the place of the output, so a publication's failure before it (a file
+    // stands where the output directory goes) and a generation failure (a runtime Drop without a verdict, InternalInvariant_Kd at the
+    // Drop) are independent, and both are reported.
     [Fact]
-    public void AConfigurationFailureLeavesGenerationsRecords()
+    public void AFailureOfTheOutputLeavesGenerationsRecords()
     {
         var c = this.Create();
-        c.Project.ProjectFile.NativeLibraries[TargetProfile.Windows.Target] = new() { ["unused"] = new() { Kind = "import", Input = "unused.dll" } };
+        var blocker = Path.Combine(this.directory, "out");
+        File.WriteAllText(blocker, "a file where the output directory goes");
         FunctionCodegenTest.RemoveTheDropVerdict(c);
         Assert.False(EmissionArtifacts.Publish(c, null));
         Assert.Equal(
             [("ArtifactPublicationFailed_Kd", (string?)null), ("InternalInvariant_Kd", "\"Hello, world!\"")],
             TestDiagnostics.Of(c).Select(static x => (x.Code, x.Text)).Order());
-        Assert.Contains(".lib", PublicationFailure(c), StringComparison.Ordinal);
-        Assert.Empty(Directory.EnumerateFiles(this.directory, "*", SearchOption.AllDirectories));
+        Assert.Contains(blocker, PublicationFailure(c), StringComparison.Ordinal);
+        Assert.Equal([blocker], Directory.EnumerateFiles(this.directory, "*", SearchOption.AllDirectories));
     }
 
     // DECISIONS R5-M169: a command ends a result that an exception ends as Faulted (Project.Faults): one CheckFaulted_Kd (Exception) at
     // the project file, and the command fails and publishes nothing. No production seam: the front end reads a null source path, a caller
-    // contract no command input reaches (BuildTarget's fault); publication checks a null NativeLibraries input that preparation validated
-    // (ArtifactFiles.CheckPath, PublishArtifacts' fault). Code generation's row, a source path with an embedded NUL, left with G346's fix
-    // (DECISIONS R5-M175: naming a source never throws); generation runs outside Publish's classifying catches (R5-M169's amendment),
+    // contract no command input reaches (BuildTarget's fault); publication reads a null map of supplies for a library that the program
+    // requires, a caller contract too (ResolveForeignSupplies, PublishArtifacts' fault). Code generation's row, a source path with an
+    // embedded NUL, left with G346's fix (DECISIONS R5-M175: naming a source never throws); generation runs outside Publish's classifying catches (R5-M169's amendment),
     // and no program makes it throw without a production seam.
     // The toolchain boundary (R9-B2): the project's own result (Project.OwnResult) has the same fault path, one CheckFaulted_Kd, in
     // check and emit alike: its checks read a null target list (it escaped Check and Generate), and the host's console throws
@@ -445,9 +441,8 @@ public sealed class EmissionArtifactsTest : IDisposable
         var ct = TestContext.Current.CancellationToken;
         if (phase == "publication")
         {
-            var c = this.Create();
-            c.Project.ProjectFile.NativeLibraries[TargetProfile.Windows.Target] = new() { ["unused"] = new() { Kind = "import", Input = null! } };
-
+            var c = this.CreateForeign(Foreign, Supply);
+            c.Project.ProjectFile.NativeLibraries = null!;
             Assert.NotNull(project.PublishArtifacts(c, null));
         }
         else if (phase.StartsWith("test", StringComparison.Ordinal))
@@ -468,15 +463,15 @@ public sealed class EmissionArtifactsTest : IDisposable
 
     // SPEC 23.2.2: who asks without a console is given why nothing was published: publication's record, or the fault that ended it.
     [Theory]
-    [InlineData("none.txt", nameof(DiagnosticCode.ArtifactPublicationFailed_Kd))]
-    [InlineData(null, nameof(DiagnosticCode.CheckFaulted_Kd))]
-    public void ASilentServiceIsGivenWhyNothingWasPublished(string? library, string code)
+    [InlineData(false, nameof(DiagnosticCode.ArtifactPublicationFailed_Kd))]
+    [InlineData(true, nameof(DiagnosticCode.CheckFaulted_Kd))]
+    public void ASilentServiceIsGivenWhyNothingWasPublished(bool faults, string code)
     {
-        var (c, file) = (this.Create(), Path.Combine(this.directory, "Hello.kimiproj"));
+        var (c, file) = (this.CreateForeign(Foreign, Supply), Path.Combine(this.directory, "Hello.kimiproj"));
         File.WriteAllText(file, $"Targets={{\"{TargetProfile.Windows.Target}\"}}");
         Assert.Null(TestInputs.Load(Kimigayo.CreateSilent(), file, null, out var project));
         Assert.Null(project!.PublishArtifacts(c, null));
-        c.Project.ProjectFile.NativeLibraries[TargetProfile.Windows.Target] = new() { ["unused"] = new() { Kind = "import", Input = library! } };
+        c.Project.ProjectFile.NativeLibraries = faults ? null! : new(); // A required library without a supply is publication's failure.
         Assert.Equal(code, Assert.Single(project.PublishArtifacts(c, null)!.Diagnostics).Code);
     }
 
@@ -665,6 +660,23 @@ public sealed class EmissionArtifactsTest : IDisposable
     // A manifest's external declarations, each its symbol and providing library, in its order.
     private static (string Symbol, string Library)[] Declarations(JsonElement root)
         => [.. root.GetProperty("externalDeclarations").EnumerateArray().Select(static x => (x.GetProperty("symbol").GetString()!, x.GetProperty("library").GetString()!))];
+
+    // The preparation of a project in memory with these settings: it succeeds, or fails with the configuration's note, if one is given.
+    private static void AssertPreparation(string? note, TargetProfile row, Action<ProjectFile> configure)
+    {
+        var c = Compilation.CreateForTest();
+        configure(c.Project.ProjectFile);
+        Assert.Equal(note is null, c.Prepare(row.Target));
+        Assert.True(
+            note is null || TestDiagnostics.Of(c).Any(x => x.Code == nameof(DiagnosticCode.InvalidDependencyConfiguration_Kd) && x.Note == note),
+            string.Join('\n', TestDiagnostics.Of(c).Select(static x => x.Note)));
+    }
+
+    private static string InputNote(string name, TargetProfile row)
+        => $"NativeLibraries entry '{name}' for {row.Target} requires an Input that is a {row.InputExtension} path without linker options.";
+
+    private static void Supply(ProjectFile settings)
+        => settings.NativeLibraries[TargetProfile.Windows.Target] = new() { ["codec"] = new() { Kind = "static", Input = "codec.lib" } };
 
     private Compilation CreateForeign(string source, Action<ProjectFile> configure)
     {

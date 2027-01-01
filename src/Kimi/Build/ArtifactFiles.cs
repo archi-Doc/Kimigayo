@@ -122,13 +122,10 @@ internal static class ArtifactFiles
         return true;
     }
 
+    // A link manifest's path, by the configuration's rule (DependencyConfiguration.ValidPath).
     internal static void CheckPath(string path)
     {
-        // An option: a leading '-', or a slash-prefixed linker option, which is also a fully qualified Unix path.
-        var colon = path.IndexOf(':');
-        var option = path.StartsWith('-') || (path.StartsWith('/') && colon > 0 && path.AsSpan(1, colon - 1).IndexOfAny('/', '\\') < 0);
-        if (string.IsNullOrWhiteSpace(path) || path.AsSpan().IndexOfAny("\0\r\n\"") >= 0 || option ||
-            (path.StartsWith('/') && !Path.IsPathFullyQualified(path)))
+        if (!DependencyConfiguration.ValidPath(path, null))
         {
             throw new InvalidDataException("Paths must be nonempty file/directory names, without embedded linker options.");
         }

@@ -22,21 +22,12 @@ internal sealed record ArtifactPaths(string Ir, string Manifest, string Record, 
 
     internal string OptimizedIr => this.Stem + ".ll";
 
-    // A project's output for its artifact target's row (Project.ArtifactTarget): its OutputPath, bin/<target>/<Name>.ll by default.
+    // A project's output for its artifact target's row (Project.ArtifactTarget): its OutputPath, bin/<target>/<Name>.ll by default. The
+    // configuration's rules state what Optimization and OutputPath may be (DependencyConfiguration).
     internal static ArtifactPaths Create(Project project, TargetProfile row)
     {
-        if (project.ProjectFile.Optimization is not ("O0" or "O2"))
-        {
-            throw new InvalidDataException("Optimization must be O0 or O2.");
-        }
-
         var directory = Path.GetFullPath(string.IsNullOrEmpty(project.Directory) ? "." : project.Directory);
-        var ir = ArtifactFiles.ResolvePath(project.ProjectFile.OutputPath ?? Path.Combine("bin", row.Target, project.Name + ".ll"), directory);
-        if (!Path.GetExtension(ir).Equals(".ll", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidDataException("OutputPath must have a .ll extension.");
-        }
-
+        var ir = Path.GetFullPath(project.ProjectFile.OutputPath ?? Path.Combine("bin", row.Target, project.Name + ".ll"), directory);
         return Create(ir, project.ProjectFile.Optimization, row);
     }
 

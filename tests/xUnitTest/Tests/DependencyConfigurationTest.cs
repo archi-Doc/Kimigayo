@@ -15,6 +15,8 @@ public class DependencyConfigurationTest
     private const string LlvmBinRemoved = "LlvmBin was removed: Kimi carries its toolchain. Remove the LlvmBin setting.";
     private const string KotonohaArrayRemoved = "KotonohaArray is no longer supported. Replace it with Dependencies using PackageId, PackageVersion and a Project or Package source.";
     private const string OutputKindNote = "OutputKind must be Application or Library.";
+    private const string OptimizationNote = "Optimization must be O0 or O2.";
+    private const string OutputPathNote = "OutputPath must be a .ll path without linker options.";
     private const string TargetsNote = "Targets requires nonempty, non-blank target names.";
     private const string SupplyNote = "NativeLibraries requires nonempty logical names; ContractId must be nonempty and Sha256 must be 64 hexadecimal digits when present.";
     private const string RequirementNote = "NativeRequirements entry 'codec' requires Kind \"static\" or \"import\"; ContractId must be nonempty and Sha256 must be 64 hexadecimal digits when present.";
@@ -260,6 +262,24 @@ public class DependencyConfigurationTest
     [InlineData("Targets={\"\"}", TargetsNote)]
     [InlineData("Targets={\"\" \"t\"}", TargetsNote)]
     [InlineData("Targets={\"t\" \" \" \"\"}", TargetsNote, TargetsNote)]
+
+    // Optimization's two values, OutputPath's and an Input's path (IMPL 20.2, 20.4, PLAN G4364; fail-before: each loaded, so check accepted
+    // it and the build alone refused it). An Input's extension is that of its target's profile; a target without one asks for a path.
+    [InlineData("Optimization=\"\"", OptimizationNote)]
+    [InlineData("Optimization=\"O3\"", OptimizationNote)]
+    [InlineData("Optimization=\"o2\"", OptimizationNote)]
+    [InlineData("OutputPath=\"\"", OutputPathNote)]
+    [InlineData("OutputPath=\" \"", OutputPathNote)]
+    [InlineData("OutputPath=\"out/Hello.exe\"", OutputPathNote)]
+    [InlineData("OutputPath=\"-out.ll\"", OutputPathNote)]
+    [InlineData("OutputPath=\"/out:Hello.ll\"", OutputPathNote)]
+    [InlineData("Optimization=\"O3\" OutputPath=\"\"", OptimizationNote, OutputPathNote)]
+    [InlineData("NativeLibraries={\"x86_64-pc-windows-msvc\"={codec={Kind=\"static\"}}}", "NativeLibraries entry 'codec' for x86_64-pc-windows-msvc requires an Input that is a .lib path without linker options.")]
+    [InlineData("NativeLibraries={\"x86_64-pc-windows-msvc\"={codec={Kind=\"static\" Input=\"native/codec.a\"}}}", "NativeLibraries entry 'codec' for x86_64-pc-windows-msvc requires an Input that is a .lib path without linker options.")]
+    [InlineData("NativeLibraries={\"x86_64-pc-windows-msvc\"={codec={Kind=\"static\" Input=\"/DEFAULTLIB:evil.lib\"}}}", "NativeLibraries entry 'codec' for x86_64-pc-windows-msvc requires an Input that is a .lib path without linker options.")]
+    [InlineData("NativeLibraries={\"x86_64-unknown-linux-musl\"={codec={Kind=\"static\" Input=\"native/codec.lib\"}}}", "NativeLibraries entry 'codec' for x86_64-unknown-linux-musl requires an Input that is a .a path without linker options.")]
+    [InlineData("NativeLibraries={t={codec={Kind=\"static\" Input=\"\"}}}", "NativeLibraries entry 'codec' for t requires an Input that is a path without linker options.")]
+    [InlineData("NativeLibraries={t={{Package={PackageId=\"p\" PackageVersion=\"1\"} Name=\"codec\"}}}", "NativeLibraries entry 'codec' for t requires an Input that is a path without linker options.")]
     public void AnIllTypedOrMiskindedValueFailsTheLoadWithItsOwnNote(string source, params string[] notes)
     {
         Assert.Equal(notes, Assert.Throws<ProjectConfigurationException>(() => ProjectFile.Load(Encoding.UTF8.GetBytes(source))).Failures);

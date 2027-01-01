@@ -66,6 +66,21 @@ internal static class DependencyConfiguration
         return true;
     }
 
+    /// <summary>Whether a text names a file or directory, of the extension if one is asked for, and is no linker option: the one rule for
+    /// OutputPath, a NativeLibraries Input (IMPL 20.2, 20.4) and a link manifest's paths (Build's ArtifactFiles.CheckPath).</summary>
+    /// <param name="path">The text.</param>
+    /// <param name="extension">The extension with its dot, or null for any.</param>
+    /// <returns>Whether it is such a path.</returns>
+    internal static bool ValidPath(string path, string? extension)
+    {
+        // An option: a leading '-', or a slash-prefixed linker option, which is also a fully qualified Unix path.
+        var colon = path.IndexOf(':');
+        var option = path.StartsWith('-') || (path.StartsWith('/') && colon > 0 && path.AsSpan(1, colon - 1).IndexOfAny('/', '\\') < 0);
+        return !string.IsNullOrWhiteSpace(path) && path.AsSpan().IndexOfAny("\0\r\n\"") < 0 && !option &&
+            (!path.StartsWith('/') || Path.IsPathFullyQualified(path)) &&
+            (extension is null || Path.GetExtension(path).Equals(extension, StringComparison.OrdinalIgnoreCase));
+    }
+
     /// <summary>Gets every independent failure of the directory-free configuration rules, empty when valid (SPEC 23.1.2).</summary>
     /// <param name="file">The configuration.</param>
     /// <returns>One note per failure; a failure that only another causes is left out.</returns>
@@ -209,6 +224,16 @@ internal static class DependencyConfiguration
             {
                 (failures ??= []).Add("PackageSources entries require either Store or PackageId, PackageVersion and Package.");
             }
+        }
+
+        if (file.Optimization is not ("O0" or "O2"))
+        {
+            (failures ??= []).Add("Optimization must be O0 or O2.");
+        }
+
+        if (file.OutputPath is { } output && !ValidPath(output, ".ll"))
+        {
+            (failures ??= []).Add("OutputPath must be a .ll path without linker options.");
         }
 
         // Test dependency resolution belongs to the test partition; the TestSources syntax is checked without reading those files.
