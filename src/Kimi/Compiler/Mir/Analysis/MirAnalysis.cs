@@ -79,7 +79,7 @@ internal sealed class MirAnalysis
         var reach = new MirReach(); // The one reachability walk: A3's runtime walks, the dataflow's block order and phases.
         this.cases = new(types);
         this.moves = new(types);
-        this.lints = new(reach);
+        this.lints = new(types, reach);
         this.flow = new(reach, this.cases);
         this.drops = new(types, this.moves, this.cases);
         this.init = new(this.flow, this.moves, this.cases, this.drops);

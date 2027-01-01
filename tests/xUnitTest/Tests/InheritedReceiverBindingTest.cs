@@ -110,23 +110,20 @@ public class InheritedReceiverBindingTest
     [InlineData("ref", "ref", ArgumentAdaptation.SameSemanticsReborrow)]
     [InlineData("uniq", "uniq", ArgumentAdaptation.SameSemanticsReborrow)]
     [InlineData("uniq", "ref", ArgumentAdaptation.CrossSemanticsBorrow)]
-    public void ProjectedCallsProveSharedReceiversAndRetainExclusiveObligations(string input, string expected, ArgumentAdaptation quality)
+    public void AProjectedCallBorrowsTheBaseInItsReceiversMode(string input, string expected, ArgumentAdaptation quality)
     {
         var c = CompilationTestHelper.ParseSuccess($"open struct Base<T>\n    public func f(self: {expected}/Self) -> i32 => 1\nopen struct Middle<U>: Base<U>\nstruct D: Middle<i32>\nfunc use(x: {input}/D) -> i32 => x.f()");
-        Assert.Equal(expected == "ref", c.Bind().IsComplete);
+        Assert.True(c.Bind().IsComplete, Describe(c));
         var call = Call(c);
-        Assert.Equal(expected == "ref", call.CallOf() is not null);
+        Assert.NotNull(call.CallOf());
         Assert.True(c.Binding.TryGetReceiverOperation(call, out var plan));
         Assert.Equal(ArgumentOperationKind.BaseBorrow, plan.Kind);
         Assert.Equal(quality, plan.Adaptation);
-        Assert.Equal(expected == "ref" ? ConstraintProof.Proven : ConstraintProof.Unknown, plan.ObjectCompatibility);
         Assert.NotNull(plan.BasePath!.Parent);
         Assert.Equal("Base", plan.BasePath.Type.Symbol!.Name);
         Assert.Equal("i32", plan.BasePath.Type.Components[0].Name);
         Assert.Same(((MemberAccessKoto)call.Method!).Left, plan.Source);
         Assert.Same(plan.SourceType!.Origin, plan.ParameterType!.Origin);
-        Assert.Equal(expected != "ref", c.Binding.Issues.Any(x => ReferenceEquals(x.Node, call) && x.Code == DiagnosticCode.Unsupported_Kd));
-        Assert.DoesNotContain(c.Binding.Issues, x => ReferenceEquals(x.Node, call) && x.Code == DiagnosticCode.UnprovenConstraint_Kd);
         Assert.False(c.Generate(TextWriter.Null));
     }
 
@@ -138,10 +135,9 @@ public class InheritedReceiverBindingTest
         Assert.False(c.Binding.TryGetReceiverOperation(Call(c), out _));
     }
 
-    // PLAN G1117 (R7-P9 U10b, M's f1; labels from SPEC 7.3.3, 9.6.1, 12.7): a member a base declares `uniq/Self`, reached through an object
+    // SPEC 7.3.3, 9.6.1, 12.7 (R7-P9 U10b): a member a base declares `uniq/Self`, reached through an object
     // input at n = 0 (an owned obj handle, an objuniq view) or below safe layers, projects the receiver to that base exclusively, as a
-    // value input does (7.3.3's base row: the object-kind column is the same). The call selects its BaseBorrow, whose ObjectCallCompatible
-    // proof is G1117's located Unsupported_Kd at the call, never NoApplicableOverload_Kd; a shared view is denied at its Place.
+    // value input does (7.3.3's base row: the object-kind column is the same); a shared view is denied at its Place.
     [Theory]
     [InlineData("func use()\n    var x = L.init()@obj\n    x.bump()", null)]
     [InlineData("func use(x: objuniq{origin a}/L) => x.bump()", null)]
@@ -149,14 +145,13 @@ public class InheritedReceiverBindingTest
     [InlineData("func use(x: uniq{origin b}/objuniq{origin a}/L) => x.bump()", null)]
     [InlineData("func use(x: uniq{origin b}/uniq{origin a}/(obj/L)) => x.bump()", null)]
     [InlineData("func use(x: objref{origin a}/L) => x.bump()", DiagnosticCode.SharedPathAccess_Kd)]
-    public void AnObjectInputProjectsAnExclusiveBaseReceiverToTheLimit(string use, DiagnosticCode? denied)
+    public void AnObjectInputProjectsAnExclusiveBaseReceiver(string use, DiagnosticCode? denied)
     {
         var c = CompilationTestHelper.ParseSuccess("open struct B\n    public var v: i32 = 0\n    public init() => ()\n    public func bump(self: uniq/Self) => self.v += 1\nstruct L : B\n    public init() : base() => ()\n" + use);
-        Assert.False(c.Bind().IsComplete);
-        var issue = Assert.Single(c.Binding.Issues);
+        Assert.Equal(denied is null, c.Bind().IsComplete);
         if (denied is { } code)
         {
-            Assert.Equal(code, issue.Code);
+            Assert.Equal(code, Assert.Single(c.Binding.Issues).Code);
             return;
         }
 
@@ -165,9 +160,6 @@ public class InheritedReceiverBindingTest
         Assert.Equal(ArgumentOperationKind.BaseBorrow, plan.Kind);
         Assert.Equal(SemanticsKind.Uniq, plan.AdaptedType!.Semantics);
         Assert.Equal("B", plan.BasePath!.Type.Symbol!.Name);
-        Assert.Equal(ConstraintProof.Unknown, plan.ObjectCompatibility);
-        Assert.Equal(DiagnosticCode.Unsupported_Kd, issue.Code);
-        Assert.Same(call, issue.Node);
     }
 
     [Fact]
@@ -178,7 +170,6 @@ public class InheritedReceiverBindingTest
         var access = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<MemberAccessKoto>().Single();
         Assert.True(c.Binding.TryGetReceiverOperation(access, out var plan));
         Assert.Equal(ArgumentOperationKind.StorageProjection, plan.Kind);
-        Assert.Equal(ConstraintProof.Proven, plan.ObjectCompatibility);
         Assert.Equal("i32", access.TypeOf()!.Name);
     }
 
@@ -389,13 +380,12 @@ public class InheritedReceiverBindingTest
     }
 
     [Fact]
-    public void ASelectedProjectedMethodDoesNotRetryAfterItsEffectProofFails()
+    public void AProjectedExclusiveMethodIsSelectedByItsArguments()
     {
         var c = CompilationTestHelper.ParseSuccess("open struct Base\n    public func f<U>(self: uniq/Self, x: U) -> i32 => 1\n    public func f(self: uniq/Self, x: i32) -> i32 => 2\nstruct D: Base\nfunc use(s: uniq/D, x: i32) -> i32 => s.f(x)");
-        Assert.False(c.Bind().IsComplete);
+        Assert.True(c.Bind().IsComplete, Describe(c));
         Assert.True(c.Binding.TryGetReceiverOperation(Call(c), out var plan));
         Assert.Equal(SemanticsKind.Uniq, plan.ParameterType!.Semantics);
-        Assert.Equal(ConstraintProof.Unknown, plan.ObjectCompatibility);
     }
 
     [Fact]
@@ -432,7 +422,6 @@ public class InheritedReceiverBindingTest
         var use = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<MemberAccessKoto>().Single();
         Assert.True(c.Binding.TryGetReceiverOperation(use, out var plan));
         Assert.Equal(ArgumentOperationKind.BaseBorrow, plan.Kind);
-        Assert.Equal(ConstraintProof.Proven, plan.ObjectCompatibility);
         Assert.Same(plan.SourceType!.Origin, plan.ParameterType!.Origin);
     }
 

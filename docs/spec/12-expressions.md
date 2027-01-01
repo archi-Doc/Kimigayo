@@ -180,56 +180,31 @@ let d = Point(1, 2)    // Error: write Point.init(1, 2).
 
 The member, overload, access and public contract are selected from the receiver's Type. A nonvirtual call uses that implementation; a virtual call uses the Dynamic Type's implementation of the same slot ([§6.4.3](06-declarations-and-containers.md#643-calls-and-conditional-slots)). The receiver is adjusted to the selected declaration's subobject ([§9.6.1](09-names-signatures-and-access.md#961-base-subobject-receiver-projection)). A projection to an `objref/Self` or `objuniq/Self` receiver that hides the complete derived Type needs the Owned erasure proof of a View upcast, checked after selection, except for operations on lexical `self` in an override body ([§6.4.5](06-declarations-and-containers.md#645-receiver-safety)).
 
-A call through an object borrow or base-subobject projection needs ObjectCallCompatible Proven ([§12.7](#127-object-receiver-compatibility)), except on a **complete Sealed payload**: when the View Target is exactly the receiver's complete Sealed Type, a `ref/Self` or `uniq/Self` receiver is acquired by the payload follow ([§13.5.5](13-operators-and-assignment.md#1355-follow)), implicitly ([§7.3](07-functions-and-callable-values.md#73-receivers)) or as `handle@follow.method()`, for an ordinary complete-value call (an exclusive one also needs [§15.1.5](15-ownership-and-lifetime-analysis.md#1515-access-operations-and-acquisition)). An argument always needs an explicit `@follow`. Open Views and base subobjects never undergo whole-value replacement or a Move that leaves them incomplete.
+On a **complete Sealed payload**, where the View Target is exactly the receiver's complete Sealed Type, a `ref/Self` or `uniq/Self` receiver is acquired by the payload follow ([§13.5.5](13-operators-and-assignment.md#1355-follow)), implicitly ([§7.3](07-functions-and-callable-values.md#73-receivers)) or as `handle@follow.method()`, for an ordinary complete-value call (an exclusive one also needs [§15.1.5](15-ownership-and-lifetime-analysis.md#1515-access-operations-and-acquisition)); through any other object borrow it may refer to a part of the object ([§12.7](#127-exclusive-receivers-of-open-structs)). An argument always needs an explicit `@follow`. Open Views and base subobjects never undergo whole-value replacement or a Move that leaves them incomplete.
 
-## 12.7. Object receiver compatibility
+## 12.7. Exclusive receivers of open structs
 
-**ObjectCallCompatible** is the public guarantee that a borrowed-receiver call preserves receiver completeness, access authority and its Type, Origin and Loan contract. Each call operation (a function, a custom or computed `get` or `set`, or a standard Contract witness bridge) has one status, Proven or NotProven, never one per instantiation. Standard `get` and `set` are Place operations, not calls: borrowing `Box<T>.item` with `@ref` does not need `T is Copy`.
-
-An operation's ObjectCallCompatible status is part of its public contract. It is the least fixed point of the effect rules of [§12.7.1](#1271-effect-rules) over the operation's body and the bodies of its explicit specializations, determined by these rules alone and not by analysis precision or optimization. Changing a body can therefore change the status, and with it the acceptance of calls through object borrows or base-subobject projections; consumers of the declaring Kotonoha rely on the status. It is checked after overload selection and never excludes or reselects a candidate ([§7.3](07-functions-and-callable-values.md#73-receivers)). Caller premises, Type arguments, the Dynamic Type or a selected specialization cannot strengthen it. An invalid body is an error and a body whose verification is unsupported is Unsupported ([§23.1.1](23-compiler-services.md#2311-categories)); neither is NotProven.
+Where `Self` is an open struct, a `uniq/Self` receiver may refer to a part of a larger object: a base subobject ([§9.6.1](09-names-signatures-and-access.md#961-base-subobject-receiver-projection)) or the payload of an open View ([§12.6](#126-object-member-calls)). A function, setter or specialization with such a receiver therefore uses exclusive access to the whole of `self` only to reach a part of it or as the receiver of an instance function (also written `Type.f(self)`, [§7.3.4](07-functions-and-callable-values.md#734-unbound-references)), an accessor, an element access or an iteration entry. Any other exclusive use, such as a write of `self@follow` or a local binding, `match` Subject, capture, argument, payload or result that would hold it, also as the source of a selection ([§14.9.1](14-control-flow.md#1491-result-sources)), is an error in the declaration. A function that writes or hands on the whole object takes it as a parameter without being its receiver, such as `func renew(target: uniq/Counter)`: only a receiver is projected, so an argument is always a complete object. An unsafe body keeps the same limit through raw pointers, as part of its contract ([§5.2.1](05-raw-pointers-and-unsafe-memory.md#521-access-conditions)). An `objuniq/Self` receiver needs no such rule: an open View is never a whole-value target ([§15.7](15-ownership-and-lifetime-analysis.md#157-whole-value-updates)).
 
 ```kimi
-open struct Base
+open struct Counter
     public var count: i32 = 0
     public init() => ()
-    public virtual func g(self: objref/Self) -> i32 => 0
-    public virtual func f(self: objref/Self) -> i32 => 0
-    public func bump(self: uniq/Self) => self.count += 1            // Proven.
-    public func reset(self: uniq/Self) => self@follow = Base.init() // NotProven.
+    public func bump(self: uniq/Self) => self.count += 1                 // Valid: reaches a part of self.
+    public func bumpTwice(self: uniq/Self)
+        self.bump()                                                      // Valid: self is a receiver.
+        Counter.bump(self)                                               // Valid: the same receiver.
+    public func reset(self: uniq/Self) => self@follow = Counter.init()   // Error: writes the whole of self.
+    public func chained(self: uniq/Self) -> uniq{self}/Self => self      // Error: the result would hold the whole of self.
+    public func half(self: uniq/Self)
+        let me = self                                                    // Error: a local would hold the whole of self.
+        let view: ref/Self = self                                        // Valid: a shared use.
+        self.count = view.count / 2
+    public func renew(target: uniq/Counter) => target@follow = Counter.init()   // Valid: an argument is a complete Counter.
 
-struct Derived<U> : Base
-    var item: U
-    override func f(self: objref/Self) -> i32
-        return self.g()   // Projection of lexical self: covered by the slot's evidence.
+struct Named : Counter
 
-func use(d: uniq/Derived<i32>)
-    d.bump()
-    d.reset()  // Error: would replace the base inside Derived.
+func use(named: uniq/Named)
+    named.bump()             // Valid: the receiver is the base subobject.
+    // Counter.renew(named)  // Error: an argument has no base projection.
 ```
-
-### 12.7.1. Effect rules
-
-Every admitted Type and Origin binding is verified under the declaration's Signature, Constraints and premises ([§8.3](08-generics-constraints-and-contracts.md#83-constraint-proof)–[§8.15](08-generics-constraints-and-contracts.md#815-generic-body-checking)), never under Constraints inferred from the body, and every Type-checked path counts.
-
-**Storage relations.** An effect's target is related to a receiver or input root as Whole (the root), Base (base edges only), Part (through a Field, Tuple or array element), Separate (proven disjoint from the root by the Place-overlap rules of [§15.6.2](15-ownership-and-lifetime-analysis.md#1562-place-overlap-and-conflicts)) or MayAlias (any relation that is neither Whole, Base, Part nor Separate). A referent reached through a stored reference is related through the Places named by the Loans the reference carries ([§15.6](15-ownership-and-lifetime-analysis.md#156-borrow-checking)). Separation from one root proves nothing about another, and a payload follow does not turn Whole into Part or Separate. `=` and `@exchange` are Replacements of their target; `@swap` is an Exchange of its two Places.
-
-| Effect on the receiver | Result |
-| --- | --- |
-| Replace, exchange, reconstruct or take ownership of Whole or Base | Violation, unless the target is proven complete and the operation is legal under [§15.7](15-ownership-and-lifetime-analysis.md#157-whole-value-updates) |
-| A Move out of it that leaves it incomplete | Violation, even if restored later |
-| Part Replacement or Exchange; permitted reads and borrows; effects on a Separate target | No violation |
-| Escape of unrestricted exclusive access to it or a base, through a result, a store, a capture or a callee | Violation, unless a legal complete-target borrow |
-| MayAlias, or unsafe access that may reach it | Unproven effect |
-| Call, accessor, default, cleanup | Callee effects mapped through arguments and captures |
-
-A callee's whole replacement mapped onto a caller's Part keeps that target's base-subobject restrictions, and a permitted effect stays permitted on a target that may alias.
-
-**Reached operations.** Only operations reached through the receiver and what derives from it count: the receiver's Loan is live for the whole call ([§15.6.4](15-ownership-and-lifetime-analysis.md#1564-calls)), so an operation on its storage through any other path (another argument, a capture, a static access, a callee with unknown effects) is rejected at that call ([§15.6.2](15-ownership-and-lifetime-analysis.md#1562-place-overlap-and-conflicts)), or is undefined behavior for raw access ([§5.2.1](05-raw-pointers-and-unsafe-memory.md#521-access-conditions)). A `ref/Self` receiver reaches only reads and shared borrows, so an operation with one, including every custom or computed `get` and shared standard witness bridge ([§11.9.2](11-properties.md#1192-standard-access-witnesses)), is Proven exactly when it is valid.
-
-**Exclusive input bound.** A callee affects its inputs at most as [§8.11.3](08-generics-constraints-and-contracts.md#8113-checking-and-use) rule 1 permits, and its results keep the dependencies its signature states ([§15.6.4](15-ownership-and-lifetime-analysis.md#1564-calls)). A `ref` input has only read and shared-borrow effects ([§15.6.2](15-ownership-and-lifetime-analysis.md#1562-place-overlap-and-conflicts)). On an exclusive input this is at most one completeness-preserving Replacement of the actual target, unsafe code included ([§5.2.3](05-raw-pointers-and-unsafe-memory.md#523-taking-from-raw-places)), and unproven effects inside a callee contribute no more. The bound preserves a receiver Part and violates its Whole or Base unless the operation carries the virtual slot completeness guarantee ([§6.4.5](06-declarations-and-containers.md#645-receiver-safety)); that guarantee excuses only this bound, and the call's other effects and Loans still count.
-
-**Calls.** Effects propagate to the least fixed point over recursion, with the summary domain of [§15.6.4](15-ownership-and-lifetime-analysis.md#1564-calls); recursion alone is not unproven. Indirect and generic-requirement calls use requirement effect bounds ([§8.11](08-generics-constraints-and-contracts.md#811-effect-bounds)), and calls through Callable-constrained parameters compose through the actual arguments ([§8.11.4](08-generics-constraints-and-contracts.md#8114-callable-effect-bounds)). Without a validated summary or requirement effect bound, a call contributes the exclusive input bound and, for static storage, the unknown effects of [§15.6.4](15-ownership-and-lifetime-analysis.md#1564-calls). A receiverless function has input-root effects but no status. The fixed point never proves a circular conformance; Finality applies as usual.
-
-### 12.7.2. Implementation families
-
-An implementation passes [§12.7.1](#1271-effect-rules) when no admitted binding yields a Violation or an Unproven effect. An operation is Proven exactly when its ordinary body and every implementation in its explicit-specialization set pass, whether or not an implementation is called; otherwise it is NotProven. The set is closed after environment selection and declaration collection. The ordinary body is verified over all admitted bindings, without subtracting specialized ones, and each specialization under its substituted contract. An incompatible specialization makes the operation NotProven but is not an error for that reason; its declared Signature, Constraint, Safety and Effect obligations still apply. A use is checked against the original public contract before an implementation is selected ([§8.13.3](08-generics-constraints-and-contracts.md#8133-selection)).

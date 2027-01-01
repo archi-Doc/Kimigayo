@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Kimi.Checking;
+using Kimi.Csp;
 using Kimi.Diagnostics;
 using static System.FormattableString;
 
@@ -105,13 +106,16 @@ internal sealed record RepairName(string State, string Target, bool Debug, Check
     private static int? Counted(string text) => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 0 ? number : null;
 }
 
-/// <summary>An edit as a client writes it: a document, named from the project's folder, and the one thing that becomes of it; or a repair.</summary>
-internal sealed record WrittenEdit(string? Document = null, string? Quote = null, string? New = null, string? Content = null, string? Create = null, bool Delete = false, string? As = null, RepairName? Repair = null)
+/// <summary>An edit as a client writes it: a document, named from the project's folder, and the one thing that becomes of it, or of a declaration; or a repair.</summary>
+internal sealed record WrittenEdit(string? Document = null, string? Quote = null, string? New = null, string? Content = null, string? Create = null, bool Delete = false, string? As = null, RepairName? Repair = null, string? Declaration = null, DeclarationPart? Part = null)
 {
+    /// <summary>The parts of a declaration as a client and an answer write them, in the order of <see cref="DeclarationPart"/>.</summary>
+    public static readonly string[] Parts = Array.ConvertAll(Enum.GetNames<DeclarationPart>(), static x => x.ToLowerInvariant());
+
     /// <summary>Reads an edit.</summary>
     /// <param name="edit">The object.</param>
     /// <param name="called">How a refusal names it.</param>
-    /// <returns>The edit with its document and the one thing, or with a repair alone.</returns>
+    /// <returns>The edit with its document or declaration and the one thing, or with a repair alone.</returns>
     /// <exception cref="TryException">It has a member or a combination of members that no edit has.</exception>
     public static WrittenEdit Read(JsonElement edit, string called)
     {
@@ -122,6 +126,8 @@ internal sealed record WrittenEdit(string? Document = null, string? Quote = null
             read = name switch
             {
                 "document" => read with { Document = Text() },
+                "declaration" => read with { Declaration = Text() },
+                "part" => read with { Part = Array.IndexOf(Parts, Text()) is >= 0 and var part ? (DeclarationPart)part : throw Bad($"needs in \"part\" one of {string.Join(", ", Parts)}") },
                 "quote" => read with { Quote = Text() },
                 "new" => read with { New = Text() },
                 "content" => read with { Content = Text() },
@@ -129,7 +135,7 @@ internal sealed record WrittenEdit(string? Document = null, string? Quote = null
                 "delete" => value.ValueKind == JsonValueKind.True ? read with { Delete = true } : throw Bad($"has \"delete\":{DiagnosticText.Bound(value.GetRawText()).Text}: send \"delete\":true, or leave it out"),
                 "as" => read with { As = TryArguments.IsNumber(Text()) ? value.GetString() : throw Bad("needs in \"as\" the number of a state that an answer showed") },
                 "repair" => read with { Repair = RepairName.Read(Text()) ?? throw Bad("needs in \"repair\" the text that an answer gives with a repair, such as 0570a0227154:x86_64-pc-windows-msvc:false:Product:17:1") },
-                _ => throw TryException.Refuse(RefusalReason.UnknownArgument, "edits", $"{called} has a member \"{DiagnosticText.Bound(name).Text}\", which try does not know; an edit has document with quote and new, content, create, delete or as, or it has repair alone."),
+                _ => throw TryException.Refuse(RefusalReason.UnknownArgument, "edits", $"{called} has a member \"{DiagnosticText.Bound(name).Text}\", which try does not know; an edit has document with quote and new, content, create, delete or as; or declaration with new, and where they are wanted part, quote and document; or repair alone."),
             };
 
             string Text() => value.ValueKind == JsonValueKind.String ? value.GetString()! : throw Bad($"needs a text in \"{name}\"");
@@ -139,11 +145,16 @@ internal sealed record WrittenEdit(string? Document = null, string? Quote = null
         return read switch
         {
             { Repair: not null } => read == new WrittenEdit(Repair: read.Repair) ? read : throw Bad("has \"repair\" with another member: a repair holds its document, its places and its texts"),
-            { Document: null or "" } => throw Bad("names no \"document\""),
-            { Quote: null, New: not null } when whole == 0 => throw Bad("has \"new\" without \"quote\": \"new\" takes the place of a quotation. To replace the whole document send \"content\""),
+            { Document: null, Declaration: null } or { Document: "" } => throw Bad("names no \"document\""),
+            { Declaration: "" } => throw Bad("has an empty \"declaration\": name one from the outermost on, as in Group.Type.member"),
+            { Declaration: null, Part: not null } => throw Bad("has \"part\" without \"declaration\", of which it is a part"),
+            { Declaration: not null } when whole != 0 => throw Bad("has \"declaration\" with \"content\", \"create\", \"delete\" or \"as\", which are of a whole document: \"new\" takes the place of a declaration, and an empty one deletes it"),
+            { Declaration: not null, New: null } => throw Bad("has \"declaration\" without \"new\": say what takes its place, an empty text to delete it"),
+            { Part: DeclarationPart.Before or DeclarationPart.After or DeclarationPart.End, Quote: not null } => throw Bad($"has \"quote\" with \"part\":\"{Parts[(int)read.Part]}\", which is a place between lines, without a text"),
+            { Declaration: null, Quote: null, New: not null } when whole == 0 => throw Bad("has \"new\" without \"quote\" or \"declaration\", whose place it takes. To replace the whole document send \"content\""),
             { Quote: not null, New: null } when whole == 0 => throw Bad("has \"quote\" without \"new\": say what takes its place, an empty text to delete it"),
             { Quote: "" } => throw Bad("has an empty \"quote\", which stands everywhere: quote some text"),
-            _ when whole + (read.Quote is null && read.New is null ? 0 : 1) != 1 => throw Bad("must do exactly one thing: \"quote\" with \"new\", \"content\", \"create\", \"delete\" or \"as\""),
+            _ when whole + (read is { Quote: null, New: null, Declaration: null } ? 0 : 1) != 1 => throw Bad("must do exactly one thing: \"quote\" or \"declaration\" with \"new\", \"content\", \"create\", \"delete\" or \"as\""),
             _ => read,
         };
 

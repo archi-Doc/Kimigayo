@@ -74,17 +74,16 @@ public class GenericCallFormationBindingTest
         Assert.Equal(records, string.Join('|', DiagnosticCorpus.Check(source).Diagnostics.Select(x => x.Span is { } span ? $"{x.Code} {source.Substring(span.Start, span.Length)}" : x.Code).Order(StringComparer.Ordinal)));
     }
 
-    // PLAN G464, E3e ruling 15 (a) (SPEC 23.1.2, 15.2.3; R7-C2e2 e2-5a): a use rests only on the written Type syntax under its own
-    // syntax; a declaration's written Type keeps the states its occurrences' judgments give it. `needOwned(r)` proves R<i32> Owned by
-    // reading R's stored Type, whose `S<R<Wrap<T>>>` is unproven under an Array layer, so the use keeps its own UnprovenConstraint_Kd
-    // beside the Field's and the written occurrence's (rf3; ComponentSummaryTest counts the family's records).
+    // SPEC 15.2.3, 23.1.2 (DECISIONS Q183; PLAN G464): `needOwned(r)` proves R<i32> Owned by what R stores alone. The Constraint of the stored
+    // `S<R<Wrap<T>>>`, unproven under an Array layer, has its records at the Field and at the written occurrence, and the use has none (rf3;
+    // ComponentSummaryTest counts the family's records).
     [Fact]
-    public void AUseReadingADeclarationsWrittenTypeKeepsItsRecord()
+    public void AUseOwesNothingToAStoredTypesConstraint()
     {
         var source = "struct S<U>\n    U is Owned\n    public var u: U\nstruct Wrap<A>\n    public var a: A\nstruct R<T>\n    let next: Array<S<R<Wrap<T>>>>\n" +
             "func needOwned<V>(v: ref/V)\n    V is Owned\n    ()\nfunc use1(r: ref/R<i32>) -> ()\n    needOwned(r)\npublic func main() => ()\n";
         Assert.Equal(
-            ["UnprovenConstraint_Kd let next: Array<S<R<Wrap<T>>>>", "UnprovenConstraint_Kd S<R<Wrap<T>>>", "UnprovenConstraint_Kd needOwned(r)"],
+            ["UnprovenConstraint_Kd let next: Array<S<R<Wrap<T>>>>", "UnprovenConstraint_Kd S<R<Wrap<T>>>"],
             DiagnosticCorpus.Check(source).Diagnostics.Select(x => x.Span is { } span ? $"{x.Code} {source.Substring(span.Start, span.Length)}" : x.Code));
     }
 

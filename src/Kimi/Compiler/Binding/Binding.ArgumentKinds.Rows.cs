@@ -439,7 +439,7 @@ public sealed partial class Binding
         if (row.Contribution == Contribution.Signature)
         {
             inference = solution.BeginInference();
-            DiscoverPremiseOrigins(inference, type);
+            this.DiscoverPremiseOrigins(inference, type);
         }
         else if (inference is null)
         {
@@ -477,7 +477,7 @@ public sealed partial class Binding
                 {
                     if (new RelationWalk(this, this, solution.Call, OriginPart.Everywhere).Fits(own, form, variance))
                     {
-                        this.CollectOriginInference(form, own, solution.BeginInference(), solution.Call, ComposePolarity(result ? -1 : 1, variance), result);
+                        this.CollectOnce(form, own, solution.BeginInference(), solution.Call, ComposePolarity(result ? -1 : 1, variance), result);
                     }
 
                     Part(form, form, own, variance, ref solution); // The parts of it that a premise alone states.
@@ -486,7 +486,7 @@ public sealed partial class Binding
 
                 if (classes?.StatedApplication(type, own, variance, solution.Call) is { } stated)
                 {
-                    this.CollectOriginInference(type, stated, solution.BeginInference(), solution.Call, result: result);
+                    this.CollectOnce(type, stated, solution.BeginInference(), solution.Call, result: result);
                 }
             }
 

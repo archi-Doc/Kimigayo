@@ -494,7 +494,7 @@ public sealed partial class Binding
                 }
 
                 var inference = this.BeginInference();
-                if (binding.SlotSkeleton(type, head, this.Frame.BindsCovariantly(g), waits, this.Call, inference, g) is not { } skeleton)
+                if (binding.SlotSkeleton(type, head, waits, this.Call, inference, g) is not { } skeleton)
                 {
                     continue;
                 }

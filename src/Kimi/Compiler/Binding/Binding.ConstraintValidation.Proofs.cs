@@ -91,7 +91,7 @@ public sealed partial class Binding
     // What the proof scope in progress read: the slot of the channel's stack at its depth.
     private ref ProofReads ScopeReads => ref this.proofScopes[this.proofNesting];
 
-    // What the judgment in progress, and the last one, read so far: a premise's question judges nothing and leaves it as it is (Unavailable, StandsAtItsType, AlternativeRows).
+    // What the judgment in progress, and the last one, read so far: a premise's question judges nothing and leaves it as it is (Unavailable, StandsAtItsType, AlternativeRows, StandsAt).
     private (ProofReads Reads, CallableUnknown? Unknown, ClauseFact? Clause, ICheckCause? Cause) JudgingFacts
     {
         get => (this.ScopeReads, this.failedUnknown, this.failedClause, this.failedCause);

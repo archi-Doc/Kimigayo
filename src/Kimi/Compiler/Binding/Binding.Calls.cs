@@ -568,12 +568,10 @@ public sealed partial class Binding
                 return null;
             }
 
-            receiverOperation = receiverOperation with { ObjectCompatibility = receiverOperation.BasePath is null ? ConstraintProof.Proven : ProjectedReceiverProof(symbol) };
             this.receiverOperations[call] = receiverOperation;
-            if (receiverOperation.ObjectCompatibility != ConstraintProof.Proven)
+            if (receiverOperation is { BasePath: not null, ParameterType.Semantics: SemanticsKind.ObjUniq })
             {
-                // Pending effect verification is an implementation boundary, not a
-                // completed public NotProven guarantee (SPEC 12.7).
+                // Valid (SPEC 9.6.1); a limit until PLAN G156: the borrow check loses the reservation at the view's upcast, so freed memory would be read.
                 return this.RecordPending(call, BindingRequirement.Unsupported, []);
             }
         }

@@ -869,3 +869,7 @@
   + Name="Binding.DefaultArgumentMove"
     Description="the default expression does not move a prepared argument"
     Code="DefaultArgumentMove_Kd"
+
+  + Name="Binding.WholeReceiverUse"
+    Description="an exclusive use of a self that may be a part of a larger object reaches a part of it or is a receiver"
+    Code="WholeReceiverUse_Kd"
