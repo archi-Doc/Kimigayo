@@ -45485,6 +45485,30 @@ Entries of the Compiler Server Protocol's stages ([part one](<../proposals/2026-
   - **Rule.** Where a Type argument gives the longer end of such a condition, a solve reads that end by its image at the use, as of every other premise (`WellFormedPremises`, `AtUse`). The shorter end keeps the callee's terms: where a Type argument gives it, the condition bounds none of the call's Origins (15.6.4 step 3), and a pair's own Origin of the callee is no variable of the solve.
   - **Shown by** `f-repairs/g2017/s2/t/fa-own-body`, `fa-other-body` (VALID, refused before) and their INVALID twins. For the shorter end `f-repairs/g2017/rv2/third/pd-v` and `pd-i` (the rows `inferred`, `inferred-i`): an omitted result takes a pair's own Origin `o` without naming it (15.4.3 rule 2), an associated Type inferred from it keeps it (8.5.5), and the conformance publishes `h outlives o`. Both verdicts are the same before and after.
   - **Rejected.** A second test of the shorter end where the bounds are chosen (`GivenByArgument` in `BoundingEvidence`): the solve has no variable there, so the condition bounds nothing without it.
+- **R7-M945 A recording fit judges Origins only where its structure holds (PLAN G1344)** (Back, 2027-01-02; Binding; Minor by size, an
+  acceptance mover; Q-1996; design `artifacts/units/matchlocal/design.md`) SPEC 15.6.1, 10.2, 15.4.4.
+  - Decision: a fit that records what its walk finds (`FitsTypeAt`, `CheckTypeUse`) first asks the structural part
+    (`SameStructuralPart`). Where that fails, its walk compares no Origin (`OriginPart.Everywhere`), so the fit leaves neither a bound
+    of an Origin that an open initializer infers nor a row of its body, whatever the walk meets before the failure. One member decides
+    it for both entries (`Binding.FitOriginPart`, `Binding.ValueFits.cs`).
+  - Why: a bound is recorded while the walk runs (`FitOriginOutlives`), before the walk can know that a later part fails. So a source
+    that then took its late adaptation (SPEC 10.2, "One shared reference through layers") left the Origin of its outer layer behind:
+    `let t: ref/i32 = match o`, with `.Some(let v) => v` and `.None => b`, was refused at `return t`, and a name of `t`'s Origin stood
+    for less than it is, by which an invalid program was accepted (`bound-i`; no harm was shown).
+  - Two walks, and when: the second is made only where both Types carry an Origin and their erased Types differ: an adaptation, a
+    mismatch, an array hole, an identity premise. Everywhere else the structure is one by identity (`TyCtxt.Erase`).
+  - Supersedes: R7-M234's counted move (`r3-d2` has one record again, as SPEC 15.6.1 says), and BU-216 in part: the
+    use-site fit walks once where the two Types are one but for their Origins. BU-216's rule past a Function part's failed condition stands: a condition is no structure.
+  - A part whose structure is Unknown (a projection rested on a reached limit's record, `RelationWalk.Held`) does not hold, so it forms no
+    relation either; the limit's record stands.
+  - Cost beside dev W-789 (`matchlocal/cnt/`, `t/cnt-*.tsv`): the relation's steps of the `let` DAGs of
+    `ALetDagsRelationWalkStepsGrowEquallyAtEachLevel` are the same (96, 158, 236, 330); 200 functions that each adapt a source: 4,600
+    steps for 4,200. Bytes of one whole compilation: +5 % on those small DAGs (the erased Type of each region Type), +1 % on 200 plain
+    locals, +2 % on the 200 that adapt. Asking the structure by the walk alone, without the erased Types: twice the steps (184 for 96)
+    and no byte less, so it is rejected.
+  - Rejected: asking the structure in `FitsJoin` alone (mends the local, leaves the surplus record of every other fit); walking the
+    parts before the outer position (a sibling's mismatch still comes too late, and the order of the facts moves); taking the bounds
+    back after the walk (two writers to unwind); forming no row in the reader alone (the bounds of an open initializer stay).
 - **R7-M895 What an unresolved projection outlives takes what it names, unless the body that asks proves it Owned (PLAN G4178, G4259)** (Middle, 2027-01-01; Q-1871 with Q-1922, W-783; the owner's Q174 and Q175; Binding, `Binding.ContractFlow`, `TyCtxt.ContractFlow`; class 1, harm in safe code; an acceptance mover) SPEC 15.2.3, 15.6.4, 8.6.3. Supersedes R7-M476's "The subject" for the contract graph.
   - **Rule.** Where a contract has an unresolved projection outlive an Origin, by a relation or by an identity that it states, each Loan of the projection's subject comes there, beside those of its Origin arguments and of its Contract reference (`Binding.AddHeldParts`). One condition, no list of rules. A projection whose subject, the identities applied, declares the conformance is none: it is what the conformance states (`KnownForm`, `OfForm`; `MirBorrowsTest.AnItemWhoseSubjectIsAKnownTypeIsWhatThatStates`; `ContractFlowTest.ACallsContractRelatesItsPlaces`, its two rows with `Wd` and `Tg`).
   - **Who takes it away.** The body that asks, where it proves the projection `Owned` at the call's own Origins: `TyCtxt.Carries`, the one question whether a Loan can stand in a hidden part. Whatever a callee's Constraints say of the projection, the caller has proven at the call, so his premises are the one source. An identity tells which Type the projection is, not which Origins are one (`ref{v}/string` may be `ref{w}/string`).
