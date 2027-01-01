@@ -91,7 +91,7 @@ internal sealed partial class MirBorrows
             if (group < 0)
             {
                 kind = this.Destruction(type);
-                this.Observing(place, type);
+                this.Observing(place);
             }
             else
             {
