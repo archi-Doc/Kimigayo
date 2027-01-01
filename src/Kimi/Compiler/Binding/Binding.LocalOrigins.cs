@@ -187,7 +187,9 @@ public sealed partial class Binding
     // of the local's declarations are resolved (HandOmittedBounds); the declaration's rows over them join them at its block
     // (RecordReplacedRows). `slot` is the local's next region slot (BindVariableCore). A body inside the initializer bounds an Origin by its rows
     // over it, read first: each with what that body, by now bound and classified, publishes of its longer end (PublishedBound; SPEC 15.8.2;
-    // PLAN G2269); but an input of the local's Function Type, fixed for every call, takes no bound of such a body (OpensAsLocalInput; 15.6.5: PLAN G2841 for the others). `begin` is the obligations' count before the local's declaration bound: a set Type written in the initializer is bound
+    // PLAN G2269), and leaves it as a row of the local's own body (BoundInitializerOrigin): that body's chains lead on from it through a `var` local's region, while the nested
+    // body's own row, which reads the region as its value, holds wherever they lead (15.6.5); but an input of the local's Function Type, fixed for every call, takes no bound of such a body
+    // (OpensAsLocalInput; 15.6.5: PLAN G2841 for the others). `begin` is the obligations' count before the local's declaration bound: a set Type written in the initializer is bound
     // with the declaration's sets (SPEC 15.4.4), before the initializer, and forms its published conditions there.
     private BoundType ResolveInitializerOrigins(BoundType type, OriginDeclaration declaration, VariableKoto local, BindingScope scope, int begin, ref int slot)
     {
@@ -196,7 +198,7 @@ public sealed partial class Binding
             if (this.obligations[i] is { Kind: BindingObligationKind.OriginOutlives, OnlyChecks: false, Longer: not null, Shorter: { } shorter, Body.IsBody: true } row &&
                 row.Body != shorter.Body && this.InitializerInfers(shorter, row.Use, local) && !this.OpensAsLocalInput(shorter, row.Use) && this.PublishedBound(row) is { } published)
             {
-                this.RecordInitializerBound(shorter, published, row.Use, row.Cases.Fixed, row.Own);
+                this.BoundInitializerOrigin(local, shorter, published, row.Use, row.Cases.Fixed, row.Own);
             }
         }
 

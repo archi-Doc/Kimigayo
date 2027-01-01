@@ -212,10 +212,8 @@ public sealed partial class SnapshotTest
             // The second computation.
             var computed = new bool[2];
             start.CopyTo(this.disk, 0);
-            var decided = touched.ToDictionary(static i => i, i => !this.loads ? ApplyDecision.Conflict : this.disk[i] == after[i] ? ApplyDecision.Already :
-                this.disk[i] == before[i] && this.known[i] == before[i] ? ApplyDecision.Write : ApplyDecision.Conflict);
+            var decided = touched.ToDictionary(static i => i, Decide);
             Assert.Equal(touched.Select(this.At), done.Documents.Select(static x => x.File.Value));
-            Assert.Equal(decided.Values, done.Documents.Select(static x => x.Decision));
             var refused = decided.ContainsValue(ApplyDecision.Conflict);
             int[] written = refused ? [] : [.. touched.Where(i => decided[i] == ApplyDecision.Write).OrderBy(i => before[i] is null ? 0 : after[i] is null ? 2 : 1)];
             Assert.Equal(written.Length != 0, done.Begun);
@@ -238,6 +236,8 @@ public sealed partial class SnapshotTest
                 }
             }
 
+            // Where nothing was written it is decided again, on what stands then.
+            Assert.Equal(results.Count != 0 && results.Values.All(static x => x.Outcome == WriteOutcome.NotWritten) ? touched.Select(Decide) : decided.Values, done.Documents.Select(static x => x.Decision));
             foreach (var (i, told) in touched.Zip(done.Documents))
             {
                 Assert.Equal(results.TryGetValue(i, out var result) ? result.Outcome : null, told.Result?.Outcome);
@@ -254,6 +254,9 @@ public sealed partial class SnapshotTest
             {
                 this.Show(done.Standing);
             }
+
+            ApplyDecision Decide(int i) => !this.loads ? ApplyDecision.Conflict : this.disk[i] == after[i] ? ApplyDecision.Already :
+                this.disk[i] == before[i] && this.known[i] == before[i] ? ApplyDecision.Write : ApplyDecision.Conflict;
 
             DiskWriter Writer(string path, InputState was, InputState next)
             {

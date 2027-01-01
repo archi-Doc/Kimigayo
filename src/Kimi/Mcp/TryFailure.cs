@@ -9,7 +9,7 @@ using static System.FormattableString;
 
 namespace Kimi.Mcp;
 
-/// <summary>Why <c>try</c> gives no check.</summary>
+/// <summary>Why a call does nothing.</summary>
 internal enum TryFailureKind : byte
 {
     InvalidRequest,
@@ -18,9 +18,12 @@ internal enum TryFailureKind : byte
     PlaceNotDecided,
     Conflict,
     InvalidChangeSet,
+    UnsupportedCapability,
 }
 
-/// <summary>What is wrong with an invalid request.</summary>
+/// <summary>What is wrong with an invalid request. The last four are those of <c>apply</c>. NeverStood: the disk was never the state from which the candidate is to be written,
+/// as far as the client knows. NotMadeFromIt: the candidate does not come from that state by the client's edits. OtherDocuments: others differ between the two than the
+/// request names. NoSuchAnswer: no answer had the number.</summary>
 internal enum RefusalReason : byte
 {
     UnknownArgument,
@@ -36,9 +39,18 @@ internal enum RefusalReason : byte
     EditsWithStart,
     RepairOfAnotherCheck,
     NoSuchRepair,
+    NeverStood,
+    NotMadeFromIt,
+    OtherDocuments,
+    NoSuchAnswer,
 }
 
-/// <summary>The answer of a call that gives no check; <c>try.output.schema.json</c> describes its members.</summary>
+/// <summary>What the text of a failure says for its tool.</summary>
+/// <param name="Nothing">What was not done.</param>
+/// <param name="Kept">What to do where a state is not kept.</param>
+internal sealed record FailureWords(string Nothing, string Kept);
+
+/// <summary>The answer of a call that does nothing; the schema of each tool's output describes the members that it can have.</summary>
 internal sealed record TryFailure(TryFailureKind Failure, string Message, RefusalReason? Reason = null, string? Argument = null)
 {
     /// <summary>Initializes a new instance of the <see cref="TryFailure"/> class for edits that cannot be made; the first one names the failure of the call.</summary>
@@ -60,6 +72,9 @@ internal sealed record TryFailure(TryFailureKind Failure, string Message, Refusa
     public LookedBelow? LookedBelow { get; init; }
 
     public AnswerList<FailedEdit>? Edits { get; init; }
+
+    /// <summary>Gets the documents that an apply would have to name.</summary>
+    public ApplyDocuments? Documents { get; init; }
 
     public TryArguments? Next { get; init; }
 }

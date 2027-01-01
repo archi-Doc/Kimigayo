@@ -36,7 +36,7 @@ public sealed partial class Binding
     {
         var factory = this.Library.GetSymbol(ObjectFactoryId(target.Semantics))!;
         var argument = new BoundArgumentOperation(conversion.Left, source, source, ArgumentOperationKind.Value, ArgumentAdaptation.Exact, ParameterIndex: 0);
-        destination.Set(this, factory, target, null, [argument.ParameterIndex], [source], inputOrigins: [this.PlaceOrigin(conversion.Left)], operations: [argument]);
+        destination.Set(this, factory, target, null, [argument.ParameterIndex], [source], inputOrigins: [this.PlaceOrigin(conversion.Left, PlaceUse.Shared)], operations: [argument]);
         destination.AdaptationSource = conversion;
         return destination;
     }
@@ -103,7 +103,9 @@ public sealed partial class Binding
         // A value application: the object family above takes every source an object case borrows, so its cases are value Borrows, at one
         // Origin.
         // That application is not PairApplication's: over the pair's own target (`x: T`) PairApplication gives the annotated original.
-        var origin = (admitted & SemanticsMask.Borrow) == 0 ? null : this.SlotOrigin(conversion.Left);
+        const SemanticsMask Exclusive = SemanticsMask.Uniq | SemanticsMask.ObjUniq;
+        var lent = admitted & SemanticsMask.Borrow;
+        var origin = lent == 0 ? null : this.SlotOrigin(conversion.Left, (lent & Exclusive) == 0 ? PlaceUse.Shared : (lent & ~Exclusive) == 0 ? PlaceUse.Exclusive : PlaceUse.ByCase);
         var target = origin is null ? this.PairApplication(semantics.Pair, payload, null)
             : this.types.Intern(BoundTypeKind.SemanticsApplication, semantics.Pair, SemanticsKind.Parameter, [payload], origin: origin);
         return this.BindCaseAdaptation(conversion, scope, source, target, true);
@@ -164,7 +166,7 @@ public sealed partial class Binding
         plan.Operations = operations;
         plan.IsShorthand = shorthand;
         plan.AddressBorrow = (operations & (1U << (int)ConversionBinding.Address)) == 0 ? null
-            : this.types.Reference(SemanticsKind.Ref, source, this.SlotOrigin(conversion.Left));
+            : this.types.Reference(SemanticsKind.Ref, source, this.SlotOrigin(conversion.Left, PlaceUse.Shared));
         if (plan.Creates)
         {
             Complete(HirTables.CreationStorage(conversion)!, target);

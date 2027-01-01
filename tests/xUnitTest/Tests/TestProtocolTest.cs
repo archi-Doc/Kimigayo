@@ -2,6 +2,7 @@
 
 using System.Buffers.Binary;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Kimi.Command;
 using Kimi.Testing;
@@ -95,6 +96,132 @@ public class TestProtocolTest
         Assert.Equal("requireAbort", outcome.Termination);
         Assert.Equal("outer", outcome.Failures[0].Message);
         Assert.Equal("inner", outcome.Failures[1].Message);
+    }
+
+    // IMPL 20.6.3, 21.4.2: an Abort's record has its location's text, or nothing where the place is not told; the result says file, line and column as it
+    // says them of a failure, and null for none.
+    [Theory]
+    [InlineData("Shop.kimi:6:16", "Shop.kimi")]
+    [InlineData("C:/Shop/\\u{30C6}\\u{30B9}\\u{30C8}.kimi:6:16", "C:/Shop/テスト.kimi")]
+    [InlineData("", null)]
+    public async Task AnAbortTellsItsPlace(string payload, string? file)
+    {
+        var outcome = Create();
+        using var input = new MemoryStream();
+        Frame(input, 0, payload: outcome.Catalog.ArtifactId);
+        Frame(input, 1, payload: outcome.Test.CaseId);
+        Frame(input, 5, payload: payload);
+        input.Position = 0;
+        await TestWorker.Receive(input, outcome, new(), new(new TestLimits()), TestContext.Current.CancellationToken);
+        Assert.Equal("abort", outcome.Termination);
+        Assert.Equal(file is null ? null : (file, 6, 16), outcome.TerminationLocation);
+        Assert.Equal(file is null ? null : (file, 6, 16), WrittenLocation(outcome));
+    }
+
+    // A failed $require's place is its site's, also where no failure is kept; its record has none of its own.
+    [Fact]
+    public async Task AFailedRequiresPlaceIsItsSites()
+    {
+        var outcome = Create();
+        using var input = new MemoryStream();
+        Frame(input, 0, payload: outcome.Catalog.ArtifactId);
+        Frame(input, 1, payload: outcome.Test.CaseId);
+        Frame(input, 2, 1, 0, 1);
+        Frame(input, 4, 1, 0, 1);
+        input.Position = 0;
+        await TestWorker.Receive(input, outcome, new() { DiagnosticCount = 0 }, new(new TestLimits()), TestContext.Current.CancellationToken);
+        Assert.Equal("requireAbort", outcome.Termination);
+        Assert.Empty(outcome.Failures);
+        Assert.Equal(("Tests.kimi", 2, 18), outcome.TerminationLocation);
+        Assert.Equal(("Tests.kimi", 2, 18), WrittenLocation(outcome));
+    }
+
+    [Theory]
+    [InlineData(5, "Shop.kimi")]
+    [InlineData(5, "Shop.kimi:6")]
+    [InlineData(5, "Shop.kimi:6:x")]
+    [InlineData(5, "\\u{30C6.kimi:6:16")]
+    [InlineData(5, "テスト.kimi:6:16")]
+    [InlineData(4, "Shop.kimi:6:16")]
+    public async Task RejectsAnAbortWithAnotherPayload(int kind, string payload)
+    {
+        var outcome = Create();
+        using var input = new MemoryStream();
+        Frame(input, 0, payload: outcome.Catalog.ArtifactId);
+        Frame(input, 1, payload: outcome.Test.CaseId);
+        Frame(input, 2, 1, 0, 1);
+        Frame(input, (ushort)kind, kind == 4 ? 1UL : 0, kind == 4 ? 0 : -1, 1, payload);
+        input.Position = 0;
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => TestWorker.Receive(input, outcome, new(), new(new TestLimits()), TestContext.Current.CancellationToken));
+        Assert.Equal("Invalid Abort record.", error.Message);
+        Assert.Equal(("notStarted", null), (outcome.Termination, outcome.TerminationLocation));
+    }
+
+    // The time limit while a case Aborts: its word stays. A whole record tells the place beside it; of one that is cut off nothing counts, and its end
+    // inside a frame is the case's runner failure (TestWorker.Run).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TheTimeLimitKeepsItsWordBesideAnAbort(bool cut)
+    {
+        var outcome = Create();
+        using var input = new MemoryStream();
+        Frame(input, 0, payload: outcome.Catalog.ArtifactId);
+        Frame(input, 1, payload: outcome.Test.CaseId);
+        Frame(input, 5, payload: "Shop.kimi:6:16");
+        input.SetLength(input.Length - (cut ? 3 : 0));
+        input.Position = 0;
+        outcome.Termination = "timeout";
+        var received = TestWorker.Receive(input, outcome, new(), new(new TestLimits()), TestContext.Current.CancellationToken);
+        if (cut)
+        {
+            await Assert.ThrowsAsync<EndOfStreamException>(() => received);
+        }
+        else
+        {
+            await received;
+        }
+
+        Assert.Equal("timeout", outcome.Termination);
+        Assert.Equal(cut ? null : "body", outcome.TerminationPhase);
+        Assert.Equal(cut ? null : ("Shop.kimi", 6, 16), outcome.TerminationLocation);
+    }
+
+    // SPEC 17.6.3: a compared value's record names its Type's kind, by the test runtime's numbering (TestRuntime.ValueKind), and a width that the kind has:
+    // a char of 32 bits alone. The result says the kind in words.
+    [Theory]
+    [InlineData(1, 1, "bool")]
+    [InlineData(2, 64, "signed")]
+    [InlineData(3, 32, "unsigned")]
+    [InlineData(4, 32, "float")]
+    [InlineData(5, 32, "char")]
+    [InlineData(0, 32, null)]
+    [InlineData(1, 32, null)]
+    [InlineData(3, 1, null)]
+    [InlineData(4, 16, null)]
+    [InlineData(5, 16, null)]
+    [InlineData(5, 64, null)]
+    [InlineData(6, 32, null)]
+    public async Task AComparedValueHasItsTypesKind(int kind, int width, string? type)
+    {
+        var outcome = Create();
+        using var input = new MemoryStream();
+        Frame(input, 0, payload: outcome.Catalog.ArtifactId);
+        Frame(input, 1, payload: outcome.Test.CaseId);
+        Frame(input, 2, 1, 0, 1);
+        Frame(input, 7, 1, -1, 1, $"\0\0\0\0{(char)kind}\0{(char)width}\0\u0001" + new string('\0', 15)); // The left side's value, whose bits are 1.
+        input.Position = 0;
+        var received = TestWorker.Receive(input, outcome, new(), new(new TestLimits()), TestContext.Current.CancellationToken);
+        if (type is null)
+        {
+            Assert.Equal("Invalid scalar snapshot type.", (await Assert.ThrowsAsync<InvalidDataException>(() => received)).Message);
+            return;
+        }
+
+        await received;
+        using var document = Written(outcome);
+        var value = document.RootElement.GetProperty("failures")[0].GetProperty("values")[0];
+        Assert.Equal(("left", type, width, "1".PadLeft(32, '0')), (value.GetProperty("role").GetString(), value.GetProperty("type").GetString(), value.GetProperty("width").GetInt32(), value.GetProperty("bits").GetString()));
     }
 
     // The runner names the phase a frame reports by the test runtime's numbering (TestRuntime.Phase), a failure's and an Abort's alike.
@@ -207,6 +334,26 @@ public class TestProtocolTest
         Assert.True(compilation.Analysis.IsVerified);
         compilation.Tests.Discover(compilation);
         return new(compilation.Tests.Cases[0], compilation.Tests);
+    }
+
+    // A case's part of the result document.
+    private static JsonDocument Written(TestOutcome outcome)
+    {
+        using var output = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(output))
+        {
+            outcome.Write(writer);
+        }
+
+        return JsonDocument.Parse(output.ToArray());
+    }
+
+    // The place in it.
+    private static (string? File, int Line, int Column)? WrittenLocation(TestOutcome outcome)
+    {
+        using var document = Written(outcome);
+        var location = document.RootElement.GetProperty("terminationLocation");
+        return location.ValueKind == JsonValueKind.Null ? null : (location.GetProperty("file").GetString(), location.GetProperty("line").GetInt32(), location.GetProperty("column").GetInt32());
     }
 
     private static void Frame(Stream stream, ushort kind, ulong issue = 0, int site = -1, ulong count = 0, string payload = "", ushort version = 1)

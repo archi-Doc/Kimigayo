@@ -275,12 +275,12 @@ public class TestExecutionAnalysisTest
         }
     }
 
-    internal static Compilation Analyze(string source)
+    internal static Compilation Analyze(string source, string path = "Tests.kimi")
     {
         var c = Compilation.CreateForTest();
         c.IsTestBuild = true;
         Assert.True(c.Prepare(TargetProfile.Windows.Target));
-        c.Kotonoha.AddSource(new SourceDocument("Tests.kimi", source));
+        c.Kotonoha.AddSource(new SourceDocument(path, source));
         c.Bind();
         c.Binding.CheckTestStartup();
         c.Analyze();
