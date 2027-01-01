@@ -233,33 +233,26 @@ public sealed partial class Binding
     }
 
     // SPEC 9.7.2, 10.8.1, 15.4.4: the name of a construction, a structure's or a Case's enum, has the constructed Type `type`, whatever part of it the
-    // name writes: a part that it leaves out is open or the declaration's own parameter until then. A segment that encloses it has its part of that Type;
-    // one before a base clause keeps its open slot (temporary: PLAN G3752). A projection stands for a Type of its own (SPEC 8.5.2), which may be
-    // nested in another Type of the container that the segment before it names: that segment stays as it is formed.
-    // Where a Type argument of it still holds an Origin with no value, the Constraints of the name are judged as it is written, before it is completed
+    // name writes: a part that it leaves out is open or the declaration's own parameter until then. A segment that encloses it has its part of that Type (EnclosingSegment).
+    // Where a Type argument of one still holds an Origin with no value, the Constraints of the segment are judged as it is written, before it is completed
     // (temporary: PLAN G2771, until that Origin has its value).
     private void CompleteConstructionName(Koto name, BoundType type)
     {
-        while (HirTables.TypeOf(name) is not null)
+        for ((Koto Segment, BoundType Type)? at = (name, type); at is var (segment, part) && HirTables.TypeOf(segment) is not null; at = this.EnclosingSegment(segment, part))
         {
-            for (var i = 0; i < type.Components.Count; i++)
+            for (var i = 0; i < part.Components.Count; i++)
             {
-                if (this.HoldsInferenceAtom(type.Components[i]))
+                if (this.HoldsInferenceAtom(part.Components[i]))
                 {
-                    this.JudgeOccurrence(name, this.capabilityMode); // Its limit reads the slots that the name leaves out (InfersConditionOrigin).
+                    this.JudgeOccurrence(segment, this.capabilityMode); // Its limit reads the slots that the segment leaves out (InfersConditionOrigin).
                     break;
                 }
             }
+        }
 
-            Complete(name, type);
-            this.CompleteLevels(name, type);
-            if (ContainerPath(name) is not MemberAccessKoto { Left: { } qualifier } path || HirTables.LookupOf(path) == PathEnd.Projection || HirTables.TypeOf(qualifier) is not { } outer ||
-                type.Symbol?.Declaration is not DeclarationContainerKoto declaration || !ReferenceEquals(outer.Symbol?.Declaration, declaration.Parent))
-            {
-                return;
-            }
-
-            (name, type) = (qualifier, this.WithOrigins(outer, outer.Origin, ((BoundOrigin[])type.OriginArguments).AsSpan(declaration.OriginNames.Count)));
+        if (HirTables.TypeOf(name) is not null)
+        {
+            this.CompleteLevels(name, Complete(name, type));
         }
     }
 

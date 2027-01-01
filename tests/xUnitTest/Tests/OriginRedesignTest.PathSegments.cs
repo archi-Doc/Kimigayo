@@ -23,6 +23,8 @@ public partial class OriginRedesignTest
 
     private const string Fed = "contract Feed\n    associate Item\nstruct Cell {origin at}\n    Self is Feed\n    associate Item is ref{at}/i32\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nstruct Two {origin a, origin b}\n    Self is Feed\n    associate Item is ref{a}/i32\n    public let l: ref{a}/i32\n    public let r: ref{b}/i32\nstruct Plain\n    Self is Feed\n    associate Item is i32\n";
 
+    private const string Encloses = Fed + "struct Out<T> {origin o}\n    T is Feed\n    T.(Feed).Item is ref{o}/i32\n    public let r: ref{o}/i32\n    public struct In\n        public let v: ref{o}/i32\n        public init(v: ref{o}/i32) => self.v = v\n    public enum Ca\n        No\n        One(ref{o}/i32)\n    public struct Mid<M>\n        M is Copy\n        public let u: ref{o}/i32\n        public struct Low\n            public let v: ref{o}/i32\n            public init(v: ref{o}/i32) => self.v = v\n    public group Parts\n        public struct Bolt\n            public let v: ref{o}/i32\n    public alias Al = In\n    public alias Fx = Out<Cell{static}>{static}.In\n";
+
     private const string Related = "struct Rel {origin a, origin b, origin c}\n    a outlives b\n    public let v: ref{a}/i32\n    public let w: ref{b}/i32\n    public let u: ref{c}/i32\n    public init(v: ref{a}/i32, w: ref{b}/i32, u: ref{c}/i32)\n        self.v = v\n        self.w = w\n        self.u = u\n";
 
     private const string CopiedPair = "struct Con<T> {origin a, origin b}\n    T is Copy\n    a outlives b\n    public let v: ref{a}/T\n    public let w: ref{b}/T\n    public init(v: ref{a}/T, w: ref{b}/T)\n        self.v = v\n        self.w = w\n";
@@ -348,6 +350,36 @@ public partial class OriginRedesignTest
         var open = KotoTree.Walk(c.Kotonoha.RootKoto).Where(static x => x.TypeOf() is { } type && type.OriginArguments.Contains(null!)).Select(x => source.Substring(x.Span.Start, x.Span.Length));
         Assert.Equal((form, string.Empty, string.Empty), (form, string.Join(", ", DiagnosticCorpus.LocatedRecords(source)), string.Join(", ", open)));
     }
+
+    // SPEC 9.7.2, 15.3.4, 15.4.2, 15.4.4: a path completes the slot that its segment leaves out, and the Constraints of each segment that encloses the component are judged with it,
+    // as those of the same Type without a path are (Q-1993, PLAN G4398): a signature's input may be named for it, in the fragments of a declaration in either order.
+    [Theory]
+    [InlineData("struct-v", Encloses + "func g<V>(x: ref/(Out<V>.In), y: ref/i32) -> i32\n    V is Feed\n    V.(Feed).Item is ref{x.o}/i32\n    return 0\n()", "")]
+    [InlineData("struct-i", Encloses + "func g<V>(x: ref/(Out<V>.In), y: ref/i32) -> i32\n    V is Feed\n    V.(Feed).Item is ref{y}/i32\n    return 0\n()", "UnprovenConstraint_Kd: func g<V>(x: ref/(Out<V>.In), y: ref/i32) -> i32")]
+    [InlineData("enum-v", Encloses + "func g<V>(x: ref/(Out<V>.Ca), y: ref/i32) -> i32\n    V is Feed\n    V.(Feed).Item is ref{x.o}/i32\n    return 0\n()", "")]
+    [InlineData("enum-i", Encloses + "func g<V>(x: ref/(Out<V>.Ca), y: ref/i32) -> i32\n    V is Feed\n    V.(Feed).Item is ref{y}/i32\n    return 0\n()", "UnprovenConstraint_Kd: func g<V>(x: ref/(Out<V>.Ca), y: ref/i32) -> i32")]
+    [InlineData("two-segments-v", Encloses + "func g<V>(x: ref/(Out<V>.Mid<i32>.Low), y: ref/i32) -> i32\n    V is Feed\n    V.(Feed).Item is ref{x.o}/i32\n    return 0\n()", "")]
+    [InlineData("two-segments-i", Encloses + "func g<V>(x: ref/(Out<V>.Mid<i32>.Low), y: ref/i32) -> i32\n    V is Feed\n    V.(Feed).Item is ref{y}/i32\n    return 0\n()", "UnprovenConstraint_Kd: func g<V>(x: ref/(Out<V>.Mid<i32>.Low), y: ref/i32) -> i32")]
+    [InlineData("group-v", Encloses + "func g<V>(x: ref/(Out<V>.Parts.Bolt), y: ref/i32) -> i32\n    V is Feed\n    V.(Feed).Item is ref{x.o}/i32\n    return 0\n()", "")]
+    [InlineData("group-i", Encloses + "func g<V>(x: ref/(Out<V>.Parts.Bolt), y: ref/i32) -> i32\n    V is Feed\n    V.(Feed).Item is ref{y}/i32\n    return 0\n()", "UnprovenConstraint_Kd: func g<V>(x: ref/(Out<V>.Parts.Bolt), y: ref/i32) -> i32")]
+    [InlineData("alias-v", Encloses + "func g<V>(x: ref/(Out<V>.Al), y: ref/i32) -> i32\n    V is Feed\n    V.(Feed).Item is ref{x.o}/i32\n    return 0\n()", "")]
+    [InlineData("alias-i", Encloses + "func g<V>(x: ref/(Out<V>.Al), y: ref/i32) -> i32\n    V is Feed\n    V.(Feed).Item is ref{y}/i32\n    return 0\n()", "UnprovenConstraint_Kd: func g<V>(x: ref/(Out<V>.Al), y: ref/i32) -> i32")]
+    [InlineData("fragments-v", Fed + "struct Fr<T> {origin o}\n    T is Feed\n    T.(Feed).Item is ref{o}/i32\n    public let r: ref{o}/i32\nstruct Fr<T> {origin o}\n    public struct In\n        public let v: ref{o}/i32\nfunc g<V>(x: ref/(Fr<V>.In), y: ref/i32) -> i32\n    V is Feed\n    V.(Feed).Item is ref{x.o}/i32\n    return 0\n()", "")]
+    [InlineData("fragments-i", Fed + "struct Fr<T> {origin o}\n    T is Feed\n    T.(Feed).Item is ref{o}/i32\n    public let r: ref{o}/i32\nstruct Fr<T> {origin o}\n    public struct In\n        public let v: ref{o}/i32\nfunc g<V>(x: ref/(Fr<V>.In), y: ref/i32) -> i32\n    V is Feed\n    V.(Feed).Item is ref{y}/i32\n    return 0\n()", "UnprovenConstraint_Kd: func g<V>(x: ref/(Fr<V>.In), y: ref/i32) -> i32")]
+    [InlineData("fragments-turned-v", Fed + "struct Fr<T> {origin o}\n    public struct In\n        public let v: ref{o}/i32\nstruct Fr<T> {origin o}\n    T is Feed\n    T.(Feed).Item is ref{o}/i32\n    public let r: ref{o}/i32\nfunc g<V>(x: ref/(Fr<V>.In), y: ref/i32) -> i32\n    V is Feed\n    V.(Feed).Item is ref{x.o}/i32\n    return 0\n()", "")]
+    [InlineData("fragments-turned-i", Fed + "struct Fr<T> {origin o}\n    public struct In\n        public let v: ref{o}/i32\nstruct Fr<T> {origin o}\n    T is Feed\n    T.(Feed).Item is ref{o}/i32\n    public let r: ref{o}/i32\nfunc g<V>(x: ref/(Fr<V>.In), y: ref/i32) -> i32\n    V is Feed\n    V.(Feed).Item is ref{y}/i32\n    return 0\n()", "UnprovenConstraint_Kd: func g<V>(x: ref/(Fr<V>.In), y: ref/i32) -> i32")]
+    [InlineData("result-v", Encloses + "func g<V>(x: ref/i32) -> Out<V>.Ca\n    V is Feed\n    V.(Feed).Item is ref{x}/i32\n    return .No\n()", "")]
+    [InlineData("result-i", Encloses + "func g<V>(x: ref/i32) -> Out<V>.Ca\n    V is Feed\n    return .No\n()", "UnprovenConstraint_Kd: func g<V>(x: ref/i32) -> Out<V>.Ca")]
+    [InlineData("inside-v", Judged + "struct Mi<U> {origin m}\n    U is Holds<ref{m}/i32>\n    public let v: ref{m}/i32\n    public struct Leaf\n        public let x: ref{m}/i32\n    public func mk(z: ref/(Mi<U>{m}.Leaf)) => ()\n()", "")]
+    [InlineData("inside-i", Judged + "struct Mi<U> {origin m}\n    U is Holds<ref{m}/i32>\n    public let v: ref{m}/i32\n    public struct Leaf\n        public let x: ref{m}/i32\n    public func mk(z: ref/(Mi<U>.Leaf)) => ()\n()", "UnprovenConstraint_Kd: public func mk(z: ref/(Mi<U>.Leaf)) => ()")]
+    [InlineData("local-v", Encloses + "func g(r: ref/i32, q: ref/i32) -> i32\n    let k: Out<Cell{r}>.Ca = .One(r)\n    return 0\n()", "")]
+    [InlineData("local-i", Encloses + "func g(r: ref/i32, q: ref/i32) -> i32\n    let k: Out<Cell{q}>.Ca = Out<Cell{r}>.Ca.One(r)\n    return 0\n()", "UnprovenConstraint_Kd: let k: Out<Cell{q}>.Ca = Out<Cell{r}>.Ca.One(r) | UnprovenOriginRelation_Kd: let k: Out<Cell{q}>.Ca = Out<Cell{r}>.Ca.One(r)")]
+    [InlineData("local-context-i", Encloses + "func g(r: ref/i32, q: ref/i32) -> i32\n    let k: Out<Cell{q}>.Ca = .One(r)\n    return 0\n()", "UnprovenConstraint_Kd: let k: Out<Cell{q}>.Ca = .One(r)")]
+    [InlineData("local-argument-v", Encloses + "func g(r: ref/i32, q: ref/i32) -> i32\n    let k: Out<Cell>.In = Out<Cell{r}>.In.init(r)\n    return 0\n()", "")]
+    [InlineData("type-argument-v", Encloses + "func same<X>(x: X) -> X => x@move\nfunc g(r: ref/i32, q: ref/i32) -> i32\n    let k = same<Out<Cell{r}>.In>(Out<Cell{r}>.In.init(r))\n    return 0\n()", "")]
+    [InlineData("alias-construction-v", Encloses + "func g(r: ref/i32, q: ref/i32) -> i32\n    let k = Out<Cell{r}>.Al.init(r)\n    return 0\n()", "")]
+    [InlineData("alias-fixed", Encloses + "func g(r: ref/i32, s: ref{static}/i32) -> i32\n    let k = Out<Cell{r}>.Fx.init(s)\n    return 0\n()", "Unsupported_Kd: let k = Out<Cell{r}>.Fx.init(s)")] // Valid: no slot of the alias's Type is that of Out, which is inferred (PLAN G2771).
+    public void AnEnclosingSegmentIsJudgedWithTheOriginsOfItsPath(string form, string program, string records) => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
     [Fact]
     public void PathSegmentsExecute()
