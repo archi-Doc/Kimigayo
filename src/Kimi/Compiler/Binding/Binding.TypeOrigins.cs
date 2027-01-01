@@ -849,7 +849,7 @@ public sealed partial class Binding
         type = OccurrenceOf(type);
         if (kept != 0 && type.Kind == BoundTypeKind.AssociatedProjection && !this.HasEvidence(type, this.scopes[work.Owner], work.Owner))
         {
-            return; // At any depth of what a nested declaration keeps: `Box<T.Dual>` holds `T.Dual`.
+            return; // No Type in this declaration, at any depth of what a nested one keeps (`Box<T.Dual>` holds `T.Dual`): none to keep.
         }
 
         AddLayers(type, schema, above, ref changed);
