@@ -64,18 +64,9 @@ internal sealed partial class MirBorrows
     // no Move Path either (SPEC 15.1.5) but replaced in place, ends its group's Loans (OQ-F5-1 (a), R4-M92).
     private int Ending(MirPlace destroyed)
     {
-        if (destroyed.IsStatic && destroyed.Projection > 0)
+        if ((destroyed.IsStatic && destroyed.Projection > 0) || this.Inline(destroyed) != destroyed)
         {
             return 0;
-        }
-
-        var count = this.placeSteps.Walk(destroyed, reborrow: false, ref this.walk);
-        for (var i = 0; i < count; i++)
-        {
-            if (this.walk[i].Class != MirStepClass.Inline)
-            {
-                return 0;
-            }
         }
 
         var (first, end) = this.Subtree(destroyed);

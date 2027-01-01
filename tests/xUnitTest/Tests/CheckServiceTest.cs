@@ -1067,6 +1067,55 @@ public sealed partial class CheckServiceTest : IDisposable
         Assert.True(output.Accepted);
     }
 
+    // SPEC 19.2: the values that the root's directives are decided by are those of the unit's check, for its target and Debug setting, whatever its graph; where the
+    // check ends before it has them, it says why.
+    [Theory]
+    [InlineData("CompileTimeSettings={fast={Bool=true} level={Integer=3}}", "", false, "fast=true level=3 windows=true linux=false debug=false")]
+    [InlineData("", "", true, "windows=true debug=true")]
+    [InlineData(Several, "x86_64-unknown-linux-musl", false, "windows=false linux=true")]
+    [InlineData("LangVersion=\"9.9.9\"", "", false, null)]
+    [InlineData("Targets={\"unknown-none-elf\"}", "unknown-none-elf", false, null)]
+    [InlineData("CompileTimeSettings={os={Bool=true}}", "", false, null)]
+    public void TheConditionsOfAUnitAreThoseOfItsCheck(string settings, string target, bool debug, string? expected)
+    {
+        target = target.Length == 0 ? TargetProfile.Windows.Target : target;
+        foreach (var path in new[] { this.WriteProject("Alone", ("main.kimi", Valid), settings), this.WriteLeafUser(settings, leafFails: true) })
+        {
+            var inputs = TestInputs.Disk();
+            Assert.True(Project.TryCreate(Kimigayo.CreateSilent(), null, path, inputs, out var project, out _));
+            var values = CheckService.Conditions(project, target, debug, inputs, TestContext.Current.CancellationToken);
+            var output = CheckService.Run(project, target, CheckMode.Product, debug, inputs, TestContext.Current.CancellationToken);
+            Assert.Equal(expected is null, values is null);
+            Assert.Equal(expected is null || !path.Contains("Alone", StringComparison.Ordinal), output.Outcome == CheckOutcome.Blocked);
+            foreach (var pair in expected?.Split(' ') ?? [])
+            {
+                Assert.Equal(pair, $"{pair.Split('=')[0]}={values![pair.Split('=')[0]].ToString()!.ToLowerInvariant()}");
+            }
+        }
+    }
+
+    // What one content excludes is kept for the values last asked for; equal values of another check are the same.
+    [Fact]
+    public void AContentKeepsWhatItsConditionsExclude()
+    {
+        var service = Kimigayo.CreateSilent();
+        var plain = SourceContent.FromText(Valid, false);
+        var content = SourceContent.FromText("#if linux\nfunc one() => 1\n", false);
+        Assert.Same(ExcludedCode.None, plain.Excluded(service, Values("x86_64-pc-windows-msvc")));
+        var windows = content.Excluded(service, Values("x86_64-pc-windows-msvc"));
+        Assert.Single(windows.Parts);
+        Assert.Same(windows, content.Excluded(service, Values("x86_64-pc-windows-msvc")));
+        Assert.Empty(content.Excluded(service, Values("x86_64-unknown-linux-musl")).Parts);
+        Assert.Single(content.Excluded(service, Values("x86_64-pc-windows-msvc")).Parts);
+
+        IReadOnlyDictionary<string, Kimi.Compiler.Parsing.BasicValue> Values(string target)
+        {
+            var compilation = new Compilation(service, new Project(service));
+            Assert.True(compilation.Prepare(target));
+            return compilation.Variables;
+        }
+    }
+
     private static SourceIdentity Location(CheckOutput output, CheckDiagnostic diagnostic)
         => diagnostic.Source < 0 ? default : SourceIdentity.FromPath(output.Sources[diagnostic.Source].Path);
 
