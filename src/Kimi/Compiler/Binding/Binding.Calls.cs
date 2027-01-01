@@ -281,6 +281,8 @@ public sealed partial class Binding
         evaluation.Self = self;
         evaluation.Requirements = requirementGroup;
         BoundDefaultArgument[]? defaults = null;
+        var enclosing = this.owingCall;
+        this.owingCall = null;
         try
         {
             if (!this.BindExplicitArguments(ref evaluation, shape.Count))
@@ -378,6 +380,7 @@ public sealed partial class Binding
         }
         finally
         {
+            this.owingCall = enclosing;
             if (defaults is not null)
             {
                 this.defaultArgumentScratch.Return(defaults, clearArray: true);
@@ -588,6 +591,7 @@ public sealed partial class Binding
         }
 
         var completed = this.CompleteArguments(call, evaluation.Scope, selectedOperations);
+        this.owingCall = this.IsIndexerCall(call) ? call : null;
         var formed = this.JudgeSelected(call, evaluation, winner, selectedType, selectedOperations, out defaults, out var limit);
         if (!completed)
         {

@@ -244,11 +244,16 @@ public sealed partial class Binding
     private bool ConformsHere(BoundType type, BindingSymbol? contract, BindingScope scope, QuerySite site)
         => contract is not null && this.ProveConstraint(type, contract, scope, site) == ConstraintProof.Proven;
 
-    // SPEC 4.7.1 step 3, 8.6.1: whether `use` is the indexUniq call of an index whose use selected index in every case: it runs nothing, so
-    // what it would owe is no requirement of the body. The HIR publisher writes the selection before any body's rows are read. index's own
-    // call owes in each selection, since the element's Type is its conformance's.
+    // SPEC 4.7.1 step 3, 8.6.1: whether `use` is the index or the indexUniq call of an index whose use selected the other one in every case:
+    // it runs nothing, so what it would owe is no requirement of the body. The HIR publisher writes the selection before any body's rows are
+    // read. The element of a write has its outer Origin from index's call; that one is tied to the receiver without the call's own rows: a
+    // row that names a region which a call fixed brings the region's value (AddRegionValueRows).
     private bool IsUnselected(Koto use)
-        => use is InvocationKoto { Parent: IndexKoto index } && HirTables.Selection(index) == 0 && this.indexerCalls.TryGetValue((index, true), out var call) && ReferenceEquals(call, use);
+        => use is InvocationKoto { Parent: IndexKoto index } && HirTables.Selection(index) is (0 or 1) and var selected && this.indexerCalls.TryGetValue((index, selected == 0), out var call) && ReferenceEquals(call, use);
+
+    private bool IsIndexerCall(InvocationKoto call)
+        => call.Parent is IndexKoto index && ((this.indexerCalls.TryGetValue((index, false), out var shared) && ReferenceEquals(shared, call)) ||
+            (this.indexerCalls.TryGetValue((index, true), out var exclusive) && ReferenceEquals(exclusive, call)));
 
     // SPEC 4.7.1 step 3: the call of `contract`'s own requirement (index, or indexUniq when exclusive) that the selected conformance
     // supplies, pinned (DECISIONS R7-M210). A concrete Self calls the member its conformance maps the requirement to (ConformanceMember)
