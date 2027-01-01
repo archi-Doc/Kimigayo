@@ -17,6 +17,9 @@
 # the selected native fixtures and milestone harnesses with the same compiler configuration.
 #   ./scripts/verify.ps1 -Mode Session -Fixtures 'ForeignPointer*.ll' -Milestone 1,15,18
 #
+# A Unit run uses the strict build of an earlier Unit run of this tree when its inputs and its outputs are unchanged by their hashes
+# (build.json in the evidence); a Session always builds.
+#
 # Both modes use one compiler configuration. Select Debug explicitly when needed:
 #   ./scripts/verify.ps1 -Configuration Debug -Class XunitTest.ForeignEmissionTest -Fixtures 'ForeignPointer*.ll'
 #   ./scripts/verify.ps1 -Mode Session -Configuration Debug
@@ -121,10 +124,25 @@ function Complete-ScriptJob($run) {
 
 function Invoke-Build([string] $configuration) {
     $timer = Start-Step "build $configuration"
+    $record = Join-Path $evidence 'build.json'
+    $of = "$buildTarget, $configuration, SDK $(& dotnet --version)"
+    $earlier = if ($Mode -eq 'Unit') { Find-KimiBuild $repo $of $configuration $beforeInputs } else { 'a Session builds' }
+    if ($earlier -isnot [string]) {
+        $script:builtBy = $earlier.builtBy
+        $earlier | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $record
+        Add-Step "build $configuration" $true "the build of $builtBy; its inputs and its $($earlier.outputs.Count) files are unchanged" $timer.Elapsed.TotalSeconds
+        return
+    }
     $log = Join-Path $evidence "build-$configuration.log"
-    # --no-incremental recompiles every project, so analyzers (StyleCop) report on sources another build left up to date.
-    & dotnet build (Join-Path $repo $buildTarget) --no-restore --no-incremental -c $configuration -warnaserror -p:EmitCompilerGeneratedFiles=false -v quiet *> $log
-    Add-Step "build $configuration" ($LASTEXITCODE -eq 0) $log $timer.Elapsed.TotalSeconds
+    # --no-incremental recompiles every project, so analyzers (StyleCop) report on sources another build left up to date;
+    # RunAnalyzers holds against the environment variable with which quiet_guard.py switches them off for feedback builds.
+    & dotnet build (Join-Path $repo $buildTarget) --no-restore --no-incremental -c $configuration -warnaserror -p:RunAnalyzers=true -p:EmitCompilerGeneratedFiles=false -v quiet *> $log
+    $ok = $LASTEXITCODE -eq 0
+    if ($ok -and $Mode -eq 'Unit') {
+        [ordered]@{ of = $of; builtBy = $label; outputs = @(Get-KimiBuildOutputs $repo $configuration) } |
+            ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $record
+    }
+    Add-Step "build $configuration" $ok "$log; built anew: $earlier" $timer.Elapsed.TotalSeconds
 }
 
 function Test-LspDiscoveryAccess {
@@ -218,12 +236,13 @@ function Test-Selection([string] $configuration) {
 $head = (& git -C $repo rev-parse HEAD).Trim()
 $dirty = [bool](& git -C $repo status --porcelain --untracked-files=all)
 $inputStability = 'not-performed'
+$builtBy = $label
 $beforeInputs = $null
 $timer = Start-Step 'input manifest'
 try {
     $beforeInputs = Get-KimiVerificationInputs $repo
     $beforeInputs | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $evidence 'inputs-before.json')
-    Add-Step 'input manifest' $true "$($beforeInputs.files.Count) source/configuration files, $($beforeInputs.dependencies.Count) NuGet inputs" $timer.Elapsed.TotalSeconds
+    Add-Step 'input manifest' $true "$($beforeInputs.files.Count) source/configuration files, $($beforeInputs.dependencies.Count) NuGet and toolchain inputs" $timer.Elapsed.TotalSeconds
 }
 catch { Add-Step 'input manifest' $false $_.Exception.Message $timer.Elapsed.TotalSeconds }
 if (-not $failed) {
@@ -241,7 +260,7 @@ if (-not $failed) {
 }
 $scriptRuns = @()
 if (-not $failed) {
-    # The script regressions need no compiler build; they run while it compiles.
+    # The script regressions need no compiler build; they run beside it and the tests.
     $scriptRuns = @('VerificationSelectionTest', 'VerificationInputsTest' | ForEach-Object {
         Start-ScriptJob $_ (Join-Path $repo "tests/scripts/$_.ps1") (Join-Path $evidence "$_.log") @{}
     })
@@ -266,7 +285,6 @@ foreach ($pattern in $classPatterns) {
 if ($needsLspAccess) { $null = Test-LspDiscoveryAccess }
 
 if (-not $failed) { Invoke-Build $Configuration }
-foreach ($run in $scriptRuns) { Complete-ScriptJob $run }
 $toolchainVerification = 'not-performed'
 if (-not $failed -and $VerifyToolchain) {
     $timer = Start-Step 'toolchain verify'
@@ -283,6 +301,7 @@ if (-not $failed -and $VerifyToolchain) {
 }
 if (-not $failed -and $Mode -eq 'Unit') { Test-Selection $Configuration }
 if (-not $failed) { Invoke-Tests $Configuration $filters $(if ($Mode -eq 'Session') { 'full' } else { 'focused' }) }
+foreach ($run in $scriptRuns) { Complete-ScriptJob $run }
 
 if (-not $failed -and $DiagnosticSnapshot) {
     $timer = Start-Step "diagnostic snapshot $Configuration"
@@ -343,14 +362,14 @@ if ($null -ne $beforeInputs) {
         $afterInputs | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $evidence 'inputs-after.json')
         Assert-KimiVerificationInputsStable $beforeInputs $afterInputs
         $inputStability = 'passed'
-        Add-Step 'input stability' $true 'Source/configuration and NuGet inputs unchanged' $timer.Elapsed.TotalSeconds
+        Add-Step 'input stability' $true 'Source/configuration, NuGet and toolchain inputs unchanged' $timer.Elapsed.TotalSeconds
     }
     catch {
         $inputStability = 'failed'
         Add-Step 'input stability' $false $_.Exception.Message $timer.Elapsed.TotalSeconds
     }
 }
-$summary = [ordered]@{ mode = $Mode; configuration = $Configuration; buildTarget = $buildTarget; testPurpose = $TestPurpose; dearestLeftOut = $leftOut.Count; head = $head; dirty = $dirty; inputStability = $inputStability; started = $stamp; workDirectory = $work; toolchainVerification = $toolchainVerification; testParallel = $TestParallel; nativeParallel = $NativeParallel; milestoneParallel = $Parallel; seconds = [Math]::Round($totalTimer.Elapsed.TotalSeconds, 3); steps = $steps }
+$summary = [ordered]@{ mode = $Mode; configuration = $Configuration; buildTarget = $buildTarget; testPurpose = $TestPurpose; dearestLeftOut = $leftOut.Count; builtBy = $builtBy; head = $head; dirty = $dirty; inputStability = $inputStability; started = $stamp; workDirectory = $work; toolchainVerification = $toolchainVerification; testParallel = $TestParallel; nativeParallel = $NativeParallel; milestoneParallel = $Parallel; seconds = [Math]::Round($totalTimer.Elapsed.TotalSeconds, 3); steps = $steps }
 $summary | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $evidence 'summary.json')
 Write-Host "Evidence: $evidence (HEAD $head$(if ($dirty) { ', uncommitted changes' }))"
 if ($failed) { exit 1 }
