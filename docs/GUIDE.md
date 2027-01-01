@@ -303,7 +303,7 @@ struct View<T> {origin source}
 - `_ = expression` intentionally acquires and discards a value; ignored Result otherwise warns.
 - `defer => cleanup()` runs on normal scope exit and transfers. Defers and remaining owned locals clean up
   in reverse combined declaration order. `drop` adds struct cleanup; automatic field destruction follows.
-  A group's Field is never destroyed: where its Type has a `drop`, a warning says so; `defer` in `main` does that work.
+  What a group's Field holds at the end of the program is never destroyed: where its Type has a `drop`, a warning says so; `defer` in `main` does that work.
 - Tests use `#Test` on eligible parameterless Unit functions; `$expect(condition)` records a failure and
   continues; `$require(condition)` Aborts the test case without unwinding. Both statements are test-only.
 
