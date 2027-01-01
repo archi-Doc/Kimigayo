@@ -27,8 +27,10 @@ internal readonly record struct AnswerPlace(int List, int Item)
 
     public const int Sections = 9;
 
+    public const int Tests = 10;
+
     /// <summary>The lists in an answer's order, named as in its JSON. No answer has all of them: those behind the files are of <c>look</c>.</summary>
-    private static readonly string[] Lists = ["notChecked", "edited", "changed", "diagnostics", "gone", "repaired", "files", "outline", "text", "sections"];
+    private static readonly string[] Lists = ["notChecked", "edited", "changed", "diagnostics", "gone", "repaired", "files", "outline", "text", "sections", "tests"];
 
     /// <summary>Reads a place.</summary>
     /// <param name="text">The text.</param>
@@ -111,7 +113,7 @@ internal static class AnswerPage
     /// <exception cref="TryException">The place is not in the answer, or its entry does not fit alone.</exception>
     public static (string Text, string Json) Cut(LookAnswer whole, LookArguments asked, out ChangedItem[] named, int maximum = Maximum)
     {
-        var start = StartOf(asked.Start, x => x switch { AnswerPlace.Diagnostics => whole.Diagnostics?.Count, AnswerPlace.Outline => whole.Outline?.Count, AnswerPlace.Text => whole.Text?.Count, _ => null } ?? 0);
+        var start = StartOf(asked.Start, x => x switch { AnswerPlace.Diagnostics => whole.Diagnostics?.Count, AnswerPlace.Outline => whole.Outline?.Count, AnswerPlace.Text => whole.Text?.Count, AnswerPlace.Tests => whole.Tests?.Count, _ => null } ?? 0);
         var (shown, best) = PartFrom(start, At(int.MaxValue).Taken, maximum, Form, static x => x.Next, At);
         named = shown.Page.Changed?.Items ?? [];
         return best;
@@ -121,18 +123,21 @@ internal static class AnswerPage
         (LookAnswer Page, LookArguments? Next, int Taken) At(int most)
         {
             var lists = new Taking(start, most);
+            var notChecked = lists.From(0, whole.NotChecked);
             var changed = lists.From(AnswerPlace.Changed, whole.Changed);
             lists.Next = null;
             var text = lists.From(AnswerPlace.Text, whole.Text);
             var first = (whole.Line + (text?.First ?? 1)) - 1;
             var page = whole with
             {
+                NotChecked = notChecked,
                 Changed = changed,
                 Diagnostics = lists.From(AnswerPlace.Diagnostics, whole.Diagnostics),
                 Outline = lists.From(AnswerPlace.Outline, whole.Outline),
                 Text = text,
                 Line = text?.Items is { Length: > 0 } ? first : null,
                 Excluded = whole.Excluded?.Where(x => text?.Items is { } lines && x.Line < first + lines.Length && x.EndLine >= first).ToArray() is { Length: > 0 } excluded ? excluded : null,
+                Tests = lists.From(AnswerPlace.Tests, whole.Tests),
             };
             var next = lists.Next is { } place ? asked with { Start = place.ToString() } : null;
             return (next is null && asked.Start is null ? page : page with { Part = new(start.ToString(), next) }, next, lists.Taken);

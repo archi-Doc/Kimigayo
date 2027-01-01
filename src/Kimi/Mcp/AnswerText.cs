@@ -274,7 +274,9 @@ internal static partial class AnswerText
     }
 
     private static string Of(UnitVerdict unit)
-        => $"{unit.Mode}: {(unit.Outcome != CheckOutcome.Completed ? unit.Outcome.ToString() : unit.Accepted ? "accepted" : "rejected")}, {Number(unit.Errors, "error")}, {Number(unit.Warnings, "warning")}.";
+        => $"{unit.Mode}: {Verdict(unit)}, {Number(unit.Errors, "error")}, {Number(unit.Warnings, "warning")}.";
+
+    private static string Verdict(UnitVerdict unit) => unit.Outcome != CheckOutcome.Completed ? unit.Outcome.ToString() : unit.Accepted ? "accepted" : "rejected";
 
     private static string Of(ChangedItem x) => $"{x.File}: {(x.Change == FileChange.Added ? "new" : x.Change == FileChange.Removed ? "gone" : "changed")}";
 

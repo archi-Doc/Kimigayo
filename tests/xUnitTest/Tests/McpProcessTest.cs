@@ -141,6 +141,27 @@ public sealed partial class McpProcessTest : IDisposable
         await server.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken);
     }
 
+    // The process lists the tests that `kimi test --list` lists: the same names in the same order, with their places; and the CaseId that it shows is that one's.
+    [Fact]
+    public async Task TheProcessListsTheTestsThatTheCommandLists()
+    {
+        Directory.CreateDirectory(Path.Combine(this.directory, "App", "tests"));
+        File.WriteAllText(Path.Combine(this.directory, "App", "App.kimiproj"), "OutputKind=\"Library\" Targets={\"x86_64-unknown-linux-musl\"} TestSources={\"tests/a.kimi\" \"tests/b.kimi\"}");
+        File.WriteAllText(Path.Combine(this.directory, "App", "main.kimi"), "#Test\nfunc last() => $expect(true)\n");
+        File.WriteAllText(Path.Combine(this.directory, "App", "tests", "a.kimi"), "group Of\n    #Test\n    func two() => $expect(true)\n\n    #Test\n    func twoMore() => $expect(true)\n\n#Test\nfunc same() => $expect(true)\n");
+        File.WriteAllText(Path.Combine(this.directory, "App", "tests", "b.kimi"), "#Test\nfunc same() => $expect(true)\n");
+        using var server = this.Start("csp", "--Mcp");
+        var shown = (await Call(server, 1, "look", "{\"project\":\"App\",\"want\":\"tests\"}")).GetProperty("tests").GetProperty("items").EnumerateArray().ToArray();
+        var (exit, output, _) = await this.Run("test", "App", "--list", "--Format", "json");
+        Assert.Equal(0, exit);
+        var listed = JsonElement.Parse(output).GetProperty("cases").EnumerateArray().ToArray();
+        Assert.Equal(5, listed.Length);
+        Assert.Equal(listed.Select(static x => $"{x.GetProperty("name")} {x.GetProperty("file")} {x.GetProperty("line")}"), shown.Select(static x => $"{x.GetProperty("name")} {x.GetProperty("file")} {x.GetProperty("line")}"));
+        Assert.Equal(listed.Where(static x => x.GetProperty("name").GetString() is "Of.two" or "same").Select(static x => x.GetProperty("caseId").GetString()), shown.Where(static x => x.TryGetProperty("caseId", out _)).Select(static x => x.GetProperty("caseId").GetString()));
+        server.StandardInput.Close();
+        await server.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken);
+    }
+
     // Settled design 6.7: what changed while the project file was broken, of which no state speaks then, is told once it is mended.
     [Fact]
     public async Task TheProcessTellsWhatChangedBehindABrokenProjectFile()

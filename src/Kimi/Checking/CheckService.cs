@@ -95,7 +95,7 @@ internal static class CheckService
         string? hoverFault = null;
         var hover = context.CollectHover ? TryCreateHover(compilation, static c => HoverBuilder.Create(c), out hoverFault) : null;
         hoverFault ??= compilation.DocumentationFailure;
-        return new(CheckOutcome.Completed, accepted, presence, result) { Hover = hover, HoverFault = hoverFault, ReadsDebug = compilation.ReadsDebug };
+        return new(CheckOutcome.Completed, accepted, presence, result) { Hover = hover, HoverFault = hoverFault, ReadsDebug = compilation.ReadsDebug, Tests = accepted && mode == CheckMode.Test ? [.. compilation.Tests.Cases] : null };
     }
 
     /// <summary>Gives the values of the Conditions that a check of a unit selects the root module's source by (SPEC 19.2), without a check.</summary>

@@ -49,6 +49,22 @@ public sealed partial class SnapshotTest
         });
     }
 
+    // The tests of an accepted Test unit are its result's, in the order of a listing; a Product has none, nor has a unit that was not accepted.
+    [Fact]
+    public void AnAcceptedTestUnitTellsItsTests()
+    {
+        var project = this.WriteProject("App", $"Targets={{\"{Target}\"}} TestSources={{\"t.kimi\"}}", ("main.kimi", Valid + "#Test\nfunc another() => $expect(one() == 1)\n#if debug\n    func two() -> i32 => none\n"), ("t.kimi", Tests));
+        var session = new Session(SourceIdentity.FromPath(project));
+        var snapshot = session.Take();
+        var unit = Check(CheckMode.Test, false);
+        Assert.Equal(["another main.kimi 3", "works t.kimi 2"], unit.Output.Tests!.Select(static x => $"{x.Name} {x.File} {x.Line}"));
+        Assert.Equal((true, null), (Check(CheckMode.Product, false).Output.Accepted, Check(CheckMode.Product, false).Output.Tests));
+        Assert.Equal((false, null), (Check(CheckMode.Test, true).Output.Accepted, Check(CheckMode.Test, true).Output.Tests));
+        Assert.Same(unit, Check(CheckMode.Test, false));
+
+        CheckedUnit Check(CheckMode mode, bool debug) => session.Check(snapshot, Target, mode, debug, TestContext.Current.CancellationToken);
+    }
+
     // SPEC 23.2.1: the next Snapshot takes a unit's result over where every input that the unit read is the same there, and no other: a source, a
     // listing, an absence and a failure are inputs too. The tests' own source leaves the Product's result.
     [Theory]

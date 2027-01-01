@@ -179,7 +179,11 @@ internal sealed class McpTestClient : IAsyncDisposable
                 case JsonValueKind.Object when name is "next" or "apply" or "try" || (name == "documents" && value.TryGetProperty("write", out _)):
                     Contains(value.GetRawText());
                     break;
-                case JsonValueKind.Object when value.TryGetProperty("unit", out var unit):
+                case JsonValueKind.Object when name == "unit":
+                    Contains(value.GetProperty("accepted").GetBoolean() ? "the Test unit is accepted in this state" : $"the Test unit is {(value.GetProperty("outcome").GetString() is var how && how == "Completed" ? "rejected" : how)} in this state, {value.GetProperty("errors")} error");
+                    Contains(value.GetProperty("warnings").GetInt32() == 0 ? string.Empty : $"{value.GetProperty("warnings")} warning");
+                    break;
+                case JsonValueKind.Object when name.Length != 0 && value.TryGetProperty("unit", out var unit):
                     Contains($", Debug {(value.GetProperty("debug").GetBoolean() ? "true" : "false")}, {unit.GetProperty("mode")}: {(unit.GetProperty("outcome").ToString() is var ended && ended != "Completed" ? ended : unit.GetProperty("accepted").GetBoolean() ? "accepted" : "rejected")}, {unit.GetProperty("errors")} error");
                     break;
                 case JsonValueKind.Object when value.TryGetProperty("outcome", out var outcome) && value.TryGetProperty("file", out var document):
@@ -262,6 +266,7 @@ internal sealed class McpTestClient : IAsyncDisposable
                         ("failure", "UnsupportedCapability") => "unsupported capability",
                         ("failure", var x) => x switch { "InvalidRequest" => "invalid request (", "NoLongerKept" => "no longer kept", "PlaceNotDecided" => "place not decided", "Conflict" => "conflict", "InvalidChangeSet" => "invalid edits", _ => "too large" },
                         ("severity", var x) => x.ToLowerInvariant(),
+                        ("checked", "True") => json.GetProperty("unit").GetProperty("accepted").GetBoolean() ? "CHECKED: " : "NOT KNOWN which tests there are: ",
                         ("checked", _) => "NOT CHECKED: ",
                         ("sourcesNotKnown", var x) => x == "ProjectNotLoaded" ? "the project does not load in this state" : "the configuration of the project is refused in this state",
                         ("excludedNotKnown", _) => "What #if and #switch exclude is not known for this target",
