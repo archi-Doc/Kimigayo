@@ -62,6 +62,9 @@ public partial class LocalOriginClauseTest
 
     private const string Taker = "func k(p: ref{origin e}/i32, o: ref/i32) -> i32\n";
 
+    private const string ConditionOfAPair = "contract Src\n    associate It\n    associate Jt\nstruct Host<s/T> {origin h}\n    s is ref or uniq\n    Self is Src\n    associate Src.It is i32\n    associate Src.Jt is ref{h}/s/T\n    public let z: ref{h}/i32\nstruct Need<U>\n    U is Src\n    public let n: i32\n" +
+        "struct Cond<s/T> {origin b}\n    s is ref or uniq\n    public let y: ref{b}/i32\n    public let f: Option<Need<Host<s/T>{b}>>\n    public init(y: ref{b}/i32)\n        self.y = y\n        self.f = .None\n";
+
     private const string AtO = "    let t = g.x\n    let u: ref{t}/i32 = o\n    return 0\n";
 
     private const string AtE = "    let t = g.x\n    let w: ref{e}/i32 = t\n    return 0\n";
@@ -460,6 +463,8 @@ public partial class LocalOriginClauseTest
     [InlineData("construction-i", "contract Src\n    associate It\n    associate Jt\nstruct Host<s/T> {origin h}\n    s is ref or uniq\n    Self is Src\n    associate Src.It is i32\n    associate Src.Jt is ref{h}/s/T\n    public let z: ref{h}/i32\nstruct Need<U>\n    U is Src\n    public let n: i32\nstruct Cond<s/T> {origin b}\n    s is ref or uniq\n    public let y: ref{b}/i32\n    public let f: Option<Need<Host<s/T>{b}>>\n    public init(y: ref{b}/i32)\n        self.y = y\n        self.f = .None\nfunc number(p: ref{origin a}/i32, q: ref{origin b}/i32) -> ref{a}/i32\n    let d = Cond<ref{b}/i32>.init(p)\n    return d.y\n", "UnprovenOriginRelation_Kd: return d.y")]
     [InlineData("input", "contract Src\n    associate It\n    associate Jt\nstruct Host<s/T> {origin h}\n    s is ref or uniq\n    Self is Src\n    associate Src.It is i32\n    associate Src.Jt is ref{h}/s/T\n    public let z: ref{h}/i32\nstruct Need<U>\n    U is Src\n    public let n: i32\nstruct Cond<s/T> {origin b}\n    s is ref or uniq\n    public let y: ref{b}/i32\n    public init(y: ref{b}/i32, f: Option<Need<Host<s/T>{b}>>) => self.y = y\nfunc number(p: ref{origin a}/i32, q: ref{origin b}/i32) -> ref{a and b}/i32\n    let d = Cond<ref{b}/i32>.init(p, .None)\n    return d.y\n", "")]
     [InlineData("input-i", "contract Src\n    associate It\n    associate Jt\nstruct Host<s/T> {origin h}\n    s is ref or uniq\n    Self is Src\n    associate Src.It is i32\n    associate Src.Jt is ref{h}/s/T\n    public let z: ref{h}/i32\nstruct Need<U>\n    U is Src\n    public let n: i32\nstruct Cond<s/T> {origin b}\n    s is ref or uniq\n    public let y: ref{b}/i32\n    public init(y: ref{b}/i32, f: Option<Need<Host<s/T>{b}>>) => self.y = y\nfunc number(p: ref{origin a}/i32, q: ref{origin b}/i32) -> ref{a}/i32\n    let d = Cond<ref{b}/i32>.init(p, .None)\n    return d.y\n", "UnprovenOriginRelation_Kd: return d.y")]
+    [InlineData("function", ConditionOfAPair + "func mk<s/T>(y: ref{origin b}/i32) -> Cond<s/T>{b}\n    s is ref or uniq\n    return Cond<s/T>{b}.init(y)\nfunc number<s/T>(y: ref/i32) -> i32\n    s is ref or uniq\n    let d = mk<s/T>(y)\n    return d.y@follow\n", "")]
+    [InlineData("function-i", ConditionOfAPair + "func mk<s/T>(y: ref{origin b}/i32) -> Cond<s/T>{b}\n    s is ref or uniq\n    return Cond<s/T>{b}.init(y)\nfunc number<s/T>(y: ref{origin e}/i32) -> ref{e}/i32\n    s is ref or uniq\n    let d = mk<s/T>(y)\n    return d.y\n", "UnprovenOriginRelation_Kd: return d.y")]
     public void AConditionOverAPairsOriginBoundsWhatTheUseGave(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
 
