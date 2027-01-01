@@ -147,7 +147,7 @@ public sealed class WrittenDeclarationsTest
         Assert.Null(Compilation.CreateForTest().Declarations);
     }
 
-    private static (string Name, string Source)[] Programs()
+    internal static (string Name, string Source)[] Programs()
     {
         string[] folders = [DiagnosticCorpus.RepositoryPath("src", "Kimi", "Library"), DiagnosticCorpus.RepositoryPath("docs", "examples")];
         return

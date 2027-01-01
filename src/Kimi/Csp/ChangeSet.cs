@@ -20,12 +20,18 @@ internal enum DocumentChange : byte
     Unchanged,
 }
 
-/// <summary>Why an edit cannot be made. The first two: its place is not decided. Up to <see cref="NotRead"/>: the base has another state of the document than the edit
+/// <summary>Why an edit cannot be made. Up to <see cref="PartNotThere"/>: its place is not decided. Up to <see cref="NotRead"/>: the base has another state of the document than the edit
 /// needs. The others: the document may not be edited, or the edit makes no text, does not go with another one, or takes what a state does not have.</summary>
 internal enum EditReason : byte
 {
     NoPlace,
     SeveralPlaces,
+    NoDeclaration,
+    SeveralDeclarations,
+    StartShared,
+    EndUnsure,
+    PartGuessed,
+    PartNotThere,
     AlreadyThere,
     NotThere,
     NotRead,
@@ -52,11 +58,16 @@ internal enum EditReason : byte
 /// <param name="Text">The new text; empty where there is none.</param>
 internal abstract record DocumentEdit(SourceIdentity File, string Text)
 {
-    /// <summary>The text takes the one place where the document has a quotation.</summary>
-    internal sealed record Replace(SourceIdentity File, string Quotation, string Text) : DocumentEdit(File, Text);
+    /// <summary>The text takes the one place where the document, or a range of it, has a quotation.</summary>
+    internal sealed record Replace(SourceIdentity File, string Quotation, string Text, SourceSpan? Within = null) : DocumentEdit(File, Text);
 
-    /// <summary>The text takes a place that is known by its offsets.</summary>
-    internal sealed record Splice(SourceIdentity File, SourceSpan Place, string Text) : DocumentEdit(File, Text);
+    /// <summary>The text takes a place that is known by its offsets. Of insertions at one place the one with the larger indentation stands first, inside what ends
+    /// there.</summary>
+    internal sealed record Splice(SourceIdentity File, SourceSpan Place, string Text, int Indent = 0) : DocumentEdit(File, Text);
+
+    /// <summary>The text takes a part of the one declaration that has a name, or the one place where that part has a quotation. The file is the declaration's, or the
+    /// project's own file where it may stand in any source of the project (<see cref="DeclarationPlaces"/>).</summary>
+    internal sealed record Declared(SourceIdentity File, string Name, DeclarationPart Part, string? Quotation, string Text) : DocumentEdit(File, Text);
 
     /// <summary>The text replaces the whole document, whose byte order mark and line ends stay.</summary>
     internal sealed record Write(SourceIdentity File, string Text) : DocumentEdit(File, Text);
@@ -71,8 +82,19 @@ internal abstract record DocumentEdit(SourceIdentity File, string Text)
     internal sealed record Restore(SourceIdentity File, Snapshot State) : DocumentEdit(File, string.Empty);
 }
 
-/// <summary>A place where a quotation was found, with the line on which it begins.</summary>
-internal readonly record struct FoundPlace(SourceRange Range, DiagnosticExcerptLine Line);
+/// <summary>A place that was found, with the line on which it begins.</summary>
+/// <param name="File">Its document.</param>
+/// <param name="Range">The place.</param>
+/// <param name="Line">The line.</param>
+/// <param name="Name">Of a declaration, the shortest name that means it alone; null where none does.</param>
+/// <param name="InDocument">Whether that name needs the document.</param>
+internal readonly record struct FoundPlace(SourceIdentity File, SourceRange Range, DiagnosticExcerptLine Line, string? Name = null, bool InDocument = false);
+
+/// <summary>Where a name was looked for.</summary>
+/// <param name="Files">How many documents were searched.</param>
+/// <param name="Gaps">Those in which more may stand than was found: each with the number of its items that have no name that is known, which is 0 where only some syntax
+/// error says so, and null for one that is no text that could be read.</param>
+internal sealed record NameSearch(int Files, (SourceIdentity File, int? Unread)[] Gaps);
 
 /// <summary>An edit that cannot be made.</summary>
 /// <param name="Edit">Its number in the list, counted from 1.</param>
@@ -81,8 +103,18 @@ internal readonly record struct FoundPlace(SourceRange Range, DiagnosticExcerptL
 /// <param name="Other">The number of the edit with which it does not go; 0 for none.</param>
 /// <param name="Searched">The range in which its quotation was looked for.</param>
 /// <param name="Found">How often it was found there.</param>
-/// <param name="Places">The first of these places.</param>
-internal sealed record EditFailure(int Edit, EditReason Reason, SourceIdentity File, int Other = 0, SourceRange? Searched = null, int Found = 0, FoundPlace[]? Places = null);
+/// <param name="Places">The first of these places; of a name the declarations that it can mean, of a part the line that shows why it is none.</param>
+internal sealed record EditFailure(int Edit, EditReason Reason, SourceIdentity File, int Other = 0, SourceRange? Searched = null, int Found = 0, FoundPlace[]? Places = null)
+{
+    /// <summary>Gets the name of the declaration, as the edit has it.</summary>
+    public string? Name { get; init; }
+
+    /// <summary>Gets where the name was looked for, if that decided no declaration.</summary>
+    public NameSearch? Search { get; init; }
+
+    /// <summary>Gets the parts that the declaration does give, if it does not give the one asked for.</summary>
+    public DeclarationPart[]? Parts { get; init; }
+}
 
 /// <summary>The lines of a document that a change takes or gives.</summary>
 /// <param name="Text">The lines with their ends; null where the document is no UTF-8 text or could not be read.</param>
@@ -167,28 +199,49 @@ internal sealed record PathChange(SourceIdentity File, InputState Before, InputS
 /// <param name="Failures">The failed edits.</param>
 internal sealed record ChangeSet(IReadOnlyList<PathChange> Changes, IReadOnlyList<EditFailure> Failures)
 {
-    private const int MaximumPlaces = 100;
+    /// <summary>The most places that a failure carries.</summary>
+    public const int MaximumPlaces = 100;
+
+    /// <summary>Gets the comments that stand directly above a declaration which an edit deletes, and stay.</summary>
+    public IReadOnlyList<(int Edit, FoundPlace Comment)> CommentsLeft { get; init; } = [];
 
     /// <summary>Decides edits on their base.</summary>
+    /// <param name="kimigayo">The silent compiler service.</param>
     /// <param name="base">The base.</param>
     /// <param name="sources">What of it may be edited.</param>
     /// <param name="edits">The edits, at least one.</param>
     /// <returns>The changes or the failures.</returns>
-    public static ChangeSet Decide(Snapshot @base, EditableSources sources, IReadOnlyList<DocumentEdit> edits)
+    public static ChangeSet Decide(Kimigayo kimigayo, Snapshot @base, EditableSources sources, IReadOnlyList<DocumentEdit> edits)
     {
         // Each edit by itself: may the document be edited, is its state one that the edit needs, is there a place for it.
         var failures = new List<EditFailure>();
         var decided = new List<(int Number, SourceIdentity File, DocumentEdit Edit, InputState? Before, TextEdit? Part)>();
+        var places = new DeclarationPlaces(kimigayo, @base);
         for (var i = 0; i < edits.Count; i++)
         {
-            var before = @base.StateOf(edits[i].File);
-            var reason = sources.Refuse(edits[i].File, out var file) ?? Refuse(edits[i], before);
-            var (failure, part) = reason is null ? Place(i + 1, file, edits[i], PathChange.TextOf(before!.Content)) : (new EditFailure(i + 1, reason.Value, file), null);
-            decided.Add((i + 1, file, edits[i], before, part));
+            var (edit, failure, part) = (edits[i], default(EditFailure), default(TextEdit?));
+            var reason = Refused(out var file);
+            if (edit is DocumentEdit.Declared named && (reason is null || (reason == EditReason.ProjectOrLockFile && file == @base.Input)))
+            {
+                // Where it stands says which document is edited.
+                (failure, var found) = places.Decide(i + 1, named with { File = file }, reason is null ? [file] : sources.All());
+                edit = found ?? edit;
+                reason = found is null ? null : Refused(out file);
+            }
+
+            var before = @base.StateOf(file);
+            if (failure is null)
+            {
+                (failure, part) = reason is null ? Place(i + 1, file, edit, PathChange.TextOf(before!.Content)) : (new EditFailure(i + 1, reason.Value, file), null);
+            }
+
+            decided.Add((i + 1, file, edit, before, part));
             if (failure is not null)
             {
                 failures.Add(failure);
             }
+
+            EditReason? Refused(out SourceIdentity own) => sources.Refuse(edit.File, out own) ?? Refuse(edit, @base.StateOf(edit.File));
         }
 
         // Then those of one document together, which has a meaning only where each has its place.
@@ -207,8 +260,8 @@ internal sealed record ChangeSet(IReadOnlyList<PathChange> Changes, IReadOnlyLis
             }
             else
             {
-                // Insertions at one place keep their order, before a text that takes the place.
-                var parts = all.OrderBy(static x => x.Part!.Value.Start).ThenBy(static x => x.Part!.Value.Length > 0).ToArray();
+                // Insertions at one place stand before a text that takes the place: the deeper ones first, so that each is in what it was meant for, then in their order.
+                var parts = all.OrderBy(static x => x.Part!.Value.Start).ThenBy(static x => x.Part!.Value.Length > 0).ThenByDescending(static x => (x.Edit as DocumentEdit.Splice)?.Indent).ToArray();
                 var furthest = parts[0];
                 foreach (var next in parts[1..])
                 {
@@ -228,7 +281,7 @@ internal sealed record ChangeSet(IReadOnlyList<PathChange> Changes, IReadOnlyLis
             }
         }
 
-        return new(failures.Count == 0 ? changes : [], failures);
+        return failures.Count == 0 ? new(changes, []) { CommentsLeft = places.CommentsLeft } : new([], failures);
     }
 
     /// <summary>Gives the inputs that are others than the base's: the documents, and the folder's listing without the deleted and with the created.</summary>
@@ -270,13 +323,14 @@ internal sealed record ChangeSet(IReadOnlyList<PathChange> Changes, IReadOnlyLis
     private static (EditFailure? Failure, TextEdit? Part) Place(int number, SourceIdentity file, DocumentEdit edit, SourceDocument? text)
     {
         var place = (edit as DocumentEdit.Splice)?.Place ?? default;
-        if (edit is DocumentEdit.Replace { Quotation: var quotation } && text is not null)
+        if (edit is DocumentEdit.Replace { Quotation: var quotation, Within: var within } && text is not null)
         {
-            var places = TextEdits.Find(text, quotation);
+            var range = within ?? new(0, text.SourceText.Length);
+            var places = TextEdits.Find(text, quotation).FindAll(x => range.Start <= x.Start && x.End <= range.End);
             if (places is not [var one])
             {
-                FoundPlace[] shown = [.. places.Take(MaximumPlaces).Select(x => text.GetSourceRange(x)).Select(x => new FoundPlace(x, DiagnosticOwner.ExcerptLine(text, x)))];
-                return (new(number, shown.Length == 0 ? EditReason.NoPlace : EditReason.SeveralPlaces, file, 0, text.GetSourceRange(new(0, text.SourceText.Length)), places.Count, shown), null);
+                FoundPlace[] shown = [.. places.Take(MaximumPlaces).Select(x => text.GetSourceRange(x)).Select(x => new FoundPlace(file, x, DiagnosticOwner.ExcerptLine(text, x)))];
+                return (new(number, shown.Length == 0 ? EditReason.NoPlace : EditReason.SeveralPlaces, file, 0, text.GetSourceRange(range), places.Count, shown), null);
             }
 
             place = one;

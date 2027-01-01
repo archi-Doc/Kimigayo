@@ -107,7 +107,7 @@ internal sealed class Session(SourceIdentity input)
     public (ChangeSet Changes, Snapshot? Candidate) Prepare(Snapshot @base, IReadOnlyList<DocumentEdit> edits)
     {
         _ = this.Load(null, new(@base.Read), out var project);
-        var changes = ChangeSet.Decide(@base, new(@base, !this.IsProjectFile, project), edits);
+        var changes = ChangeSet.Decide(this.kimigayo, @base, new(@base, !this.IsProjectFile, project), edits);
         if (changes.Failures.Count != 0)
         {
             return (changes, null);

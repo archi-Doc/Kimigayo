@@ -77,7 +77,7 @@ internal sealed record FailedEdit(int Edit, TryFailureKind Failure, EditReason R
         var file = DiagnosticText.Bound(TryAnswer.Name(x.File.Value, folder), DiagnosticLimits.NoteLength).Text;
         return new(
             x.Edit,
-            x.Reason switch { <= EditReason.SeveralPlaces => TryFailureKind.PlaceNotDecided, <= EditReason.NotRead => TryFailureKind.Conflict, _ => TryFailureKind.InvalidChangeSet },
+            x.Reason switch { <= EditReason.PartNotThere => TryFailureKind.PlaceNotDecided, <= EditReason.NotRead => TryFailureKind.Conflict, _ => TryFailureKind.InvalidChangeSet },
             x.Reason,
             file,
             Sentence(x, file, SourceIdentity.Spelling(folder), number),
@@ -89,6 +89,12 @@ internal sealed record FailedEdit(int Edit, TryFailureKind Failure, EditReason R
     {
         EditReason.NoPlace => $"In state {number} {file} does not have this quotation. It must stand there character by character, blanks too; only the kinds of line ends count as one. No similar place was looked for.",
         EditReason.SeveralPlaces => Invariant($"{file} has this quotation {x.Found} times, and it must stand there exactly once. Quote more of the text around the place that you mean."),
+        EditReason.NoDeclaration => $"{file} has no declaration {x.Name}.",
+        EditReason.SeveralDeclarations => Invariant($"{x.Found} declarations have the name {x.Name}. Send the one that you mean as it is written behind its place."),
+        EditReason.StartShared => $"Something else stands in front of {x.Name} on its first line, so it has no lines of its own. Quote the text that you mean.",
+        EditReason.EndUnsure => $"Where {x.Name} ends is not sure: the line shown may belong to another declaration. Quote the text that you mean.",
+        EditReason.PartGuessed => $"The header of {x.Name} has a syntax error, so where its signature ends and its body begins is a guess.",
+        EditReason.PartNotThere => $"{x.Name} does not have this part: \"body\" needs a body, and \"end\" one that stands on lines of its own.",
         EditReason.AlreadyThere => $"{file} is there already. \"create\" makes a new document; to replace this one whole send \"content\".",
         EditReason.NotThere => $"{file} is not there. \"create\" makes a new document.",
         EditReason.NotRead => $"{file} could not be read in this state, so what stands there is not known. \"content\" gives it a whole new text.",
