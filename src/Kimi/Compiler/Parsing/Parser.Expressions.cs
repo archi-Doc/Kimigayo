@@ -196,6 +196,11 @@ public static partial class Parser
                 return true;
             }
 
+            if (token.Kind == TokenKind.Is && reader.IsParsingCompileTimeCondition)
+            {
+                ((IsKoto)left).IsRuntimeTest = true; // No Condition (SPEC 19.2), and no Constraint either.
+            }
+
             if (chained is { } cause)
             {
                 reader.CodeContext.RecordRecovery(left, cause);

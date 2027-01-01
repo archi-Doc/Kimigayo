@@ -407,7 +407,7 @@ A Loan problem found in an inline default copy is its template's, and the body o
 | Fact | Names | Related location (role): wording |
 | --- | --- | --- |
 | `Anchor` | The Loan's anchor: its Borrow, a default's parameter (its Type node), or the first Ref whose Origin is an Origin problem's source | The anchor (`borrow`, as escaped borrows' Borrow, §4.4): borrow that created the loan |
-| `Use` | The witness: the holder's next use, or the access that takes the value | The use (`loan`, the value keeping the Loan, §4.4): later use of the value retaining the conflicting loan |
+| `Use` | The witness: the next use of the part that has the Loan (a whole use counts), or the access that takes the value | The use (`loan`, the value keeping the Loan, §4.4): later use of the value retaining the conflicting loan |
 | `Store` | The witness: a transit value's store, E's store (the nearest one on a path to the access, above), or the declaration of a holder (not local 0) whose next use lies past the access's chain | The store or declaration (`loan`): value retaining the conflicting loan |
 | `Reservation` | An activation's or destruction's reservation | The reservation (`reservation`): conflicting exclusive call reservation |
 | `Evaluated` | The operation, in the default's source, of a Loan problem a body owns inside an inline default copy (R4-M97) | The default's operation (`default`): the default this call omits, evaluated here, does this |

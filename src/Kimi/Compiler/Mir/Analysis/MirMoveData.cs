@@ -15,7 +15,8 @@
 // G672). Static storage has no Move Path (SPEC 15.1.5): a static root is no path (-1, NoPath), and the steps below it follow the same rule,
 // so a raw Place behind it stays Raw (PLAN G3454).
 // Roots whose events all lie in one chain from their StorageLive (a StorageDead elsewhere kills whatever state arrives) are
-// chain-local and numbered after the flow roots, so a head stores only the flow paths. A path admits one placement when its root is a let
+// chain-local and numbered after the flow roots, so a head stores only the flow paths; of these the paths of roots whose Type has a position
+// (SPEC 15.6.4) come first, so a head of A5's liveness stores these alone. A path admits one placement when its root is a let
 // binding or it lies in a constructor's Field placed once (SPEC 15.1.1, 11.7).
 // Each placing location's facts (SPEC 14.10.3; DECISIONS R4-M175), which A1 applies: an Assign's Never parts, the components of its
 // destination that its construction leaves unplaced, as their operand is the Never value, and its carries, the paths of a temp it takes
@@ -102,6 +103,9 @@ internal sealed class MirMoveData(TyCtxt types)
 
     /// <summary>Gets the number of flow paths, numbered first: the paths whose state crosses a head.</summary>
     internal int FlowCount { get; private set; }
+
+    /// <summary>Gets the number of the flow paths of locals that may carry a Loan, by their Types' positions: the first of the flow paths.</summary>
+    internal int CarrierCount { get; private set; }
 
     /// <summary>Gets a value indicating whether a view decides an access of the body: a case-dependent access (a PairLayer step, a
     /// PairAcquire, an Adapt; <see cref="MirAccess.CaseDependent"/>); a Drop whose Type a case substitutes (<see cref="ViewDecided"/>: A2
@@ -754,7 +758,7 @@ internal sealed class MirMoveData(TyCtxt types)
     }
 
     // Numbers the Move Paths in pre-order without a stack: subtree sizes in reverse creation order (a child is created after its parent),
-    // flow roots then chain-local roots by their sizes, then each child at its parent's cursor; a path no Place names gets no number and
+    // flow roots, those whose Type has a position first, then chain-local roots by their sizes, then each child at its parent's cursor; a path no Place names gets no number and
     // its owner, the nearest Move Path above it (a Move Path's prefixes are Move Paths).
     private void Number(int locals)
     {
@@ -773,17 +777,18 @@ internal sealed class MirMoveData(TyCtxt types)
         }
 
         var next = 0;
-        for (var pass = 0; pass < 2; pass++)
+        for (var pass = 0; pass < 3; pass++)
         {
             for (var local = 0; local < locals; local++)
             {
-                if ((pass == 1) == (this.chains[local] >= 0 && this.live[local]))
+                if ((pass == 2) == (this.chains[local] >= 0 && this.live[local]) && (pass == 2 || (pass == 0) == types.HasPosition(this.body.Locals[local].Type)))
                 {
                     (this.numbers[local], next) = (next, next + this.sizes[local]);
                 }
             }
 
-            this.FlowCount = pass == 0 ? next : this.FlowCount;
+            this.CarrierCount = pass == 0 ? next : this.CarrierCount;
+            this.FlowCount = pass < 2 ? next : this.FlowCount;
         }
 
         this.count = next;

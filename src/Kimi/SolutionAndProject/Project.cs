@@ -8,6 +8,7 @@ using Kimi.Build;
 using Kimi.Checking;
 using Kimi.Command;
 using Kimi.Compiler;
+using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
 
 /// <summary>
@@ -428,6 +429,24 @@ public partial class Project
             return false;
         });
 
+    /// <summary>Gives the values of the root module's Conditions as a check of the selected target prepares them, without one.</summary>
+    /// <param name="source">What reads the project's inputs.</param>
+    /// <param name="cancellationToken">Cancels the resolution of the graph.</param>
+    /// <returns>The values; or null where the project's own configuration, language version, target or setting is refused, so that the check, which ends before it
+    /// parses a source, says why. What the check refuses besides, such as <c>TestSources</c>, leaves them. A fault of a dependency leaves the root its values.</returns>
+    internal IReadOnlyDictionary<string, BasicValue>? Conditions(CheckInputSource source, CancellationToken cancellationToken)
+    {
+        var target = this.ProjectFile.SelectTarget(this.KimiOptions.Target).Target;
+        if (target is null)
+        {
+            return null;
+        }
+
+        var compilation = new Compilation(this.kimigayo, this);
+        _ = Prepare(compilation, target, new(this, target, CheckMode.Product, source, cancellationToken));
+        return compilation.ConditionsOf(compilation.Kotonoha) is { Count: > 0 } values ? values : null;
+    }
+
     /// <summary>Publishes the IR and manifest of an accepted compilation through the generation entry, or renders the Emission result:
     /// the generation records, the publication failure, or, for an exception publication does not classify (a broken contract code
     /// generation throws among them), the Faulted result as the front end's (DIAGNOSTICS rule 9; DECISIONS R5-M169). Emission is a later
@@ -456,6 +475,9 @@ public partial class Project
         this.Publish(compilation.Diagnostics, DiagnosticPartition.Emission, DiagnosticPartition.Emission, context, fault: fault);
         return false;
     }
+
+    private static bool Prepare(Compilation compilation, string target, ProjectInputs inputs)
+        => inputs.Graph is { } graph ? compilation.Prepare(target, graph) : compilation.Prepare(target);
 
     // Retain the Task exception/cancellation contract at the public boundary. Each target
     // is synchronous; do not build another async state machine around every compilation.
@@ -578,7 +600,7 @@ public partial class Project
 
     private bool CheckFrontEnd(Compilation compilation, string target, bool valid, ProjectInputs inputs, Action<Compilation>? prepared, CheckContext? context)
     {
-        if (!(inputs.Graph is { } graph ? compilation.Prepare(target, graph) : compilation.Prepare(target)))
+        if (!Prepare(compilation, target, inputs))
         {
             return this.PreparationFailed(compilation.Diagnostics);
         }

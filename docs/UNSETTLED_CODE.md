@@ -3934,3 +3934,36 @@ public func main()
 - **Today:** accepted without the Warning.
 - **Cause:** the walk `MirTypes.Destruction` ends at 32 levels (`MirDepths`); `DeclaredDrop` answers "none seen" there.
 - **Why it is not fixed:** nobody nests Types forty deep. No harm: what the program does is the same, only the Warning is missing. (Q-1949, 2027-01-01)
+
+## UC313 A symbolic link put in the place of a document that is to be deleted, while `apply` writes
+
+- **Case:** while `apply` writes, and after the sources of the project were asked for, another program puts a symbolic link in the place of a document that is to be deleted. On Windows the deletion then takes the file that the link names and leaves the link. (`artifacts/units/f-repairs/q1945-rv/review.md`, second look, E4.)
+- **Why it is not fixed:** nobody replaces a source by a link in the milliseconds of a writing; a link that stands there before is no source that may be edited, and the writing is refused. (Q-1945, 2027-01-01)
+
+## UC314 Very many fragments of one container in one text, with the record of written declarations
+
+- **Case:** very many fragments of one container in ONE text (`struct S<T>` written again and again): with the record of written declarations each end walks the whole node, so the cost grows with their number squared: 1,000 fragments 8 to 20 ms beside 1 to 2 ms of parsing, 10,000 0.8 to 2.4 s. A check asks for no record and pays nothing. (`artifacts/units/f-repairs/q1954/review.md`, row 7.)
+- **Why it is not fixed:** nobody writes a thousand fragments of one Type into one file. (Q-1954, 2027-01-01)
+
+## UC317 Two functions of one name of which a literal alone reaches a slot
+
+- **Program:** `f((1, 2), here, xs@move, k)` (`artifacts/units/g2077/b/q09`).
+- **Right by SPEC:** ambiguous, by 10.2.1 and 10.8 (Unbound slots).
+- **Today:** accepted since Q-1965, as its twin with a number (`q27`) was before; it prints 1.
+- **Why it is not fixed:** nobody's program, no harm. (Q-1965, 2027-01-01)
+
+## UC318 A function over a pair whose original `s/T` stands nowhere, only `s/V` and the bare `T`
+
+- **Program:** `store<s/T, V>(key: s/V, item: T)` (`artifacts/units/g2077/b/h35`, `h36`, `i05`, `i06`, `i07`).
+- **Right by SPEC:** valid (10.8).
+- **Today:** `UnboundTypeArgument_Kd` at every call without written Types, a number and a stored pair alike; dev's own. Written Types are the way out.
+- **Cause:** `s` and `T` are both told, the pair is not put together from them.
+- **Why it is not fixed:** nobody's program, no harm. (Q-1965, 2027-01-01)
+
+## UC320 A list forty deep beside a part with a `drop` gets the depth limit though no Loan is lost
+
+- **Program:** `artifacts/units/q1949/n0/deep40-list-beside-v`.
+- **Right by SPEC:** valid.
+- **Today:** `OwnershipDepthLimit_Kd`; accepted until Q-1811 (W-787).
+- **Cause:** a walk that ends at 32 levels says so now (PLAN G4355 was harm by the same silence).
+- **Why it is not fixed:** far too deep, no harm. (Q-1811, 2027-01-01)

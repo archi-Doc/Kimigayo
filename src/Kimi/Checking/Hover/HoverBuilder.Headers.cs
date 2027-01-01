@@ -28,17 +28,7 @@ internal sealed partial class HoverBuilder
                     container.WriteTo(ref builder);
                     builder.AppendLine();
                     builder.IncrementIndent();
-                    OriginClauses.Write(container, ref builder, false);
-                    foreach (var constraint in container.ConstraintNodes)
-                    {
-                        if (!constraint.IsSlotConstraint)
-                        {
-                            constraint.WriteTo(ref builder);
-                            builder.AppendLine();
-                        }
-                    }
-
-                    WriteContractMembers(container.Members, ref builder);
+                    WriteClauses(container, ref builder);
                     builder.DecrementIndent();
                     break;
                 default:
@@ -55,27 +45,24 @@ internal sealed partial class HoverBuilder
         }
     }
 
-    private static void WriteContractMembers(IReadOnlyList<Koto> members, ref IndentedStringBuilder builder)
+    private static void WriteClauses(Koto owner, ref IndentedStringBuilder builder)
     {
-        foreach (var member in members)
+        foreach (var clause in Clauses.Of(owner))
         {
-            if (member is EffectBoundKoto or IsKoto { IsAssociatedConstraint: true } || member.Akind == KotoKind.AssociatedType)
-            {
-                member.WriteTo(ref builder);
-                builder.AppendLine();
-            }
-            else if (member is SyntaxFormKoto { Akind: KotoKind.ConditionalConformance } conditional && conditional.Operands.Length >= 2)
+            if (clause is SyntaxFormKoto { Akind: KotoKind.ConditionalConformance } conditional)
             {
                 conditional.Operands[0].WriteTo(ref builder);
                 builder.Append(" when ");
                 conditional.Operands[1].WriteTo(ref builder);
                 builder.AppendLine();
-                if (conditional.Operands.Length == 3 && conditional.Operands[2] is CodeBlockKoto block)
-                {
-                    builder.IncrementIndent();
-                    WriteContractMembers(block.Items, ref builder);
-                    builder.DecrementIndent();
-                }
+                builder.IncrementIndent();
+                WriteClauses(conditional, ref builder);
+                builder.DecrementIndent();
+            }
+            else
+            {
+                clause.WriteTo(ref builder);
+                builder.AppendLine();
             }
         }
     }
@@ -114,15 +101,13 @@ internal sealed partial class HoverBuilder
                         this.Visit(result);
                     }
 
-                    this.VisitMany(function.TypeConstraints);
-                    this.VisitMany(function.EffectBounds);
+                    Stated(function);
                     break;
                 case DeclarationContainerKoto container:
                     Attachments(container);
                     this.VisitMany(container.GenericParameterNodes);
                     this.VisitMany(container.Bases);
-                    this.VisitMany(container.ConstraintNodes);
-                    Members(container.Members);
+                    Stated(container);
                     break;
                 case GenericParameterKoto parameter:
                     this.VisitMany([.. parameter.DeclarationConstraints.Where(parameter.Holds)]);
@@ -149,15 +134,12 @@ internal sealed partial class HoverBuilder
                         this.Visit(input);
                     }
 
+                    Stated(accessor);
                     break;
-                case SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Operands.Length: >= 2 } conditional:
-                    this.Visit(conditional.Operands[0]);
-                    this.Visit(conditional.Operands[1]);
-                    if (conditional.Operands.Length == 3 && conditional.Operands[2] is CodeBlockKoto block)
-                    {
-                        Members(block.Items);
-                    }
-
+                case SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Operands: [var head, var conditions, CodeBlockKoto] } conditional:
+                    this.Visit(head);
+                    this.Visit(conditions);
+                    Stated(conditional);
                     break;
                 default:
                     base.Visit(node);
@@ -170,8 +152,6 @@ internal sealed partial class HoverBuilder
                 {
                     this.Visit(attribute);
                 }
-
-                this.VisitMany(OriginClauses.Get(declaration));
             }
 
             void Header(OriginEntries? origins)
@@ -182,14 +162,11 @@ internal sealed partial class HoverBuilder
                 }
             }
 
-            void Members(IReadOnlyList<Koto> members)
+            void Stated(Koto owner)
             {
-                foreach (var member in members)
+                foreach (var clause in Clauses.Of(owner))
                 {
-                    if (member is EffectBoundKoto or IsKoto { IsAssociatedConstraint: true } || member.Akind is KotoKind.AssociatedType or KotoKind.ConditionalConformance)
-                    {
-                        this.Visit(member);
-                    }
+                    this.Visit(clause);
                 }
             }
         }

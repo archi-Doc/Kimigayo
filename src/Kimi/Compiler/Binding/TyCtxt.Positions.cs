@@ -10,6 +10,9 @@ internal sealed partial class TyCtxt
     // Whether a Type has too many positions to list, which is not to have none: a reader asks it first and records a located limit; the members below throw.
     internal bool PastPositionLimit(BoundType? type) => binding.PastPositionLimit(type);
 
+    // Whether a Type has a position, its pair layers' among them, so in no view more than this says; its list is not formed for it.
+    internal bool HasPosition(BoundType? type) => type is not null && binding.HasPosition(type);
+
     // A Type's positions in Type order, places that agree in what an entry says once, empty for none; valid for the pass.
     internal ReadOnlySpan<OriginPlace> Positions(BoundType? type) => binding.Positions(type);
 
