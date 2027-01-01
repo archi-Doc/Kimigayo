@@ -1122,6 +1122,18 @@ public sealed partial class MirBorrowsTest
     public void ADropKeepsEachLoanThatItIsGiven(string body, string conflict)
         => Assert.Equal(conflict.Length == 0 ? string.Empty : $"ComparisonLoanConflict_Kd {conflict}", GivenRecords(body));
 
+    // DECISIONS R4-M153, SPEC 15.6.6: what the unseen `drop` may be given stands in the part that is past the bound. A part beside it that the program names, and whose end observes nothing, is free; a
+    // struct's too, where the deep part can hold no Loan.
+    [Theory]
+    [InlineData("let w = (items@move, x@ref)\n    let k = w.1@follow", "Guard", "Guard.init(m@ref)", "")]
+    [InlineData("let w = (items@move, m@ref)\n    let k = w.1@follow", "Guard", "Guard.init(x@ref)", "OwnershipDepthLimit_Kd let w = (items@move, m@ref)")]
+    [InlineData("let w = Pair.init(items@move, x@ref)\n    let k = w.b@follow", "i32", "5", "")]
+    public void APartPastTheWalksBoundLeavesANamedPartFree(string held, string item, string lent, string expected)
+    {
+        var body = $"    let m: i32 = 7\n    let items: {string.Concat(Enumerable.Repeat("Array<", 40))}ITEM{new string('>', 40)} = {new string('[', 40)}LENT{new string(']', 40)}\n    {held}\n    x = 2\n";
+        Assert.Equal(expected, LentItems(body, item, lent));
+    }
+
     // A Type of more positions than a contract's graph is asked over (TyCtxt.FlowBound) is not numbered: its own Origins tell its positions apart.
     [Theory]
     [InlineData("m", "n", "ComparisonLoanConflict_Kd n = 2")]
@@ -1346,6 +1358,6 @@ public sealed partial class MirBorrowsTest
     // The records of `main` over a body in which ITEM is a Type whose value LENT borrows `x`.
     private static string LentItems(string body, string item, string lent) => Records(
         "struct Guard {origin a}\n    public let p: ref{a}/i32\n    public init(p: ref{a}/i32) => self.p = p\n    drop => Console.writeLine(\"g\")\n" +
-        "struct Log\n    drop => Console.writeLine(\"l\")\n" + "struct Text {origin a}\n    public let p: ref{a}/string\n    public init(p: ref{a}/string) => self.p = p\n    drop => Console.writeLine(\"\\(self.p@follow)\")\n" +
+        "struct Log\n    drop => Console.writeLine(\"l\")\n" + "struct Pair<A, B>\n    public let a: A\n    public let b: B\n    public init(a: A, b: B)\n        self.a = a@move\n        self.b = b@move\n" + "struct Text {origin a}\n    public let p: ref{a}/string\n    public init(p: ref{a}/string) => self.p = p\n    drop => Console.writeLine(\"\\(self.p@follow)\")\n" +
         "public func main()\n    var x: i32 = 1\n" + body.Replace("ITEM", item, StringComparison.Ordinal).Replace("LENT", lent, StringComparison.Ordinal));
 }

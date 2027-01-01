@@ -110,7 +110,7 @@ internal sealed partial class MirBorrows
                     this.dropVia = path;
                     this.Pass(Based | DropTier);
                     this.hearing = this.instance;
-                    next = this.Live(state, path, storing);
+                    next = this.Live(state, path, storing, drops: true);
                     this.StoredPass(Stored | DropTier);
                 }
             }
@@ -137,8 +137,8 @@ internal sealed partial class MirBorrows
     }
 
     // A live path: what stands at the positions that its own bit stands for, or, of one that the location replaces, what the location puts there; `drops`:
-    // of one that Drops alone use, what their `drop`s are given. Gives the next path that is still to be read: a whole part has what those below it have.
-    private int Live(ulong[] state, int path, int storing, bool drops = false)
+    // of one that Drops alone use, what their `drop`s are given, or in the drop tier may be. Gives the next path that is still to be read: a whole part has what those below it have.
+    private int Live(ulong[] state, int path, int storing, bool drops)
     {
         var at = moves.Paths[path];
         var replaced = storing >= 0 && path >= storing && path < moves.Paths[storing].End;
@@ -167,10 +167,11 @@ internal sealed partial class MirBorrows
         return whole ? at.End : path + 1;
     }
 
-    // A reading of a live path, for the Stored pass too; not read where the location replaces what stands there (`via` -1); none that no `drop` is given (`drops`).
+    // A reading of a live path, for the Stored pass too; not read where the location replaces what stands there (`via` -1); none that no `drop` is given (`drops`),
+    // which past the walks' bound nobody knows.
     private void Hear(ulong[] state, int reading, int via, bool drops)
     {
-        if (drops && !this.dropSlots[reading >> 1])
+        if (drops && (this.pass & DropTier) == 0 && !this.dropSlots[reading >> 1])
         {
             return;
         }
