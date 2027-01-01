@@ -2078,6 +2078,7 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3910** (VALID programs refused: a literal under `@ref` or `@uniq` did not take the expected Type at an argument), but for the index of a Dictionary, which keeps the row, by Q-1921 (W-778, DECISIONS R7-M911).
   - **G4288** (harm: an internal error on an INVALID program, a borrowed literal at a borrow of a borrow) by Q-1921 (W-778, DECISIONS R7-M911).
   - **G4285** (no harm: an Origin header's Names were judged one by one, each by a walk over every input, and a warm rebind allocated) by Q-1933 (W-779, DECISIONS R7-M912).
+  - **G4070** (a VALID program refused: what is said of a Type that a premise makes identical to a pair was not read for the pair) by Q-1862 (W-779, DECISIONS R7-M914).
 - **Run through by the Middle on 01-01 (dev W-769, W-770), closed with W-773** (`artifacts/units/harm-rows-m/{plan,table}.md`):
   - **G1700** its VALID forms are accepted and right: `x[0]`, `x[^1]` and a `for` over `x: ref/T` with `T is Array<i32>` (`artifacts/units/harm-rows-m/p/{g1700-v,g1700-for-v}`, natives 45 and 9), and `x: T` by value (`artifacts/units/f-repairs/pairnull/rows/g1700-val-v`, dev W-770).
   - **G1788** `artifacts/units/harm-rows-m/w/g1788-hiddenV`, all that was open, is accepted; `artifacts/units/harm-rows-m/w/g1788-{hiddenI,keyedStoreV,keyedStoreI}` and `artifacts/units/b-efamily/p/{uc-first,uc-locv}-i` are refused, rightly by the row's own words.
