@@ -2136,6 +2136,7 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G4306** (HARM: freed text; a relation that two nested bodies make together was told by neither) by Q-1868 (W-788, DECISIONS R7-M934).
   - **G4316** (VALID programs refused: a Tuple over `s/T` or `s/i32`, `s` a Semantics parameter, was not compared; HARM in one shape, a wrong value: under `U is s{o}/f64`, `U is Equatable` a NaN in such a Tuple was equal to itself) by Q-1951 (W-789, DECISIONS R7-M937).
   - **G4389** (HARM, an internal error at VALID code: a table whose key may be an `rc` handle could not be used in a generic body) by Q-1987 (W-789, DECISIONS R7-M937).
+  - **G166** (VALID code refused: a constructor's exclusive borrow of an initialized own Field) by Q-1988 (W-791, DECISIONS R7-M939).
   - **G2976** (a local without an initializer had to write its Origins) by Q-1474 (W-790, DECISIONS R7-M941).
   - **G4189** (a local without an initializer had to write its Origins) by Q-1474 (W-790, DECISIONS R7-M941).
   - **G4357** (HARM, an internal error: A declaration that writes a stored part itself and forgets what the wrapper asks gets `CheckFaulted_Kd` beside its `UnprovenConstraint_Kd`) by Q-1998 (W-790, DECISIONS R7-M940).
