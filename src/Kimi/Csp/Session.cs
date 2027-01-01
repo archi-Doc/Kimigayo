@@ -264,8 +264,8 @@ internal sealed class Session(SourceIdentity input)
     /// <summary>Tells whether this machine runs the programs of a target, without a check.</summary>
     /// <param name="snapshot">The Snapshot of the project.</param>
     /// <param name="target">The target.</param>
-    /// <returns>Whether it does; true also where the project does not load, since a check says why.</returns>
-    public bool Runs(Snapshot snapshot, string target) => this.Load(target, new(snapshot.Read), out var project) is not null || ExecutionHost.Runs(project!, target);
+    /// <returns>Whether it does; not where the project does not load.</returns>
+    public bool Runs(Snapshot snapshot, string target) => this.Load(target, new(snapshot.Read), out var project) is null && ExecutionHost.Runs(project!, target);
 
     /// <summary>Checks the test unit of a target on a Snapshot, as <see cref="Check"/> does, and makes a program of it, which the host runs anywhere.</summary>
     /// <param name="snapshot">The Snapshot of the project.</param>

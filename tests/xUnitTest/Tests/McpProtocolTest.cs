@@ -364,6 +364,19 @@ public sealed class McpProtocolTest : IDisposable
         Assert.False(response.RootElement.TryGetProperty("id", out _));
     }
 
+    // The server's runs end with it, and their files go.
+    [Fact]
+    public async Task TheRunsEndWithTheServer()
+    {
+        var host = new StepHost(this.directory);
+        await using (new McpProtocol(this.directory, host: host))
+        {
+            Assert.False(host.IsDisposed);
+        }
+
+        Assert.True(host.IsDisposed);
+    }
+
     // A run answers beside the worker, in the form of its request's revision. Who began with the handshake has it asked where it can be known: of a run that is begun in its turn,
     // behind the requests before it, and of one that is named at once, since its number came behind it.
     [Fact]

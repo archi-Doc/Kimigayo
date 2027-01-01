@@ -520,7 +520,7 @@ public sealed partial class McpRunTest
             {
                 x.FailureCount = 1_000;
                 x.Failures.AddRange(Enumerable.Range(1, 90).Select(i => new TestFailure((ulong)i, x.Catalog.Sites.Single(y => y.Line == x.Test.Line)) { Message = new string('m', 900) }));
-                (x.Stdout, x.Stderr) = (Log(folder, string.Concat(Enumerable.Repeat("\u0001\u0002 \"\\\n", 2_000))), Log(folder, new string('o', 9_000)));
+                x.Stdout = x.Stderr = Log(folder, string.Concat(Enumerable.Repeat("\u0001\u0002 \"\\\n", 2_000))); // Three times as long where it is written as JSON.
             }
         };
         var (json, text) = await site.Ask(new { kind = "test", detail });
