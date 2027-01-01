@@ -80,6 +80,7 @@ public partial class Compilation
                 case ProblemFactKind.EffectRead:
                 case ProblemFactKind.EffectWrite:
                 case ProblemFactKind.EffectUnknown:
+                case ProblemFactKind.Destructor:
                     var (role, label) = RelatedRole(fact.Kind);
                     (related ??= []).Add((role, this.SyntaxOf(fact.Site), label));
                     break;
@@ -183,6 +184,7 @@ public partial class Compilation
         ProblemFactKind.EffectRead => ("declaration", "the call or destruction may read this static"),
         ProblemFactKind.EffectWrite => ("declaration", "the call or destruction may write this static"),
         ProblemFactKind.EffectUnknown => ("declaration", "the call's or destruction's effects are unknown, so they may access this static"),
+        ProblemFactKind.Destructor => ("declaration", "this `drop` does not run"),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 

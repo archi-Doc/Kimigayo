@@ -246,7 +246,7 @@
     {"Uncomment": "Events.onTick()", "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "Events.onTick()"}]}]},
   {"Name": "17.2-nested-cases", "Section": "17.2", "Anchor": "match lookup(id)", "Family": "F8", "Prelude": "struct User\nstruct LookupError\nfunc lookup(id: i32) -> Result<Option<User>, LookupError> => .Ok(.None)\nfunc greet(user: User) => ()\nfunc greetGuest() => ()\nfunc report(error: LookupError) => ()\nlet id = 1\n", "Variants": [
     {"Uncomment": null, "Expected": []}]},
-  {"Name": "22.4.3-shutdown-order", "Section": "22.4.3", "Anchor": "group Registry", "Family": "Binding", "Prelude": "()\nstruct Names\n    public var count: i32 = 0\n    public init() => ()\n    drop => Console.writeLine(\"names\")\nstruct Probe\n    public init() => ()\n    drop => _ = Registry.names.count\n", "Variants": [
+  {"Name": "17.5.5-static-drop", "Section": "17.5.5", "Anchor": "group App", "Family": "A3", "Prelude": "", "Variants": [
     {"Uncomment": null, "Expected": []}]},
   {"Name": "22.5.1-static-cycle", "Section": "22.5.1", "Anchor": "group Values", "Family": "Binding", "Prelude": "", "Variants": [
     {"Uncomment": null, "Expected": []}]}
