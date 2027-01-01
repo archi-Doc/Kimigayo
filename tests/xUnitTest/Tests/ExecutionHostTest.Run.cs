@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
@@ -38,8 +39,8 @@ public sealed partial class ExecutionHostTest
         var before = this.Files();
         using var host = new ExecutionHost(this.Root);
         var program = session.PrepareRun(session.Take(), Target, false, default, host, TestContext.Current.CancellationToken).Preparation.Program!;
-        var (phases, told) = (new List<RunPhase>(), new List<TestOutcome>());
-        var result = await host.Run(program, default, Began, x => { lock (told) { told.Add(x); } }, TestContext.Current.CancellationToken);
+        var (phases, told) = (new List<RunPhase>(), new ConcurrentQueue<TestOutcome>());
+        var result = await host.Run(program, default, Began, told.Enqueue, TestContext.Current.CancellationToken);
         Assert.Equal((RunEnd.Ran, null, null), (result.End, result.Text, result.Fault));
         Assert.Equal([RunPhase.Building, RunPhase.Running], phases);
         Assert.Equal(result.Cases.ToHashSet(), told.ToHashSet());
