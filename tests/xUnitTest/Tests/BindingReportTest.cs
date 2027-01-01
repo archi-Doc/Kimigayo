@@ -472,7 +472,7 @@ public sealed class BindingReportTest
         var first = c.Binding.Issues.First(static x => x.Node.ToString() == "missing1").Node;
         var value = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<VariableKoto>().Single().InitializerKoto!;
         var causes = c.Binding.RestingCauses(value);
-        Assert.Equal([first.KeyOf(DiagnosticRequirement.Binding(BindingRequirement.MissingName))], causes!);
+        Assert.Equal([first.KeyIn(c.StoreOf(first), DiagnosticRequirement.Binding(BindingRequirement.MissingName))], causes!);
     }
 
     // A side that is no Type is a row with, packed above it, a count: the record says what the check found, by the adapter's text alone.

@@ -803,7 +803,7 @@ public sealed partial class Binding
 
         if (this.SlotProblem(node) is var problem and >= 0)
         {
-            return [node.KeyOf(this.report.Problem(problem).Requirement)];
+            return [node.KeyIn(this.compilation.StoreOf(node), this.report.Problem(problem).Requirement)];
         }
 
         this.PushPrerequisites(node, this.prerequisitePending);
