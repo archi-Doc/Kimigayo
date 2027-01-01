@@ -95,6 +95,10 @@ internal static class AnswerText
         {
             List(text, changed, Invariant($"CHANGED ({changed.Count}) on the disk since you were last told of each:"), "CHANGED on the disk since you were last told: none.", static (x, _) => Of(x));
         }
+        else if (answer.State.Now)
+        {
+            Line("\nCHANGED on the disk: not known, since no earlier answer about these files is remembered to compare them with.");
+        }
 
         var found = answer.Diagnostics;
         List(text, found, Invariant($"DIAGNOSTICS ({found.Count}){(answer.Units.Length == 1 ? string.Empty : ", each once, with the units that gave it")}:"), "DIAGNOSTICS: none.", (x, i) => Invariant($"{(i == (found.First ?? 1) ? string.Empty : "\n")}{i}. {Of(x)}"));
@@ -120,9 +124,11 @@ internal static class AnswerText
             Line($"\n{(left == 0 ? string.Empty : Number(left, "more diagnostic") + ". ")}For the whole answer call try with {Request(own)}");
         }
 
+        Line(answer.Apply is { } apply ? $"\nTo write this candidate to the files call apply with {Request(apply)}" : answer.NoApply is { } none ? "\n" + none : null);
+
         return text.ToString();
 
-        void Line(string line) => text.Append(line).Append('\n');
+        void Line(string? line) => text.Append(line is null ? string.Empty : line + "\n");
     }
 
     /// <summary>Writes the answer of an apply.</summary>

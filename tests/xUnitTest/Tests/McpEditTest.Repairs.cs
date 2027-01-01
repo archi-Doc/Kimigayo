@@ -53,6 +53,8 @@ public sealed partial class McpEditTest
             - Nothing was built or run.
             Looked for projects that use this one below C:/work (without bin, obj, links and names that begin with '.'), to the end: 1 project file looked at.
 
+            CHANGED on the disk: not known, since no earlier answer about these files is remembered to compare them with.
+
             DIAGNOSTICS (1), each once, with the units that gave it:
             1. error TransferRequired_Kd, Language, in Product and Test
             main.kimi:2:16 to 2:20
@@ -122,6 +124,8 @@ public sealed partial class McpEditTest
               as an edit: {"repair":"#1:x86_64-pc-windows-msvc:false:Product:1:1"}
 
             FILES READ (3): not listed. For their names and SHA-256 call try with {"project":"C:/work/App/App.kimiproj","base":"#2","from":"#1","start":"files:1"}
+
+            To write this candidate to the files call apply with {"project":"C:/work/App/App.kimiproj","from":"#1","candidate":"#2","documents":{"write":["main.kimi"],"delete":[]},"answer":2}
 
             """.ReplaceLineEndings("\n"),
             this.Neutral(text, Number(base_)));

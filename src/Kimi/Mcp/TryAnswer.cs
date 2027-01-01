@@ -70,6 +70,12 @@ internal sealed record TryAnswer
     /// <summary>Gets, of one of several proposals, the request for its whole answer.</summary>
     public TryArguments? Next { get; init; }
 
+    /// <summary>Gets, of a candidate, the request by which it is written to the files.</summary>
+    public ApplyArguments? Apply { get; init; }
+
+    /// <summary>Gets why there is none.</summary>
+    public string? NoApply { get; init; }
+
     /// <summary>Forms the whole answer of a check.</summary>
     /// <param name="check">The check.</param>
     /// <param name="number">The state's number, by which its repairs are asked for.</param>

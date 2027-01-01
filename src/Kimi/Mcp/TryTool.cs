@@ -35,6 +35,7 @@ internal sealed class TryTool(ClientStates client)
             "The answer gives the verdict, what was not checked, each diagnostic with its place and source line, and a state number. " +
             "Send that number as \"base\" to check the same files again with another target, mode or debug setting, whatever changed since. " +
             "With \"base\" and \"edits\" it checks edits before they are written: they are made in memory, no file is changed, and the answer shows the edited lines and the number of the candidate, which you can edit further. " +
+            "The answer on a candidate ends with the request by which `apply` writes it to the files. " +
             "A repair that a diagnostic offers is such an edit: send the text that the answer gives with it. " +
             "Alternatives can be sent in one call: each proposal is checked by itself. " +
             "The diagnostics of a candidate are compared with those of its base, or of the state named by \"from\": stayed, new, or no longer reported. That one stayed does not say that its cause did, and that one is no longer reported not that it is mended. While a unit has an error, others may be hidden behind it, those of your edits too. " +
@@ -101,10 +102,14 @@ internal sealed class TryTool(ClientStates client)
                     };
                 }
 
+                var described = ClientStates.Describe(state, after, now, x.Changes is null ? null : basis);
+                var (request, none) = described is { Candidate: true, Now: false } ? client.Request(state, after, client.Answers + 1, x.Changes is null ? null : basis, null).For(number) : default;
                 return whole with
                 {
                     Answer = client.Answers + 1,
-                    State = ClientStates.Describe(state, after, now, x.Changes is null ? null : basis),
+                    State = described,
+                    Apply = request,
+                    NoApply = none,
                     Released = released.Length == 0 ? null : after.Names(released),
                 };
             }

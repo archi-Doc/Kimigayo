@@ -57,6 +57,8 @@ public sealed partial class McpEditTest : IDisposable
 
             FILES READ (4): not listed. For their names and SHA-256 call try with {"project":"C:/work/App/App.kimiproj","base":"#2","from":"#1","start":"files:1"}
 
+            To write this candidate to the files call apply with {"project":"C:/work/App/App.kimiproj","from":"#1","candidate":"#2","documents":{"write":["Util.kimi","main.kimi"],"delete":[]},"answer":2}
+
             """.ReplaceLineEndings("\n"),
             this.Neutral(text, state));
         Assert.Equal(
@@ -102,6 +104,8 @@ public sealed partial class McpEditTest : IDisposable
               |                                 ^^^^
 
             FILES READ (3): not listed. For their names and SHA-256 call try with {"project":"C:/work/App/App.kimiproj","base":"#2","from":"#1","start":"files:1"}
+
+            To write this candidate to the files call apply with {"project":"C:/work/App/App.kimiproj","from":"#1","candidate":"#2","documents":{"write":["main.kimi"],"delete":[]},"answer":2}
 
             """.ReplaceLineEndings("\n"),
             this.Neutral(text, state));

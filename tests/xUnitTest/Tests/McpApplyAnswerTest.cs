@@ -535,6 +535,86 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
             StringComparison.Ordinal);
     }
 
+    // Settled design 6.7, chapter 12: what `try` hands out is sent as it is. The chain S0, S1, S2, S3 is written at once; what was tried in turn on S3 gets its new request from the answer
+    // of the apply; what the user takes back is not offered again; and a text that stands already, or a state that is not kept, has no request.
+    [Fact]
+    public async Task TheRequestThatIsHandedOutIsSentAsItIs()
+    {
+        var s0 = await this.Take();
+        var s1 = await this.Edit(s0, new { document = "main.kimi", quote = "=> 2", @new = "=> none" });
+        var s2 = await this.Edit(s1, new { document = "Cart.kimi", create = Cart });
+        var (third, text) = await this.Try(s2, new { document = "main.kimi", quote = "=> none", @new = "=> 4 - 2" });
+        var s3 = Number(third);
+        Assert.EndsWith($$"""
+
+            To write this candidate to the files call apply with {"project":"{{this.directory.Replace('\\', '/')}}/App.kimiproj","from":"{{s0}}","candidate":"{{s3}}","documents":{"write":["Cart.kimi","main.kimi"],"delete":[]},"answer":4}
+
+            """.ReplaceLineEndings("\n").Replace("            ", string.Empty, StringComparison.Ordinal), text, StringComparison.Ordinal);
+        Assert.Equal(Main, this.Text("main.kimi"));
+
+        // A part has it too, with its own number, and so has the candidate asked for by its number.
+        var part = (await this.client.TryAsync(third.GetProperty("files").GetProperty("next"))).Json.GetProperty("apply");
+        var asked = (await this.client.TryAsync(new { project = "App.kimiproj", @base = s3 })).Json.GetProperty("apply");
+        Assert.Equal((5, 6), (part.GetProperty("answer").GetInt32(), asked.GetProperty("answer").GetInt32()));
+        this.answers = 6;
+        Assert.False((await this.client.TryAsync(new { project = "App.kimiproj", @base = s0 })).Json.TryGetProperty("apply", out _)); // The disk's own state is no candidate.
+        this.answers++;
+
+        // Two go on from it in turn, and the apply of the first says how the other is written now.
+        var s4 = await this.Edit(s3, new { document = "Cart.kimi", quote = "=> 3", @new = "=> 1 + 2" });
+        var (applied, _) = await this.Send(part);
+        Assert.Equal("Applied", applied.GetProperty("applied").GetString());
+        Assert.Equal((Main.Replace("=> 2", "=> 4 - 2", StringComparison.Ordinal), Cart), (this.Text("main.kimi"), this.Text("Cart.kimi")));
+        var next = Assert.Single(applied.GetProperty("candidates").GetProperty("items").EnumerateArray());
+        Assert.Equal((s4, s3), (next.GetProperty("candidate").GetString(), next.GetProperty("apply").GetProperty("from").GetString()));
+        Assert.Equal("Nothing to write: when you were last told of the files, they had what this candidate has.", (await this.client.TryAsync(new { project = "App.kimiproj", @base = s3 })).Json.GetProperty("noApply").GetString());
+        this.answers++;
+
+        // The user takes one text back: what would write it again is not handed out, neither for the state that stood nor for one that changes the same document.
+        this.Write("Cart.kimi", Cart + "// mine\n");
+        await this.Take();
+        Assert.Equal($"No request to write it: when you were last told, Cart.kimi was otherwise than in state {s3}, from which it would be written.", (await this.client.TryAsync(new { project = "App.kimiproj", @base = s4 })).Json.GetProperty("noApply").GetString());
+        Assert.Equal("No request to write it: it was on the disk before, and when you were last told, Cart.kimi was otherwise.", (await this.client.TryAsync(new { project = "App.kimiproj", @base = s3 })).Json.GetProperty("noApply").GetString());
+        this.answers += 2;
+        Assert.Equal("Conflict", (await this.Send(next.GetProperty("apply"))).Json.GetProperty("failure").GetString());
+
+        // Another document of the same state is none of the user's business.
+        var (fifth, _) = await this.Try(s3, new { document = "Old.kimi", delete = true });
+        Assert.Equal(("Applied", Cart + "// mine\n"), ((await this.Send(fifth.GetProperty("apply"))).Json.GetProperty("applied").GetString(), this.Text("Cart.kimi")));
+    }
+
+    // A request that names many documents is not handed out; the sentence says what the client needs to write it, and a request with a wrong list is told the right one.
+    [Fact]
+    public async Task ARequestThatIsTooLongIsWrittenByTheClient()
+    {
+        string[] files = [.. Enumerable.Range(0, 120).Select(static i => $"document{i:000}.kimi")];
+        Array.ForEach(files, x => this.Write(x, "// 0\n"));
+        var s0 = await this.Take();
+        var (json, text) = await this.Try(s0, [.. files.Select(static x => new { document = x, content = "// 1\n" })]);
+        Assert.Equal(json.GetProperty("noApply").GetString(), text.TrimEnd().Split('\n')[^1]);
+        Assert.StartsWith($"The request to write it names 120 documents, which is too long for an answer. Write it yourself: call apply with \"from\":\"{s0}\", \"candidate\":\"{Number(json)}\", \"answer\":2 and all 120 of them in \"documents\".", json.GetProperty("noApply").GetString(), StringComparison.Ordinal);
+        var right = (await this.Apply(s0, Number(json), [], [])).Json.GetProperty("documents");
+        Assert.Equal(files, right.GetProperty("write").EnumerateArray().Select(static x => x.GetString()));
+        Assert.Equal("Applied", (await this.client.ApplyAsync(new { project = "App.kimiproj", from = s0, candidate = Number(json), documents = right, answer = 2 })).Json.GetProperty("applied").GetString());
+    }
+
+    // Four proposals, each with a request at its longest: every one has it, and both forms keep the bound.
+    [Fact]
+    public async Task EachOfFourProposalsHasItsRequest()
+    {
+        string[] files = [.. Enumerable.Range(0, 90).Select(static i => $"document{i:000}.kimi")];
+        Array.ForEach(files, x => this.Write(x, "// 0\n"));
+        var s0 = await this.Take();
+        var (json, text) = await this.client.TryAsync(new { project = "App.kimiproj", @base = s0, edits = Enumerable.Range(1, 4).Select(i => files.Select(x => new { document = x, content = $"// {i}\nfunc f{x[8..11]}() -> i32 => none\n" })) });
+        var requests = json.GetProperty("proposals").EnumerateArray().Select(static x => x.GetProperty("apply")).ToArray();
+        Assert.Equal(4, requests.Length);
+        Assert.All(requests, x => Assert.InRange(x.GetRawText().Length, 1_850, ReadyRequest.MaximumLength));
+        Assert.InRange(Math.Max(json.GetRawText().Length, text.Length), 15_000, AnswerPage.Maximum);
+        Assert.All(json.GetProperty("proposals").EnumerateArray(), static x => Assert.NotEqual(0, x.GetProperty("diagnostics").GetProperty("items").GetArrayLength()));
+        Assert.Equal("Applied", (await this.Send(requests[2])).Json.GetProperty("applied").GetString());
+        Assert.StartsWith("// 3\n", this.Text(files[89]), StringComparison.Ordinal);
+    }
+
     // What is refused before the disk is asked: each with its reason, and with what can be sent instead.
     [Fact]
     public async Task AnInvalidRequestSaysWhatIsWrong()
@@ -627,17 +707,24 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
         return Number((await this.client.TryAsync(new { project = "App.kimiproj" })).Json);
     }
 
-    private async Task<string> Edit(string state, params object[] edits)
+    private async Task<string> Edit(string state, params object[] edits) => Number((await this.Try(state, edits)).Json);
+
+    private async Task<(JsonElement Json, string Text)> Try(string state, params object[] edits)
     {
         this.answers++;
-        return Number((await this.client.TryAsync(new { project = "App.kimiproj", @base = state, edits = new[] { edits } })).Json);
+        return await this.client.TryAsync(new { project = "App.kimiproj", @base = state, edits = new[] { edits } });
+    }
+
+    private async Task<(JsonElement Json, string Text)> Send(JsonElement request)
+    {
+        var (json, text) = await this.client.ApplyAsync(request);
+        this.answers += json.TryGetProperty("answer", out _) ? 1 : 0;
+        return (json, text);
     }
 
     private async Task<(JsonElement Json, string Text)> Apply(string from, string candidate, string[] write, string[] delete, int? answer = null)
     {
-        var (json, text) = await this.client.ApplyAsync(new { project = "App.kimiproj", from, candidate, documents = new { write, delete }, answer = answer ?? this.answers });
-        this.answers += json.TryGetProperty("answer", out _) ? 1 : 0;
-        return (json, text);
+        return await this.Send(JsonSerializer.SerializeToElement(new { project = "App.kimiproj", from, candidate, documents = new { write, delete }, answer = answer ?? this.answers }));
     }
 
     private async Task<string> Failed(string from, string candidate, string failure)

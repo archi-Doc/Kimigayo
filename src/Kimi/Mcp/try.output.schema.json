@@ -115,7 +115,9 @@
             },
             "next": { "$ref": "#/$defs/request" }
           }
-        }
+        },
+        "apply": { "$ref": "#/$defs/apply" },
+        "noApply": { "$ref": "#/$defs/noApply" }
       }
     },
     "proposals": {
@@ -151,7 +153,9 @@
               "tests": { "$ref": "#/$defs/tests" },
               "notChecked": { "$ref": "#/$defs/notChecked", "description": "What this one's check did not look at besides." },
               "diagnostics": { "$ref": "#/$defs/diagnostics", "description": "As many as its share of the answer holds, which may be none." },
-              "next": { "$ref": "#/$defs/request", "description": "The request for its whole answer." }
+              "next": { "$ref": "#/$defs/request", "description": "The request for its whole answer." },
+              "apply": { "$ref": "#/$defs/apply" },
+              "noApply": { "$ref": "#/$defs/noApply" }
             }
           }
         },
@@ -159,6 +163,20 @@
       }
     },
     "answer": { "type": "integer", "minimum": 1, "description": "The number of this answer, counted over all projects." },
+    "apply": {
+      "description": "Of a candidate: the arguments by which apply writes it to the files, ready to send.",
+      "type": "object",
+      "required": ["project", "from", "candidate", "documents", "answer"],
+      "additionalProperties": false,
+      "properties": {
+        "project": { "type": "string" },
+        "from": { "$ref": "#/$defs/number" },
+        "candidate": { "$ref": "#/$defs/number" },
+        "documents": { "type": "object", "required": ["write", "delete"], "additionalProperties": false, "properties": { "write": { "type": "array", "items": { "type": "string" } }, "delete": { "type": "array", "items": { "type": "string" } } } },
+        "answer": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "noApply": { "type": "string", "description": "Of a candidate: why no request to write it is handed out." },
     "state": {
       "description": "The files that were checked. now: read from the disk for this answer; else as an earlier answer showed them, or a candidate, which try made in memory and wrote nowhere.",
       "type": "object",
