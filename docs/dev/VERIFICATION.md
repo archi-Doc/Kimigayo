@@ -239,7 +239,7 @@ unit's base) and the one after it compile the same stored programs, and only the
 Without such a list each unit runs every program.
 
 - **Each unit** that can move a verdict runs all programs but the slow part before its first review, and once more in all,
-  on the accepted head, where a mend since then, or a join with a conflict, can move a verdict; never on a sample (DECISIONS Q187).
+  on the head that its queue row names, where a later commit, or a join with a conflict, can move a verdict; never on a sample (DECISIONS Q187).
 - **Each window** runs the slow part once, on the merge, beside its tests. What moves there is handled as [WORKFLOW](WORKFLOW.md#windows)
   (Run) states; other code alone is counted and stops nothing.
 - **After each landing** every program runs once on the new dev. Its answers are compared with those of the dev before: a move that

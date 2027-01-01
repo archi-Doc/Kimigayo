@@ -40,7 +40,8 @@ This document owns who plans, designs, reviews, implements and lands a change. P
   disputed readings ([Owner decisions](#owner-decisions)).
 - **A revision of SPEC** states its rationale and how the Principles hold, and updates the affected authoritative chapters, GUIDE, examples,
   tests and milestone programs together; translations and history still need their own explicit scope. The request names GUIDE's lines, old
-  and new, each form run, or says that GUIDE says nothing of the rule (DECISIONS Q188). Pre-alpha changes need no version bump.
+  and new, each form run, or says that GUIDE says nothing of the rule (DECISIONS Q188); where SPEC lands before
+  its unit, GUIDE follows with the unit. Pre-alpha changes need no version bump.
 - A DECISIONS entry is drafted by the implementer, in a request row or in its state file (its notes on progress and the next step), and
   landed by the Coordinator in the window that lands the unit. Code and test comments cite only numbered entries: until its entry is
   numbered, a unit's comments cite the SPEC section or the owning contract, and the entry names the code sites. No commit only inserts a
