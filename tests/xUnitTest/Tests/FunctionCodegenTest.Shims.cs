@@ -138,6 +138,22 @@ public sealed partial class FunctionCodegenTest
         Assert.Contains(FunctionsOf(ir, c, "order"), x => x.Instructions.Any(y => y.Callee == order));
     }
 
+    // SPEC 13.4, 8.1.1 (PLAN G4286): a Tuple over a projection of a pair's target is compared in each instance by its own shim, as one over a Type parameter's is. Fail-before: both
+    // instances ran the first one's, two i64 compared as two i32 (false true true true).
+    [Fact]
+    public void ATupleOverAPairsTargetHasItsShimInEachInstance()
+    {
+        const string Source =
+            "contract Source\n    associate Item\nstruct Counter\n    Self is Source\n    associate Source.Item is i32\nstruct Meter\n    Self is Source\n    associate Source.Item is i64\n" +
+            "func same<s/T>(a: (T.(Source).Item, T.(Source).Item), b: (T.(Source).Item, T.(Source).Item)) -> bool\n    T is Source\n    T.(Source).Item is Copy\n    T.(Source).Item is Equatable\n    return a == b\n" +
+            "let a: i32 = 1\nlet b: i64 = 1\n" +
+            "Console.writeLine(\"\\(same<Counter>((a, 2), (a, 3))) \\(same<Meter>((b, 5), (b, 6))) \\(same<Counter>((a, 2), (a, 2))) \\(same<Meter>((b, 5), (b, 5)))\")";
+        var text = ScalarEmissionTest.EmitFixture("ComparisonPairTarget", Source, "false false true true\n");
+        var shims = ShimsOf(GeneratedIr.Parse(text), text);
+        Assert.Single(shims, static x => Shapes(x).Contains("icmp eq i32 %, %"));
+        Assert.Single(shims, static x => Shapes(x).Contains("icmp eq i64 %, %"));
+    }
+
     // SPEC 13.4 (DECISIONS R5-M126): a Tuple compares its parts left to right; a part that is not equal decides and its value is returned
     // (equals' false itself, compare's i32 tested against 0), so a later part's leaf, a user witness called on the leaf addresses (a
     // first part's, the shim's own), runs only after the earlier parts are equal.
