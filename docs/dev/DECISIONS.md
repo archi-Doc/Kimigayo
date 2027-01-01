@@ -20396,6 +20396,7 @@ Closure row of `MirCases.Branch`).
     - ruling 7's (4): T1-V newly rejected.
   - Reason: one witness rule and one assembly serve Binding, A4, A5, the validator, the collector and code generation. The receiver
     a closed-Self call borrows is its witness's, as SPEC 8.6.2 and 9.6.1 state.
+  - **The receiver stands in the copy (Q-1979, 2027-01-01, W-788; PLAN G4375).** A default's copy that closes a requirement's Self by an inherited witness forms the borrow of the base in the copy's own scope, in a scope of temporaries that ends where the call goes on. Formed in the caller's scope, as before, its storage began in the middle of the copy, a region that is entered at its first location alone (`MirViolation.Entry`): every default whose call of an inherited function was not its first operation was `InternalInvariant_Kd`.
 - **R7-M128 R7-O2 (A4-L) An annotated `let` local's omitted Origin is a region slot of the local whose value its declaration fixes**
   (Middle, 2026-11-28; Q-839, D-1356; Major: design `artifacts\units\r7o2-rem\design-a4l.md`, the review `review-a4l.md` (ACCEPT
   WITH CONDITIONS C1-C8), the Middle's rulings `m-ruling-a4l.md` (Q-A to Q-D), `m-ruling-a4l-impl.md`, `m-ruling-a4l-impl-2.md`,
