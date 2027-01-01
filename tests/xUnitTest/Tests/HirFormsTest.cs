@@ -737,8 +737,7 @@ public sealed partial class HirFormsTest
     // exclusive layers at a shared receiver), and a Reborrow. A compound update's getter and setter differ by that mode alone, which the
     // plan row keeps. A use in place forms no reference: a Field's receiver, an inherited stored Field's
     // StorageProjection included (SPEC 9.6.1), states no mode, in a read or a write, and the use's capability reaches what it selects
-    // through (ExclusiveUse: the user index below, whose element keeps Binding's recorded read). An exclusive base receiver is still Unsupported_Kd
-    // (InheritedReceiverBindingTest.ProjectedCallsProveSharedReceiversAndRetainExclusiveObligations).
+    // through (ExclusiveUse: the user index below, whose element keeps Binding's recorded read).
     [Fact]
     public void AdaptationsStateTheirModes()
     {

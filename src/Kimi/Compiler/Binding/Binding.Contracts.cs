@@ -15,7 +15,7 @@ public sealed partial class Binding
     private bool bindingContainerHeader; // The running BindHeader binds a Container declaration's header (ProofsAnswer).
 
     // The questions that got no judgment of the program (SPEC 8.3.2, 8.5.5): a conformance or a built-in row where no proof answers
-    // (ProofsAnswer; ConformanceEvidence), but of an abstract Type only while clauses are open, a capability that needs storage there (RequestCapability), a conformance's check that
+    // (ProofsAnswer; ConformanceEvidence), a capability that needs storage there (RequestCapability), a conformance's check that
     // answered Unknown or, in an inference request, anything but Proven (VerifyConformance). A reader that compares it around a proof tells
     // one that rests on such a question from one that is the verdict (CollectRun, SettleUndecided).
     private int unreadyReads;
@@ -667,7 +667,7 @@ public sealed partial class Binding
                 };
             }
         }
-        else if (this.ClausesOpen || !ByPremiseAlone(type))
+        else
         {
             this.unreadyReads++;
         }
