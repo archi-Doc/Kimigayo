@@ -357,12 +357,7 @@ public sealed class McpLookTest : IDisposable
 
     // What is asked in a wrong way, or not told yet, is refused by its argument, and what can be asked in its place is said.
     [Theory]
-    [InlineData("""{"want":"uses"}""", "NotToldYet", "want", "it tells outline, text, guide")]
     [InlineData("""{"want":"nix"}""", "BadArgument", "want", "one of outline, text, guide")]
-    [InlineData("""{"mode":"Test"}""", "NotToldYet", "mode", "no unit is checked")]
-    [InlineData("""{"from":"0123456789ab"}""", "NotToldYet", "from", "try does")]
-    [InlineData("""{"place":{"diagnostic":3}}""", "NotToldYet", "place", "quote the line")]
-    [InlineData("""{"place":{"module":"Kimi"}}""", "NotToldYet", "place", "the library or a dependency")]
     [InlineData("""{"place":{"declaration":"Kimi.Array.length"}}""", "NotToldYet", "place", "the library or a dependency")]
     [InlineData("""{"place":{"document":"compiler://Kimi/Array.kimi"}}""", "NotToldYet", "place", "the library or a dependency")]
     [InlineData("""{"place":{}}""", "BadArgument", "place", "without \"place\" the whole project is looked at")]
@@ -372,7 +367,7 @@ public sealed class McpLookTest : IDisposable
     [InlineData("""{"place":{"declaration":"Box","quote":""}}""", "BadArgument", "place", "\"quote\"")]
     [InlineData("""{"place":{"document":"Box.kimi","quote":"value"},"want":"outline"}""", "BadArgument", "want", "text")]
     [InlineData("""{"place":{"declaration":"Box","part":"body"},"want":"outline"}""", "BadArgument", "want", "text")]
-    [InlineData("""{"place":{"documents":"Box.kimi"}}""", "UnknownArgument", "place", "documents")]
+    [InlineData("""{"place":{"documents":"Box.kimi"}}""", "UnknownArgument", "place", "\"documents\"; it has document, declaration, part and quote.")]
     [InlineData("""{"want":"text"}""", "BadArgument", "want", "\"place\"")]
     [InlineData("""{"name":""}""", "BadArgument", "name", "name")]
     [InlineData("""{"name":"x","want":"text"}""", "BadArgument", "want", "\"place\"")]

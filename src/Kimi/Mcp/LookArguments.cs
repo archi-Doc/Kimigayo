@@ -35,8 +35,6 @@ internal sealed record LookPlace(string? Document = null, string? Declaration = 
             var text = member.Value.ValueKind == JsonValueKind.String && member.Value.GetString() is { Length: > 0 } some ? some : null;
             read = member.Name switch
             {
-                "module" => throw LookArguments.NotYet(given.Name, LookArguments.NoModule),
-                "diagnostic" => throw LookArguments.NotYet(given.Name, "look does not take a diagnostic as a place yet. Name its document, and quote the line that it shows."),
                 "document" or "declaration" or "part" or "quote" when text is null => throw given.Bad($"in \"{member.Name}\" a text that is not empty"),
                 "document" => read with { Document = text },
                 "declaration" => read with { Declaration = text },
@@ -69,14 +67,8 @@ internal sealed record LookArguments(string? Project = null, string? Target = nu
 
     public const string Full = "full";
 
-    /// <summary>What is said where a place of another module is named.</summary>
-    public const string NoModule = "look does not tell yet what the library or a dependency declares. Of the library SPEC tells: {\"section\":\"4.9\"} of its collections, {\"section\":\"22\"} of the rest. Name a place of the project's own sources.";
-
     /// <summary>What can be asked for.</summary>
     public static readonly string[] Wants = [Outline, Text, Guide];
-
-    /// <summary>What a later version tells; refused by name until then.</summary>
-    public static readonly string[] LaterWants = ["context", "uses", "conformances", "difference", "syntax"];
 
     /// <summary>The words of <see cref="OutlineDetail"/>, in its order.</summary>
     public static readonly string[] Details = [Minimal, "normal", Full];
@@ -102,13 +94,11 @@ internal sealed record LookArguments(string? Project = null, string? Target = nu
                 "debug" => read with { Debug = argument.Flag },
                 "at" => read with { At = argument.State },
                 "place" => read with { Place = LookPlace.Read(argument) },
-                "want" => LaterWants.Contains(argument.Text) ? throw NotYet("want", $"look does not tell \"{argument.Text}\" yet; it tells {string.Join(", ", Wants)}.") : read with { Want = OneOf(Wants) },
+                "want" => read with { Want = OneOf(Wants) },
                 "name" => read with { Name = argument.Text.Length != 0 ? argument.Text : throw argument.Bad("a part of a Name") },
                 "detail" => read with { Detail = OneOf(Details) },
                 "section" => read with { Section = argument.Text },
                 "start" => read with { Start = argument.Start },
-                "mode" => throw NotYet("mode", "look has no \"mode\" yet: what it tells is read from the texts, and no unit is checked for it."),
-                "from" => throw NotYet("from", "look does not compare two states yet; try does, with \"base\" and \"from\"."),
                 var name => throw TryException.Refuse(RefusalReason.UnknownArgument, name, $"look has no argument \"{DiagnosticText.Bound(name).Text}\"; it has project, target, debug, at, place, want, name, detail, section and start."),
             };
 
@@ -130,10 +120,4 @@ internal sealed record LookArguments(string? Project = null, string? Target = nu
 
         static TryException Bad(string argument, string message) => TryException.Refuse(RefusalReason.BadArgument, argument, message);
     }
-
-    /// <summary>Refuses what a later version of the server tells.</summary>
-    /// <param name="argument">The argument.</param>
-    /// <param name="message">What is not told, and what can be asked in its place.</param>
-    /// <returns>The exception.</returns>
-    public static TryException NotYet(string argument, string message) => TryException.Refuse(RefusalReason.NotToldYet, argument, message);
 }
