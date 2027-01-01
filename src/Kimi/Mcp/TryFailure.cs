@@ -121,11 +121,14 @@ internal sealed record FailedEdit(int? Proposal, int? Edit, TryFailureKind Failu
         string Name(SourceIdentity document) => DiagnosticText.Bound(TryAnswer.Name(document.Value, folder), DiagnosticLimits.NoteLength).Text;
     }
 
+    // What stands last in a name, without its lists, which may stand in one another.
+    private static string LastName(string name) => Regex.Replace(name, @"\s*(?:<(?:->|[^<>])*>|\([^()]*\))", string.Empty) is var bare && bare.Length != name.Length ? LastName(bare) : name.Split('.')[^1];
+
     private static string Sentence(EditFailure x, string file, string folder, string number, string name, string text, string searched) => x.Reason switch
     {
         EditReason.NoPlace => $"In state {number} {text} does not have this quotation. It must stand there character by character, blanks too; only the kinds of line ends count as one. No similar place was looked for.",
         EditReason.SeveralPlaces => Invariant($"{text} has this quotation {x.Found} times, and it must stand there exactly once. Quote more of the text around the place that you mean."),
-        EditReason.NoDeclaration => $"No declaration {name} {(x.Search!.Gaps.Length == 0 ? "stands" : "could be read")} in {searched}. {(x.Search.Gaps.Length == 0 ? string.Empty : $"That does not say that there is none: {AnswerText.Number(x.Search.Gaps.Length, "source")} could not be read whole. ")}A name begins at the outermost declaration, as in Group.Type.member. Similar names, the library and the dependencies were not searched: call look with {{\"name\":{McpProtocol.Json(Regex.Replace(name, @"\s*(?:<[^<>]*>|\([^()]*\))", string.Empty).Split('.')[^1])}}} to find Names in the project.",
+        EditReason.NoDeclaration => $"No declaration {name} {(x.Search!.Gaps.Length == 0 ? "stands" : "could be read")} in {searched}. {(x.Search.Gaps.Length == 0 ? string.Empty : $"That does not say that there is none: {AnswerText.Number(x.Search.Gaps.Length, "source")} could not be read whole. ")}A name begins at the outermost declaration, as in Group.Type.member. Similar names, the library and the dependencies were not searched: call look with {{\"name\":{McpProtocol.Json(LastName(name))}}} to find Names in the project.",
         EditReason.SeveralDeclarations => Invariant($"{x.Found} declarations in {searched} have{(x.Search!.Gaps.Length == 0 ? string.Empty : ", or may have,")} the name {name}. Send the name behind the place that you mean; where there is none, quote its text."),
         EditReason.StartShared => $"Something else stands in front of {name} on its first line, so it has no whole lines of its own.{Others(x, file)}",
         EditReason.EndUnsure => $"Where {name} ends is not sure: the line shown, or what stands at its end, may be part of it or not.{Others(x, file)}",

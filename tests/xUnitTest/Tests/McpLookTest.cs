@@ -402,6 +402,8 @@ public sealed class McpLookTest : IDisposable
     [Theory]
     [InlineData("""{"declaration":"Box.nix"}""", "NoDeclaration", "No declaration Box.nix could be read in the 5 sources of Shop.kimiproj. That does not say that there is none: 1 source could not be read whole. A name begins at the outermost declaration, as in Group.Type.member. Similar names, the library and the dependencies were not searched: call look with {\"name\":\"nix\"} to find Names in the project.")]
     [InlineData("""{"document":"Twice.kimi","declaration":"Twice<A, B>.add(Array<i32>, Twice.T)"}""", "NoDeclaration", "Similar names, the library and the dependencies were not searched: call look with {\"name\":\"add\"} to find Names in the project.")]
+    [InlineData("""{"declaration":"Box.nix<Array<i32>>"}""", "NoDeclaration", "call look with {\"name\":\"nix\"} to find")]
+    [InlineData("""{"declaration":"sort<F is Callable<(ref/T) -> i32>>"}""", "NoDeclaration", "call look with {\"name\":\"sort\"} to find")]
     [InlineData("""{"declaration":"Twice"}""", "SeveralDeclarations", "Twice")]
     [InlineData("""{"declaration":"Describe.describe","part":"body"}""", "PartNotThere", "does not have this part: \"body\" needs a body. Its \"whole\" and \"signature\" can be used; else ask for the text of its document: {\"want\":\"text\",\"place\":{\"document\":\"Box.kimi\"}}.")]
     [InlineData("""{"declaration":"ends"}""", "EndUnsure", "may be part of it or not. Ask for the text of its document: {\"want\":\"text\",\"place\":{\"document\":\"Ends.kimi\"}}.")]

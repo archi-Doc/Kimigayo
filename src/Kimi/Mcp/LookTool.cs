@@ -147,7 +147,7 @@ internal sealed class LookTool(ClientStates client)
         {
             if (x.Reason == EditReason.DependencyFile || (x.Reason == EditReason.NoDeclaration && written.NamesAnotherModule(x.Name!)))
             {
-                return TryException.Refuse(RefusalReason.NotToldYet, "place", "look does not tell yet what the library or a dependency declares. Of the library SPEC tells: {\"section\":\"4.9\"} of its collections, {\"section\":\"22\"} of the rest. Name a place of the project's own sources.");
+                return TryException.Refuse(RefusalReason.NotToldYet, "place", "look does not tell yet what the library or a dependency declares. Of the library SPEC tells much: {\"section\":\"4\"} of arrays, slices, ranges and dictionaries, {\"section\":\"22\"} of more. Name a place of the project's own sources.");
             }
 
             var item = FailedEdit.Create(x with { Parts = x.Parts is null ? null : [.. x.Parts.Where(static y => LookPlace.Parts.Contains(WrittenEdit.Parts[(int)y]))] }, input, answer.State.Number, null);
