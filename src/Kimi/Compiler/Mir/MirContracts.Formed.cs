@@ -3,15 +3,17 @@
 // Owns what a nested body forms (SPEC 15.6.4, 15.6.5; PLAN G3008): which Loans the body of a nested function or a Closure may move from one
 // Origin to another, those of the bodies around it among them, which no declaration of it says.
 // Input: a validated program's bodies, read in every Semantics case and at every block that the case reaches; stage 1 of the contracts that
-// their calls name (TyCtxt.Premises); the relations that a body's own judgment refuses (MirProgram.Failed), at which nothing passes.
+// their calls name (TyCtxt.Premises); the relations of a body (TyCtxt.OriginRows), and those that its own judgment refuses (MirProgram.Failed), at which
+// nothing passes.
 // Output: Of, one graph per definition, in the form that a contract has (ContractFlow), so that stage 2 composes it as it composes a contract's
 // (MirContracts): its nodes are the Origins that MIR's Types name in the body, one for each value that has it, its rows what its values and
-// borrows move, its Handed one call each per call and drop, with the names that the call gives the contract's Origins, and its Meets those of its values' Types.
+// borrows move, its Handed one call each per call and drop, with the names that the call gives the contract's Origins, its Meets those of its values' Types,
+// and its Relations what the body itself relates; what the bodies in it relate its row has (ContractRow.Relate).
 // Invariants: a node belongs to a value (Holder): two locals whose Types name one Origin have a node each, and only what the body moves relates the two;
 // what the body is given, what it gives back and what stands around it are at the node of the name. A node of a callee's row is a node of that one call,
 // never one of all calls of the callee; an Origin that a signature chooses per call is a node of the one flow that shows it; a name around the body that
 // only a definition named in it has has a node too. The walk of a body asks no row, so it ends in every cycle of bodies.
-// Must not: read a body's relations or its Loans, judge a relation, compare Origins as atoms (`let c = b` keeps two names), take a premise of the body for
+// Must not: take a body's relation for what a flow moves, read its Loans, judge a relation, compare Origins as atoms (`let c = b` keeps two names), take a premise of the body for
 // what it brings (SPEC 15.6.4), or decide what an unseen callable does: that is a group, asked at the names that the call gives both its ends by the body that has them.
 
 using Kimi.Compiler.Parsing;
@@ -595,7 +597,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
             }
         }
 
-        // A relation of the body between what two Origins mean: no Loan moves by it (ContractFlow.Proven).
+        // A relation of the body between what two Origins mean: no Loan moves by it (ContractFlow.Relations).
         internal void Relate(BoundOrigin longer, BoundOrigin shorter, bool equality)
         {
             foreach (var (from, to) in equality ? [(longer, shorter), (shorter, longer)] : new[] { (longer, shorter) })
@@ -619,7 +621,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
 
         internal ContractFlow Close()
         {
-            var related = this.Related();
+            var relations = this.Related();
             var count = this.Origins.Count;
             if (count > TyCtxt.FlowBound)
             {
@@ -647,71 +649,68 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
             ContractFlow.Close(rows, count);
             var flow = new ContractFlow([], [.. this.Origins], this.index, [], [], [0, 0], [])
             {
-                Former = key.Decl, Numbers = [.. this.Origins.Select((x, i) => this.Holders[i] == Name && x.OwnedType is null && types.IsAround(x, key.Decl!) ? number(x) : 0)], Meets = [.. this.Meets], Named = [.. this.Named], Handed = [.. this.Calls], State = this.State,
+                Former = key.Decl, Numbers = [.. this.Origins.Select((x, i) => this.Holders[i] == Name && x.OwnedType is null && types.IsAround(x, key.Decl!) ? number(x) : 0)], Meets = [.. this.Meets], Named = [.. this.Named], Handed = [.. this.Calls], State = this.State, Relations = [.. relations],
             };
-            Tell(flow.Relate);
-            foreach (var (from, to) in related)
+            for (var from = 0; from < count; from++)
             {
-                rows[(from * words) + (to >> 6)] |= 1UL << to;
-            }
-
-            ContractFlow.Close(rows, count);
-            Tell(flow.Prove);
-            return flow;
-
-            void Tell(Action<int, int> say)
-            {
-                for (var from = 0; from < count; from++)
+                for (var to = 0; to < count; to++)
                 {
-                    for (var to = 0; to < count; to++)
+                    if (flow.Has(rows, from, to))
                     {
-                        if (from == to || flow.Has(rows, from, to))
-                        {
-                            say(from, to);
-                        }
+                        flow.Relate(from, to);
                     }
                 }
             }
+
+            return flow;
         }
 
-        // The relations closed over the body's own regions, which may have no node: from each node to what the names mean that its Origin outlives.
+        // The relations closed over the body's own regions, which may have no node: from each node to the names that its Origin outlives, those that a body around has and those of a node. One walk up from each name.
         private List<(short From, short To)> Related()
         {
-            for (var i = 0; i < this.atoms.Count; i++)
+            var origins = new List<BoundOrigin>(this.atoms.Keys);
+            var operands = new List<(int From, int To)>(); // SPEC 15.3.6: an operand outlives the meet that it is in.
+            for (var meet = 0; meet < origins.Count; meet++)
             {
-                foreach (var operand in this.atoms.Keys.ElementAt(i).Operands)
+                foreach (var operand in origins[meet].Operands.Where(static x => x.Kind != OriginKind.Static))
                 {
-                    this.Relate(operand, this.atoms.Keys.ElementAt(i), equality: false);
-                }
-            }
-
-            var words = (this.atoms.Count + 63) >> 6;
-            var rows = new ulong[this.atoms.Count * words];
-            this.relations.ForEach(x => rows[(x.From * words) + (x.To >> 6)] |= 1UL << x.To);
-            var origins = this.atoms.Keys.ToArray();
-            for (var grows = true; grows;)
-            {
-                ContractFlow.Close(rows, origins.Length);
-                grows = false;
-                for (var meet = 0; meet < origins.Length; meet++)
-                {
-                    for (var to = 0; origins[meet].Operands.Count > 0 && to < origins.Length; to++)
+                    operands.Add((this.Atom(operand), meet));
+                    if (this.atoms.Count > origins.Count)
                     {
-                        if (!Leads(meet, to) && origins[meet].Operands.All(x => x.Kind == OriginKind.Static || this.atoms[x] == to || Leads(this.atoms[x], to)))
-                        {
-                            rows[(meet * words) + (to >> 6)] |= 1UL << to; // SPEC 15.3.6: a meet outlives what each of its operands does.
-                            grows = true;
-                        }
+                        origins.Add(operand);
                     }
                 }
             }
 
+            var above = this.relations.Concat(operands).ToLookup(static x => x.To, static x => x.From);
+            var meets = operands.ToLookup(static x => x.From, static x => x.To);
             var related = new List<(short From, short To)>();
-            for (int node = 0, count = this.Origins.Count; node < count; node++)
+            for (var name = 0; name < origins.Count; name++)
             {
-                for (var to = 0; this.atoms.TryGetValue(this.Origins[node], out var from) && to < origins.Length; to++)
+                if (!this.index.ContainsKey((origins[name], Name)) && !types.IsAround(origins[name], key.Decl!))
                 {
-                    if (Leads(from, to) && (this.index.ContainsKey((origins[to], Name)) || !Binding.IsLocalRegion(origins[to])) && this.Node(origins[to], Name) is >= 0 and var at)
+                    continue;
+                }
+
+                var (walk, met) = (new List<int> { name }, new HashSet<int> { name });
+                var left = new Dictionary<int, int>(); // Of a meet, its operands that do not lead to the name yet.
+                for (var i = 0; i < walk.Count; i++)
+                {
+                    walk.AddRange(above[walk[i]].Where(met.Add));
+                    foreach (var meet in meets[walk[i]])
+                    {
+                        left[meet] = left.GetValueOrDefault(meet, origins[meet].Operands.Count(static x => x.Kind != OriginKind.Static)) - 1;
+                        if (left[meet] == 0 && met.Add(meet))
+                        {
+                            walk.Add(meet); // SPEC 15.3.6: a meet outlives what each of its operands does.
+                        }
+                    }
+                }
+
+                var at = this.Node(origins[name], Name);
+                for (var node = 0; node < this.Origins.Count; node++)
+                {
+                    if (this.atoms.TryGetValue(this.Origins[node], out var own) && met.Contains(own))
                     {
                         related.Add(((short)node, at));
                     }
@@ -719,8 +718,6 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
             }
 
             return related;
-
-            bool Leads(int from, int to) => (rows[(from * words) + (to >> 6)] & (1UL << to)) != 0;
         }
 
         private int Atom(BoundOrigin origin)

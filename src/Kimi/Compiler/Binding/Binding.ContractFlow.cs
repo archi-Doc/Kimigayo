@@ -1763,6 +1763,9 @@ internal sealed class ContractFlow
     /// <summary>Gets for each node of a name that a body around has the number of that name (<see cref="Mir.MirFormed.Names"/>), 0 for any other, of the graph of what a body forms.</summary>
     internal int[] Numbers { get; init; } = [];
 
+    /// <summary>Gets the nodes of which the first outlives the second by what the nested body relates whose graph this is (<see cref="Mir.MirFormed"/>; SPEC 15.6.5), which moves no Loan; none of a contract.</summary>
+    internal (short From, short To)[] Relations { get; init; } = [];
+
     /// <summary>Gets the Types that the requirement's own clauses name, in the terms of the nodes (<see cref="Binding.ClauseTypes"/>); none of any other contract.</summary>
     internal BoundType[] Clauses { get; init; } = [];
 
@@ -1908,8 +1911,8 @@ internal sealed class ContractFlow
     /// <returns>Whether it is.</returns>
     internal bool IsInner(int node) => this.Former is null ? node >= this.Shown && this.origins[node].OwnedType is not null : this.Node(this.origins[node]) != node;
 
-    /// <summary>Gets whether the declarations, or the relations of the nested body that forms the graph, prove that one node outlives another; each does itself. A Loan at the first may then stand at
-    /// the second by the declarations, which is not all that <see cref="Rows"/> say; by a nested body's relations alone it does not.</summary>
+    /// <summary>Gets whether the declarations prove that one node outlives another; each does itself. A Loan at the first may then stand at the second, which
+    /// is not all that <see cref="Rows"/> say.</summary>
     /// <param name="from">The node that outlives.</param>
     /// <param name="to">The node outlived.</param>
     /// <returns>Whether they do.</returns>

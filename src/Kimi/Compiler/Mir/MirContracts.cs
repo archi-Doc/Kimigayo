@@ -10,8 +10,9 @@
 // Invariants: a handed callable is one more call: what is given to it at one place may come back at each place that its own row leads to; the
 // rows that ask each other, or themselves, are their least fixed point, whichever is asked first (Row); what enters at a meet that a declared Type stores a part at
 // enters each slot of that Type (Enter), which no other edge is closed over; an entry goes on where what it leaves at a value of a nested body alone is
-// taken by another, for whoever composes the row (ContractRow.Follow).
-// Must not: judge a relation, read a body's relations or its Loans, write into TyCtxt or the program, or decide what a callable does whose
+// taken by another, for whoever composes the row (ContractRow.Follow); what a nested body relates comes into the row of each nested body that has its callable, where its flows come (ContractRow.Relate),
+// and answers groups alone: no Loan moves by it (SPEC 15.6.5).
+// Must not: judge a relation, read a body's relations but as MirFormed gives them, or its Loans, write into TyCtxt or the program, or decide what a callable does whose
 // contract it does not know: that is a group, which each call decides (ContractRow.Unseen).
 
 using System.Runtime.InteropServices;
@@ -192,30 +193,9 @@ internal sealed class MirContracts(TyCtxt types)
     internal void AddFormed(MirProgram program, MirBody body, long view, List<(BoundOrigin From, BoundOrigin To, BoundOrigin With)> pairs)
     {
         this.Read(program);
-        var named = this.formed.Named(body, view);
-        if (named.Count == 0)
-        {
-            return;
-        }
-
-        foreach (var callable in named)
+        foreach (var callable in this.formed.Named(body, view))
         {
             this.AddFormed(this.Formed(program, callable.Definition), callable, body.Key, pairs);
-        }
-
-        var reached = new List<NestedCallable>(named);
-        var known = new HashSet<BindingSymbol>(ReferenceEqualityComparer.Instance);
-        for (var i = 0; i < reached.Count; i++)
-        {
-            var row = this.Formed(program, reached[i].Definition);
-            this.AddRelated(row, reached[i], body.Key, pairs);
-            foreach (var inner in row.Premises.Named)
-            {
-                if (known.Add(inner.Definition))
-                {
-                    reached.Add(new(inner.Definition, null, null));
-                }
-            }
         }
     }
 
@@ -306,10 +286,12 @@ internal sealed class MirContracts(TyCtxt types)
         return changed;
     }
 
-    // One callable's. What a group does is asked as at a call of the body's own, so at the name by which the nested body has the group's member.
+    // One callable's. What a group does is asked as at a call of the body's own, so at the name by which the nested body has the group's member, and at each that this outlives
+    // there (ContractRow.Relates), as the body itself asks its relations at a call (MirOrigins.Reaches).
     private void AddFormed(ContractRow row, in NestedCallable callable, MirDefKey key, List<(BoundOrigin From, BoundOrigin To, BoundOrigin With)> pairs)
     {
-        var (ends, places) = this.EndsOf(row.Premises, callable, key);
+        var ends = new List<BoundOrigin>();
+        var places = this.Meets(row.Premises, callable, End, origin => End(origin) is >= 0 and var end ? [end] : []);
         foreach (var given in places)
         {
             foreach (var taken in places)
@@ -320,73 +302,28 @@ internal sealed class MirContracts(TyCtxt types)
                     pairs.Add((ends[given.Node], ends[taken.Node], ends[taken.Node]));
                 }
 
-                foreach (var asked in two ? row.Asked(given.Own, taken.Own) : [])
+                foreach (var (node, number) in two ? row.Asked(given.Own, taken.Own) : [])
                 {
-                    if (this.EndOf(asked.Number > 0 ? this.Names[asked.Number] : row.Premises.Origins[asked.Member], key) is { } name)
+                    if (End(number > 0 ? this.Names[number] : row.Premises.Origins[node]) is >= 0 and var name)
                     {
-                        pairs.Add((ends[given.Node], ends[taken.Node], name));
+                        pairs.Add((ends[given.Node], ends[taken.Node], ends[name]));
                     }
                 }
             }
         }
-    }
 
-    // One's at any depth: a member of a group of its row is asked by each name too that it outlives there without a Loan that moves (ContractFlow.Proven), as the body itself asks its relations at a
-    // call (MirOrigins.Reaches); one that is asked at a name by number has its question. A row composes the flows of the bodies in it, but no relation, so each tells its own.
-    private void AddRelated(ContractRow row, in NestedCallable callable, MirDefKey key, List<(BoundOrigin From, BoundOrigin To, BoundOrigin With)> pairs)
-    {
-        var (ends, places) = this.EndsOf(row.Premises, callable, key);
-        var names = new List<(int Member, BoundOrigin Name)>();
-        for (var member = 0; member < row.Premises.Origins.Length; member++)
-        {
-            for (var name = 0; name < row.Premises.Origins.Length; name++)
-            {
-                if (row.Premises.Proven(member, name) && !row.Edge(member, name) && this.EndOf(row.Premises.Origins[name], key) is { } end)
-                {
-                    names.Add((member, end));
-                }
-            }
-        }
-
-        foreach (var given in names.Count > 0 ? places.FindAll(x => x.Given) : [])
-        {
-            foreach (var taken in places.FindAll(x => x.Taken && x.Node != given.Node))
-            {
-                foreach (var (member, number) in row.Asked(given.Own, taken.Own))
-                {
-                    names.FindAll(x => number == 0 && x.Member == member).ForEach(x => pairs.Add((ends[given.Node], ends[taken.Node], x.Name)));
-                }
-            }
-        }
-    }
-
-    // Where what a nested body forms meets the ends of a body.
-    private (List<BoundOrigin> Ends, List<HandedPlace> Places) EndsOf(ContractFlow own, in NestedCallable callable, MirDefKey key)
-    {
-        var ends = new List<BoundOrigin>();
-        return (ends, this.Meets(own, callable, End, origin => End(origin) is >= 0 and var end ? [end] : []));
-
+        // An end of this body, as MirBorrows.AddGiven reads one: a hidden part's own is fixed here, and what a signature chooses per call is none.
         short End(BoundOrigin origin)
         {
-            var end = this.EndOf(origin, key);
-            if (end is not null && !ends.Contains(end))
+            var none = origin.OwnedType is { } hidden ? !types.Carries(hidden, key.Decl) : origin.Kind == OriginKind.Static || types.IsCalleeOrigin(origin, null, key.Body);
+            var end = origin.OwnedType is null ? origin : BoundOrigin.Static;
+            if (!none && !ends.Contains(end))
             {
                 ends.Add(end);
             }
 
-            return (short)(end is null ? -1 : ends.IndexOf(end));
+            return (short)(none ? -1 : ends.IndexOf(end));
         }
-    }
-
-    // An end of a body, as MirBorrows.AddGiven reads one: a hidden part's own is fixed there, and what a signature chooses per call is none.
-    private BoundOrigin? EndOf(BoundOrigin origin, MirDefKey key)
-    {
-        if (origin.OwnedType is { } hidden)
-        {
-            return types.Carries(hidden, key.Decl) ? BoundOrigin.Static : null;
-        }
-
-        return origin.Kind == OriginKind.Static || types.IsCalleeOrigin(origin, null, key.Body) ? null : origin;
     }
 
     // Drops what was read of another program, or before an edit: without one, each version has the same bodies, judgments and stage 1.
@@ -546,6 +483,8 @@ internal sealed class MirContracts(TyCtxt types)
                 }
             }
 
+            changed |= row.Relate(own, call.Places);
+
             changed |= row.AddUnseen(own, call, this.Names);
         }
 
@@ -573,6 +512,7 @@ internal sealed class ContractRow
     // Of a requirement with clauses: ContractFlow.Links with what the handed callables add. It is `edges` without what the clauses' evidence owes: that bounds a region, so a Loan that is
     // given follows it, but a clause passes none on by it (SPEC 15.6.4: only as far as what the reference gives relates its Types).
     private readonly ulong[]? links;
+    private readonly ulong[] relations = []; // Relates', closed; none of a declared contract.
     private ulong[] group = []; // AddUnseen's.
     private ulong[]? linked; // Links' rows: `links` with what each group may do, closed; null until it is asked, and after a change.
     private bool tied;
@@ -585,6 +525,16 @@ internal sealed class ContractRow
         this.links = premises.Links?.AsSpan().ToArray();
         this.entered = premises.Meets.Length > 0 ? new ulong[this.edges.Length] : this.edges;
         this.Enter();
+        if (premises.Former is not null)
+        {
+            this.relations = premises.Rows.ToArray();
+            foreach (var (from, to) in premises.Relations)
+            {
+                this.relations[(from * premises.Words) + (to >> 6)] |= 1UL << to;
+            }
+
+            ContractFlow.Close(this.relations, premises.Origins.Length);
+        }
     }
 
     /// <summary>Gets what the declarations say of the contract: its nodes, their places and its exits.</summary>
@@ -640,20 +590,55 @@ internal sealed class ContractRow
     /// <returns>Whether it may.</returns>
     internal bool Passes(int from, int to, (short From, short To)[] failed) => !failed.Contains(((short)from, (short)to)) && this.Edge(from, to);
 
+    /// <summary>Gets whether one node of what a nested body forms outlives another by the relations of that body and of those in it, or by its flows; each does itself. No Loan moves by it (SPEC 15.6.5).</summary>
+    /// <param name="from">The node that outlives.</param>
+    /// <param name="to">The node outlived.</param>
+    /// <returns>Whether it does.</returns>
+    internal bool Relates(int from, int to) => this.Premises.Has(this.relations, from, to);
+
+    /// <summary>Takes what a nested body relates whose callable this one's body has: its relations are its callable's, as the Origin clauses of a declared Type (SPEC 15.6.5), so they come where its flows
+    /// come, and at a name that both have from and to it, for that is one Origin.</summary>
+    /// <param name="own">The nested body's row.</param>
+    /// <param name="places">Where the two meet.</param>
+    /// <returns>Whether the row changed.</returns>
+    internal bool Relate(ContractRow own, HandedPlace[] places)
+    {
+        var changed = false;
+        foreach (var given in own.relations.Length > 0 && this.relations.Length > 0 ? places : [])
+        {
+            foreach (var taken in places)
+            {
+                if ((given.Given || OneName(given)) && (taken.Taken || OneName(taken)) && own.Relates(given.Own, taken.Own) && !this.Relates(given.Node, taken.Node))
+                {
+                    this.relations[(given.Node * this.Premises.Words) + (taken.Node >> 6)] |= 1UL << taken.Node;
+                    changed = true;
+                }
+            }
+        }
+
+        return changed;
+
+        bool OneName(HandedPlace at) => ReferenceEquals(own.Premises.Origins[at.Own], this.Premises.Origins[at.Node]);
+    }
+
     /// <summary>Gets by what the entries of <see cref="Unseen"/> may bring a Loan from one node to another, where the body that owns the Origins relates the two.</summary>
     /// <param name="from">The node with the Loan.</param>
     /// <param name="to">The other node.</param>
-    /// <returns>For each such entry and each member of its group to which the first leads: the member, and the number of the name that is asked instead of it, or 0.</returns>
-    internal IEnumerable<(int Member, int Number)> Asked(int from, int to)
+    /// <returns>For each such entry and each member of its group to which the first leads, where it is asked: at each node that the member outlives (<see cref="Relates"/>), itself among them, with 0, or at the name of the number.</returns>
+    internal IEnumerable<(int Node, int Number)> Asked(int from, int to)
     {
         var premises = this.Premises;
         for (var start = 0; start < this.unseen.Count; start += premises.GroupWords)
         {
+            var number = (int)this.unseen[start + premises.GroupWords - 1];
             for (var member = 0; Brings(start) && member < premises.Origins.Length; member++)
             {
-                if (premises.Has(this.Unseen[start..], 0, member) && this.Edge(from, member))
+                for (var node = 0; premises.Has(this.Unseen[start..], 0, member) && this.Edge(from, member) && node < premises.Origins.Length; node++)
                 {
-                    yield return (member, (int)this.unseen[start + premises.GroupWords - 1]);
+                    if (number > 0 ? node == member : this.Relates(member, node))
+                    {
+                        yield return (node, number);
+                    }
                 }
             }
         }
@@ -804,6 +789,11 @@ internal sealed class ContractRow
     internal void Close()
     {
         ContractFlow.Close(this.edges, this.Premises.Origins.Length);
+        if (this.relations.Length > 0)
+        {
+            ContractFlow.Close(this.relations, this.Premises.Origins.Length);
+        }
+
         this.linked = null;
         this.Enter();
     }
