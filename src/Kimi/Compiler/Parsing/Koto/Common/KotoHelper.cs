@@ -67,9 +67,11 @@ public static partial class KotoHelper
     /// skips the declaration with its body.
     /// </summary>
     /// <param name="reader">The token reader.</param>
+    /// <param name="range">The source span of the qualified Name.</param>
     /// <returns>The qualified Name, or an empty span after the Error; the separator after the Name is consumed.</returns>
-    public static ReadOnlySpan<char> ValidateAndGetNamespace(ref TokenReader reader)
+    public static ReadOnlySpan<char> ValidateAndGetNamespace(ref TokenReader reader, out SourceSpan range)
     {
+        range = default;
         // Qualified names alternate between Names and dots.
         var expectsIdentifier = true;
         var isContiguous = true;
@@ -136,8 +138,7 @@ public static partial class KotoHelper
             reader.Advance();
         }
 
-        return fallback is not null
-            ? fallback.ToString()
-            : reader.GetSpan(new(TokenKind.Identifier, SourceSpan.FromBounds(first.Start, last.Span.End)));
+        range = SourceSpan.FromBounds(first.Start, last.Span.End);
+        return fallback is not null ? fallback.ToString() : reader.GetSpan(new(TokenKind.Identifier, range));
     }
 }

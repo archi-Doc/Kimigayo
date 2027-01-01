@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Kimi.Checking;
+using Kimi.Csp;
 using Kimi.Diagnostics;
 using static System.FormattableString;
 
@@ -12,11 +13,14 @@ using static System.FormattableString;
 namespace Kimi.Mcp;
 
 /// <summary>The arguments of <c>try</c>, which are also how an answer names the request that goes on; <c>try.input.schema.json</c> describes them.</summary>
-internal sealed record TryArguments(string? Project = null, string? Target = null, bool? Debug = null, CheckMode? Mode = null, string? Base = null, string? Start = null)
+internal sealed record TryArguments(string? Project = null, string? Target = null, bool? Debug = null, CheckMode? Mode = null, string? Base = null, string? From = null, string? Start = null)
 {
-    /// <summary>Gets the edits of the one proposal; null for none. A request that goes on names the candidate instead.</summary>
+    /// <summary>The most proposals of a call.</summary>
+    public const int MaximumProposals = 4;
+
+    /// <summary>Gets the proposals, each with its edits; null for none. A request that goes on names a candidate instead.</summary>
     [JsonIgnore]
-    public WrittenEdit[]? Edits { get; init; }
+    public WrittenEdit[][]? Edits { get; init; }
 
     /// <summary>Reads the arguments of a call.</summary>
     /// <param name="arguments">The object, or nothing.</param>
@@ -35,22 +39,24 @@ internal sealed record TryArguments(string? Project = null, string? Target = nul
                 "debug" => read with { Debug = value.ValueKind switch { JsonValueKind.True => true, JsonValueKind.False => false, _ => throw Bad("true or false") } },
                 "mode" => read with { Mode = Text() switch { "Product" => CheckMode.Product, "Test" => CheckMode.Test, _ => throw Bad("Product or Test") } },
                 "base" => read with { Base = IsNumber(Text()) ? value.GetString() : throw Bad("a number that an answer showed") },
+                "from" => read with { From = IsNumber(Text()) ? value.GetString() : throw Bad("a number that an answer showed") },
                 "start" => read with { Start = AnswerPlace.Read(Text()) is { } place ? place.ToString() : throw Bad("a place that an answer showed, such as diagnostics:41") },
-                "edits" => read with { Edits = Proposal() },
-                _ => throw TryException.Refuse(RefusalReason.UnknownArgument, name, $"try has no argument \"{DiagnosticText.Bound(name).Text}\"; it has project, target, debug, mode, base, edits and start."),
+                "edits" => read with { Edits = Proposals() },
+                _ => throw TryException.Refuse(RefusalReason.UnknownArgument, name, $"try has no argument \"{DiagnosticText.Bound(name).Text}\"; it has project, target, debug, mode, base, from, edits and start."),
             };
 
             string Text() => value.ValueKind == JsonValueKind.String ? value.GetString()! : throw Bad("a text");
 
-            WrittenEdit[] Proposal()
+            WrittenEdit[][] Proposals()
             {
                 if (value.ValueKind != JsonValueKind.Array || value.EnumerateArray().Any(static x => x.ValueKind != JsonValueKind.Array || x.GetArrayLength() == 0))
                 {
                     throw Bad("a list of proposals, each a list of at least one edit: [[{\"document\":\"main.kimi\",\"quote\":\"…\",\"new\":\"…\"}]]");
                 }
 
-                return value.GetArrayLength() == 1 ? [.. value[0].EnumerateArray().Select(static (x, i) => WrittenEdit.Read(x, i + 1))] :
-                    throw Bad("one proposal: several in one call are not yet taken. Edits that belong together stand in one list, [[a,b]]; alternatives are sent one call after another");
+                var count = value.GetArrayLength();
+                return count is > 0 and <= MaximumProposals ? [.. value.EnumerateArray().Select((x, i) => x.EnumerateArray().Select((y, j) => WrittenEdit.Read(y, EditName(j + 1, count == 1 ? null : i + 1))).ToArray())] :
+                    throw Bad(Invariant($"1 to {MaximumProposals} proposals") + ". Edits that belong together stand in one list, [[a,b]]; alternatives, each of which is checked alone, in several, [[a],[b]]");
             }
 
             TryException Bad(string wanted) => TryException.Refuse(RefusalReason.BadArgument, name, $"The argument \"{name}\" needs {wanted}.");
@@ -64,6 +70,12 @@ internal sealed record TryArguments(string? Project = null, string? Target = nul
             _ => read,
         };
     }
+
+    /// <summary>Names an edit as an answer does.</summary>
+    /// <param name="edit">Its number in its proposal, counted from 1.</param>
+    /// <param name="proposal">The number of the proposal; null for the only one of the call.</param>
+    /// <returns>The name.</returns>
+    public static string EditName(int edit, int? proposal) => proposal is null ? Invariant($"Edit {edit}") : Invariant($"Edit {edit} of proposal {proposal}");
 
     /// <summary>Tells whether a text can be a state's number.</summary>
     /// <param name="text">The text.</param>
@@ -94,15 +106,18 @@ internal sealed record RepairName(string State, string Target, bool Debug, Check
     private static int? Counted(string text) => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 0 ? number : null;
 }
 
-/// <summary>An edit as a client writes it: a document, named from the project's folder, and the one thing that becomes of it; or a repair.</summary>
-internal sealed record WrittenEdit(string? Document = null, string? Quote = null, string? New = null, string? Content = null, string? Create = null, bool Delete = false, string? As = null, RepairName? Repair = null)
+/// <summary>An edit as a client writes it: a document, named from the project's folder, and the one thing that becomes of it, or of a declaration; or a repair.</summary>
+internal sealed record WrittenEdit(string? Document = null, string? Quote = null, string? New = null, string? Content = null, string? Create = null, bool Delete = false, string? As = null, RepairName? Repair = null, string? Declaration = null, DeclarationPart? Part = null)
 {
+    /// <summary>The parts of a declaration as a client and an answer write them, in the order of <see cref="DeclarationPart"/>.</summary>
+    public static readonly string[] Parts = Array.ConvertAll(Enum.GetNames<DeclarationPart>(), static x => x.ToLowerInvariant());
+
     /// <summary>Reads an edit.</summary>
     /// <param name="edit">The object.</param>
-    /// <param name="number">Its number in the list, counted from 1.</param>
-    /// <returns>The edit with its document and the one thing, or with a repair alone.</returns>
+    /// <param name="called">How a refusal names it.</param>
+    /// <returns>The edit with its document or declaration and the one thing, or with a repair alone.</returns>
     /// <exception cref="TryException">It has a member or a combination of members that no edit has.</exception>
-    public static WrittenEdit Read(JsonElement edit, int number)
+    public static WrittenEdit Read(JsonElement edit, string called)
     {
         var read = new WrittenEdit();
         foreach (var member in edit.ValueKind == JsonValueKind.Object ? edit.EnumerateObject() : throw Bad("must be an object"))
@@ -111,6 +126,8 @@ internal sealed record WrittenEdit(string? Document = null, string? Quote = null
             read = name switch
             {
                 "document" => read with { Document = Text() },
+                "declaration" => read with { Declaration = Text() },
+                "part" => read with { Part = Array.IndexOf(Parts, Text()) is >= 0 and var part ? (DeclarationPart)part : throw Bad($"needs in \"part\" one of {string.Join(", ", Parts)}") },
                 "quote" => read with { Quote = Text() },
                 "new" => read with { New = Text() },
                 "content" => read with { Content = Text() },
@@ -118,7 +135,7 @@ internal sealed record WrittenEdit(string? Document = null, string? Quote = null
                 "delete" => value.ValueKind == JsonValueKind.True ? read with { Delete = true } : throw Bad($"has \"delete\":{DiagnosticText.Bound(value.GetRawText()).Text}: send \"delete\":true, or leave it out"),
                 "as" => read with { As = TryArguments.IsNumber(Text()) ? value.GetString() : throw Bad("needs in \"as\" the number of a state that an answer showed") },
                 "repair" => read with { Repair = RepairName.Read(Text()) ?? throw Bad("needs in \"repair\" the text that an answer gives with a repair, such as 0570a0227154:x86_64-pc-windows-msvc:false:Product:17:1") },
-                _ => throw TryException.Refuse(RefusalReason.UnknownArgument, "edits", Invariant($"Edit {number} has a member \"{DiagnosticText.Bound(name).Text}\", which try does not know; an edit has document with quote and new, content, create, delete or as, or it has repair alone.")),
+                _ => throw TryException.Refuse(RefusalReason.UnknownArgument, "edits", $"{called} has a member \"{DiagnosticText.Bound(name).Text}\", which try does not know; an edit has document with quote and new, content, create, delete or as; or declaration with new, and where they are wanted part, quote and document; or repair alone."),
             };
 
             string Text() => value.ValueKind == JsonValueKind.String ? value.GetString()! : throw Bad($"needs a text in \"{name}\"");
@@ -128,14 +145,19 @@ internal sealed record WrittenEdit(string? Document = null, string? Quote = null
         return read switch
         {
             { Repair: not null } => read == new WrittenEdit(Repair: read.Repair) ? read : throw Bad("has \"repair\" with another member: a repair holds its document, its places and its texts"),
-            { Document: null or "" } => throw Bad("names no \"document\""),
-            { Quote: null, New: not null } when whole == 0 => throw Bad("has \"new\" without \"quote\": \"new\" takes the place of a quotation. To replace the whole document send \"content\""),
+            { Document: null, Declaration: null } or { Document: "" } => throw Bad("names no \"document\""),
+            { Declaration: "" } => throw Bad("has an empty \"declaration\": name one from the outermost on, as in Group.Type.member"),
+            { Declaration: null, Part: not null } => throw Bad("has \"part\" without \"declaration\", of which it is a part"),
+            { Declaration: not null } when whole != 0 => throw Bad("has \"declaration\" with \"content\", \"create\", \"delete\" or \"as\", which are of a whole document: \"new\" takes the place of a declaration, and an empty one deletes it"),
+            { Declaration: not null, New: null } => throw Bad("has \"declaration\" without \"new\": say what takes its place, an empty text to delete it"),
+            { Part: DeclarationPart.Before or DeclarationPart.After or DeclarationPart.End, Quote: not null } => throw Bad($"has \"quote\" with \"part\":\"{Parts[(int)read.Part]}\", which is a place between lines, without a text"),
+            { Declaration: null, Quote: null, New: not null } when whole == 0 => throw Bad("has \"new\" without \"quote\" or \"declaration\", whose place it takes. To replace the whole document send \"content\""),
             { Quote: not null, New: null } when whole == 0 => throw Bad("has \"quote\" without \"new\": say what takes its place, an empty text to delete it"),
             { Quote: "" } => throw Bad("has an empty \"quote\", which stands everywhere: quote some text"),
-            _ when whole + (read.Quote is null && read.New is null ? 0 : 1) != 1 => throw Bad("must do exactly one thing: \"quote\" with \"new\", \"content\", \"create\", \"delete\" or \"as\""),
+            _ when whole + (read is { Quote: null, New: null, Declaration: null } ? 0 : 1) != 1 => throw Bad("must do exactly one thing: \"quote\" or \"declaration\" with \"new\", \"content\", \"create\", \"delete\" or \"as\""),
             _ => read,
         };
 
-        TryException Bad(string wrong) => TryException.Refuse(RefusalReason.BadArgument, "edits", Invariant($"Edit {number} {wrong}."));
+        TryException Bad(string wrong) => TryException.Refuse(RefusalReason.BadArgument, "edits", $"{called} {wrong}.");
     }
 }

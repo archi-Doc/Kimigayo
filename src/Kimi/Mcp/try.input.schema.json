@@ -8,11 +8,12 @@
     "debug": { "type": "boolean", "description": "The Debug setting. Without it: false." },
     "mode": { "enum": ["Product", "Test"], "description": "Checks this unit alone. Without it: the Product, and the tests where the project has any." },
     "base": { "type": "string", "pattern": "^[0-9a-f]{12,64}$", "description": "The number of a state that an answer showed, to check the same files again or to edit them. Without it: the files as they are on the disk now." },
+    "from": { "type": "string", "pattern": "^[0-9a-f]{12,64}$", "description": "The number of a kept state with whose diagnostics these are compared. Without it: base, where there are edits, else none." },
     "edits": {
       "type": "array",
       "minItems": 1,
-      "maxItems": 1,
-      "description": "Checks base with these edits, in memory: a list of one proposal, which is a list of edits, [[{...},{...}]]. It needs base. Each edit does one thing to one document, or is a repair that an answer offers. All places are those of base, whatever the other edits do; insertions at one place stand in the order of their edits. If one edit cannot be made, none is.",
+      "maxItems": 4,
+      "description": "Checks base with these edits, in memory: a list of proposals, each a list of edits. Edits that belong together stand in one list, [[{...},{...}]]; alternatives in lists of their own, [[{...}],[{...}]]: each is made and checked on base by itself. It needs base. Each edit does one thing to one document or declaration, or is a repair that an answer offers. All places are those of base, whatever the other edits do; insertions at one place stand in the order of their edits, one inside a declaration before one behind it. If one edit cannot be made, none is.",
       "items": {
         "type": "array",
         "minItems": 1,
@@ -20,9 +21,11 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "document": { "type": "string", "description": "A source of the project, named from the project's folder, as answers name it: main.kimi. Every edit but a repair needs it." },
-            "quote": { "type": "string", "description": "Text that stands in the document exactly once, character by character; it may have several lines. new takes its place." },
-            "new": { "type": "string", "description": "The text that takes the place of quote, as it is written: nothing is indented for you. Empty: the quotation is deleted." },
+            "document": { "type": "string", "description": "A source of the project, named from the project's folder, as answers name it: main.kimi. Every edit needs it but a repair, and one with declaration, which without it looks in every source of the project." },
+            "declaration": { "type": "string", "description": "The name of a declaration, from the outermost one on: Group.Type.member, Type.init. Nothing of it need be quoted: new takes the place of the whole, or of part. Where several have the name, write type parameters or parameter types as the source does, total<T> or total(ref/Array<T>), or name the document; an answer about several gives the name of each. The receiver is one of the parameter types: add(uniq/Self, Item), worth(self). An accessor has no name: quote its text within its Property." },
+            "part": { "enum": ["whole", "signature", "body", "before", "after", "end"], "description": "What of the declaration new takes, whole if it is left out. whole: its lines, with its documentation comment and attributes. signature: from its first modifier to what stands before its body. body: the lines below the signature, which begin with its constraints, or what stands behind =>; of a Property its accessors. before, after: a place above or below the whole. end: a place below the last line of its indented body. All but signature and a body behind => are whole lines, whose indentation belongs to new. An #if before the declaration stays above a new text, and controls only its first item; it goes when nothing that it controls is left." },
+            "quote": { "type": "string", "description": "Text that stands in the document, or in the part of the declaration, exactly once, character by character; it may have several lines. new takes its place." },
+            "new": { "type": "string", "description": "The text that takes the place of quote or declaration, as it is written: nothing is indented for you. Empty: what stands there is deleted." },
             "content": { "type": "string", "description": "A new text for the whole document, which must be there." },
             "create": { "type": "string", "description": "The text of a new document, whose name must be free." },
             "delete": { "const": true, "description": "Deletes the document." },
@@ -32,6 +35,6 @@
         }
       }
     },
-    "start": { "type": "string", "pattern": "^(notChecked|edited|repaired|diagnostics|changed|files):[1-9][0-9]*$", "description": "Where an answer goes on, as an answer named it; it needs base and never stands with edits." }
+    "start": { "type": "string", "pattern": "^(notChecked|edited|changed|diagnostics|gone|repaired|files):[1-9][0-9]*$", "description": "Where an answer goes on, as an answer named it; it needs base and never stands with edits." }
   }
 }

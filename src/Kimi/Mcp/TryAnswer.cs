@@ -19,7 +19,7 @@ internal enum FileChange : byte
 }
 
 /// <summary>The answer of <c>try</c> to a request that was checked, whole or a part of it (<see cref="AnswerPage"/>); <c>try.output.schema.json</c>
-/// describes its members. A member that is null is left out.</summary>
+/// describes its members. A member that is null is left out: of one of several proposals also what <see cref="ProposalsAnswer"/> says once for all.</summary>
 internal sealed record TryAnswer
 {
     public AnswerPart? Part { get; init; }
@@ -34,45 +34,54 @@ internal sealed record TryAnswer
 
     public CheckedState State { get; init; }
 
-    public required string Project { get; init; }
+    public required string? Project { get; init; }
 
     public string? Target { get; init; }
 
-    public required bool Debug { get; init; }
+    public required bool? Debug { get; init; }
 
     public required UnitVerdict[] Units { get; init; }
+
+    public DifferenceItem? Difference { get; init; }
 
     public TestPresence? Tests { get; init; }
 
     public StateName[]? Released { get; init; }
 
-    public required AnswerList<NotCheckedItem> NotChecked { get; init; }
+    public required AnswerList<NotCheckedItem>? NotChecked { get; init; }
 
     public LookedBelow? LookedBelow { get; init; }
 
     public AnswerList<EditedItem>? Edited { get; init; }
 
-    public AnswerList<RepairItem>? Repaired { get; init; }
+    public AnswerList<ChangedItem>? Changed { get; init; }
 
     public required AnswerList<DiagnosticItem> Diagnostics { get; init; }
 
-    public AnswerList<ChangedItem>? Changed { get; init; }
+    public AnswerList<DiagnosticItem>? Gone { get; init; }
 
-    public required AnswerList<FileItem> Files { get; init; }
+    public AnswerList<RepairItem>? Repaired { get; init; }
+
+    public required AnswerList<FileItem>? Files { get; init; }
+
+    /// <summary>Gets, of one of several proposals, the request for its whole answer.</summary>
+    public TryArguments? Next { get; init; }
 
     /// <summary>Forms the whole answer of a check.</summary>
     /// <param name="check">The check.</param>
     /// <param name="number">The state's number, by which its repairs are asked for.</param>
     /// <param name="project">The project.</param>
     /// <param name="below">The other projects, or null where none can use this one.</param>
-    /// <param name="shown">The state that the answer compares with, its number and what differs from it; null for no comparison.</param>
+    /// <param name="changed">The files that are otherwise on the disk than the client last knew them; null for an answer that does not tell it.</param>
+    /// <param name="compared">The state with whose records these are compared, its number and the difference of each unit; null for none.</param>
     /// <returns>The answer, without what the server's own state decides: what the state is, what is released and the requests that go on.</returns>
-    public static TryAnswer Create(SnapshotCheck check, string number, SourceIdentity project, ProjectsBelow? below, (string Number, (string File, bool Was, bool Is)[] Changed)? shown)
+    public static TryAnswer Create(SnapshotCheck check, string number, SourceIdentity project, ProjectsBelow? below, (string File, bool Was, bool Is)[]? changed, (string Number, UnitDifference[] Units)? compared)
     {
         var units = check.Document.Units;
         var unit = units[0].Unit;
         var folder = Path.GetDirectoryName(project.Value)!;
-        var diagnostics = Merge(units, number, folder);
+        var diagnostics = Merge(units, compared?.Units, number, folder);
+        var gone = Merge([.. (compared?.Units ?? []).Select(static x => x.Gone).OfType<CheckUnitResult>()], null, number, folder);
         return new()
         {
             Accepted = check.Document.Accepted,
@@ -83,11 +92,13 @@ internal sealed record TryAnswer
             Target = unit.Target.Length == 0 ? null : unit.Target,
             Debug = unit.Debug,
             Units = Array.ConvertAll(units, static x => new UnitVerdict(x.Unit.Mode, x.Outcome, x.Accepted, Count(x.Diagnostics.Select(static y => y.Severity), DiagnosticSeverity.Error), Count(x.Diagnostics.Select(static y => y.Severity), DiagnosticSeverity.Warning))),
+            Difference = compared is var (earlier, differences) ? new(earlier, Array.ConvertAll(differences, UnitDifferenceItem.Of)) : null,
             Tests = check.Tests == TestPresence.Yes ? null : check.Tests,
             NotChecked = AnswerList<NotCheckedItem>.Of(check.NotChecked(below?.UsersOf(project) ?? []).Select(static x => new NotCheckedItem(x.Kind, x.Kind == UncheckedKind.Project ? SourceIdentity.Spelling(x.Name!) : x.Name, x.Known ? null : false))),
             LookedBelow = LookedBelow.Of(below),
+            Changed = changed is null ? null : AnswerList<ChangedItem>.Of(changed.Select(x => new ChangedItem(Name(x.File, folder), !x.Was ? FileChange.Added : x.Is ? FileChange.Changed : FileChange.Removed))),
             Diagnostics = AnswerList<DiagnosticItem>.Of(diagnostics),
-            Changed = shown is not var (since, changed) ? null : AnswerList<ChangedItem>.Of(changed.Select(x => new ChangedItem(Name(x.File, folder), !x.Was ? FileChange.Added : x.Is ? FileChange.Changed : FileChange.Removed))) with { Since = since },
+            Gone = gone is [] ? null : new(gone.Count, [.. gone], Since: compared?.Number),
             Files = AnswerList<FileItem>.Of(units.SelectMany(static x => x.Inputs.Select(y => (File: y, x.Unit.Mode))).GroupBy(static x => x.File.Path, SourceIdentity.PathComparer)
                 .Select(x => new FileItem(Name(x.Key, folder), x.First().File.Sha256, [.. x.Select(static y => y.Mode)]))),
         };
@@ -99,7 +110,7 @@ internal sealed record TryAnswer
     internal static string Name(string path, string folder) => SourceIdentity.Spelling(path[SourceIdentity.Under(path, folder)..]);
 
     // Two units' records are one entry where everything that is said is equal; the k-th equal one of a unit meets the k-th of the other, so none is lost.
-    private static List<DiagnosticItem> Merge(CheckUnitResult[] units, string number, string folder)
+    private static List<DiagnosticItem> Merge(CheckUnitResult[] units, UnitDifference[]? differences, string number, string folder)
     {
         var merged = new List<DiagnosticItem>();
         var places = new Dictionary<(string Said, int Nth), int>();
@@ -119,6 +130,12 @@ internal sealed record TryAnswer
                 var place = places[(said, nth)];
                 merged[place] = merged[place] with { Units = [.. merged[place].Units, unit.Unit.Mode] };
 
+                // The word is the unit's own.
+                if (Array.Find(differences ?? [], x => x.Mode == unit.Unit.Mode)?.Stayed is { } stayed)
+                {
+                    merged[place] = stayed[i] ? merged[place] with { Stayed = [.. merged[place].Stayed ?? [], unit.Unit.Mode] } : merged[place] with { New = [.. merged[place].New ?? [], unit.Unit.Mode] };
+                }
+
                 // The first unit that was checked to its end offers the repairs; their names hold its own numbers, so they are not compared above.
                 if (unit.Outcome == CheckOutcome.Completed && merged[place].Repairs is [{ Repair: null }, ..] repairs)
                 {
@@ -128,7 +145,34 @@ internal sealed record TryAnswer
             }
         }
 
-        return merged;
+        // What is new is what a comparison is asked for, and a part or a proposal's share may hold few.
+        return [.. merged.OrderBy(static x => x.New is null)];
+    }
+}
+
+/// <summary>The answer to several proposals: what is the same for all, once, and each with its state, its verdict and its counts, and its diagnostics, the new ones first
+/// (<see cref="AnswerPage"/>).</summary>
+/// <param name="From">The state on which each was made, by itself.</param>
+/// <param name="NotChecked">What no check looked at; what only some left out stands with them.</param>
+/// <param name="Proposals">The proposals in the order of the request.</param>
+internal sealed record ProposalsAnswer(string From, string Project, string? Target, bool Debug, StateName[]? Released, AnswerList<NotCheckedItem> NotChecked, LookedBelow? LookedBelow, TryAnswer[] Proposals)
+{
+    /// <summary>Gets a value indicating whether what the edits changed, and which records are gone, stands in each proposal's whole answer alone, so that its absence is
+    /// not read as "nothing".</summary>
+    public bool EditedNotShown { get; } = true;
+
+    /// <summary>Forms the answer of whole answers on one state.</summary>
+    /// <param name="wholes">The whole answer of each proposal.</param>
+    /// <param name="asked">The request, naming the project.</param>
+    /// <returns>The answer, with every diagnostic.</returns>
+    public static ProposalsAnswer Of(TryAnswer[] wholes, TryArguments asked)
+    {
+        var (first, common) = (wholes[0], wholes.Select(static x => x.NotChecked!.Items!).Aggregate(static (x, y) => [.. x.Intersect(y)]));
+        return new(first.State.From!, first.Project!, first.Target, first.Debug == true, first.Released, AnswerList<NotCheckedItem>.Of(common), first.LookedBelow, Array.ConvertAll(wholes, x =>
+        {
+            var own = AnswerList<NotCheckedItem>.Of(x.NotChecked!.Items!.Except(common));
+            return x with { Project = null, Target = null, Debug = null, Released = null, NotChecked = own.Count == 0 ? null : own, LookedBelow = null, Edited = null, Gone = null, Repaired = null, Files = null, Next = asked with { Base = x.State.Number, Start = new AnswerPlace(0, 1).ToString() } };
+        }));
     }
 }
 
@@ -140,10 +184,21 @@ internal sealed record AnswerPart(string From, TryArguments? Next);
 /// <param name="Candidate">Whether it was made by edits, by this request or by an earlier one; null for no.</param>
 /// <param name="From">The state that this request edited; null without edits.</param>
 /// <param name="Seen">Of a candidate, whether an earlier answer showed it as the disk's; null for no.</param>
-/// <param name="NotCandidate">Of the disk's state, the candidate made last, which the files on the disk have not been since; null for none.</param>
-internal readonly record struct CheckedState(string Number, bool Now, bool? Candidate = null, string? From = null, bool? Seen = null, string? NotCandidate = null);
+/// <param name="NotCandidates">Of the disk's state, the candidates made last, of which no answer has shown one as the disk's since; null for none.</param>
+internal readonly record struct CheckedState(string Number, bool Now, bool? Candidate = null, string? From = null, bool? Seen = null, string[]? NotCandidates = null);
 
 internal readonly record struct StateName(string Project, string Number);
+
+/// <summary>How many of each unit's records stayed, are new and are no longer reported, since an earlier state.</summary>
+/// <param name="Since">The state.</param>
+/// <param name="Units">The units that one of the two states has.</param>
+internal sealed record DifferenceItem(string Since, UnitDifferenceItem[] Units);
+
+internal sealed record UnitDifferenceItem(CheckMode Mode, NotCompared? NotCompared, int? Stayed, int? New, int? Gone, bool? GoneMayBeHidden, bool? NewMayHaveBeenHidden)
+{
+    public static UnitDifferenceItem Of(UnitDifference x)
+        => new(x.Mode, x.Reason, x.Stayed?.Count(static y => y), x.Stayed?.Count(static y => !y), x.Gone?.Diagnostics.Length, x.GoneMayBeHidden ? true : null, x.NewMayHaveBeenHidden ? true : null);
+}
 
 internal readonly record struct UnitVerdict(CheckMode Mode, CheckOutcome Outcome, bool Accepted, int Errors, int Warnings);
 
@@ -151,7 +206,7 @@ internal readonly record struct UnitVerdict(CheckMode Mode, CheckOutcome Outcome
 /// <param name="Count">The whole number.</param>
 /// <param name="Items">The shown entries; null where this part does not show the list.</param>
 /// <param name="First">The number of the first shown entry, counted from 1; null for 1.</param>
-/// <param name="Since">The state that a list of changed files compares with.</param>
+/// <param name="Since">The earlier state from which a list of edits, of repairs or of records that are no longer reported is told; null for another list.</param>
 /// <param name="Next">The request that shows the list, where no part shows it unasked.</param>
 /// <typeparam name="T">The entries' type.</typeparam>
 internal sealed record AnswerList<T>(int Count, T[]? Items, int? First = null, string? Since = null, TryArguments? Next = null)
@@ -169,21 +224,36 @@ internal sealed record AnswerList<T>(int Count, T[]? Items, int? First = null, s
 /// <param name="ShownFrom">The base's line at which the lines shown begin; null where it is the first one of the place.</param>
 /// <param name="Taken">The base's lines that differ; null for none.</param>
 /// <param name="Given">The candidate's lines that differ; null for none.</param>
-internal sealed record EditedItem(Place At, DocumentChange Change, int? ShownFrom, ShownText? Taken, ShownText? Given)
+/// <param name="LeftAbove">What stays directly above the places of its edits by name; null for none.</param>
+internal sealed record EditedItem(Place At, DocumentChange Change, int? ShownFrom, ShownText? Taken, ShownText? Given, LeftItem[]? LeftAbove)
 {
     /// <summary>Forms the entries of the changes.</summary>
     /// <param name="changes">The changes.</param>
     /// <param name="folder">The project's folder.</param>
     /// <returns>The entries.</returns>
-    public static IEnumerable<EditedItem> Of(IEnumerable<PathChange> changes, string folder)
-        => changes.SelectMany(x => x.Parts().Select(y =>
+    public static IEnumerable<EditedItem> Of(ChangeSet changes, string folder)
+        => changes.Changes.Select(static x => (Change: x, Parts: x.Parts().ToArray())).SelectMany(z => z.Parts.Select((y, i) =>
         {
+            var x = z.Change;
+
             // A line that is too long is shown around the first difference.
             var place = y.Taken?.Text.AsSpan().CommonPrefixLength(y.Given?.Text) ?? 0;
             var from = (y.Taken ?? y.Given) is null || y.Line == (y.At?.Start.Line ?? 0) ? (int?)null : y.Line + 1;
-            return new EditedItem(Place.Of(TryAnswer.Name(x.File.Value, folder), y.At), y.Change, from, ShownText.Of(y.Taken, place), ShownText.Of(y.Given, place));
+            var file = TryAnswer.Name(x.File.Value, folder);
+
+            // It ends where the place of its edit begins, or within it; told by the first piece of that edit.
+            var told = i != 0 && z.Parts[i - 1].At == y.At;
+            LeftItem[] left = [.. changes.LeftAbove.Where(v => !told && v.Place.File == x.File && y.At?.Start.CompareTo(v.Place.Range.End) <= 0 && y.At?.End.CompareTo(v.Place.Range.End) >= 0).Select(v => new LeftItem(v.Edit, v.Kind, Place.Of(file, v.Place.Range), v.Place.Line))];
+            return new EditedItem(Place.Of(file, y.At), y.Change, from, ShownText.Of(y.Taken, place), ShownText.Of(y.Given, place), left is [] ? null : left);
         }));
 }
+
+/// <summary>Lines that stay directly above the place of an edit by name.</summary>
+/// <param name="Edit">The edit's number.</param>
+/// <param name="What">What they are.</param>
+/// <param name="At">The lines.</param>
+/// <param name="Excerpt">The first one.</param>
+internal readonly record struct LeftItem(int Edit, LeftKind What, Place At, DiagnosticExcerptLine Excerpt);
 
 /// <summary>A text of an answer, as many of its first lines as an entry shows.</summary>
 /// <param name="Text">The lines with their ends; null for what is not UTF-8 or could not be read.</param>
@@ -241,7 +311,9 @@ internal sealed record RepairItem(string Kind, string Title, DiagnosticValue[]? 
 }
 
 /// <summary>A diagnostic, with everything that <c>kimi.check</c> says of it: places in files, counted from 1, instead of numbers of a table.</summary>
-internal sealed record DiagnosticItem(string Code, DiagnosticSeverity Severity, DiagnosticCategory Category, CheckMode[] Units, Place? At, string Message, string? Label, DiagnosticValue[]? Reason, DiagnosticExcerptLine[]? Excerpt, RelatedItem[]? Related, DiagnosticOmission[]? Omissions, string? Note, RepairItem[]? Repairs)
+/// <param name="Stayed">Of its units, those whose earlier result has it, too; null for none, or where nothing is compared.</param>
+/// <param name="New">Those whose earlier result does not have it.</param>
+internal sealed record DiagnosticItem(string Code, DiagnosticSeverity Severity, DiagnosticCategory Category, CheckMode[] Units, CheckMode[]? Stayed, CheckMode[]? New, Place? At, string Message, string? Label, DiagnosticValue[]? Reason, DiagnosticExcerptLine[]? Excerpt, RelatedItem[]? Related, DiagnosticOmission[]? Omissions, string? Note, RepairItem[]? Repairs)
 {
     /// <summary>Forms the entry of a record.</summary>
     /// <param name="x">The record.</param>
@@ -254,6 +326,8 @@ internal sealed record DiagnosticItem(string Code, DiagnosticSeverity Severity, 
             x.Severity,
             x.Category,
             [],
+            null,
+            null,
             Place.Of(sources, x.Source, x.Display?.Range, folder),
             x.Message,
             x.Label,

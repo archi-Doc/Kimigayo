@@ -106,7 +106,7 @@ public sealed partial class SnapshotTest
         var project = this.WriteTree("one");
         var session = new Session(SourceIdentity.FromPath(project));
         var first = session.Take();
-        Assert.Empty(first.ChangedSince(first));
+        Assert.Empty(first.ChangedSince(first.States));
 
         this.Write("one/App/main.kimi", Valid + "\n");
         this.Write("one/App/new.kimi", Valid.Replace("one", "two", StringComparison.Ordinal));
@@ -121,7 +121,7 @@ public sealed partial class SnapshotTest
         Assert.Equal(["App/App.kimiproj True True"], Changed(session.Take(), second));
 
         string[] Changed(Snapshot now, Snapshot before)
-            => [.. now.ChangedSince(before).Select(x => $"{Path.GetRelativePath(Path.Combine(this.directory, "one"), x.File).Replace('\\', '/')} {x.Was} {x.Is}")];
+            => [.. now.ChangedSince(before.States).Select(x => $"{Path.GetRelativePath(Path.Combine(this.directory, "one"), x.File).Replace('\\', '/')} {x.Was} {x.Is}")];
     }
 
     // SPEC 23.3: the line of a related place stands beside it, for a reader without the file.
