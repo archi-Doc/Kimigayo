@@ -347,19 +347,26 @@ public sealed partial class Binding
 
         var start = this.positionParts.Count;
         this.AddResults(join);
-        var literal = context.Cause is null && this.positionParts.Count > start;
-        for (var i = start; literal && i < this.positionParts.Count; i++)
-        {
-            literal = IsUnfittedLiteral(this.positionParts[i].Node!);
-        }
-
-        this.ClosePosition(start);
+        var literal = this.LiteralsAlone(start) && context.Cause is null;
         if (!literal || this.RecordedPart(probe).Kind != PartKind.Literal)
         {
             this.RecordPart(probe, literal ? PartKind.Literal : PartKind.Join);
         }
 
         return true;
+    }
+
+    // SPEC 10.5.1, 10.8: whether the parts of the open position from `start` on, at least one, are unfitted literals alone; closes it.
+    private bool LiteralsAlone(int start)
+    {
+        var literal = this.positionParts.Count > start;
+        for (var i = start; literal && i < this.positionParts.Count; i++)
+        {
+            literal = IsUnfittedLiteral(this.positionParts[i].Node!);
+        }
+
+        this.ClosePosition(start);
+        return literal;
     }
 
     // SPEC 10.5.1, 14.9.2 step 2 (U1.6g (a); supersedes BU-43's "fails it at once" for call arguments): a join under the argument probe

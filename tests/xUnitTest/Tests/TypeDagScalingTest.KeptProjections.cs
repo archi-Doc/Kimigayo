@@ -33,6 +33,49 @@ public partial class TypeDagScalingTest
         Assert.True(steps[0] < steps[1] && MirBorrowsTest.Grows(steps[..3], 2.5) && MirBorrowsTest.Grows(steps[1..], 2.5), text);
     }
 
+    // SPEC 8.9.2, 15.6 (PLAN G4280): what a holder stores is another holder, or two, of a higher Type, by either of two paths of its subject. Whether the paths differ by a Type or by an
+    // Origin alone, it grows (Binding.Grows), and the walks end at the first step: two holders at each step were 2^127 Types.
+    [Theory]
+    [InlineData("Option<rc/Hold<Two<V, V, Box<T>>, V>>")]
+    [InlineData("(Option<rc/Hold<Two<V, V, Box<T>>, V>>, Option<rc/Hold<Two<V, V, Bag<T>>, V>>)")]
+    public void AStoredProjectionGrowsWhateverTellsItsPathsApart(string item)
+    {
+        long Work(string one, string other)
+        {
+            var c = MirBuildTest.Compile($$"""
+                public func main() => ()
+                contract Kind<E>
+                    associate Item
+                contract First<E>: Kind<E>
+                contract Second<E>: Kind<E>
+                struct Box<T>
+                    let one: T
+                struct Bag<T>
+                    let one: T
+                struct Two<V, W, T>
+                    Self is First<V>
+                    associate Kind<V>.Item is {{item}}
+                    Self is Second<W>
+                    associate Kind<W>.Item is {{item.Replace('V', 'W')}}
+                struct Hold<X, E>
+                    X is Kind<E>
+                    let item: X.(Kind<E>).Item
+                    let count: i32
+                    public func seen(self: ref/Self) -> i32 => self.count
+                func count(note: ref{origin a}/string, hold: ref/Hold<Two<{{one}}, {{other}}, i32>, {{one}}>) -> i32 => hold.seen()
+                """);
+            Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+            c.Analyze();
+            Assert.Empty(c.Problems);
+            return c.Binding.PositionWork;
+        }
+
+        var (types, origins, same) = (Work("i32", "i64"), Work("ref{static}/string", "ref{a}/string"), Work("ref{static}/string", "ref{static}/string"));
+        var text = $"work: by Types {types}, by an Origin {origins}, of one {same}";
+        TestContext.Current.TestOutputHelper?.WriteLine(text);
+        Assert.True(Math.Max(origins, same) < 2 * types, text);
+    }
+
     private static string StoredProjections(string shape, int n)
     {
         string Lines(Func<int, string> line) => string.Concat(Enumerable.Range(1, n).Select(line));

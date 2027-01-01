@@ -739,7 +739,7 @@ public sealed class BoundType : IEquatable<BoundType?>
         // Components are complete before interning, so these summaries are exact and never revisited.
         var found = origin is not null || originArguments is { Length: > 0 };
         var slot = found || kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection;
-        var parameter = kind is BoundTypeKind.Parameter or BoundTypeKind.SemanticsAdaptation;
+        var parameter = kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection or BoundTypeKind.SemanticsAdaptation;
         var original = kind == BoundTypeKind.Parameter && symbol?.Kind == BindingSymbolKind.SemanticsTarget;
         BindingSymbol[] pair = [];
         var written = found || original;
@@ -1015,8 +1015,8 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// <remarks>Requirement accumulation only reads those two, so everything else is skippable.</remarks>
     internal bool CarriesOriginOrSlot => this.carriesOriginOrSlot;
 
-    /// <summary>Gets a value indicating whether this subtree contains a Type parameter, which a Type-identity premise
-    /// may substitute (SPEC 8.2).</summary>
+    /// <summary>Gets a value indicating whether this subtree contains a Type parameter or a pair's target (SPEC 8.1.1), which a
+    /// Type-identity premise may substitute (SPEC 8.2).</summary>
     internal bool ContainsParameter => this.containsParameter;
 
     /// <summary>Gets the height of this Type as an interned term (DECISIONS BU-71): 0 for a leaf, else 1 + the greatest height of its
