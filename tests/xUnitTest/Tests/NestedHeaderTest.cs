@@ -56,7 +56,7 @@ public class NestedHeaderTest
     [InlineData("func f(g: (p: i32, q: ref{p}/i32) -> ()) => ()", "InvalidOriginBinding_Kd 1:27 p")]
     [InlineData("func f(x: ref/i32)\n    let g = func [] {origin a} (p: ref{a}/i32, q: ref{a}/i32) -> i32\n        func h(z: ref{a}/i32) -> i32 => 0\n        return h(p)", "InvalidOriginBinding_Kd 3:23 a, ")]
     [InlineData("func f(a: i32, g: {origin a, origin b} () -> (Option<ref{a}/i32>, Option<ref{b}/i32>)) => ()\nfunc h(g: {origin c} () -> (Option<ref{c}/i32>, Option<ref{c}/i32>)) => f(1, g@move)", "DuplicateBinding_Kd 1:27 a" + Names)]
-    [InlineData("func mk {origin s} () -> (Option<ref{s}/i32>, Option<ref{s}/i32>) => (.None, .None)\nfunc f(a: i32, k: ref/i32)\n    let g: () -> (Option<ref{k}/i32>, Option<ref{origin a}/i32>) = mk", "DuplicateBinding_Kd 3:57 a" + Names)]
+    [InlineData("func mk {origin s} () -> (Option<ref{s}/i32>, Option<ref{s}/i32>) => (.None, .None)\nfunc f(a: i32, k: ref/i32)\n    let g: {origin a} () -> (Option<ref{a}/i32>, Option<ref{a}/i32>) = mk", "DuplicateBinding_Kd 3:20 a" + Names)]
     [InlineData("func f(g: (x: i32, y: i32) -> i32) -> i32 => g(x: 1, y: 2)", "NoApplicableOverload_Kd 1:46 g(x: 1, y: 2)")]
     public void ANameIsOneAndEndsWithItsSignature(string source, string records) => Assert.Equal(records, Records(source));
 

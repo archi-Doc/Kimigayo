@@ -92,8 +92,8 @@ public partial class TypeIdentityTest
     {
         string[] premises = [a, b, c, d];
         var header = premises.Any(static x => x.Contains("X.(K)", StringComparison.Ordinal)) ?
-            "contract K\n    associate A\nfunc f<T, X, U>(first: ref{origin a}/U, second: ref{origin b}/i32, value: T, x: X.(K).A) -> ref{a}/U\n" :
-            "func f<T, U, V, W>(first: ref{origin a}/W, second: ref{origin b}/i32, value: T, u: U, v: V) -> i32\n";
+            "contract K\n    associate A\nfunc f<T, X, U>(a: ref/U, b: ref/i32, value: T, x: X.(K).A) -> ref{a}/U\n" :
+            "func f<T, U, V, W>(a: ref/W, b: ref/i32, value: T, u: U, v: V) -> i32\n";
         var body = header.StartsWith("contract", StringComparison.Ordinal) ? "    return x\n" : "    return 0\n";
         var line = header.Count(static x => x == '\n');
         foreach (var order in new[] { premises, [d, c, b, a], [b, d, a, c] })

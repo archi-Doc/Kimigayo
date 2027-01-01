@@ -110,7 +110,7 @@ public partial class LocalOriginClauseTest
     [InlineData("t", "")]
     [InlineData("y", "UnprovenConstraint_Kd: need(v@move)")]
     public void AClauseFixesASlotThatHasALowerBoundAlone(string end, string records)
-        => Assert.Equal(records.Length == 0 ? [] : [records], ClauseRecords($"var g: (Option<(D{{origin k}}) -> i32>, Option<Over{{a: k, b: {end}}}>) = (.None, .None)\n        var v: Option<ref{{k}}/i32> = .None\n        need(v@move)\n"));
+        => Assert.Equal(records.Length == 0 ? [] : [records], ClauseRecords($"var g: (Option<(D{{k}}) -> i32>, Option<Over{{a: origin k, b: {end}}}>) = (.None, .None)\n        var v: Option<ref{{k}}/i32> = .None\n        need(v@move)\n"));
 
     private const string CarriesTheEnd = "        let h = func [c, p] () -> ()\n            unsafe\n                let b = c.p\n                let d: (D{origin r}, Option<Over{a: r, b: c.s}>) = (D.init((*p)@ref), .None)\n                need(d@move)\n";
 

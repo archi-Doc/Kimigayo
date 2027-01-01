@@ -703,7 +703,7 @@ public class GenericFunctionReferenceTest
     [Theory]
     [InlineData("own-layer-v", OptionFunctions + "func use(f: (Option<ref/i32>) -> i32) -> i32 => f(.None)\nfunc go() -> i32 => use(inner)\n", "")]
     [InlineData("slot-i", OptionFunctions + "func use(f: (Option<ref/i32>) -> i32) -> i32 => f(.None)\nfunc go() -> i32 => use(one)\n", "MissingOriginBinding_Kd: func go() -> i32 => use(one)")]
-    [InlineData("local-v", OptionFunctions + "func go()\n    let h: (Option<ref/i32>) -> i32 = inner\n    let s: (Option<ref{static}/i32>) -> i32 = one\n    let n: (Option<ref{origin k}/i32>) -> i32 = one\n", "")]
+    [InlineData("local-v", OptionFunctions + "func go()\n    let h: (Option<ref/i32>) -> i32 = inner\n    let s: (Option<ref{static}/i32>) -> i32 = one\n    var kSlot: Option<Ink{origin k}> = .None\n    let n: (Option<ref{k}/i32>) -> i32 = one\n" + LocalOriginClauseTest.InkType, "")]
     [InlineData("local-i", OptionFunctions + "func go()\n    let h: (Option<ref/i32>) -> i32 = one\n", "MissingOriginBinding_Kd: let h: (Option<ref/i32>) -> i32 = one")]
     public void NoSlotOfAReferenceHoldsAPerCallOrigin(string name, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(name, program + "public func main() => ()\n", records);

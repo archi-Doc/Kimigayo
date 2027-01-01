@@ -37,7 +37,7 @@ public partial class TypeBindingTest
     [InlineData("func f(x: i32{slots})", DiagnosticCode.InvalidOriginBinding_Kd)]
     [InlineData("struct View {origin source}\n    let value: ref{source}/i32\nstruct Stored\n    let value: View", DiagnosticCode.MissingOriginBinding_Kd)]
     [InlineData("struct View {origin source}\n    let value: ref{source}/i32\nfunc f(x: View)\n    x.wrong outlives static", DiagnosticCode.InvalidOriginBinding_Kd)]
-    [InlineData("struct View {origin source}\n    let value: ref{source}/i32\nfunc f(x: View{origin v}, y: View{origin v})", DiagnosticCode.DuplicateBinding_Kd)]
+    [InlineData("struct View {origin source}\n    let value: ref{source}/i32\nfunc f {origin v, origin v} (x: View{v}, y: View{v})", DiagnosticCode.DuplicateBinding_Kd)]
     public void InvalidTypeAndOriginFormsAreDiagnosed(string source, DiagnosticCode code)
     {
         var c = Parse(source);

@@ -382,12 +382,12 @@ public partial class OriginRedesignTest
     [InlineData("type-argument-v", Encloses + "func same<X>(x: X) -> X => x@move\nfunc g(r: ref/i32, q: ref/i32) -> i32\n    let k = same<Out<Cell{r}>.In>(Out<Cell{r}>.In.init(r))\n    return 0\n()", "")]
     [InlineData("alias-construction-v", Encloses + "func g(r: ref/i32, q: ref/i32) -> i32\n    let k = Out<Cell{r}>.Al.init(r)\n    return 0\n()", "")]
     [InlineData("alias-reader-v", "struct Reader<I is LendingIterator> {origin s}\n    public alias Item = I.(LendingIterator).LentItem{s}\n    public let source: uniq{s}/I\nfunc show(x: Reader<ArrayIterator<i32>>.Item) -> i32 => x@follow\n()", "")]
-    [InlineData("alias-ref-written-v", Fed + Shows + "func read(c: Cell{origin q}, x: ref/(Lab<Eye, Cell{q}>{q}.Shown)) -> i32 => x@follow@follow\n()", "")]
+    [InlineData("alias-ref-written-v", Fed + Shows + "func read {origin q} (c: Cell{q}, x: ref/(Lab<Eye, Cell{q}>{q}.Shown)) -> i32 => x@follow@follow\n()", "")]
     [InlineData("alias-ref-open-i", Fed + Shows + "func read(x: ref/(Lab<Eye, Still>.Shown)) -> i32 => x@follow@follow\n()", "UnprovenConstraint_Kd: func read(x: ref/(Lab<Eye, Still>.Shown)) -> i32 => x@follow@follow")]
-    [InlineData("alias-pair-written-v", Fed + Shows + "func read(c: Cell{origin q}, x: ref/(Lab<Eyes, Cell{q}>{q}.Shown)) -> i32 => x.y@follow\n()", "")]
+    [InlineData("alias-pair-written-v", Fed + Shows + "func read {origin q} (c: Cell{q}, x: ref/(Lab<Eyes, Cell{q}>{q}.Shown)) -> i32 => x.y@follow\n()", "")]
     [InlineData("alias-pair-open-i", Fed + Shows + "func read(x: ref/(Lab<Eyes, Still>.Shown)) -> i32 => x.y@follow\n()", "UnprovenConstraint_Kd: func read(x: ref/(Lab<Eyes, Still>.Shown)) -> i32 => x.y@follow")]
     [InlineData("alias-construction-i", Encloses + "func g(r: ref/i32, q: ref/i32) -> i32\n    let k = Out<Cell{q}>.Al.init(r)\n    return 0\n()", "UnprovenConstraint_Kd: let k = Out<Cell{q}>.Al.init(r)")]
-    [InlineData("alias-unused-slot", Fed + "struct Duo<T> {origin a, origin b}\n    T is Feed\n    T.(Feed).Item is ref{b}/i32\n    public let r: ref{b}/i32\n    public alias Left = Cell{a}\nfunc g(r: ref/i32, c: Cell{origin q}) -> i32\n    let k: Duo<Cell{r}>.Left = Cell.init(r)\n    return 0\n()", "Unsupported_Kd: let k: Duo<Cell{r}>.Left = Cell.init(r)")] // Valid: the slot that the alias does not use is inferred (PLAN G4398).
+    [InlineData("alias-unused-slot", Fed + "struct Duo<T> {origin a, origin b}\n    T is Feed\n    T.(Feed).Item is ref{b}/i32\n    public let r: ref{b}/i32\n    public alias Left = Cell{a}\nfunc g(r: ref/i32, c: Cell) -> i32\n    let k: Duo<Cell{r}>.Left = Cell.init(r)\n    return 0\n()", "Unsupported_Kd: let k: Duo<Cell{r}>.Left = Cell.init(r)")] // Valid: the slot that the alias does not use is inferred (PLAN G4398).
     public void AnEnclosingSegmentIsJudgedWithTheOriginsOfItsPath(string form, string program, string records) => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
     [Fact]
