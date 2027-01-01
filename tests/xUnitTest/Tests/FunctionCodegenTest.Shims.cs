@@ -154,6 +154,134 @@ public sealed partial class FunctionCodegenTest
         Assert.Single(shims, static x => Shapes(x).Contains("icmp eq i64 %, %"));
     }
 
+    // SPEC 13.4, 4.4, 8.15.1 (PLAN G4305): a Tuple over a length is compared in each instance by its own shim, whose leaf is its witness at the instance's own Type, also beside a Type
+    // parameter. Fail-before: both lengths ran the first one's shim, the mark behind four cells read at the place behind one (false true ..), and beside a parameter, where the shims were
+    // two, both ran one leaf whose length was open (every row equal to every other).
+    [Fact]
+    public void ATupleOverALengthHasItsShimInEachInstance()
+    {
+        const string Source = """
+            struct Row<E>
+                Self is Comparable
+                public let cells: E
+                public let mark: i32
+                public init(cells: E, mark: i32)
+                    self.cells = cells@move
+                    self.mark = mark
+                public func equals(self: ref/Self, other: ref/Self) -> bool => self.mark == other.mark
+                public func compare(self: ref/Self, other: ref/Self) -> i32 => self.mark - other.mark
+            func same<length N>(a: ref/(Row<[N of i32]>, i32), b: ref/(Row<[N of i32]>, i32)) -> bool => a == b
+            func before<length N>(a: ref/(Row<[N of i32]>, i32), b: ref/(Row<[N of i32]>, i32)) -> bool => a < b
+            func beside<T, length N>(a: ref/(Row<[N of i32]>, T), b: ref/(Row<[N of i32]>, T)) -> bool
+                T is Equatable
+                return a == b
+            let a = (Row<[1 of i32]>.init([1], 5), 1)
+            let b = (Row<[1 of i32]>.init([1], 6), 1)
+            let c = (Row<[1 of i32]>.init([1], 5), 2)
+            let d = (Row<[4 of i32]>.init([1, 2, 3, 4], 5), 1)
+            let e = (Row<[4 of i32]>.init([1, 2, 3, 4], 6), 1)
+            let f = (Row<[4 of i32]>.init([1, 2, 3, 4], 5), 2)
+            Console.writeLine("\(same(a@ref, b@ref)) \(same(d@ref, e@ref)) \(same(a@ref, c@ref)) \(same(d@ref, f@ref)) \(same(a@ref, a@ref)) \(same(d@ref, d@ref))")
+            Console.writeLine("\(before(a@ref, b@ref)) \(before(d@ref, e@ref)) \(before(b@ref, a@ref)) \(before(e@ref, d@ref))")
+            Console.writeLine("\(beside(a@ref, b@ref)) \(beside(d@ref, e@ref)) \(beside(a@ref, a@ref)) \(beside(d@ref, d@ref))")
+            """;
+        var text = ScalarEmissionTest.EmitFixture("ComparisonLength", Source, "false false false false true true\ntrue true false false\nfalse false true true\n");
+        var shims = ShimsOf(GeneratedIr.Parse(text), text);
+        Assert.Equal(6, shims.Count(static x => CallCount(x) > 0)); // same, before and beside, each at two lengths; T's own at i32 calls nothing.
+        Assert.Equal(4, LeavesOf(shims).Length); // equals, which same and beside share, and compare, each at two lengths.
+    }
+
+    // SPEC 13.4, 3.2.1, 8.15.1 (PLAN G4305): a Closure that keeps nothing is another Type in each instance by its context alone, so is a Tuple over it. Fail-before: the second currency was
+    // compared in the first one's unit (false false ..), and beside a Type parameter a valid program was InternalInvariant_Kd.
+    [Fact]
+    public void ATupleOverAClosureHasItsShimInEachInstance()
+    {
+        const string Source = """
+            contract Currency
+                func unit() -> i32
+            struct Yen
+                Self is Currency
+                public func unit() -> i32 => 1
+            struct Euro
+                Self is Currency
+                public func unit() -> i32 => 100
+            struct Price<F>
+                F is Callable<() -> i32>
+                F is Copy
+                Self is Equatable
+                public let unit: F
+                public let amount: i32
+                public init(unit: F, amount: i32)
+                    self.unit = unit
+                    self.amount = amount
+                public func equals(self: ref/Self, other: ref/Self) -> bool => self.amount / (self.unit)() == other.amount / (other.unit)()
+            func same<T>(x: i32, y: i32) -> bool
+                T is Currency
+                let unit = func () -> i32 => T.unit()
+                return (Price.init(unit, x), 1) == (Price.init(unit, y), 1)
+            func beside<T, U>(x: i32, y: i32, tail: U) -> bool
+                T is Currency
+                U is Equatable
+                U is Copy
+                let unit = func () -> i32 => T.unit()
+                return (Price.init(unit, x), tail) == (Price.init(unit, y), tail)
+            Console.writeLine("\(same<Yen>(5, 6)) \(same<Euro>(5, 6)) \(same<Yen>(5, 5)) \(same<Euro>(5, 105))")
+            Console.writeLine("\(beside<Yen, i32>(5, 6, 1)) \(beside<Euro, i32>(5, 6, 1)) \(beside<Yen, bool>(5, 5, true)) \(beside<Euro, bool>(5, 105, true))")
+            """;
+        var text = ScalarEmissionTest.EmitFixture("ComparisonContext", Source, "false true true false\nfalse true true false\n");
+        var shims = ShimsOf(GeneratedIr.Parse(text), text);
+        Assert.Equal(6, shims.Count(static x => CallCount(x) > 0)); // same at two currencies, beside at two currencies and two remarks.
+        Assert.Equal(6, LeavesOf(shims).Length);
+    }
+
+    // SPEC 13.4, 8.1.1, 8.15.1 (PLAN G4305): an application over a closed Type, `s/i32`, is another Type in an instance that holds and in one that borrows, so
+    // is a Tuple over it. Fail-before: one shim, which read the number behind a borrowing box at the place behind a holding one (false true true true).
+    [Fact]
+    public void ATupleOverAnApplicationHasItsShimInEachInstance()
+    {
+        const string Source = """
+            struct Row<E>
+                Self is Comparable
+                public let cells: E
+                public let mark: i32
+                public init(cells: E, mark: i32)
+                    self.cells = cells@move
+                    self.mark = mark
+                public func equals(self: ref/Self, other: ref/Self) -> bool => self.mark == other.mark
+                public func compare(self: ref/Self, other: ref/Self) -> i32 => self.mark - other.mark
+            func same<s/T>(key: s/T, a: ref/(Row<s/i32>, i32), b: ref/(Row<s/i32>, i32)) -> bool
+                s is owner or ref
+                return a == b
+            func run(k: ref{origin o}/i64, x: ref{o}/i32)
+                let a = (Row<i32>.init(1, 5), 1)
+                let b = (Row<i32>.init(1, 5), 2)
+                let c = (Row<ref{o}/i32>.init(x, 5), 1)
+                let d = (Row<ref{o}/i32>.init(x, 5), 2)
+                Console.writeLine("\(same<i64>(0, a@ref, b@ref)) \(same<ref{o}/i64>(k, c@ref, d@ref)) \(same<i64>(0, a@ref, a@ref)) \(same<ref{o}/i64>(k, c@ref, c@ref))")
+            let k: i64 = 0
+            let x: i32 = 4
+            run(k@ref, x@ref)
+            """;
+        var text = Generate(Analyze(Source));
+        var shims = ShimsOf(GeneratedIr.Parse(text), text);
+        Assert.Equal(2, shims.Length);
+        Assert.Equal(2, LeavesOf(shims).Length);
+    }
+
+    // SPEC 13.4 (DECISIONS R5-M166): a Tuple that no instance makes another has one shim for all instances.
+    [Fact]
+    public void ATupleNoInstanceChangesHasOneShim()
+    {
+        const string Source = """
+            func count<length N>(list: ref/[N of i32], a: (i32, i64), b: (i32, i64)) -> i32 => if a == b => 1 else => 0
+            let p: [1 of i32] = [1]
+            let q: [3 of i32] = [1, 2, 3]
+            Console.writeLine("\(count(p@ref, (1, 2), (1, 2))) \(count(q@ref, (1, 2), (1, 3)))")
+            """;
+        var text = Generate(Analyze(Source));
+        Assert.Single(ShimsOf(GeneratedIr.Parse(text), text));
+    }
+
     // SPEC 13.4 (DECISIONS R5-M126): a Tuple compares its parts left to right; a part that is not equal decides and its value is returned
     // (equals' false itself, compare's i32 tested against 0), so a later part's leaf, a user witness called on the leaf addresses (a
     // first part's, the shim's own), runs only after the earlier parts are equal.
@@ -289,6 +417,9 @@ public sealed partial class FunctionCodegenTest
 
     // A function's instruction shapes but its Field addresses (a getelementptr at a nonzero offset).
     private static string[] Unplaced(IrFunction function) => [.. Shapes(function).Where(static x => !x.StartsWith("getelementptr", StringComparison.Ordinal))];
+
+    // The witness bodies that shims call for their leaves, each once (a shim that they call is no witness body).
+    private static IrFunction[] LeavesOf(IrFunction[] shims) => [.. shims.SelectMany(static x => x.Instructions).Select(static x => x.Callee).OfType<IrFunction>().Distinct().Except(shims)];
 
     private static string[] Shapes(IrFunction function) => [.. function.Instructions.Select(static x => x.Shape)];
 
