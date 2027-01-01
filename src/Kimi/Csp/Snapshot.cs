@@ -97,25 +97,20 @@ internal sealed class Snapshot
         return true;
     }
 
-    /// <summary>Finds the files of which an earlier catalogue and this state both speak. A catalogue speaks of a file that it holds, and of one that the listing of its
-    /// folder leaves out; so a project file that breaks does not say that every source is gone.</summary>
+    /// <summary>Finds the files whose state is another one than in an earlier catalogue of the project, of those that both speak of. A catalogue speaks of a file that it
+    /// holds, and of one that the listing of its folder leaves out; so a project file that breaks does not say that every source is gone.</summary>
     /// <param name="before">The earlier catalogue: a Snapshot's, or what a client last knew (<see cref="KnownFiles"/>).</param>
-    /// <returns>Each file with its two states, which may be one.</returns>
-    public IEnumerable<PathChange> Shared(IReadOnlyDictionary<InputKey, InputState> before)
+    /// <returns>Each file's change, of the whole document.</returns>
+    public IEnumerable<PathChange> Since(IReadOnlyDictionary<InputKey, InputState> before)
     {
         foreach (var key in this.States.Keys.Union(before.Keys))
         {
-            if (key.Kind == InputKind.File && StateOf(before, key.Identity) is { } was && this.StateOf(key.Identity) is { } now)
+            if (key.Kind == InputKind.File && StateOf(before, key.Identity) is { } was && this.StateOf(key.Identity) is { } now && !was.SameIdentity(now))
             {
                 yield return new(key.Identity, was, now, null);
             }
         }
     }
-
-    /// <summary>Finds the files whose state is another one than in an earlier catalogue, of those that both speak of (<see cref="Shared"/>).</summary>
-    /// <param name="before">The earlier catalogue.</param>
-    /// <returns>Each file's change, of the whole document.</returns>
-    public IEnumerable<PathChange> Since(IReadOnlyDictionary<InputKey, InputState> before) => this.Shared(before).Where(static x => !x.Before.SameIdentity(x.After));
 
     /// <summary>Tells which files an earlier catalogue of the project has and this state has otherwise or not, and which are there only now (<see cref="Since"/>).</summary>
     /// <param name="before">The earlier catalogue.</param>

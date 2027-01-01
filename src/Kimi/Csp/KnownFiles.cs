@@ -16,8 +16,9 @@ internal sealed class KnownFiles
 
     /// <summary>Finds what a client is to be told of a state of the disk: the files that are otherwise than it last knew them, of those that the state speaks of.</summary>
     /// <param name="disk">The state.</param>
-    /// <returns>The files (<see cref="Snapshot.ChangedSince"/>); null where the client knows none of them, as of a project that it asks about for the first time.</returns>
-    public (string File, bool Was, bool Is)[]? ChangedIn(Snapshot disk) => disk.Shared(this.states).Any() ? disk.ChangedSince(this.states) : null;
+    /// <returns>The files (<see cref="Snapshot.ChangedSince"/>); null for a project that was not told yet, or was forgotten, of whose own files the client knows nothing. What
+    /// it knows of one through another project stays as it was known, so the next answer names that.</returns>
+    public (string File, bool Was, bool Is)[]? ChangedIn(Snapshot disk) => this.inputs.ContainsKey(disk.Input) ? disk.ChangedSince(this.states) : null;
 
     /// <summary>Gives the state in which the client last knew a file.</summary>
     /// <param name="file">The file.</param>
