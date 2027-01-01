@@ -193,6 +193,28 @@ internal static class TextEdits
             => DiagnosticText.HeadLength(text, offset) != offset || (offset > 0 && offset < text.Length && text[offset - 1] == '\r' && text[offset] == '\n');
     }
 
+    /// <summary>Carries a place over edits: one before it moves it, and one inside it moves its end.</summary>
+    /// <param name="place">The place in the text that is edited.</param>
+    /// <param name="edits">The edits in the order of their places, of which none overlap.</param>
+    /// <returns>The place in the edited text; null where an edit crosses its border, or puts a text in at an empty place, which may be before or behind it.</returns>
+    public static SourceSpan? Carry(SourceSpan place, ReadOnlySpan<TextEdit> edits)
+    {
+        var (start, end) = (place.Start, place.End);
+        foreach (var edit in edits)
+        {
+            var (before, behind, grown) = (edit.End <= place.Start, edit.Start >= place.End, edit.Text.Length - edit.Length);
+            if ((before && behind) || (!before && !behind && (edit.Start < place.Start || edit.End > place.End)))
+            {
+                return null;
+            }
+
+            start += before ? grown : 0;
+            end += behind ? 0 : grown;
+        }
+
+        return SourceSpan.FromBounds(start, end);
+    }
+
     /// <summary>Gets lines of a text with their ends.</summary>
     /// <param name="text">The text.</param>
     /// <param name="first">The first line, counted from 0.</param>

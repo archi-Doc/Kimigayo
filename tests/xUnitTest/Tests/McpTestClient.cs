@@ -158,6 +158,12 @@ internal sealed class McpTestClient : IAsyncDisposable
                     }
 
                     break;
+                case JsonValueKind.Array when name is "stayed" or "new":
+                    Contains(", " + name);
+                    break;
+                case JsonValueKind.Number when name is "stayed" or "new" or "gone":
+                    Contains($"{value} {(name == "gone" ? "no longer reported" : name)}");
+                    break;
                 case JsonValueKind.Array:
                     foreach (var item in value.EnumerateArray())
                     {
@@ -180,7 +186,10 @@ internal sealed class McpTestClient : IAsyncDisposable
                         ("now", "True") => ": the files on the disk now",
                         ("now", _) => json.GetProperty("state").TryGetProperty("candidate", out _) ? "no file was changed" : "as you saw it before",
                         ("candidate", _) => "candidate",
-                        ("editedNotShown", _) => "The edited lines and the repairs made are not shown here",
+                        ("editedNotShown", _) => "The edited lines, the repairs made and the diagnostics that are no longer reported are not shown here",
+                        ("goneMayBeHidden", _) => "What is no longer reported may be hidden behind an error that is there now.",
+                        ("newMayHaveBeenHidden", _) => $"What is new may have been there before, hidden behind an error of state {json.GetProperty("difference").GetProperty("since")}.",
+                        ("notCompared", var x) => x switch { "NoUnitBefore" => $"not compared: state {json.GetProperty("difference").GetProperty("since")} has no ", "NoUnitNow" => "not compared: the state checked now has no ", "NotCompletedBefore" => "it was not checked to its end.", _ => "it was not checked to its end now." },
                         ("seen", _) => "The same files were on the disk when you asked for them before.",
                         ("debug", var x) => "Debug " + x.ToLowerInvariant(),
                         ("toTheEnd", "True") => ", to the end",

@@ -12,7 +12,7 @@ using static System.FormattableString;
 namespace Kimi.Mcp;
 
 /// <summary>The arguments of <c>try</c>, which are also how an answer names the request that goes on; <c>try.input.schema.json</c> describes them.</summary>
-internal sealed record TryArguments(string? Project = null, string? Target = null, bool? Debug = null, CheckMode? Mode = null, string? Base = null, string? Start = null)
+internal sealed record TryArguments(string? Project = null, string? Target = null, bool? Debug = null, CheckMode? Mode = null, string? Base = null, string? From = null, string? Start = null)
 {
     /// <summary>The most proposals of a call.</summary>
     public const int MaximumProposals = 4;
@@ -38,9 +38,10 @@ internal sealed record TryArguments(string? Project = null, string? Target = nul
                 "debug" => read with { Debug = value.ValueKind switch { JsonValueKind.True => true, JsonValueKind.False => false, _ => throw Bad("true or false") } },
                 "mode" => read with { Mode = Text() switch { "Product" => CheckMode.Product, "Test" => CheckMode.Test, _ => throw Bad("Product or Test") } },
                 "base" => read with { Base = IsNumber(Text()) ? value.GetString() : throw Bad("a number that an answer showed") },
+                "from" => read with { From = IsNumber(Text()) ? value.GetString() : throw Bad("a number that an answer showed") },
                 "start" => read with { Start = AnswerPlace.Read(Text()) is { } place ? place.ToString() : throw Bad("a place that an answer showed, such as diagnostics:41") },
                 "edits" => read with { Edits = Proposals() },
-                _ => throw TryException.Refuse(RefusalReason.UnknownArgument, name, $"try has no argument \"{DiagnosticText.Bound(name).Text}\"; it has project, target, debug, mode, base, edits and start."),
+                _ => throw TryException.Refuse(RefusalReason.UnknownArgument, name, $"try has no argument \"{DiagnosticText.Bound(name).Text}\"; it has project, target, debug, mode, base, from, edits and start."),
             };
 
             string Text() => value.ValueKind == JsonValueKind.String ? value.GetString()! : throw Bad("a text");

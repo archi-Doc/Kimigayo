@@ -37,6 +37,9 @@ public sealed partial class McpEditTest : IDisposable
             Project C:/work/App/App.kimiproj, target x86_64-pc-windows-msvc, Debug false. Files are named from C:/work/App.
             Product: accepted, 0 errors, 0 warnings.
             Test: accepted, 0 errors, 0 warnings.
+            COMPARED with state #1:
+            Product: 0 stayed, 0 new, 0 no longer reported.
+            Test: 0 stayed, 0 new, 0 no longer reported.
 
             NOT CHECKED (1):
             - Nothing was built or run.
@@ -52,7 +55,7 @@ public sealed partial class McpEditTest : IDisposable
 
             DIAGNOSTICS: none.
 
-            FILES READ (4): not listed. For their names and SHA-256 call try with {"project":"C:/work/App/App.kimiproj","base":"#2","start":"files:1"}
+            FILES READ (4): not listed. For their names and SHA-256 call try with {"project":"C:/work/App/App.kimiproj","base":"#2","from":"#1","start":"files:1"}
 
             """.ReplaceLineEndings("\n"),
             this.Neutral(text, state));
@@ -78,6 +81,9 @@ public sealed partial class McpEditTest : IDisposable
             Project C:/work/App/App.kimiproj, target x86_64-pc-windows-msvc, Debug false. Files are named from C:/work/App.
             Product: rejected, 1 error, 0 warnings.
             Test: rejected, 1 error, 0 warnings.
+            COMPARED with state #1:
+            Product: 0 stayed, 1 new, 0 no longer reported.
+            Test: 0 stayed, 1 new, 0 no longer reported.
 
             NOT CHECKED (1):
             - Nothing was built or run.
@@ -89,13 +95,13 @@ public sealed partial class McpEditTest : IDisposable
             +     public func two() -> i32 => none
 
             DIAGNOSTICS (1), each once, with the units that gave it:
-            1. error UnresolvedBinding_Kd, Language, in Product and Test
+            1. error UnresolvedBinding_Kd, Language, in Product and Test, new
             main.kimi:3:33 to 3:37
             Required Name or Type information remains unresolved after final Binding
             3 |     public func two() -> i32 => none
               |                                 ^^^^
 
-            FILES READ (3): not listed. For their names and SHA-256 call try with {"project":"C:/work/App/App.kimiproj","base":"#2","start":"files:1"}
+            FILES READ (3): not listed. For their names and SHA-256 call try with {"project":"C:/work/App/App.kimiproj","base":"#2","from":"#1","start":"files:1"}
 
             """.ReplaceLineEndings("\n"),
             this.Neutral(text, state));

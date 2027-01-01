@@ -103,7 +103,7 @@ public sealed class McpAnswerTest
     {
         var records = Enumerable.Range(0, 40).Select(static i => Record("E" + i) with { Note = new string('n', (i * 7) % 200) }).ToArray();
         var changed = Enumerable.Range(0, 30).Select(static i => (Path.Combine(Folder, $"changed{i:00}.kimi"), true, i % 2 == 0)).ToArray();
-        var whole = Create(Unit(CheckMode.Product, records)) with { Changed = TryAnswer.Create(Check(Unit(CheckMode.Product)), "0123456789ab", App, null, ("0123456789ab", changed)).Changed };
+        var whole = Create(Unit(CheckMode.Product, records)) with { Changed = TryAnswer.Create(Check(Unit(CheckMode.Product)), "0123456789ab", App, null, ("0123456789ab", changed), null).Changed };
         List<string> codes = [], files = [];
         TryArguments? next = new(whole.Project, Base: "0123456789ab");
         for (var parts = 0; next is not null; parts++)
@@ -239,7 +239,7 @@ public sealed class McpAnswerTest
     {
         var schema = JsonElement.Parse(McpTestClient.Resource("input"));
         var names = schema.GetProperty("properties").EnumerateObject().Select(static x => x.Name).ToArray();
-        var every = new TryArguments("p", "t", true, CheckMode.Test, new string('a', 64), "changed:12");
+        var every = new TryArguments("p", "t", true, CheckMode.Test, new string('a', 64), new string('b', 64), "changed:12");
         var json = JsonSerializer.Serialize(every, McpJsonContext.Plain.TryArguments);
         Assert.Equal(names.Except(["edits"]), JsonElement.Parse(json).EnumerateObject().Select(static x => x.Name)); // No answer names a request with edits.
         Assert.Empty(new JsonSchema(schema.GetRawText()).Errors(json));
@@ -251,7 +251,7 @@ public sealed class McpAnswerTest
         Assert.Equal(TryArguments.MaximumProposals, schema.GetProperty("properties").GetProperty("edits").GetProperty("maxItems").GetInt32());
         Assert.Equal(["document", "quote", "new", "content", "create", "delete", "as", "repair"], schema.GetProperty("properties").GetProperty("edits").GetProperty("items").GetProperty("items").GetProperty("properties").EnumerateObject().Select(static x => x.Name));
         Assert.Single(Regex.Matches(TryTool.Description, $"The {HeldStates.Maximum} states last asked for are kept, over all projects\\.")); // Said once, where a client reads first.
-        foreach (var list in (string[])["notChecked", "edited", "repaired", "diagnostics", "changed", "files"])
+        foreach (var list in (string[])["notChecked", "edited", "diagnostics", "gone", "repaired", "changed", "files"])
         {
             Assert.Equal(list + ":7", AnswerPlace.Read(list + ":7").ToString());
         }
@@ -267,7 +267,7 @@ public sealed class McpAnswerTest
 
     private static SnapshotCheck Check(params CheckUnitResult[] units) => new(CheckDocument.Create(units), ["target"], TestPresence.Yes, false);
 
-    private static TryAnswer Create(params CheckUnitResult[] units) => TryAnswer.Create(Check(units), "0123456789ab", App, null, null);
+    private static TryAnswer Create(params CheckUnitResult[] units) => TryAnswer.Create(Check(units), "0123456789ab", App, null, null, null);
 
     private static string AssertForms(TryAnswer answer)
     {

@@ -21,7 +21,7 @@ internal static class AnswerText
         text.Append(Named(answer.Project, answer.Target, answer.Debug)).Append(Of(answer.Released));
         List(text, answer.NotChecked, Invariant($"NOT CHECKED ({answer.NotChecked.Count}), of each proposal:"), string.Empty, static (x, _) => Of(x));
         text.Append(answer.NotChecked.Items?.Length == answer.NotChecked.Count ? string.Empty : Invariant($"NOT CHECKED: {answer.NotChecked.Count - (answer.NotChecked.Items?.Length ?? 0)} more, which the whole answer of each proposal lists.\n"));
-        text.Append(Of(answer.LookedBelow)).Append("\nThe edited lines and the repairs made are not shown here: the whole answer of each proposal shows them.\n");
+        text.Append(Of(answer.LookedBelow)).Append("\nThe edited lines, the repairs made and the diagnostics that are no longer reported are not shown here: the whole answer of each proposal shows them.\n");
         for (var i = 0; i < answer.Proposals.Length; i++)
         {
             text.Append(Invariant($"\nPROPOSAL {i + 1}\n")).Append(Of(answer.Proposals[i], AnswerPage.Maximum));
@@ -42,8 +42,9 @@ internal static class AnswerText
             var (here, elsewhere) = (new List<string>(), new List<string>());
             Tell("NOT CHECKED", answer.NotChecked, here, elsewhere);
             Tell("EDITED", answer.Edited, here, elsewhere);
-            Tell("REPAIRED", answer.Repaired, here, elsewhere);
             Tell("DIAGNOSTICS", answer.Diagnostics, here, elsewhere);
+            Tell("NO LONGER REPORTED", answer.Gone, here, elsewhere);
+            Tell("REPAIRED", answer.Repaired, here, elsewhere);
             Tell("CHANGED", answer.Changed, here, elsewhere);
             Tell("FILES READ", answer.Files, here, elsewhere);
             Line($"{(part.From == new AnswerPlace(0, 1).ToString() ? "PART" : "NEXT PART")} of an answer, cut at {Number(maximum, "character")}. Here: {string.Join(", ", here)}. Not here: {string.Join(", ", elsewhere)}.");
@@ -65,6 +66,15 @@ internal static class AnswerText
             Line($"{unit.Mode}: {(unit.Outcome != CheckOutcome.Completed ? unit.Outcome.ToString() : unit.Accepted ? "accepted" : "rejected")}, {Number(unit.Errors, "error")}, {Number(unit.Warnings, "warning")}.");
         }
 
+        if (answer.Difference is { } difference)
+        {
+            Line($"COMPARED with state {difference.Since}:");
+            foreach (var unit in difference.Units)
+            {
+                Line($"{unit.Mode}: {Of(unit, difference.Since)}");
+            }
+        }
+
         text.Append(answer.Tests is not { } tests ? string.Empty : tests == TestPresence.No ? "Tests: the project has none.\n" : "Tests: whether the project has any is not known.\n");
         text.Append(Of(answer.Released));
         if (answer.NotChecked is { } notChecked)
@@ -78,13 +88,18 @@ internal static class AnswerText
             List(text, edited, Invariant($"EDITED ({edited.Count}), places and - lines are those of state {edited.Since}, + lines the candidate's:"), string.Empty, static (x, _) => Of(x));
         }
 
+        var found = answer.Diagnostics;
+        List(text, found, Invariant($"DIAGNOSTICS ({found.Count}){(answer.Units.Length == 1 ? string.Empty : ", each once, with the units that gave it")}:"), "DIAGNOSTICS: none.", (x, i) => Invariant($"{(i == (found.First ?? 1) ? string.Empty : "\n")}{i}. {Of(x)}"));
+        if (answer.Gone is { } gone)
+        {
+            List(text, gone, Invariant($"NO LONGER REPORTED ({gone.Count}), as state {gone.Since} has them, at their places there:"), string.Empty, (x, i) => Invariant($"{(i == (gone.First ?? 1) ? string.Empty : "\n")}{i}. {Of(x)}"));
+        }
+
         if (answer.Repaired is { } repaired)
         {
             List(text, repaired, Invariant($"REPAIRED ({repaired.Count}), each as state {repaired.Since} offers it; what it requires was open there, and the check above is its only proof:"), string.Empty, static (x, _) => Of(x));
         }
 
-        var found = answer.Diagnostics;
-        List(text, found, Invariant($"DIAGNOSTICS ({found.Count}){(answer.Units.Length == 1 ? string.Empty : ", each once, with the units that gave it")}:"), "DIAGNOSTICS: none.", (x, i) => Invariant($"{(i == (found.First ?? 1) ? string.Empty : "\n")}{i}. {Of(x)}"));
         if (answer.Changed is { } changed)
         {
             var since = $"since state {changed.Since}, the last one shown as the disk's now";
@@ -214,10 +229,21 @@ internal static class AnswerText
         string Seen() => state.Seen is null ? string.Empty : ". The same files were on the disk when you asked for them before";
     }
 
+    private static string Of(UnitDifferenceItem unit, string since) => unit.NotCompared switch
+    {
+        null => Invariant($"{unit.Stayed} stayed, {unit.New} new, {unit.Gone} no longer reported.") +
+            (unit.GoneMayBeHidden is null ? string.Empty : " What is no longer reported may be hidden behind an error that is there now.") +
+            (unit.NewMayHaveBeenHidden is null ? string.Empty : $" What is new may have been there before, hidden behind an error of state {since}."),
+        NotCompared.NoUnitBefore => $"not compared: state {since} has no {unit.Mode} unit for this target.",
+        NotCompared.NoUnitNow => $"not compared: the state checked now has no {unit.Mode} unit for this target.",
+        NotCompared.NotCompletedBefore => $"not compared: in state {since} it was not checked to its end.",
+        _ => "not compared: it was not checked to its end now.",
+    };
+
     // What kimi check prints of a record, in its order and nearly its form, with the places' ends and the facts.
     private static string Of(DiagnosticItem item)
     {
-        var text = new StringBuilder(item.Severity == DiagnosticSeverity.Error ? "error" : "warning").Append($" {item.Code}, {item.Category}, in {string.Join(" and ", item.Units)}");
+        var text = new StringBuilder(item.Severity == DiagnosticSeverity.Error ? "error" : "warning").Append($" {item.Code}, {item.Category}, in {string.Join(" and ", item.Units)}{Word("stayed", item.Stayed)}{Word("new", item.New)}");
         Line(item.At is { } place ? At(place) : null);
         Line(item.Message);
         foreach (var line in item.Excerpt ?? [])
@@ -248,6 +274,8 @@ internal static class AnswerText
         }
 
         return text.ToString();
+
+        string Word(string word, CheckMode[]? units) => units is null ? string.Empty : units.Length == item.Units.Length ? ", " + word : $", {word} in {string.Join(" and ", units)}";
 
         void Line(string? line) => text.Append(line is null ? string.Empty : "\n" + line);
     }

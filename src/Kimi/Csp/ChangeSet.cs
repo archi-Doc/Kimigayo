@@ -115,12 +115,12 @@ internal sealed record PathChange(SourceIdentity File, InputState Before, InputS
     public static SourceDocument? TextOf(SourceContent? content)
         => content is null || (content.Text is null && !Utf8.IsValid(content.GetBytes())) ? null : content.CreateDocument(string.Empty);
 
-    /// <summary>Finds the edits that make one state of a document from another.</summary>
-    /// <param name="before">The state that is edited.</param>
-    /// <param name="after">The state that the edits make.</param>
-    /// <returns>The edits (<see cref="TextEdits.Between"/>), or null where one of the two is no text.</returns>
-    public static TextEdit[]? Between(InputState before, InputState after)
-        => TextOf(before.Content) is { } text && TextOf(after.Content) is { } later ? TextEdits.Between(text, later) : null;
+    /// <summary>Gets the edits without what they leave as it is, such as the lines that a quotation has around what it changes; of a whole document those that make its
+    /// later text (<see cref="TextEdits.Between"/>).</summary>
+    /// <returns>The edits in the order of their places, or null where one of the two is no text.</returns>
+    public TextEdit[]? Exact()
+        => TextOf(this.Before.Content) is not { } text || TextOf(this.After.Content) is not { } later ? null : this.Edits is null ? TextEdits.Between(text, later) :
+            [.. this.Edits.SelectMany(x => TextEdits.Between(new(string.Empty, text.SourceText[x.Start..x.End]), new(string.Empty, x.Text)).Select(y => y with { Start = x.Start + y.Start }))];
 
     /// <summary>Tells the change in whole lines, as a difference of texts does: the document's, or that of the lines which edits touch, neighboring ones as one;
     /// equal lines are left out, but for a few between two changes.</summary>

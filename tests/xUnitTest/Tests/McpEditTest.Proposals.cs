@@ -26,38 +26,44 @@ public sealed partial class McpEditTest
             - Nothing was built or run.
             Looked for projects that use this one below C:/work (without bin, obj, links and names that begin with '.'), to the end: 1 project file looked at.
 
-            The edited lines and the repairs made are not shown here: the whole answer of each proposal shows them.
+            The edited lines, the repairs made and the diagnostics that are no longer reported are not shown here: the whole answer of each proposal shows them.
 
             PROPOSAL 1
             ACCEPTED as far as it was checked, Product and Test: 0 errors, 0 warnings. What NOT CHECKED lists was not looked at.
             State #3: a candidate made from state #1; no file was changed.
             Product: accepted, 0 errors, 0 warnings.
             Test: accepted, 0 errors, 0 warnings.
+            COMPARED with state #1:
+            Product: 0 stayed, 0 new, 0 no longer reported.
+            Test: 0 stayed, 0 new, 0 no longer reported.
 
             DIAGNOSTICS: none.
 
-            For the whole answer call try with {"project":"C:/work/App/App.kimiproj","base":"#3","start":"notChecked:1"}
+            For the whole answer call try with {"project":"C:/work/App/App.kimiproj","base":"#3","from":"#1","start":"notChecked:1"}
 
             PROPOSAL 2
             REJECTED: 1 error, 0 warnings.
             State #2: a candidate made from state #1; no file was changed.
             Product: rejected, 1 error, 0 warnings.
             Test: rejected, 1 error, 0 warnings.
+            COMPARED with state #1:
+            Product: 0 stayed, 1 new, 0 no longer reported.
+            Test: 0 stayed, 1 new, 0 no longer reported.
 
             DIAGNOSTICS (1), each once, with the units that gave it:
-            1. error UnresolvedBinding_Kd, Language, in Product and Test
+            1. error UnresolvedBinding_Kd, Language, in Product and Test, new
             main.kimi:3:33 to 3:37
             Required Name or Type information remains unresolved after final Binding
             3 |     public func two() -> i32 => none
               |                                 ^^^^
 
-            For the whole answer call try with {"project":"C:/work/App/App.kimiproj","base":"#2","start":"notChecked:1"}
+            For the whole answer call try with {"project":"C:/work/App/App.kimiproj","base":"#2","from":"#1","start":"notChecked:1"}
 
             """.ReplaceLineEndings("\n"),
             this.Neutral(text.Replace(Number(proposals[0]), "#3", StringComparison.Ordinal), state));
         Assert.Equal("from project target debug notChecked lookedBelow proposals editedNotShown", string.Join(' ', json.EnumerateObject().Select(static x => x.Name)));
         Assert.Equal(
-            """{"accepted":true,"outcome":"Completed","errors":0,"warnings":0,"state":{"number":"#3","now":false,"candidate":true,"from":"#1"},"units":[{"mode":"Product","outcome":"Completed","accepted":true,"errors":0,"warnings":0},{"mode":"Test","outcome":"Completed","accepted":true,"errors":0,"warnings":0}],"diagnostics":{"count":0,"items":[]},"next":{"project":"C:/work/App/App.kimiproj","base":"#3","start":"notChecked:1"}}""",
+            """{"accepted":true,"outcome":"Completed","errors":0,"warnings":0,"state":{"number":"#3","now":false,"candidate":true,"from":"#1"},"units":[{"mode":"Product","outcome":"Completed","accepted":true,"errors":0,"warnings":0},{"mode":"Test","outcome":"Completed","accepted":true,"errors":0,"warnings":0}],"difference":{"since":"#1","units":[{"mode":"Product","stayed":0,"new":0,"gone":0},{"mode":"Test","stayed":0,"new":0,"gone":0}]},"diagnostics":{"count":0,"items":[]},"next":{"project":"C:/work/App/App.kimiproj","base":"#3","from":"#1","start":"notChecked:1"}}""",
             this.Neutral(proposals[0].GetRawText().Replace(Number(proposals[0]), "#3", StringComparison.Ordinal), state));
 
         // Each is the candidate that it is alone, and its request shows the rest: the edited lines, too.

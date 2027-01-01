@@ -102,14 +102,14 @@ internal sealed class Snapshot
     /// <summary>Finds the files whose state is another one than in an earlier state of the project, of those that both speak of. A state speaks of a file that it
     /// holds, and of one that the listing of its folder leaves out; so a project file that breaks does not say that every source is gone.</summary>
     /// <param name="before">The earlier state.</param>
-    /// <returns>The files with both states.</returns>
-    public IEnumerable<(SourceIdentity File, InputState Was, InputState Is)> Since(Snapshot before)
+    /// <returns>Each file's change, of the whole document.</returns>
+    public IEnumerable<PathChange> Since(Snapshot before)
     {
         foreach (var key in this.States.Keys.Union(before.States.Keys))
         {
             if (key.Kind == InputKind.File && before.StateOf(key.Identity) is { } was && this.StateOf(key.Identity) is { } now && !was.SameIdentity(now))
             {
-                yield return (key.Identity, was, now);
+                yield return new(key.Identity, was, now, null);
             }
         }
     }
@@ -118,7 +118,7 @@ internal sealed class Snapshot
     /// <param name="before">The earlier state.</param>
     /// <returns>The files' full paths in Unicode scalar order, with what became of each: whether it was there, and whether it is.</returns>
     public (string File, bool Was, bool Is)[] ChangedSince(Snapshot before)
-        => [.. this.Since(before).Where(static x => !(x.Was.Absent && x.Is.Absent)).Select(static x => (x.File.Value, !x.Was.Absent, !x.Is.Absent)).OrderBy(static x => x.Value, UnicodeNameHelper.ScalarOrder)];
+        => [.. this.Since(before).Where(static x => !(x.Before.Absent && x.After.Absent)).Select(static x => (x.File.Value, !x.Before.Absent, !x.After.Absent)).OrderBy(static x => x.Value, UnicodeNameHelper.ScalarOrder)];
 
     // A version tag, then every item in ordinal order of its name: its kind, name and pattern, and its state. Every string has its length before it
     // and is written as its UTF-16 units, since a listed name need not be well-formed.

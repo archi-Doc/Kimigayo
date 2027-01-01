@@ -8,6 +8,7 @@
     "debug": { "type": "boolean", "description": "The Debug setting. Without it: false." },
     "mode": { "enum": ["Product", "Test"], "description": "Checks this unit alone. Without it: the Product, and the tests where the project has any." },
     "base": { "type": "string", "pattern": "^[0-9a-f]{12,64}$", "description": "The number of a state that an answer showed, to check the same files again or to edit them. Without it: the files as they are on the disk now." },
+    "from": { "type": "string", "pattern": "^[0-9a-f]{12,64}$", "description": "The number of a kept state with whose diagnostics these are compared. Without it: base, where there are edits, else none." },
     "edits": {
       "type": "array",
       "minItems": 1,
@@ -32,6 +33,6 @@
         }
       }
     },
-    "start": { "type": "string", "pattern": "^(notChecked|edited|repaired|diagnostics|changed|files):[1-9][0-9]*$", "description": "Where an answer goes on, as an answer named it; it needs base and never stands with edits." }
+    "start": { "type": "string", "pattern": "^(notChecked|edited|diagnostics|gone|repaired|changed|files):[1-9][0-9]*$", "description": "Where an answer goes on, as an answer named it; it needs base and never stands with edits." }
   }
 }

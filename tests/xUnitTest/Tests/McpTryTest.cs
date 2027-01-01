@@ -145,7 +145,8 @@ public sealed class McpTryTest : IDisposable
 
     // An argument that try does not have, or a value that one cannot have, is refused by its name, before anything is read; so no argument is passed over.
     [Theory]
-    [InlineData("{\"from\":\"0123456789ab\"}", "UnknownArgument", "from")]
+    [InlineData("{\"since\":\"0123456789ab\"}", "UnknownArgument", "since")]
+    [InlineData("{\"from\":\"0123456789a\"}", "BadArgument", "from")]
     [InlineData("{\"edits\":[]}", "BadArgument", "edits")]
     [InlineData("{\"Project\":\"App\"}", "UnknownArgument", "Project")]
     [InlineData("{\"project\":1}", "BadArgument", "project")]

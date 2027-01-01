@@ -38,7 +38,7 @@ internal sealed record AskedState(HeldState State, IReadOnlyList<PathChange>? Ch
 internal sealed record HeldState(OpenedProject Project, string Id, Snapshot Snapshot)
 {
     /// <summary>Gets the whole answers that were begun on the state: a continuation shows more of one.</summary>
-    public Dictionary<(string Target, CheckMode? Mode, bool Debug), TryAnswer> Begun { get; } = [];
+    public Dictionary<(string Target, CheckMode? Mode, bool Debug, string? From), TryAnswer> Begun { get; } = [];
 
     /// <summary>Gets or sets a value indicating whether an answer showed the state as made by edits.</summary>
     public bool Candidate { get; set; }
@@ -102,6 +102,7 @@ internal sealed class TryTool(string folder)
             "With \"base\" and \"edits\" it checks edits before they are written: they are made in memory, no file is changed, and the answer shows the edited lines and the number of the candidate, which you can edit further. " +
             "A repair that a diagnostic offers is such an edit: send the text that the answer gives with it. " +
             "Alternatives can be sent in one call: each proposal is checked by itself. " +
+            "The diagnostics of a candidate are compared with those of its base, or of the state named by \"from\": stayed, new, or no longer reported. That one stayed does not say that its cause did, and that one is no longer reported not that it is mended. " +
             "When you have written a candidate with your own editor, a call without \"base\" tells whether the disk is the same as it. " +
             Invariant($"The {HeldStates.Maximum} states last asked for are kept, over all projects."))}},"inputSchema":{{Schema("input")}},"outputSchema":{{Schema("output")}},"annotations":{"readOnlyHint":true,"openWorldHint":false} }
         """;
@@ -120,19 +121,20 @@ internal sealed class TryTool(string folder)
             var session = project.Session;
             var from = asked.Base is null ? null : this.Find(asked.Base, "base", project);
             var basis = from ?? this.StateOf(session.Take(), project);
+            var compared = asked.From is { } other ? this.Find(other, "from", project) : asked.Edits is null ? null : basis;
 
             // Edits change no project file, so a candidate has the targets of its base.
-            var key = (Target: Target(asked, project, session.TargetsOf(basis.Snapshot)), asked.Mode, Debug: asked.Debug == true);
+            var key = (Target: Target(asked, project, session.TargetsOf(basis.Snapshot)), asked.Mode, Debug: asked.Debug == true, From: compared?.Id);
             var (states, now) = (asked.Edits is { } edits ? this.Prepare(edits, basis, key.Target, key.Debug, stop) : [new(basis, null, [])], from is null);
 
             // A state that the request names is asked for, too: a candidate does not release its own base.
-            var (after, released) = this.held.With([.. states.Select(static x => x.State), basis, .. (asked.Edits ?? []).SelectMany(static x => x).Where(static x => x.As is not null).Select(x => this.Find(x.As!, "as", project))]);
+            var (after, released) = this.held.With([.. states.Select(static x => x.State), basis, .. compared is null ? Array.Empty<HeldState>() : [compared], .. (asked.Edits ?? []).SelectMany(static x => x).Where(static x => x.As is not null).Select(x => this.Find(x.As!, "as", project))]);
 
             // One who mends a candidate must not take the disk's verdict for the candidate's.
             string[] unwritten = !now || project.Made.Contains(basis.Id) ? [] : [.. project.Made.Where(x => Array.Exists(after.States, y => y.Project == project && y.Id == x)).Select(x => after.Number(project, x))];
-            ProjectsBelow? below = null;
+            var (below, earlier) = ((ProjectsBelow?)null, (CheckUnitResult[]?)null);
             var answers = states.ConvertAll(Answer);
-            asked = asked with { Project = answers[0].Project };
+            asked = asked with { Project = answers[0].Project, From = compared is null ? null : after.Number(project, compared.Id) };
             var (text, json) = answers is [var one] ? AnswerPage.Cut(one, asked with { Base = one.State.Number }) : AnswerPage.Cut(ProposalsAnswer.Of([.. answers], asked));
             return (text, json, false, () =>
             {
@@ -162,16 +164,22 @@ internal sealed class TryTool(string folder)
             TryAnswer Answer(AskedState x)
             {
                 var (state, number, edited) = (x.State, after.Number(project, x.State.Id), x.Changes is null ? null : after.Number(project, basis.Id));
-                var whole = asked.Start is not null && state.Begun.TryGetValue(key, out var begun) ? begun : TryAnswer.Create(
-                    session.CheckUnits(state.Snapshot, key.Target, asked.Mode, key.Debug, stop),
-                    number,
-                    project.Input,
-                    session.IsProjectFile ? below ??= ProjectsBelow.Look(folder, stop) : null,
-                    now && project.Shown is { } shown ? (after.Number(project, shown.Id), state.Snapshot.ChangedSince(shown)) : null) with
+                if (asked.Start is null || !state.Begun.TryGetValue(key, out var whole))
                 {
-                    Edited = x.Changes is null ? null : AnswerList<EditedItem>.Of(EditedItem.Of(x.Changes, Path.GetDirectoryName(project.Input.Value)!)) with { Since = edited },
-                    Repaired = x.Repaired is [] ? null : new(x.Repaired.Count, [.. x.Repaired], Since: edited),
-                };
+                    var check = session.CheckUnits(state.Snapshot, key.Target, asked.Mode, key.Debug, stop);
+                    whole = TryAnswer.Create(
+                        check,
+                        number,
+                        project.Input,
+                        session.IsProjectFile ? below ??= ProjectsBelow.Look(folder, stop) : null,
+                        now && project.Shown is { } shown ? (after.Number(project, shown.Id), state.Snapshot.ChangedSince(shown)) : null,
+                        compared is null ? null : (after.Number(project, compared.Id), UnitDifference.Of(compared.Snapshot, earlier ??= Earlier(compared.Snapshot), state.Snapshot, check.Document.Units, compared == basis ? x.Changes : null))) with
+                    {
+                        Edited = x.Changes is null ? null : AnswerList<EditedItem>.Of(EditedItem.Of(x.Changes, Path.GetDirectoryName(project.Input.Value)!)) with { Since = edited },
+                        Repaired = x.Repaired is [] ? null : new(x.Repaired.Count, [.. x.Repaired], Since: edited),
+                    };
+                }
+
                 var candidate = state.Candidate || x.Changes is not null;
                 return whole with
                 {
@@ -179,6 +187,10 @@ internal sealed class TryTool(string folder)
                     Released = released.Length == 0 ? null : after.Names(released),
                 };
             }
+
+            // The units of the state compared with; one whose project does not have the target has none.
+            CheckUnitResult[] Earlier(Snapshot snapshot)
+                => session.TargetsOf(snapshot).Configured is { Length: > 0 } targets && !targets.Contains(key.Target) ? [] : session.CheckUnits(snapshot, key.Target, asked.Mode, key.Debug, stop).Document.Units;
         }
         catch (TryException ex)
         {
