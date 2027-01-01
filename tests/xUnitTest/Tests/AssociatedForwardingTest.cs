@@ -129,7 +129,7 @@ public class AssociatedForwardingTest
             "missingIndependentEvidence" => source.Replace("    associate Source.Element is i32\n", string.Empty, StringComparison.Ordinal)
                 .Replace("public func read(self: ref/Self) -> i32", "public func read(self: ref/Self) -> Self.Element", StringComparison.Ordinal),
             "exclusiveReceiver" => source.Replace("public func read(self: ref/Self) -> i32", "public func read(self: uniq/Self) -> i32", StringComparison.Ordinal),
-            _ => source.Replace("    T is Source\n    let first", "    let first", StringComparison.Ordinal),
+            _ => source.Replace("func readTwice<T is Source>(", "func readTwice<T>(", StringComparison.Ordinal),
         };
         Assert.NotEqual(MilestoneSource, source);
         var c = MinimalEmissionTest.Analyze(source);

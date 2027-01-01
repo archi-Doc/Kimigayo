@@ -17,13 +17,14 @@ public static partial class Parser
     /// <summary>Parses a Declaration Container header after its keyword, according to the capabilities of its kind (SPEC 6.1, 8.4).</summary>
     /// <param name="reader">The token reader.</param>
     /// <param name="declarationKind">The declaration keyword kind; a struct, enum or Contract takes Type parameters, a struct or enum an Origin header, a struct or Contract a base list.</param>
-    /// <returns>The name and its span, generic parameters, origin names and bases; the reader stands at the body's <see cref="TokenKind.StartBlock"/> when one follows.
+    /// <returns>The name and its span, generic parameters, the Constraint Clauses on them, origin names and bases; the reader stands at the body's <see cref="TokenKind.StartBlock"/> when one follows.
     /// The Name is <see langword="null"/> after an Error at it, and the caller skips the declaration with its body.</returns>
-    internal static (string? Name, SourceSpan NameSpan, List<TypeKoto>? GenericArguments, List<string>? Origins, Koto[]? Bases) ParseDeclarationContainerHeader(ref TokenReader reader, TokenKind declarationKind)
+    internal static (string? Name, SourceSpan NameSpan, List<TypeKoto>? GenericArguments, List<IsKoto>? Constraints, List<string>? Origins, Koto[]? Bases) ParseDeclarationContainerHeader(ref TokenReader reader, TokenKind declarationKind)
     {
         var supportsGenerics = declarationKind is TokenKind.Struct or TokenKind.Enum or TokenKind.Contract;
         var supportsOrigins = declarationKind is TokenKind.Struct or TokenKind.Enum;
         List<TypeKoto>? genericArguments = default;
+        List<IsKoto>? constraints = default;
         List<string>? origins = default;
         Koto[]? bases = null;
         if (!reader.TryReadName(out var name, out var nameSpan))
@@ -33,7 +34,7 @@ public static partial class Parser
 
         if (supportsGenerics && reader.CurrentTokenKind == TokenKind.LessThan)
         {
-            genericArguments = ParseGenericParameters(ref reader);
+            genericArguments = ParseGenericParameters(ref reader, out constraints);
         }
 
         if (supportsOrigins)
@@ -63,7 +64,7 @@ public static partial class Parser
         reader.TrySkipSeparatorsTo(TokenKind.StartBlock);
 
 Exit:
-        return (name, nameSpan, genericArguments, origins, bases);
+        return (name, nameSpan, genericArguments, constraints, origins, bases);
     }
 
     /// <summary>
