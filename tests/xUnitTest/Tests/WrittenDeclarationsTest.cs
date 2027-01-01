@@ -92,6 +92,7 @@ public sealed class WrittenDeclarationsTest
     [InlineData("group G\n    func f()\n        /* open\n        b()\nfunc g() => 2", false, "G: [group G] {func f()}", "f()?: [func f()]")]
     [InlineData("func f(\n    a: i32,\n    /* open\n    b: i32) => 1", false, "f(i32)?: [func f( / a: i32,]")]
     [InlineData("func f() => \"abc\n/* open\nfunc g() => 1", false, "f()?: [func f()] {\"abc}")]
+    [InlineData("group G\n    func f() => \"abc\n    /* open", false, "G?: [group G] {func f() => \"abc}", "f()?: [func f()] {\"abc}")]
     [InlineData("func f() => 1 /* one */ /* open", false, "f(): [func f()] {1}")]
     [InlineData("func f() => /* open", false, "f()?: [func f() =>]")]
     [InlineData("/* open\nfunc f() => 1", false)]
@@ -115,6 +116,7 @@ public sealed class WrittenDeclarationsTest
     [InlineData("struct Account\n    public\n        let id: i32\n        let name: string\n    private\n        let balance: i32\n    /// s\n    #Test\n    func show(self: ref/Self) => ()\n    public\n    func g() => ()", false, "Account: [struct Account] {public / let id: i32 / let name: string / private / let balance: i32 / /// s / #Test / func show(self: ref/Self) => () / public / func g() => ()}", "?: [public / let id: i32 / let name: string]", "?: [private / let balance: i32]", "show(ref/Self): /// s / #Test / [func show(self: ref/Self)] {()}", "g(): public / [func g()] {()}")]
     [InlineData("struct S\n    func g() => )\n    func h() => else\n    let x: i32", false, "S: [struct S] {func g() => ) / func h() => else / let x: i32}", "g()?: [func g() =>]", "?: [)]", "h()?: [func h() =>]", "?: [else]", "x: [let x: i32]")]
     [InlineData("func f(x: (i32), y: ((i32) -> i32), w: (i32)?) -> Box<Box<i32>>=> g(x)", true, "f((i32), ((i32) -> i32), (i32)?): [func f(x: (i32), y: ((i32) -> i32), w: (i32)?) -> Box<Box<i32>>] {g(x)}")]
+    [InlineData("struct Box<T is Copy and P,\n    U is not Q> : B\n    let x: T\nfunc f<s/T, V is P and\n    Copy, length N>(x: V) -> V => x\nenum E<T is P>\n    One(T)", true, "Box<T, U>: [struct Box<T is Copy and P, / U is not Q> : B] {let x: T}", "x: [let x: T]", "f<s/T, V, length N>(V): [func f<s/T, V is P and / Copy, length N>(x: V) -> V] {x}", "E<T>: [enum E<T is P>] {One(T)}", "One: [One(T)]")]
     [InlineData("enum E\n    a\u0301\n    Red junk\n    Blue\n        1", false, "E: [enum E] {a\u0301 / Red junk / Blue / 1}", "?: [a\u0301]", "Red?: [Red junk]", "Blue: [Blue] {1}")]
     [InlineData("func f() =>\nfunc g() => \"\\(func () -> i32\n    func h() => 1\n    h()\n)\"", false, "f()?: [func f() =>]", "g(): [func g()] {\"\\(func () -> i32 / func h() => 1 / h() / )\"}", "h(): [func h()] {1}")]
     public void EachRuleOfTheRecordHolds(string source, bool complete, params string[] expected)
@@ -371,7 +373,7 @@ public sealed class WrittenDeclarationsTest
             enclosing.Push(item);
             if (written.Complete)
             {
-                // A parameter ends before the `is` of its Constraint, which is no part of a declaration's name (SPEC 8.2.1).
+                // Behind an entry the next one begins, the list ends, or the slot's requirement does ("is").
                 Check((item.Generics ?? []).All(static x => x.Length != 0) && (item.Generics ?? []).All(x => Edge(x, "<,", ",>i")), $"a generic list of {Text(item.Name)}");
                 Check((item.Parameters ?? []).All(x => Edge(x, "(,:!", ",)=!")), $"a parameter list of {Text(item.Name)}");
             }
