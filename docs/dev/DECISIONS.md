@@ -1311,6 +1311,7 @@ Where an entry lives (IDs unchanged; the completed stages' files take no new ent
   - **The 32 dearest test methods** (45 % of the suite's test time, 2027-01-01) run in the window alone; in a unit's full set only where the change touches what they measure (proof, Type or Origin search, loops of the MIR analyses).
   - **Tools:** a build is used again where its inputs and its outputs are proven equal by hash; what can be tested before a build is; the run guard counts light runs too, eight at once; each run leaves one line with its processor time, so that the saving can be counted.
   - **Why it is safe enough:** of 83 faults stopped before dev from 2026-12-30 to 2027-01-01 none would have landed; one (Q-1472) would have shown in the window only.
+- **Q188 GUIDE follows SPEC by itself** (2027-01-01, the owner in K's dialog, about 17:09, to O-1450, verbatim 「O-1450 お願いします / SPEC改訂に伴い、GUIDEも自動で更新するようにして下さい」; `artifacts/units/k-owner/o1450/question.md`). GUIDE taught `Kimi.Intrinsics.exchange`, `replace`, `swap` and `clone`, which W-731 and W-739 had replaced by `P@exchange(v)`, `P = v`, `P@swap(q)` and `h@clone`, since it changed on an instruction alone. From now on a change that revises SPEC brings GUIDE along in the same landing: its texts for the Coordinator name GUIDE's lines, or say that GUIDE says nothing of the rule. Every form that GUIDE shows is run. The docs map holds the rule; AGENTS, Upkeep, no longer names guides among what waits for an instruction. SPECJ stays as it was (Q163).
 
 ## Code rules (2026-10-12)
 
