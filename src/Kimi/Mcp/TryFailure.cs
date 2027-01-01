@@ -34,6 +34,8 @@ internal enum RefusalReason : byte
     StartPastTheEnd,
     EditsWithoutBase,
     EditsWithStart,
+    RepairOfAnotherCheck,
+    NoSuchRepair,
 }
 
 /// <summary>The answer of a call that gives no check; <c>try.output.schema.json</c> describes its members.</summary>
