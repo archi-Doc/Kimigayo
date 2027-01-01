@@ -39,7 +39,7 @@ namespace Kimi.Compiler;
 //     FrameSlot), and its substitutions read them from that occurrence and from Self, as here;
 //   - a comparison of two signatures, where no call is made: the Origin step of FunctionTypes' Bound (ContractFits; its Type part is
 //     the one pass, PLAN G457 (R2) its Origins), CallableContracts' Corresponding and Translate and ContractMatching's parameter read
-//     (a witness's signature in the requirement's terms), OriginInheritance's BindContractType and BindContractOrigin (an inherited
+//     (a witness's signature in the requirement's terms), OriginInheritance's BindContractType (an inherited
 //     definition's contract);
 //   - an associated Type's formation under its projection (AssociatedOrigins): the projection's substitution, not a call's;
 //   - PLAN G2852, a staged removal: an instance's conforming Self (SubstitutionOf(Subst) sets none), a requirement Item's and a
@@ -161,7 +161,7 @@ public sealed partial class Binding
 
     // An Origin of the callee's declared relations (SPEC 15.6.4 step 3) under the substitution, in the same one pass.
     private BoundOrigin Substitute(BoundOrigin origin, in CallSubstitution substitution)
-        => this.SubstituteSlotOrigin(origin, substitution with { Relates = true });
+        => this.SubstituteSlotOrigin(origin, substitution);
 
     private readonly ref struct CallSubstitution
     {
@@ -220,8 +220,8 @@ public sealed partial class Binding
         // and each call: a clause that names one (NamesCallOrigin) says nothing yet but where its structure refutes it.
         internal bool OpensCallOrigins { get; init; }
 
-        // Whether an end of a declared relation is read, no Type (PairOuterImage).
-        internal bool Relates { get; init; }
+        // Whether the shorter end of a declared relation is read (PairOuterImage).
+        internal bool Shorter { get; init; }
 
         // SPEC 10.8: whether the column is a candidate's frame, in which a declaring container's slots and a requirement's Self follow the owner's
         // own (FrameSlot).

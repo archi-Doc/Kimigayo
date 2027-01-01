@@ -840,6 +840,11 @@ public sealed partial class Binding
                 }
 
                 var argument = bound ?? target.WholeType!;
+                if (borrows && ReferenceEquals(row.Longer, this.PairOuterOrigin(target)) && this.HidesOuter(argument))
+                {
+                    continue; // What its `o` outlives its target does as well (SPEC 15.6.1), and the two are all that it stores: its owned atom does in every case.
+                }
+
                 var selected = this.SplitCase(ref argument, ref at, comparison);
                 if ((borrows || (owner && selected == BorrowPattern.All) ? selected : owner ? this.OwnerCase(argument, ref at, comparison) : BorrowPattern.None) is not { } bit)
                 {
@@ -954,11 +959,14 @@ public sealed partial class Binding
     private BoundType Form(SemanticsKind semantics, BoundType target, BoundOrigin? origin)
         => semantics == SemanticsKind.Owner ? target : this.types.Intern(BoundTypeKind.Semantics, null, semantics, [target], origin: IsBorrow(semantics) ? origin : null);
 
+    // SPEC 8.1.2: whether a pair's argument may be a borrow and shows no outer-Origin slot, so that nobody knows the pair's `o` there.
+    private bool HidesOuter(BoundType argument) => !IsBorrow(argument.Semantics) && this.OuterOrigin(argument) is null && this.IsAbstractBinding(argument);
+
     /// <summary>Binds the outer Origin <c>o</c> of a pair through its Type argument in the column the one pass picks for its slot
     /// (SPEC 8.1.1, 8.1.2, 15.6.4; <c>CallSubstitution.Slot</c>, R7-M153): the outer Origin of a borrow binding, nothing for a value
-    /// binding (static, the identity of a meet), and the outer-Origin slot of an abstract binding. One that shows no slot may be a borrow all the same, whose
-    /// outer Origin is one of those that it stores, so a Type at <c>o</c> stands at its owned atom (SPEC 15.2.3, 15.4.3; PLAN G4115); an end of a relation has static there
-    /// (<c>CallSubstitution.Relates</c>).</summary>
+    /// binding (static, the identity of a meet), and the outer-Origin slot of an abstract binding. One that shows no slot may be a borrow all the same: its
+    /// <c>o</c> is one of the Origins that it stores, or static. So what stands at <c>o</c>, a Type or the longer end of a relation, has the least that it may
+    /// be, the owned atom, and the shorter end of a relation (<c>CallSubstitution.Shorter</c>) the most, static (SPEC 15.2.3, 15.4.3; PLAN G4115).</summary>
     /// <param name="origin">An Origin atom.</param>
     /// <param name="substitution">The substitution.</param>
     /// <returns>The image, or null when <paramref name="origin"/> is no <c>o</c> of a pair the column holds, an inherited one included
@@ -967,12 +975,8 @@ public sealed partial class Binding
         => origin is { Kind: OriginKind.Parameter, Slot: < 0, Occurrence: GenericParameterKoto declaration } && HirTables.Symbol(declaration) is { } target &&
             substitution.Slot(target, out var arguments) is >= 0 and var slot && slot < arguments.Length && arguments[slot] is { } bound
             ? IsBorrow(bound.Semantics) ? bound.Origin ?? BoundOrigin.Static
-                : this.OuterOrigin(bound) ?? (!substitution.Relates && this.IsAbstractBinding(bound) ? this.OwnedOrigin(bound) : null) ?? BoundOrigin.Static
+                : this.OuterOrigin(bound) ?? (!substitution.Shorter && this.HidesOuter(bound) ? this.OwnedOrigin(bound) : null) ?? BoundOrigin.Static
             : null;
-
-    // A pair's `o` under a binder's own Type arguments (SlotImage's), the same one pass over the binder's own substitution.
-    private BoundOrigin? PairOuterImage(BoundOrigin origin, Koto binder, ReadOnlySpan<BoundType?> arguments)
-        => this.PairOuterImage(origin, new CallSubstitution(binder, arguments) { SlotOwner = binder, Relates = true });
 
     // BareAcquire's rows under a case assignment, the cases of the enclosing pair layers whose owner case stores this Type (SPEC 8.15.2).
     private HirAcquire BareAcquire(BoundType type, Koto node, ReadOnlySpan<PairCase> assignment, out ConstraintProof proof, out SemanticsMask reborrow)

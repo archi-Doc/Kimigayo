@@ -529,8 +529,10 @@ public sealed partial class Binding
                 var at = new UseScope(this.use);
                 if (PartCount(shape) != 0 && this.binding.OuterOrigin(shape) is not null && this.binding.WellFormedLayer(frame.Type, ref at, this.comparison) is { } formed)
                 {
-                    var outer = formed.Outer.OwnedType is null ? formed.Outer : BoundOrigin.Static; // SPEC 15.4.3: that of an abstract argument (PairOuterImage), which is static where the argument is an owner Type.
-                    this.EnterLayer(pattern is null ? null : this.binding.OuterOrigin(pattern), outer, formed.Condition, OwnLayer(frame.Type), null, null);
+                    // What the layer stores outlives its outer Origin, the shorter end: a pair's `o` is read as one (PairOuterImage).
+                    var declared = pattern is null ? null : this.binding.OuterOrigin(pattern);
+                    var outer = declared is null || formed.Outer.OwnedType is null || this.pairs.Binder is null ? null : this.binding.PairOuterImage(declared, this.pairs with { Shorter = true });
+                    this.EnterLayer(declared, outer ?? formed.Outer, formed.Condition, OwnLayer(frame.Type), null, null);
                     var evidence = frame.Argument;
                     if (evidence is not null && this.binding.OuterOrigin(evidence) is { } own &&
                         (this.binding.EndsAtAnchor(own, this.use) || (frame.Variance == OriginVariance.Contravariant && !this.SameAtUse(own, formed.Outer, this.layer.Condition))))
@@ -593,7 +595,7 @@ public sealed partial class Binding
             var longer = AtomAt(row.Longer, operand);
             var stored = longer.OwnedType is { } owned && this.binding.Substitute(owned, occurrence) is { } substituted ? this.binding.CompleteProjections(substituted, occurrence.Binder) : null;
             return longer.IsOwned && stored is null ? null // A projection the completion leaves with no Type rests on that failure's record.
-                : (this.binding.OwnedMeet(this.binding.Substitute(row.Shorter, occurrence), occurrence, this.use, this.comparison), this.binding.Substitute(longer, occurrence), stored, cases.Fixed);
+                : (this.binding.OwnedMeet(this.binding.Substitute(row.Shorter, occurrence with { Shorter = true }), occurrence, this.use, this.comparison), this.binding.Substitute(longer, occurrence), stored, cases.Fixed);
         }
 
         // Begins the query of a layer's stored walk; the one before it has ended.

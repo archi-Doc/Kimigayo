@@ -808,7 +808,7 @@ public sealed partial class Binding
     }
 
     // An Origin that a callee declares, as a call's Subst gives it.
-    internal BoundOrigin InstanceOrigin(BoundOrigin origin, Subst subst) => this.SubstituteSlotOrigin(origin, this.SubstitutionOf(subst));
+    internal BoundOrigin InstanceOrigin(BoundOrigin origin, Subst subst) => this.Substitute(origin, this.SubstitutionOf(subst));
 
     // A part of a contract's graph with the Origins that a call has at its numbers and for the callee's own (TyCtxt.OriginBehind; null: none), and with `to` for `from`.
     internal BoundType PartAtCall(BoundType part, Subst? subst, BoundOrigin? from = null, BoundOrigin? to = null)

@@ -136,6 +136,42 @@ public sealed partial class MirBorrowsTest
             Records("contract Lender\n    associate Lent{origin o} for ref{o}/Self\n    func lend(self: ref{origin o}/Self) -> Self.Lent{o}\n" +
                 $"func near<s/W>(m: s/W, b: i32) -> ref/i32 => $abort(\"none\")\nspecialize func near<ref/i32>(m: ref/i32, b: i32) -> ref/i32 => m\n{caller}public func main() => ()\n"));
 
+    // SPEC 15.6.1, 15.2.3 (`q1617/rv-impl/p`): `Frame<V>` declares that what V stores outlives h, its pair's outer Origin with it, which a general caller's `T.Lent{z}` may have and does not show. So the
+    // result at h keeps the lent value, in a struct, through two and in an enum, and a requirement's implementation that stores it there is right, for its callers keep it too.
+    [Theory]
+    [InlineData("Frame", "", "z = u@move\n    return r@follow", "ComparisonLoanConflict_Kd z = u@move")]
+    [InlineData("Frame", "", "let n = r@follow\n    z = u@move\n    return n", "")]
+    [InlineData("Wall", "struct Wall<X> {origin h}\n    public let frame: Option<Frame<X>{h}>\n    public init() => self.frame = .None\n", "z = u@move\n    return r@follow", "ComparisonLoanConflict_Kd z = u@move")]
+    [InlineData("Wall", "struct Wall<X> {origin h}\n    public let frame: Option<Frame<X>{h}>\n    public init() => self.frame = .None\n", "let n = r@follow\n    z = u@move\n    return n", "")]
+    [InlineData("Shelf", "enum Shelf<s/T> {origin h}\n    Empty\n    One(ref{h}/(s/T))\n", "z = u@move\n    return r@follow", "ComparisonLoanConflict_Kd z = u@move")]
+    public void WhatAGeneralCallersArgumentLendsComesToWhatAPairDeclares(string type, string declaration, string end, string records)
+        => Assert.Equal(
+            records,
+            Records("contract Lender\n    associate Lent{origin o} for ref{o}/Self\n    func lend(self: ref{origin o}/Self) -> Self.Lent{o}\n" +
+                $"struct Frame<s/T> {{origin h}}\n    public let item: ref{{h}}/(s/T)\n    public init(item: ref{{h}}/(s/T)) => self.item = item\n{declaration}" +
+                $"func pick<V>(v: V, frame: Option<{type}<V>{{origin h}}>, other: ref{{h}}/i32) -> ref{{h}}/i32 => other\n" +
+                $"specialize func pick<ref/i32>(v: ref/i32, frame: Option<{type}<ref/i32>{{h}}>, other: ref{{h}}/i32) -> ref{{h}}/i32 => if v@follow > other@follow => v else => other\n" +
+                $"func call<T>(t: T, u: T) -> i32\n    T is Lender\n    var z = t@move\n    let one = 1\n    let r = pick(z@ref.lend(), .None, one@ref)\n    {end}\npublic func main() => ()\n"));
+
+    // SPEC 5.7, 15.3.6 (the Buffer of SPEC 5): a borrow through a raw pointer, whose Origin nothing bounds, has what its Type stores at the longest, an owned atom, which is no pair's outer Origin: a callee
+    // takes it at an Origin of its own.
+    [Theory]
+    [InlineData("struct Buffer<T>\n    let data: raw/T\n    let length: isize\n    public init(data: raw/T, length: isize)\n        self.data = data\n        self.length = length\n    public func items(self: ref/Self) -> Slice<T>\n        unsafe => return Raw.slice(self.data, self.length)\n")]
+    [InlineData("struct View<T> {origin s}\n    public let v: ref{s}/T\n    public init(v: ref{s}/T) => self.v = v\nfunc view<T>(p: raw/T, x: ref/T) -> View<T>{x}\n    unsafe\n        let r = (*p)@ref\n        return View<T>.init(r)\n")]
+    public void ARawBorrowsOwnedAtomIsNoPairsOuterOrigin(string source) => Assert.Equal(string.Empty, Records(source + "public func main() => ()\n"));
+
+    // SPEC 8.13.2 (DECISIONS Q135; `q1617/rv-impl/p/s*`): what the original assumes of its own signature is a premise of the header, also where its longer end is what a Type parameter stores: the header's
+    // argument stands there, as at a call.
+    [Theory]
+    [InlineData("struct Words<V> {origin o}\n    Self is Source\n    associate Source.Item is ref{o}/V\n", "Words<V>{origin o}", "Words<ref/string>{o}")]
+    [InlineData("struct Words<V>\n    Self is Source\n    associate Source.Item is ref{static}/V\n", "Words<V>", "Words<ref/string>")]
+    [InlineData("struct Words<s/V>\n    Self is Source\n    associate Source.Item is ref{static}/(s/V)\n", "Words<V>", "Words<ref/string>")]
+    public void AHeaderAssumesWhatItsOriginalDoesOfATypeParametersOrigins(string declaration, string type, string restated)
+        => Assert.Equal(
+            string.Empty,
+            Records($"contract Source\n    associate Item\n{declaration}struct Kept<T>\n    T is Source\n    public let n: i32\n    public init(n: i32) => self.n = n\n" +
+                $"func progress<V>(k: ref/Kept<{type}>, v: V) -> i32 => 0\nspecialize func progress<ref/string>(k: ref/Kept<{restated}>, v: ref/string) -> i32 => k.n\npublic func main() => ()\n"));
+
     // SPEC 8.13.2, 15.6.4 (DECISIONS Q135): no caller sees the relation that a conformance needs where it knows the Constraint by a premise, so the header proves it, whether the original states the Constraint
     // or a Type argument needs it (`q1617/rv1/p/min-i`, `q1617/b2j/p/fb-{clause,free}-i`). Each was accepted once, and the last read of c.y read freed storage natively.
     [Theory]

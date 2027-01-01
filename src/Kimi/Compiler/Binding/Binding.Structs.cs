@@ -725,7 +725,7 @@ public sealed partial class Binding
                 }
 
                 var stated = this.Substitute(clause.Longer, arguments); // A pair's `o` is its Type argument's, as at every use (RelationAt).
-                var (longer, shorter) = (this.OwnedMeet(stated, occurrence, call, default), this.OwnedMeet(this.Substitute(clause.Shorter, arguments), occurrence, call, default));
+                var (longer, shorter) = (this.OwnedMeet(stated, occurrence, call, default), this.OwnedMeet(this.Substitute(clause.Shorter, arguments with { Shorter = true }), occurrence, call, default));
                 AddStaticClause(this.staticClauses, longer, shorter, clause.Equality, clause.Syntax);
                 var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
                 if (!OwnerAtom(clause.Longer, owner.Declaration, inferred) && (clause.Equality ? longer : this.RowImage(clause, stated, occurrence, call, default, ref slots)) is { } image)

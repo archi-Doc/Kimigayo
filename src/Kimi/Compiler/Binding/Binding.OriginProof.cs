@@ -1114,7 +1114,7 @@ public sealed partial class Binding
         image = relation with
         {
             Longer = slot == 0 ? owned! : slots![slot - 1].Slot,
-            Shorter = this.OwnedMeet(this.Substitute(relation.Shorter, read), read, use, comparison),
+            Shorter = this.OwnedMeet(this.Substitute(relation.Shorter, read with { Shorter = true }), read, use, comparison),
             Cases = slot == 0 ? cases : cases.And(new(slots![slot - 1].Case)),
             Layer = OwnLayer(LayerArgument(relation, read)),
         };
