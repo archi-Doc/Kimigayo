@@ -119,8 +119,7 @@ public sealed partial class Binding
 
         // SPEC 8.1.2, 8.5: an original, annotated or applied pair layer whose binder admits only value or valueborrow Semantics is a
         // conditional borrow of its target, supported when its target is; object families and raw layers wait for their tracks.
-        if (type.Kind != BoundTypeKind.SemanticsAdaptation && TryPairLayer(type, out _, out var target) &&
-            (this.LayerAdmitted(type) & ~(SemanticsMask.Owner | SemanticsMask.ValueBorrow)) == 0)
+        if (type.Kind != BoundTypeKind.SemanticsAdaptation && TryPairLayer(type, out _, out var target) && PairBinder.Qualifies(this.LayerAdmitted(type)))
         {
             return this.HasSupportedAssociatedFormation(target);
         }

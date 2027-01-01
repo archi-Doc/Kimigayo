@@ -2,6 +2,7 @@
 
 using System.Diagnostics;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Xunit;
@@ -18,7 +19,21 @@ public sealed partial class McpProcessTest : IDisposable
 
     public McpProcessTest() => Directory.CreateDirectory(this.directory);
 
-    public void Dispose() => Directory.Delete(this.directory, true);
+    // Under load a process's own folder is still held a moment behind its exit, by none that could be named: the next try has it.
+    public void Dispose()
+    {
+        for (var tries = 1; Directory.Exists(this.directory); tries++)
+        {
+            try
+            {
+                Directory.Delete(this.directory, true);
+            }
+            catch (IOException) when (tries < 100)
+            {
+                Thread.Sleep(10);
+            }
+        }
+    }
 
     [Fact]
     public async Task TheProcessSaysWhatTheCommandsSay()
@@ -104,6 +119,24 @@ public sealed partial class McpProcessTest : IDisposable
         var written = await Try(server, 3, JsonSerializer.Serialize(new { project = "App", @from = state }));
         Assert.Equal(answer.GetProperty("state").GetProperty("number").GetString(), written.GetProperty("state").GetProperty("number").GetString());
         Assert.Equal((answer.GetProperty("difference").GetRawText(), 2), (written.GetProperty("difference").GetRawText(), written.GetProperty("difference").GetProperty("units")[0].GetProperty("new").GetInt32()));
+        server.StandardInput.Close();
+        await server.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken);
+    }
+
+    // SPEC 23.5: the process shows what a project declares, letters of every kind as they are written, and the name that it gives is taken by an edit.
+    [Fact]
+    public async Task TheProcessShowsWhatAProjectDeclares()
+    {
+        Directory.CreateDirectory(Path.Combine(this.directory, "App"));
+        File.WriteAllText(Path.Combine(this.directory, "App", "App.kimiproj"), "OutputKind=\"Library\" Targets={\"x86_64-unknown-linux-musl\"}");
+        File.WriteAllText(Path.Combine(this.directory, "App", "語.kimi"), "public group 辞書\n    /// 語の数。\n    public func 数() -> i32 => 1\n");
+        using var server = this.Start("csp", "--Mcp");
+        var answer = await Call(server, 1, "look", "{\"project\":\"App\",\"place\":{\"declaration\":\"辞書\"}}");
+        var entry = answer.GetProperty("outline").GetProperty("items")[1];
+        Assert.Equal(("語.kimi", "辞書.数", "語の数。", "public func 数() -> i32"), (entry.GetProperty("file").GetString(), entry.GetProperty("declaration").GetString(), entry.GetProperty("comment").GetString(), entry.GetProperty("signature").GetString()));
+        var edits = new[] { new[] { new { declaration = entry.GetProperty("declaration").GetString(), part = "signature", @new = "public func 数() -> i64" } } };
+        var tried = await Try(server, 2, JsonSerializer.Serialize(new { project = "App", @base = answer.GetProperty("state").GetProperty("number").GetString(), edits }, new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+        Assert.True(tried.GetProperty("accepted").GetBoolean());
         server.StandardInput.Close();
         await server.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken);
     }
