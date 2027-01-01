@@ -1050,6 +1050,24 @@ public sealed partial class MirBorrowsTest
             $"{form}: [{string.Join("; ", Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.OwnershipDepthLimit_Kd]))}]");
     }
 
+    // SPEC 4.9.6, 15.6.6: destroying a standard owning iterator, a local's or a loop's, observes what destroying the items it still holds does,
+    // for its own `drop` is not user-defined: nothing where they are borrows, whose referent may then be set, and their Loan where they are
+    // Guards, whose drop observes it. The item that was taken is gone before the write, so the iterator's end alone decides.
+    [Theory]
+    [InlineData("    var items: Array<ITEM> = [LENT, LENT]\n    var it = items@move.intoIterator()\n    _ = it.next()\n    x = 2\n")]
+    [InlineData("    var items: Dictionary<string, ITEM> = [\"a\": LENT, \"b\": LENT]\n    var it = items@move.intoIterator()\n    _ = it.next()\n    x = 2\n")]
+    [InlineData("    let items: [2 of ITEM] = [LENT, LENT]\n    for item in items@move\n        _ = item@move\n        x = 2\n        exit\n")]
+    [InlineData("    var items: Array<ITEM> = [LENT, LENT]\n    for item in items@move\n        _ = item@move\n        x = 2\n        exit\n")]
+    public void AnOwningIteratorsDestructionObservesWhatItsItemsDo(string body)
+    {
+        Assert.Equal(string.Empty, Over("ref/i32", "x@ref"));
+        Assert.Equal("ComparisonLoanConflict_Kd x = 2", Over("Guard", "Guard.init(p: x@ref)"));
+
+        string Over(string item, string lent) => Records(
+            "struct Guard {origin a}\n    public let p: ref{a}/i32\n    public init(p: ref{a}/i32) => self.p = p\n    drop => Console.writeLine(\"g\")\n" +
+            "public func main()\n    var x: i32 = 1\n" + body.Replace("ITEM", item, StringComparison.Ordinal).Replace("LENT", lent, StringComparison.Ordinal));
+    }
+
     // SPEC 15.6, 15.6.4, 15.6.6 (G264 U1's review B1): a declared drop whose receiver holds a Writer 40 levels down a Tuple records nothing,
     // at x's reassignment, at its storage end and at each DQ40.init call. The Types name no Origin: q is a raw pointer, which carries no Loan,
     // though it is w's address in dq40Bad, and the drops observe none, so `y@follow = 5` is valid in both.

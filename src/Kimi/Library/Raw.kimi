@@ -52,16 +52,14 @@ public group Raw
     ///   a valid, initialized value of `T` within its provenance, and no live Loan conflicts.
     #Lang("RawReadVolatile")
     #Intrinsic("VolatileRead")
-    public unsafe func readVolatile<T>(storage: raw/T) -> T
-        T is PrimitiveInteger
+    public unsafe func readVolatile<T is PrimitiveInteger>(storage: raw/T) -> T
     /// Writes `value` to the Place of `T` at `storage` with a volatile access (SPEC 5.6), ordered as `readVolatile`'s; the Place
     /// may hold a value or none.
     ///
     /// - safety: The write meets the raw access conditions (SPEC 5.2.1): `storage` is live, aligned for `T` and writable, the
     ///   Place lies within its provenance, and no live Loan conflicts.
     #Intrinsic("VolatileWrite")
-    public unsafe func writeVolatile<T>(storage: raw/T, value: T)
-        T is PrimitiveInteger
+    public unsafe func writeVolatile<T is PrimitiveInteger>(storage: raw/T, value: T)
 
     /// A pointer into storage that is borrowed for `source` and only read, where neither a `ref` nor a Slice can state the
     /// borrow: the nodes of another value's tree, or elements whose number is kept elsewhere. It counts as a `ref{source}/T`.
