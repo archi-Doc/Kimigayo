@@ -1,7 +1,9 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Reflection;
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
+using Kimi.Testing;
 using Xunit;
 
 namespace XunitTest;
@@ -232,6 +234,45 @@ public class TestExecutionAnalysisTest
         var c = Analyze("func text() -> string => \"ok\"\n#Test\nfunc sample()\n    " + body);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.Equal(0, AllocationMeasurement.Measure(() => c.Bind()));
+    }
+
+    // Who keeps a case's outcome keeps no compilation with it: of Kimi's own types outside Testing, nothing but SourceRef, two numbers, is
+    // reachable from it. Fail-before: TestCase's symbol and TestSite's syntax, and through them the compilation.
+    [Fact]
+    public void AnOutcomeReachesNoPartOfItsCompilation()
+    {
+        var c = Analyze("#Test\nfunc sample() => $expect(1 == 2, message: \"failed\")");
+        c.Tests.Discover(c);
+        var seen = new HashSet<object>(ReferenceEqualityComparer.Instance);
+        var types = new HashSet<Type>();
+        Visit(new TestOutcome(c.Tests.Cases[0], c.Tests));
+        Assert.Contains(typeof(TestSite), types);
+        Assert.Equal([typeof(SourceRef)], types.Where(static x => x.Assembly == typeof(Compilation).Assembly && x.Namespace != typeof(TestOutcome).Namespace));
+
+        void Visit(object? value)
+        {
+            if (value is null or string or Type or Delegate || value.GetType() is { IsPrimitive: true } || (!value.GetType().IsValueType && !seen.Add(value)))
+            {
+                return;
+            }
+
+            types.Add(value.GetType());
+            if (value is Array array)
+            {
+                foreach (var item in array)
+                {
+                    Visit(item);
+                }
+            }
+
+            for (var type = value.GetType(); type is not null; type = type.BaseType)
+            {
+                foreach (var field in type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+                {
+                    Visit(field.GetValue(value));
+                }
+            }
+        }
     }
 
     internal static Compilation Analyze(string source)

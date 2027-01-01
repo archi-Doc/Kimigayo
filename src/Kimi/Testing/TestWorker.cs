@@ -224,7 +224,7 @@ internal static class TestWorker
                         outcome.Failures.Add(new(issue, outcome.Catalog.Sites[site])
                         {
                             Phase = Phase(phase),
-                            MessageTruncated = outcome.Catalog.Sites[site].Node.Message is not null,
+                            MessageTruncated = outcome.Catalog.Sites[site].HasMessage,
                         });
                     }
 
