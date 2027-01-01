@@ -317,10 +317,14 @@ public sealed class McpLookTest : IDisposable
         await using var client = new McpTestClient(this.At("Shop"));
         Assert.Contains("\nAnswer 1. State ", (await client.LookAsync(new { })).Text, StringComparison.Ordinal);
         Assert.False((await client.LookAsync(new { project = "No.kimiproj" })).Json.TryGetProperty("answer", out _));
+        Assert.False((await client.LookAsync(new { section = new string('x', 18_500) })).Json.TryGetProperty("answer", out _)); // Too large to be answered, and of no state.
         var (json, text) = await client.LookAsync(new { place = new { declaration = "Nothing" } });
         Assert.Equal(2, json.GetProperty("answer").GetInt32());
         Assert.Contains("\nNothing is shown.\nAnswer 2.\n", text, StringComparison.Ordinal);
-        Assert.Equal(3, (await client.TryAsync(new { })).Json.GetProperty("answer").GetInt32());
+        this.Write("Shop/Long.kimi", $"// {new string('x', 19_900)}\n");
+        (json, _) = await client.LookAsync(new { place = new { document = "Long.kimi", quote = new string('x', 19_900) } });
+        Assert.Equal(("TooLarge", 3), (json.GetProperty("failure").GetString(), json.GetProperty("answer").GetInt32()));
+        Assert.Equal(4, (await client.TryAsync(new { })).Json.GetProperty("answer").GetInt32());
     }
 
     // Of many sources that could not be read whole the first are named, and the rest is counted.

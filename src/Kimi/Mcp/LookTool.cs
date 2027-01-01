@@ -77,7 +77,7 @@ internal sealed class LookTool(ClientStates client)
         catch (TryException ex)
         {
             // A failure that names the state is remembered as an answer is, since the client goes on from that; it tells of no change.
-            var failure = ex.Failure is { Place: null, Next: null } ? ex.Failure : ex.Failure with { Answer = client.Answers + 1 };
+            var failure = sent is null || ex.Failure is { Place: null, Next: null } ? ex.Failure : ex.Failure with { Answer = client.Answers + 1 };
             var (text, json) = AnswerPage.Cut(failure, Words);
             return (text, json, true, failure.Answer is null ? null : sent);
         }
