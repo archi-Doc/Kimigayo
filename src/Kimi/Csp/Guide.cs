@@ -33,17 +33,19 @@ internal static partial class Guide
     /// <summary>What a tool's description says of the language: the errors that were met most in what AIs wrote. Each line has the right form and the wrong one; the
     /// rules are in the texts.</summary>
     public const string OftenWrong = """
-        Kimigayo resembles other languages, but these ten lines are often written wrongly:
-        let cart = Cart.init(3), not let cart = Cart(3)
-        keep(name@move), not keep(name): a string, an Array and a struct that is not Copy never move without it
-        fill(cart@uniq), not fill(cart), where fill takes uniq/Cart
+        Kimigayo resembles other languages, but these lines are often written wrongly:
+        if n > 0 => add(n), not if n > 0 { add(n) }, where the body is one expression; a longer one stands on indented lines
+        Console.writeLine("hi"), not print("hi")
+        var cart = Cart.init(3), not var cart = Cart(3)
+        self.name = name@move, not self.name = name: a string, an Array and a struct that is not Copy never move without it, nor in return text@move and keep(name@move)
+        fill(cart@uniq), not fill(cart), where cart is a var and fill takes uniq/Cart
+        .Ok(let n) => use(n), not .Ok(n) => use(n), when it stands in a match
+        if found as n => use(n), not if let n = found, where found is an Option
+        return .None, not return nil
+        not a and (b or c), not !a && (b || c)
         "\(n) of \(all)", not $"{n} of {all}"
         public func main(), not func main()
-        drop => close() in the body of struct File, not struct File : Droppable
-        names.append("Ann"), not names.push("Ann")
         let n: i64 = names.length@i64, not let n: i64 = names.length, which is an isize
-        _ = try cart.add(10), not cart.add(10), where add gives a Result
-        names[0]@ref, not ref names[0]
         """;
 
     private const string Resources = "Kimi.Guide.";
@@ -51,8 +53,9 @@ internal static partial class Guide
     /// <summary>Gets every section, GUIDE's first, in the order of the texts. They are read when they are first asked for, and kept.</summary>
     public static IReadOnlyList<GuideSection> Sections => field ??= Read();
 
-    // As these texts write a section, with what a client copies along: GUIDE 4, SPEC 7.5, §7.5, Appendix F, 7.5.
-    [GeneratedRegex(@"^\s*(?:(GUIDE)|SPEC)?\s*(?:§|Appendix\s)?\s*((?:\d+|[A-Z])(?:\.\d+)*)?\s*\.?\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    // As these texts write a section, with what a client copies along: GUIDE 4, SPEC 7.5, §7.5, Appendix F, Chapter 7, 7.5. Blanks are taken whole, or each of many could
+    // belong to any of the five places.
+    [GeneratedRegex(@"^(?>\s*)(?:(GUIDE)|SPEC)?(?>\s*)(?:§|(?:Appendix|Section|Chapter)\s)?(?>\s*)((?:\d+|[A-Z])(?:\.\d+)*)?(?>\s*)\.?(?>\s*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Number { get; }
 
     [GeneratedRegex(@"^(#+) (?:(?:Appendix )?((?:\d+|[A-Z])(?:\.\d+)*)\. )?(.*)$")]
@@ -63,9 +66,9 @@ internal static partial class Guide
     private static partial Regex Link { get; }
 
     /// <summary>Finds a section.</summary>
-    /// <param name="asked">Its number, which is SPEC's unless it says <c>GUIDE</c>, or its heading; case does not count.</param>
+    /// <param name="asked">Its number, which is SPEC's unless it says <c>GUIDE</c>, or its heading, or both as an answer names it; case does not count.</param>
     /// <returns>The section alone; or none, and those that may be meant: what lies directly below the longest part of the number that is there, or
-    /// every section whose heading holds the words; else the chapters.</returns>
+    /// every section whose name and heading hold the words; else the chapters.</returns>
     public static (GuideSection? Found, IReadOnlyList<GuideSection> Near) Find(string asked)
     {
         if (Number.Match(asked) is { Success: true } number)
@@ -82,8 +85,9 @@ internal static partial class Guide
         }
         else
         {
-            GuideSection[] holding = [.. Sections.Where(x => x.Heading.Contains(asked.Trim(), StringComparison.OrdinalIgnoreCase))];
-            GuideSection[] equal = [.. holding.Where(x => x.Heading.Length == asked.Trim().Length)];
+            var words = asked.Trim();
+            GuideSection[] holding = [.. Sections.Where(x => Named(x).Contains(words, StringComparison.OrdinalIgnoreCase))];
+            GuideSection[] equal = [.. holding.Where(x => x.Heading.Equals(words, StringComparison.OrdinalIgnoreCase) || Named(x).Length == words.Length)];
             if (holding.Length != 0)
             {
                 return equal is [var only] ? (only, []) : (null, holding);
@@ -91,6 +95,8 @@ internal static partial class Guide
         }
 
         return (null, [.. Sections.Where(static x => x.Level == 1)]);
+
+        static string Named(GuideSection x) => $"{x.Name} {x.Heading}";
     }
 
     private static List<GuideSection> Read()

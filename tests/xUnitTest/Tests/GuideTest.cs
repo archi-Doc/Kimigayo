@@ -13,19 +13,17 @@ public sealed partial class GuideTest
         struct Cart
             public var total: i32
             public init(total: i32) => self.total = total
-            public func add(self: uniq/Self, price: i32) -> Result<(), string>
-                if price < 0 => return .Err("below zero")
-                self.total += price
-                return .Ok(())
 
 
         """;
+
+    private const string Use = "func use(n: i32) => Console.writeLine(\"\\(n)\")\n\n";
 
     // Every link that the two texts have. Another form fails here, until it is seen what becomes of it in an answer.
     [GeneratedRegex(@"\[([^\[\]]+)\]\((?:(?:\.\./)*(?:spec/|impl/|appendices/|schemas/)*[\w-]+(?:\.schema)?\.(?:md|json)(?:#[\w-]+)?|#[\w-]+)\)")]
     private static partial Regex Link { get; }
 
-    [GeneratedRegex("^(.+?)(?: in the body of .+?)?, not (.+?)(?:: a .+|, wh.+)?$")]
+    [GeneratedRegex("^(.+?), not (.+?)(?:: a .+|, wh.+)?$")]
     private static partial Regex Pair { get; }
 
     [GeneratedRegex(@"^```kimi\n.*?^```$", RegexOptions.Singleline | RegexOptions.Multiline)]
@@ -72,6 +70,11 @@ public sealed partial class GuideTest
     [InlineData("§F.3.1", "SPEC F.3.1")]
     [InlineData("functions and control flow", "GUIDE 4")]
     [InlineData("Excluded syntax", "SPEC 19.4")]
+    [InlineData("SPEC 19.4 Excluded syntax", "SPEC 19.4")]
+    [InlineData("guide 4 Functions and control flow", "GUIDE 4")]
+    [InlineData("19.4 Excluded syntax", "near SPEC 19.4")]
+    [InlineData("section 7.5", "SPEC 7.5")]
+    [InlineData("Chapter 15", "SPEC 15")]
     [InlineData("7.12", "near SPEC 7.1, SPEC 7.2, SPEC 7.3, SPEC 7.4, SPEC 7.5, SPEC 7.6, SPEC 7.7")]
     [InlineData("7.5.3.1", "near SPEC 7.5")]
     [InlineData("GUIDE 12", "near GUIDE 1, GUIDE 2, GUIDE 3, GUIDE 4, GUIDE 5, GUIDE 6, GUIDE 7, GUIDE 8, GUIDE 9, GUIDE 10")]
@@ -88,6 +91,16 @@ public sealed partial class GuideTest
         Assert.StartsWith("GUIDE, SPEC 1, ", chapters, StringComparison.Ordinal);
         Assert.Equal(expected == "chapters" ? "near " + chapters : expected, found?.Name ?? "near " + string.Join(", ", near.Select(static x => x.Name)));
         Assert.Equal(found is null, near.Count != 0);
+    }
+
+    // A text of many blanks has its answer at once: without the rule that they are taken whole, this test does not end.
+    [Fact]
+    public void ManyBlanksAreTakenWhole()
+    {
+        var blanks = new string(' ', 4000);
+        Assert.Null(Guide.Find(blanks + "if let").Found);
+        Assert.Null(Guide.Find($"GUIDE{blanks}if let").Found);
+        Assert.Equal("GUIDE 4", Guide.Find($"{blanks}GUIDE{blanks}4{blanks}.{blanks}").Found!.Name);
     }
 
     // What is inside a section is shown with it as long as all fits, and is else to be named; a section that has nothing inside is always shown.
@@ -110,23 +123,25 @@ public sealed partial class GuideTest
         }
     }
 
-    // Each of the ten lines that a tool's description has, in a whole program (§): as it says that it is written the program has no record, and as it says that it
-    // is not, the code that the line was chosen for.
+    // Each line that a tool's description has of the language, in a whole program (§): as it says that it is written the program has no record, and as it says that it
+    // is not, the code that the line was chosen for. What line 4 says of a return and of a call stands in its program, too.
     [Theory]
-    [InlineData(1, "1*UnresolvedBinding_Kd", Cart + "public func main()\n    §\n    Console.writeLine(\"\\(cart.total)\")\n")]
-    [InlineData(2, "1*TransferRequired_Kd", "func keep(name: string) => Console.writeLine(name)\n\npublic func main()\n    let name = \"Ann\"\n    §\n")]
-    [InlineData(3, "1*ExclusiveBorrowRequired_Kd", Cart + "func fill(cart: uniq/Cart) => cart.total += 1\n\npublic func main()\n    var cart = Cart.init(3)\n    §\n")]
-    [InlineData(4, "1*ExpectedSyntax_Kd", "public func main()\n    let n = 1\n    let all = 2\n    Console.writeLine(§)\n")]
-    [InlineData(5, "1*MissingStartupBody_Kd", "§\n    Console.writeLine(\"Hello\")\n")]
-    [InlineData(6, "1*UnresolvedBinding_Kd", "struct File\n    public init() => ()\n    §\n\n    func close() => Console.writeLine(\"closed\")\n\npublic func main()\n    let file = File.init()\n", "§\n    public init() => ()\n\npublic func main()\n    let file = File.init()\n")]
-    [InlineData(7, "1*UnresolvedBinding_Kd", "public func main()\n    var names: Array<string> = []\n    §\n")]
-    [InlineData(8, "1*TypeMismatch_Kd", "public func main()\n    let names = [\"Ann\"]\n    §\n    Console.writeLine(\"\\(n)\")\n")]
-    [InlineData(9, "1*DiscardedResult_Kd", Cart + "func fill(cart: uniq/Cart) -> Result<(), string>\n    §\n    return .Ok(())\n\npublic func main()\n    var cart = Cart.init(3)\n    _ = fill(cart@uniq)\n")]
-    [InlineData(10, "1*ExpectedSyntax_Kd 1*UnresolvedBinding_Kd", "func first(names: ref/Array<string>) -> ref/string => §\n\npublic func main()\n    let names = [\"Ann\"]\n    Console.writeLine(first(names))\n")]
-    public void EachOfTheTenLinesIsRightAndItsOtherFormIsWrong(int line, string codes, string program, string? other = null)
+    [InlineData(1, "1*ExpectedSyntax_Kd", "func add(n: i32) => Console.writeLine(\"\\(n)\")\n\npublic func main()\n    let n = 1\n    §\n")]
+    [InlineData(2, "1*UnresolvedBinding_Kd", "public func main()\n    §\n")]
+    [InlineData(3, "1*UnresolvedBinding_Kd", Cart + "public func main()\n    §\n    Console.writeLine(\"\\(cart.total)\")\n")]
+    [InlineData(4, "1*TransferRequired_Kd", "struct Item\n    public let name: string\n    public init(name: string)\n        §\n\nfunc keep(name: string) -> string\n    let text = \"the \\(name)\"\n    return text@move\n\npublic func main()\n    let name = \"pen\"\n    let item = Item.init(keep(name@move))\n")]
+    [InlineData(5, "1*ExclusiveBorrowRequired_Kd", Cart + "func fill(cart: uniq/Cart) => cart.total += 1\n\npublic func main()\n    var cart = Cart.init(3)\n    §\n")]
+    [InlineData(6, "1*ExpectedSyntax_Kd 1*UnresolvedBinding_Kd", Use + "func read(n: i32) -> Result<i32, string>\n    if n < 0 => return .Err(\"below zero\")\n    return .Ok(n)\n\npublic func main()\n    match read(1)\n        §\n        .Err(_) => ()\n")]
+    [InlineData(7, "2*ExpectedSyntax_Kd", Use + "public func main()\n    let found: i32? = .Some(1)\n    §\n", Use + "public func main()\n    let found: i32? = .Some(1)\n    § => use(n)\n")]
+    [InlineData(8, "1*UnresolvedBinding_Kd", "func half(n: i32) -> i32?\n    if n % 2 == 0 => return .Some(n / 2)\n    §\n\npublic func main()\n    _ = half(3)\n")]
+    [InlineData(9, "1*ExpectedSyntax_Kd", "public func main()\n    let a = false\n    let b = true\n    let c = false\n    if § => Console.writeLine(\"yes\")\n")]
+    [InlineData(10, "1*ExpectedSyntax_Kd", "public func main()\n    let n = 1\n    let all = 2\n    Console.writeLine(§)\n")]
+    [InlineData(11, "1*MissingStartupBody_Kd", "§\n    Console.writeLine(\"Hello\")\n")]
+    [InlineData(12, "1*TypeMismatch_Kd", "public func main()\n    let names = [\"Ann\"]\n    §\n    Console.writeLine(\"\\(n)\")\n")]
+    public void EachLineIsRightAndItsOtherFormIsWrong(int line, string codes, string program, string? other = null)
     {
         var lines = Guide.OftenWrong.Split('\n');
-        Assert.Equal(11, lines.Length);
+        Assert.Equal(13, lines.Length);
         var pair = Pair.Match(lines[line]);
         Assert.Equal("clean", DiagnosticCorpus.RecordProfile(program.Replace("§", pair.Groups[1].Value, StringComparison.Ordinal), "Application"));
         Assert.Equal(codes, DiagnosticCorpus.RecordProfile((other ?? program).Replace("§", pair.Groups[2].Value, StringComparison.Ordinal), "Application"));
