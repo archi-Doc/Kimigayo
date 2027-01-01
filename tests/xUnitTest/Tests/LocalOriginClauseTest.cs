@@ -525,17 +525,12 @@ public partial class LocalOriginClauseTest
         Assert.True(valid);
     }
 
-    // Without an initializer the slot is left to inference, which a later Type bounds (SPEC 15.3.6, 15.4.4): not built (PLAN G2976), one located limit. That
-    // Type's relation rests on it and adds no record of its own.
+    // Without an initializer the slot is left to inference, which a later Type alone bounds (SPEC 15.3.6, 15.4.4).
     [Theory]
     [InlineData("func f(x: ref/i32)\n    var pending: V<i32>{origin p}\n    let e0: Option<ref{x}/ref{p}/i32> = .None\n")]
     [InlineData("func f(x: V<i32>, y: V<i32>)\n    var pending: V<i32>{origin p}\n    let e0: Option<ref{p}/ref{x.source}/i32> = .None\n")]
-    public void AnUndeterminedSlotIsOneRecord(string body)
-    {
-        var source = "struct V<T> {origin source}\n    public let value: ref{source}/T\n\n" + body + Main;
-        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
-        Assert.Equal((nameof(DiagnosticCode.Unsupported_Kd), "p"), (error.Code, Text(source, error.Span)));
-    }
+    public void ALaterTypeBoundsTheSlotOfALocalWithoutAnInitializer(string body)
+        => Assert.Empty(DiagnosticCorpus.Check("struct V<T> {origin source}\n    public let value: ref{source}/T\n\n" + body + Main).Diagnostics);
 
     // SPEC 23.3: the console, the language server and JSON carry the declared source and the related location of the Type's own clause.
     [Fact]

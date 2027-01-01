@@ -45,7 +45,7 @@ public sealed partial class McpApplyTest : IDisposable
         Assert.Equal("A.kimi=// A1, C.kimi=// C", this.Sources());
         var project = call.Candidate.Project;
         Assert.Equal((4, 4, 4, 1), (this.client.Known.NumberOf(this.In("A.kimi")), this.client.Known.NumberOf(this.In("B.kimi")), this.client.Known.NumberOf(this.In("C.kimi")), this.client.Known.NumberOf(this.In("App.kimiproj"))));
-        Assert.Equal((true, false, 3), (project.Lineage.Stood(call.Candidate.Id), project.Lineage.WasShown(call.Candidate.Id), this.client.Answers));
+        Assert.Equal((true, false, 4), (project.Lineage.Stood(call.Candidate.Id), project.Lineage.WasShown(call.Candidate.Id), this.client.Answers));
 
         var after = this.applies.Follow(call);
         Assert.Same(call.Candidate, after.Standing);
@@ -92,7 +92,7 @@ public sealed partial class McpApplyTest : IDisposable
         _ = this.applies.Follow(call); // Formed, and not sent.
 
         this.Write("A.kimi", "// A0");
-        Assert.Equal(2, this.client.Answers);
+        Assert.Equal(3, this.client.Answers); // Nobody has the third.
         Assert.Equal("A.kimi Conflict, B.kimi Already", Told(this.Apply(asked, false)));
         Assert.Equal((NoRequest.Nothing, asked.Candidate), (this.Ready(asked.Candidate).Why, this.Ready(asked.Candidate).From));
         this.Take(out var changed);

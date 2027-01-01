@@ -37,6 +37,13 @@ internal readonly record struct ResolutionFailure(string Code, string Message);
 
 internal sealed record DependencyResolution(DependencyPartition Product, DependencyPartition Test);
 
+/// <summary>A dependency that the sources of a project can name (SPEC 18.4.1).</summary>
+/// <param name="Name">Its reference name.</param>
+/// <param name="ForTests">Whether the tests alone can.</param>
+/// <param name="Sources">Its sources, in command order.</param>
+/// <param name="Conditions">The values of its Conditions; null where preparation failed before it had them.</param>
+internal sealed record DirectDependency(string Name, bool ForTests, SourceIdentity[] Sources, IReadOnlyDictionary<string, Compiler.Parsing.BasicValue>? Conditions);
+
 /// <summary>Resolves exact Project graphs from one attempt's fixed local inputs; a given root is the project's loaded configuration.</summary>
 internal sealed class DependencyResolver
 {

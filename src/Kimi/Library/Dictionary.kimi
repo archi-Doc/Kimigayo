@@ -1,5 +1,5 @@
-// Compiler-managed physical handle (SPEC 4.5, 4.9).
-// Ordered storage algorithms are ordinary source in DictionaryStorage.kimi.
+// Compiler-managed (SPEC 4.5, 4.9); storage: DictionaryStorage.kimi.
+/// A literal makes one: `["id": 5]`; `[:]` needs its Type.
 #Lang("Dictionary")
 public struct Dictionary<K is Equatable, V>
     Self is UniqIndexable<K>
@@ -85,7 +85,7 @@ public struct Dictionary<K is Equatable, V>
             let slot = state.storage + DictionaryStorage.slotOffset(link, DictionaryStorage.slotStride<K, V>())
             return .Some((*DictionaryStorage.valueAt<K, V>(slot))@ref)
 
-    /// Starts a shared enumeration of the entries in insertion order.
+    /// Starts a shared enumeration in insertion order; `for` does it.
     public func iterate(self: ref/Self) -> DictionaryIterator<K, V>{self}
         return DictionaryIterator<K, V>.init(Storage.borrowStorage(self))
 

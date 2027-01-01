@@ -14,7 +14,8 @@ namespace Kimi.Mcp;
 /// <param name="Declaration">The name of a declaration.</param>
 /// <param name="Part">The part of it.</param>
 /// <param name="Quote">A text in the source or the part.</param>
-internal sealed record LookPlace(string? Document = null, string? Declaration = null, string? Part = null, string? Quote = null)
+/// <param name="Module">In place of all these the library or a dependency, by its reference name.</param>
+internal sealed record LookPlace(string? Document = null, string? Declaration = null, string? Part = null, string? Quote = null, string? Module = null)
 {
     /// <summary>The parts that have a text of their own.</summary>
     public static readonly string[] Parts = WrittenEdit.Parts[..((int)DeclarationPart.Body + 1)];
@@ -35,18 +36,20 @@ internal sealed record LookPlace(string? Document = null, string? Declaration = 
             var text = member.Value.ValueKind == JsonValueKind.String && member.Value.GetString() is { Length: > 0 } some ? some : null;
             read = member.Name switch
             {
-                "document" or "declaration" or "part" or "quote" when text is null => throw given.Bad($"in \"{member.Name}\" a text that is not empty"),
+                "document" or "declaration" or "part" or "quote" or "module" when text is null => throw given.Bad($"in \"{member.Name}\" a text that is not empty"),
                 "document" => read with { Document = text },
                 "declaration" => read with { Declaration = text },
                 "part" => Parts.Contains(text) ? read with { Part = text } : throw given.Bad($"in \"part\" one of {string.Join(", ", Parts)}: the others are places between lines"),
                 "quote" => read with { Quote = text },
-                var name => throw TryException.Refuse(RefusalReason.UnknownArgument, given.Name, $"A place has no member \"{DiagnosticText.Bound(name).Text}\"; it has document, declaration, part and quote."),
+                "module" => read with { Module = text },
+                var name => throw TryException.Refuse(RefusalReason.UnknownArgument, given.Name, $"A place has no member \"{DiagnosticText.Bound(name).Text}\"; it has document, declaration, part, quote and module."),
             };
         }
 
         return read switch
         {
-            { Document: null, Declaration: null } => throw given.Bad("\"document\" or \"declaration\"; without \"place\" the whole project is looked at"),
+            { Module: not null } when read != new LookPlace(Module: read.Module) => throw given.Bad("\"module\" alone; a declaration of it has its name first, as in {\"declaration\":\"Kimi.Array\"}"),
+            { Document: null, Declaration: null, Module: null } => throw given.Bad("\"document\", \"declaration\" or \"module\"; without \"place\" the whole project is looked at"),
             { Declaration: null, Part: not null } => throw given.Bad("\"declaration\" beside \"part\", which is a part of it"),
             _ => read,
         };
@@ -110,9 +113,9 @@ internal sealed record LookArguments(string? Project = null, string? Target = nu
             { Want: Guide } or { Want: null, Section: not null } when read is { Place: null, Name: null, Detail: null } => read with { Want = Guide },
             { Want: Guide } or { Section: not null } => throw Bad(read.Want is not (null or Guide) ? "section" : read.Place is not null ? "place" : read.Name is not null ? "name" : "detail", "The guide is of no project: \"section\" goes with \"want\":\"guide\", and both without \"place\", \"name\" and \"detail\"."),
             { Start: not null, At: null } => throw Bad("start", "\"start\" goes on in an earlier answer, so it needs that answer's state in \"at\"."),
-            { Want: Text, Place: null } => throw Bad("want", "A text is that of a document, a declaration or a quotation: name it in \"place\"."),
-            { Want: Outline, Place: { Part: not null } or { Quote: not null } } => throw Bad("want", "An outline is of the project, a document or a whole declaration: leave out \"part\" and \"quote\", or ask for the text."),
-            { Name: not null, Want: Text } or { Name: not null, Place: { Part: not null } or { Quote: not null } } => throw Bad("name", "\"name\" looks for declarations, in the project, a document or a whole declaration: leave out \"want\", \"part\" and \"quote\"."),
+            { Want: Text, Place: null or { Module: not null } } => throw Bad("want", "A text is that of a document, a declaration or a quotation: name it in \"place\"."),
+            { Want: Outline, Place: { Part: not null } or { Quote: not null } } => throw Bad("want", "An outline is of the project, a module, a document or a whole declaration: leave out \"part\" and \"quote\", or ask for the text."),
+            { Name: not null, Want: Text } or { Name: not null, Place: { Part: not null } or { Quote: not null } } => throw Bad("name", "\"name\" looks for declarations, in the project, a module, a document or a whole declaration: leave out \"want\", \"part\" and \"quote\"."),
             { Name: not null } => read with { Want = Outline },
             { Place: { Part: not null } or { Quote: not null } } => read with { Want = Text },
             _ => read,

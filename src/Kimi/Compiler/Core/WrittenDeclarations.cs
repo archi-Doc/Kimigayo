@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Diagnostics;
+using Kimi.Checking;
 using Kimi.Compiler.Lexing;
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
@@ -19,15 +20,16 @@ namespace Kimi.Compiler;
 // the item (Omit, Leave). A #case has none: without its line another arm would be selected, and a #switch whose arm is emptied is an Error.
 // What is excluded is no fact of the text: a second parse, under the values of a module's Conditions, says it (Excluded, ExcludedCode).
 // Invariants: two ranges are apart or one holds the other; a parse that nobody asks (Compilation.Declarations is null) pays nothing.
-// Prohibitions: no node, no kind, no exclusion and no enclosing declaration in a record; a reader asks the tree, or the ranges. Until its
+// Prohibitions: no node, no kind but its introducer, no exclusion and no enclosing declaration in a record; a reader asks the tree, or the ranges. Until its
 // item ends, and no longer, the list holds a declaration's node beside its record: the node alone knows its clauses (Clauses).
 
 /// <summary>Where one written declaration and its parts stand. <see cref="Start"/>, <see cref="Header"/> and <see cref="End"/> are the
 /// layout's and always exact; the other parts are a recovery's where it is <see cref="Guessed"/>.</summary>
 /// <param name="header">The start of its header's line: the first modifier, or else the introducer.</param>
+/// <param name="introducer">The word that introduces it.</param>
 /// <param name="name">Its Name.</param>
 /// <param name="access">Its access word.</param>
-internal sealed class WrittenDeclaration(int header, SourceSpan name, ModifierKind? access)
+internal sealed class WrittenDeclaration(int header, TokenKind introducer, SourceSpan name, ModifierKind? access)
 {
     /// <summary>Gets or sets the start of the first token of its item, an Attribute's or a directive's, or of its documentation comment (SPEC 2.3).</summary>
     public int Start { get; set; }
@@ -35,11 +37,16 @@ internal sealed class WrittenDeclaration(int header, SourceSpan name, ModifierKi
     /// <summary>Gets the documentation comment that stands directly above it, in excluded syntax too, which has no documentation (SPEC 2.3); empty without one.</summary>
     public SourceSpan Comment { get; init; }
 
-    /// <summary>Gets its Attributes, in the order of the text.</summary>
+    /// <summary>Gets its Attributes, in the order of the text, but for those by which the library tells the implementation which declaration it is, how it is defined and
+    /// what an Abort in it names: they are no part of its contract (SPEC 22.1).</summary>
     public SourceSpan[] Attributes { get; init; } = [];
 
     /// <summary>Gets the start of its header's line behind Attributes and directives: the first modifier, or else the introducer.</summary>
     public int Header => header;
+
+    /// <summary>Gets the word that introduces it, as the parser read it: <c>rootgroup</c> and <c>group</c> are two, as <c>let</c> and <c>var</c>;
+    /// <see cref="TokenKind.Invalid"/> for a Case, which has none, and for an item that could not be read.</summary>
+    public TokenKind Introducer => introducer;
 
     /// <summary>Gets the access word that it writes, <see cref="ModifierKind.NoModifier"/> where it writes none and so has the default (SPEC 9.4.1),
     /// of which a <c>rootgroup</c> has none (SPEC 6.1.1); null where its production takes none, such as a Case, a requirement, an override or a local function.</summary>
@@ -143,10 +150,10 @@ internal sealed class WrittenDeclarations
 
     /// <summary>Lists the declarations of one text, read alone and for no target.</summary>
     /// <param name="kimigayo">The compiler service.</param>
-    /// <param name="document">The text.</param>
+    /// <param name="document">The text; with a path of the library it is read as the library's, which alone may leave out a Body (SPEC 7.5, 22.1).</param>
     /// <returns>The declarations.</returns>
     public static WrittenDeclarations Of(Kimigayo kimigayo, SourceDocument document)
-        => Of(new Compilation(kimigayo, new Project(kimigayo)).Kotonoha, document);
+        => Of(ModuleOf(new(kimigayo, new Project(kimigayo)), document), document);
 
     /// <summary>Tells what the Conditions of a module exclude of one text, by a parse of its own.</summary>
     /// <param name="kimigayo">The compiler service.</param>
@@ -156,7 +163,7 @@ internal sealed class WrittenDeclarations
     public static ExcludedCode Excluded(Kimigayo kimigayo, SourceDocument document, IReadOnlyDictionary<string, BasicValue> conditions)
     {
         var compilation = new Compilation(kimigayo, new Project(kimigayo)) { Variables = conditions };
-        var written = Of(compilation.Kotonoha, document);
+        var written = Of(ModuleOf(compilation, document), document);
         return new(conditions, compilation.Diagnostics.ExcludedRangesOf(document), written.failed);
     }
 
@@ -180,22 +187,26 @@ internal sealed class WrittenDeclarations
     /// <summary>Opens the record of the declaration whose signature the reader has read; the end of its item closes it.</summary>
     /// <param name="reader">The reader, where the body follows or none does.</param>
     /// <param name="declaration">The declaration, a function's for its parameters.</param>
+    /// <param name="introducer">The word that introduces it.</param>
     /// <param name="name">Its Name.</param>
     /// <param name="modifier">The modifiers that its item took.</param>
     /// <param name="attributes">Its Attributes.</param>
     /// <param name="generics">Its generic list.</param>
     /// <param name="comment">Its documentation comment.</param>
-    internal void Open(in TokenReader reader, Koto declaration, SourceSpan name, ModifierKind modifier, AttributeKoto? attributes, List<TypeKoto>? generics, DocumentationComment? comment)
+    internal void Open(in TokenReader reader, Koto declaration, TokenKind introducer, SourceSpan name, ModifierKind modifier, AttributeKoto? attributes, List<TypeKoto>? generics, DocumentationComment? comment)
     {
         var header = reader.TokenSpanAt(reader.HeaderPosition).Start;
         var ahead = reader;
         var written = new List<SourceSpan>();
         for (; attributes is not null; attributes = attributes.AttributeChain)
         {
-            written.Add(attributes.Span);
+            if (attributes.Kind is not (AttributeKind.Lang or AttributeKind.Intrinsic or AttributeKind.CallerLocation))
+            {
+                written.Add(attributes.Span);
+            }
         }
 
-        this.open.Push((new(header, name, this.barred.Contains(header) ? null : modifier.ExtractAccessibilityModifiers())
+        this.open.Push((new(header, introducer, name, this.barred.Contains(header) ? null : modifier.ExtractAccessibilityModifiers())
         {
             Comment = comment?.Span ?? default,
             Attributes = [.. written.OrderBy(static x => x.Start)],
@@ -299,6 +310,9 @@ internal sealed class WrittenDeclarations
     /// that one took.</param>
     internal void Unclosed(SourceSpan opening, SourceSpan taken) => this.unclosed[opening.End] = this.unclosed.GetValueOrDefault(taken.End, taken);
 
+    private static Kotonoha ModuleOf(Compilation compilation, SourceDocument document)
+        => document.Path.StartsWith(SourceIdentity.BuiltInPrefix, StringComparison.Ordinal) ? Kotonoha.ForKimiLibrary(compilation, document.Path) : compilation.Kotonoha;
+
     private void Unread(SourceSpan first, int last)
     {
         var end = this.EndOf(last);
@@ -306,7 +320,7 @@ internal sealed class WrittenDeclarations
         {
             // Else a closer that the lexer inserted, or a comment that is not closed, is the whole item, and nothing of it is read.
             var header = this.StartOf(first);
-            this.items.Add(new(header, default, null) { Start = header, SignatureEnd = end, End = end });
+            this.items.Add(new(header, TokenKind.Invalid, default, null) { Start = header, SignatureEnd = end, End = end });
         }
     }
 

@@ -38,7 +38,8 @@ internal static class TestResultStore
                         continue;
                     }
 
-                    var size = Size(directory);
+                    var size = 0L;
+                    Measure(directory, ref size);
                     runs.Add((directory, size));
                     total = checked(total + size);
                 }
@@ -54,6 +55,24 @@ internal static class TestResultStore
             catch (Exception ex) when (FileFailures.IsOutputFailure(ex))
             {
                 throw new IOException($"{root} ({ex.GetType().Name})");
+            }
+        }
+    }
+
+    /// <summary>Adds the sizes of the files below a folder, without what is linked into it.</summary>
+    /// <param name="directory">The folder.</param>
+    /// <param name="size">The bytes; where it throws, with those that were read before.</param>
+    internal static void Measure(DirectoryInfo directory, ref long size)
+    {
+        foreach (var item in directory.EnumerateFileSystemInfos().Where(static x => (x.Attributes & FileAttributes.ReparsePoint) == 0))
+        {
+            if (item is FileInfo file)
+            {
+                size = checked(size + file.Length);
+            }
+            else
+            {
+                Measure((DirectoryInfo)item, ref size);
             }
         }
     }
@@ -75,21 +94,5 @@ internal static class TestResultStore
         {
             return true;
         }
-    }
-
-    private static long Size(DirectoryInfo directory)
-    {
-        long length = 0;
-        foreach (var item in directory.EnumerateFileSystemInfos())
-        {
-            if ((item.Attributes & FileAttributes.ReparsePoint) != 0)
-            {
-                continue;
-            }
-
-            length = checked(length + (item is FileInfo file ? file.Length : Size((DirectoryInfo)item)));
-        }
-
-        return length;
     }
 }
