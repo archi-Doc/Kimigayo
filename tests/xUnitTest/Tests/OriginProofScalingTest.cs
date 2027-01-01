@@ -3875,6 +3875,26 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             Assert.Equal(0, AllocationMeasurement.Measure(() => compilations[0].Binding.Bind(BindingMode.Final)));
         }
 
+        // SPEC 15.3.4: a header of 3n Names that the signature needs: n named by two inputs, n by an input's Type argument and the body, n by the result
+        // alone. Whether it needs them is read in one walk of each part, so a first Bind's allocation grows linearly in n, and a warm rebind allocates nothing.
+        [Fact]
+        public void TheNamesOfOneHeaderGrowLinearly()
+        {
+            int[] sizes = [250, 500, 1_000];
+            var compilations = new Compilation[sizes.Length];
+            var bytes = AllocationMeasurement.MeasureSeries(sizes.Length, i =>
+            {
+                string Each(string separator, Func<int, string> text) => string.Join(separator, Enumerable.Range(0, sizes[i]).Select(text));
+                var c = compilations[i] = CompilationTestHelper.Parse($"func f {{{Each(", ", static x => $"origin a{x}, origin b{x}, origin c{x}")}}} (" +
+                    $"{Each(", ", static x => $"x{x}: ref{{a{x}}}/i32, y{x}: ref{{a{x}}}/i32, z{x}: Option<ref{{b{x}}}/i32>")}) -> ({Each(", ", static x => $"Option<ref{{c{x}}}/i32>")})\n" +
+                    $"{Each(string.Empty, static x => $"    let w{x}: Option<ref{{b{x}}}/i32> = .None\n")}    return $abort(\"no\")\n");
+                return () => c.Bind();
+            });
+            Assert.All(compilations, static c => Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c)));
+            Assert.True(MirBorrowsTest.Grows(bytes, 2.5), string.Join(", ", bytes));
+            Assert.Equal(0, AllocationMeasurement.Measure(() => compilations[0].Binding.Bind(BindingMode.Final)));
+        }
+
         // SPEC 15.3.4: a function whose n Constraints and body name n Origins of its signature, and one that n Constraints and the body
         // name. A first Bind's allocation grows linearly in n, and a warm rebind allocates nothing.
         [Theory]
