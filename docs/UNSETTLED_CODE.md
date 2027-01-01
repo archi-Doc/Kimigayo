@@ -3784,11 +3784,12 @@ public func main()
 - **Cause:** by reading, `AddInlinePart` leaves out a projection without evidence as a dependent of an error, though an identity alone tells here that `Box<U>` has the Contract (`artifacts/units/next/dual/design.md`, section 10).
 - **Why it is not fixed:** nobody can say in one line what the program does. No harm has been shown. (Q-1905, 2027-01-01)
 
-## UC290 A comparison whose operand looks like a Type, beside a second one before a `(`
+## UC290 A comparison whose operand looks like a Type, beside a second one before a `(` on the same line
 
-- **Program:** `f(i<1e5, c>(d))`; also `i<p.x/c`, `i<(p).x`, `i<[1, 2].length`, and `f(a<b,` with `c>(d))` in the next line (`artifacts/units/f-repairs/less/p/w-*`).
+- **Program:** `f(i<1e5, c>(d))`; also `i<p.x/c`, `i<(p).x`, `i<(n - 1)/m`, `i<[1, 2].length` (`artifacts/units/f-repairs/less/p/w-*`, `artifacts/units/f-repairs/less/rv/p/d-group-division-v`).
 - **Right by SPEC:** valid (F.9.3, rule 2: `<1e5, c>` is no TypeArguments).
-- **Today:** read as `f(i<..>(d))`, records at the call (dev and W-777).
+- **Today:** read as `f(i<..>(d))`, records at the call (dev W-774 and W-777). No harm: it is refused.
+- **Slowness, the same read:** comparisons with closed lists between them, thousands on one line (`i<n, id<u8>, `, 8,000 times), are read again to the line's end: 2.1 s (dev W-774: 0.5 s); calls nested in one another, each compared with spaces (`f(f(x).n < 2).n < 2`), 8,000 deep, step back over each other's groups: 0.19 s, 32,000 deep 3.3 s (dev: 2 and 7 ms).
 - **Cause:** `Tokenizer.ReadsAsTypeArguments` is no parser of Types: it knows the last character and the open brackets.
 - **Why it is not fixed:** only a `(` or a `.` directly behind the `>` shows it, where the second comparison needs no parentheses at all; a space before the `<` ends it. (Q-1920, 2027-01-01)
 
@@ -3798,3 +3799,11 @@ public func main()
 - **Right by SPEC:** invalid: both directions of one pair are stated. The plain twin `ar-plain-i` has `ArithmeticDirection_Kd`, and in a function the same clauses are refused.
 - **Today:** accepted since the switch of G170 (W-751; Q-1666); before it `ArithmeticDirection_Kd`.
 - **Why it is not fixed:** no caller can meet both directions: two Types that conform so are refused at the second conformance (`InvalidArithmeticConformance_Kd`), so no harm can come of it, and nobody can say what such a program is for. (G170's last run, 2027-01-01)
+
+## UC293 A comparison as the key of a Dictionary, behind an entry whose value is one, over two lines
+
+- **Program:** `[true: a<b,` with `c>=d: false]` in the next line, or `[true: a < b,` with `c > (d): false]` (`artifacts/units/f-repairs/less/rv/p/d-dict-ge-lines-v`, `artifacts/units/f-repairs/less/rv/p/d-dict-lines-v`).
+- **Right by SPEC:** valid.
+- **Today:** refused since W-777 (Q-1920); dev W-776 accepts both. No harm.
+- **Cause:** `Tokenizer.IsTypePosition` takes the `:` of an entry for an annotation's.
+- **Why it is not fixed:** a Dictionary whose keys are the results of comparisons has two entries at most, and no line says what it is for. Keys that are a string, a number or a Name are read rightly (`artifacts/units/f-repairs/less/rv/p/d-dict-words-v`). (Q-1920, 2027-01-01)
