@@ -554,10 +554,10 @@ public sealed partial class Binding
             => this.ResultMisfits || this.OriginInference is not { SlotVariableCount: > 0 } inference ? declared : this.InView(this.Erasing(declared, inference)) ?? declared;
 
         // `declared` as the callee writes it (FrameImage), a slot's Type that names the callee's own Origins with `static` for each: in a recursive call they are the caller's there (CollectProjections).
-        internal readonly BoundType? ProjectedType(BoundType declared) => this.Erasing(declared, null);
+        internal readonly BoundType? CalleeImage(BoundType declared) => this.Erasing(declared, null);
 
         // `declared` over the frame (FrameImage), a slot's Type with `static` for each Origin where it names no variable of `inference`, or, without one, where it names the callee's own Origins.
-        private readonly BoundType? Erasing(BoundType declared, OriginInference? inference)
+        internal readonly BoundType? Erasing(BoundType declared, OriginInference? inference)
         {
             var trial = this.Binding.infer.Snapshot();
             try

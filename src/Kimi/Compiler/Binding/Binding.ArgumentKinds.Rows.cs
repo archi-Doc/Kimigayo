@@ -39,7 +39,7 @@ public sealed partial class Binding
     private readonly ScratchBuffers<PositionRow> rowScratch = new();
     private readonly List<PositionRow> positionRows = new();
     private readonly List<PositionRow> childRows = new();
-    private readonly HashSet<(BoundType Type, BoundType Own, OriginVariance Variance)> projectionsMet = new(); // CollectProjections' walk, per argument.
+    private readonly HashSet<(BoundType Written, BoundType Type, BoundType Own, OriginVariance Variance)> projectionsMet = new(); // CollectProjections' walk, per argument.
 
     // A position of a call's argument: Argument, the call argument's index; Parent, the index in its slice of the enclosing position's
     // row, -1 for a root row and for a child of one (Rows[Argument]); Index, the child position's index under its parent (a Tuple or
@@ -431,7 +431,7 @@ public sealed partial class Binding
             own = BoundTypeOf(Core(row.Part));
             if (own is not null && pattern.NamesAssociatedProjection)
             {
-                this.CollectProjections(pattern, solution.ProjectedType(pattern)!, own, ref solution, solution.Scope);
+                this.CollectProjections(pattern, solution.CalleeImage(pattern), own, ref solution, solution.Scope);
             }
         }
 
@@ -450,12 +450,12 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6, 15.3.5 Projections (PLAN G4100): what `actual`, an argument's Type or, for a `result`, the expected one, gives the Origins that `written` names in an application of an
-    // associated Type, read where the callee's slots have their Types (`type`). What the application is at every Origin, by the binding that a known subject selects or by what a Contract
+    // associated Type, read where the callee's slots have their Types (`type`; null where one has none yet, which gives nothing). What the application is at every Origin, by the binding that a known subject selects or by what a Contract
     // says (IdentityClasses.Equivalent), takes the evidence at its own positions and variances: `P.Part{s}` read as `Num{s}`. Elsewhere it fits only by a premise (StatedApplication):
     // `P.Part{s}` takes a `ref{a}/i32` as `P.Part{a}`, so `s == a`; where several stated applications fit no one of them is proven, and the other bounds decide.
-    private void CollectProjections(BoundType written, BoundType type, BoundType actual, ref SlotSolution solution, BindingScope scope, bool result = false)
+    private void CollectProjections(BoundType written, BoundType? type, BoundType actual, ref SlotSolution solution, BindingScope scope, bool result = false)
     {
-        if (!written.NamesAssociatedProjection)
+        if (!written.NamesAssociatedProjection || type is null)
         {
             return;
         }
@@ -466,9 +466,9 @@ public sealed partial class Binding
 
         void Part(BoundType written, BoundType type, BoundType own, OriginVariance variance, ref SlotSolution solution)
         {
-            if (!written.NamesAssociatedProjection || !this.projectionsMet.Add((type, own, variance)))
+            if (!written.NamesAssociatedProjection || !this.projectionsMet.Add((written, type, own, variance)))
             {
-                return; // Types are DAGs: a pair that several parts share is read once.
+                return; // Types are DAGs: a pair that several parts share is read once, by what is written there: the Type that an application is asks for the parts that it holds itself.
             }
 
             if (written.Kind == BoundTypeKind.AssociatedProjection)

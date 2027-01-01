@@ -241,7 +241,6 @@ public sealed partial class Binding
                     // position's whole contract and its implementation's own well-formedness are judged here, after selection, at the
                     // argument (DECISIONS R4-M155, landing review B1).
                     var walk = new RelationWalk(this, this, at, OriginPart.Structural) { Rows = this.comparisonRows };
-                    (adapted, parameter) = walk.Form(adapted, parameter, default); // The pair that the walk compares, which the record reads (SPEC 8.2.3, 15.6.1).
                     if (!walk.Fits(adapted, parameter))
                     {
                         _ = this.FailMismatch(at, at, adapted, parameter, walk.Failure);

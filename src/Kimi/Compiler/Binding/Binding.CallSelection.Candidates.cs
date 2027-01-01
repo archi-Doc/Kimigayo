@@ -183,7 +183,7 @@ public sealed partial class Binding
     // declared result, `pattern`, bounds the Origin that stands there, the callee's own or one inside a slot (SlotSolution.SkeletonResult), by the expected
     // result as ExpectedResultRead reads it, in both call forms (SolveLate, SolveValueCallOrigins). The use is the bounds' source, for the result "gives these
     // Origins no further position" (10.8; PlaceSlotVariables).
-    private void CollectExpectedResult(ref SlotSolution solution, BindingScope scope, BoundType pattern, BoundType declared, BoundType type, BoundType read)
+    private void CollectExpectedResult(ref SlotSolution solution, BindingScope scope, BoundType pattern, BoundType declared, BoundType? type, BoundType read)
     {
         var inference = solution.BeginInference();
         inference.Source = (0, inference.Use, false);
@@ -729,7 +729,7 @@ public sealed partial class Binding
         solution.OpenSlotVariables(); // G1128: before the rows' premises read the slots.
         if (solution.ResultPattern is { } declared && solution.SkeletonResult(declared) is { CarriesOrigin: true } result)
         {
-            this.CollectExpectedResult(ref solution, solution.Scope, result, declared, declared.NamesAssociatedProjection ? solution.ProjectedType(declared) ?? declared : declared, solution.Expected!); // After the slots' bindings: a bound that both give is the binding's, with its position.
+            this.CollectExpectedResult(ref solution, solution.Scope, result, declared, declared.NamesAssociatedProjection ? solution.CalleeImage(declared) : null, solution.Expected!); // After the slots' bindings: a bound that both give is the binding's, with its position.
         }
 
         this.CollectPositionPremises(ref solution);

@@ -47,9 +47,11 @@ public partial class TypeIdentityTest
         CompilationTestHelper.AssertRecordsAtLines($"{holder}: {result}", program, records);
     }
 
-    // SPEC 15.6.1, 15.6.4: x0 makes the call's Origin z `static`, where V{z, static} has another form, X{static}. The fit of x1 is still judged between the two Types that applicability compared, by their Origins.
+    // SPEC 8.2.3 Equivalents, 15.6.1: Z{z} and Z{e} are both V{static, static}, whatever z is, so x0 gives the call's Origin z nothing and x1 gives `z == e`, which q has to meet. At `static` V{z, static} has
+    // another form, X{static}; the fit of x1 is still judged between the two Types that applicability compared, by their Origins.
     [Theory]
-    [InlineData("{e}", "V{e, static}", "{origin e}", "UnprovenOriginRelation_Kd: h<T>(x0, x1, q)")]
+    [InlineData("{e}", "V{e, static}", "{origin e}", "")]
+    [InlineData("{e}", "V{origin e, static}", "{origin f}", "UnprovenOriginRelation_Kd: h<T>(x0, x1, q)")]
     [InlineData("{static}", "V{static, static}", "{static}", "")]
     [InlineData("{static}", "X{static}", "{static}", "")]
     public void ACallJudgesTheTypesThatApplicabilityCompared(string first, string second, string third, string records)
