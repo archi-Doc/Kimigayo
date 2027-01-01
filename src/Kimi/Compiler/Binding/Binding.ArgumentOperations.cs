@@ -144,7 +144,7 @@ public sealed partial class Binding
 
     // SPEC 10.2, 3.4.3, 15.6.1: whether what an input reaches, `below`, is the expected reference's `referent`: one Type apart from Origins. The
     // one end relation of the input's walks: SharedReferenceThroughLayers, so each of its readers (the through-layers row; ReceiverThroughLayers,
-    // StringThroughLayers and ElementRead), AdaptInput's object rows, TryPayloadProjection and TryPairReceiver. Each presents `below`, the Type
+    // StringThroughLayers and ElementRead), AdaptInput's object rows and TryPairReceiver. Each presents `below`, the Type
     // that the input has, never `referent`: the fit relates their Origins after selection.
     private bool ReachesReferent(BoundType below, BoundType referent)
         => ReferenceEquals(below, referent) || (this.types.SameExceptOrigins(below, referent) && this.SameCompleteType(this.types.Erase(below), this.types.Erase(referent)));
