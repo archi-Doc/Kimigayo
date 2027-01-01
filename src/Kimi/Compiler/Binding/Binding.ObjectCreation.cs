@@ -42,10 +42,9 @@ public sealed partial class Binding
             return this.BindObjectUpcast(conversion, scope, source, target);
         }
 
-        var verdict = this.CheckAdaptationCase(conversion, scope, source, target, operation, []);
-        if (verdict != true)
+        if (!this.CheckAdaptationCase(conversion, scope, source, target, operation, []))
         {
-            return verdict is null ? this.Record(conversion, BindingRequirement.Unsupported, []) : this.CompleteUntyped(conversion);
+            return this.CompleteUntyped(conversion);
         }
 
         return this.BindObjectCreationCall(conversion, scope, source, target);
