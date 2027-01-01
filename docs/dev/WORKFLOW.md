@@ -160,7 +160,8 @@ This document owns who plans, designs, reviews, implements and lands a change. P
        must-keep programs and the finding's twins. No whole suite, oracle, gate or long program list runs for a repair; the results of
        the first round stand for the rest. A trial or a repair first runs, within minutes, the programs that failed, the check by
        rewriting and the names that the unit has moved so far; once they hold, it is committed and its review begins, and the rest of
-       these tests runs beside the review (DECISIONS Q64).
+       these tests runs beside the review (DECISIONS Q64), as far as it belongs to the light set; what belongs to the full set waits for
+       the ACCEPT (Q187).
   3. **The whole is checked once,** in the joint test before landing ([Windows](#windows), Run), after the review's ACCEPT: no session
      runs the whole suite or every native before it (DECISIONS Q64). A failure found there is again a repair.
 
