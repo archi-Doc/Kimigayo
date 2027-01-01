@@ -44,12 +44,13 @@ public sealed partial class GuideTest
         static IEnumerable<string> Given(string text) => Guide.Sections.Where(x => x.Name.StartsWith(text, StringComparison.Ordinal)).SelectMany(static x => x.Lines);
     }
 
-    // The numbers and the programs, as the tests' own reader of SPEC finds them.
+    // The numbers and the programs, as the tests' own reader of SPEC finds them. Guide looks at no fence, since no line of a code block reads as a heading, in a
+    // program `#if` has no blank; one that did would be a section more here.
     [Fact]
     public void EverySectionIsThereByItsNumberWithItsPrograms()
     {
-        Assert.Equal(DiagnosticCorpus.SpecSections.Concat(["D", "E", "F"]).Order(StringComparer.Ordinal), Guide.Sections.Where(static x => x.Name.StartsWith("SPEC ", StringComparison.Ordinal)).Select(static x => x.Name[5..]).Order(StringComparer.Ordinal));
-        Assert.Equal(["GUIDE", .. Enumerable.Range(1, 10).Select(static x => $"GUIDE {x}")], Guide.Sections.Where(static x => x.Name.StartsWith("GUIDE", StringComparison.Ordinal)).Select(static x => x.Name));
+        string[] numbers = ["GUIDE", .. Enumerable.Range(1, 10).Select(static x => $"GUIDE {x}"), .. DiagnosticCorpus.SpecSections.Concat(["D", "E", "F"]).Select(static x => "SPEC " + x)];
+        Assert.Equal(numbers.Order(StringComparer.Ordinal), Guide.Sections.Select(static x => x.Name).Order(StringComparer.Ordinal));
         Assert.All(Guide.Sections, static x => Assert.Same(x, Guide.Find(x.Name).Found));
         Assert.All(DiagnosticCorpus.SpecBlocks, static x => Assert.Contains($"```kimi\n{x.Source}\n```", string.Join('\n', Guide.Find(x.Section).Found!.Lines), StringComparison.Ordinal));
 

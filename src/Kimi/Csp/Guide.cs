@@ -58,9 +58,6 @@ internal static partial class Guide
     [GeneratedRegex(@"^(#+) (?:(?:Appendix )?((?:\d+|[A-Z])(?:\.\d+)*)\. )?(.*)$")]
     private static partial Regex Heading { get; }
 
-    [GeneratedRegex(@"^(?:`{3,}|~{3,})")]
-    private static partial Regex Fence { get; }
-
     // A link of these texts leads to a file that an answer does not have. What it is written on names the section.
     [GeneratedRegex(@"\[([^\[\]]+)\]\((?:[^()\s]+\.(?:md|json))?(?:#[^()\s]+)?(?<!\()\)")]
     private static partial Regex Link { get; }
@@ -105,11 +102,10 @@ internal static partial class Guide
             var text = file == Resources + "GUIDE.md" ? "GUIDE" : "SPEC";
             List<(GuideSection Section, List<GuideSection> Inside)> open = [];
             List<string> lines = [];
-            string? fence = null;
             using var reader = new StreamReader(assembly.GetManifestResourceStream(file)!);
             while (reader.ReadLine() is { } line)
             {
-                if (fence is null && Heading.Match(line) is { Success: true } heading)
+                if (Heading.Match(line) is { Success: true } heading)
                 {
                     List<GuideSection> inside = [];
                     lines = [];
@@ -120,7 +116,6 @@ internal static partial class Guide
                     sections.Add(section);
                 }
 
-                fence = fence is null ? Fence.Match(line) is { Success: true } opened ? opened.Value : null : line.TrimEnd() == fence ? null : fence;
                 lines.Add(Link.Replace(line, "$1"));
             }
         }
