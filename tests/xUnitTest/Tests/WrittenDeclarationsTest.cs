@@ -169,6 +169,7 @@ public sealed class WrittenDeclarationsTest
     [InlineData("struct S{origin a, origin b}\n    #if linux\n        a outlives b\n    #switch\n        #case linux\n            Self is Copy when i32 is Copy\n                func f(self) => ()\n    b outlives static", "S: default | {a outlives b; Self is Copy when i32 is Copy [ / func f(self) => ()]; b outlives static}", "f: default")]
     [InlineData("func f{origin a}(x: ref{a}/i32)\n    #if linux\n        a outlives static\n    g()\n    #if linux\n        g(x) is i32", "f: - | {a outlives static}")]
     [InlineData("struct S\n    computed y: i32\n        get(self: ref{a}/Self)\n            #if linux\n                a outlives static\n            1", "S: default", "y: default | {get(self: ref{a}/Self); a outlives static}")]
+    [InlineData("struct S\n    associate P.C.Item{origin a} is ref{a}/i32\n        a outlives static\n    associate Made is (func () -> i32)\n        effect confined", "S: default", "P.C.Item: - | {a outlives static}", "Made: - | {effect confined}")]
     [InlineData("")]
     [InlineData("/// nobody's")]
     [InlineData("struct S\n    private /* x */ func\n    public let y i32", "S: default", ": -", "y: Public")]
@@ -181,6 +182,66 @@ public sealed class WrittenDeclarationsTest
             string.Join(' ', x.Attributes.Select(y => Text(source, y))),
             x.Clauses.Length == 0 ? string.Empty : $"{{{string.Join("; ", x.Clauses.Select(y => Text(source, SourceSpan.FromBounds(y.Start, y.End)) + (y.BlockEnd == y.End ? string.Empty : $" [{Text(source, SourceSpan.FromBounds(y.End, y.BlockEnd))}]")))}}}",
         }.Where(static x => x.Length != 0))));
+    }
+
+    // Each declaration with the innermost directive that excludes it, and why: its Condition is False (or an earlier arm was selected), or an Error keeps it from selecting.
+    [Theory]
+    [InlineData("#if linux\nfunc f() => 1\nfunc g() => 2", "f: False by linux", "g")]
+    [InlineData("#if os == \"linux\"\n    func f() => 1\n\n    #if windows\n    func g() => 2", "f: False by os == \"linux\"", "g: False by os == \"linux\"")]
+    [InlineData("#if windows\n    func f() => 1\n    #if linux\n        func g() => 2\nfunc h() => 3", "f", "g: False by linux", "h")]
+    [InlineData("#if linux\n    #if debugg\n        func f() => 1\n    func g() => 2", "f: Error by debugg", "g: False by linux")]
+    [InlineData("#if debugg\n    func f() => 1\n    #if windows\n        func g() => 2", "f: Error by debugg", "g: Error by debugg")]
+    [InlineData("#if windows and 1\nfunc f() => 1", "f: Error by windows and 1")]
+    [InlineData("#if windows junk\nfunc f() => 1\nfunc g() => 2", "f: Error by windows", "g")]
+    [InlineData("#switch\n    #case linux\n        func f() => 1\n    #case windows\n        func g() => 2\n    #case _\n        func h() => 3", "f: False by #case linux", "g", "h: False by #case _")]
+    [InlineData("#switch\n    #case linux\n        func f() => 1\n    #case windowz\n        func g() => 2\n    #case _\n        func h() => 3", "f: Error by #case linux", "g: Error by #case windowz", "h: Error by #case _")]
+    [InlineData("#switch\n    #case linux\n        func f() => 1", "f: Error by #case linux")]
+    [InlineData("#case windows\n    func f() => 1\nfunc g() => 2", "f: Error by #case windows", "g")]
+    [InlineData("func f() => 1\n#if linux\nfunc f() => 2\nfunc f() => 3", "f", "f: False by linux", "f")]
+    public void WhatTheConditionsExcludeIsTold(string source, params string[] expected)
+    {
+        var document = new SourceDocument("p.kimi", source);
+        var code = WrittenDeclarations.Excluded(Service, document, Of(source, TargetProfile.Windows.Target).Compilation.Variables);
+        Assert.Equal(expected, WrittenDeclarations.Of(Service, document).Items.Select(x => Text(source, x.Name) +
+            (code.At(SourceSpan.FromBounds(x.Header, x.SignatureEnd)) is { } part ? $": {(part.InError ? "Error" : "False")} by {Text(source, part.Directive)}" : string.Empty)));
+    }
+
+    // Over the stored programs: a declaration is excluded where only the source slots of the tree that a check with the same values makes hold its node.
+    [Theory]
+    [InlineData("x86_64-pc-windows-msvc")]
+    [InlineData("x86_64-unknown-linux-gnu")]
+    public void WhatIsExcludedEqualsTheTree(string target)
+    {
+        var excluded = 0;
+        var differences = Programs().AsParallel().SelectMany(program =>
+        {
+            var (compilation, written) = Of(program.Source, target);
+            var code = WrittenDeclarations.Excluded(Service, new("p.kimi", program.Source), compilation.Variables);
+            var selected = KotoTree.Walk(compilation.Kotonoha.RootKoto).ToHashSet(ReferenceEqualityComparer.Instance);
+            var found = new List<string>();
+            foreach (var node in KotoTree.WalkWithSource(compilation.Kotonoha.RootKoto).Where(static x => x is not DeclarationContainerKoto && Named.Contains(x.Akind)))
+            {
+                if (NameOf(program.Source, node) is { } name && written.Items.FirstOrDefault(x => x.Name == name) is { } record)
+                {
+                    var without = code.At(new(record.Header, 0)) is not null;
+                    _ = without ? Interlocked.Increment(ref excluded) : 0;
+                    if (without == selected.Contains(node))
+                    {
+                        found.Add($"{program.Name}: {Text(program.Source, name)} is {(without ? "not " : string.Empty)}excluded");
+                    }
+                }
+            }
+
+            // What the valueless parse says: nothing is excluded whatever the values.
+            if (!WrittenDeclarations.Of(Service, new("p.kimi", program.Source)).Excludes && code.Parts.Any())
+            {
+                found.Add($"{program.Name}: excludes");
+            }
+
+            return found;
+        }).Order(StringComparer.Ordinal).ToArray();
+        Assert.True(differences.Length == 0, string.Join('\n', differences.Take(50)));
+        Assert.True(excluded > 50, $"{excluded} excluded declarations.");
     }
 
     // Declarations of the library and of an example by the lines of their parts, counted from the first line of the whole.

@@ -7,16 +7,17 @@ using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
-#pragma warning disable SA1402 // A record and the list that it stands in are one unit.
+#pragma warning disable SA1402 // A record, the list that it stands in and what a module's Conditions exclude of the text are one unit.
 
 // Where the declarations of one text are written: what the tree cannot say, since a merged container is one node for its fragments and a
 // declaration whose header cannot be read has none. The parser keeps it, asked for alone.
 // Input: the calls while one document is read: the lexer's for each literal or comment that is not closed (Unclosed), then the parser's,
 // which are the hook of every written declaration (TokenReader.Declare), each access word that no production takes (Bar), each accessor's
-// header (Head), each #if (Control), the end of each item (Parser.ParseItems) and
+// header (Head), each #if (Control), each directive that an Error keeps from selecting (Fail), the end of each item (Parser.ParseItems) and
 // each item that could not be read (Omit). Output: the declarations by Start, and the #if directives by theirs (Directives): an entry for
 // each #if, so two above one item end together; where the item could not be read (Omit), its entry ends with what was skipped for it.
 // A #case has none: without its line another arm would be selected, and a #switch whose arm is emptied is an Error.
+// What is excluded is no fact of the text: a second parse, under the values of a module's Conditions, says it (Excluded, ExcludedCode).
 // Invariants: two ranges are apart or one holds the other; a parse that nobody asks (Compilation.Declarations is null) pays nothing.
 // Prohibitions: no node, no kind, no exclusion and no enclosing declaration in a record; a reader asks the tree, or the ranges. Until its
 // item ends, and no longer, the list holds a declaration's node beside its record: the node alone knows its clauses (Clauses).
@@ -78,6 +79,35 @@ internal sealed class WrittenDeclaration(int header, SourceSpan name, ModifierKi
 /// <param name="BlockEnd">The end of the block of a conditional conformance, whose members it has as its premise (SPEC 8.8.1); else <paramref name="End"/>.</param>
 internal readonly record struct WrittenClause(int Start, int End, int BlockEnd);
 
+/// <summary>A part of a text that a directive excludes (SPEC 19.4).</summary>
+/// <param name="Range">The part.</param>
+/// <param name="Directive">The innermost directive that excludes it: the Condition of an <c>#if</c>, or a <c>#case</c> with what stands on its line.</param>
+/// <param name="InError">Whether an Error keeps the directive from selecting; else its Condition is False, or an earlier arm was selected.</param>
+internal readonly record struct ExcludedPart(SourceSpan Range, SourceSpan Directive, bool InError);
+
+/// <summary>What the Conditions of a module exclude of one text.</summary>
+/// <param name="conditions">The values of the Conditions.</param>
+/// <param name="ranges">The excluded ranges, as the parser recorded them.</param>
+/// <param name="failed">The directives that an Error keeps from selecting, by their starts.</param>
+internal sealed class ExcludedCode(IReadOnlyDictionary<string, BasicValue> conditions, IReadOnlyList<DiagnosticOwner.ExcludedRange> ranges, HashSet<int> failed)
+{
+    /// <summary>A text of which no values exclude a part.</summary>
+    public static readonly ExcludedCode None = new(new Dictionary<string, BasicValue>(), [], []);
+
+    /// <summary>Gets the values under which the text was read.</summary>
+    public IReadOnlyDictionary<string, BasicValue> Conditions => conditions;
+
+    /// <summary>Gets the parts, one for each directive that excludes something and for each item that it excludes; one may lie within another.</summary>
+    public IEnumerable<ExcludedPart> Parts => ranges.Select(this.PartOf);
+
+    /// <summary>Gets the smallest part that holds a place.</summary>
+    /// <param name="place">The place, of a declaration its header and never what stands before that, where the directive itself may be.</param>
+    /// <returns>The part, or null where the place is selected.</returns>
+    public ExcludedPart? At(SourceSpan place) => DiagnosticOwner.Innermost(ranges, place) is { } range ? this.PartOf(range) : null;
+
+    private ExcludedPart PartOf(DiagnosticOwner.ExcludedRange range) => new(range.Range, range.Directive, failed.Contains(range.Directive.Start));
+}
+
 /// <summary>Where one written <c>#if</c> stands, and what it controls: the item or the block below its line (SPEC 19.1).</summary>
 /// <param name="Start">The start of its <c>#</c>.</param>
 /// <param name="ConditionEnd">The end of its Condition.</param>
@@ -93,7 +123,7 @@ internal sealed class WrittenDeclarations
     private readonly Stack<WrittenDirective> controlling = []; // Each within the one before it or above the same item, without its End.
     private readonly Dictionary<int, SourceSpan> unclosed = []; // What each literal that is not closed took, by the end of its one token.
     private readonly HashSet<int> barred = []; // The headers of the items whose production takes no access word.
-
+    private readonly HashSet<int> failed = []; // The directives that an Error keeps from selecting, by their starts.
 
     /// <summary>Gets the declarations, each before those it holds.</summary>
     public IReadOnlyList<WrittenDeclaration> Items => this.items;
@@ -105,12 +135,28 @@ internal sealed class WrittenDeclarations
     /// Condition is none.</summary>
     public bool Complete { get; private set; }
 
+    /// <summary>Gets a value indicating whether the parse excluded a part of the text. In the list of a text alone, where each Name of a Condition is unknown, it is
+    /// false only for a text of which no values exclude a part.</summary>
+    public bool Excludes { get; private set; }
+
     /// <summary>Lists the declarations of one text, read alone and for no target.</summary>
     /// <param name="kimigayo">The compiler service.</param>
     /// <param name="document">The text.</param>
     /// <returns>The declarations.</returns>
     public static WrittenDeclarations Of(Kimigayo kimigayo, SourceDocument document)
         => Of(new Compilation(kimigayo, new Project(kimigayo)).Kotonoha, document);
+
+    /// <summary>Tells what the Conditions of a module exclude of one text, by a parse of its own.</summary>
+    /// <param name="kimigayo">The compiler service.</param>
+    /// <param name="document">The text.</param>
+    /// <param name="conditions">The values of the module's Conditions (<see cref="Compilation.ConditionsOf"/>).</param>
+    /// <returns>The excluded parts.</returns>
+    public static ExcludedCode Excluded(Kimigayo kimigayo, SourceDocument document, IReadOnlyDictionary<string, BasicValue> conditions)
+    {
+        var compilation = new Compilation(kimigayo, new Project(kimigayo)) { Variables = conditions };
+        var written = Of(compilation.Kotonoha, document);
+        return new(conditions, compilation.Diagnostics.ExcludedRangesOf(document), written.failed);
+    }
 
     /// <summary>Lists the declarations of a text while it is added to a module.</summary>
     /// <param name="module">The module of a compilation without another text.</param>
@@ -125,6 +171,7 @@ internal sealed class WrittenDeclarations
         module.AddSource(document);
         compilation.Declarations = null;
         written.Finish(compilation.Diagnostics);
+        written.Excludes = compilation.Diagnostics.ExcludedRangesOf(document).Count != 0;
         return written;
     }
 
@@ -165,6 +212,10 @@ internal sealed class WrittenDeclarations
     /// <summary>Takes the header of an accessor in the body of the Property that is open.</summary>
     /// <param name="header">The header.</param>
     internal void Head(SourceSpan header) => this.open.Peek().Record.Clauses = [.. this.open.Peek().Record.Clauses, new(header.Start, header.End, header.End)];
+
+    /// <summary>Takes that an Error keeps a directive from selecting, so that what it excludes is excluded whatever its Condition says (SPEC 19.3, 19.4).</summary>
+    /// <param name="directive">The Condition of an <c>#if</c>, or the header of a <c>#case</c>.</param>
+    internal void Fail(SourceSpan directive) => this.failed.Add(directive.Start);
 
     /// <summary>Opens the entry of an <c>#if</c>; the end of the item in front of which it stands closes it.</summary>
     /// <param name="start">The start of its <c>#</c>.</param>
