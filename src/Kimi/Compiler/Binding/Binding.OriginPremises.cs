@@ -720,8 +720,8 @@ public sealed partial class Binding
     // Whether CollectOriginResolvers may read a declaration at `node`.
     private bool ResolvesAt(Koto node) => this.originDeclarations.ContainsKey(node) || this.initializerOrigins.ContainsKey(node);
 
-    // SPEC 8.2.3, 15.6.1, 15.3.7 (PLAN G2863): the Types that the facts of `scope` name (WhereType), each as the declaration's contract states it
-    // (StatedType), published once for what the declaration's premises and each use's proof read (ConstraintEnvironment.Stated): a clause keeps its
+    // SPEC 8.2.3, 15.6.1, 15.3.7 (PLAN G2863): the Types that the facts of `scope` name (WhereType), and the targets that they speak of (StatedSubject), each as the
+    // declaration's contract states it (StatedType), published once for what the declaration's premises and each use's proof read (ConstraintEnvironment.Stated): a clause keeps its
     // projections as written while the premises are bound, but the Type it names is the Type each resolves to, as in a signature, whose header
     // binds after them. Run where the scope's premises and the associated Types they read are complete: for the declarations before their formations
     // (BindDeclarations), for a body's functions with their rank (BindBodyFunctionConstraints) and, by the premises supplied so far, for a use
@@ -752,10 +752,8 @@ public sealed partial class Binding
         {
             foreach (var fact in environment.Facts)
             {
-                if (WhereType(fact) is { } written && NamesStatedType(written) && this.StatedType(written, scope) is var form && !ReferenceEquals(form, written))
-                {
-                    this.statedForms.Add((written, form));
-                }
+                State(WhereType(fact));
+                State(fact.Subject is { Stands: not null } made ? made : null);
             }
 
             foreach (var (written, form) in this.statedForms)
@@ -769,6 +767,14 @@ public sealed partial class Binding
         {
             this.statedForms.Clear();
             this.CloseQuerySite(site);
+        }
+
+        void State(BoundType? written)
+        {
+            if (written is not null && NamesStatedType(written) && this.StatedType(written, scope) is var form && !ReferenceEquals(form, written))
+            {
+                this.statedForms.Add((written, form));
+            }
         }
     }
 
@@ -858,7 +864,7 @@ public sealed partial class Binding
 
             for (var i = 0; types is null && i < constraints.IdentityFacts.Count; i++)
             {
-                var (subject, required) = (constraints.IdentityFacts[i].Subject!, constraints.Stated(constraints.IdentityFacts[i].RequiredType!));
+                var (subject, required) = (constraints.StatedSubject(constraints.IdentityFacts[i]), constraints.Stated(constraints.IdentityFacts[i].RequiredType!));
                 this.IdentityPremises(environment, subject, required, from, null);
                 this.IdentityPremises(environment, required, subject, from, null);
             }
@@ -897,11 +903,12 @@ public sealed partial class Binding
         var constraints = scope.Constraints!;
         foreach (var fact in constraints.Facts)
         {
-            if (fact is not { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } || HirTables.Symbol(contract.Declaration)?.Contract is not { } shape)
+            if (fact is not { Kind: ConstraintKind.Contract, Subject: not null, Contract: { } contract } || HirTables.Symbol(contract.Declaration)?.Contract is not { } shape)
             {
                 continue;
             }
 
+            var subject = constraints.StatedSubject(fact);
             var reference = this.Instantiated(constraints.Stated(contract.Type!), types);
             if (types is not null && reference is not null && this.Instantiated(subject, types) is { CarriesOrigin: true } self)
             {
@@ -1054,7 +1061,7 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.2.3, 15.2.3 (Q-1767): an unresolved projection is one Type with the key of its class in the view whose premises the graph holds
+    // SPEC 8.2.3, 15.2.3 (Q-1767): an unresolved projection, or a target made of a Type, is one Type with the key of its class in the view whose premises the graph holds
     // (Premised; ClassKey, Origins kept), so their atoms outlive each other, however many identities stand between them. Both edges or none:
     // a written identity gave both already (IdentityPremises), so one is looked for, at the projection's end, whose incoming edges are few;
     // a key's are as many as its class has projections. They are of rule Identity, which identity's own Origin judgment sets aside. A class
@@ -1068,7 +1075,7 @@ public sealed partial class Binding
             return false;
         }
 
-        while (from < closure.NodeCount && closure.Origin(from)?.Projection is null)
+        while (from < closure.NodeCount && closure.Origin(from)?.Named is null)
         {
             from++;
         }
@@ -1081,7 +1088,7 @@ public sealed partial class Binding
         var count = closure.NodeCount;
         for (; from < count; from++)
         {
-            if (closure.Origin(from) is { Projection: not null } atom && this.KeyAtom(atom, classes) is var key &&
+            if (closure.Origin(from) is { Named: not null } atom && this.KeyAtom(atom, classes) is var key &&
                 this.PremiseNode(environment, key) is var other && other != from && !closure.HasEdge(other, from, OriginPremiseRule.Identity))
             {
                 AddPremiseEdge(closure, from, other, OriginPremiseRule.Identity, RegionCases.Every);

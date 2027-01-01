@@ -235,13 +235,9 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
         }
     }
 
-    /// <summary>Applies a parsed declaration header when the corresponding member kind is still empty.</summary>
-    /// <param name="modifier">The written modifiers.</param>
-    /// <param name="genericArguments">The generic parameters, if declared.</param>
-    /// <param name="origins">The origin names, if declared.</param>
-    /// <param name="attributes">The selected fragment's Attribute chain.</param>
-    /// <returns><see langword="true"/> when this header declares the container's modifiers; a later header's must agree with them.</returns>
-    internal bool AddHeader(ModifierKind modifier, List<TypeKoto>? genericArguments, List<string>? origins, AttributeKoto? attributes)
+    /// <summary>Begins a fragment of the container (SPEC 6.1.2): its members and Attributes are the fragment's from here on.</summary>
+    /// <param name="attributes">The fragment's Attribute chain.</param>
+    internal void AddFragment(AttributeKoto? attributes)
     {
         this.fragmentOrdinal++;
         if (attributes is not null)
@@ -261,7 +257,16 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
                 previous.Parent = last;
             }
         }
+    }
 
+    /// <summary>Applies a parsed declaration header when the corresponding member kind is still empty. A <c>rootgroup</c> without an access word
+    /// has none: its group takes the access of a declaration that states one (SPEC 6.1.1).</summary>
+    /// <param name="modifier">The written modifiers.</param>
+    /// <param name="genericArguments">The generic parameters, if declared.</param>
+    /// <param name="origins">The origin names, if declared.</param>
+    /// <returns><see langword="true"/> when this header declares the container's modifiers; a later header's must agree with them.</returns>
+    internal bool AddHeader(ModifierKind modifier, List<TypeKoto>? genericArguments, List<string>? origins)
+    {
         if (this.hasBindingHeader)
         {
             // Enums and contracts are closed declarations, even when repeated headers agree.
@@ -771,7 +776,8 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
         var container = this.GetOrAddDeclarationContainer(declaration.Name, tokenKind, state, token.Span, declaration.GenericArguments?.Count ?? 0, reader.CodeContext);
         reader.Declare(container, declaration.NameSpan, reader.PreviousSyntaxEnd, state.AttributeKoto, declaration.GenericArguments);
         reader.Hover(container, nameSpan);
-        if (container.AddHeader(state.ModifierKind, declaration.GenericArguments, declaration.Origins, state.AttributeKoto))
+        container.AddFragment(state.AttributeKoto);
+        if (container.AddHeader(state.ModifierKind, declaration.GenericArguments, declaration.Origins))
         {
             Parser.JudgeProtectedPlacement(container, (DeclarationContainerKoto)container.Parent!);
         }
@@ -897,7 +903,6 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
             !(token.Kind is TokenKind.Computed or TokenKind.Property && reader.PeekKind(1).IsIdentifierOrContextualKeyword()))
         {
             this.AddLast(Parser.ParseEnumCase(ref reader));
-            reader.ExpectLineEnd();
             return true;
         }
 
@@ -1186,7 +1191,6 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
                 }
 
                 this.AddLast(new SyntaxFormKoto(ref reader, span, KotoKind.ConditionalConformance, string.Empty, [constraint, premises], separator: " when "));
-                reader.ExpectLineEnd();
                 return;
             }
 
@@ -1324,6 +1328,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
         public void ParseItem(ref TokenReader reader)
         {
             this.owner.Of(ref reader).ParseMemberItem(ref reader, ref this.state, this.owner.Container);
+            reader.ExpectItemEnd();
             this.owner.Release(ref reader);
         }
 

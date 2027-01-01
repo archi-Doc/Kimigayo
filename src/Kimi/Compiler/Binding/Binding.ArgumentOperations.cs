@@ -138,8 +138,7 @@ public sealed partial class Binding
     private static bool IsTransfer(Koto source) => KotoHelper.UnwrapParentheses(source) is ConversionKoto transfer && HirTables.Conversion(transfer) == ConversionBinding.Transfer;
 
     private static ConstraintProof ProjectedReceiverProof(BindingSymbol implementation, BoundAccessor? accessor = null)
-        // SPEC 12.7.1: a shared receiver grants only read/shared-borrow effects.
-        // Exclusive receivers still require the receiver-preservation fixed point.
+        // A shared receiver only reads. A projected exclusive one is valid too, since its body keeps SPEC 12.7, and is not implemented (PLAN G2608).
         // It reads the receiver's shape alone, whether or not the declaration failed: a use rests on that failure at Check (SPEC 23.1.2).
         => (accessor?.Receiver?.Semantics ?? ReceiverShape(implementation)) is SemanticsKind.Ref or SemanticsKind.ObjRef ? ConstraintProof.Proven : ConstraintProof.Unknown;
 
