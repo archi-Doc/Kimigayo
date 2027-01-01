@@ -98,6 +98,7 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
     private readonly HashSet<BoundType> compared = new(ReferenceEqualityComparer.Instance); // A comparison's distinct parts, Leaves' own,
     private readonly List<BoundType> parts = []; // in the order in which they are met.
     private readonly List<ComparisonNode> leaves = []; // The leaves a comparison runs (Leaves), a stack.
+    private readonly List<Atom> published = []; // What published rows add (Row), a stack.
     private readonly List<MirDropStep> destroyed = []; // MirDropTable.Destroyed's steps of the Drop being read (Dropped).
     private readonly MirReach reach = new(); // The blocks a body with a case branch reaches under the view (Local).
     private readonly Locals libraryLocals = new(); // The library segment's local facts, kept while the segment holds.
@@ -333,24 +334,13 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
         var subst = call.Subst;
         if (call.Arg == 0 && types.Published(symbol) is { } row)
         {
-            if (row.Runs is { } requirement)
+            var start = this.Row(symbol, subst, row);
+            for (var i = start; i < this.published.Count; i++)
             {
-                this.Item(new(this.Below(symbol, subst, row.On, out _), Requires, requirement, TyCtxt.Contract(requirement)));
+                this.Item(this.published[i]);
             }
 
-            for (var destroys = row.Destroys; destroys != 0; destroys &= destroys - 1)
-            {
-                this.Item(new(this.Below(symbol, subst, BitOperations.TrailingZeroCount(destroys), out _), Drop, null));
-            }
-
-            if (row.Calls >= 0)
-            {
-                // SPEC 4.9.6, 8.11.4: the row's Callable input, called through a shared borrow of the actual argument with its one
-                // signature (its destruction is a Destroys slot).
-                var signature = this.CallsSignature(symbol, subst, row.Calls);
-                this.Item(new(signature is null ? null : this.Below(symbol, subst, row.Calls, out _), Shared, null, Signature: signature));
-            }
-
+            this.published.RemoveRange(start, this.published.Count - start);
             return;
         }
 
@@ -370,12 +360,31 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
         this.Enter(null, subst, symbol);
     }
 
-    // SPEC 4.9.6, 8.11.4: the one signature a published row's Callable input is called with (TyCtxt.CallsSignature) at the call's
-    // substitution, as Binding states it; none where its instance is past Binding's storage bound, as Below's (Deep: Item, Process).
-    private BoundType? CallsSignature(BindingSymbol callee, Subst? subst, int slot)
+    // SPEC 4.9.6: what a published operation's row adds at a call, pushed on `published` from the returned start for the caller to record (Function) or
+    // to run (Enter): the requirement it runs, what it destroys and the calls of its Callable input, through a shared borrow of the actual argument
+    // with its one signature (8.11.4; TyCtxt.CallsSignature) at the call's substitution, as Binding states it (its destruction is a Destroys slot). An
+    // instance past Binding's storage bound has no Type (Below), which both read as Deep.
+    private int Row(BindingSymbol symbol, Subst? subst, in (BindingSymbol? Runs, int On, int Destroys, int Calls) row)
     {
-        var declared = types.CallsSignature(callee, slot);
-        return subst is null ? declared : types.ReadableInstance(declared, subst);
+        var start = this.published.Count;
+        if (row.Runs is { } requirement)
+        {
+            this.published.Add(new(this.Below(symbol, subst, row.On, out _), Requires, requirement, TyCtxt.Contract(requirement)));
+        }
+
+        for (var destroys = row.Destroys; destroys != 0; destroys &= destroys - 1)
+        {
+            this.published.Add(new(this.Below(symbol, subst, BitOperations.TrailingZeroCount(destroys), out _), Drop, null));
+        }
+
+        if (row.Calls >= 0)
+        {
+            var declared = types.CallsSignature(symbol, row.Calls);
+            var signature = subst is null ? declared : types.ReadableInstance(declared, subst);
+            this.published.Add(new(signature is null ? null : this.Below(symbol, subst, row.Calls, out _), Shared, null, Signature: signature));
+        }
+
+        return start;
     }
 
     // A broken contract Local meets at the call it reads (the class header's one form with a site; DECISIONS R4-M148's path, as A5's

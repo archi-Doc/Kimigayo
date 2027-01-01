@@ -396,22 +396,13 @@ internal sealed partial class MirEffects
     {
         if (types.Published(symbol) is { } row)
         {
-            if (row.Runs is { } requirement)
+            var start = this.Row(symbol, subst, row);
+            for (var i = start; i < this.published.Count; i++)
             {
-                this.Process(new(this.Below(symbol, subst, row.On, out _), Requires, requirement, TyCtxt.Contract(requirement)));
+                this.Process(this.published[i]);
             }
 
-            for (var destroys = row.Destroys; destroys != 0; destroys &= destroys - 1)
-            {
-                this.Process(new(this.Below(symbol, subst, BitOperations.TrailingZeroCount(destroys), out _), Drop, null));
-            }
-
-            if (row.Calls >= 0)
-            {
-                var signature = this.CallsSignature(symbol, subst, row.Calls); // SPEC 4.9.6, 8.11.4: its Callable input's calls.
-                this.Process(new(signature is null ? null : this.Below(symbol, subst, row.Calls, out _), Shared, null, Signature: signature));
-            }
-
+            this.published.RemoveRange(start, this.published.Count - start);
             return;
         }
 
