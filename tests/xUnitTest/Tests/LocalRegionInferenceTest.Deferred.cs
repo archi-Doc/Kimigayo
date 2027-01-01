@@ -90,6 +90,44 @@ public partial class LocalRegionInferenceTest
     public void AnAssignmentInitializesALocalWhereverItStands(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, GivenTypes + program + GivenMain, records);
 
+    // SPEC 15.6.1, 15.2.3: a written Type over a projection that names the local's Origin is judged on the value that the assignments give it, wherever the Type stands: behind the last local
+    // and before another (later-), in a callback, whose body reads the Origin as fixed (inner-), with a callback's local between (between-), inside the assignment (inside-), and where the
+    // declaration failed (failed-). A premise over the whole projection proves it where its parts do not (whole-).
+    [Theory]
+    [InlineData("last-v", "K and Owned", "", "a", "return none<ref{b}/P.(K).X{k}>(a)", "")]
+    [InlineData("last-i", "K and Owned", "", "near@ref", "return none<ref{b}/P.(K).X{k}>(a)", "UnsatisfiedOriginRelation_Kd: return none<ref{b}/P.(K).X{k}>(a)")]
+    [InlineData("later-i", "K and Owned", "", "near@ref", "let r = none<ref{b}/P.(K).X{k}>(a)\n    return r", "UnsatisfiedOriginRelation_Kd: let r = none<ref{b}/P.(K).X{k}>(a)")]
+    [InlineData("part-i", "K", "", "a", "return none<ref{b}/P.(K).X{k}>(a)", "UnprovenOriginRelation_Kd: return none<ref{b}/P.(K).X{k}>(a)")]
+    [InlineData("whole-v", "K", ", h: Option<ref{b}/P.(K).X{b}>", "a", "return none<ref{b}/P.(K).X{k}>(a)", "")]
+    [InlineData("whole-later-v", "K", ", h: Option<ref{b}/P.(K).X{b}>", "a", "let r = none<ref{b}/P.(K).X{k}>(a)\n    return r", "")]
+    [InlineData("whole-i", "K", ", h: Option<ref{q}/P.(K).X{q}>", "a", "return none<ref{b}/P.(K).X{k}>(a)", "UnprovenOriginRelation_Kd: return none<ref{b}/P.(K).X{k}>(a)")]
+    [InlineData("inner-v", "K and Owned", "", "c", "return (func [a] () -> ref{b}/i32 => none<ref{b}/P.(K).X{k}>(a))()", "")]
+    [InlineData("inner-i", "K and Owned", "", "near@ref", "return (func [a] () -> ref{b}/i32 => none<ref{b}/P.(K).X{k}>(a))()", "UnprovenOriginRelation_Kd: return (func [a] () -> ref{b}/i32 => none<ref{b}/P.(K).X{k}>(a))()")]
+    [InlineData("inner-whole-v", "K", ", h: Option<ref{b}/P.(K).X{b}>", "a", "return (func [a] () -> ref{b}/i32 => none<ref{b}/P.(K).X{k}>(a))()", "")]
+    [InlineData("between-v", "K and Owned", "", "c", "return first(none<ref{b}/P.(K).X{k}>(a), (func [a] () -> ref{b}/i32\n        let r = a\n        return r\n    )())", "")]
+    [InlineData("between-i", "K and Owned", "", "near@ref", "return first(none<ref{b}/P.(K).X{k}>(a), (func [a] () -> ref{b}/i32\n        let r = a\n        return r\n    )())", "UnsatisfiedOriginRelation_Kd: return first(none<ref{b}/P.(K).X{k}>(a), (func [a] () -> ref{b}/i32")]
+    [InlineData("failed-i", "K", "", "\"3\"", "return none<ref{b}/P.(K).X{k}>(a)", "TypeMismatch_Kd: * | UnprovenOriginRelation_Kd: return none<ref{b}/P.(K).X{k}>(a)")]
+    public void AProjectionOverAGivenLocalsOriginIsJudgedOnItsValue(string form, string premises, string input, string value, string rest, string records)
+    {
+        var head = "contract K\n    associate X{origin step}\nfunc none<T>(a: ref/i32) -> ref{a}/i32 => a\nfunc first {origin c} (x: ref{c}/i32, y: ref{c}/i32) -> ref{c}/i32 => x\n" +
+            $"func f<P is {premises}> {{origin b{(input.Contains("{q}", StringComparison.Ordinal) ? ", origin q" : string.Empty)}}} (a: ref{{b}}/i32, c: ref{{b}}/i32{input}) -> ref{{b}}/i32\n    let near: i32 = 3\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, $"{head}    let v: ref{{origin k}}/i32 = {value}\n    {rest}\n{GivenMain}", records.Replace("*", $"let v: ref{{origin k}}/i32 = {value}", StringComparison.Ordinal));
+        CompilationTestHelper.AssertRecordsAtLines(form + ", given later", $"{head}    let v: ref{{origin k}}/i32\n    v = {value}\n    {rest}\n{GivenMain}", records.Replace("*", $"v = {value}", StringComparison.Ordinal));
+    }
+
+    // The same where only an assignment can write the Type (inside-: an initializer names no Origin of its own local, 15.3.4) or give two values (ways-).
+    [Theory]
+    [InlineData("inside-v", "K and Owned", "v = none<ref{k}/P.(K).X{k}>(a)\n    return v", "")]
+    [InlineData("inside-i", "K", "v = none<ref{k}/P.(K).X{k}>(a)\n    return v", "UnprovenOriginRelation_Kd: v = none<ref{k}/P.(K).X{k}>(a)")]
+    [InlineData("inside-near-i", "K and Owned", "v = none<ref{b}/P.(K).X{k}>(near@ref)\n    return a", "UnsatisfiedOriginRelation_Kd: v = none<ref{b}/P.(K).X{k}>(near@ref)")]
+    [InlineData("ways-i", "K and Owned", "if way\n        v = a\n    else\n        v = near@ref\n    return none<ref{b}/P.(K).X{k}>(a)", "UnsatisfiedOriginRelation_Kd: return none<ref{b}/P.(K).X{k}>(a)")]
+    public void AProjectionInsideTheAssignmentIsJudgedToo(string form, string premises, string rest, string records)
+    {
+        var head = "contract K\n    associate X{origin step}\nfunc none<T>(a: ref/i32) -> ref{a}/i32 => a\n" +
+            $"func f<P is {premises}> {{origin b}} (way: bool, a: ref{{b}}/i32, c: ref{{b}}/i32) -> ref{{b}}/i32\n    let near: i32 = 3\n    let v: ref{{origin k}}/i32\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, $"{head}    {rest}\n{GivenMain}", records);
+    }
+
     // The values that the locals keep when they run: of two branches, of a `match`, of a loop's rounds, through a Closure and through a callback's holder.
     [Fact]
     public void AGivenLocalKeepsItsValue()

@@ -5629,6 +5629,7 @@ public sealed partial class Binding
                 throw new InvalidOperationException("A close waited at its body's end (InternalInvariant; O-799 (P)).");
             }
 
+            this.AddOwnAtomRows(); // SPEC 15.3.6: each is checked against the value that its slot has now.
             settled = this.SettleSignatureRows();
         }
 
@@ -6103,8 +6104,8 @@ public sealed partial class Binding
         this.placeParts.Clear();
     }
 
-    // Whether a `let` close waits for its body's end, a call (SolveWaitedCalls) or a nested signature's row (SettleSignatureRows).
-    private bool EntriesWait => this.pendingCloses.Count != 0 || this.waitedRegions.Count != 0 || this.signatureRows.Count != 0;
+    // Whether a `let` close waits for its body's end, a call (SolveWaitedCalls), a nested signature's row (SettleSignatureRows) or a row over an atom (AddOwnAtomRows).
+    private bool EntriesWait => this.pendingCloses.Count != 0 || this.waitedRegions.Count != 0 || this.signatureRows.Count != 0 || this.ownAtomRows.Count != 0;
 
     // O-799 (P): once every body of the pass has ended (LeaveBody; EndUnboundBodies), nothing waits: each called CompletePendingCloses. Nor does anything once the
     // pass's failures are produced: a row that what they owe forms then (OweCaptures, OweCopies) stands in the body, never in a nested signature, and
@@ -6113,7 +6114,7 @@ public sealed partial class Binding
     {
         if (this.EntriesWait)
         {
-            throw new InvalidOperationException("A `let` close, a call or a nested signature's row waited past its body (InternalInvariant; O-799 (P): CompletePendingCloses).");
+            throw new InvalidOperationException("A `let` close, a call or a row waited past its body (InternalInvariant; O-799 (P): CompletePendingCloses).");
         }
     }
 
