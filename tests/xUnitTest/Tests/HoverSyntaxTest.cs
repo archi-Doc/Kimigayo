@@ -64,6 +64,24 @@ public sealed class HoverSyntaxTest
         Assert.Equal("struct Box<T>\n    T is Copy\n    Self is Copy when T is Copy", HoverBuilder.Header(type));
     }
 
+    // Each clause of a container, and of a conditional conformance's block, in the header; no other member.
+    [Theory]
+    [InlineData("contract C\n    associate Item{origin a} for ref{a}/Self\n        a outlives a\n    associate Next is Copy\n    effect Take.take confined\n    func f(self)\n", "contract C\n    associate Next is Copy\n    associate Item{origin a} for ref{a}/Self\n        a outlives a\n    effect Take.take confined")]
+    [InlineData("struct S<T is Copy>\n    Self is P when T is Equatable\n        associate Item is i32\n        func f(self) => ()\n    let x: T\n", "struct S<T is Copy>\n    Self is P when T is Equatable\n        associate Item is i32")]
+    public void AContainersHeaderHasEachClause(string source, string expected)
+        => Assert.Equal(expected, HoverBuilder.Header(Create(source).HoverAnchors.First(static a => a.Syntax is DeclarationContainerKoto { Name.Length: 1 }).Syntax));
+
+    // The guard reads each clause before a writer does, every condition of a conditional conformance too.
+    [Fact]
+    public void AClauseBeyondTheDepthIsRefused()
+    {
+        var deep = $"{new string('(', 70)}Copy{new string(')', 70)}";
+        foreach (var source in new[] { $"struct S<T>\n    T is {deep}\n", $"struct S<T, U, V>\n    Self is Copy when T is Copy, U is Copy, V is {deep}\n" })
+        {
+            Assert.Throws<HoverLimitException>(() => HoverBuilder.Header(Create(source).HoverAnchors.First(static a => a.Syntax is StructKoto).Syntax));
+        }
+    }
+
     private static string Text(Compilation.HoverAnchor anchor) => anchor.Source.SourceText.Substring(anchor.Token.Start, anchor.Token.Length);
 
     private static Compilation Create(string source, bool collect = true)
