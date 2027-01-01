@@ -149,8 +149,8 @@ internal static class TextEdits
         static string[] Told(SourceDocument text) => [.. Enumerable.Range(0, Count(text)).Select(x => string.Concat(text.GetLineSpan(x), x + 1 < text.LineCount ? "\n" : string.Empty))];
     }
 
-    /// <summary>Finds edits that make one text from another: for each block of lines that differ (<see cref="Blocks"/>) the one that is left without the common
-    /// beginning and end, and one for each other line whose end is of another kind.</summary>
+    /// <summary>Finds edits that make one text from another: for each block of lines that differ (<see cref="Blocks"/>), and of one with as many lines on both
+    /// sides for each line, the one that is left without the common beginning and end, and one for each other line whose end is of another kind.</summary>
     /// <param name="before">The text that is edited.</param>
     /// <param name="after">The text that the edits make.</param>
     /// <returns>The edits in the order of their places; none divides a CRLF or a character, in either text.</returns>
@@ -167,7 +167,13 @@ internal static class TextEdits
             }
 
             (line, later) = (block.Line + block.Count, block.Later + block.LaterCount);
-            Add(Start(before, block.Line), Lines(before, block.Line, block.Count), Lines(after, block.Later, block.LaterCount));
+
+            // As many lines as before are changed line by line, so that no edit holds what stays between the changes of two.
+            var pieces = block.Count == block.LaterCount ? block.Count : 1;
+            for (var i = 0; i < pieces; i++)
+            {
+                Add(Start(before, block.Line + i), Lines(before, block.Line + i, block.Count / pieces), Lines(after, block.Later + i, block.LaterCount / pieces));
+            }
         }
 
         return [.. edits];

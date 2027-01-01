@@ -108,6 +108,12 @@ public sealed partial class McpEditTest
         (json, _) = await client.TryAsync(new { project = "App", @base = Number(json), @from = state });
         Assert.Equal("2 0 1", Counts(json));
 
+        // Two changed lines side by side, in one quotation: what stands in each and stays is in neither change.
+        this.Write("App/main.kimi", "func a() -> i32 => none\nfunc b() -> i32 => none\n");
+        state = await this.Take(client);
+        (json, _) = await Edit(client, state, new { document = "main.kimi", quote = "func a() -> i32 => none\nfunc b() -> i32 => none", @new = "func a() -> i32 => none + 1\nfunc b() -> i32 => none + 2" });
+        Assert.Equal("2 0 0", Counts(json));
+
         static string Counts(JsonElement json) => json.GetProperty("difference").GetProperty("units")[0] is var unit ? $"{unit.GetProperty("stayed")} {unit.GetProperty("new")} {unit.GetProperty("gone")}" : string.Empty;
     }
 
