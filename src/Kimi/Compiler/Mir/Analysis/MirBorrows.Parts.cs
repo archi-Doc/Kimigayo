@@ -23,6 +23,10 @@ internal sealed partial class MirBorrows
     private readonly HashSet<int> named = []; // The arguments of a path's components with a path of their own, a base's -1 (Named).
     private PathPart[] parts = []; // By path.
 
+    // Whether the components of a Type do not show what its destruction uses: a handle's, and those of a Type with a `drop`, which is given all of the value; a
+    // library Type's too, for it destroys what its arguments hold behind raw pointers (MirTypes.LibraryDrop).
+    private static bool DropsWhole(BoundType type) => type.Kind == BoundTypeKind.Semantics || AdtDef.DestructorSymbol(type) is not null;
+
     // The part of its root that a Place names, up to its first dereference or index other than a constant one.
     private MirPlace Inline(MirPlace place) => this.Until(place, static x => x != MirStepClass.Inline);
 
@@ -88,10 +92,6 @@ internal sealed partial class MirBorrows
         part.Map ??= at.Parent < 0 ? -1 : this.Compose(this.MapAt(at.Parent), this.flows.PartPositions(this.TypeAt(at.Parent)!, at.Kind, at.Arg, this.TypeAt(path)!));
         return part.Map.Value;
     }
-
-    // Whether the components of a Type do not show what its destruction uses: a handle's, and those of a Type with a `drop`, which is given all of the value; a
-    // library Type's too, for it destroys what its arguments hold behind raw pointers (MirTypes.LibraryDrop).
-    private static bool DropsWhole(BoundType type) => type.Kind == BoundTypeKind.Semantics || AdtDef.DestructorSymbol(type) is not null;
 
     // The components of a path that have a path of their own.
     private HashSet<int> Named(int path)
