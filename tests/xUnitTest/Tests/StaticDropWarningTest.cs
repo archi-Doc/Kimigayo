@@ -6,7 +6,7 @@ using Xunit;
 namespace XunitTest;
 
 /// <summary>SPEC 17.5.5: a static Field whose Type can run a `drop` declared outside Kimi, which the end of the program does not run (22.4.3), gets one
-/// Warning at its declaration, with the first such `drop` of the destruction's order as its related location. The Type as it is written decides, not
+/// Warning at its declaration, with the first such `drop` that the walk over its parts meets as its related location. The Type as it is written decides, not
 /// the value, and what it does not show is passed by.</summary>
 public class StaticDropWarningTest
 {

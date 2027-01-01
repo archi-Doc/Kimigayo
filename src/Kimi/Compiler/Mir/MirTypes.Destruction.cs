@@ -148,7 +148,8 @@ internal static partial class MirTypes
 
     /// <summary>Gets whether a Type is a library one that declares a `drop`, which is not user-defined (SPEC 15.6.6): all it does with user
     /// values is to destroy those of the Type's arguments (SPEC 4.9.6), which its Fields hold behind raw pointers. So the
-    /// <see cref="Destruction"/> walk goes on into the arguments, and its visitors take the `drop` itself for no user-defined body.</summary>
+    /// <see cref="Destruction"/> walk goes on into the arguments, and its visitors take the `drop` itself for no user-defined body.
+    /// Kimi's `Weak`, which declares no `drop` yet, will destroy no value of its argument (SPEC 13.6.3): none of these then.</summary>
     /// <param name="type">The Type.</param>
     /// <returns>Whether it is one.</returns>
     internal static bool LibraryDrop(BoundType type) => AdtDef.Destructor(type) is { Kotonoha.Syntax.IsLibrary: true };
@@ -228,8 +229,7 @@ internal static partial class MirTypes
         }
     }
 
-    // DeclaredDrop's visitor: the walk stops at the first `drop` declared outside Kimi and goes on into a handle's payload. Kimi's `Weak`, which
-    // declares no `drop` yet, will be the one library Type whose `drop` destroys no value of its Type argument (SPEC 13.6.3).
+    // DeclaredDrop's visitor: the walk stops at the first `drop` declared outside Kimi and goes on into a handle's payload.
     private struct DropFinder(TyCtxt types, Dictionary<BoundType, byte> entered) : IMirDestruction
     {
         internal Parsing.FunctionKoto? Found { get; private set; }
