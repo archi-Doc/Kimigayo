@@ -58,7 +58,7 @@ internal sealed partial class MirBorrows
     }
 
     /// <summary>Forms the graph of one `drop` body that a destruction runs, or of an erased one. No one sees what an erased one does, so the part's
-    /// names are one group, which this body decides as at a call; a group of a known one is not decided: each of it leads to each other.</summary>
+    /// names are one group; a group is decided as at a call.</summary>
     /// <param name="drop">The `drop`; null for an erased destruction.</param>
     /// <param name="part">The part of the destroyed Place's Type that it destroys, numbered with it.</param>
     /// <param name="whole">The Place's Type, numbered (<see cref="TyCtxt.Numbered"/>).</param>
@@ -67,7 +67,8 @@ internal sealed partial class MirBorrows
     /// <returns>The graph's number, for <see cref="Flow(int)"/>.</returns>
     internal int FormFlow(BindingSymbol? drop, BoundType part, BoundType whole, BoundType type, SourceRef site)
     {
-        var contract = drop is null ? ContractFlow.None : types.Premises(drop, types.Synthesized(drop, part, [], []), this.body.Key.Decl, cases.View);
+        var subst = drop is null ? null : types.Synthesized(drop, part, [], []);
+        var contract = drop is null ? ContractFlow.None : types.Premises(drop, subst, this.body.Key.Decl, cases.View);
         var row = this.contracts.Flow(this.program, contract);
         var first = this.graphNodes.Count;
         var places = types.Positions(part);
@@ -104,15 +105,7 @@ internal sealed partial class MirBorrows
         }
         else
         {
-            for (var start = 0; start < row.Unseen.Length; start += contract.GroupWords)
-            {
-                this.GatherGroup(row.Unseen.Slice(start, contract.Words));
-                foreach (var from in this.meeting)
-                {
-                    this.AddUnseenPairs(from, row, start);
-                }
-            }
-
+            this.AddUnseen(row, (type, subst), site);
             this.AddEdges(contract, this.contracts.Decide(row, this.unseenPairs, this.barredPairs), first);
         }
 
@@ -146,7 +139,7 @@ internal sealed partial class MirBorrows
 
         this.AddEnd(contract, MirContracts.Output(call), call.Target >= 0 ? cases.KnownTypeOf(call.Place) : null, lent: false);
         this.unseenPairs.Clear();
-        this.AddUnseen(row, call, site);
+        this.AddUnseen(row, row.Unseen.IsEmpty ? default : this.Behind(call), site);
         this.barredPairs.Clear();
         if (!lent)
         {
@@ -293,14 +286,14 @@ internal sealed partial class MirBorrows
     }
 
     // SPEC 15.6.4, a body that the call does not see: what this body lets each group of the call's contract relate, one node to another each.
-    private void AddUnseen(ContractRow row, in MirTerminator call, SourceRef site)
+    private void AddUnseen(ContractRow row, (BoundType? Closure, Subst? Subst) behind, SourceRef site)
     {
         if (row.Unseen.IsEmpty)
         {
             return;
         }
 
-        var behind = this.BeginGroups(call, site);
+        this.BeginGroups(site);
         var nodes = row.Premises.Origins;
         foreach (var node in nodes)
         {
@@ -380,12 +373,9 @@ internal sealed partial class MirBorrows
         }
     }
 
-    // What a call gives its contract, once Reaches answers for this view.
-    private (BoundType? Closure, Subst? Subst) BeginGroups(in MirTerminator call, SourceRef site)
-    {
-        this.BeginGroups(site);
-        return types.BehindContract(call.Callee.Symbol, call.Callee.Subst, call.Callee.Kind == MirCalleeKind.Value ? cases.TypeOf(call.Operand) : null, cases.View);
-    }
+    // What a call gives its contract.
+    private (BoundType? Closure, Subst? Subst) Behind(in MirTerminator call)
+        => types.BehindContract(call.Callee.Symbol, call.Callee.Subst, call.Callee.Kind == MirCalleeKind.Value ? cases.TypeOf(call.Operand) : null, cases.View);
 
     // Lets Reaches answer for this view.
     private void BeginGroups(SourceRef site)
@@ -448,7 +438,7 @@ internal sealed partial class MirBorrows
             {
                 if (nodes[to].OwnedType is not null && (contract.Has(row.Closed, from, to) || this.unseenPairs.Contains((from, to))))
                 {
-                    behind = this.groupEnds.Count == 0 ? this.BeginGroups(call, site) : behind;
+                    behind = this.groupEnds.Count == 0 ? this.Behind(call) : behind;
                     this.AddRegionEnds(from, nodes[from], behind, call);
                     break;
                 }
@@ -460,6 +450,7 @@ internal sealed partial class MirBorrows
             return;
         }
 
+        this.BeginGroups(site);
         for (short to = 0; to < nodes.Length; to++)
         {
             if (nodes[to].OwnedType is not null)
@@ -557,6 +548,12 @@ internal sealed partial class MirBorrows
         for (var i = 0; i < origin.Operands.Count; i++)
         {
             this.AddGroupEnds(node, choice, origin.Operands[i], behind);
+        }
+
+        if (origin.Operands.Count == 0 && behind is { Closure: { } place, Subst: { } subst })
+        {
+            this.AddGroupEnds(node, choice, types.OriginBehind(origin, (null, subst)) ?? origin, (place, null)); // Of a destroyed part its `drop` has the numbers, which count the positions of the Place.
+            return;
         }
 
         if (origin.Operands.Count == 0)
