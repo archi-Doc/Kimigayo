@@ -120,10 +120,10 @@ public class StaticInitializationTest
     }
 
     // SPEC 22.4.4, 22.4.3: each instance of a generic container has its own slots, whichever body names them: each is initialized once at its
-    // first access and destroyed at shutdown, the `let` ones in the reverse of the order they became Initialized.
+    // first access, and the end of the program destroys none.
     [Fact]
     public void EachInstanceOfAContainerHasItsOwnSlots()
-        => ScalarEmissionTest.EmitFixture("StaticInstances", Instances, "start\nstart\nstart\n12 16 14 32 10 14\nres 14\nres 10\n");
+        => ScalarEmissionTest.EmitFixture("StaticInstances", Instances, "start\nstart\nstart\n12 16 14 32 10 14\n");
 
     // SPEC 7.7.2 (its first example), 22.4.3: a Closure in a static Property's accessor reads the Property's storage at each call, a static
     // access and no capture.
@@ -180,21 +180,6 @@ public class StaticInitializationTest
         ScalarEmissionTest.EmitFixture("StaticInstanceNames", Source, "none\nsome\n12 12 1\n");
     }
 
-    // SPEC 22.4.3: shutdown destroys a value of a Type past the destruction walk's bound of 32 (MirTypes.Bound), part by part.
-    [Fact]
-    public void ShutdownDestroysAValuePastTheWalksBound()
-    {
-        var (type, value) = ("Res", "Res.init()");
-        for (var i = 0; i < 40; i++)
-        {
-            (type, value) = ($"(i32, {type})", $"({i}, {value})");
-        }
-
-        var source = $"struct Res\n    public init() => ()\n    drop => Console.writeLine(\"res\")\ngroup G\n    public let deep: {type} = {value}\n" +
-            "require G.deep.0 == 39 else => $abort(\"deep\")\n";
-        ScalarEmissionTest.EmitFixture("StaticDeepType", source, "res\n");
-    }
-
     [Fact]
     public void InitializationOrderFollowsDependencies()
     {
@@ -241,13 +226,10 @@ public class StaticInitializationTest
         }
     }
 
-    // SPEC 22.4.3, 16.3.2: after main, shutdown destroys the initialized `var` slots, then the `let` slots, each group in the reverse of the
-    // order they became Initialized (inner before outer, whose initializer reads it), a slot never accessed not at all. A replaced value is
-    // destroyed at the replacement, during shutdown too (younger's drop replaces older's), the last of an rc value's owners destroys it, a
-    // base view the whole object, a Function value its captures. A `var`'s drop reads a `let` still Initialized; a Scalar slot, which
-    // shutdown passes over, starts then as at any time (limit). The parts of each static's value are read at their places in its slot.
+    // SPEC 22.4.3, 16.3.2: a replacement destroys the value that it replaces: a struct's, an Array's elements, a payload and an owner of an rc value,
+    // whose last is a local. The end of the program destroys none, of a `let` or of a `var`, a base view and a Function value among them.
     [Fact]
-    public void ShutdownDestroysTheInitializedSlots()
+    public void AReplacementAloneDestroysAStaticsValue()
     {
         const string Source = """
             struct Res
@@ -257,78 +239,86 @@ public class StaticInitializationTest
                     self.id = id
                     self.name = name@move
                 drop => Console.writeLine(self.name)
-            struct Swap
-                public let id: i32 = 1
-                public init() => ()
-                drop => G.older = Res.init("swapped")
-            struct Peek
-                public let id: i32 = 1
-                public init() => ()
-                drop
-                    if G.one.id == 1 => Console.writeLine("peek")
-            struct Late
-                public let id: i32 = 1
-                public init() => ()
-                drop
-                    if G.limit == 8 => Console.writeLine("late")
-            struct Hook
-                public let id: i32 = 1
-                let call: () -> i32
-                public init(call: () -> i32) => self.call = call@move
-            struct Empty
-                public init() => ()
-                drop => Console.writeLine("empty")
             open struct Shape
                 public var size: i32 = 1
                 public init() => ()
             struct Circle: Shape
                 let res: Res
                 public init() => self.res = Res.init("circle")
+            struct Hook
+                public let id: i32 = 1
+                let call: () -> i32
+                public init(call: () -> i32) => self.call = call@move
             group G
                 public let one: Res = Res.init("one")
                 public var slot: Res = Res.init("old")
-                public let outer: Res = G.make()
-                public let inner: Res = Res.init("inner", 7)
-                public var older: Res = Res.init("older")
-                public var younger: Swap = Swap.init()
-                public var peek: Peek = Peek.init()
-                public var left: Option<rc/Res> = .None
-                public var right: Option<rc/Res> = .None
+                public var shared: Option<rc/Res> = .None
+                public var values: Array<Res> = [Res.init("first"), Res.init("second")]
+                public var pair: (i32, Option<Res>) = (1, .Some(Res.init("pair")))
                 public let view: obj/Shape = Circle.init()@obj@obj/Shape
                 public let hook: Hook = Hook.init(G.keep())
-                public let values: Array<Res> = [Res.init("first"), Res.init("second")]
-                public let pair: (i32, Option<Res>) = (1, .Some(Res.init("pair")))
-                public var empty: Empty = Empty.init()
-                public let limit: i32 = G.read()
-                public let late: Late = Late.init()
                 public let unused: Res = Res.init("unused")
-                func make() -> Res
-                    let id = G.inner.id
-                    return Res.init("outer", id)
                 func keep() -> (() -> i32)
                     let res = Res.init("captured")
                     return func [res@move] () -> i32 => res.id
-                func read() -> i32
-                    Console.writeLine("limit")
-                    return G.one.id + 7
             public func main()
                 Console.writeLine("main")
-                var n = G.one.id
+                var n = G.one.id + G.view.size + G.hook.id + G.values[0].id + G.pair.0
                 G.slot = Res.init("new")
-                n += G.outer.id + G.older.id + G.younger.id + G.peek.id
-                let shared = Res.init("shared", 3)@rc
-                G.left = .Some(shared@clone)
-                G.right = .Some(shared@clone)
-                n += shared.id + G.view.size + G.hook.id + G.values[0].id + G.pair.0
-                G.empty = Empty.init()
-                n += G.late.id
-                require n == 19 else => $abort("sum")
+                n += G.slot.id
+                let owner = Res.init("shared", 3)@rc
+                G.shared = .Some(owner@clone)
+                G.shared = .None
+                G.values = [Res.init("third")]
+                G.pair = (2, .Some(Res.init("other")))
+                n += owner.id + G.values[0].id + G.pair.0
+                require n == 12 else => $abort("sum")
                 Console.writeLine("end")
             """;
-        ScalarEmissionTest.EmitFixture(
-            "StaticShutdownOrder",
-            Source,
-            "main\nold\nempty\nend\nempty\nshared\npeek\nolder\nswapped\nnew\nlimit\nlate\npair\nsecond\nfirst\ncaptured\ncircle\nouter\ninner\none\n");
+        ScalarEmissionTest.EmitFixture("StaticReplacement", Source, "main\nold\nsecond\nfirst\npair\nend\nshared\n");
+    }
+
+    // SPEC 22.4.3 (PLAN G4221): a value that a static holds behind a pointer may borrow a static that became Initialized after it, itself or in a
+    // Closure's capture. The end of the program runs neither `drop`, so none reads the other's freed text (fail-before: "names dropped", then
+    // the Printer's `drop` with the bytes of the freed string).
+    [Theory]
+    [InlineData("Value", "Option<Printer{static}>", ".None", ".Some(Printer.init(World.names@ref))")]
+    [InlineData("Closure", "Array<() -> ()>", "[]", "[World.saying(Printer.init(World.names@ref))]")]
+    public void TheEndOfTheProgramReadsNoStatic(string name, string type, string empty, string value)
+    {
+        var source = $$"""
+            struct Names
+                public var text: string
+                public init(text: string) => self.text = text@move
+                drop => Console.writeLine("names dropped")
+            struct Printer {origin s}
+                let names: ref{s}/Names
+                public init(names: ref{s}/Names) => self.names = names
+                public func say(self: ref/Self) => Console.writeLine(self.names.text)
+                drop => Console.writeLine("printer reads \(self.names.text)")
+            struct Cell<T>
+                T is Owned
+                let at: raw/T
+                public init(value: T)
+                    unsafe
+                        self.at = Raw.allocate<T>(1)
+                        Raw.initialize(self.at, value@move)
+                public func set(self: ref/Self, value: T)
+                    unsafe => *self.at = value@move
+                drop
+                    unsafe
+                        _ = (*self.at)@move
+                        Raw.release(self.at)
+            group World
+                public let held: Cell<{{type}}> = Cell<{{type}}>.init({{empty}})
+                public let names: Names = Names.init("a text that lives on the heap \(12345)")
+                public func saying(printer: Printer{static}) -> (() -> ()) => func [printer@move] () -> () => printer.say()
+            public func main()
+                World.held.set({{empty}})
+                World.held.set({{value}})
+                Console.writeLine("main ends")
+            """;
+        ScalarEmissionTest.EmitFixture("StaticEnd" + name, source, "main ends\n");
     }
 
     // SPEC 5.2, 11.8: every part of a static's value is read and written at its place in the slot: a base's and a nested Field, a Tuple's and a
@@ -397,48 +387,17 @@ public class StaticInitializationTest
         ScalarEmissionTest.EmitFixture("StaticParts", Source, "done\n");
     }
 
-    // SPEC 22.4.3, 22.5.1: once shutdown began, an access of a slot it concerns that is Finished, a write too, or that has not started Aborts
-    // with KIMI_E_STATIC_SHUTDOWN at the access, in a drop or in the initializer of a Scalar that starts then; an Abort of the body or of an
-    // initializer ends the process and runs no shutdown (SPEC 22.5.1).
+    // SPEC 22.5.1: an Abort of the body, or of a static's initializer, ends the process and destroys no Initialized static.
     [Theory]
-    [InlineData("Finished", "    public let late: Late = Late.init()\n    public let name: string = \"ab\"\n", "if G.name == \"ab\" => ()", "_ = G.late.id\n    if G.name == \"ab\" => ()", "", "G.name")]
-    [InlineData("Var", "    public let late: Late = Late.init()\n    public var last: Res = Res.init()\n", "if G.last.id == 1 => ()", "_ = G.late.id + G.last.id", "res\n", "G.last")]
-    [InlineData("Write", "    public let late: Late = Late.init()\n    public var last: Res = Res.init()\n", "G.last = Res.init()", "_ = G.late.id + G.last.id", "res\n", "G.last")]
-    [InlineData("NotStarted", "    public let late: Late = Late.init()\n    public let other: Res = Res.init()\n", "if G.other.id == 1 => ()", "_ = G.late.id", "", "G.other")]
-    [InlineData("Own", "    public let late: Late = Late.init()\n", "if G.late.id == 1 => ()", "_ = G.late.id", "", "G.late")]
-    [InlineData(
-        "Initializer",
-        "    public let late: Late = Late.init()\n    public let name: string = \"ab\"\n    public let limit: bool = G.name == \"ab\"\n",
-        "if G.limit => ()",
-        "_ = G.late.id\n    if G.name == \"ab\" => ()",
-        "",
-        "G.name")]
-    [InlineData("Body", "    public let late: Late = Late.init()\n", "Console.writeLine(\"late\")", "_ = G.late.id\n    $abort(\"stop\")", "", null)]
-    [InlineData(
-        "Nested",
-        "    public let late: Late = Late.init()\n    public let other: Res = G.make()\n    func make() -> Res\n        _ = G.late.id\n        $abort(\"stop\")\n",
-        "Console.writeLine(\"late\")",
-        "_ = G.other.id",
-        "",
-        null)]
-    public void AnAccessOfASlotShutdownClosedAborts(string name, string statics, string drop, string body, string stdout, string? at)
+    [InlineData("Body", "", "_ = G.late.id\n    $abort(\"stop\")")]
+    [InlineData("Nested", "    public let other: Late = G.make()\n    func make() -> Late\n        _ = G.late.id\n        $abort(\"stop\")\n", "_ = G.other.id")]
+    public void AnAbortDestroysNoStatic(string name, string statics, string body)
     {
-        var source = $"struct Late\n    public let id: i32 = 1\n    public init() => ()\n    drop\n        {drop}\n" +
-            "struct Res\n    public let id: i32 = 1\n    public init() => ()\n    drop => Console.writeLine(\"res\")\n" +
-            $"group G\n{statics}public func main()\n    {body}\n";
-        var start = source.IndexOf(at ?? "$abort", StringComparison.Ordinal);
-        if (name == "Initializer")
-        {
-            start = source.IndexOf("bool = G.name", StringComparison.Ordinal) + "bool = ".Length;
-        }
-
+        var source = "struct Late\n    public let id: i32 = 1\n    public init() => ()\n    drop => Console.writeLine(\"late\")\n" +
+            $"group G\n    public let late: Late = Late.init()\n{statics}public func main()\n    {body}\n";
+        var start = source.IndexOf("$abort", StringComparison.Ordinal);
         var location = $"Hello.kimi:{source[..start].Count(static x => x == '\n') + 1}:{start - source.LastIndexOf('\n', start)}";
-        ScalarEmissionTest.EmitFixture(
-            "StaticShutdown" + name,
-            source,
-            stdout,
-            1,
-            $"{location}: abort {(at is null ? "KIMI_E_ABORT: stop" : "KIMI_E_STATIC_SHUTDOWN: Static storage unavailable during shutdown")}\n");
+        ScalarEmissionTest.EmitFixture("StaticAbort" + name, source, string.Empty, 1, $"{location}: abort KIMI_E_ABORT: stop\n");
     }
 
     [Trait("Purpose", "Allocation")]
