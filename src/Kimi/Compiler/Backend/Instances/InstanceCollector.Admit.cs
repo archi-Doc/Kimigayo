@@ -28,9 +28,9 @@ internal sealed partial class InstanceCollector
     private static BindingSymbol? Declaration(BoundType type)
         => type.Kind is BoundTypeKind.Nominal or BoundTypeKind.Constructed or BoundTypeKind.Closure ? type.Symbol : null;
 
-    // Whether a settled Type of an instance is open, which no instance's is: it names a parameter or keeps an abstract part, a projection for
-    // which its subject states no Item included (TyCtxt.Settled), so nothing it is in is a key.
-    private static bool Open(BoundType? type) => type is { ContainsParameter: true } or { HasAbstractPart: true };
+    // Whether a settled Type of an instance is open, which no instance's is: it names a parameter, a length's included, or keeps an abstract part, a
+    // projection for which its subject states no Item included (TyCtxt.Settled), so nothing it is in is a key.
+    private static bool Open(BoundType? type) => type is { VariesByInstance: true };
 
     // The identity whose growth and breadth an item's admission counts (DECISIONS R5-M170): a body's definition, a DropGlue's
     // declaration (Declaration); null for every other item.
