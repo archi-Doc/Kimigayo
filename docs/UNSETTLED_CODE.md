@@ -3935,3 +3935,16 @@ public func main()
 
 - **Case:** `{"document":"Shop.kimiproj","declaration":"Totals.of","new":"..."}`: the project's own file as the document of an edit by name counts as no document, and the edit is made in the source that has the name. (`artifacts/units/k-owner/csp/stage3a/review-landing5w.md`, 8.)
 - **Why it is not fixed:** no client has a reason to send it, and the answer shows where the edit was made. (Q-1917, 2027-01-01)
+
+## UC307 An identity between two names that must itself wait, in a list of eight
+
+- **Program:** `artifacts/units/g2556/one/land/mp/idd-worst-v`.
+- **Right by SPEC:** valid (.87, blind set nl).
+- **Today:** `T.Item is Table<U.Item.Key, bool>` writes `T.Item.Key` only once `T.Item is U.Item` is bound; where that identity waits for another member of the list, the name is bound before it is known that `Table` writes it, and is then refused, `AmbiguousBinding_Kd` at the name. dev refused it too. Nor does a name see a parent that states the same reference without it (`Near<Self.Item, i32>.Rows` beside `Shop<i32>.Rows`, `artifacts/units/g2556/one/land/rv2p/d3-near-v`, accepted).
+- **Why it is not fixed:** no harm: a record, never another Type. (R7-M926; Q-1925, 2027-01-01)
+
+## UC308 A list of more than about 80 members in the turned order
+
+- **Program:** `artifacts/units/g2556/one/land/t/chain-r-160`, one Contract with 160 parents, each naming the associated Type of the next, in reverse: 2.4 to 18.6 s of processor time; 80: 2.3 to 4.2 s; 20: nothing measurable.
+- **Cause:** each walk binds one member and asks all others once more, and each name found goes round all parents once for each link behind it, about the third power of the members. dev refused these lists.
+- **Why it is not fixed:** nobody writes one. (R7-M926; Q-1925, 2027-01-01)
