@@ -2093,6 +2093,8 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G4291** (VALID and realistic programs refused: what a Contract says of the TARGET of a pair was lost where the clause names the pair through a projection) by Q-1937 (W-784, DECISIONS R7-M919).
   - **G3503** (a VALID program refused: `rootgroup A.B` without an access word beside an explicit `public group B`) by Q-1943 (W-784).
   - **G3466** (VALID programs refused: a specialization could not restate a parameter whose Type is a projection) by Q-1943 (W-784).
+  - **G4310** (an unclosed `<` in the header of a container took the body and the declarations behind it, and its repair stood there) by Q-1947 (W-784, DECISIONS BU-321).
+  - **G4311** (an INVALID text accepted without harm: two functions on one line in a struct) by Q-1947 (W-784, DECISIONS BU-321).
   - **G4286** (harm: a wrong value at O0 and O2; over a pair `s/T` one instance of a generic function ran another's code) by Q-1929 (W-778, DECISIONS R7-M909): row `FunctionCodegenTest.ATupleOverAPairsTargetHasItsShimInEachInstance`.
   - **G4280** (harm: an internal error on a VALID program: `n + 1` ended in `CheckFaulted_Kd`) by Q-1928 (W-778, DECISIONS R7-M910).
   - **G4252** (harm: freed text at O0 and O2; what the proof of a Constraint relates inside a nested body was never told to the outer judgement) by Q-1912 (W-778, DECISIONS R7-M898); what is left of it is G4306.
