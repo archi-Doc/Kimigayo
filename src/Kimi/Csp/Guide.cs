@@ -30,6 +30,22 @@ internal sealed record GuideSection(string Name, string Heading, int Level, IRea
 /// </summary>
 internal static partial class Guide
 {
+    /// <summary>What a tool's description says of the language: the errors that were met most in what AIs wrote. Each line has the right form and the wrong one; the
+    /// rules are in the texts.</summary>
+    public const string OftenWrong = """
+        Kimigayo resembles other languages, but these ten lines are often written wrongly:
+        let cart = Cart.init(3), not let cart = Cart(3)
+        keep(name@move), not keep(name): a string, an Array and a struct that is not Copy never move without it
+        fill(cart@uniq), not fill(cart), where fill takes uniq/Cart
+        "\(n) of \(all)", not $"{n} of {all}"
+        public func main(), not func main()
+        drop => close() in the body of struct File, not struct File : Droppable
+        names.append("Ann"), not names.push("Ann")
+        let n: i64 = names.length@i64, not let n: i64 = names.length, which is an isize
+        _ = try cart.add(10), not cart.add(10), where add gives a Result
+        names[0]@ref, not ref names[0]
+        """;
+
     private const string Resources = "Kimi.Guide.";
 
     /// <summary>Gets every section, GUIDE's first, in the order of the texts. They are read when they are first asked for, and kept.</summary>

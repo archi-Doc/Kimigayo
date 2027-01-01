@@ -9,9 +9,24 @@ namespace XunitTest;
 // What the compiler holds of GUIDE and SPEC for a client that has not learned Kimigayo: their sections, which are the texts of this tree and nothing else.
 public sealed partial class GuideTest
 {
+    private const string Cart = """
+        struct Cart
+            public var total: i32
+            public init(total: i32) => self.total = total
+            public func add(self: uniq/Self, price: i32) -> Result<(), string>
+                if price < 0 => return .Err("below zero")
+                self.total += price
+                return .Ok(())
+
+
+        """;
+
     // Every link that the two texts have. Another form fails here, until it is seen what becomes of it in an answer.
     [GeneratedRegex(@"\[([^\[\]]+)\]\((?:(?:\.\./)*(?:spec/|impl/|appendices/|schemas/)*[\w-]+(?:\.schema)?\.(?:md|json)(?:#[\w-]+)?|#[\w-]+)\)")]
     private static partial Regex Link { get; }
+
+    [GeneratedRegex("^(.+?)(?: in the body of .+?)?, not (.+?)(?:: a .+|, wh.+)?$")]
+    private static partial Regex Pair { get; }
 
     [GeneratedRegex(@"^```kimi\n.*?^```$", RegexOptions.Singleline | RegexOptions.Multiline)]
     private static partial Regex Program { get; }
@@ -92,5 +107,27 @@ public sealed partial class GuideTest
             Assert.Equal(lines, shown.Lines);
             Assert.Equal(whole, shown.Whole);
         }
+    }
+
+    // Each of the ten lines that a tool's description has, in a whole program (§): as it says that it is written the program has no record, and as it says that it
+    // is not, the code that the line was chosen for.
+    [Theory]
+    [InlineData(1, "1*UnresolvedBinding_Kd", Cart + "public func main()\n    §\n    Console.writeLine(\"\\(cart.total)\")\n")]
+    [InlineData(2, "1*TransferRequired_Kd", "func keep(name: string) => Console.writeLine(name)\n\npublic func main()\n    let name = \"Ann\"\n    §\n")]
+    [InlineData(3, "1*ExclusiveBorrowRequired_Kd", Cart + "func fill(cart: uniq/Cart) => cart.total += 1\n\npublic func main()\n    var cart = Cart.init(3)\n    §\n")]
+    [InlineData(4, "1*ExpectedSyntax_Kd", "public func main()\n    let n = 1\n    let all = 2\n    Console.writeLine(§)\n")]
+    [InlineData(5, "1*MissingStartupBody_Kd", "§\n    Console.writeLine(\"Hello\")\n")]
+    [InlineData(6, "1*UnresolvedBinding_Kd", "struct File\n    public init() => ()\n    §\n\n    func close() => Console.writeLine(\"closed\")\n\npublic func main()\n    let file = File.init()\n", "§\n    public init() => ()\n\npublic func main()\n    let file = File.init()\n")]
+    [InlineData(7, "1*UnresolvedBinding_Kd", "public func main()\n    var names: Array<string> = []\n    §\n")]
+    [InlineData(8, "1*TypeMismatch_Kd", "public func main()\n    let names = [\"Ann\"]\n    §\n    Console.writeLine(\"\\(n)\")\n")]
+    [InlineData(9, "1*DiscardedResult_Kd", Cart + "func fill(cart: uniq/Cart) -> Result<(), string>\n    §\n    return .Ok(())\n\npublic func main()\n    var cart = Cart.init(3)\n    _ = fill(cart@uniq)\n")]
+    [InlineData(10, "1*ExpectedSyntax_Kd 1*UnresolvedBinding_Kd", "func first(names: ref/Array<string>) -> ref/string => §\n\npublic func main()\n    let names = [\"Ann\"]\n    Console.writeLine(first(names))\n")]
+    public void EachOfTheTenLinesIsRightAndItsOtherFormIsWrong(int line, string codes, string program, string? other = null)
+    {
+        var lines = Guide.OftenWrong.Split('\n');
+        Assert.Equal(11, lines.Length);
+        var pair = Pair.Match(lines[line]);
+        Assert.Equal("clean", DiagnosticCorpus.RecordProfile(program.Replace("§", pair.Groups[1].Value, StringComparison.Ordinal), "Application"));
+        Assert.Equal(codes, DiagnosticCorpus.RecordProfile((other ?? program).Replace("§", pair.Groups[2].Value, StringComparison.Ordinal), "Application"));
     }
 }
