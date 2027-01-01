@@ -143,6 +143,86 @@ public partial class TypeIdentityTest
             LentKind + $"func open<P>(r: {number}, z: ref{{origin b}}/i32) -> i32\n    P is {contract}\n    P.(Both).Place{{a}} is ref{{a}}/i32\n{relation}    return P.join({argument}, z)\n",
             record);
 
+    private const string ViewKind =
+        """
+        struct Num {origin n}
+            public let num: ref{n}/i32
+            public init(num: ref{n}/i32) => self.num = num
+        struct Pair {origin u, origin w}
+            public let x: ref{u}/i32
+            public let y: ref{w}/i32
+            public init(x: ref{u}/i32, y: ref{w}/i32)
+                self.x = x
+                self.y = y
+        contract Kind
+            associate Part{origin s}
+            func size(part: Self.Part{s}, y: ref{origin s}/i32) -> i32
+            func back(part: Self.Part{origin s}, y: ref{s}/i32) -> ref{s}/i32
+            func first(parts: Array<Self.Part{origin s}>, y: ref{s}/i32) -> ref{s}/i32
+            func make(y: ref{origin s}/i32) -> Self.Part{s}
+        contract Shown: Kind
+            associate Kind.Part{origin o} is Num{o}
+        struct Word
+            Self is Kind
+            associate Kind.Part{origin s} is Option<Num{s}>
+            public func size(part: Option<Num{s}>, y: ref{origin s}/i32) -> i32 => y@follow
+            public func back(part: Option<Num{origin s}>, y: ref{s}/i32) -> ref{s}/i32 => y
+            public func first(parts: Array<Option<Num{origin s}>>, y: ref{s}/i32) -> ref{s}/i32 => y
+            public func make(y: ref{origin s}/i32) -> Option<Num{s}> => .Some(Num.init(y))
+        func back<P>(part: P.(Kind).Part{origin s}, y: ref{s}/i32) -> ref{s}/i32
+            P is Kind
+            return P.back(part@move, y)
+        contract Duo
+            associate Out{origin s, origin t}
+            func first(x: Self.Out{origin s, origin t}) -> ref{s}/i32
+        contract Turned: Duo
+            associate Duo.Out{origin o, origin p} is Pair{u: p, w: o}
+        contract Source
+            associate Item
+        struct Cursor {origin at}
+            Self is Source
+            associate Item is ref{at}/i32
+            public let item: ref{at}/i32
+            public init(item: ref{at}/i32) => self.item = item
+        contract Shelf
+            associate Good{origin s}
+        struct Maybe<Q>
+            Q is Shelf
+            Self is Shelf
+            associate Shelf.Good{origin s} is Option<Q.(Shelf).Good{s}>
+        func count<P>(good: P.(Shelf).Good{origin s}) -> i32
+            P is Shelf
+            return 1
+        public func main() => ()
+
+        """;
+
+    // SPEC 8.2.3, 15.3.5 Projections, 15.3.6 (PLAN G4269): a part that is a view, a pair of Origins or a holder of one gives the callee's Origins what the Type that it IS gives them, as an argument and as a
+    // result, and no bound by its own Origins' places. The VALID rows were refused before, each INVALID one was refused and has the one record of the plain call now, unless a row says guard.
+    [Theory]
+    [InlineData("hands a longer view on beside a number", "func open<P>(r: ref{origin a}/i32, z: ref{origin b}/i32, v: Num{b}) -> ref{a}/i32\n    P is Shown\n    b outlives a\n    return P.back(v@move, r)\n", "")]
+    [InlineData("the same of a life that ends first", "func open<P>(r: ref{origin a}/i32, z: ref{origin b}/i32, v: Num{b}) -> ref{a}/i32\n    P is Shown\n    return P.back(v@move, r)\n", "UnprovenOriginRelation_Kd: return P.back(v@move, r)")]
+    [InlineData("weighs it where a premise alone says the part", "func open<P>(r: ref{origin a}/i32, z: ref{origin b}/i32, v: Num{b}) -> i32\n    P is Kind\n    P.(Kind).Part{a} is Num{a}\n    b outlives a\n    return P.size(v@move, r)\n", "")]
+    [InlineData("the same of a life that ends first", "func open<P>(r: ref{origin a}/i32, z: ref{origin b}/i32, v: Num{b}) -> i32\n    P is Kind\n    P.(Kind).Part{a} is Num{a}\n    return P.size(v@move, r)\n", "UnprovenOriginRelation_Kd: return P.size(v@move, r)")]
+    [InlineData("hands a list of parts on", "func open<P>(r: ref{origin a}/i32, z: ref{origin b}/i32, vs: Array<P.(Kind).Part{b}>) -> ref{a}/i32\n    P is Shown\n    b outlives a\n    return P.first(vs@move, r)\n", "")]
+    [InlineData("the same of a life that ends first", "func open<P>(r: ref{origin a}/i32, z: ref{origin b}/i32, vs: Array<P.(Kind).Part{b}>) -> ref{a}/i32\n    P is Shown\n    return P.first(vs@move, r)\n", "UnprovenOriginRelation_Kd: return P.first(vs@move, r)")]
+    [InlineData("gives back what the kind makes of a longer number", "func open<P>(r: ref{origin a}/i32, z: ref{origin b}/i32) -> Option<Num{a}>\n    P is Kind\n    P.(Kind).Part{a} is Option<Num{a}>\n    b outlives a\n    return P.make(z)\n", "")]
+    [InlineData("the same of a life that ends first", "func open<P>(r: ref{origin a}/i32, z: ref{origin b}/i32) -> Option<Num{a}>\n    P is Kind\n    P.(Kind).Part{a} is Option<Num{a}>\n    return P.make(z)\n", "UnprovenOriginRelation_Kd: return P.make(z)")]
+    [InlineData("hands a known kind its part, a holder", "func open(r: ref{origin a}/i32, z: ref{origin b}/i32, v: Option<Num{a}>) -> ref{a}/i32\n    b outlives a\n    return back<Word>(v@move, z)\n", "")]
+    [InlineData("the same of a life that ends first", "func open(r: ref{origin a}/i32, z: ref{origin b}/i32, v: Option<Num{a}>) -> ref{a}/i32\n    return back<Word>(v@move, z)\n", "UnprovenOriginRelation_Kd: return back<Word>(v@move, z)")]
+    [InlineData("takes the first of a pair that the Contract turns", "func open<P>(x: P.(Duo).Out{origin a, origin b}) -> ref{a}/i32\n    P is Turned\n    return P.first(x@move)\n", "")]
+    [InlineData("takes the other of it", "func open<P>(x: P.(Duo).Out{origin a, origin b}) -> ref{b}/i32\n    P is Turned\n    return P.first(x@move)\n", "UnprovenOriginRelation_Kd: return P.first(x@move)")]
+    [InlineData("takes the first of the turned pair itself", "func open<P>(x: Pair{u: origin b, w: origin a}) -> ref{a}/i32\n    P is Turned\n    return P.first(x@move)\n", "")]
+    [InlineData("takes the other of that", "func open<P>(x: Pair{u: origin a, w: origin b}) -> ref{a}/i32\n    P is Turned\n    return P.first(x@move)\n", "UnprovenOriginRelation_Kd: return P.first(x@move)")]
+    [InlineData("exchanges two kinds in each round", "func open<P, Q>(left: i32, v: P.(Kind).Part{origin b}, r: ref{origin a}/i32) -> ref{a}/i32\n    P is Shown\n    Q is Shown\n    b outlives a\n    return if left == 0 => P.back(v@move, r) else => open<Q, P>(left - 1, v@move, r)\n", "")]
+    [InlineData("the same of a life that ends first", "func open<P, Q>(left: i32, v: P.(Kind).Part{origin b}, r: ref{origin a}/i32) -> ref{a}/i32\n    P is Shown\n    Q is Shown\n    return if left == 0 => P.back(v@move, r) else => open<Q, P>(left - 1, v@move, r)\n", "UnprovenOriginRelation_Kd: return if left == 0 => P.back(v@move, r) else => open<Q, P>(left - 1, v@move, r)")]
+    [InlineData("opens itself at a cursor of its own life (guard)", "func open<T>(t: T, i: T.(Source).Item, r: ref{origin k}/i32, z: ref{origin j}/i32) -> (T.(Source).Item, ref{k}/i32)\n    T is Source\n    let c: Cursor{k} = Cursor.init(r)\n    let p: (ref{k}/i32, ref{j}/i32) = open<Cursor{k}>(c@move, r, z, z)\n    return (i@move, r)\n", "")]
+    [InlineData("the same with the lives of the numbers mixed up (guard)", "func open<T>(t: T, i: T.(Source).Item, r: ref{origin k}/i32, z: ref{origin j}/i32) -> (T.(Source).Item, ref{k}/i32)\n    T is Source\n    let c: Cursor{k} = Cursor.init(r)\n    let p: (ref{k}/i32, ref{j}/i32) = open<Cursor{k}>(c@move, r, r, z)\n    return (i@move, r)\n", "UnprovenOriginRelation_Kd: let p: (ref{k}/i32, ref{j}/i32) = open<Cursor{k}>(c@move, r, r, z)")]
+    [InlineData("counts an optional good, whose own kind a premise knows (guard: a walk that skips the parts of a pair of Types met before refuses it)", "func open<P>(good: Option<Num{origin a}>, r: ref{origin b}/i32) -> i32\n    P is Shelf\n    P.(Shelf).Good{a} is Num{a}\n    return count<Maybe<P>>(good@move)\n", "")]
+    [InlineData("the same where the premise speaks of another life (guard)", "func open<P>(good: Option<Num{origin a}>, r: ref{origin b}/i32) -> i32\n    P is Shelf\n    P.(Shelf).Good{b} is Num{b}\n    return count<Maybe<P>>(good@move)\n", "NoApplicableOverload_Kd: return count<Maybe<P>>(good@move)")]
+    public void APartGivesWhatTheTypeThatItIsGives(string does, string body, string record)
+        => CompilationTestHelper.AssertRecordsAtLines(does, ViewKind + body, record);
+
     [Fact]
     public void AStatedPartIsReadAtRun()
     {

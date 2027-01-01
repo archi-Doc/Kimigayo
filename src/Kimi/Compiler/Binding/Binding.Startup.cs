@@ -185,25 +185,26 @@ public sealed partial class Binding
         for (var i = 0; i < this.startupIssues.Count; i++)
         {
             var issue = this.startupIssues[i];
+            var store = this.compilation.StoreOf(issue.Node);
             if (issue.Code == DiagnosticCode.InvalidStartupMain_Kd && issue.Node is FunctionKoto { ReturnType: { } result } main && HirTables.Symbol(main) is { Type: null } && HirTables.State(result) != BindingState.Resolved)
             {
                 // Whether main returns Unit cannot be decided when its written result Type failed.
-                issue.Node.ReportDerived(DiagnosticRequirement.Startup, this.CauseKeys(result));
+                issue.Node.ReportDerivedIn(store, DiagnosticRequirement.Startup, this.CauseKeys(result));
             }
             else if (issue.Code == DiagnosticCode.MissingStartupBody_Kd && this.compilation.Kotonoha.OmittedDeclarations is { Count: > 0 } omitted)
             {
                 // The member set is incomplete where the parser skipped a declaration; whether a startup body exists rests on those Errors.
-                issue.Node.ReportDerived(DiagnosticRequirement.Startup, [.. omitted.Select(static x => x.Cause)]);
+                issue.Node.ReportDerivedIn(store, DiagnosticRequirement.Startup, [.. omitted.Select(static x => x.Cause)]);
             }
             else if (issue.Code == DiagnosticCode.Unsupported_Kd && this.platformCandidates.Count == 0 && this.PlatformCauses() is { } causes)
             {
                 // No platform (a hosted record needs a candidate): whether one exists rests on the whole root member set.
-                issue.Node.ReportDerived(DiagnosticRequirement.Startup, causes);
+                issue.Node.ReportDerivedIn(store, DiagnosticRequirement.Startup, causes);
             }
             else
             {
                 // SPEC 23.3: a startup function is located at its signature, never over its whole body.
-                issue.Node.Report(DiagnosticRequirement.Startup, issue.Code, span: issue.Node is FunctionKoto { SignatureSpan.Length: > 0 } function ? function.SignatureSpan : null);
+                issue.Node.ReportIn(store, DiagnosticRequirement.Startup, issue.Code, span: issue.Node is FunctionKoto { SignatureSpan.Length: > 0 } function ? function.SignatureSpan : null);
             }
         }
     }

@@ -154,7 +154,8 @@ With `base` and `edits` the agent tries a change before it writes it:
 ```
 
 An edit replaces a quotation, which must stand in the document exactly once, by `new`, or it gives a document a whole new text (`content`), makes one (`create`), deletes one (`delete`) or gives it what it has in
-another kept state (`as`). The edits are made in memory. The answer is the verdict on that candidate, with the lines that differ and the candidate's own number, on which the agent can go on; where one edit cannot be made, none is, and
+another kept state (`as`). A repair that a diagnostic offers is an edit, too: the answer gives each one the text to send, `{"repair": "0570a0227154:x86_64-pc-windows-msvc:false:Product:17:1"}`, with the `base`, `target` and `debug` that
+the text names; what the repair requires is told again with the candidate, and only the check of the candidate says whether it is right. The edits are made in memory. The answer is the verdict on that candidate, with the lines that differ and the candidate's own number, on which the agent can go on; where one edit cannot be made, none is, and
 the answer says why for each. Only the project's own sources in its folder can be edited. When the agent has written the change with its own editor, a call without `base` tells whether the disk is the same as the candidate, or is not.
 
 A long answer is cut at 20,000 characters and names the request for the rest. The server ends when its input is closed, without waiting for a check that is still running; so a shell pipe such as
