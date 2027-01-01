@@ -30,15 +30,6 @@ public partial class Project
         DefaultProjectFile = projectFile;
     }
 
-    /// <summary>Loads a <c>.kimiproj</c> file. Read and configuration failures return <see langword="false"/>. Other exceptions propagate.</summary>
-    /// <param name="kimigayo">The owning compiler service.</param>
-    /// <param name="logger">The load logger.</param>
-    /// <param name="path">The project-file path.</param>
-    /// <param name="project">The loaded project.</param>
-    /// <returns><see langword="true"/> when the project was loaded.</returns>
-    public static bool TryCreate(Kimigayo kimigayo, ILogger? logger, string path, [MaybeNullWhen(false)] out Project project)
-        => TryCreate(kimigayo, logger, path, CheckInputSource.Disk, out project, out _);
-
     /// <summary>Loads a <c>.kimiproj</c> file through the input source. Read and configuration failures return <see langword="false"/> with their reasons. Other exceptions propagate.</summary>
     /// <param name="kimigayo">The owning compiler service.</param>
     /// <param name="logger">The load logger.</param>
@@ -224,6 +215,11 @@ public partial class Project
     public ProjectFile ProjectFile { get; private set; }
 
     internal string? FilePath { get; private set; }
+
+    /// <summary>Gets or sets the source that a command's checks and builds read the project's inputs from: the unit's reader over what the
+    /// command's execution observed (<c>Solution</c>, which sets it with the selection's settings). A check request brings its own
+    /// (<see cref="CheckContext"/>), and a project made in memory has no input.</summary>
+    internal CheckInputSource? InputSource { get; set; }
 
     // The project's input, derived as the summary states: publication writes it into the link manifest, every native build of the pair
     // names it in its record, run --no-build runs a build only of this input (PLAN G1256), and every record of the unit about its whole
@@ -451,19 +447,6 @@ public partial class Project
         return false;
     }
 
-    // Reads the TestSources in ordinal order, keeping each read's content or failure.
-    private static List<(string Path, SourceContent? Content, Exception? Failure)> ReadTestSources(CheckInputSource inputs, HashSet<string> testSources)
-    {
-        var reads = new List<(string Path, SourceContent? Content, Exception? Failure)>(testSources.Count);
-        foreach (var path in testSources.Order(StringComparer.Ordinal))
-        {
-            var (content, failure) = inputs.ReadSourceOrFailure(path);
-            reads.Add((path, content, failure));
-        }
-
-        return reads;
-    }
-
     // Retain the Task exception/cancellation contract at the public boundary. Each target
     // is synchronous; do not build another async state machine around every compilation.
     // paths requests build artifacts, including a Library's record even when emit is false.
@@ -498,11 +481,11 @@ public partial class Project
     {
         this.buildMetadata = null;
         cancellationToken.ThrowIfCancellationRequested();
-        var inputs = context?.Inputs ?? CheckInputSource.Disk;
+        var inputs = this.InputsOf(CheckMode.Product, context, cancellationToken);
 
         // The configuration is read by the lock and the graph's resolution, and Compilation.Prepare's directory-free copy of its rule would
         // restate it, so a failed one ends the sequence here (a PLAN open issue).
-        if (!this.ValidateConfiguration(diagnostics, out var testSources))
+        if (this.Reported(diagnostics, inputs.Invalid))
         {
             return false;
         }
@@ -516,7 +499,7 @@ public partial class Project
             // Nonempty graphs still require the forthcoming semantic integration.
             var root = new DependencyNode("root", new(projectPath, this.ProjectFile, []), -1, string.Empty);
             var empty = new DependencyPartition([root]);
-            valid = !this.Reported(diagnostics, DependencyLock.Validate(DependencyLock.PathForProject(projectPath), new(empty, empty), false, inputs));
+            valid = !this.Reported(diagnostics, DependencyLock.Validate(inputs.ReadLock(), new(empty, empty), false));
         }
 
         if (this.SelectTarget(diagnostics) is not { } target)
@@ -533,14 +516,14 @@ public partial class Project
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        return this.BuildTarget(target, valid, emit, paths, testSources, cancellationToken, null, context);
+        return this.BuildTarget(target, valid, emit, paths, inputs, cancellationToken, null, context);
     }
 
     // The target's part of the one preparation sequence, for a check, a build and a test build (prepared): the graph's resolution and lock
     // (IMPL 20.5), then Compilation.Prepare, which checks the root whatever the graph holds and the graph only when it resolved
     // (SPEC 23.1.2). The target's records are its result's; valid is the project's own checks' verdict, and any failure blocks the front end
     // (SPEC 23.2.2).
-    private bool BuildTarget(string target, bool valid, bool emit, ArtifactPaths? paths, HashSet<string>? testSources, CancellationToken cancellationToken, Action<Compilation>? prepared = null, CheckContext? context = null)
+    private bool BuildTarget(string target, bool valid, bool emit, ArtifactPaths? paths, ProjectInputs inputs, CancellationToken cancellationToken, Action<Compilation>? prepared = null, CheckContext? context = null)
     {
         // A command's target owns its diagnostics; a check request shares its caller's owner.
         var diagnostics = context?.Diagnostics ?? new DiagnosticOwner();
@@ -549,14 +532,9 @@ public partial class Project
             diagnostics.RegisterPath(file); // SPEC 23.1.2: the project file is consumed before every source.
         }
 
-        DependencyPartition? graph = null;
-        if (this.FilePath is { } path && (prepared is not null || this.ProjectFile.Dependencies.Count != 0))
+        if (inputs.Resolution is { } resolution)
         {
-            var test = prepared is not null;
-            var inputs = context?.Inputs ?? CheckInputSource.Disk;
-            var resolution = DependencyResolver.Resolve(path, target, this.LanguageVersion, cancellationToken, this.ProjectFile, test, inputs);
-            valid &= !this.Reported(diagnostics, DependencyLock.Validate(DependencyLock.PathForProject(path), resolution, test, inputs));
-            graph = test ? resolution.Test : resolution.Product;
+            valid &= !this.Reported(diagnostics, DependencyLock.Validate(inputs.ReadLock(), resolution, prepared is not null));
         }
 
         var compilation = new Compilation(this.kimigayo, this, diagnostics)
@@ -571,7 +549,7 @@ public partial class Project
         Exception? fault = null;
         try
         {
-            accepted = this.CheckFrontEnd(compilation, target, valid, testSources, graph, prepared, context);
+            accepted = this.CheckFrontEnd(compilation, target, valid, inputs, prepared, context);
             completed = true;
         }
         catch (Exception ex) when (this.Faults(ex, context, cancellationToken))
@@ -588,9 +566,9 @@ public partial class Project
         return accepted && emit ? this.Emit(compilation, paths, context) : accepted;
     }
 
-    private bool CheckFrontEnd(Compilation compilation, string target, bool valid, HashSet<string>? testSources, DependencyPartition? graph, Action<Compilation>? prepared, CheckContext? context)
+    private bool CheckFrontEnd(Compilation compilation, string target, bool valid, ProjectInputs inputs, Action<Compilation>? prepared, CheckContext? context)
     {
-        if (!(graph is null ? compilation.Prepare(target) : compilation.Prepare(target, graph)))
+        if (!(inputs.Graph is { } graph ? compilation.Prepare(target, graph) : compilation.Prepare(target)))
         {
             return this.PreparationFailed(compilation.Diagnostics);
         }
@@ -615,38 +593,9 @@ public partial class Project
             return false;
         }
 
-        var inputs = context?.Inputs ?? CheckInputSource.Disk;
-
         // SPEC 23.2.2: every file input is read before parsing, and the reads are consumed in
         // command order, so a failure is reported exactly where the command reported it.
-        var reads = new List<(string Path, SourceContent? Content, Exception? Failure, int Module, bool IsTestOnly)>();
-        if (graph is not null)
-        {
-            // The graph's reads, made by its resolution: each listed source's content or failure (DependencySource; DECISIONS R9-M33).
-            for (var i = 0; i < graph.Nodes.Length; i++)
-            {
-                var input = graph.Nodes[i].Input;
-                foreach (var source in input.Sources)
-                {
-                    reads.Add((Path.Combine(Path.GetDirectoryName(input.Path)!, source.LogicalPath), source.Content, source.Failure, i, false));
-                }
-            }
-        }
-        else
-        {
-            foreach (var (path, content, exception) in this.ReadSources(inputs, testSources))
-            {
-                reads.Add((path, content, exception, 0, false));
-            }
-        }
-
-        if (compilation.IsTestBuild && testSources is not null)
-        {
-            foreach (var (path, content, exception) in ReadTestSources(inputs, testSources))
-            {
-                reads.Add((path, content, exception, 0, true));
-            }
-        }
+        var reads = inputs.ReadSources();
 
         // IMPL 20.1 (DECISIONS R9-M27): every module's source names, the root's and each dependency's, are checked before any of its
         // sources is consumed, whatever the reads gave, and each independent failure is its own record (SPEC 23.1.2). A source whose name
@@ -747,23 +696,9 @@ public partial class Project
         return true;
     }
 
-    // Reads the product sources in command order before any parsing, keeping each read's content or failure.
-    private List<(string Path, SourceContent? Content, Exception? Failure)> ReadSources(CheckInputSource inputs, HashSet<string>? testSources)
-    {
-        var reads = new List<(string Path, SourceContent? Content, Exception? Failure)>(this.kimiFiles.Count);
-        foreach (var path in this.kimiFiles)
-        {
-            if (testSources?.Contains(Path.GetFullPath(path)) == true)
-            {
-                continue;
-            }
-
-            var (content, failure) = inputs.ReadSourceOrFailure(path);
-            reads.Add((path, content, failure));
-        }
-
-        return reads;
-    }
+    // What a check of the mode reads for the project's selected target; its selection is judged where the check records it.
+    private ProjectInputs InputsOf(CheckMode mode, CheckContext? context, CancellationToken cancellationToken)
+        => new(this, this.ProjectFile.SelectTarget(this.KimiOptions.Target).Target, mode, context?.Inputs ?? this.InputSource, cancellationToken);
 
     // The selection's record (ProjectFile.SelectTarget): null after it when the selection fails, which leaves no target to prepare.
     private string? SelectTarget(DiagnosticOwner diagnostics)
@@ -794,14 +729,6 @@ public partial class Project
         }
 
         return failures.Count != 0;
-    }
-
-    // IMPL 20.1: the configuration with its TestSources compared at the project directory; a project without one is the current
-    // directory's.
-    private bool ValidateConfiguration(DiagnosticOwner diagnostics, out HashSet<string>? testSources)
-    {
-        var directory = Path.GetFullPath(this.Directory.Length == 0 ? "." : this.Directory);
-        return !this.Reported(diagnostics, DependencyConfiguration.Validate(this.ProjectFile, directory, out testSources));
     }
 
     // SPEC 23.2.2: input preparation that ends without an Error reports its fallback, in the command and the check entry alike.

@@ -73,8 +73,15 @@ internal sealed partial class TyCtxt
     /// <param name="hidden">The abstract part.</param>
     /// <param name="definition">The definition whose body asks; null for a module's top-level statements.</param>
     /// <returns>Whether one can.</returns>
-    internal bool Carries(BoundType hidden, BindingSymbol? definition)
-        => binding.ProveOwned(hidden, binding.EffectPremises(definition), Binding.QuerySite.AfterPass) != ConstraintProof.Proven;
+    internal bool Carries(BoundType hidden, BindingSymbol? definition) => this.Carries(hidden, binding.EffectPremises(definition), null);
+
+    /// <summary>Gets the same of a part of a contract's graph, which a call has at Origins of its own body: a Constraint there names those, none a number of the graph's.</summary>
+    /// <param name="hidden">The part, as the graph names it.</param>
+    /// <param name="premises">The premises of the body that asks.</param>
+    /// <param name="subst">What the call gives the contract; null for a part that is the asking body's own.</param>
+    /// <returns>Whether one can.</returns>
+    internal bool Carries(BoundType hidden, BindingScope premises, Subst? subst)
+        => binding.ProveOwned(binding.PartAtCall(hidden, subst), premises, Binding.QuerySite.AfterPass) != ConstraintProof.Proven;
 
     /// <summary>Gets what the declarations say of a call's contract (<see cref="ContractFlow"/>): a direct call's, or a function's own where
     /// it has no Subst. A requirement at a Self that is known is read as the function that its call runs (SPEC 8.15).</summary>
@@ -82,9 +89,10 @@ internal sealed partial class TyCtxt
     /// <param name="subst">The call's Subst; null for none.</param>
     /// <param name="owner">The definition whose body asks; null for a module's top-level statements.</param>
     /// <param name="view">The Semantics case it is read in.</param>
+    /// <param name="given">The callable that the call gives each input of a Function Type, a Tuple with Unit for every other input; null for none.</param>
     /// <returns>The graph, over the callee's Origins and the placeholders of the Subst's positions.</returns>
-    internal ContractFlow Premises(BindingSymbol function, Subst? subst, BindingSymbol? owner, ReadOnlySpan<PairCase> view)
-        => this.RunContract(function, subst, null, binding.EffectPremises(owner), view);
+    internal ContractFlow Premises(BindingSymbol function, Subst? subst, BindingSymbol? owner, ReadOnlySpan<PairCase> view, BoundType? given = null)
+        => this.RunContract(function, subst, null, binding.EffectPremises(owner), view, given);
 
     /// <summary>Gets what the declarations say of the contract of a callable value (<see cref="ContractFlow"/>): a Closure's, whose call
     /// receiver is input 0; an Item's, its function's; a Function value's or a bounded value's, its signature's, whose own Origins are the
@@ -255,6 +263,13 @@ internal sealed partial class TyCtxt
             : throw new InvalidOperationException($"No value of the call has the position {origin.Slot} (InternalInvariant).");
     }
 
+    /// <summary>Gets the Origins of the calling body that a function item's own Type gives its function, one for each number (<see cref="OriginBehind"/>).</summary>
+    /// <param name="callable">The item's Type; any other gives none here.</param>
+    /// <param name="cases">The Semantics case that the call is read in.</param>
+    /// <returns>The Origins, null for a hidden part.</returns>
+    internal List<BoundOrigin?> GivenByItem(BoundType callable, ReadOnlySpan<PairCase> cases)
+        => this.NumberedInstance(this.BehindContract(null, null, callable, cases).Subst, out var given) ? given.Behind ?? [] : [];
+
     /// <summary>Gets what stands in a part of a callable's signature for an Origin that each call of it chooses (<see cref="BoundOrigin.IsChoice"/>).</summary>
     /// <param name="number">The number of that Origin in the part, from 1.</param>
     /// <returns>Its atom.</returns>
@@ -304,7 +319,7 @@ internal sealed partial class TyCtxt
     private HandedCall CallOf(ContractFlow flow, Binding.HandedCallable callable, CallableFlow shown, Binding.RetentionView view)
     {
         var own = callable.Function is { } member && (callable.Row != Binding.HandedRow.Visible || Binding.StatesClauses(member))
-            ? this.Contract(member.Target, this.HeldCase(member, view.Cases), null, view.Premises!, view.Cases) : this.ValueContract(callable.Instance!, callable.Signature, view.Premises!, view.Cases);
+            ? this.Contract(member.Target, this.HeldCase(member, view.Cases), null, view.Premises!, view.Cases) : this.ValueContract(callable.Instance!, Binding.CallableCore(callable.Instance) is { Kind: BoundTypeKind.Function } its ? its : callable.Signature, view.Premises!, view.Cases);
         if (own.Origins.IsEmpty)
         {
             return new(own, [], []);
@@ -327,6 +342,20 @@ internal sealed partial class TyCtxt
         {
             var at = own.Node(name) is >= 0 and var there ? there : throw new InvalidOperationException($"`{name.Name}` of a handed callable has no node in its own contract (InternalInvariant).");
             places.Add(new(node, (short)at, Given: true, Taken: true));
+        }
+
+        // The body decides by these what a callable does that this one's own contract hands it; without such a one the places above say all that it relates.
+        var given = own is { StatedUnseen.IsEmpty: true, Unread: null, Handed.Length: 0, Itself: null } ? [] : new List<(BoundOrigin Name, short Node)>(callable.Given ?? []);
+        var behind = given.Count > 0 ? this.BehindContract(null, null, callable.Instance, view.Cases) : default;
+        for (var i = 0; i < own.Origins.Length && given.Count > 0; i++)
+        {
+            var origin = own.Origins[i];
+            var name = own.Node(origin) != i ? null : behind.Subst is null || origin.Operands.Count > 0 ? origin : this.OriginBehind(origin, behind);
+            if (given.FindIndex(x => ReferenceEquals(x.Name, name)) is >= 0 and var met)
+            {
+                places.Add(new(given[met].Node, (short)i, Given: true, Taken: true));
+                given.RemoveAt(met);
+            }
         }
 
         var clauses = this.MeetClauses(flow, callable, own, places, view);
@@ -468,18 +497,18 @@ internal sealed partial class TyCtxt
     }
 
     // The graph of the function that a call runs in a view: the witness of a requirement at a Self that is known (SPEC 8.15).
-    private ContractFlow RunContract(BindingSymbol callee, Subst? subst, BoundType? held, BindingScope premises, ReadOnlySpan<PairCase> cases)
+    private ContractFlow RunContract(BindingSymbol callee, Subst? subst, BoundType? held, BindingScope premises, ReadOnlySpan<PairCase> cases, BoundType? given = null)
     {
         subst = subst is null ? null : this.HeldCase(subst, cases);
         return subst is not null && this.RequirementImplementation(callee, subst) is { Kind: RequirementTargetKind.Body } runs
-            ? this.Contract(runs.Target!, runs.Subst, held, premises, cases) : this.Contract(callee, subst, held, premises, cases);
+            ? this.Contract(runs.Target!, runs.Subst, held, premises, cases, given) : this.Contract(callee, subst, held, premises, cases, given);
     }
 
     // A declared callee's graph under its Subst numbered (NumberedInstance), `held` the Type instance that holds an Item. The key's Signature is
-    // that instance, which a direct call's lacks. What a requirement at an abstract Self runs, its call does not see: it hands its body what
+    // that instance, or what a direct call gives (`taken`). What a requirement at an abstract Self runs, its call does not see: it hands its body what
     // its Types show and what its own Constraints state, which alone relate its own Type parameters to the rest, and is itself a group; every
     // other callee, a virtual and an open key's among them, is read as its declaration.
-    private ContractFlow Contract(BindingSymbol callee, Subst? subst, BoundType? held, BindingScope premises, ReadOnlySpan<PairCase> cases)
+    private ContractFlow Contract(BindingSymbol callee, Subst? subst, BoundType? held, BindingScope premises, ReadOnlySpan<PairCase> cases, BoundType? taken = null, Subst? asker = null)
     {
         if (!this.NumberedInstance(subst, out var numbered))
         {
@@ -487,7 +516,8 @@ internal sealed partial class TyCtxt
         }
 
         var types = numbered.Numbered;
-        var key = this.ContractKey(callee, held, types, new(this.InstanceScope(types, callee.Declaration, premises), types is null ? [] : this.CasesOf(types, cases)));
+        var scope = taken is { HasAbstractPart: true } ? premises : this.InstanceScope(types, callee.Declaration, premises);
+        var key = this.ContractKey(callee, held ?? taken, types, new(scope, this.CasesOf(types, cases, taken))) with { Asker = asker };
         if (!this.contracts.TryGetValue(key, out var flow))
         {
             flow = ContractFlow.PastStorage;
@@ -498,7 +528,9 @@ internal sealed partial class TyCtxt
             {
                 this.retentionBounds.Clear();
                 this.retentionSubjects.Clear();
-                var stated = erased || binding.HandedSignatures(this.StatedScope(callee), this.Declared(callee), [], this.retentionBounds, this.retentionSubjects, Binding.KeptCases(declaration, types, key.View.Cases));
+                var given = erased ? null : taken;
+                var declared = this.Declared(callee);
+                var stated = erased || binding.HandedSignatures(this.StatedScope(callee), given is null ? declared : [], given is null ? [] : declared, this.retentionBounds, this.retentionSubjects, Binding.KeptCases(declaration, types, key.View.Cases));
                 var view = this.InstanceView(declaration, declaration.IsDestructor ? [AdtDef.ReceiverType(binding, declaration)!] : this.Declared(callee), types, key.View);
                 if (stated && this.HandedInstances(types, view))
                 {
@@ -521,18 +553,28 @@ internal sealed partial class TyCtxt
                     }
 
                     Binding.HandedCallable? itself = erased ? this.Unseen(inputs, result, Binding.OriginBinder(declaration), value: null) with { Member = own is null ? null : types } : null;
-                    itself = itself is { Member: not null } given && open is not null ? binding.WithWays(given, this.AsDeclared(given), this.StatedOf(declaration, open, named), named, view) : itself;
+                    itself = itself is { Member: not null } mine && open is not null ? binding.WithWays(mine, this.AsDeclared(mine), this.StatedOf(declaration, open, named), named, view) : itself;
                     if (itself is { Ways: { } ways })
                     {
                         ways.Handed = this.retentionBounds.Count;
                     }
 
-                    var handed = this.HandedBy(inputs, result, this.IsNested(callee) ? null : types?.Declaring, itself, view);
-                    flow = binding.FormContract(declaration, inputs, result, types, held, handed, view);
+                    var handed = this.HandedBy(inputs, result, this.IsNested(callee) ? null : types?.Declaring, itself, view, given);
+                    flow = binding.FormContract(declaration, inputs, result, types, held, handed, view, asker);
                 }
             }
 
             this.contracts.Add(key, flow);
+        }
+
+        // SPEC 15.6.4: what a projection holds comes to each call but one whose body proves it Owned, which the shared graph cannot see. No lambda: it would allocate at every call.
+        for (var i = 0; subst is not null && asker is null && i < flow.Held.Length; i++)
+        {
+            var part = flow.Held[i];
+            if (part.CarriesOrigin && (!this.Carries(part, scope, subst) || binding.Opens(ref part, scope, subst)))
+            {
+                return this.Contract(callee, subst, held, premises, cases, taken, subst);
+            }
         }
 
         return flow;
@@ -590,15 +632,26 @@ internal sealed partial class TyCtxt
     // (retentionBounds), the Function parts of the instance's Types (InstanceParts), what the declared Types among them state of their own
     // arguments (AddStated), and the callee itself where its call does not see what runs (Unseen): then what the list begins with, its own
     // Constraints, is read by the signatures they state, since its body alone sees what the call gives for them. The Type parameters of its own that a
-    // requirement's clauses name stand for themselves there (Open).
-    private Binding.HandedCallable[] HandedBy(ReadOnlySpan<BoundType> inputs, BoundType result, BoundType? declaring, Binding.HandedCallable? callee, Binding.RetentionView view)
+    // requirement's clauses name stand for themselves there (Open). `given`: the callable that the call gives an input of a Function Type (Premises), which stands in the list for that
+    // input's own part, as one that a Callable bound names does (SPEC 15.6.4): it does what its own signature says, met by the one asked for, and a call of it may give what that shows (InstanceParts).
+    private Binding.HandedCallable[] HandedBy(ReadOnlySpan<BoundType> asked, BoundType result, BoundType? declaring, Binding.HandedCallable? callee, Binding.RetentionView view, BoundType? given = null)
     {
         var handed = this.retentionBounds;
         var unseen = callee is null ? 0 : handed.Count;
+        BoundType[] inputs = [.. asked];
+        for (var i = 0; i < given?.Components.Count && i < inputs.Length; i++)
+        {
+            if (given.Components[i] is { Kind: not BoundTypeKind.Primitive } value && Binding.CallableCore(inputs[i]) is { Kind: BoundTypeKind.Function } signature)
+            {
+                handed.Add(new(null, signature, signature.Binder, value, null, null));
+                inputs[i] = BoundType.Unit;
+            }
+        }
+
         BoundType[] types = [.. inputs, result, .. declaring is null ? [] : (BoundType[])[declaring], .. handed.ConvertAll(static x => x.Signature)];
-        this.InstanceParts(inputs, result, declaring, view.Cases);
+        this.InstanceParts(inputs, result, declaring, view);
         var bounded = new HashSet<BoundType>(ReferenceEqualityComparer.Instance);
-        Array.ForEach(types, type => this.AddBounded(type, bounded));
+        Array.ForEach(types, type => this.AddBounded(type, view, bounded));
         foreach (var part in bounded)
         {
             this.AddStated(part, binding.ConstraintScope(part.Symbol!.Declaration), view);
@@ -608,7 +661,7 @@ internal sealed partial class TyCtxt
         read.AddRange(binding.AtChoices(read, view));
         if (callee is { } itself)
         {
-            read.Add(itself with { Row = this.RowOf(itself), Member = this.Open(itself.Member) });
+            read.Add(itself with { Member = this.Open(itself.Member) }); // Erased: a Function value's own part is not met by its Type once more (RowOf).
         }
 
         return [.. read];
@@ -619,18 +672,13 @@ internal sealed partial class TyCtxt
     private Binding.HandedCallable Unseen(BoundType[] inputs, BoundType result, Koto? binder, BoundType? value)
         => new(null, this.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [inputs.Length == 0 ? BoundType.Unit : this.Tuple(inputs), result]), binder, value, null, null);
 
-    // The declared Types that a Type holds at any depth (HandedCallables), in the environments of the Closures it holds too, each once.
-    private void AddBounded(BoundType type, HashSet<BoundType> bounded)
+    // The declared Types that a Type holds at any depth in a view (HandedFunctions), each once.
+    private void AddBounded(BoundType type, Binding.RetentionView view, HashSet<BoundType> bounded)
     {
-        this.HandedFunctions(type, [], []);
-        bounded.UnionWith(this.handedCallables[type].Bounded);
-        foreach (var closure in this.handedHeld)
+        this.HandedFunctions(type, [], view);
+        foreach (var read in this.handedRead)
         {
-            var environment = this.ClosureEnvironment(closure);
-            for (var i = 0; environment is not null && i < environment.Components.Count; i++)
-            {
-                bounded.UnionWith(this.handedCallables[environment.Components[i]].Bounded);
-            }
+            bounded.UnionWith(this.handedCallables[read].Bounded);
         }
     }
 

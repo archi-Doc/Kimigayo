@@ -190,7 +190,7 @@ public class GenericAdaptationTest
     [InlineData("<s/T>(q: objuniq/Node)", "s is objuniq or uniq", "let y = q@s", nameof(DiagnosticCode.InvalidAssignment_Kd), "q")]
     [InlineData("<s/T>(r: ref/objuniq{origin a}/Node)", "s is objuniq", "let y = r@follow@s", nameof(DiagnosticCode.SharedPathAccess_Kd), "r@follow")]
     [InlineData("<s/T, t/U>(q: t/Node)", "s is objuniq\n    t is objuniq", "let y = q@s\n    let z = q@s\n    y.n = 1", nameof(DiagnosticCode.ComparisonLoanConflict_Kd), "q@s")]
-    [InlineData("<s/T>(q: objuniq/Derived) -> i32", "s is objuniq", "let z = q@objref/Base\n    let y = q@s/Base\n    return z.n", nameof(DiagnosticCode.ComparisonLoanConflict_Kd), "q@s/Base")]
+    [InlineData("<s/T>(q: objuniq/Derived) -> i32", "s is objuniq", "let z = q@objref/Base\n    let y = q@s/Base\n    return z.n", nameof(DiagnosticCode.ComparisonLoanConflict_Kd), "q")] // `s/Base` is `objuniq/Base` (13.5.5): as at its twin
     [InlineData("<s/T>(k: ref/i32, r: ref/H{k}) -> s{k}/Node", "s is objref", "let y = r.o@s/Node\n    return y", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "y")]
     [InlineData("<s/T>(k: ref/i32, r: ref/H{k}) -> objref{k}/Node", "s is objref", "return r.o@s", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "r.o@s")]
     [InlineData("<s/T>(k: ref/i32, r: ref/H{k}) -> s{r}/Node", "s is objref", "let y = r.o@s/Node\n    return y", null, null)]
@@ -218,13 +218,12 @@ public class GenericAdaptationTest
     // covariant for an Identity Acquisition, exactly the stored Type for a Borrow (13.5.6). An Origin-only difference is A5's record,
     // never a Type mismatch; a different structure stays one; a raw pointer conversion keeps SPEC 5.4's exact reading. A typed borrow's
     // written V is the stored Type by normalized identity (13.5.6, 3.8; DECISIONS R7-M176): rhTypedUniqBad and rhTypedRefBad keep its
-    // TypeMismatch_Kd. A Copy
-    // local's case adaptation is a Copy under owner and a Borrow under uniq (SPEC 8.14, 13.5.3): its case Type keeps the pair-slot argument
+    // TypeMismatch_Kd, and so do rhCaseUniqBad, rhCaseRefBad and caseLendOriginBad, whose `s` admits one Semantics, so that `s/V` is that borrow
+    // (SPEC 13.5.5; DECISIONS Q170). A Copy local's case adaptation is a Copy under owner and a Borrow under uniq (SPEC 8.14, 13.5.3): its case Type keeps the pair-slot argument
     // as formed (SPEC 8.15.2; PLAN G1514), so annotAdaptOk, explicitAdaptOk and paramAdaptOk are accepted, and explicitAdaptBad's write of
     // `c` while the uniq Borrow lives is its one record, in the uniq case (15.6.4).
     // SPEC 23.1.2: the result fit and the acquisition are independent, so a Non-Copy Place's identity (3.5.2) or a Place that does not
-    // lend (15.1.5) keeps the fit's Origin record beside its own, plainly and in a case (nonCopyOriginBad, caseNonCopyOriginBad,
-    // caseLendOriginBad); with the premise or the written V that proves the fit, the acquisition's record stands alone. Cp stores its
+    // lend (15.1.5) keeps the fit's Origin record beside its own, plainly and in a case (nonCopyOriginBad, caseNonCopyOriginBad); with the premise or the written V that proves the fit, the acquisition's record stands alone. Cp stores its
     // bare target V, so its slot is covariant (SPEC 15.3.5; PLAN G1466): the local's region takes the init's Origin (15.3.6), the init
     // fits, and identOriginBad and uniqOriginBad fail at the adaptation and at the written layer, which asks T to outlive w (15.6.1; PLAN
     // G2904), as `uniq{w}/T` does. A safe case borrow's written target lives within the
@@ -242,8 +241,8 @@ public class GenericAdaptationTest
         { "identOriginBad", IdentityCaller(", w: ref/i32", "owner or uniq", "var c = Cp<s/T>.init(z)", "Cp<s{w}/T>"), "UnprovenOriginRelation_Kd c|UnprovenOriginRelation_Kd s{w}/T" },
         { "uniqOriginBad", IdentityCaller(", w: ref/i32", "uniq", "var c = Cp<s/T>.init(z)", "s/Cp<s{w}/T>"), "UnprovenOriginRelation_Kd c|UnprovenOriginRelation_Kd s{w}/T" },
         { "identShapeBad", IdentityCaller(string.Empty, "owner or uniq", "var c = Cp<s/T>.init(z)", "Cp<s/i32>"), "TypeMismatch_Kd c@Cp<s/i32>" },
-        { "rhCaseUniqBad", IdentityHolder("<s/T>(z: T, ", "s is uniq\n    ", "s/Rh<ref{w}/i32>", "a@follow.r = w\n    return c.r"), "UnprovenOriginRelation_Kd c" },
-        { "rhCaseRefBad", IdentityHolder("<s/T>(z: T, ", "s is ref\n    ", "s/Rh<ref{w}/i32>", "_ = a\n    return c.r"), "UnprovenOriginRelation_Kd c" },
+        { "rhCaseUniqBad", IdentityHolder("<s/T>(z: T, ", "s is uniq\n    ", "s/Rh<ref{w}/i32>", "a@follow.r = w\n    return c.r"), "TypeMismatch_Kd c@s/Rh<ref{w}/i32>" },
+        { "rhCaseRefBad", IdentityHolder("<s/T>(z: T, ", "s is ref\n    ", "s/Rh<ref{w}/i32>", "_ = a\n    return c.r"), "TypeMismatch_Kd c@s/Rh<ref{w}/i32>" },
         { "rhTypedUniqBad", IdentityHolder("(", string.Empty, "uniq/Rh<ref{w}/i32>", "a@follow.r = w\n    return c.r"), "TypeMismatch_Kd c@uniq/Rh<ref{w}/i32>" },
         { "rhTypedRefBad", IdentityHolder("(", string.Empty, "ref/Rh<ref{w}/i32>", "_ = a\n    return c.r"), "TypeMismatch_Kd c@ref/Rh<ref{w}/i32>" },
         { "rhTypedRefOk", IdentityHolder("(", string.Empty, "ref/Rh<ref{x}/i32>", "return a@follow.r"), string.Empty },
@@ -251,7 +250,7 @@ public class GenericAdaptationTest
         { "nonCopyOriginProven", IdentityPlace("(", "x outlives w\n    ", "var", "Rh<ref{w}/i32>"), "TransferRequired_Kd c" },
         { "caseNonCopyOriginBad", IdentityPlace("<s/T>(z: T, ", "s is owner\n    ", "var", "s/Rh<ref{w}/i32>"), "TransferRequired_Kd c|UnprovenOriginRelation_Kd c" },
         { "caseNonCopyOriginProven", IdentityPlace("<s/T>(z: T, ", "s is owner\n    x outlives w\n    ", "var", "s/Rh<ref{w}/i32>"), "TransferRequired_Kd c" },
-        { "caseLendOriginBad", IdentityPlace("<s/T>(z: T, ", "s is uniq\n    ", "let", "s/Rh<ref{w}/i32>"), "InvalidAssignment_Kd c|UnprovenOriginRelation_Kd c" },
+        { "caseLendOriginBad", IdentityPlace("<s/T>(z: T, ", "s is uniq\n    ", "let", "s/Rh<ref{w}/i32>"), "TypeMismatch_Kd c@s/Rh<ref{w}/i32>" },
         { "caseLendOriginExact", IdentityPlace("<s/T>(z: T, ", "s is uniq\n    ", "let", "s/Rh<ref{x}/i32>"), "InvalidAssignment_Kd c" },
         { "caseBorrowEscapeBad", CaseBorrow("ref", "v@follow", "ref", "k"), "UnprovenOriginRelation_Kd w" },
         { "caseReborrowEscapeBad", CaseBorrow("uniq", "v@follow", "uniq", "k"), "UnprovenOriginRelation_Kd w" },

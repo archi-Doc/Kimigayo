@@ -65,7 +65,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("lengths", "func pick<length M, T>(o: ref{origin q}/[M of T], e: ref{q}/[2 of i32]) -> ref{q}/[2 of i32] => e\nspecialize func pick<2, i32>(o: ref{q}/[2 of i32], e: ref{q}/[2 of i32]) -> ref{q}/[2 of i32] => o\n")]
     [InlineData("nested key", Out + "func pick<T>(o: ref{origin q}/T, e: ref{q}/Out<i32>.In) -> ref{q}/Out<i32>.In => e\nspecialize func pick<Out<i32>.In>(o: ref{q}/Out<i32>.In, e: ref{q}/Out<i32>.In) -> ref{q}/Out<i32>.In => o\n")]
     [InlineData("nested in the key's Container", Out + "func pick<T>(o: ref{origin q}/Out<T>.In, e: ref{q}/Out<i32>.In) -> ref{q}/Out<i32>.In => e\nspecialize func pick<i32>(o: ref{q}/Out<i32>.In, e: ref{q}/Out<i32>.In) -> ref{q}/Out<i32>.In => o\n")]
-    [InlineData("omitted", "func find<T>(xs: ref/Array<T>, e: ref/i32) -> ref/T => xs@follow[0]@ref\nspecialize func find<i32>(xs: ref/Array<i32>, e: ref/i32) -> ref/i32 => e\n")]
+    [InlineData("omitted", "func find<T>(xs: ref/Array<T>, e: ref/i32) -> ref{xs and e}/T => xs@follow[0]@ref\nspecialize func find<i32>(xs: ref/Array<i32>, e: ref/i32) -> ref/i32 => e\n")]
     [InlineData("call", "func pickI32(e: ref{origin q}/i32, o: ref{q}/i32) -> ref{q}/i32 => o\n" + Pick + PickI32 + " => pickI32(e, o)\n")]
     [InlineData("store", "func put<T>(e: ref{origin q}/i32, o: ref{q}/T, b: uniq/Option<ref{q}/i32>, a: uniq/Option<ref{q}/T>, c: bool) => a@follow = .Some(o)\nspecialize func put<i32>(e: ref{q}/i32, o: ref{q}/i32, b: uniq/Option<ref{q}/i32>, a: uniq/Option<ref{q}/i32>, c: bool)\n    var p = b\n    if c => p = a\n    p@follow = .Some(e)\n")]
     [InlineData("mode slot", "contract Give<X>\n    func give(self: ref/Self) -> X\nstruct Holder<s/T> {origin q}\n    s is owner or uniq\n    T is Give<ref{q}/i32>\n    public var slot: Option<s/T> = .None\n    public func put<U>(v: s/T, a: uniq/Option<ref{q}/U>) => ()\n    specialize func put<i32>(v: s/T, a: uniq/Option<ref{q}/i32>) => a@follow = .Some(v.give())\n")]
@@ -73,7 +73,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("captured output", "func put<T>(out: uniq/Array<ref{origin q}/T>, e: ref{q}/i32, o: ref{q}/T) => ()\nspecialize func put<i32>(out: uniq/Array<ref{q}/i32>, e: ref{q}/i32, o: ref{q}/i32)\n    var f = func [out, e] () => out@follow.append(e)\n    f()\n")]
     [InlineData("held closure", Pick + "func run<F, R>(a: ref/(F, i32), x: ref/R) -> R\n    F is Callable<() -> R>\n    return (a@follow.0)()\n" + PickI32 + "\n    let f = func [e] () => e\n    let a = (f@move, 1)\n    return run(a@ref, o@ref)\n")]
     [InlineData("result callable", Givers + Make)]
-    [InlineData("argument's callable", Givers + "struct Cfg\n    public var f: (ref/i32, ref/i32) -> ref/i32\n    public init(f: (ref/i32, ref/i32) -> ref/i32) => self.f = f@move\nfunc mk<V>(o: ref{origin q}/i32, h: Cfg) -> " + Gives + "\n    V is Lends\n    V is Owned\n    return keep<V>\nspecialize func mk<Cu>(o: ref{q}/i32, h: Cfg) -> " + GivesAtCu + " => h.f@move\n")]
+    [InlineData("argument's callable", Givers + "struct Cfg\n    public var f: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32\n    public init(f: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32) => self.f = f@move\nfunc mk<V>(o: ref{origin q}/i32, h: Cfg) -> " + Gives + "\n    V is Lends\n    V is Owned\n    return keep<V>\nspecialize func mk<Cu>(o: ref{q}/i32, h: Cfg) -> " + GivesAtCu + " => h.f@move\n")]
     [InlineData("callable's callable", Givers + "func late(o: ref{origin q}/i32) -> " + GivesAtCu + " => first\nfunc mk<V>(o: ref{origin q}/i32) -> (ref{q}/i32) -> (" + Gives + ")\n    V is Lends\n    V is Owned\n    return $abort(\"x\")\nspecialize func mk<Cu>(o: ref{q}/i32) -> (ref{q}/i32) -> (" + GivesAtCu + ") => late\n")]
     [InlineData("stored callable", Givers + "struct Hold<V> {origin q}\n    V is Lends\n    V is Owned\n    public var f: Option<" + Gives + "> = .None\n    public init() => ()\nfunc fill<V>(s: uniq/Hold<V>{origin q}, o: ref{q}/i32)\n    V is Lends\n    V is Owned\n    s@follow.f = .Some(keep<V>)\nspecialize func fill<Cu>(s: uniq/Hold<Cu>{q}, o: ref{q}/i32) => s@follow.f = .Some(first)\n")]
     [InlineData("object", Givers + MakeObject)]
@@ -83,6 +83,28 @@ public sealed partial class MirBorrowsTest
     {
         _ = name;
         Assert.Equal(string.Empty, Records(program + "public func main() => ()\n"));
+    }
+
+    // SPEC 8.2.3, 8.13.2 (Q-1889): the body reads the Types that its header states by the premises around it, as any body does, whichever name each of them writes.
+    [Theory]
+    [InlineData("<T>", "T is ref{q}/i32", "T", "T", "self.slot = .Some(v)")]
+    [InlineData("<T>", "T is ref{q}/i32", "ref{q}/i32", "T", "self.slot = .Some(v)")]
+    [InlineData("<T>", "T is ref{q}/i32", "T", "T", "to@follow = v")]
+    [InlineData("<T, V>", "T is (V, i32)", "T", "(V, i32)", "self.slot = .Some(v@move)")]
+    [InlineData("<T, V>", "T is V", "V", "T", "self.slot = .Some(v@move)")]
+    [InlineData("<T>", "T is i32", "ref{q}/T", "ref{q}/i32", "self.slot = .Some(v)")]
+    [InlineData("<T>", "T is i32", "ref{q}/T", "ref{q}/i32", "to@follow = v")]
+    [InlineData("<s/T>", "s is uniq", "s/T", "s/T", "self.slot = .Some(v@move)")]
+    [InlineData("<s/T>", "s is obj", "s/T", "s/T", "self.slot = .Some(v@move)")]
+    [InlineData("<s/T>", "s is ref", "s{q}/i32", "ref{q}/i32", "self.slot = .Some(v)")]
+    [InlineData("<s/T>", "s is ref", "s{q}/i32", "ref{q}/i32", "to@follow = o")]
+    [InlineData("<s/T>", "s is ref", "s{q}/i32", "ref{q}/i32", "to@follow = v")]
+    [InlineData("<s/T>", "s is uniq", "s{q}/i32", "s{q}/i32", "to@follow = v@follow@ref")]
+    public void ASpecializationsStatedTypesAreReadAsItsBodysPlaces(string slots, string premise, string given, string kept, string body)
+    {
+        string Put(string at) => $"func put<{at}>(self: uniq/Self, v: {given}, o: ref{{q}}/{at}, to: uniq/ref{{q}}/{at})";
+        Assert.Equal(string.Empty, Records($"struct Holder{slots} {{origin q}}\n    {premise}\n    public var slot: Option<{kept}> = .None\n    var mark: Option<ref{{q}}/i32> = .None\n" +
+            $"    public {Put("U")} => ()\n    specialize {Put("i32")} => {body}\npublic func main() => ()\n"));
     }
 
     // The callers of such bodies: m stands at the Origin that the original's signature gives the result or the storage, whatever the original's

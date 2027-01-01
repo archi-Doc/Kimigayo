@@ -111,6 +111,16 @@ internal static class DependencyConfiguration
         return (IReadOnlyList<string>?)failures ?? [];
     }
 
+    /// <summary>Gives a project's own sources in command order (IMPL 20.1): the listed files that TestSources does not name, then for a test the
+    /// TestSources in ordinal order.</summary>
+    /// <param name="listed">The regular <c>*.kimi</c> files of the project directory.</param>
+    /// <param name="testSources">The resolved TestSources, or null when none is listed.</param>
+    /// <param name="test">Whether the tests' sources are asked for too.</param>
+    /// <returns>Each source, and whether it belongs to the tests alone.</returns>
+    internal static IEnumerable<(string Path, bool IsTestOnly)> OwnSources(IEnumerable<string> listed, HashSet<string>? testSources, bool test)
+        => listed.Where(x => testSources?.Contains(Path.GetFullPath(x)) != true).Select(static x => (x, false))
+            .Concat(test && testSources is not null ? testSources.Order(StringComparer.Ordinal).Select(static x => (x, true)) : []);
+
     // One reference's name, identity and source are independent.
     internal static void ValidateReference(string name, DependencyReference reference, ref List<string>? failures)
     {
@@ -130,6 +140,32 @@ internal static class DependencyConfiguration
         {
             (failures ??= []).Add($"Dependency '{name}' must specify at most one Project (.kimiproj) or Package (.kimipkg) path.");
         }
+    }
+
+    // The project files that references name, as full paths: only those that the configuration accepts (ValidateReference, which the load applies to
+    // Dependencies and test resolution to TestDependencies), so each is a project file. Readers: the watch's discovery (WorkspaceCheck), which loads
+    // them, and the walk for a project's users (ProjectsBelow).
+    internal static string[] AcceptedProjects(Dictionary<string, DependencyReference> references, string directory)
+    {
+        var paths = new List<string>(references.Count);
+        foreach (var (name, reference) in references)
+        {
+            List<string>? invalid = null;
+            ValidateReference(name, reference, ref invalid);
+            if (invalid is null && reference.Project is { } project)
+            {
+                try
+                {
+                    paths.Add(Path.GetFullPath(project, directory));
+                }
+                catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+                {
+                    // The check reports the invalid reference.
+                }
+            }
+        }
+
+        return paths.ToArray();
     }
 
     private static bool ValidTestSource(string? path)

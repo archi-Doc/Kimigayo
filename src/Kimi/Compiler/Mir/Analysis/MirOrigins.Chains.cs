@@ -28,7 +28,7 @@ namespace Kimi.Compiler.Mir;
 internal sealed partial class MirOrigins
 {
     private readonly TyCtxt.OriginChains chains = new();
-    private readonly HashSet<(int Operand, bool InTurn)> splitNodes = []; // The operands one failed source's split has judged (Unproven), reused.
+    private readonly HashSet<int> splitNodes = []; // The operands one failed source's split has judged (Unproven), reused.
     private ulong classViews; // The judged class's views and the borrow binders they all share, the oracle's condition (SPEC 15.6.5).
     private BorrowPattern condition;
     private long arenaWords; // The last arena the chains asked for, with the meet law's words (D20).
@@ -350,29 +350,28 @@ internal sealed partial class MirOrigins
     }
 
     // A fixed source the target's premises do not derive (oracle closed at the target), judged as the Origin it stands for at a longer end:
-    // a region with a value in the class (TyCtxt.ClassKind: an enclosing body's local region the body carries, row 6, its SPEC 15.3.6 value
+    // a region with a value in the class (TyCtxt.ClassKind: a region of an enclosing body's local, row 6, its SPEC 15.3.6 value
     // in the class's case; R7-O2 A1) as its value's operands, as MeetNode's rule splits a Fixed meet, each operand the oracle does
-    // not derive judged the same way, so an operand that is itself a carried region reads as its value too, and every other one, a region
-    // the body does not carry included, is its own problem or the nested-body limit (PLAN G492-a (ii); SPEC 15.4.4; at a shorter end, in
+    // not derive judged the same way, so an operand that is itself such a region reads as its value too, and every other one, a region
+    // that does not outlive its value included (SplitValue), is its own problem or the nested-body limit (PLAN G492-a (ii); SPEC 15.4.4; at a shorter end, in
     // an identity and in a meet's operand edge the oracle's equality reads the value, DECISIONS R7-O2 A1); any other source itself. In
     // Unknown a source is an inner chain's fixed source, never an end of the in-edge's row, so an Equality row there splits it too (the
     // Middle's C-350 C2 (a): eqw is accepted like eqwp); only Direct's Equality row relates its ends themselves (Direct). The recursion
-    // ends: one judgement visits each operand once per reading (splitNodes, Split's `inTurn`; the owner's O-426 (a)), so values that
+    // ends: one judgement visits each operand once (splitNodes; the owner's O-426 (a)), so values that
     // share a region (a diamond of definitions) judge it once. False when no single problem stands for the source (a limit, or a split
     // region).
     private bool Unproven(Binding.UniversalRelations oracle, int source, in ClassEdge edge)
     {
         this.splitNodes.Clear();
-        return this.Split(oracle, source, inTurn: false, edge);
+        return this.Split(oracle, source, edge);
     }
 
     // One failed source of a judgement (Unproven(oracle, ...)): with no value in the class (ClassRead), or one the oracle does not read it as
     // (SplitValue), or a place's region (NestedLimit), its own problem; else each operand of that value (TyCtxt.HeldOperand) the oracle does not
-    // derive, judged once per judgement and reading through this step (PLAN G1667): in turn (`inTurn`: SPEC 15.6.5, carried in the cases that reach it) where `source` was read as a
-    // carried region, and as `source` was reached where it is a call's region of this body (SplitValue).
-    private bool Split(Binding.UniversalRelations oracle, int source, bool inTurn, in ClassEdge edge)
+    // derive, judged once per judgement through this step (PLAN G1667).
+    private bool Split(Binding.UniversalRelations oracle, int source, in ClassEdge edge)
     {
-        if (types.AsksPlace(this.slice.Atoms[source].Atom) || this.ClassRead(source, this.formedClass).Value is not { } read || oracle.SplitValue(this.slice.Atoms[source].Atom, read, ref inTurn) is not { } value)
+        if (types.AsksPlace(this.slice.Atoms[source].Atom) || this.ClassRead(source, this.formedClass).Value is not { } read || oracle.SplitValue(this.slice.Atoms[source].Atom, read) is not { } value)
         {
             return this.Unproven(source, edge);
         }
@@ -382,9 +381,9 @@ internal sealed partial class MirOrigins
         for (var i = 0; i < operands; i++)
         {
             var operand = types.HeldAtom(this.key, TyCtxt.HeldOperand(value, i), edge.Site);
-            if (this.splitNodes.Add((operand, inTurn)) && !this.Derives(oracle, operand, inTurn))
+            if (this.splitNodes.Add(operand) && !this.Derives(oracle, operand))
             {
-                _ = this.Split(oracle, operand, inTurn, edge);
+                _ = this.Split(oracle, operand, edge);
             }
         }
 
@@ -422,7 +421,7 @@ internal sealed partial class MirOrigins
     }
 
     // The nested-body limit (U3-design twelfth amendment, N4): a failing chain with an end the view marks an enclosing body's region whose
-    // value only that body decides (EnclosingUnread), is the located limit at the chain's site, never a Language record. So is one with an end
+    // value only that body decides, or a handed-on Closure's Origin that no call solved (EnclosingUnread), is the located limit at the chain's site, never a Language record. So is one with an end
     // that is, or has in the class the value, a `let` region standing there without its reading (Binding.StandsUnread; SPEC 15.3.6), and one from a
     // place's region, which that relation asks one more bound (Binding.AsksPlace), or from a quantified Origin that a call took as a bound (Binding.BoundByQuantified).
     // One with an end that is a failed call's region has the call's record alone (Binding.RestsOnCall; SPEC 23.1.2).
@@ -447,7 +446,7 @@ internal sealed partial class MirOrigins
         (entry.EnclosingUnread || types.StandsUnread(this.ClassRead(node, this.formedClass).Value ?? entry.Atom, this.classes[this.formedClass].Borrows));
 
     // Whether the oracle derives a fixed source.
-    private bool Derives(Binding.UniversalRelations oracle, int node, bool inTurn = false) => oracle.Outlives(this.slice.Atoms[node].Atom, inTurn);
+    private bool Derives(Binding.UniversalRelations oracle, int node) => oracle.Outlives(this.slice.Atoms[node].Atom);
 
     // A5's one writer of its location-only row (MirOrigins' Outputs: Unsupported_Kd, Ownership.Unsupported): the located limit at `site`,
     // never a Language record.

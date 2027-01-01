@@ -133,6 +133,11 @@ public sealed record CheckDiagnostic(string Code, DiagnosticSeverity Severity, D
     /// <summary>Gets the related locations with their roles.</summary>
     public DiagnosticRelated[]? Related { get; init; }
 
+    /// <summary>Gets the source line where each <see cref="Related"/> place begins, or null for a place without a range: for a reader who does
+    /// not have the file. It says nothing that the place does not, so neither the JSON of a result nor a comparison has it.</summary>
+    [JsonIgnore]
+    public DiagnosticExcerptLine?[]? RelatedLines { get; init; }
+
     /// <summary>Gets further explanation.</summary>
     public string? Note { get; init; }
 

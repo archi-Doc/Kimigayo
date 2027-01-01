@@ -38,9 +38,8 @@ public sealed partial class Binding
         }
     }
 
-    // Shared receivers preserve completeness by their authority (SPEC 12.7.1) and proceed through ordinary ownership checking. Exclusive
-    // OCC still needs its fixed point: an objuniq receiver is the located limit at the modifier, its own record beside the declaration's
-    // other failures (SPEC 23.1.1, 23.1.2).
+    // Shared receivers proceed through ordinary ownership checking. An objuniq receiver is the located limit at the modifier (PLAN G2608,
+    // G156), its own record beside the declaration's other failures (SPEC 23.1.1, 23.1.2).
     private void GuardPendingVirtualDeclarations()
     {
         foreach (var function in this.virtualDeclarations)

@@ -32,8 +32,9 @@ namespace Kimi.Compiler;
 //   inference's view, RS (the resting projection nodes, RestingPass), with the internal readers 8.9.1's unifier and the gate's Rests
 //   read (ClassOf, ConstructedMember, TypeOf, RestingClass; O-639 (e) A1c, R7-M271).
 // - Inputs: the view's chain of valid Constraint environments: positive identity premises and their availability (R7-C2e1's
-//   Completion), its written projection facts (DirectFacts; a supplied fact seeds nothing, R7-M248) and a head scope's Types; the Origin declarations'
-//   relations and completion; the pairs' admitted sets; the images ContractTypes left unresolved on a record, a reached limit's as its
+//   Completion), its written projection facts (DirectFacts; a supplied fact seeds nothing, R7-M248, but for the abstract subject of a Semantics fact) and a head scope's Types; the Origin declarations'
+//   relations and completion; the pairs' admitted sets, which read the view's Semantics facts by this very table as it stands (SemanticsClasses), so a pair
+//   that they leave one Semantics is a ground of its rounds (IdentityClasses.PairGrounds; PLAN G4070); the images ContractTypes left unresolved on a record, a reached limit's as its
 //   rested projection (BoundTypeKind.RestedProjection), a Language record's in its column (contractRests), which IdentityPremiseErrorRead
 //   reads as a failed input (ContractRestRead; O-639 (e) A2, A4-2; the owner's O-690 (a) and O-691 (a); DECISIONS R7-M271, R7-M275).
 // - Outputs: per view and pass, the classes (ClassesOf) and their Completion (DECISIONS R7-M20's W7); Proven; the premise error; the
@@ -46,7 +47,7 @@ namespace Kimi.Compiler;
 //   Type's key in a table (ClassKey: a parameter's or projection's class's least parameter or projection by a total structural order,
 //   Representative, or the Type over its components' keys; c2-4: a constructed member keys to its class's Representative, so
 //   every member's premise rows are the class's, joined with the Member's closed world by polarity), which relates only what Proven relates (a class in state One with complete meets, whatever the
-//   table's finality) and which ContractSolver's supply and the premise graph (AddKeyPremises) alone read: no reader receives a key as a Type; such a class's Member (the
+//   table's finality) and which ContractSolver's supply, the premise graph (AddKeyPremises) and a formation's rows (FormationEndImage) alone read: no reader receives a key as a Type; such a class's Member (the
 //   same scan: its constructor member as the cycle marking counts it, closed first, R7-C2c2 c2-4, c2-4b), which the atom judges take as their subject (MemberOf) and
 //   IdentityRefuted reads; whether two Types are known to differ at a corresponding position (IdentityRefuted: the classes'
 //   Refuted, SPEC 8.2.3's Refuted read by the one table their premise meets read, Meet; an abstract Type by proper parts, up to
@@ -71,7 +72,7 @@ public sealed partial class Binding
     // Per view scope and Limited bit (HeadClasses), its table with the serial it is kept for (-1: kept, not memoized) and the first proof limit its build
     // wrote (W6), rebuilt in place at its next read (ReadingOf).
     private readonly Dictionary<(BindingScope Scope, bool Limited), (int Serial, IdentityClasses Classes, ICheckCause? Limit)> identityClasses = new();
-    private readonly HashSet<BindingScope> identityBuilding = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<BindingScope, int> identityBuilding = new(ReferenceEqualityComparer.Instance); // the scopes whose table forms, each with the number of obligations open where that began (formingRead)
     // A scope's recorded premise error, written by the validation step (RecordIdentityPremiseError, the one recorder of the classes' errors)
     // and by JudgeContractSelves (a Contract that the Type its Self is does not meet) before the first record, once per pass: whether it is
     // the owner's failure (the owner had none before it), whether an own class reached the closure limit, and the site of its first record
@@ -177,27 +178,26 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 15.6.5, DECISIONS R8-M56 (PLAN G2790 A): the body that holds `scope`, at which its identity table reads its Origins, one per table
-    // (a function of the scope): a function's own scope, named or anonymous, its Body or ExpressionBody (as JudgedAt reads it; never the
-    // function, whose BodyOwner is the body around it), and an owner inside a body that owner; none for a declaration's frame (a Type, a
-    // Contract, a bodyless function, a conditional conformance, a clause of a declaration), which reads the declarations alone, a Type
-    // declared in a body included (a nested signature reads the region itself, SPEC 15.3.4).
-    private static Koto? ScopeBody(BindingScope scope)
-    {
-        if (scope.Owner is FunctionKoto function)
-        {
-            return (Koto?)function.Body ?? function.ExpressionBody;
-        }
+    // SPEC 15.6.5, DECISIONS R8-M56 (PLAN G2790 A): where in its body (BindingScope.Body) `scope` reads its Origins, one per table; none for a
+    // declaration's frame (a Type, a Contract, a bodyless function, a conditional conformance, a clause of a declaration), which reads the
+    // declarations alone, a Type declared in a body included (a nested signature reads the region itself, SPEC 15.3.4).
+    private static Koto? ScopeBody(BindingScope scope) => scope.Body.IsBody && JudgedAt(scope) is not FunctionKoto and var at ? at : null;
 
-        for (var (child, node) = (scope.Owner, scope.Owner.Parent); child is not DeclarationKoto && node is not null; (child, node) = (node, node.Parent))
+    // Whether the view holds a Semantics fact about an abstract Type, so one that can speak of a pair by its class (SpeaksOf).
+    private static bool StatesSemantics(BindingScope scope)
+    {
+        for (var current = scope; current is not null; current = current.Parent)
         {
-            if (node is FunctionKoto holder)
+            for (var i = 0; current.Constraints is { } environment && i < environment.SemanticsFacts.Count; i++)
             {
-                return ReferenceEquals(child, holder.Body) || ReferenceEquals(child, holder.ExpressionBody) ? scope.Owner : null;
+                if (SemanticsSubject(environment.SemanticsFacts[i])!.IsAbstractType)
+                {
+                    return true;
+                }
             }
         }
 
-        return null;
+        return false;
     }
 
     // A publication starts (ContractSolver's ForgetKeptTables): every memoized table is rebuilt in place at its view's next read.
@@ -227,6 +227,13 @@ public sealed partial class Binding
     // Contract premises supply at every depth (ExpandScopeContractPremises), so nothing that is asked changes it. It is Limited where a scope of the view is
     // cut (CutAt), which its judge alone reads (ReadIdentityLimit). A re-entered build answers nothing (Provisional).
     private IdentityClasses? ClassesOf(BindingScope scope, out Completion completion) => this.ReadingOf(scope, false, out completion);
+
+    // SPEC 8.2.3, 8.3.4: the classes by which a Semantics fact of the view speaks of another Type than its own (SpeaksOf): none where no fact can. A question
+    // that the view's own table asks (Reading), or that its rounds ask, which ask again (IdentityClasses.PairGrounds), opens nothing (ReadingOf): it reads the
+    // table as it stands.
+    private IdentityClasses? SemanticsClasses(BindingScope scope)
+        => !HasClassDomain(scope) || !StatesSemantics(scope) ? null
+            : this.ClassesOf(scope, out _) ?? this.identityClasses.GetValueOrDefault((scope, false)).Classes;
 
     // The Types of `type` with an abstract part (each once, appended to identityParts from `start`), among them its dependent abstract
     // parts (a parameter or projection at any part, BoundType.IsAbstractType). It keeps no query state (a linear test over the Types
@@ -261,8 +268,9 @@ public sealed partial class Binding
         }
 
         completion = Completion.Provisional;
-        if (kept.Classes is { Reading: true } || !this.identityBuilding.Add(scope))
+        if (kept.Classes is { Reading: true } || !this.identityBuilding.TryAdd(scope, this.openObligations.Count))
         {
+            this.formingRead = Math.Min(this.formingRead, this.identityBuilding.GetValueOrDefault(scope)); // 0, so around every proof, for a table that a meet reads
             return null;
         }
 
@@ -273,6 +281,7 @@ public sealed partial class Binding
             var outer = this.SetAsideLimit(); // The build's own first limit is the table's (W6).
             this.AddViewRows(scope);
             this.AddViewSeeds(scope);
+            this.identityClasses[(scope, limited)] = (-1, classes, null); // What its own rounds ask of a pair is read in it (SemanticsClasses).
             this.ClassesOver(classes, scope, this.identityRows, rows, seeds);
             if (limited || CutAt(scope) is not null)
             {
@@ -415,6 +424,14 @@ public sealed partial class Binding
                 }
             }
 
+            foreach (var fact in environment.SemanticsFacts)
+            {
+                if (SemanticsSubject(fact) is { IsAbstractType: true } subject)
+                {
+                    this.identitySeeds.Add(subject); // SPEC 8.3.4: it speaks of each pair of its class, supplied too (SpeaksOf).
+                }
+            }
+
             if (environment.HeadTypes is { } types)
             {
                 this.identitySeeds.AddRange(types);
@@ -451,7 +468,7 @@ public sealed partial class Binding
     // answer resting on a premise error (IdentityPremiseErrorRead: the error, not the limit). Its readers are the judges (IdentityProven,
     // IdentityRefuted), whose verdicts read the table itself, and the mismatch writer (RecordTypeMismatch).
     private IdentityClasses? IdentityRead(BindingScope scope, BoundType? a, BoundType b, IdentityClasses? classes)
-        => classes is null || (a is null ? IdentityClasses.Known(b) : this.SameCompleteType(a, b) || IdentityClasses.Distinct(this.types, a, b)) ||
+        => classes is null || (a is null ? IdentityClasses.Known(b) : this.SameCompleteType(a, b) || IdentityClasses.Distinct(this, a, b)) ||
             this.IdentityPremiseErrorRead(scope, a, b) is not null ? null : classes;
 
     // SPEC 8.2.3: `a is b` holds in the view when the two are one complete Type, or the classes of its reading make them one (Verdict's
@@ -512,7 +529,7 @@ public sealed partial class Binding
     // Unsupported (retentionUnsupported: a located Unsupported_Kd at its call, CallRetention.Unsupported), the one reader of Limited.
     private IdentityClasses? PremiseClassesOf(BoundType a, BoundType b, BindingScope scope)
     {
-        if (this.ClassesOf(scope, out _) is not { } view || !this.identityBuilding.Add(scope))
+        if (this.ClassesOf(scope, out _) is not { } view || !this.identityBuilding.TryAdd(scope, this.openObligations.Count))
         {
             return null;
         }
@@ -627,7 +644,7 @@ public sealed partial class Binding
     // only where known heads differ (IdentityClasses.Distinct: the answer reads no closure; SPEC 8.3.3, G1406-26 D1). The one copy of
     // that rule; its readers are IdentityRefuted and HeadIdentityReading.
     private bool ClassesRefuted(IdentityClasses classes, BoundType a, BoundType b)
-        => (!classes.Limited || IdentityClasses.Distinct(this.types, a, b)) && classes.Refuted(a, b);
+        => (!classes.Limited || IdentityClasses.Distinct(this, a, b)) && classes.Refuted(a, b);
 
     // SPEC 8.2.3 ("an abstract Type ... takes the form its binding, a completed projection or its admitted set fixes"): the members of a
     // Type's identity class in the view, appended to `into`; none without a premise or where the class is erroneous or provisional. The
@@ -1017,7 +1034,7 @@ public sealed partial class Binding
         {
             var body = ScopeBody(scope);
             (a, b) = (this.IdentityEnd(a, scope.Owner, body, ref valued), this.IdentityEnd(b, scope.Owner, body, ref valued));
-            judged = body is null ? default : this.JudgedBody(scope);
+            judged = body is null ? default : scope.Body;
         }
 
         if (valued)

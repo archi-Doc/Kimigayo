@@ -174,6 +174,59 @@ public sealed partial class Binding
         return this.RestatedSignature(expected, function, 0);
     }
 
+    // SPEC 7.7.1, 10.7: the expected result as the literal's own header reads it, so that what the body gives fits it where it fits the comparison of the
+    // two signatures. An Origin of the header is given what the expected inputs have at its places (`given`, by its slot); at each place of the result stand
+    // those that are given no other Origin than the place's own and, beside them, its fixed ones. A place that none of them reads stays as expected.
+    private BoundType ExpectedResult(FunctionKoto function, BoundType expected)
+    {
+        var (inputs, result, count) = (expected.Components[0], expected.Components[1], InputOriginCount(function));
+        var (given, images, readings) = (this.originScratch.Rent(count), this.originScratch.Rent(count), (Dictionary<BoundOrigin, BoundOrigin>?)null);
+        Array.Clear(given, 0, count);
+        try
+        {
+            for (var i = 0; result.CarriesOrigin && i < function.Parameters.Count; i++)
+            {
+                Array.Clear(images, 0, count);
+                _ = HirTables.TypeOf(function.Parameters[i].Type) is not { } input || this.MatchInputOrigins(input, inputs.Components[i], function, [], images.AsSpan(0, count));
+                for (var slot = 0; slot < count; slot++)
+                {
+                    given[slot] = given[slot] is { } other && images[slot] is { } image ? this.Meet(other, image) : images[slot] ?? given[slot];
+                }
+            }
+
+            foreach (var place in this.NamedOrigins(result))
+            {
+                var read = (BoundOrigin?)null;
+                for (var i = 0; i < function.Parameters.Count; i++)
+                {
+                    foreach (var own in this.NamedOrigins(HirTables.TypeOf(function.Parameters[i].Type)))
+                    {
+                        read = IsOwnVariable(own, function) && given[own.Slot] is { } image &&
+                            (ReferenceEquals(image, place) || (image.Kind != OriginKind.Static && ReferenceEquals(this.Meet(place, image), place))) ? this.Meet(read ?? own, own) : read;
+                    }
+                }
+
+                for (var i = 0; read is not null && i < Math.Max(place.Operands.Count, 1); i++)
+                {
+                    var part = place.Operands.Count == 0 ? place : place.Operands[i];
+                    read = IsOwnVariable(part, function) ? read : this.Meet(read, part);
+                }
+
+                if (read is not null && !ReferenceEquals(read, place))
+                {
+                    (readings ??= new(ReferenceEqualityComparer.Instance))[place] = read;
+                }
+            }
+
+            return readings is null ? result : this.KeepOccurrence(result, readings);
+        }
+        finally
+        {
+            this.originScratch.Return(images, clearArray: true);
+            this.originScratch.Return(given, clearArray: true);
+        }
+    }
+
     // The anonymous function's header as written, with omitted parts taken from the fixed signature, is the found Type of a structural
     // mismatch (ClosureSignatureFits); a different parameter count is stated by its count.
     private BoundType? FailClosureHeader(FunctionKoto function, BoundType expected)
@@ -358,8 +411,6 @@ public sealed partial class Binding
             HirTables.WriteClosureStorage(function, plan = new());
         }
 
-        plan.Walk.Clear();
-        plan.WalkVersion = -1;
         plan.Receiver = plan.CaseFreeReceiver = SemanticsKind.Ref;
         plan.ExclusiveUse = null;
         plan.ExclusiveReborrow = false;
@@ -388,7 +439,7 @@ public sealed partial class Binding
         effects.Classify(function, plan);
 
         // The Closure's receiver atoms now read by its receiver (the receiver resolution's Closure row, ResolveReceiver), so a reading
-        // cached from them before is stale: the one invalidation point of the region graph's sources, solutions, carried walks and
+        // cached from them before is stale: the one invalidation point of the region graph's sources, solutions and
         // ValueIn's memo (PLAN G922 envr R1.2).
         this.regionVersion++;
         this.OriginProofMetrics?.ClassifyMove();
@@ -404,18 +455,25 @@ public sealed partial class Binding
     {
         var scope = this.ClosureHeaderScope(function);
         var symbol = this.symbols[function];
+        this.BindOriginHeader(function, scope);
+        _ = expected is { CarriesOrigin: true } ? this.OriginDeclarationFor(function) : null;
         var originDeclaration = this.BeginOriginDeclaration(function, scope);
         for (var i = 0; i < function.Parameters.Count; i++)
         {
-            this.ParameterSymbol(function, i).Type = expected is not null && function.Parameters[i].Type is SyntaxFormKoto { Akind: KotoKind.InferredType } inferred
-                ? Complete(inferred, expected.Components[0].Components[i]) : this.BindType(function.Parameters[i].Type, scope);
+            var (written, input) = (function.Parameters[i].Type, expected?.Components[0].Components[i]);
+            var type = input is not null && written is SyntaxFormKoto { Akind: KotoKind.InferredType } inferred ? Complete(inferred, input) : this.BindType(written, scope);
+            this.ParameterSymbol(function, i).Type = type;
+            if (originDeclaration is not null && input is not null && type is not null)
+            {
+                this.InheritPlaces(originDeclaration, written, i, input, type); // SPEC 7.7.1.
+            }
         }
 
+        this.CompleteOriginDeclaration(originDeclaration); // A written result takes the inputs' Origins, so they are complete.
         symbol.Type = function.ReturnType is { } annotation
             ? expected is null ? this.BindType(annotation, scope) : this.ClosureResultType(function, expected.Components[0], scope)
-            : openResult ? null : expected?.Components[1];
+            : openResult || expected is null ? null : this.ExpectedResult(function, expected);
         plan.InfersResult = symbol.Type is null; // SPEC 10.5.4: the body's context is the one this fixes, never its inferred result.
-        this.CompleteOriginDeclaration(originDeclaration);
         for (var i = 0; i < function.Parameters.Count; i++)
         {
             this.ParameterSymbol(function, i).Type = HirTables.TypeOf(function.Parameters[i].Type);
@@ -476,10 +534,6 @@ public sealed partial class Binding
 
                 var parameter = this.ParameterSymbol(literal, i);
                 parameter.Type = HirTables.State(written) == BindingState.Unvisited ? this.BindType(written, scope) : HirTables.TypeOf(written);
-                if (parameter.Type is { } type)
-                {
-                    this.LocalInputRows(type, literal); // SPEC 15.3.4, 15.3.5: the evaluating body's, every pass.
-                }
             }
 
             // The entries before the expected input (F's G230H-11 C-1): each entry's Type reads only its own source, never a parameter.

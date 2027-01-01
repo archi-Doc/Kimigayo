@@ -322,12 +322,12 @@ public sealed partial class Binding
             {
                 var at = new UseScope(use);
                 if (type.Kind == BoundTypeKind.SemanticsApplication && !context.Direct && context.Position is not (TypePosition.Local or TypePosition.Result) &&
-                    !(WithinNamedInput(context) && this.PairSlotCases(type, ref at, default) != SlotPresence.Never) &&
-                    !(context.Position == TypePosition.Given && SuppliesOrigin(use, -1, context.Owner)))
+                    !(context.Position == TypePosition.Parameter && this.PairSlotCases(type, ref at, default) != SlotPresence.Never) &&
+                    !(context.Position == TypePosition.Given && SuppliesOrigin(use, -1, context.Owner)) && !IsBorrow(this.WithHead(type, scope).Semantics))
                 {
                     // Definition proof must show this position needs no borrow Origin. A Local, a Result, an input whose layer is a borrow in
-                    // some case and a Given row whose owner supplies the Origin complete it by their rows (SPEC 15.4.2; 8.1.2: `s/U` follows the
-                    // position rules symbolically).
+                    // some case, a Given row whose owner supplies the Origin and a layer that is one borrow (8.2.3) complete it by their rows
+                    // (SPEC 15.4.2; 8.1.2: `s/U` follows the position rules symbolically).
                     return type;
                 }
 
@@ -364,13 +364,15 @@ public sealed partial class Binding
             // A conditional pair slot exists only in admitted borrow cases. Its payload keeps its own Origins
             // in every case, but value/object cases impose no outlives relation to an inactive outer slot. A nested signature's input (an
             // anonymous function's or a Function Type's parameter) forms none: its well-formedness is a premise of that signature (R2) and
-            // an obligation of each call (RequireInputPremises), never a relation of the body it is written in (SPEC 15.3.4, 15.6.1).
+            // an obligation of each call (RequireInputPremises), never a relation of the body it is written in (SPEC 15.3.4, 15.6.1), but for
+            // a part of a projection (Projected), which no call can see: it is owed outside that signature (OutsideInputs).
             // A transparent wrapper returns its inner node's Type, whose well-formedness that node formed: it forms the relation only
             // when it supplies the outer Origin itself (SPEC 23.1.2: one requirement, one record), and a layer whose wrapper supplies its
-            // outer Origin (none written, SuppressOuter) has none to relate. This is the one site rule of a layer's rows (PLAN G412);
+            // outer Origin (none written, SuppressOuter) has none to relate; nor has a layer of a test's or cast's target, completed as `static`
+            // over a Type that is `static` too, or left undecided (SPEC 13.6.5). This is the one site rule of a layer's rows (PLAN G412);
             // when they are formed is FormAtSite's.
-            if (origin is not null && (supplied || TypeKoto.TransparentInner(use) is null) &&
-                context is not { Position: TypePosition.Parameter, Owner: FunctionKoto { IsAnonymous: true } or FunctionTypeKoto })
+            if (origin is not null && (supplied || TypeKoto.TransparentInner(use) is null) && context.Position != TypePosition.TestTarget &&
+                context is not { Position: TypePosition.Parameter, Owner: FunctionKoto { IsAnonymous: true } or FunctionTypeKoto, Projected: false })
             {
                 // SPEC 8.1.2, 15.6.4: a direct borrowed input of a struct, or a pair layer whose outer slot is active only for a borrow
                 // binding, guarantees its own stored Origins outlive the borrow: each call judges them as the instantiated input's
@@ -586,7 +588,13 @@ public sealed partial class Binding
     private BoundOrigin? WrittenOrigin(in OriginEntry entry, BindingScope scope)
         => (entry.Kind == OriginEntryKind.Unused ? null :
                 entry.Kind == OriginEntryKind.Declaration && !this.Declares(entry.Value) ? this.UnknownOrigin(entry.Value as IdentifierNameKoto) : this.BindOrigin(entry.Value, scope)) ??
-            (this.FormsOverFailure(entry.Value, scope) && this.ReportedRecord(entry.Value) is { } record ? this.OriginAtom(record, OriginKind.Unbound, 0) : null);
+            this.OriginOverFailure(entry.Value, scope);
+
+    // SPEC 23.1.2: the Origin that is not known in the place of `failed`, a written entry or a Type that omits an Origin it owes (OmittedOrigin): it rests on
+    // the record there. Null where that has no record, or where the Type does not form over it, as none does over its own circle (`x: ref{x}/i32`).
+    private BoundOrigin? OriginOverFailure(Koto failed, BindingScope scope)
+        => this.FormsOverFailure(failed, scope) && this.ReportedRecord(failed) is { } record && this.RecordedFailure(record) != BindingRequirement.Cycle
+            ? this.OriginAtom(record, OriginKind.Unbound, 0) : null;
 
     // SPEC 23.1.2: whether a Type forms over an entry of it that failed, so that what does not read the entry is still judged: where it is bound once and not
     // compared whole. That is a stored Type (a Field's, a payload's, a base), a specification's right-hand side, an alias's target and a literal's header; and
@@ -846,7 +854,7 @@ public sealed partial class Binding
             if (this.KeptSlot(schema, type, stored, ref changed) is >= 0 and var own)
             {
                 var entry = schema.Kept[own];
-                schema.Kept[own] = entry with { Variance = JoinVariance(entry.Variance, PolarityVariance(polarity)), Layers = entry.Layers | ToSlot(above) };
+                schema.Kept[own] = entry with { Variance = JoinVariance(entry.Variance, PolarityVariance(polarity)), Layers = entry.Layers | ToSlot(above), Carried = entry.Carried && kept != 0 };
                 changed |= schema.Kept[own] != entry;
             }
 
@@ -895,11 +903,14 @@ public sealed partial class Binding
                 KeepNone(schema, ref changed);
             }
 
+            ConstraintProof? premises = null;
             for (var i = 0; !schema.IsKeptPast && i < declared.Kept.Count; i++)
             {
-                if (Nested(below, declared.Kept[i].Layers) is { } at && this.KeptForm(declared.Kept[i].Projection, type, work) is { } form)
+                var one = declared.Kept[i];
+                if (Nested(below, one.Layers) is { } at && this.KeptForm(one.Projection, type, work) is { } form && (kept != 0 || this.StandsAt(form, one.Carried, type, work, ref premises)))
                 {
-                    this.LayersPart(form, work, at, ComposePolarity(polarity, declared.Kept[i].Variance), kept + 1, ref changed, query);
+                    var own = kept == 0 && !one.Carried && ReferenceEquals(form, this.StoredType(one.Projection, type)); // `T.Label` of a `Tray<T>` is that projection here too, not a part of what one gives.
+                    this.LayersPart(form, work, at, ComposePolarity(polarity, one.Variance), own ? 0 : kept + 1, ref changed, query);
                 }
             }
         }
@@ -939,11 +950,33 @@ public sealed partial class Binding
                 : Under(own, AtSlot(reached)) is var at && OriginPlace.Holds(at) ? at : at & Signed;
     }
 
+    // SPEC 8.3.3, 8.5.2 (PLAN G4270, G4338): whether `form`, what a nested declaration keeps, is a Type at `type`, which the declaration of `work` writes: a line that it forgets has its record
+    // there. A projection of the nested one's own has evidence here. A carried one is kept by a Type that the nested one's premises give: nobody writes it, so no record would stand for it, and
+    // what it is rests on those premises. So each of them is proven at `type` (`premises`, asked once), by what this scope has, which is finite: a carried part is one of finitely many classes.
+    private bool StandsAt(BoundType form, bool carried, BoundType type, SlotPropertyWork work, ref ConstraintProof? premises)
+    {
+        var (scope, judging) = (this.scopes[work.Owner], this.JudgingFacts);
+        if (carried && premises is null)
+        {
+            this.BeginProof(work.Owner);
+            premises = this.EndProof(this.EndTypeFormation(type, scope, ConstraintProof.Proven));
+        }
+
+        var stands = carried ? premises == ConstraintProof.Proven : form.Kind != BoundTypeKind.AssociatedProjection || this.HasEvidence(form, scope, work.Owner);
+        this.JudgingFacts = judging; // It judges nothing: whoever judges `type` finds its own cause.
+        return stands;
+    }
+
     // What a projection that a nested declaration keeps is at `type`, a Type of it, for the declaration of `work`, which is visited again as the declarations that it names gain facts.
     private BoundType? KeptForm(BoundType projection, BoundType type, SlotPropertyWork work)
     {
-        var form = this.KeptForm(projection, type, work.Owner);
-        if (form is not null && this.keptEdges.Add((work, form)))
+        var form = this.KeptType(projection, type) is { } kept ? this.StoredForm(kept, this.scopes[work.Owner]) : null;
+        if (form is null)
+        {
+            return null;
+        }
+
+        if (this.keptEdges.Add((work, form)))
         {
             this.slotWorkConsumer++;
             this.CollectSlotEdges(form, work);
@@ -977,7 +1010,7 @@ public sealed partial class Binding
         }
 
         changed = true;
-        schema.Kept.Add(new(projection, OriginVariance.Unused, this.slotPhase == 0 ? PositionLayers.None : Unshown(PositionLayers.None, phantom: true))); // Met only now, it is one that no Field shows.
+        schema.Kept.Add(new(projection, OriginVariance.Unused, this.slotPhase == 0 ? PositionLayers.None : Unshown(PositionLayers.None, phantom: true), Carried: true)); // Met only now, it is one that no Field shows.
         return schema.Kept.Count - 1;
     }
 

@@ -192,8 +192,8 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
     }
 
     // SPEC 8.6.2, 9.6.1: a requirement call on a Self with no abstract part makes its witness's call (RequirementImplementation), so where
-    // the witness is inherited (its BasePath) its receiver is a shared borrow of the base that declares it, of the requirement receiver's
-    // Origin (the core's Refused leaves only a `ref` receiver there): Signature's receiver slot, and the Type a default copy's receiver is
+    // the witness is inherited (its BasePath) its receiver is the borrow of the base that declares it, of the requirement receiver's
+    // Semantics and Origin (the core's Refused leaves only a shared one there): Signature's receiver slot, and the Type a default copy's receiver is
     // projected to (MirBuilder.Inline), as Binding's ProjectReceiver projects a selected call's; null for any other call.
     internal BoundType? ProjectedReceiver(BindingSymbol function, Subst subst)
     {
@@ -203,7 +203,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
         }
 
         return CallPlan.Parameter(binding, function, function.ReceiverIndex)?.Type is { } declared && this.Apply(declared, subst).Type is { } receiver
-            ? this.Reference(SemanticsKind.Ref, declaring, receiver.Origin) : null;
+            ? this.Reference(receiver.Semantics, declaring, receiver.Origin) : null;
     }
 
     // SPEC 8.15: the complete Type a Type takes in one Semantics case (Binding.CaseType): each pair layer of a binder the cases name the
@@ -227,17 +227,17 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
     internal PairCase[] CasesOf(BoundType callee, BoundType signature, ReadOnlySpan<PairCase> cases)
         => cases.IsEmpty ? [] : this.InternCases(this.Restrict(signature, cases, this.Restrict(callee, cases, 0)));
 
-    // The same key over a call's substitution (Retains): the binders its Self, declaring Type and Types read, each once; a call's
+    // The same key over a call's substitution (Retains) and the callables that it gives: the binders its Self, declaring Type and Types read, each once; a call's
     // instance reads every view binder through them, so two calls with the same Subst and key read the same instance Types.
-    internal PairCase[] CasesOf(Subst call, ReadOnlySpan<PairCase> cases)
+    internal PairCase[] CasesOf(Subst? call, ReadOnlySpan<PairCase> cases, BoundType? given = null)
     {
         if (cases.IsEmpty)
         {
             return [];
         }
 
-        var count = this.Restrict(call.Declaring, cases, this.Restrict(call.Self, cases, 0));
-        foreach (var type in call.Types)
+        var count = this.Restrict(given, cases, this.Restrict(call?.Declaring, cases, this.Restrict(call?.Self, cases, 0)));
+        foreach (var type in call is null ? default : call.Types)
         {
             count = this.Restrict(type, cases, count);
         }
@@ -253,9 +253,9 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
     // A Type by its parts, one instance per parts. `origin` is the layer's Origin; a raw layer states none (SPEC 5.7).
     internal BoundType Intern(BoundTypeKind kind, BindingSymbol? symbol, SemanticsKind semantics, ReadOnlySpan<BoundType> components, long length = 0, BoundOrigin? origin = null, ReadOnlySpan<BoundOrigin> originArguments = default, BoundLength? lengthExpression = null, Subst? instanceContext = null, ReadOnlySpan<BoundLength?> lengthArguments = default, Koto? binder = null, Koto? rest = null)
     {
-        // SPEC 8.10: a Function Type keeps its per-call binder only while it quantifies one of its direct inputs, so equal Types
+        // SPEC 8.10: a Function Type keeps its per-call binder only while its inputs or its result name an Origin that it quantifies, so equal Types
         // intern to one instance whichever path formed them.
-        if (binder is not null && !(kind == BoundTypeKind.Function && components.Length == 2 && QuantifiesInput(components[0], binder)))
+        if (binder is not null && !(kind == BoundTypeKind.Function && components.Length == 2 && (binding.Quantifies(components[0], binder) || binding.Quantifies(components[1], binder))))
         {
             binder = null;
         }
@@ -386,19 +386,6 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
         var created = new BoundType(++this.typeCount, symbol?.Name ?? kind.ToString(), kind, symbol, semantics, components.ToArray(), length, origin, originArguments.ToArray(), lengthExpression, lengthArguments.ToArray(), instanceContext, binder, frame, rest);
         into.Add(created);
         return created;
-
-        static bool QuantifiesInput(BoundType inputs, Koto binder)
-        {
-            for (var i = 0; i < inputs.Components.Count; i++)
-            {
-                if (inputs.Components[i].Origin is { Kind: OriginKind.Input, Occurrence: null } origin && ReferenceEquals(origin.Binder, binder) && origin.Slot == i)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
     }
 
     // SPEC 3.4: the reference of a Semantics kind (ref, uniq, objref, objuniq) to a referent; a null Origin is the ownership analysis's to infer.

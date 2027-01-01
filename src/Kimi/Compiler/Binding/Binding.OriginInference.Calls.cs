@@ -131,7 +131,7 @@ public sealed partial class Binding
 
             foreach (var (longer, shorter, substitute, cases) in inference.WellFormed)
             {
-                this.Relate(this.EndAtCall(inference, longer, substitute), this.EndAtCall(inference, shorter, true), varying is null ? default : cases, true);
+                this.Relate(this.EndAtCall(inference, longer, substitute) with { Own = IsSlotVariable(shorter) }, this.EndAtCall(inference, shorter, true), varying is null ? default : cases, true);
             }
 
             this.SolveCases(varying ?? BorrowPattern.None);
@@ -214,7 +214,7 @@ public sealed partial class Binding
 
     // SPEC 15.6.4 step 3, 15.3.6: the same solve over what the body has recorded on `regions` (Work), regions of `call` after its last relation: those of them
     // that some case leaves without a value; one that a case has already stands there. One that waited is solved over what the call itself recorded (AtCall), as a relation of "a later use" gives it none. Each one of `pass` (Index; PlaceBelow) that has a value now publishes it (PublishCallValue). A lower end of a region at no position that no equality bounds is a variable of the call, for a fit gives such
-    // a region none: an inner node, read here by its region where it is one of these, and no end where it stands recorded as the value that it has.
+    // a region none: an inner node, read here by its region where it is one of these, and no end where it stands recorded as the value that it has. An own relation of a region (RegionBound.Own) is a premise here.
     private void SolveCallRegions(Koto call, RegionScratch regions, int pass)
     {
         this.BeginCallSolve(call, null);
@@ -248,7 +248,7 @@ public sealed partial class Binding
                 foreach (var bound in row.Parents)
                 {
                     var stated = !this.NamesCall(bound.Origin) || (bound.Formed && IsDeclaringSlot(bound.Origin) && IsDeclaringSlot(node.Region));
-                    RelateRead(Recorded(bound.Origin) with { Argument = stated ? bound.Evidence : null }, new(node.Region), varying is null ? default : bound.Cases);
+                    RelateRead(Recorded(bound.Origin) with { Argument = stated ? bound.Evidence : null, Own = bound.Own }, new(node.Region), varying is null ? default : bound.Cases);
                 }
 
                 for (var i = 0; i < row.BelowCount; i++)
@@ -257,7 +257,7 @@ public sealed partial class Binding
                     // Between two of the regions, it is the end's own bound.
                     if ((node.Tied || node.Rows != default) && !this.callIndex.ContainsKey(end.Origin))
                     {
-                        RelateRead(new(node.Region), end, varying is null ? default : row.Below(i).Cases);
+                        RelateRead(new(node.Region) { Own = row.Below(i).Own }, end, varying is null ? default : row.Below(i).Cases);
                     }
                 }
             }
@@ -343,13 +343,15 @@ public sealed partial class Binding
 
             if (!names)
             {
-                this.Relate(longer, shorter, cases, false);
+                this.Relate(longer, shorter, cases, longer.Own);
                 return;
             }
 
             do
             {
-                this.Relate(ValueAt(longer.Origin, borrows), ValueAt(shorter.Origin, borrows), cases.And(RegionCases.Exact(borrows, numbers)), false);
+                var (above, below, at) = (ValueAt(longer.Origin, borrows), ValueAt(shorter.Origin, borrows), cases.And(RegionCases.Exact(borrows, numbers)));
+                var own = longer.Own || this.HasOwn(below.Origin, above.Origin, at); // As where the bound is handed on (HandBound).
+                this.Relate(above with { Own = own }, below, at, own);
             }
             while (!(borrows = borrows.Next(numbers)).IsNone);
         }
@@ -568,7 +570,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < AtomCount(longer.Origin); i++)
         {
-            this.Relate(this.EndAtCall(this.callInference!, AtomAt(longer.Origin, i), true), shorter, cases, premise);
+            this.Relate(this.EndAtCall(this.callInference!, AtomAt(longer.Origin, i), true) with { Own = longer.Own }, shorter, cases, premise);
         }
     }
 
@@ -713,7 +715,8 @@ public sealed partial class Binding
     }
 
     // The classes of the case `at` and their rows, over the relations that stand in it. SPEC 15.3.6 ("variables connected by a cycle of `outlives` relations are equal
-    // and solved as one"): one row for each class, which closes after every class that bounds it from above. Returns how many there are.
+    // and solved as one"): one row for each class, which closes after every class that bounds it from above. A class is named by the place that the call opens for a part that waits
+    // (CallNode.Waits, in every case alike), if it has one, for that part is fitted there, else by its first variable. Returns how many there are.
     private int IndexCallCase(RegionCases at)
     {
         this.callAt = at;
@@ -745,7 +748,7 @@ public sealed partial class Binding
         for (var node = 0; node < this.callNodes.Count; node++)
         {
             var into = this.callClasses[this.callClassOf[node]];
-            into.Region ??= this.callNodes[node].Region;
+            into.Region = into.Region is null || (this.callNodes[node].Waits && !into.Waits) ? this.callNodes[node].Region : into.Region; // `into.Waits`: named so already.
             into.Row = into.Row.Join(this.callNodes[node].RowAt(at.Fixed));
             into.Waits |= this.callNodes[node].Waits;
             into.Tied |= this.callNodes[node].Tied;
@@ -771,11 +774,11 @@ public sealed partial class Binding
                 this.callClasses[this.callClassOf[below]].AddUpper(longer, cases.IsEvery, premise);
             }
 
-            for (var i = 0; !premise && i < AtomCount(longer.Origin); i++)
+            for (var i = 0; (!premise || longer.Own) && i < AtomCount(longer.Origin); i++)
             {
                 if (this.callIndex.TryGetValue(AtomAt(longer.Origin, i), out var above))
                 {
-                    this.callClasses[this.callClassOf[above]].Lowers.Add(shorter with { Argument = longer.Argument });
+                    this.callClasses[this.callClassOf[above]].Lowers.Add(shorter with { Argument = longer.Argument, Own = longer.Own });
                 }
             }
 
@@ -955,10 +958,10 @@ public sealed partial class Binding
                 return new(equal); // "The proven equality", which the part's fit to its place gives (PartRegion).
             }
 
-            var (upper, form) = position == OriginVariance.Contravariant && !row.Waits ? default : this.CallUpper(at);
-            if (row.Waits)
+            var (upper, form, held) = position == OriginVariance.Contravariant && !row.Waits ? default : this.CallUpper(at);
+            if (row.Waits || (held && !ReadsLowerBounds(position, upper is not null)))
             {
-                return new(upper) { Waits = true };
+                return new(upper ?? (held ? form : null)) { Waits = true };
             }
 
             if (!ReadsLowerBounds(position, upper is not null))
@@ -1076,11 +1079,10 @@ public sealed partial class Binding
     // SPEC 15.3.6 ("the meet of all upper bounds"; "What a bound gives"): what the upper bounds of the class `at` give it in the case, null for nothing, and only then
     // what the row forms from them as recorded. The bounds of every case join as they are; one of some cases and a premise only where it is not proven to outlive
     // the meet so far, so that the value names no Origin that it does not depend on (15.2.2). A premise only shortens a value and never is one over a Type's owned Origins (DECISIONS R7-M422), and
-    // of a class that no more than a part that waits places covariantly: where that part gives nothing, the class reads no upper bound (R7-M846).
-    private (BoundOrigin? Given, BoundOrigin? Form) CallUpper(int at)
+    // where it is an own relation (CallEnd.Own), which joins the value that the other bounds give. Held: such a one stands beside bounds whose own value is still to come.
+    private (BoundOrigin? Given, BoundOrigin? Form, bool Held) CallUpper(int at)
     {
-        var (row, given, form) = (this.callClasses[at], (BoundOrigin?)null, (BoundOrigin?)null);
-        var shortens = row.Waits && row.Row.At(this.callAt.Fixed) == OriginVariance.Contravariant;
+        var (row, given, form, held) = (this.callClasses[at], (BoundOrigin?)null, (BoundOrigin?)null, false);
         for (var i = 0; i < row.Uppers.Count; i++)
         {
             var (gives, recorded) = this.ReadCallUpper(row.Uppers[i], at);
@@ -1089,15 +1091,19 @@ public sealed partial class Binding
                 continue;
             }
 
-            if (gives is not null && (given is not null || i < row.Bounds || !(shortens || HoldsOwnedAtom(gives))))
+            if (row.Uppers[i].Own && (given is null || (this.NamesCall(given) && this.WaitingAtoms(given) == AtomCount(given))))
+            {
+                held = true;
+            }
+            else if (gives is not null && (given is not null || i < row.Bounds || !HoldsOwnedAtom(gives)))
             {
                 given = given is null ? gives : i < row.Every || !this.OutlivesInCase(gives, given) ? this.Meet(given, gives) : given;
             }
 
-            form = recorded is null || given is not null ? form : form is null ? recorded : this.Meet(form, recorded);
+            form = recorded is null || given is not null || row.Uppers[i].Own ? form : form is null ? recorded : this.Meet(form, recorded);
         }
 
-        return (given, given is null ? form : null);
+        return (given, given is null ? form : null, held);
     }
 
     // SPEC 15.3.6, 15.6.1, 15.6.4 step 3: whether the upper bound `end` of `row`, another region of the declaring Type that `gives` its value, comes from an argument whose own Type states it
@@ -1256,15 +1262,22 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6 ("a lower bound proven to outlive every other lower bound"; "Lower bounds in an executable body"): the lower candidate of the class `at` in the case, null for
-    // none; `Waits`: an end that is not known yet might decide it, which none does beside `static`. Its place's comes first (PlaceEnd).
+    // none; `Waits`: an end that is not known yet might decide it, which none does beside `static`. Its place's comes first (PlaceEnd). The own relations (CallEnd.Own) join the others
+    // where these give one, which stays where none of all is the strongest ("the candidate of the remaining bounds stays") or an own end is still to come.
     private (BoundOrigin? Value, bool Waits) CallLower(int at)
+    {
+        var lower = this.CallLower(at, false);
+        return lower.Value is not null && this.callClasses[at].Lowers.Exists(static x => x.Own) && this.CallLower(at, true) is ({ }, false) joined ? joined : lower;
+    }
+
+    private (BoundOrigin? Value, bool Waits) CallLower(int at, bool own)
     {
         var (region, body, ends, start, outer) = (this.callClasses[at].Region!, this.BodyFunction(this.formingBody), this.valueAtoms, this.valueAtoms.Count, this.callWaits);
         var scratch = this.RentRegionScratch();
         this.callWaits = false;
         try
         {
-            this.CallEnds(at, scratch.Work);
+            this.CallEnds(at, scratch.Work, own);
             var meets = false;
             foreach (var end in scratch.Work)
             {
@@ -1324,7 +1337,7 @@ public sealed partial class Binding
     // body's chains gather (GatheredEnds). A meet stays whole (Choices takes it apart), each class in it by its region; one that names `at` is none. Where an end is not
     // known yet it is left out and callWaits is set, and so it is where such a chain passes a call's open region (ChainSet.Open), a class too: the body reads that one as what its call
     // fixes, so nothing beyond it bounds `at`, which stays its region.
-    private void CallEnds(int at, List<BoundOrigin> into)
+    private void CallEnds(int at, List<BoundOrigin> into, bool own)
     {
         var (region, borrows, body, scratch) = (this.callClasses[at].Region!, this.callAt.Fixed, this.BodyFunction(this.formingBody), this.RentRegionScratch());
         var (work, met) = (scratch.Work, scratch.Index);
@@ -1387,7 +1400,11 @@ public sealed partial class Binding
                 }
                 else if (this.ChainsOf(end, region, body, borrows) is { Open: false } set)
                 {
-                    this.GatheredEnds(set, borrows, work); // Each is read as any other: the class itself, reached through a recorded value, is none.
+                    // Determined without own relations.
+                    if (this.LowersExist(end, body, borrows))
+                    {
+                        this.GatheredEnds(set, borrows, work); // Each is read as any other: the class itself, reached through a recorded value, is none.
+                    }
                 }
                 else
                 {
@@ -1404,6 +1421,11 @@ public sealed partial class Binding
         {
             foreach (var lower in this.callClasses[of].Lowers)
             {
+                if (lower.Own && !own)
+                {
+                    continue;
+                }
+
                 work.Add(this.CaseEnd(lower, at));
             }
         }
@@ -1426,7 +1448,7 @@ public sealed partial class Binding
             return;
         }
 
-        this.CallEnds(of, own);
+        this.CallEnds(of, own, false);
     }
 
     // SPEC 8.2.3 (PLAN G2414): `end` in the case: where a projection's atom in it names variables, each is read as its value, or by its region where it has none, waits or is on the
@@ -1650,6 +1672,9 @@ public sealed partial class Binding
     private readonly record struct CallEnd(BoundOrigin Origin, bool Projects = false)
     {
         public Koto? Argument { get; init; }
+
+        // SPEC 15.3.6: of a bound, whether it is an own relation of a Type with inference variables of its own (RegionBound.Own).
+        public bool Own { get; init; }
     }
 
     // `Longer outlives Shorter` in `Cases`. Premise: what a layer or an instantiated input needs to be well formed (15.6.4 step 3), an upper bound of its shorter end alone.
@@ -1673,7 +1698,7 @@ public sealed partial class Binding
         internal bool Gives => this.Origin is not null && !this.Recorded && !this.Waits;
     }
 
-    // The row of a class in a case: the region of its first member, its positions, its upper bounds (Uppers: those of every case, Every; then those of some, Bounds in all; then the premises)
+    // The row of a class in a case: its name (IndexCallCase), its positions, its upper bounds (Uppers: those of every case, Every; then those of some, Bounds in all; then the premises)
     // and its lower ones; the reading cycle that it lies on (CloseCallReadings; its own number where none was asked) with whether it has a candidate there (Leads; CallLeads) and its value once read, or the one that stood before (Given).
     private sealed class CallClass
     {
@@ -1833,7 +1858,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.2.2, 15.4.3: what `origin` gives where no later line, of this body or an enclosing one, changes it: the meet of the Origins that it leads
     // to, through a meet's operands and the values published on a region. Each is fixed by the contract or a Projection that is not pending: a Borrow's of a
-    // Place, a classified Closure's receiver or its call result. A fixed one outlives a Borrow's without a premise (15.6.5), so that the Borrow's alone is their
+    // Place, a classified Closure's receiver. A fixed one outlives a Borrow's without a premise (15.6.5), so that the Borrow's alone is their
     // meet. A deferred slot's atom reads as `static`, as once proven (a refuted one has its slot's record), and `origin` stands as itself where a value is one of
     // some cases alone. Anything else gives nothing (null): a `var` local's region while its body is open (RegionBounded), which a later line may still change, a
     // region without a candidate, an Origin that a local's initializer still infers (15.4.4), an unclassified Closure's own atom, a raw Borrow's anchor, which the

@@ -12,6 +12,9 @@ public sealed partial class MirBorrowsTest
 
     private const string Made = "Desk<Fill{a: a, w: w, d: d}>.init(Fill{a: a, w: w, d: d}.init(lines), item)";
 
+    private const string Columns = "contract Column<T>\n    associate Cursor\ncontract Left<T>: Column<T>\ncontract Right<T>: Column<T>\n" +
+        "struct Table<L, R>\n    Self is Left<L>\n    associate Column<L>.Cursor is Option<L>\n    Self is Right<R>\n    associate Column<R>.Cursor is Option<R>\n";
+
     private const string Kinds = "    self.kind = kind@move\n        ";
 
     // `Fill` shows `w` behind a Slice alone, and `Desk` stores an exclusive reference to a `ref{w}`, in a Field of its own, in a nested declaration, in an Option or
@@ -39,6 +42,239 @@ public sealed partial class MirBorrowsTest
             """;
         Assert.Equal("6:9", Cells(WrittenLate("()", "Console.writeLine(shown)") + declarations));
         Assert.Equal(string.Empty, Cells(WrittenLate("Console.writeLine(shown)", "()") + declarations));
+    }
+
+    // SPEC 8.2.3, 23.1.2 (PLAN G2421): what `Tray` stores is `U.Label`, whose evidence is the identity of `C.Load` alone. `Desk` keeps it, also beside a method, a Field or
+    // another part of the same Field that fails, which has its own record.
+    [Theory]
+    [InlineData("i32", "", "6:9", "")]
+    [InlineData("Need<C>", "", "6:9; 46:5 UnprovenConstraint_Kd; 46:32 UnprovenConstraint_Kd; 47:77 UnprovenConstraint_Kd", "46:5 UnprovenConstraint_Kd; 46:32 UnprovenConstraint_Kd; 47:77 UnprovenConstraint_Kd")]
+    [InlineData("C.(Named).Label", "", "6:9; 46:32 UnprovenConstraint_Kd; 47:60 UnprovenConstraint_Kd; 47:77 UnprovenConstraint_Kd", "46:32 UnprovenConstraint_Kd; 47:60 UnprovenConstraint_Kd; 47:77 UnprovenConstraint_Kd")]
+    [InlineData("i32", "    public func odd<X>(self: ref/Self, x: ref/X.(Named).Label) -> i32\n        X is Named\n        return 0\n", "6:9", "")]
+    [InlineData("i32", "    public func odd<X>(self: ref/Self, x: ref/X.(Named).Label) -> i32 => 0\n", "6:9; 51:47 UnprovenConstraint_Kd", "51:47 UnprovenConstraint_Kd")]
+    [InlineData("i32", "    let other: Option<C.(Named).Label> = .None\n", "6:9; 51:5 DeclarationOrderWarning_Kd; 51:23 UnprovenConstraint_Kd", "51:5 DeclarationOrderWarning_Kd; 51:23 UnprovenConstraint_Kd")]
+    public void AStoredProjectionIsKeptByAnIdentityAlone(string beside, string member, string late, string early)
+    {
+        var declarations = $$"""
+            contract Named
+                associate Label
+            contract Carrier
+                associate Load
+            struct Box<T>
+                public let one: T
+                Self is Named when T is Named
+                    associate Named.Label is T.(Named).Label
+            struct Fill {origin a, origin w, origin d}
+                Self is Named
+                associate Named.Label is uniq{a}/ref{w}/string
+                let earlier: Slice<ref{w}/string>{d}
+                public init(earlier: Slice<ref{w}/string>{d}) => self.earlier = earlier
+            struct Cart {origin a, origin w, origin d}
+                Self is Carrier
+                associate Carrier.Load is Box<Fill{a: a, w: w, d: d}>
+                let earlier: Slice<ref{w}/string>{d}
+                public init(earlier: Slice<ref{w}/string>{d}) => self.earlier = earlier
+            struct Tray<T, U>
+                T is Carrier
+                T.(Carrier).Load is Named
+                T.(Carrier).Load is Box<U>
+                public let item: Box<U>.(Named).Label
+                public init(item: Box<U>.(Named).Label) => self.item = item@move
+            struct Need<X>
+                X is Named
+                public let held: Option<X>
+            struct Pair<A, B>
+                public let one: A
+                public let two: Option<B> = .None
+                public init(one: A) => self.one = one@move
+            struct Desk<C, U>
+                C is Carrier
+                C.(Carrier).Load is Named
+                C.(Carrier).Load is Box<U>
+                let tray: Pair<Tray<C, U>, {{beside}}>
+                public init(item: Box<U>.(Named).Label) => self.tray = Pair<Tray<C, U>, {{beside}}>.init(Tray<C, U>.init(item@move))
+                public func open(self: Self) -> Box<U>.(Named).Label
+                    let me = self@move
+                    return me.tray.one.item@move
+            {{member}}func start(lines: Slice<ref{origin w}/string>{origin d}, item: uniq{origin a}/ref{w}/string) -> Desk<Cart{a: a, w: w, d: d}, Fill{a: a, w: w, d: d}>
+                return Desk<Cart{a: a, w: w, d: d}, Fill{a: a, w: w, d: d}>.init(item)
+
+            """;
+        Assert.Equal(late, Cells(WrittenLate("()", "Console.writeLine(shown)") + declarations));
+        Assert.Equal(early, Cells(WrittenLate("Console.writeLine(shown)", "()") + declarations));
+    }
+
+    // Where no line says that `T` and `C` are `Work`, `C.Item` is no Type in `Desk`, which keeps none of it: the Fields have their records, and the use has none that rests on them (DECISIONS Q13). Where both say it, the use has its own.
+    [Theory]
+    [InlineData("", "", "", "21:22 UnprovenConstraint_Kd; 22:23 UnprovenConstraint_Kd", "21:22 UnprovenConstraint_Kd; 22:23 UnprovenConstraint_Kd")]
+    [InlineData("", "", "    var other: Option<C.(Work).Other> = .None\n", "21:22 UnprovenConstraint_Kd; 22:23 UnprovenConstraint_Kd; 24:23 UnprovenConstraint_Kd", "21:22 UnprovenConstraint_Kd; 22:23 UnprovenConstraint_Kd; 24:23 UnprovenConstraint_Kd")]
+    [InlineData("    T is Work\n", "    C is Work\n", "", "6:9", "")]
+    [InlineData("    T is Work\n", "    C is Work\n", "    var other: Option<C.(Work).Other> = .None\n", "6:9", "")]
+    public void AStoredProjectionIsKeptWhereItIsAType(string tray, string desk, string field, string late, string early)
+    {
+        var declarations = $$"""
+            contract Work
+                associate Item
+                associate Other
+            struct Fill {origin a, origin w, origin d}
+                Self is Work
+                associate Work.Item is uniq{a}/ref{w}/string
+                associate Work.Other is i32
+                let earlier: Slice<ref{w}/string>{d}
+                public init(earlier: Slice<ref{w}/string>{d}) => self.earlier = earlier
+            struct Tray<T>
+            {{tray}}    public let item: T.(Work).Item
+                public init(item: T.(Work).Item) => self.item = item@move
+            struct Desk<C>
+            {{desk}}{{field}}    let tray: Tray<C>
+                public init(tray: Tray<C>) => self.tray = tray@move
+                public func close(self: Self) -> Tray<C>
+                    let me = self@move
+                    return me.tray@move
+            func start(lines: Slice<ref{origin w}/string>{origin d}, item: uniq{origin a}/ref{w}/string) -> Desk<Fill{a: a, w: w, d: d}>
+                return Desk<Fill{a: a, w: w, d: d}>.init(Tray<Fill{a: a, w: w, d: d}>.init(item))
+
+            """;
+        string Written(string inside, string outside) => WrittenLate(inside, outside).Replace(".open()", ".close().item@move", StringComparison.Ordinal) + declarations;
+        Assert.Equal(late, Cells(Written("()", "Console.writeLine(shown)")));
+        Assert.Equal(early, Cells(Written("Console.writeLine(shown)", "()")));
+    }
+
+    // SPEC 8.2.3, 8.6.1 (PLAN G4270): the same where the label of the box is a projection of another Contract, or holds one: no line of `Desk` names `U.Tag`, but what `C.Load is Named` gives stores it.
+    [Theory]
+    [InlineData("T.(Tagged).Tag", "variable", "item")]
+    [InlineData("(T.(Tagged).Tag, i32)", "variable.0", "(item, 1)")]
+    public void AStoredProjectionOfAnotherContractIsKept(string label, string place, string made)
+    {
+        var program = WrittenLate("()", "Console.writeLine(shown)").Replace("variable@follow", place + "@follow", StringComparison.Ordinal) + $$"""
+            contract Tagged
+                associate Tag
+            contract Named
+                associate Label
+            contract Carrier
+                associate Load
+            struct Box<T>
+                public let one: T
+                Self is Named when T is Tagged
+                    associate Named.Label is {{label}}
+            struct Fill {origin a, origin w, origin d}
+                Self is Tagged
+                associate Tagged.Tag is uniq{a}/ref{w}/string
+                let earlier: Slice<ref{w}/string>{d}
+                public init(earlier: Slice<ref{w}/string>{d}) => self.earlier = earlier
+            struct Cart {origin a, origin w, origin d}
+                Self is Carrier
+                associate Carrier.Load is Box<Fill{a: a, w: w, d: d}>
+                let earlier: Slice<ref{w}/string>{d}
+                public init(earlier: Slice<ref{w}/string>{d}) => self.earlier = earlier
+            struct Tray<T, U>
+                T is Carrier
+                T.(Carrier).Load is Named
+                T.(Carrier).Load is Box<U>
+                public let item: Box<U>.(Named).Label
+                public init(item: Box<U>.(Named).Label) => self.item = item@move
+            struct Desk<C, U>
+                C is Carrier
+                C.(Carrier).Load is Named
+                C.(Carrier).Load is Box<U>
+                let tray: Tray<C, U>
+                public init(item: Box<U>.(Named).Label) => self.tray = Tray<C, U>.init(item@move)
+                public func open(self: Self) -> Box<U>.(Named).Label
+                    let me = self@move
+                    return me.tray.item@move
+            func start(lines: Slice<ref{origin w}/string>{origin d}, item: uniq{origin a}/ref{w}/string) -> Desk<Cart{a: a, w: w, d: d}, Fill{a: a, w: w, d: d}>
+                return Desk<Cart{a: a, w: w, d: d}, Fill{a: a, w: w, d: d}>.init({{made}})
+
+            """;
+        Assert.Equal("6:9", Cells(program));
+        Assert.Equal(string.Empty, Cells(program.Replace("= given@ref", "= fallback@ref", StringComparison.Ordinal)));
+    }
+
+    // SPEC 8.3.3, 8.5.2 (PLAN G4338): the same where the label is a wrapper over the tag. No line of a holder names `U.Tag.Part`, which the wrapper keeps, so none that it forgets has a record
+    // for it: each keeps it, by a Field or a base clause, where the premises of the one below are proven. Where no holder says that the load is Named, each Type that asks it has its record.
+    [Theory]
+    [InlineData("Wrap<T.(Tagged).Tag>", "Wrap<MARK>.init(item)", "part", "Desk", "62:5; 62:16; 63:24; 64:37")]
+    [InlineData("Wrap<Crate<T.(Tagged).Tag>>", "Wrap<Crate<MARK>>.init((item, 1))", "part.0", "Desk", "62:5; 62:16; 63:24; 64:37")]
+    [InlineData("Peek<Numbered<T.(Tagged).Tag>>", "Peek<Numbered<MARK>>.init((1, item))", "first.1", "Desk", "62:5; 62:16; 63:24; 64:37")]
+    [InlineData("Wrap<T.(Tagged).Tag>", "Wrap<MARK>.init(item)", "part", "Desk Hall", "62:5; 62:16; 63:24; 64:37; 72:37; 74:16")]
+    [InlineData("Wrap<T.(Tagged).Tag>", "Wrap<MARK>.init(item)", "part", "Desk Hall House", "62:5; 62:16; 63:24; 64:37; 72:37; 74:16; 80:37; 82:16")]
+    [InlineData("Wrap<T.(Tagged).Tag>", "Wrap<MARK>.init(item)", "part", "", "59:20; 62:49")]
+    public void WhatAWrapperKeepsOfAStoredProjectionIsKept(string label, string made, string place, string holders, string forgotten)
+    {
+        const string Said = "    C.(Carrier).Load is Named\n";
+        const string Tray = "Tray<C.(Carrier).Load>";
+        var (declared, inner, value) = (string.Empty, Tray, $"Tray<Box<FILL>>.init({made})");
+        foreach (var name in holders.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            declared += $"struct {name}<C, U>\n    C is Carrier\n{Said}    C.(Carrier).Load is Box<U>\n    let inner: {inner}\n    public init(inner: {inner}) => self.inner = inner@move\n" +
+                $"    public func open(self: Self) -> {Tray}\n        let me = self@move\n        return me.inner@move{(inner == Tray ? string.Empty : ".open()")}\n";
+            (inner, value) = ($"{name}<C, U>", $"{name}<CART, FILL>.init({value})");
+        }
+
+        if (holders.Length == 0)
+        {
+            declared = $"struct Desk<C, U>: {Tray}\n    C is Carrier\n{Said}    C.(Carrier).Load is Box<U>\n    public init(inner: {Tray}): base(inner.item@move) => ()\n";
+            (inner, value) = ("Desk<C, U>", $"Desk<CART, FILL>.init({value})");
+        }
+
+        var program = (WrittenLate("()", "Console.writeLine(shown)").Replace(".open()", (holders.Length == 0 ? string.Empty : ".open()") + ".item@move", StringComparison.Ordinal)
+            .Replace("variable@follow", $"variable.{place}@follow", StringComparison.Ordinal) + $$"""
+            contract Sub
+                associate Part
+            contract Tagged
+                associate Tag
+            contract Named
+                associate Label
+            contract Carrier
+                associate Load
+            struct Wrap<X>
+                X is Sub
+                public let part: X.(Sub).Part
+                public init(part: X.(Sub).Part) => self.part = part@move
+            struct Crate<E>
+                public let one: Option<E>
+                Self is Sub when E is Sub
+                    associate Sub.Part is (E.(Sub).Part, i32)
+            struct Peek<X>
+                X is Iterator
+                public let first: X.(Iterator).Item
+                public init(first: X.(Iterator).Item) => self.first = first@move
+            struct Numbered<X>
+                X is Iterator
+                Self is Iterator
+                associate Iterator.Item is (i32, X.(Iterator).Item)
+                public func next(self: uniq/Self) -> Option<(i32, X.(Iterator).Item)> => .None
+            struct Box<T>
+                public let one: T
+                Self is Named when T is Tagged, T.(Tagged).Tag is Sub, T.(Tagged).Tag is Iterator
+                    associate Named.Label is {{label}}
+            struct Mark {origin a, origin w, origin d}
+                Self is Sub
+                associate Sub.Part is uniq{a}/ref{w}/string
+                Self is Iterator
+                associate Iterator.Item is uniq{a}/ref{w}/string
+                let earlier: Slice<ref{w}/string>{d}
+                public func next(self: uniq/Self) -> Option<uniq{a}/ref{w}/string> => .None
+            struct Fill {origin a, origin w, origin d}
+                Self is Tagged
+                associate Tagged.Tag is MARK
+                let earlier: Slice<ref{w}/string>{d}
+            struct Cart {origin a, origin w, origin d}
+                Self is Carrier
+                associate Carrier.Load is Box<FILL>
+                let earlier: Slice<ref{w}/string>{d}
+            open struct Tray<Q>
+                Q is Named
+                public let item: Q.(Named).Label
+                public init(item: Q.(Named).Label) => self.item = item@move
+            {{declared}}func start(lines: Slice<ref{origin w}/string>{origin d}, item: uniq{origin a}/ref{w}/string) -> {{inner.Replace("C, U", "CART, FILL", StringComparison.Ordinal)}}
+                return {{value}}
+
+            """).Replace("MARK", "Mark{a: a, w: w, d: d}", StringComparison.Ordinal).Replace("FILL", "Fill{a: a, w: w, d: d}", StringComparison.Ordinal).Replace("CART", "Cart{a: a, w: w, d: d}", StringComparison.Ordinal);
+        var ended = program.Replace("= given@ref", "= fallback@ref", StringComparison.Ordinal);
+        Assert.Equal("6:9", Cells(program));
+        Assert.Equal(string.Empty, Cells(ended));
+        Assert.Equal(forgotten, Cells(ended.Replace(Said, string.Empty, StringComparison.Ordinal)).Replace(" UnprovenConstraint_Kd", string.Empty, StringComparison.Ordinal));
     }
 
     // The same with the item behind a raw pointer that the desk keeps: what a stored projection has behind a raw layer counts as what a Field writes there.
@@ -574,6 +810,86 @@ public sealed partial class MirBorrowsTest
                 held = other@move
                 return pass(held@move, line)
             """));
+    }
+
+    // SPEC 8.2.3, 8.9.2, 15.6 (PLAN G4280): a table of two columns is a `Column` of each, at references that differ by an Origin alone, and a scan of the left one holds its cursor.
+    // While the Origins of a local are open either column may give the cursor, so the value and the local that takes it have it in two forms: they are one Type all the same, and the
+    // name is lent for as long as the scan is used (9:9).
+    [Theory]
+    [InlineData("()", "names + 1")]
+    [InlineData("let held = names@ref", "held + 1")]
+    [InlineData("let held = (names@move, 1)", "held.0 + 1")]
+    [InlineData("let held = [names@move]", "held[0] + 1")]
+    [InlineData("let held = Option.Some(names@move)", "match held\n        .Some(let it) => it + 1\n        .None => 0")]
+    [InlineData("let held = Shelf.init(names@move)", "held.one + 1")]
+    [InlineData("let held: Scan<Table<ref/string, ref/string>> = names@move", "held + 1")]
+    public void AStoredProjectionThatOriginsAloneDecideIsLentWhereverItsValueGoes(string held, string used)
+    {
+        string Program(string before, string after) => $$"""
+            public func main()
+                var name = "ann \(1)"
+                var note = "late \(2)"
+                if note == "none"
+                    note = "early"
+                let names = scan(name@ref, note@ref)
+                {{held}}
+                do
+                    {{before}}
+                let seen = {{used}}
+                {{after}}
+                Console.writeLine("\(seen)")
+            func scan(name: ref/string, note: ref/string) -> Scan<Table<ref{name}/string, ref{note}/string>>{name}
+                return Scan<Table<ref{name}/string, ref{note}/string>>{name}.init(.Some(name))
+            {{Columns}}struct Shelf<T>
+                public let one: T
+                public init(one: T) => self.one = one@move
+            struct Scan<X> {origin n}
+                X is Left<ref{n}/string>
+                Self is Addable<i32>
+                associate Addable<i32>.Output is i32
+                let cursor: X.(Column<ref{n}/string>).Cursor
+                public init(cursor: X.(Column<ref{n}/string>).Cursor) => self.cursor = cursor@move
+                public func added(self: ref/Self, right: ref/i32) -> i32 => right@follow
+            """;
+        Assert.Equal("9:9", Cells(Program("name = \"bo \\(3)\"", "()")));
+        Assert.Equal(string.Empty, Cells(Program("()", "name = \"bo \\(3)\"")));
+    }
+
+    // SPEC 8.2.3, 15.6.1 (PLAN G4280): the scan is made in the body that uses it, from a name that lives for the whole program, at either side of the table. One of a name that does not
+    // has the record of the relation that it lacks, at the argument. It is so where the scan makes another one of its own Type, too.
+    [Theory]
+    [InlineData("Left", "ref{static}/string, ref{a}/string", "scan + 1", "3:74")]
+    [InlineData("Right", "ref{a}/string, ref{static}/string", "scan + 1", "3:74")]
+    [InlineData("Left", "ref{static}/string, ref{a}/string", "-scan", "3:74")]
+    [InlineData("Left", "ref{static}/string, ref{a}/string", "if scan == OTHER => 1 else => 0", "3:74")]
+    [InlineData("Left", "ref{static}/string, ref{static}/string", "scan + 1", "3:79")]
+    public void AScanMadeInTheBodyHoldsWhatItsSideGives(string side, string columns, string used, string at)
+    {
+        string Made(string given) => $"Scan<Table<{columns}>>.init(.Some({given}))";
+        string Program(string given) => $$"""
+            public func main() => ()
+            func count(name: ref{static}/string, note: ref{origin a}/string) -> i32
+                let scan = {{Made(given)}}
+                return {{used.Replace("OTHER", Made("name"), StringComparison.Ordinal)}}
+            {{Columns}}struct Scan<X>
+                X is {{side}}<ref{static}/string>
+                X.(Column<ref{static}/string>).Cursor is Copy
+                Self is Addable<i32>
+                associate Addable<i32>.Output is i32
+                Self is Negatable
+                associate Negatable.Output is i32
+                Self is Equatable
+                let cursor: X.(Column<ref{static}/string>).Cursor
+                public init(cursor: X.(Column<ref{static}/string>).Cursor) => self.cursor = cursor@move
+                public func added(self: ref/Self, right: ref/i32) -> i32
+                    if right@follow > 3 => return right@follow
+                    let next = Scan<X>.init(self.cursor)
+                    return next + (right@follow + 1)
+                public func negated(self: ref/Self) -> i32 => 0 - 1
+                public func equals(self: ref/Self, other: ref/Self) -> bool => true
+            """;
+        Assert.Equal(string.Empty, Cells(Program("name")));
+        Assert.Equal($"{at} UnprovenOriginRelation_Kd", Cells(Program("note")));
     }
 
     // What `start` opens is written with a line that ends at the end of the block; `shown` is read inside it or after it.

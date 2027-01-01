@@ -101,7 +101,7 @@ internal static class DiagnosticMeasurements
             {
                 0 => $"func operatorCase{i}(x: i32) -> i32 => (x + 2) << 1\n",
                 1 => $"func operatorCase{i}(x: f64) -> bool => -x < 2.0\n",
-                2 => $"func operatorCase{i}<T>(x: T) -> T\n    T is PrimitiveInteger\n    return x << 1\n",
+                2 => $"func operatorCase{i}<T is PrimitiveInteger>(x: T) -> T\n    return x << 1\n",
                 _ => $"func operatorCase{i}(p: raw/i32) -> raw/i32\n    unsafe\n        return p + 2\n",
             });
             rejected.Append((i % 8) switch
@@ -291,12 +291,13 @@ internal static class DiagnosticMeasurements
 
     private static CheckOutput Check(string project)
     {
-        if (!Project.TryCreate(Kimigayo.CreateSilent(), null, project, CheckInputSource.Disk, out var loaded, out var failures))
+        var inputs = new UnitInputs(new ObservedInputs(DiskReader.Read).Read);
+        if (!Project.TryCreate(Kimigayo.CreateSilent(), null, project, inputs, out var loaded, out var failures))
         {
             throw new InvalidOperationException(string.Join(Environment.NewLine, failures.Select(static x => x.Note)));
         }
 
-        return CheckService.Run(loaded, Target, CheckMode.Product, false, CheckInputSource.Disk, CancellationToken.None);
+        return CheckService.Run(loaded, Target, CheckMode.Product, false, inputs, CancellationToken.None);
     }
 
     private static string WriteProject(string directory, string name, string source)

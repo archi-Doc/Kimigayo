@@ -95,7 +95,7 @@ public sealed class GroupKoto : DeclarationContainerKoto
         if (tokenKind == TokenKind.RootGroup)
         {
             reader.Advance();
-            var name = KotoHelper.ValidateAndGetNamespace(ref reader);
+            var name = KotoHelper.ValidateAndGetNamespace(ref reader, out var nameSpan);
             if (name.IsEmpty)
             {
                 // A root group whose Name failed merges with no other; it is skipped with its body.
@@ -105,8 +105,10 @@ public sealed class GroupKoto : DeclarationContainerKoto
 
             var context = reader.TakeContext();
             var groupKoto = this.GetOrAddDeclarationContainer(name, TokenKind.Group, context, token.Span, codeContext: reader.CodeContext);
-            reader.Document(groupKoto, reader.PreviousSyntaxEnd, context.AttributeKoto);
-            if (groupKoto.AddHeader(TokenKind.Group, context.ModifierKind, null, null, context.AttributeKoto))
+            reader.Declare(groupKoto, nameSpan, reader.PreviousSyntaxEnd, context.AttributeKoto);
+            groupKoto.AddFragment(context.AttributeKoto);
+            // SPEC 6.1.1: without an access word it states none.
+            if (context.ModifierKind != ModifierKind.NoModifier && groupKoto.AddHeader(context.ModifierKind, null, null))
             {
                 Parser.JudgeProtectedPlacement(groupKoto, (DeclarationContainerKoto)groupKoto.Parent!);
             }
@@ -153,7 +155,15 @@ public sealed class GroupKoto : DeclarationContainerKoto
             item = Parser.ParseBlockItem(ref reader);
         }
 
-        reader.ExpectLineEnd();
+        if (reader.ExpectItemEnd() is { } cause && item is IdentifierNameKoto)
+        {
+            // A Name before more text stands where a declaration's first word does (`pubic struct`): what the line declares is not known.
+            reader.Written?.Omit(in reader);
+            if (!reader.InExcludedSyntax)
+            {
+                this.Kotonoha.RecordOmission(cause, item);
+            }
+        }
 
         if (item is not null)
         {

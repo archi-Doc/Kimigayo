@@ -20,7 +20,8 @@ namespace Kimi.Compiler;
 // Prohibitions: the forms of an item belong to their own parts and lists; the selection of a directive to Parser.Directives.
 public static partial class Parser
 {
-    /// <summary>Parses an indentation-delimited expression block.</summary>
+    /// <summary>Parses an indentation-delimited block inside a body: it has no leading region, so its function reads a Constraint there
+    /// as a misplaced one (SPEC 7.5).</summary>
     /// <param name="reader">The token reader positioned at <see cref="TokenKind.StartBlock"/>.</param>
     /// <returns>The parsed block.</returns>
     public static CodeBlockKoto ParseBlock(ref TokenReader reader)
@@ -38,11 +39,15 @@ public static partial class Parser
         // The items of an indented body are regions of their own (SPEC F.4.1, F.4.4), whichever construct owns the body.
         var region = reader.EnterRegion();
         var blockContext = reader.TakeContext();
-        var list = new ExecutableItems(function, originOwner);
+        var enclosing = reader.BodyFunction;
+        var nested = function is null && originOwner is null;
+        reader.BodyFunction = nested ? enclosing : function;
+        var list = new ExecutableItems(reader.BodyFunction, originOwner, nested);
         reader.Advance(); // StartBlock
         reader.Depth++; // Its items lie one level below the block (DECISIONS BU-112).
         var end = ParseItemList(ref reader, ref list, out var markers);
         reader.Depth--;
+        reader.BodyFunction = enclosing;
         reader.RestoreContext(blockContext);
         reader.RestoreRegion(region);
         var block = new CodeBlockKoto(
@@ -59,7 +64,8 @@ public static partial class Parser
         /// <summary>Gets a value indicating whether each indented list of this category needs a source item before selection (SPEC 14.2.1).</summary>
         bool RequiresItem { get; }
 
-        /// <summary>Parses one item of this category at the reader, its prefixes consumed.</summary>
+        /// <summary>Parses one item of this category at the reader, its prefixes consumed, and ends its line: a NEWLINE separates the
+        /// items of a list (SPEC F.4.2 ItemList), so what is left there is reported and skipped (<see cref="TokenReader.ExpectItemEnd"/>).</summary>
         /// <param name="reader">The token reader.</param>
         void ParseItem(ref TokenReader reader);
 
@@ -107,6 +113,7 @@ public static partial class Parser
         where TList : IItemList, allows ref struct
     {
         var hasSourceItem = false;
+        var written = reader.Written;
         while (reader.CanRead)
         {
             reader.SkipSeparators();
@@ -152,40 +159,41 @@ public static partial class Parser
                 continue;
             }
 
+            var start = reader.CurrentTokenRange.Start;
             var unavailableDeclaration = ConsumeAttributeAndModifier(ref reader, stopAtCaseGroupBoundary);
+
+            // The prefix ended the list: at the source's end, or at the Case Group boundary its owner consumes.
+            var ended = !unavailableDeclaration && (!reader.CanRead || (stopAtCaseGroupBoundary && IsCaseGroupBoundary(ref reader)));
             if (unavailableDeclaration)
             {
                 hasSourceItem = true;
                 SkipUnavailableDeclaration(ref reader);
-                continue;
+            }
+            else if (!ended && reader.CurrentTokenKind is not (TokenKind.EndBlock or TokenKind.Separator))
+            {
+                // Source items count before selection; a directive counts with its required syntax (SPEC 14.2.1). A header left before an EndBlock
+                // is no item: it was reported with it, modifiers on a line of their own with that line.
+                hasSourceItem = true;
+                if (reader.IsExcluded)
+                {
+                    var region = BeginExcludedRegion(ref reader);
+                    ParseDirectiveOrItem(ref reader, ref list);
+                    EndExcludedRegion(ref reader, region);
+                }
+                else if (reader.HasCompileTimeIfPrefix || IsCompileTimeSwitchStart(ref reader))
+                {
+                    ParseDirectiveOrItem(ref reader, ref list);
+                }
+                else
+                {
+                    list.ParseItem(ref reader);
+                }
             }
 
-            // The prefix ended the list: at the source's end, or at the Case Group boundary its owner consumes.
-            if (!reader.CanRead || (stopAtCaseGroupBoundary && IsCaseGroupBoundary(ref reader)))
+            written?.EndItem(start, reader.PreviousSyntaxEnd); // The one end of every item, also of a prefix without one.
+            if (ended)
             {
                 break;
-            }
-
-            if (reader.CurrentTokenKind == TokenKind.EndBlock)
-            {
-                continue; // A header left before the EndBlock was reported with it.
-            }
-
-            // Source items count before selection; a directive counts with its required syntax (SPEC 14.2.1).
-            hasSourceItem = true;
-            if (reader.IsExcluded)
-            {
-                var region = BeginExcludedRegion(ref reader);
-                ParseDirectiveOrItem(ref reader, ref list);
-                EndExcludedRegion(ref reader, region);
-            }
-            else if (reader.HasCompileTimeIfPrefix || IsCompileTimeSwitchStart(ref reader))
-            {
-                ParseDirectiveOrItem(ref reader, ref list);
-            }
-            else
-            {
-                list.ParseItem(ref reader);
             }
         }
 
@@ -243,11 +251,12 @@ public static partial class Parser
     /// <summary>The items of an executable body (SPEC F.10.1): excluded syntax extends its Constraint prefix and goes to its directive's marker.</summary>
     /// <param name="function">The function whose body this is, if any.</param>
     /// <param name="originOwner">The declaration that owns leading Origin relations, if not the function.</param>
-    private ref struct ExecutableItems(FunctionKoto? function, Koto? originOwner) : IItemList
+    /// <param name="nested">Whether this is a block inside that body, which has no leading region.</param>
+    private ref struct ExecutableItems(FunctionKoto? function, Koto? originOwner, bool nested) : IItemList
     {
         public TemporaryKotoList Items;
 
-        private ExecutableItemState state = new(function, originOwner);
+        private ExecutableItemState state = new(function, originOwner) { SeenExecutableItem = nested };
 
         public readonly bool RequiresItem => true;
 
@@ -306,8 +315,8 @@ public static partial class Parser
         {
             ReportPendingAttributes(ref reader);
             RejectAccessWord(ref reader);
-            var misplaced = MisplacedConstraint(ref reader, state, function, reader.CurrentTokenRange);
-            AddBodyConstraint(ref reader, function, ParseTypeConstraint(ref reader), misplaced);
+            JudgeConstraintPlace(ref reader, state, function, reader.CurrentTokenRange);
+            AddBodyConstraint(ref reader, function, ParseTypeConstraint(ref reader));
             return;
         }
 
@@ -327,8 +336,8 @@ public static partial class Parser
             if (KindAfterOrigins(ref reader, 0) == TokenKind.Is && (!state.SeenExecutableItem || rooted) && IsAssociatedTypeReference(operand))
             {
                 var subject = ParseTypeOrigin(ref reader, operand); // AssociatedTypeReference := .. OriginBraces? (SPEC F.6.2).
-                var misplaced = MisplacedConstraint(ref reader, state, function, start);
-                AddBodyConstraint(ref reader, function, FinishConstraint(ref reader, subject, lastError, finishLine: true), misplaced);
+                JudgeConstraintPlace(ref reader, state, function, start);
+                AddBodyConstraint(ref reader, function, FinishConstraint(ref reader, subject, lastError, finishLine: true));
                 return;
             }
 
@@ -363,7 +372,7 @@ public static partial class Parser
 
         if (reader.CurrentTokenKind is not (TokenKind.Separator or TokenKind.EndBlock))
         {
-            reader.ExpectLineEnd();
+            reader.ExpectItemEnd();
         }
 
         if (reader.Position == oldPosition)
@@ -373,12 +382,17 @@ public static partial class Parser
     }
 
     // SPEC 7.5: a Constraint after the leading region, or in a destructor's or an accessor's body, which takes none, is misplaced.
-    private static DiagnosticKey? MisplacedConstraint(ref TokenReader reader, in ExecutableItemState state, FunctionKoto? function, SourceSpan subject)
-        => state.SeenExecutableItem || function is not { IsDestructor: false } ? reader.Unexpected(SyntaxForm.ConstraintPrefix, subject) : null;
+    private static void JudgeConstraintPlace(ref TokenReader reader, in ExecutableItemState state, FunctionKoto? function, SourceSpan subject)
+    {
+        if (state.SeenExecutableItem || function is not { IsDestructor: false })
+        {
+            reader.Unexpected(SyntaxForm.ConstraintPrefix, subject);
+        }
+    }
 
-    // The prefix stays a Constraint of the function (SPEC 7.5); a misplaced one is a recovery, so Binding's own judgement of it is derived.
-    // Excluded syntax registers no recovery, and its directive's marker keeps the Constraint (SPEC 19.4).
-    private static void AddBodyConstraint(ref TokenReader reader, FunctionKoto? function, IsKoto constraint, DiagnosticKey? misplaced)
+    // The prefix stays a Constraint of the function (SPEC 7.5), a misplaced one too: it is well formed, and its place has its record, so the
+    // body and every call read it as one that stands in front. Excluded syntax's is its directive's marker's (SPEC 19.4).
+    private static void AddBodyConstraint(ref TokenReader reader, FunctionKoto? function, IsKoto constraint)
     {
         if (function is not { IsDestructor: false })
         {
@@ -392,10 +406,6 @@ public static partial class Parser
         }
 
         function.AddTypeConstraint(constraint);
-        if (misplaced is { } cause && !reader.InExcludedSyntax)
-        {
-            reader.CodeContext.RecordRecovery(constraint, cause);
-        }
     }
 
     /// <summary>
@@ -477,11 +487,11 @@ public static partial class Parser
     }
 
     /// <summary>Whether a named function definition starts here (Appendix F.6.1 FunctionDeclaration, F.10 LocalFunction): <c>func</c>
-    /// before a Name. <c>func</c> before a parameter or generic parameter list is an anonymous function, an expression (SPEC 9.4).</summary>
+    /// before a Name. <c>func</c> before a Capture List, an Origin header or a parameter list is an anonymous function, an expression (SPEC 9.4, F.6.3).</summary>
     /// <param name="reader">The token reader.</param>
     /// <returns><see langword="true"/> at a named function definition.</returns>
     internal static bool IsFunctionDefinitionStart(ref TokenReader reader)
-        => reader.CurrentTokenKind == TokenKind.Func && reader.PeekKind(1) is not (TokenKind.OpenParenthesis or TokenKind.OpenBracket);
+        => reader.CurrentTokenKind == TokenKind.Func && reader.PeekKind(1) is not (TokenKind.OpenParenthesis or TokenKind.OpenBracket or TokenKind.OpenBrace);
 
     /// <summary>Parses a named function definition of the execution scope or of a body, with its Body.</summary>
     /// <param name="reader">The token reader at <c>func</c> (<see cref="IsFunctionDefinitionStart"/>).</param>

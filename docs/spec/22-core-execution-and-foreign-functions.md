@@ -130,11 +130,10 @@ for x in Kimi.Iteration.borrowing(it@uniq) => use(x)
 
 ### 22.2.3. Iterator independence
 
-An item of an Iterator depends neither on the receiver Loan of its call, nor on a borrow through which the Iterator is reached, nor on the Iterator's Storage: its Type names no Origin of `next` ([§22.2.1](#2221-iterator-contracts)), and an exclusive item is a child split from the Iterator's authority ([§15.6.3](15-ownership-and-lifetime-analysis.md#1563-reborrowing-and-region-splitting)) or a value it transfers out. So moving or freeing the Iterator invalidates no returned item, and earlier items may be kept across later calls ([§8.11.3](08-generics-constraints-and-contracts.md#8113-checking-and-use)). Destroying a whole Iterator is a destruction that may observe a Loan ([§15.6.6](15-ownership-and-lifetime-analysis.md#1566-destruction-lifetime-checking)).
+An item of an Iterator depends neither on the receiver Loan of its call, nor on a borrow through which the Iterator is reached, nor on the Iterator's Storage: its Type names no Origin of `next` ([§22.2.1](#2221-iterator-contracts)), and an exclusive item is a child split from the Iterator's authority ([§15.6.3](15-ownership-and-lifetime-analysis.md#1563-reborrowing-and-region-splitting)) or a value it transfers out. So moving or freeing the Iterator invalidates no returned item, and earlier items may be kept across later calls ([§8.11.3](08-generics-constraints-and-contracts.md#8113-checking-and-use)). Whether destroying a whole Iterator observes a Loan is decided as for any other value ([§15.6.6](15-ownership-and-lifetime-analysis.md#1566-destruction-lifetime-checking), [§16.3.3](16-scope-exit-and-destruction.md#1633-handles-and-object-release), [§4.9.6](04-arrays-indexing-and-slices.md#496-loans-dependencies-and-call-effects)); being an Iterator adds nothing.
 
 ```kimi
-func nextPair<I>(iterator: uniq/I) -> (Option<I.Item>, Option<I.Item>)
-    I is Iterator
+func nextPair<I is Iterator>(iterator: uniq/I) -> (Option<I.Item>, Option<I.Item>)
     let first = iterator.next()
     let second = iterator.next()   // Valid: first keeps no receiver Loan.
     return (first@move, second@move)
@@ -148,30 +147,44 @@ func nextPair<I>(iterator: uniq/I) -> (Option<I.Item>, Option<I.Item>)
 
 ```kimi
 public group Async
-    public func run<F, R>(root: F) -> R
-        F is Callable<owner, (task;) -> R>
+    public func run<F is Callable<owner, (task;) -> R>, R>(root: F) -> R
     public func sleep(task; duration: Time.Duration) -> Result<(), Cancelled>
     public func checkpoint(task;) -> Result<(), Cancelled>
-    public func shield<F, R>(task; body: F ! grace: Time.Duration) -> R
-        F is Callable<owner, (task;) -> R>
-    public func join<A, B, RA, RB>(task; first: A, second: B) -> (RA, RB)
-        A is Callable<owner, (task;) -> RA>
-        B is Callable<owner, (task;) -> RB>
-    public func joinOk<A, B, TA, TB, E>(task; first: A, second: B) -> Result<(TA, TB), E>
-        A is Callable<owner, (task;) -> Result<TA, E>>
-        B is Callable<owner, (task;) -> Result<TB, E>>
-    public func race<A, B, RA, RB>(task; first: A, second: B) -> Raced<RA, RB>
-        A is Callable<owner, (task;) -> RA>
-        B is Callable<owner, (task;) -> RB>
-    public func each<I, F>(task; items: I, child: ref/F ! limit: isize) -> Result<(), Cancelled>
-        I is Iterator
-        F is Callable<(task; I.Item) -> ()>
-    public func eachReceived<T, F>(task; items: uniq/Receiver<T>, child: ref/F ! limit: isize)
+    public func shield<F is Callable<owner, (task;) -> R>, R>(task; body: F ! grace: Time.Duration) -> R
+    public func join<
+        A is Callable<owner, (task;) -> RA>,
+        B is Callable<owner, (task;) -> RB>,
+        RA,
+        RB,
+    >(task; first: A, second: B) -> (RA, RB)
+    public func joinOk<
+        A is Callable<owner, (task;) -> Result<TA, E>>,
+        B is Callable<owner, (task;) -> Result<TB, E>>,
+        TA,
+        TB,
+        E,
+    >(task; first: A, second: B) -> Result<(TA, TB), E>
+    public func race<
+        A is Callable<owner, (task;) -> RA>,
+        B is Callable<owner, (task;) -> RB>,
+        RA,
+        RB,
+    >(task; first: A, second: B) -> Raced<RA, RB>
+    public func each<
+        I is Iterator,
+        F is Callable<(task; I.Item) -> ()>,
+    >(task; items: I, child: ref/F ! limit: isize) -> Result<(), Cancelled>
+    public func eachReceived<
+        T,
+        F is Callable<(task; T) -> ()>,
+    >(task; items: uniq/Receiver<T>, child: ref/F ! limit: isize)
         -> Result<(), Cancelled>
-        F is Callable<(task; T) -> ()>
-    public func pipe<P, C, T, R>(task; producer: P, consumer: C ! capacity: isize) -> R
-        P is Callable<owner, (task; uniq/Sender<T>) -> ()>
-        C is Callable<owner, (task; uniq/Receiver<T>) -> R>
+    public func pipe<
+        P is Callable<owner, (task; uniq/Sender<T>) -> ()>,
+        C is Callable<owner, (task; uniq/Receiver<T>) -> R>,
+        T,
+        R,
+    >(task; producer: P, consumer: C ! capacity: isize) -> R
 
     public struct Cancelled                 // Fieldless; only Kimi creates it.
         Self is Copy
@@ -296,16 +309,16 @@ Computation runs on other threads only through these operations:
 
 ```kimi
 public group Async
-    public func offload<F, R>(task; child: F) -> R
+    public func offload<F is Transferable, R>(task; child: F) -> R
         F is Callable<owner, () -> R>
             effect confined
-        F is Transferable
-    public func offloadEach<I, F>(task; items: I, child: ref/F ! limit: isize) -> Result<(), Cancelled>
-        I is Iterator
+    public func offloadEach<
+        I is Iterator,
+        F is Transferable,
+    >(task; items: I, child: ref/F ! limit: isize) -> Result<(), Cancelled>
         I.Item is Transferable
         F is Callable<(I.Item) -> ()>
             effect confined
-        F is Transferable
 ```
 
 - A worker child has no task slot, never runs a task, and neither observes cancellation nor unwinds; a timeout cannot preempt it. `offload` acquires its child by value; `offloadEach` borrows it shared and passes each item by value, keeping its Iterator on the parent thread, and otherwise follows `each` ([§22.3.2](#2232-running-and-structured-operations)).
@@ -481,7 +494,7 @@ Every Abort cause of [§17.4.1](17-failure-handling.md#1741-causes) and of the K
 
 `#LibraryImport("library", "symbol")` on a bodyless `func`, safe or unsafe, declares a C function. Both arguments are nonempty, non-interpolated string literals without NUL: a case-sensitive logical native library name of the defining Kotonoha, resolved when the program is built ([§20.4](../impl/20-compilation-configuration.md#204-native-libraries)), and the exact external symbol.
 
-An import is declared directly in a group or rootgroup, or as a receiverless struct type function, and has no task slot, receiver, parameter default, varargs, specialization or body. An import must not be generic: neither the import nor any enclosing Container may declare a generic parameter of any kind (Type, Semantics, length or Origin, [§6.1.3](06-declarations-and-containers.md#613-inherited-environments-and-declaration-references)), even an unused one; Origins that its own signature declares with `origin` are allowed. Every argument is required; imports are only called directly, never used as function values. This restricts the import itself: a requirement's Function Item ([§8.4.2](08-generics-constraints-and-contracts.md#842-function-requirements)) is a function value whatever implementation an instance's conformance supplies for it, an import included, and calling that value calls the import.
+An import is declared directly in a group or rootgroup, or as a receiverless struct type function, and has no task slot, receiver, parameter default, varargs, specialization or body. An import must not be generic: neither the import nor any enclosing Container may declare a generic parameter of any kind (Type, Semantics, length or Origin, [§6.1.3](06-declarations-and-containers.md#613-inherited-environments-and-declaration-references)), even an unused one; Origins that its own signature declares, in its Origin header or with `origin` in its Types, are allowed. Every argument is required; imports are only called directly, never used as function values. This restricts the import itself: a requirement's Function Item ([§8.4.2](08-generics-constraints-and-contracts.md#842-function-requirements)) is a function value whatever implementation an instance's conformance supplies for it, an import included, and calling that value calls the import.
 
 The declaration promises that, for every call meeting its signature and `- safety:` conditions, the foreign function keeps its contract as an unsafe body does ([§5.2.1](05-raw-pointers-and-unsafe-memory.md#521-access-conditions)): it accesses only what its arguments permit, through `raw/T` what those conditions allow, and only during the call; stores and returns only valid values; constructs or overwrites only values whose Type has no user `drop`, recursively (a relocation, [§5.2](05-raw-pointers-and-unsafe-memory.md#52-raw-places), moves values and does neither); retains no borrow beyond its result's Origins; and lets no unwinding, non-local jump, callback or reentry cross Kimigayo frames. An import is `unsafe` only when callers have obligations its Types cannot express ([§7.6](07-functions-and-callable-values.md#76-unsafe-functions)). A call's effects are the accesses its signature permits plus an environment effect ([§8.11.2](08-generics-constraints-and-contracts.md#8112-confined)). Arguments are evaluated once, left to right, and passed without marshalling, retention or ownership transfer; the floating-point boundary contract of [§21.2](../impl/21-layout-runtime-and-code-generation.md#212-foreign-function-abi) applies.
 
@@ -611,15 +624,12 @@ Only `Text.fixed`, `Text.writer` and `reserve` form these Loans; windows, views 
 group Text
     public func fixed<length N>(destination: uniq/[N of u8]) -> FixedBuffer
     public func heap(capacity: isize) -> HeapBuffer
-    public func writer<W>(destination: uniq/W) -> Utf8Writer
-        W is BufferWriter
+    public func writer<W is BufferWriter>(destination: uniq/W) -> Utf8Writer
     public func utf8(text: ref/string) -> Utf8Slice
     public func validateUtf8(bytes: Slice<u8>) -> Result<Utf8Slice{bytes.source}, InvalidUtf8>
-    public func toString<T>(value: ref/T) -> string
-        T is Utf8Format
-    public func tryFormat<T, length N>(value: ref/T, destination: uniq/[N of u8])
+    public func toString<T is Utf8Format>(value: ref/T) -> string
+    public func tryFormat<T is Utf8Format, length N>(value: ref/T, destination: uniq/[N of u8])
         -> Result<Utf8Slice{destination}, BufferFull>
-        T is Utf8Format
 ```
 
 - `fixed` borrows an initialized array: length zero, capacity `N`. `heap` has length zero and at least the requested capacity; zero allocates nothing, and a negative capacity Aborts with `KIMI_E_ARG_RANGE`. `writer` creates an adapter with no recorded failure.

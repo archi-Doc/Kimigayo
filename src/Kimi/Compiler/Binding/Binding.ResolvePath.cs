@@ -123,7 +123,7 @@ public sealed partial class Binding
         BindingSymbol? Searched);
 
     // Searched: what a step that ended Unresolved read, which PublishUse records: the container a member step searched (ResolveMember), or the alias without a target
-    // at which the step ended (SelectedPath); every site writes it (CR-R2), null elsewhere.
+    // at which the step ended (SelectedPath); or, of an Ambiguous one, the declaration whose Duplicate it rests on (Repeated); every site writes it (CR-R2), null elsewhere.
     private readonly record struct ResolvedPath(PathEnd End, BindingSymbol? Symbol, Koto Use, BindingSymbol? Searched, QualificationFact Stop = default)
     {
         // Where the walk recorded its failure: an Ambiguous end's node (PublishPath's record), a Refused end's step; null where it recorded
@@ -187,6 +187,12 @@ public sealed partial class Binding
         return null;
     }
 
+    // SPEC 14.10.1, 14.11: whether `use` lies in the failure body of the `require` whose condition's term `declaration` names: the names join
+    // the block behind the `require`, and its failure body runs where the condition is false.
+    private static bool InFailureBody(Koto declaration, Koto use)
+        => declaration is SyntaxFormKoto { Akind: KotoKind.BindingPattern, Parent: SyntaxFormKoto { Akind: KotoKind.NamedTerm } term } &&
+            KotoHelper.ConditionOwner(term) is RequireKoto { ElseBody.Span: var body } && body.Start <= use.Span.Start && use.Span.Start < body.End;
+
     // SPEC 6.2.2: whether `use` is a component of the path that a base clause names.
     private static bool InBaseHead(Koto? use) => NamedBy(use) is StructKoto;
 
@@ -239,8 +245,10 @@ public sealed partial class Binding
             ContractKoto => LookupRole.ContractReference, // A parent (F.6 ContractParentList, SPEC 8.4.3).
             MemberAccessKoto member when grouped && (ReferenceEquals(member.Right, node) || !bound)
                 => LookupRole.ContractReference, // `.(C).Name` (8.5.2) and the selector `(C).Name` (8.5.1).
-            MemberAccessKoto => LookupRole.Qualifier, // SPEC 9.6: a path's intermediate component, the selector `C.Name` too.
-            EffectBoundKoto => grouped ? LookupRole.ContractReference : LookupRole.Qualifier, // `effect (A).r` (8.11.1), `effect A.r` (9.6).
+            MemberAccessKoto { Parent: OriginApplicationKoto or IsKoto { IsAssociatedConstraint: true } } member when !ReferenceEquals((member.Parent as IsKoto)?.Right, member)
+                => LookupRole.ContractReference, // The selector `C.Name` (8.5.1).
+            MemberAccessKoto => LookupRole.Qualifier, // SPEC 9.6: a path's intermediate component.
+            EffectBoundKoto => LookupRole.ContractReference, // `effect A.r`, `effect (A).r` (8.11.1).
             AliasKoto => LookupRole.Qualifier, // SPEC 18.2.1, 9.5.1.
             TypeSemanticsKoto { SemanticsKind: SemanticsKind.Obj or SemanticsKind.Rc or SemanticsKind.Arc or SemanticsKind.ObjRef or SemanticsKind.ObjUniq }
                 => LookupRole.ObjectViewTarget,
@@ -270,16 +278,19 @@ public sealed partial class Binding
     }
 
     // SPEC 9.6: whether `head`, the first Name of a Type path, stands behind its `::`, whichever component of the path is asked for.
-    private static bool IsRooted(Koto head)
+    private static bool IsRooted(Koto head) => PathFrom(head).Parent is SyntaxFormKoto { Akind: KotoKind.RootName };
+
+    // The whole Type path that `segment` begins: it with the later Names, the Type arguments, the braces and the grouping of each, below a `::`.
+    private static Koto PathFrom(Koto segment)
     {
-        var node = head;
+        var node = segment;
         while ((node.Parent is MemberAccessKoto member && ReferenceEquals(member.Left, node)) || (node.Parent is GenericsKoto generic && ReferenceEquals(generic.Identifier, node)) ||
             node.Parent is TypeSemanticsKoto { IsTransparentWrapper: true } or ParenthesizedTypeKoto)
         {
             node = node.Parent;
         }
 
-        return node.Parent is SyntaxFormKoto { Akind: KotoKind.RootName };
+        return node;
     }
 
     // The node a use's lookup is published on: below the transparent wrappers and the parentheses that ResolvePath sees through.
@@ -463,7 +474,7 @@ public sealed partial class Binding
                     HirTables.WriteState(step.Use, BindingState.Resolved);
                     break;
                 case NameStepKind.AmbiguousRole:
-                    this.RecordPending(step.Use, BindingRequirement.Ambiguous, []);
+                    this.RecordPending(step.Use, BindingRequirement.Ambiguous, step.Searched is { } either ? [this.Cause(either.Declaration)] : []);
                     break;
                 case NameStepKind.Unsupported:
                     this.RecordPending(step.Use, BindingRequirement.Unsupported, []); // As the base's miss path fails the Name.
@@ -510,7 +521,7 @@ public sealed partial class Binding
             case PathEnd.Selected:
                 return targetFailed ? null : path.Symbol;
             case PathEnd.Ambiguous:
-                this.RecordPending(path.Use, BindingRequirement.Ambiguous, []);
+                this.RecordPending(path.Use, BindingRequirement.Ambiguous, path.Searched is { } repeated ? [this.Cause(repeated.Declaration)] : []); // SPEC 23.1.2
                 return null;
             case PathEnd.QualificationStop:
                 this.RecordQualificationStop(path.Use, path.Stop);
@@ -778,7 +789,7 @@ public sealed partial class Binding
     private BindingSymbol? TypePathMember(MemberAccessKoto step, BindingSymbol? qualifier, BoundType? type, string name, BindingScope scope)
     {
         var side = this.QualifierFinding(step, qualifier, name, scope, type);
-        return this.TypePathFailure(side, scope, out _) == BindingRequirement.None ? side.Member : null;
+        return this.TypePathFailure(side, scope) == BindingRequirement.None ? side.Member : null;
     }
 
     // A qualifier declaration's own Type, whose members lookup reads (arguments and Origins never change a selection): a Type's
@@ -1012,7 +1023,7 @@ public sealed partial class Binding
         var ambiguousRole = target.End == PathEnd.Ambiguous || parameter.End == PathEnd.Ambiguous;
         if (ambiguousRole)
         {
-            this.nameSteps.Add(new(NameStepKind.AmbiguousRole, syntax, null, null, default, default, default, null, null, null));
+            this.nameSteps.Add(new(NameStepKind.AmbiguousRole, syntax, null, null, default, default, default, null, null, (target.End == PathEnd.Ambiguous ? target : parameter).Searched));
         }
 
         if (target.Symbol is not null && parameter.Symbol is not null)
@@ -1095,14 +1106,15 @@ public sealed partial class Binding
     }
 
     // SPEC 9.3, 7.2.3, 15.8.2: whether a value binding is visible at `use`, one row per kind: a local only after its declaration (its
-    // initializer sees the outer scope), a parameter as ParameterVisible says, an environment binding only in its literal's body (the
+    // initializer sees the outer scope) and not in the failure body of the `require` that names it, a parameter as ParameterVisible says,
+    // an environment binding only in its literal's body (the
     // literal's own header names resolve among its parameters and enclosing scopes, never to environment bindings; F's G230H-13), any
     // other binding of the scope always. The one visibility rule of a value lookup (ValueStage) and of a written
     // Origin name (OriginCandidate). A use reaching a literal's scope lies in the
     // literal, so one comparison with its body's start places it.
     private bool VisibleAt(BindingSymbol candidate, Koto use) => candidate switch
     {
-        { Kind: BindingSymbolKind.Local } => candidate.Declaration.Span.End <= use.Span.Start,
+        { Kind: BindingSymbolKind.Local } => candidate.Declaration.Span.End <= use.Span.Start && !InFailureBody(candidate.Declaration, use),
         { Kind: BindingSymbolKind.Capture, Declaration: FunctionKoto literal } => ((Koto?)literal.Body ?? literal.ExpressionBody)!.Span.Start <= use.Span.Start,
         _ => ParameterVisible(candidate, use),
     };
@@ -1111,7 +1123,7 @@ public sealed partial class Binding
     {
         if (candidates.Ambiguous)
         {
-            return new(PathEnd.Ambiguous, null, use, null);
+            return new(PathEnd.Ambiguous, null, use, candidates.Repeated);
         }
 
         // SPEC 9.7 ¶1: a mismatching declaration is kept for its formation record; a qualifier-position mismatch published
@@ -1169,7 +1181,7 @@ public sealed partial class Binding
             this.AddTypeCandidates(ref candidates, MemberTypes(members, name), scope, role, arity, member);
             if (candidates.Ambiguous)
             {
-                return new(PathEnd.Ambiguous, null, member, null);
+                return new(PathEnd.Ambiguous, null, member, candidates.Repeated);
             }
 
             if ((candidates.Match ?? candidates.First) is { } target)
@@ -1194,7 +1206,7 @@ public sealed partial class Binding
             this.nameSteps.Add(new(NameStepKind.InheritedMember, member, selected ?? inherited, left, candidates.Import, default, default, null, null, null));
             if (candidates.Ambiguous)
             {
-                return new(PathEnd.Ambiguous, null, member, null);
+                return new(PathEnd.Ambiguous, null, member, candidates.Repeated);
             }
 
             return new(selected is null ? PathEnd.Unresolved : PathEnd.Selected, selected, member, selected is null ? left : null);

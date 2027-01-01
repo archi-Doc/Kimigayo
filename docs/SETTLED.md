@@ -15,8 +15,7 @@
   func isDog(pet: objref/Animal) -> bool
       return pet is Dog      // Runtime test: also true for Types derived from Dog
 
-  func feed<T>(pet: ref/T)
-      T is Animal            // Constraint: T must be exactly Animal
+  func feed<T is Animal>(pet: ref/T)   // Constraint: T must be exactly Animal
       return
 
   feed(dog@ref)              // Error: T = Dog is Refuted, so the misuse is rejected
@@ -181,8 +180,7 @@
 
   ```kimi
   group Helpers
-      public func evaluate<T>(a: T, same: bool = a.equals(a)) -> bool
-          T is Equatable
+      public func evaluate<T is Equatable>(a: T, same: bool = a.equals(a)) -> bool
           return same
 
   Console.writeLine("\(Helpers.evaluate(4))")   // The replica's `a.equals` is the call with T = i32

@@ -181,7 +181,7 @@ public static partial class Parser
             AliasKoto alias => alias.NameSpan,
             _ => null,
         };
-        declaration.Report(DiagnosticRequirement.Syntax, DiagnosticCode.ProtectedPlacement_Kd, declaring, span: span);
+        declaration.ReportIn(declaration.DiagnosticCollection, DiagnosticRequirement.Syntax, DiagnosticCode.ProtectedPlacement_Kd, declaring, span: span);
     }
 
     /// <summary>Judges a virtual or override declaration's admission (SPEC 6.4.1, 19.4): the first cause it breaks, in check order, read
@@ -202,13 +202,14 @@ public static partial class Parser
             return;
         }
 
-        function.Report(
+        function.ReportIn(
+            function.DiagnosticCollection,
             DiagnosticRequirement.Syntax,
             DiagnosticCode.InvalidVirtualDeclaration_Kd,
             span: function.DispatchModifierSpan,
             evidence: [cause, VirtualDeclarationRule(cause)],
             related: [("declaration", function, "the virtual or override declaration")]);
-        function.VirtualAdmission = function.KeyOf(DiagnosticRequirement.Syntax); // The Report's own key (Koto.ReportIn).
+        function.VirtualAdmission = function.KeyIn(function.DiagnosticCollection, DiagnosticRequirement.Syntax); // The Report's own key (Koto.ReportIn).
     }
 
     // SPEC 6.4.1: the first cause a virtual or override function breaks, or null. The container's kind is the whole first cause at the two
@@ -329,7 +330,8 @@ public static partial class Parser
     /// <param name="reader">The token reader.</param>
     /// <param name="stopAtCaseGroupBoundary">Whether invalid Case Group items must leave the next arm or list end for its owner.</param>
     /// <returns>Whether an unavailable declaration header was recognized and needs recovery; otherwise the reader stands at the item, past
-    /// the source's end, or, under <paramref name="stopAtCaseGroupBoundary"/>, at the Case Group boundary
+    /// the source's end, at the line boundary after modifiers that were skipped with their body, which are an item of their own, or, under
+    /// <paramref name="stopAtCaseGroupBoundary"/>, at the Case Group boundary
     /// (<see cref="IsCaseGroupBoundary"/>) with the prefix dropped.</returns>
     private static bool ConsumeAttributeAndModifier(ref TokenReader reader, bool stopAtCaseGroupBoundary)
     {
@@ -393,9 +395,13 @@ public static partial class Parser
             switch (tokenKind)
             {
                 case TokenKind.Separator:
-                    EndModifierLine(ref reader);
                     inspectHeader = true;
-                    continue;
+                    if (EndModifierLine(ref reader))
+                    {
+                        continue;
+                    }
+
+                    return false;
 
                 case TokenKind.Static when !IsOriginRelationStart(ref reader):
                     // static is not a declaration modifier; each is reported here and kept only for recovery (SPEC 6.1), so
@@ -446,7 +452,8 @@ public static partial class Parser
     /// them still precede the next declaration. A static, already reported, is no modifier that needs one. An indented body after them
     /// would be the missing declaration's, so it is skipped with the header, as after a header that fails (OmitDeclaration).</summary>
     /// <param name="reader">The token reader at the line's Separator.</param>
-    private static void EndModifierLine(ref TokenReader reader)
+    /// <returns><see langword="false"/> when a body was skipped: the item ends with it; otherwise the prefix continues.</returns>
+    private static bool EndModifierLine(ref TokenReader reader)
     {
         if (reader.ModifierKind != ModifierKind.NoModifier)
         {
@@ -456,7 +463,7 @@ public static partial class Parser
                 if (reader.TrySkipSeparatorsTo(TokenKind.StartBlock))
                 {
                     OmitDeclaration(ref reader, cause);
-                    return;
+                    return false;
                 }
             }
 
@@ -467,6 +474,7 @@ public static partial class Parser
         }
 
         reader.Advance();
+        return true;
     }
 
     /// <summary>Consumes a <c>#</c> form of the item prefix: a compile-time directive prefix (Appendix F.11) or an attribute (F.6.1).</summary>

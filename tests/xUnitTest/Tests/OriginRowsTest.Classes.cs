@@ -253,22 +253,20 @@ public sealed partial class OriginRowsTest
     // PLAN G216 (SPEC 15.3.4, 15.6.1; DECISIONS R4-M126 P10, R4-M137): a nested signature's input, an anonymous function's or a Function
     // Type's parameter, is well formed by premise in that signature and by proof at each call, so its well-formedness forms no row of the
     // body it is written in: no row lies at a Type occurrence and no other declaration's Input is in that body's slice. An omitted inner
-    // Origin ι is the body's variable, which the call's rows name where the body calls the value (k's argument fits into ι) and no row
-    // names otherwise (g). The forms: G216's h1 and h2, a Closure body that needs the premise, a written enclosing Origin, a struct input,
+    // Origin is the signature's own too (15.4.2), which no row names, called or not. The forms: G216's h1 and h2, a Closure body that needs the premise, a written enclosing Origin, a struct input,
     // a Function Type annotation called, a named function's Function Type parameter called (its row was a declaration's), and a Function
-    // Type inside a Closure's parameter. Two inputs related by a written Origin, `(p: ref/i32, r: ref/ref{p}/i32)`, name the
-    // signature's own per-call Origin in an input, which SPEC 15.3.4 and 8.10 forbid (PLAN G972, the owner's O-403 (b)): its record is
-    // OriginRelationDiagnosticTest's g216 row.
+    // Type inside a Closure's parameter, and two inputs related by a written Origin (SPEC 15.3.4, DECISIONS Q152).
     [Theory]
-    [InlineData(HeaderOnly, "g", true, false)]
-    [InlineData(HeaderCalled, "k", true, true)]
-    [InlineData("func g() -> i32\n    let h = func [] (p: ref/(ref/i32)) -> ref/i32 => p@follow\n    return 0\n", "g", true, false)]
-    [InlineData("func k(q: ref/i32) -> i32\n    let h = func [] (p: ref/ref{q}/i32) -> i32 => p@follow@follow\n    return h(q@ref)\n", "k", false, false)]
-    [InlineData(StructInput, "k", false, false)]
-    [InlineData(FunctionTypeCalled, "f", true, true)]
-    [InlineData(FunctionTypeParameter, "g", false, false)]
-    [InlineData("func k(q: ref/i32) -> i32\n    let h = func [] (cb: (ref/ref{q}/i32) -> i32) -> i32 => 0\n    return 0\n", "k", false, false)]
-    public void ANestedSignaturesInputWellFormednessIsNoRowOfItsEvaluatingBody(string source, string body, bool omitted, bool namedByCalls)
+    [InlineData(HeaderOnly, "g", true)]
+    [InlineData(HeaderCalled, "k", true)]
+    [InlineData("func g() -> i32\n    let h = func [] (p: ref/(ref/i32)) -> ref/i32 => p@follow\n    return 0\n", "g", true)]
+    [InlineData("func k(q: ref/i32) -> i32\n    let h = func [] (p: ref/ref{q}/i32) -> i32 => p@follow@follow\n    return h(q@ref)\n", "k", false)]
+    [InlineData(StructInput, "k", false)]
+    [InlineData(FunctionTypeCalled, "f", true)]
+    [InlineData(FunctionTypeParameter, "g", false)]
+    [InlineData("func k(q: ref/i32) -> i32\n    let h = func [] (cb: (ref/ref{q}/i32) -> i32) -> i32 => 0\n    return 0\n", "k", false)]
+    [InlineData("func g() -> i32\n    let h = func [] (p: ref/i32, r: ref/ref{p}/i32) -> i32 => r@follow@follow\n    let n: i32 = 1\n    return h(n@ref, n@ref@ref)\n", "g", false)]
+    public void ANestedSignaturesInputWellFormednessIsNoRowOfItsEvaluatingBody(string source, string body, bool omitted)
     {
         var c = MirBuildTest.Compile(source + Main);
         Assert.True(c.Binding.Result.IsComplete, string.Join(", ", c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}")));
@@ -279,8 +277,8 @@ public sealed partial class OriginRowsTest
         {
             var header = KotoTree.Walk(c.Kotonoha.RootKoto).First(static x => x is TypeSemanticsKoto && InProgram(x) && First(x) == "ref/(ref/i32)");
             var inner = header.TypeOf()!.Components[0].Origin!;
-            Assert.Equal(OriginKind.Inference, inner.Kind);
-            Assert.Equal(namedByCalls, slice.Rows.Any(x => slice.Atoms[x.Shorter].Atom == inner || slice.Atoms[x.Longer].Atom == inner));
+            Assert.Equal(OriginKind.Input, inner.Kind);
+            Assert.DoesNotContain(slice.Rows, x => slice.Atoms[x.Shorter].Atom == inner || slice.Atoms[x.Longer].Atom == inner);
         }
     }
 
@@ -301,7 +299,7 @@ public sealed partial class OriginRowsTest
         var environment = Atom(c, closure.Key.Body, new(OriginKind.Projection, literal, Binding.EnvironmentSlot(0)), literal);
         Assert.Equal((OriginAtomKind.Fixed, ProjectionRole.ClosureValue), (environment.Kind, environment.Role));
         Assert.Equal(OriginAtomKind.Finite, Atom(c, g, value, literal).Kind);
-        Assert.Equal(OriginAtomKind.Fixed, Atom(c, closure.Key.Body, new(OriginKind.Projection, literal, Binding.CallResultSlot), literal).Kind);
+        Assert.Equal(OriginAtomKind.Fixed, Atom(c, closure.Key.Body, new(OriginKind.ConstraintSet, literal, Binding.CallResultSlot), literal).Kind);
         var init = bodies.First(IsProgramConstructor);
         var constructor = (FunctionKoto)init.Key.Decl!.Declaration;
         var receiver = Atom(c, init.Key.Body, new(OriginKind.Projection, constructor, Binding.ReceiverSlot), constructor);

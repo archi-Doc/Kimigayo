@@ -412,15 +412,15 @@ public class ConformanceConvergenceTest(ITestOutputHelper output)
     [InlineData(BindingsNameEachOthersConformance, "clean")]
     public void ABindingNamingItsConformanceIsValid(string source, string records) => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
-    // SPEC 8.6.1, 8.3.1, 8.3.3 (PLAN G629): a capability of an instance rests on the instance's formation, which the conformance being
-    // verified cannot supply: P's Copy or Owned through its stored Box<S> needs S is C, the conformance whose bound asks for it, in either
-    // declaration order; with no Constraint on Box nothing depends on S is C.
+    // SPEC 8.6.1, 8.3.1, 8.3.3 (PLAN G629): Copy of an instance rests on the instance's formation, which the conformance being verified
+    // cannot supply: P's Copy through its stored Box<S> needs S is C, the conformance whose bound asks for it, in either declaration order;
+    // with no Constraint on Box nothing depends on S is C. Owned is read from what P stores alone (SPEC 15.2.3, DECISIONS Q183).
     [Theory]
     [InlineData("contract C\n    associate Item is Copy\nstruct Box<T>\n    T is C\n    Self is Copy\nstruct P\n    Self is Copy\n    public var b: Box<S>\nstruct S\n    Self is C\n    associate C.Item is P\n", false)]
     [InlineData("contract C\n    associate Item is Copy\nstruct S\n    Self is C\n    associate C.Item is P\nstruct P\n    Self is Copy\n    public var b: Box<S>\nstruct Box<T>\n    T is C\n    Self is Copy\n", false)]
     [InlineData("contract C\n    associate Item is Copy\nstruct Box<T>\n    Self is Copy\nstruct P\n    Self is Copy\n    public var b: Box<S>\nstruct S\n    Self is C\n    associate C.Item is P\n", true)]
-    [InlineData("contract C\n    associate Item is Owned\nstruct Box<T>\n    T is C\nstruct P\n    public var b: Box<S>\nstruct S\n    Self is C\n    associate C.Item is P\n", false)]
-    [InlineData("contract C\n    associate Item is Owned\nstruct S\n    Self is C\n    associate C.Item is P\nstruct P\n    public var b: Box<S>\nstruct Box<T>\n    T is C\n", false)]
+    [InlineData("contract C\n    associate Item is Owned\nstruct Box<T>\n    T is C\nstruct P\n    public var b: Box<S>\nstruct S\n    Self is C\n    associate C.Item is P\n", true)]
+    [InlineData("contract C\n    associate Item is Owned\nstruct S\n    Self is C\n    associate C.Item is P\nstruct P\n    public var b: Box<S>\nstruct Box<T>\n    T is C\n", true)]
     [InlineData("contract C\n    associate Item is Owned\nstruct Box<T>\n    public var n: i32 = 0\nstruct P\n    public var b: Box<S>\nstruct S\n    Self is C\n    associate C.Item is P\n", true)]
     public void ACapabilityOfAnInstanceRestsOnItsFormation(string source, bool valid)
         => Assert.Equal(valid, CompilationTestHelper.ParseSuccess(source).Bind().IsComplete);
@@ -453,52 +453,34 @@ public class ConformanceConvergenceTest(ITestOutputHelper output)
         Assert.Equal(k, DiagnosticCorpus.RecordProfile(source) == "clean");
     }
 
-    // SPEC 8.3.3 Recursion, O-78 (a) (PLAN G629's F2, R7-C2e2 e2-5a's engine step): `S is C` needs `S is Owned` (C's parent), whose
-    // storage writes Box<S>, formed only by `S is C`: the conformance being proven. A nominal proof never reads Owned's coinductive
-    // assumption (it is read only between assumed Owned works, through no newly opened obligation), so each is invalid, whichever is
-    // asked first (the Owned declaration, another Type storing Box<S>, an associated binding, a generic Self) and in the other declaration
-    // order: the judgments on the cycle (`Self is Owned`, `Self is C`, the stored Box<S>) are unproven at their lines, and every other
-    // record is a dependent InvalidConstraint_Kd.
-    [Theory]
-    [InlineData("h-own-first-n", "contract C: Owned\nstruct Box<T>\n    T is C\n    public init() => ()\nstruct S\n    Self is Owned\n    Self is C\n    public var b: Box<S>\n    public init() => self.b = Box<S>.init()\n", "6 7 8")]
-    [InlineData("k-a1o-own-n", "contract C: Owned\nstruct Box<T>\n    T is C\n    public init() => ()\nstruct S\n    Self is C\n    Self is Owned\n    public var b: Box<S>\n    public init() => self.b = Box<S>.init()\n", "6 8")]
-    [InlineData("h-other-first-n", "contract C: Owned\nstruct Box<T>\n    T is C\n    public init() => ()\nstruct T\n    Self is Owned\n    public var b: Box<S>\n    public init() => self.b = Box<S>.init()\nstruct S\n    Self is C\n    public var b: Box<S>\n    public init() => self.b = Box<S>.init()\n", "6 7 10 11")]
-    [InlineData("h-other-last-n", "contract C: Owned\nstruct Box<T>\n    T is C\n    public init() => ()\nstruct S\n    Self is C\n    public var b: Box<S>\n    public init() => self.b = Box<S>.init()\nstruct T\n    Self is Owned\n    public var b: Box<S>\n    public init() => self.b = Box<S>.init()\n", "6 7 11")]
-    [InlineData("h-own-first-assoc-n", "contract C\n    associate Item is Owned\nstruct Box<T>\n    T is C\n    public init() => ()\nstruct S\n    Self is Owned\n    Self is C\n    associate C.Item is S\n    public var b: Box<S>\n    public init() => self.b = Box<S>.init()\n", "7 8 10")]
-    [InlineData("h-own-first-gen-n", "contract C: Owned\nstruct Box<T>\n    T is C\n    public init() => ()\nstruct G<T>\n    T is Owned\n    Self is Owned\n    Self is C\n    public var b: Box<G<T>>\n", "7 8 9")]
-    public void ANominalProofReadsNoCoinductiveAssumption(string id, string source, string unproven)
-    {
-        var c = CompilationTestHelper.ParseSuccess(source);
-        Assert.False(c.Bind().IsComplete, id);
-        c.Binding.ReportDiagnostics();
-        var records = TestDiagnostics.Of(c);
-        var lines = records.Where(static x => x.Code == "UnprovenConstraint_Kd").Select(x => source.AsSpan(0, x.Span.Start).Count('\n') + 1).Order();
-        Assert.Equal(unproven, string.Join(' ', lines));
-        Assert.All(records, static x => Assert.Contains(x.Code, (string[])["UnprovenConstraint_Kd", "InvalidConstraint_Kd"]));
-    }
-
     // The coverage table's rows without a theory of their own (R7-C2e2 e2-5a, `coverage.md`, reused by name): SPEC 8.3.3 Recursion's
-    // boundary (C states no Constraint, so S is C holds alone and Box<S> is formed), 15.3.5 Fixed points and 8.3.1 (a constrained
-    // instance behind a storage hop is formed once in its declaration's formals, F1's six invalid, the controls valid; non-regular
-    // recursive storage valid, R1's five, with two growing Fields or two declarations growing into each other), 8.3.3 Finality (a stored
-    // instance judged under the declaration's premises; a conditional conformance on an Owned cycle, `C1<D> is K when D is Owned` with D
-    // storing HK<C1<D>>, holds only with itself held pending, in either declaration order, and holds when unconditional), the boundary
-    // of 15.3.5 (Owned of an abstract Type is judged by premises, never assumed: abstract-owned-*) and a growth-guard cut (PLAN G200).
+    // boundary (C states no Constraint, so S is C holds alone and Box<S> is formed), 15.3.5 Fixed points and 15.2.3 (Owned waits for no
+    // Constraint of a Type that the storage writes, DECISIONS Q183, so a circle through a condition on oneself holds: the rows `*-n` that
+    // are valid; non-regular recursive storage valid, R1's five, with two growing Fields or two declarations growing into each other),
+    // 8.3.3 Finality (a stored instance judged under the declaration's premises; `C1<D> is K when D is Owned` with D storing HK<C1<D>>, in
+    // either declaration order), the boundary of 15.3.5 (Owned of an abstract Type is judged by premises, never assumed: abstract-owned-*)
+    // and a growth-guard cut (PLAN G200).
     [Theory]
     [InlineData("f2-own-v", "contract C\nstruct Box<T>\n    T is C\n    public init() => ()\nstruct S\n    Self is Owned\n    Self is C\n    public var b: Box<S>\n    public init() => self.b = Box<S>.init()\n", true)]
     [InlineData("h-other-first-v", "contract C\nstruct Box<T>\n    T is C\n    public init() => ()\nstruct T\n    Self is Owned\n    public var b: Box<S>\n    public init() => self.b = Box<S>.init()\nstruct S\n    Self is C\n    public var b: Box<S>\n    public init() => self.b = Box<S>.init()\n", true)]
     [InlineData("f2-assoc-v", "contract C\n    associate Item\nstruct Box<T>\n    T is C\n    public init() => ()\nstruct S\n    Self is Owned\n    Self is C\n    associate C.Item is S\n    public var b: Box<S>\n    public init() => self.b = Box<S>.init()\n", true)]
     [InlineData("f2-gen-v", "contract C\nstruct Box<T>\n    T is C\n    public init() => ()\nstruct G<T>\n    T is Owned\n    Self is Owned\n    Self is C\n    public var b: Box<G<T>>\n", true)]
-    [InlineData("a1o-hop2-n", "contract C\n    associate Item is Owned\nstruct Box<T>\n    T is C\nstruct P\n    public var b: Box<S>\nstruct Q\n    public var p: P\nstruct S\n    Self is C\n    associate C.Item is Q\n", false)]
-    [InlineData("a1o-hop2-gen-n", "contract C\n    associate Item is Owned\nstruct Box<T>\n    T is C\nstruct P\n    public var b: Box<S>\nstruct Q<X>\n    public var p: P\nstruct S\n    Self is C\n    associate C.Item is Q<i32>\n", false)]
-    [InlineData("a1o-hop2-opt-n", "contract C\n    associate Item is Owned\nstruct Box<T>\n    T is C\nstruct P\n    public var b: Box<S>\nstruct Q\n    public var p: Option<P>\nstruct S\n    Self is C\n    associate C.Item is Q\n", false)]
-    [InlineData("w-wrap-owned-n", "contract C: Owned\nstruct Box<T>\n    T is C\n    public init() => ()\nstruct Wrap<T>\n    public var b: Box<S>\n    public init() => self.b = Box<S>.init()\nstruct S\n    Self is C\n    public var w: Wrap<i32>\n    public init() => self.w = Wrap<i32>.init()\n", false)]
-    [InlineData("w-wrap-owned-plain-n", "contract C: Owned\nstruct Box<T>\n    T is C\n    public init() => ()\nstruct Wrap\n    public var b: Box<S>\n    public init() => self.b = Box<S>.init()\nstruct S\n    Self is C\n    public var w: Wrap\n    public init() => self.w = Wrap.init()\n", false)]
-    [InlineData("w-enum-owned-n", "contract C: Owned\nstruct Box<T>\n    T is C\n    public init() => ()\nenum E\n    A(Box<S>)\n    B\nstruct S\n    Self is C\n    public var e: E\n    public init() => self.e = .B\n", false)]
+    [InlineData("h-own-first-n", "contract C: Owned\nstruct Box<T>\n    T is C\n    public init() => ()\nstruct S\n    Self is Owned\n    Self is C\n    public var b: Box<S>\n    public init() => self.b = Box<S>.init()\n", true)]
+    [InlineData("k-a1o-own-n", "contract C: Owned\nstruct Box<T>\n    T is C\n    public init() => ()\nstruct S\n    Self is C\n    Self is Owned\n    public var b: Box<S>\n    public init() => self.b = Box<S>.init()\n", true)]
+    [InlineData("h-other-first-n", "contract C: Owned\nstruct Box<T>\n    T is C\n    public init() => ()\nstruct T\n    Self is Owned\n    public var b: Box<S>\n    public init() => self.b = Box<S>.init()\nstruct S\n    Self is C\n    public var b: Box<S>\n    public init() => self.b = Box<S>.init()\n", true)]
+    [InlineData("h-other-last-n", "contract C: Owned\nstruct Box<T>\n    T is C\n    public init() => ()\nstruct S\n    Self is C\n    public var b: Box<S>\n    public init() => self.b = Box<S>.init()\nstruct T\n    Self is Owned\n    public var b: Box<S>\n    public init() => self.b = Box<S>.init()\n", true)]
+    [InlineData("h-own-first-assoc-n", "contract C\n    associate Item is Owned\nstruct Box<T>\n    T is C\n    public init() => ()\nstruct S\n    Self is Owned\n    Self is C\n    associate C.Item is S\n    public var b: Box<S>\n    public init() => self.b = Box<S>.init()\n", true)]
+    [InlineData("h-own-first-gen-n", "contract C: Owned\nstruct Box<T>\n    T is C\n    public init() => ()\nstruct G<T>\n    T is Owned\n    Self is Owned\n    Self is C\n    public var b: Box<G<T>>\n", true)]
+    [InlineData("a1o-hop2-n", "contract C\n    associate Item is Owned\nstruct Box<T>\n    T is C\nstruct P\n    public var b: Box<S>\nstruct Q\n    public var p: P\nstruct S\n    Self is C\n    associate C.Item is Q\n", true)]
+    [InlineData("a1o-hop2-gen-n", "contract C\n    associate Item is Owned\nstruct Box<T>\n    T is C\nstruct P\n    public var b: Box<S>\nstruct Q<X>\n    public var p: P\nstruct S\n    Self is C\n    associate C.Item is Q<i32>\n", true)]
+    [InlineData("a1o-hop2-opt-n", "contract C\n    associate Item is Owned\nstruct Box<T>\n    T is C\nstruct P\n    public var b: Box<S>\nstruct Q\n    public var p: Option<P>\nstruct S\n    Self is C\n    associate C.Item is Q\n", true)]
+    [InlineData("w-wrap-owned-n", "contract C: Owned\nstruct Box<T>\n    T is C\n    public init() => ()\nstruct Wrap<T>\n    public var b: Box<S>\n    public init() => self.b = Box<S>.init()\nstruct S\n    Self is C\n    public var w: Wrap<i32>\n    public init() => self.w = Wrap<i32>.init()\n", true)]
+    [InlineData("w-wrap-owned-plain-n", "contract C: Owned\nstruct Box<T>\n    T is C\n    public init() => ()\nstruct Wrap\n    public var b: Box<S>\n    public init() => self.b = Box<S>.init()\nstruct S\n    Self is C\n    public var w: Wrap\n    public init() => self.w = Wrap.init()\n", true)]
+    [InlineData("w-enum-owned-n", "contract C: Owned\nstruct Box<T>\n    T is C\n    public init() => ()\nenum E\n    A(Box<S>)\n    B\nstruct S\n    Self is C\n    public var e: E\n    public init() => self.e = .B\n", true)]
     [InlineData("f1-hop2-v", "contract C\n    associate Item is Owned\nstruct Box<T>\n    T is C\nstruct P\n    public var b: Box<S>\nstruct Q\n    public var p: P\nstruct S\n    Self is C\n    associate C.Item is i32\nfunc needOwned<V>(v: ref/V)\n    V is Owned\n    ()\nfunc use1(q: ref/Q) -> ()\n    needOwned(q)\n", true)]
     [InlineData("f1-hop2-rev-v", "func needOwned<V>(v: ref/V)\n    V is Owned\n    ()\nfunc use1(q: ref/Q) -> ()\n    needOwned(q)\nstruct Q\n    public var p: P\nstruct P\n    public var b: Box<S>\nstruct S\n    Self is C\n    associate C.Item is i32\nstruct Box<T>\n    T is C\ncontract C\n    associate Item is Owned\n", true)]
     [InlineData("f1-ork-v-o00", "struct Box<T>\n    T is C\nstruct P\n    public var b: Box<S>\nstruct Wrap\n    Self is K\n    public var p: P\nstruct S\n    Self is C\n    associate C.Item is Wrap\ncontract K\ncontract C\n    associate Item is Owned or K\nfunc needOwned<V>(v: ref/V)\n    V is Owned\n    ()\nfunc use1(w: ref/Wrap) -> ()\n    needOwned(w)\n", true)]
-    [InlineData("f1-ork-n-o00", "struct Box<T>\n    T is C\nstruct P\n    public var b: Box<S>\nstruct Wrap\n    public var p: P\nstruct S\n    Self is C\n    associate C.Item is Wrap\ncontract K\ncontract C\n    associate Item is Owned or K\nfunc needOwned<V>(v: ref/V)\n    V is Owned\n    ()\nfunc use1(w: ref/Wrap) -> ()\n    needOwned(w)\n", false)]
+    [InlineData("f1-ork-n-o00", "struct Box<T>\n    T is C\nstruct P\n    public var b: Box<S>\nstruct Wrap\n    public var p: P\nstruct S\n    Self is C\n    associate C.Item is Wrap\ncontract K\ncontract C\n    associate Item is Owned or K\nfunc needOwned<V>(v: ref/V)\n    V is Owned\n    ()\nfunc use1(w: ref/Wrap) -> ()\n    needOwned(w)\n", true)]
     [InlineData("g1-nouse", "struct S<U>\n    U is Owned\n    public var u: U\nstruct Wrap<A>\n    public var a: A\nstruct R<T>\n    T is Owned\n    let next: Array<S<R<Wrap<T>>>>\n", true)]
     [InlineData("g1-param", "struct S<U>\n    U is Owned\n    public var u: U\nstruct Wrap<A>\n    public var a: A\nstruct R<T>\n    T is Owned\n    let next: Array<S<R<Wrap<T>>>>\nfunc take(r: ref/R<i32>) -> () => ()\n", true)]
     [InlineData("g2-wrap2", "struct S<U>\n    U is Owned\n    public var u: U\nstruct Wrap<A>\n    public var a: A\nstruct R<T>\n    T is Owned\n    let next: Array<S<R<Wrap<Wrap<T>>>>>\n", true)]
@@ -510,13 +492,13 @@ public class ConformanceConvergenceTest(ITestOutputHelper output)
     [InlineData("r2-closed-n", "contract K\nstruct S<U>\n    U is K\n    public var u: U\nstruct B\n    public var x: i32\nstruct R<T>\n    let t: T\n    let next: Array<S<B>>\nfunc needOwned<V>(v: ref/V)\n    V is Owned\n    ()\nfunc use1(r: ref/R<i32>) -> ()\n    needOwned(r)\n", false)]
     [InlineData("r2-enum-v", "struct S<U>\n    U is Owned\n    public var u: U\nstruct Wrap<A>\n    public var a: A\nenum R<T>\n    T is Owned\n    A(Array<S<R<Wrap<T>>>>)\n    B\n", true)]
     [InlineData("abstract-owned-n", "contract C\n    associate Item\nstruct S<U>\n    U is Owned\n    public var u: U\nstruct R<T>\n    T is C\n    let next: Array<S<T.(C).Item>>\nstruct Q\n    Self is C\n    associate C.Item is R<Q>\nfunc needOwned<V>(v: ref/V)\n    V is Owned\n    ()\nfunc use1(r: ref/R<Q>) -> ()\n    needOwned(r)\n", false)]
-    [InlineData("abstract-owned-bound-n", "contract C\n    associate Item is Owned\nstruct S<U>\n    U is Owned\n    public var u: U\nstruct R<T>\n    T is C\n    let next: Array<S<T.(C).Item>>\nstruct Q\n    Self is C\n    associate C.Item is R<Q>\nfunc needOwned<V>(v: ref/V)\n    V is Owned\n    ()\nfunc use1(r: ref/R<Q>) -> ()\n    needOwned(r)\n", false)]
+    [InlineData("abstract-owned-bound-n", "contract C\n    associate Item is Owned\nstruct S<U>\n    U is Owned\n    public var u: U\nstruct R<T>\n    T is C\n    let next: Array<S<T.(C).Item>>\nstruct Q\n    Self is C\n    associate C.Item is R<Q>\nfunc needOwned<V>(v: ref/V)\n    V is Owned\n    ()\nfunc use1(r: ref/R<Q>) -> ()\n    needOwned(r)\n", true)]
     [InlineData("abstract-owned-v", "contract C\n    associate Item\nstruct S<U>\n    U is Owned\n    public var u: U\nstruct R<T>\n    T is C\n    T.(C).Item is Owned\n    let next: Array<S<T.(C).Item>>\nstruct Q\n    Self is C\n    associate C.Item is R<Q>\nfunc needOwned<V>(v: ref/V)\n    V is Owned\n    ()\nfunc use1(r: ref/R<Q>) -> ()\n    needOwned(r)\n", true)]
     [InlineData("g200-copy-growth-v", "contract Has\n    associate Out\nstruct W<X>\n    Self is Has\n    associate Has.Out is G<W<(X, X)>>\nstruct G<T>\n    Self is Copy when T is Has, T.(Has).Out is Copy\nfunc inspect(x: G<W<i32>>) => ()\n", true)]
     [InlineData("g-rf4o-nouse", "struct S<U>\n    U is Owned\n    public var u: U\nstruct Wrap<A>\n    public var a: A\nstruct Pair<A>\n    public var a: A\nstruct R<T>\n    T is Owned\n    let next: Array<S<R<Wrap<T>>>>\n    let other: Array<S<R<Pair<T>>>>\nfunc needOwned<V>(v: ref/V)\n    V is Owned\n    ()\n", true)]
     [InlineData("g-two-decl", "struct S<U>\n    U is Owned\n    public var u: U\nstruct Wrap<A>\n    public var a: A\nstruct R1<T>\n    T is Owned\n    let next: Array<S<R2<Wrap<T>>>>\nstruct R2<T>\n    T is Owned\n    let next: Array<S<R1<Wrap<T>>>>\nfunc needOwned<V>(v: ref/V)\n    V is Owned\n    ()\n", true)]
-    [InlineData("k8-condring-n", "contract K\nstruct HK<A>\n    A is K\n    public init() => ()\nstruct C1<X>\n    Self is K when X is Owned\n    public init() => ()\nstruct D\n    let h: HK<C1<D>>\n", false)]
-    [InlineData("k8-condring-rev-n", "struct D\n    let h: HK<C1<D>>\ncontract K\nstruct HK<A>\n    A is K\n    public init() => ()\nstruct C1<X>\n    Self is K when X is Owned\n    public init() => ()\n", false)]
+    [InlineData("k8-condring-n", "contract K\nstruct HK<A>\n    A is K\n    public init() => ()\nstruct C1<X>\n    Self is K when X is Owned\n    public init() => ()\nstruct D\n    let h: HK<C1<D>>\n", true)]
+    [InlineData("k8-condring-rev-n", "struct D\n    let h: HK<C1<D>>\ncontract K\nstruct HK<A>\n    A is K\n    public init() => ()\nstruct C1<X>\n    Self is K when X is Owned\n    public init() => ()\n", true)]
     [InlineData("k8-condring-free-v", "contract K\nstruct HK<A>\n    A is K\n    public init() => ()\nstruct C1<X>\n    Self is K\n    public init() => ()\nstruct D\n    let h: HK<C1<D>>\n", true)]
     public void AnEngineCoverageRowKeepsItsLabel(string id, string source, bool valid)
         => Assert.True(valid == (DiagnosticCorpus.RecordProfile(source) == "clean"), id);
@@ -524,8 +506,8 @@ public class ConformanceConvergenceTest(ITestOutputHelper output)
     // SPEC 8.3.3 Finality ("a fact depends on a judgment when it does not hold with that judgment's result held pending"), 8.3.2
     // Disjunction (R7-C2e2 e2-3b): an answer that read the obligation being proven and is still Proven holds with it pending, so it is
     // evidence: a formation `T is C or D` with S both (either order), a second conditional path through `S is M`, a path beside a
-    // dependent one, and a capability (Copy, Owned) of an instance whose formation reads `S is C` in a dead operand; with the other
-    // operand refuted the answer is Unknown and the program invalid.
+    // dependent one, and Copy of an instance whose formation reads `S is C` in a dead operand; with the other operand refuted the answer
+    // is Unknown and the program invalid. Owned (own1*) reads no formation.
     [Theory]
     [InlineData("q2f", "contract M\ncontract D\ncontract K\n    associate X\ncontract C\n    associate Item is M\nstruct R\n    Self is M\nstruct Box<T>\n    T is C or D\n    Self is K\n    associate K.X is R\nstruct S\n    Self is C\n    Self is D\n    associate C.Item is Box<S>.(K).X\n", true)]
     [InlineData("q2fr", "contract M\ncontract D\ncontract K\n    associate X\ncontract C\n    associate Item is M\nstruct R\n    Self is M\nstruct Box<T>\n    T is D or C\n    Self is K\n    associate K.X is R\nstruct S\n    Self is C\n    Self is D\n    associate C.Item is Box<S>.(K).X\n", true)]
@@ -535,7 +517,7 @@ public class ConformanceConvergenceTest(ITestOutputHelper output)
     [InlineData("own1", "contract D\ncontract C\n    associate Item is Owned\nstruct Node<T>\n    T is C or D\n    var next: Option<rc/Node<T>>\nstruct S\n    Self is C\n    Self is D\n    associate C.Item is Node<S>\n", true)]
     [InlineData("own1r", "contract D\ncontract C\n    associate Item is Owned\nstruct Node<T>\n    T is D or C\n    var next: Option<rc/Node<T>>\nstruct S\n    Self is C\n    Self is D\n    associate C.Item is Node<S>\n", true)]
     [InlineData("cap1n", "contract D\ncontract E\ncontract C\n    associate Item is Copy\nstruct Box<T>\n    T is C or E\n    Self is Copy\n    var value: i32\nstruct S\n    Self is C\n    Self is D\n    associate C.Item is Box<S>\n", false)]
-    [InlineData("own1n", "contract D\ncontract E\ncontract C\n    associate Item is Owned\nstruct Node<T>\n    T is C or E\n    var next: Option<rc/Node<T>>\nstruct S\n    Self is C\n    Self is D\n    associate C.Item is Node<S>\n", false)]
+    [InlineData("own1n", "contract D\ncontract E\ncontract C\n    associate Item is Owned\nstruct Node<T>\n    T is C or E\n    var next: Option<rc/Node<T>>\nstruct S\n    Self is C\n    Self is D\n    associate C.Item is Node<S>\n", true)]
     public void ADecidedAnswerReadingTheObligationIsEvidence(string id, string source, bool valid)
         => Assert.True(valid == (DiagnosticCorpus.RecordProfile(source) == "clean"), id);
 
@@ -763,10 +745,11 @@ public class ConformanceConvergenceTest(ITestOutputHelper output)
     // R7-C2e2 e2-5b 3a' (CC-53 B2; the 3a review's twins), labelled from SPEC before any run, 2b's records: a requirement's parameter
     // projected on a built-in receiver under an invalid premise (8.6.3: `i32 is K<T>`): with the qualifier abstract (g2, B2's
     // regression: the identification refutes, as with the concrete qualifier of g2b) and with the implementation writing the same
-    // projection (g2c: identical, so the conformance's record is its compatibility's).
+    // projection (g2c: identical, so its compatibility rests on
+    // the requirement's failed clause, whose InvalidConstraint_Kd stands, and the conformance has no record beside it).
     [InlineData("g2", "contract K<A>\n    associate X\ncontract C\n    func f<T>(self: ref/Self, x: i32.(K<T>).X) -> ()\n        i32 is K<T>\nstruct S\n    Self is C\n    public func f<T>(self: ref/Self, x: i32) -> ()\n        i32 is K<T>\n        return\npublic func main() -> ()\n    return\n", "UnsatisfiedConstraint_Kd@4:34 MissingContractImplementation_Kd@7:5")]
     [InlineData("g2b", "contract K<A>\n    associate X\ncontract C\n    func f<T>(self: ref/Self, x: i32.(K<i32>).X) -> ()\n        i32 is K<i32>\nstruct S\n    Self is C\n    public func f<T>(self: ref/Self, x: i32) -> ()\n        i32 is K<i32>\n        return\npublic func main() -> ()\n    return\n", "UnsatisfiedConstraint_Kd@4:34 MissingContractImplementation_Kd@7:5")]
-    [InlineData("g2c", "contract K<A>\n    associate X\ncontract C\n    func f<T>(self: ref/Self, x: i32.(K<T>).X) -> ()\n        i32 is K<T>\nstruct S\n    Self is C\n    public func f<T>(self: ref/Self, x: i32.(K<T>).X) -> ()\n        i32 is K<T>\n        return\npublic func main() -> ()\n    return\n", "UnsatisfiedConstraint_Kd@4:34 IncompatibleContractImplementation_Kd@7:5 UnsatisfiedConstraint_Kd@8:41")]
+    [InlineData("g2c", "contract K<A>\n    associate X\ncontract C\n    func f<T>(self: ref/Self, x: i32.(K<T>).X) -> ()\n        i32 is K<T>\nstruct S\n    Self is C\n    public func f<T>(self: ref/Self, x: i32.(K<T>).X) -> ()\n        i32 is K<T>\n        return\npublic func main() -> ()\n    return\n", "UnsatisfiedConstraint_Kd@4:34 UnsatisfiedConstraint_Kd@8:41")]
     public void AnEvidenceReadingADependentPartSuppliesNone(string id, string source, string records)
     {
         var errors = Errors(source);
@@ -1048,8 +1031,8 @@ public class ConformanceConvergenceTest(ITestOutputHelper output)
     public void AnObligationNeighbourKeepsItsLabel(string id, string source, bool valid)
         => Assert.True(valid == (DiagnosticCorpus.RecordProfile(source) == "clean"), id);
 
-    // SPEC 8.3.3 Finality (R7-C2e2 e2-3b): the capability engine's evaluations where one conformance requests a Copy (cap2) or an Owned
-    // (own2) instance twice (two associates) and the instance's formation reads the obligation being proven, `S is C`, in a dead operand
+    // SPEC 8.3.3 Finality (R7-C2e2 e2-3b): the capability engine's evaluations where one conformance requests a Copy (cap2) instance
+    // twice (two associates) and the instance's formation reads the obligation being proven, `S is C`, in a dead operand
     // (`T is C or D`, S both): the work is decided, so it holds with that obligation pending and is kept for its epoch, and the second
     // request reads it; with the other operand refuted (`T is C or E`, the Unknown twin) it depends and is judged again. The difference
     // between the twins cancels the library's fixed evaluations. It is the dependence's 2 and, since dev's f6324930d (PLAN G949 S1-1c:
@@ -1057,9 +1040,10 @@ public class ConformanceConvergenceTest(ITestOutputHelper output)
     // runs (its validation walk recorded its failures) and the accepted decided twin skips: 2 evaluations, fixed (1, 15 and 30 such
     // conformances give 2 each), by that rule. Since R7-C6 b c2b-1 (DECISIONS R7-M224) an abstract Type's capability is a leaf answer
     // with no work, so the round's evaluations, works of abstract Types, are gone: the difference is the dependence's 2 (4 before it).
+    // Owned (own2) reads no formation, so its twins do not differ.
     [Theory]
     [InlineData("cap2", "contract D\ncontract C\n    associate Item is Copy\n    associate Other is Copy\nstruct Box<T>\n    T is C or D\n    Self is Copy\n    var value: i32\nstruct S\n    Self is C\n    Self is D\n    associate C.Item is Box<S>\n    associate C.Other is Box<S>\n", "contract D\ncontract E\ncontract C\n    associate Item is Copy\n    associate Other is Copy\nstruct Box<T>\n    T is C or E\n    Self is Copy\n    var value: i32\nstruct S\n    Self is C\n    Self is D\n    associate C.Item is Box<S>\n    associate C.Other is Box<S>\n", 2)]
-    [InlineData("own2", "contract D\ncontract C\n    associate Item is Owned\n    associate Other is Owned\nstruct Node<T>\n    T is C or D\n    var next: Option<rc/Node<T>>\nstruct S\n    Self is C\n    Self is D\n    associate C.Item is Node<S>\n    associate C.Other is Node<S>\n", "contract D\ncontract E\ncontract C\n    associate Item is Owned\n    associate Other is Owned\nstruct Node<T>\n    T is C or E\n    var next: Option<rc/Node<T>>\nstruct S\n    Self is C\n    Self is D\n    associate C.Item is Node<S>\n    associate C.Other is Node<S>\n", 2)]
+    [InlineData("own2", "contract D\ncontract C\n    associate Item is Owned\n    associate Other is Owned\nstruct Node<T>\n    T is C or D\n    var next: Option<rc/Node<T>>\nstruct S\n    Self is C\n    Self is D\n    associate C.Item is Node<S>\n    associate C.Other is Node<S>\n", "contract D\ncontract E\ncontract C\n    associate Item is Owned\n    associate Other is Owned\nstruct Node<T>\n    T is C or E\n    var next: Option<rc/Node<T>>\nstruct S\n    Self is C\n    Self is D\n    associate C.Item is Node<S>\n    associate C.Other is Node<S>\n", 0)]
     public void ACapabilityReadingTheObligationIsEvaluated(string id, string decided, string unknown, int extra)
     {
         var (kept, judged) = (Evaluations(decided), Evaluations(unknown));
@@ -1095,9 +1079,9 @@ public class ConformanceConvergenceTest(ITestOutputHelper output)
                select (k, variant, use, order)];
 
     // SPEC 8.3.3 Recursion and Limits, 15.3.5 (R7-C2e2 e2-5a, the capability engine's termination): D stores H<C1>, C1 .. Ck store the
-    // next, Ck stores S<D>, whose formation asks D is Owned. Through Copy works (copy) the cycle supplies no evidence (O-78 (a)), so the
-    // program is invalid, and invalid with D's bad Field too; with S's Constraint gone (copy-free) nothing cycles; through Owned works alone
-    // (owned) the cycle is Owned's structure, a greatest fixed point, and holds. Every row answers in every order, within a deadline.
+    // next, Ck stores S<D>, whose formation asks D is Owned. D's Owned asks no Copy (SPEC 15.2.3, DECISIONS Q183), so nothing cycles (copy; copy-free,
+    // without S's Constraint), and D's bad Field alone is invalid; through Owned works alone (owned) the cycle is Owned's structure, a
+    // greatest fixed point, and holds. Every row answers in every order, within a deadline.
     [Theory]
     [MemberData(nameof(RingRows))]
     public async Task ACycleOfCopyAndOwnedWorksEndsInEveryOrder(int k, string variant, bool use, int order)
@@ -1121,7 +1105,7 @@ public class ConformanceConvergenceTest(ITestOutputHelper output)
         var cancel = TestContext.Current.CancellationToken;
         var run = Task.Run(() => DiagnosticCorpus.RecordProfile(source), cancel);
         Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(30), cancel)));
-        Assert.Equal(variant is "copy-free" or "owned", await run == "clean");
+        Assert.Equal(!variant.EndsWith("-bad", StringComparison.Ordinal), await run == "clean");
     }
 
     // SPEC 6.2, the owner's O-70 (a) (DECISIONS BU-128): a binding-only inline cycle is invalid at the binding, a Language record, never a

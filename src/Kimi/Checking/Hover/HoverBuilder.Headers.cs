@@ -31,8 +31,11 @@ internal sealed partial class HoverBuilder
                     OriginClauses.Write(container, ref builder, false);
                     foreach (var constraint in container.ConstraintNodes)
                     {
-                        constraint.WriteTo(ref builder);
-                        builder.AppendLine();
+                        if (!constraint.IsSlotConstraint)
+                        {
+                            constraint.WriteTo(ref builder);
+                            builder.AppendLine();
+                        }
                     }
 
                     WriteContractMembers(container.Members, ref builder);
@@ -96,6 +99,7 @@ internal sealed partial class HoverBuilder
                 case FunctionKoto function:
                     Attachments(function);
                     this.VisitMany(function.GenericArguments);
+                    Header(function.OriginHeader);
                     foreach (var parameter in function.Parameters)
                     {
                         this.Visit(parameter.Type);
@@ -120,6 +124,9 @@ internal sealed partial class HoverBuilder
                     this.VisitMany(container.ConstraintNodes);
                     Members(container.Members);
                     break;
+                case GenericParameterKoto parameter:
+                    this.VisitMany([.. parameter.DeclarationConstraints.Where(parameter.Holds)]);
+                    break;
                 case PropertyKoto property:
                     Attachments(property);
                     if (property.TypeKoto is { } type)
@@ -131,6 +138,7 @@ internal sealed partial class HoverBuilder
                     break;
                 case PropertyAccessorKoto accessor:
                     Attachments(accessor);
+                    Header(accessor.OriginHeader);
                     if (accessor.ReceiverType is { } receiver)
                     {
                         this.Visit(receiver);
@@ -164,6 +172,14 @@ internal sealed partial class HoverBuilder
                 }
 
                 this.VisitMany(OriginClauses.Get(declaration));
+            }
+
+            void Header(OriginEntries? origins)
+            {
+                foreach (var entry in origins?.Items ?? [])
+                {
+                    this.Visit(entry.Value);
+                }
             }
 
             void Members(IReadOnlyList<Koto> members)

@@ -160,9 +160,9 @@ public sealed partial class Binding
         throw new InvalidOperationException("A parameter shape party names no parameter Type (InternalInvariant).");
     }
 
-    // Source order, with the declarations of the owning Contract after those it inherits. The lists are tiny, and an insertion
+    // CompareDeclarations' order, with the declarations of the owning Contract after those it inherits. The lists are tiny, and an insertion
     // sort needs no comparer delegate, so a warm bind allocates nothing.
-    private static void OrderDeclarations(List<BindingSymbol> symbols, Koto? owner)
+    private void OrderDeclarations(List<BindingSymbol> symbols, Koto? owner)
     {
         for (var i = 1; i < symbols.Count; i++)
         {
@@ -180,7 +180,7 @@ public sealed partial class Binding
         int Compare(BindingSymbol x, BindingSymbol y)
         {
             var own = (ReferenceEquals(x.Declaration.Parent, owner) ? 1 : 0) - (ReferenceEquals(y.Declaration.Parent, owner) ? 1 : 0);
-            return owner is not null && own != 0 ? own : CompareDeclarations(x.Declaration, y.Declaration);
+            return owner is not null && own != 0 ? own : this.CompareDeclarations(x.Declaration, y.Declaration);
         }
     }
 
@@ -191,14 +191,15 @@ public sealed partial class Binding
             a.Kind == b.Kind && (ReferenceEquals(a, b) || (sameGenerics && PermittedSlotSharing(fa, fb) && this.SignatureEquals(a, b, CallSlotOwner(fa), CallSlotOwner(fb))));
 
     // SPEC 7.3, 7.4: a shape violation is an error of the group, not of the declaration's own signature or conditions, so the
-    // declaration stays a candidate and the calls that select it are checked normally. SPEC 8.15, 23.1.1: a definition
+    // declaration stays a candidate and the calls that select it are checked normally; so is a Duplicate (SPEC 9.1), over which a selection rests on
+    // the pair (OverDuplicate). SPEC 8.15, 23.1.1: a definition
     // beyond the case bound keeps its signature, and its parts are bound but not verified per case (Binding.CaseLimits). SPEC 15.8.2,
     // 23.1.2 (DECISIONS R5-M63 (1), R4-M152): a Closure literal whose creation failed after its definition was bound, such as a
     // returned value P8 fails, keeps its definition and so its signature.
     private bool KeepsSignature(Koto declaration)
         => declaration is DeclarationKoto declared && HirTables.State(declared) == BindingState.Invalid &&
             (this.RecordedFailure(declaration) is var failure && (failure == BindingRequirement.CaseLimit ||
-            (declaration is FunctionKoto && failure is BindingRequirement.ParameterShapeMismatch or BindingRequirement.ReceiverShapeMismatch) ||
+            (declaration is FunctionKoto && failure is BindingRequirement.ParameterShapeMismatch or BindingRequirement.ReceiverShapeMismatch or BindingRequirement.Duplicate) ||
             (declaration is FunctionKoto { IsAnonymous: true } literal && ClosureDef.Of(literal) is not null)));
 
     // SPEC 7.4: the acquisition modes a parameter may require (one per admitted case) and its matching key.
@@ -448,7 +449,7 @@ public sealed partial class Binding
 
         if (scratch.Count > 1)
         {
-            OrderDeclarations(scratch, null);
+            this.OrderDeclarations(scratch, null);
             this.ValidateParameterShapes(scratch, null);
         }
 
@@ -477,7 +478,7 @@ public sealed partial class Binding
             }
         }
 
-        OrderDeclarations(members, null);
+        this.OrderDeclarations(members, null);
         for (var b = 1; b < members.Count; b++)
         {
             var later = (FunctionKoto)members[b].Declaration;
@@ -513,7 +514,7 @@ public sealed partial class Binding
 
         if (scratch.Count > 1)
         {
-            OrderDeclarations(scratch, contract);
+            this.OrderDeclarations(scratch, contract);
             this.ValidateParameterShapes(scratch, contract);
         }
 

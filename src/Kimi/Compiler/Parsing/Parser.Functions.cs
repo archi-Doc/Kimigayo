@@ -63,7 +63,8 @@ public static partial class Parser
     /// <param name="Parameters">The parameters, or <see langword="null"/> when none was kept.</param>
     /// <param name="NameBoundary">The index of the first named parameter, or -1 without a boundary.</param>
     /// <param name="Close">The closing parenthesis.</param>
-    private readonly record struct ParameterList(List<FunctionParameterKoto>? Parameters, int NameBoundary, SourceSpan Close);
+    /// <param name="Lost">The Error of a parameter that was not kept, or <see langword="null"/>.</param>
+    private readonly record struct ParameterList(List<FunctionParameterKoto>? Parameters, int NameBoundary, SourceSpan Close, DiagnosticKey? Lost);
 
     /// <summary>Parses a function header after its keyword: the Name, Type parameters, parameters and result (SPEC 7.1, Appendix F FunctionHeader).</summary>
     /// <param name="reader">The token reader; at <c>init</c> for a Constructor.</param>
@@ -102,21 +103,22 @@ public static partial class Parser
         var context = reader.TakeContext();
         var captures = form == FunctionForm.Expression && reader.CurrentTokenKind == TokenKind.OpenBracket ? ParseCaptures(ref reader) : null;
         var methodToken = reader.CurrentToken;
-        if (!TryParseFunctionName(ref reader, form, out var methodName))
+        if (!TryParseFunctionName(ref reader, form, out var methodName, out var nameSpan))
         {
             return Omitted(ref reader, form);
         }
 
         // The header's form selects the list's production: a specialization's TypeArguments, else GenericParameters (SPEC F.6.3).
         List<TypeKoto>? genericArguments = null;
+        List<IsKoto>? slotConstraints = null;
         if (reader.CurrentTokenKind == TokenKind.LessThan)
         {
             genericArguments = form == FunctionForm.Specialization
                 ? ParseSpecializationArguments(ref reader)
-                : ParseGenericParameters(ref reader, allowLength: true);
+                : ParseGenericParameters(ref reader, out slotConstraints, allowLength: true);
         }
 
-        RejectCallableOriginList(ref reader);
+        var originHeader = ParseSignatureHeader(ref reader);
         if (!reader.TryConsume(TokenKind.OpenParenthesis, out _, true) || ParseParameterList(ref reader, form) is not { } list)
         {
             return Omitted(ref reader, form);
@@ -151,6 +153,13 @@ public static partial class Parser
             IsSpecialization = form == FunctionForm.Specialization,
         };
         functionKoto.SetCaptures(captures);
+        for (var i = 0; i < slotConstraints?.Count; i++)
+        {
+            functionKoto.AddTypeConstraint(slotConstraints[i]);
+        }
+
+        functionKoto.SetOriginHeader(originHeader);
+        RestHeader(ref reader, originHeader, list.Lost);
         if (form == FunctionForm.Expression)
         {
             if (methodName.Length != 0)
@@ -160,7 +169,6 @@ public static partial class Parser
         }
         else
         {
-            reader.Document(functionKoto, functionKoto.Span.End, context.AttributeKoto);
             reader.Hover(functionKoto, methodToken.Span);
         }
 
@@ -212,9 +220,14 @@ public static partial class Parser
         {
             reader.ReportMisplacedAttributes();
         }
-        else if (reader.CurrentTokenKind != TokenKind.EqualsGreaterThan)
+        else
         {
-            reader.ExpectLineEnd(bodyMayFollow: true);
+            if (reader.CurrentTokenKind != TokenKind.EqualsGreaterThan)
+            {
+                reader.ExpectLineEnd(bodyMayFollow: true);
+            }
+
+            reader.Declare(functionKoto, nameSpan, functionKoto.Span.End, context.AttributeKoto, genericArguments);
         }
 
         return functionKoto;
@@ -235,7 +248,7 @@ public static partial class Parser
     /// Reads the Name of a function declaration, <c>init</c> of a constructor, or the omitted Name of a function expression; a
     /// qualified Name is read in full and reported. A failed Name ends the header, which the caller then skips with its body.
     /// </summary>
-    private static bool TryParseFunctionName(ref TokenReader reader, FunctionForm form, [NotNullWhen(true)] out string? name)
+    private static bool TryParseFunctionName(ref TokenReader reader, FunctionForm form, [NotNullWhen(true)] out string? name, out SourceSpan span)
     {
         // An attribute precedes the declaration (SPEC 6.7); one before the Name, or before a function expression's parameter
         // list, is reported and the header continues after it.
@@ -245,7 +258,8 @@ public static partial class Parser
         }
 
         var token = reader.CurrentToken;
-        if (form == FunctionForm.Expression && token.Kind == TokenKind.OpenParenthesis)
+        span = token.Span;
+        if (form == FunctionForm.Expression && token.Kind is TokenKind.OpenParenthesis or TokenKind.OpenBrace)
         {
             name = string.Empty;
             return true;
@@ -264,7 +278,7 @@ public static partial class Parser
             reader.Advance();
             name = "init";
         }
-        else if (!reader.TryReadName(out name, out _))
+        else if (!reader.TryReadName(out name, out span))
         {
             return false;
         }
@@ -272,13 +286,14 @@ public static partial class Parser
         while (reader.TryConsume(TokenKind.Dot))
         {
             reader.Unexpected(SyntaxForm.QualifiedFunctionName, token.Span);
-            if (!reader.TryReadName(out var memberName, out _))
+            if (!reader.TryReadName(out var memberName, out var member))
             {
                 name = null;
                 return false;
             }
 
             name += "." + memberName;
+            span = SourceSpan.FromBounds(span.Start, member.End);
         }
 
         return true;
@@ -301,6 +316,7 @@ public static partial class Parser
         var nameBoundary = -1;
         var afterComma = false;
         var precedingComma = default(SourceSpan);
+        DiagnosticKey? lost = null;
         while (reader.CanRead)
         {
             // Attributes precede a parameter's Name, and the one boundary precedes the named section; either may follow the other.
@@ -372,6 +388,10 @@ public static partial class Parser
             {
                 (parameters ??= new(4)).Add(parameter);
             }
+            else
+            {
+                lost = reader.Diagnostic.LastError;
+            }
 
             reader.SkipSeparators();
             if (reader.CurrentTokenKind == TokenKind.Comma)
@@ -414,7 +434,7 @@ public static partial class Parser
             reader.Diagnostic.Add(close, DiagnosticCode.EmptyNamedParameterSection_Kd);
         }
 
-        return new(parameters, nameBoundary, close);
+        return new(parameters, nameBoundary, close, lost);
     }
 
     /// <summary>

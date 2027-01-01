@@ -43,7 +43,7 @@ public sealed partial class CheckServiceTest
     {
         var project = this.WriteProject("App", ("main.kimi", Broken));
         var console = new CapturingConsole();
-        Assert.True(Project.TryCreate(new Kimigayo(console), null, project, out var loaded));
+        Assert.True(TestInputs.TryCreate(new Kimigayo(console), project, out var loaded));
         Assert.False(await loaded.Check(TestContext.Current.CancellationToken));
 
         var output = this.Run(project);
@@ -74,7 +74,7 @@ public sealed partial class CheckServiceTest
         const string Prefix = "func sample()\n    ";
         var project = this.WriteProject("Labels", ("main.kimi", Prefix + source));
         var console = new CapturingConsole();
-        Assert.True(Project.TryCreate(new Kimigayo(console), null, project, out var loaded));
+        Assert.True(TestInputs.TryCreate(new Kimigayo(console), project, out var loaded));
         Assert.False(await loaded.Check(TestContext.Current.CancellationToken));
         var output = this.Run(project);
         Assert.False(output.Accepted);

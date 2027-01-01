@@ -56,9 +56,9 @@ internal sealed class DependencyResolver
         this.source = source;
     }
 
-    internal static DependencyResolution Resolve(string projectPath, string target, string languageVersion, CancellationToken cancellationToken = default, ProjectFile? root = null, bool includeTests = true, CheckInputSource? source = null)
+    internal static DependencyResolution Resolve(string projectPath, CheckInputSource source, string target, string languageVersion, CancellationToken cancellationToken = default, ProjectFile? root = null, bool includeTests = true)
     {
-        var resolver = new DependencyResolver(target, languageVersion, cancellationToken, source ?? CheckInputSource.Disk);
+        var resolver = new DependencyResolver(target, languageVersion, cancellationToken, source);
         if (root is not null)
         {
             resolver.rootPath = Path.GetFullPath(projectPath);
@@ -444,14 +444,11 @@ internal sealed class DependencyResolver
         }
 
         var sources = new List<DependencySource>(listed.Length);
-        foreach (var source in listed)
+        foreach (var (source, _) in DependencyConfiguration.OwnSources(listed, tests, false))
         {
             this.cancellationToken.ThrowIfCancellationRequested();
-            if (tests?.Contains(source) != true)
-            {
-                var (content, failure) = this.source.ReadSourceOrFailure(source);
-                sources.Add(new(Path.GetFileName(source), content, failure));
-            }
+            var (content, failure) = this.source.ReadSourceOrFailure(source);
+            sources.Add(new(Path.GetFileName(source), content, failure));
         }
 
         input = new(path, file, sources.ToArray());

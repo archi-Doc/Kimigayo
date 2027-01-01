@@ -100,7 +100,7 @@ public sealed partial class Binding
     // SPEC 15.2.3, 8.3.3 Finality (R7-O2 A1+A2; the owner's O-471 (a)): an erasure's Owned obligation (BindingObligationKind.Owned,
     // recorded by ErasesToFunction, RequireObjectErasure and FormFunctionItem when the proof read a region with no answer yet while a body is bound), judged
     // by JudgeObligations in Binding.Check's Final prologue, once no body is being bound, so every candidate it reads is complete
-    // (RegionValue, CarriedIn's walk). Its subject is the obligation's Type and the use's published erasure the other half: a function
+    // (RegionValue). Its subject is the obligation's Type and the use's published erasure the other half: a function
     // erasure's expected Type is each erasure the use published of it, a try's failure value's first, judged as the failure path's own
     // check (FailureType withheld, ErasingFailurePath; JudgeDeferredErasure), then the use's own (its HirTables.ErasedType over its Type),
     // an object view's its objectErasures row over its Source, and an obligation whose Type is not that subject (a trial's, or a use that
@@ -232,7 +232,7 @@ public sealed partial class Binding
         for (var p = 0; parts is not null && p < parts.Count; p++)
         {
             var (member, written, _, _) = parts[p];
-            var origin = written is null ? null : this.SuppliedAtUse(written, use, RegionCases.Every);
+            var origin = this.PartOrigin(written, use);
             var leaf = this.RefutedLeaf(parts[p], origin, rest.Scope, use, body);
             if (first.Member < 0 || member < first.Member)
             {
@@ -294,7 +294,7 @@ public sealed partial class Binding
                     {
                         var next = parts[frame.Next++];
                         (type, slot) = (next.Type, next.Slot);
-                        origin = next.Origin is { } written ? this.SuppliedAtUse(written, use, RegionCases.Every) : null;
+                        origin = this.PartOrigin(next.Origin, use);
                         break;
                     }
                 }
@@ -309,6 +309,23 @@ public sealed partial class Binding
         {
             this.ownedFrames.Return(frames, clearArray: true);
         }
+    }
+
+    // The Origin of a part as its record names it: read at the use (SuppliedAtUse), a meet without its operands that rest, whose conjuncts hold
+    // (HoldsResting; SPEC 23.1.2, PLAN G3774): the part fails by the others alone.
+    private BoundOrigin? PartOrigin(BoundOrigin? written, Koto use)
+    {
+        var origin = written is null ? null : this.SuppliedAtUse(written, use, RegionCases.Every);
+        BoundOrigin? standing = null;
+        for (var i = 0; i < origin?.Operands.Count; i++)
+        {
+            if (!this.Rests(origin.Operands[i]))
+            {
+                standing = standing is null ? origin.Operands[i] : this.Meet(standing, origin.Operands[i]);
+            }
+        }
+
+        return standing ?? origin;
     }
 
     // SPEC 15.6.5: whether a leaf Origin cannot outlive `static`, read from the relation's judge in `body` at `use` (the forming body, or

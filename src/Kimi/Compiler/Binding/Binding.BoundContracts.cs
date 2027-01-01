@@ -122,12 +122,13 @@ public sealed partial class Binding
         var generic = ContractApplication(unwrapped);
         if ((generic?.TypeArguments.Count ?? 0) != container.GenericParameterNodes.Count)
         {
-            this.BindUnappliedArguments(generic, scope, this.TypeContext(syntax, scope).Nested);
+            this.BindUnappliedArguments(generic, scope, this.TypeContext(syntax).Nested);
             this.Record(syntax, BindingRequirement.TypeMismatch, []);
             return null;
         }
 
-        if (declaration.Schema is not { GenericSlots.Count: > 0 } and not { Origins.Count: > 0 } && !HasBracedSegment(syntax))
+        // SPEC 9.7.1: a bare name without parameters is the declaration's own reference; a path is always formed, so each of its segments is read.
+        if (declaration.Schema is not { GenericSlots.Count: > 0 } and not { Origins.Count: > 0 } && BracedName(syntax) is null && ContainerPath(syntax) is not MemberAccessKoto)
         {
             return declaration;
         }
@@ -165,7 +166,7 @@ public sealed partial class Binding
     // part, or a check of its own recorded at `syntax`: BindContractReference, its one caller, gives `syntax` the outcome.
     private BoundType? FormContractReference(Koto syntax, Koto unwrapped, GenericsKoto? generic, BindingSymbol declaration, BindingScope scope)
     {
-        var context = this.TypeContext(syntax, scope) with { SuppressOuter = true, Projected = ProjectionPath(syntax) is not null };
+        var context = this.TypeContext(syntax) with { SuppressOuter = true, Projected = ProjectionPath(syntax) is not null };
         BoundType? own = null;
         if (generic is not null)
         {
@@ -241,7 +242,7 @@ public sealed partial class Binding
         bound.Schema = declaration.Schema;
         bound.Scope = declaration.Scope;
         var shape = bound.Contract ??= new(bound);
-        shape.Version = this.storageVersion;
+        shape.Version = this.QueryOpen(declaration, DeclQueryKind.Refinement) ? 0 : this.storageVersion; // From an open table it is formed again.
         shape.RequirementStorage.Clear();
         shape.ClauseStorage.Clear();
         shape.Seen.Clear();

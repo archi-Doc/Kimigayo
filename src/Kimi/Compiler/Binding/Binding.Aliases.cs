@@ -34,6 +34,14 @@ public sealed partial class Binding
     // formation (AliasType), and the target's failed part (FailedTarget) with whether the pass's final conformance decision was made when it was asked.
     internal readonly record struct AliasTargetRow(DeclState Finding, BindingSymbol? Target, DeclState Formation, bool? Judged, Koto? Failed);
 
+    /// <summary>Gets the Type that a named alias stands for once the pass has judged it: at its declaration as its target completes there, at a use with the bindings of the use's path.</summary>
+    /// <param name="alias">The alias.</param>
+    /// <param name="node">The alias itself, or a use that selected it (NamedAliasOf).</param>
+    /// <returns>The Type; null for a group and a Kotonoha, which are none, and for a target with a failed part (FailedTarget) or one that still waits.</returns>
+    internal BoundType? NamedAliasType(AliasKoto alias, Koto node)
+        => HirTables.State(node) == BindingState.Resolved && HirTables.TypeOf(node) is { Symbol: not { Kind: BindingSymbolKind.Container } } type && this.FailedTarget(alias) is null &&
+            this.StatedType(type, this.ConstraintScope(node)) is var stated && !this.PendingAssociatedType(stated) ? stated : null; // A declaration's own was formed before associated Types were inferred (FormAliases).
+
     // An alias's import, found through the one that opened its container, if any.
     private static AliasImport ImportOf(AliasKoto alias, in AliasImport opened = default)
         => new(alias, Parser.WrittenOrigin(alias.TargetSyntax) ?? opened.WrittenOrigin, opened.Declaration);
@@ -194,7 +202,7 @@ public sealed partial class Binding
             BoundType? reference;
             if (whole)
             {
-                reference = this.BindType(targetSyntax, scope, this.TypeContext(targetSyntax, scope));
+                reference = this.BindType(targetSyntax, scope, this.TypeContext(targetSyntax));
             }
             else
             {
@@ -212,7 +220,7 @@ public sealed partial class Binding
                     HirTables.WriteSymbol(alias, symbol); // A named alias's is its own (Index).
                 }
 
-                reference = this.BindContainerQualifier(targetSyntax, symbol, scope, this.TypeContext(targetSyntax, scope));
+                reference = this.BindContainerQualifier(targetSyntax, symbol, scope, this.TypeContext(targetSyntax) with { SuppressOuter = true });
             }
 
             if (reference is null)
@@ -250,7 +258,7 @@ public sealed partial class Binding
     private (BindingSymbol? Symbol, Koto? Failed) SelectAliasTarget(Koto target, BindingScope scope)
     {
         var path = this.NamePath(target, scope);
-        return path.Symbol is not null || this.BindType(target, scope, this.TypeContext(target, scope)) is not null ? (path.Symbol, null) : (null, this.UnselectedTypeSite(target, out _));
+        return path.Symbol is not null || this.BindType(target, scope, this.TypeContext(target)) is not null ? (path.Symbol, null) : (null, this.UnselectedTypeSite(target, out _));
     }
 
     // The failed part of a named alias's target (FailedPart), on which every use of the alias rests (JudgeOccurrence): asked once before the pass's final

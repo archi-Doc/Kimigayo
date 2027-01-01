@@ -22,7 +22,7 @@ public partial class TypeIdentityTest
         {
             ("component", "A, B", "(ref/i32, A) -> i32", "(ref/i32, A) -> i32", "(ref/i32, B) -> i32", string.Empty, string.Empty),
             ("free", "A, B", "(ref/i32, A) -> i32", "(ref/i32, A) -> i32", "(ref{a}/i32, A) -> i32", string.Empty, string.Empty),
-            ("result", "A, B", "(ref/i32, ref/i32) -> ref/i32", "(ref/i32, ref/i32) -> ref/i32", "(ref/i32, ref/i32) -> ref{static}/i32", string.Empty, string.Empty),
+            ("result", "A, B", "(a: ref/i32, b: ref/i32) -> ref{a and b}/i32", "(a: ref/i32, b: ref/i32) -> ref{a and b}/i32", "(ref/i32, ref/i32) -> ref{static}/i32", string.Empty, string.Empty),
             ("nested", "A, B", "((ref/A) -> i32) -> i32", "((ref/A) -> i32) -> i32", "((ref/B) -> i32) -> i32", string.Empty, string.Empty),
             ("closed", "A, B", "(ref/i32) -> i32", "(ref/i32) -> i32", "(uniq/i32) -> i32", string.Empty, string.Empty),
             ("replaced", "A, B", "(ref/i32, A) -> i32", "(ref/i32, B) -> i32", "(ref/i32, B) -> i32", "\n    A is B", string.Empty),
@@ -113,6 +113,58 @@ public partial class TypeIdentityTest
     [MemberData(nameof(FreeOriginRows))]
     public void AnOriginFreeInAFunctionTypeIsNotItsOwn(string row, string program, string records)
         => CompilationTestHelper.AssertRecordsInEveryOrder(row, program, records);
+
+    // SPEC 3.3.1, 8.2.3, 15.2.2, 15.4.3: at run time too a Function Type is told by what it quantifies: a slot and a layer of an input against `static`, one signature
+    // deeper, a meet whose operands are written in the other order, and an Origin of the outer signature in an inner one, after one syntax stood at two heights.
+    [Fact]
+    public void AFunctionTypesPerCallOriginsAreItsIdentityAtRunTime()
+    {
+        const string Source = OriginRedesignTest.TokenStruct + """
+            open struct Widget
+                public init() => ()
+            struct Tag<T> : Widget
+                public init() : base() => ()
+            contract K
+                associate A
+            struct Three {origin m, origin a, origin b}
+                public let x: ref{m}/i32
+                public init(x: ref{m}/i32, y: ref{a}/i32, z: ref{b}/i32) => self.x = x
+            struct One {origin a, origin b}
+                Self is K
+                associate K.A is Three{m: a and b, a: a, b: b}
+            struct Turned {origin a, origin b}
+                Self is K
+                associate K.A is Three{m: a and b, a: b, b: a}
+            contract P
+                associate Item
+            struct D<V>
+                Self is P
+                associate P.Item is (V, ref/i32) -> ()
+            func two<T>() -> obj/Widget
+                T is Owned
+                return Tag<(ref/i32, T) -> ()>.init()@obj@move@obj/Widget
+            func each(w: objref/Widget) -> bool => w is Tag<(Token) -> i32>
+            func pair(w: objref/Widget) -> bool => w is Tag<((Token, ref/i32)) -> i32>
+            func deep(w: objref/Widget) -> bool => w is Tag<((Token) -> i32) -> i32>
+            func meet(w: objref/Widget) -> bool => w is Tag<(Turned.(K).A) -> i32>
+            func outer(w: objref/Widget) -> bool => w is Tag<(ref/i32, i32) -> D<ref/i32>.(P).Item>
+            public func main()
+                let a = two<i32>()
+                let b = two<() -> ()>()
+                let e = Tag<(Token) -> i32>.init()@obj@move@obj/Widget
+                let es = Tag<(Token{static}) -> i32>.init()@obj@move@obj/Widget
+                let p = Tag<((Token, ref/i32)) -> i32>.init()@obj@move@obj/Widget
+                let ps = Tag<((Token{static}, ref/i32)) -> i32>.init()@obj@move@obj/Widget
+                let d = Tag<((Token) -> i32) -> i32>.init()@obj@move@obj/Widget
+                let ds = Tag<((Token{static}) -> i32) -> i32>.init()@obj@move@obj/Widget
+                let m = Tag<(One.(K).A) -> i32>.init()@obj@move@obj/Widget
+                let o = Tag<(ref/i32, i32) -> D<ref/i32>.(P).Item>.init()@obj@move@obj/Widget
+                let os = Tag<(ref/i32, i32) -> D<ref{static}/i32>.(P).Item>.init()@obj@move@obj/Widget
+                Console.writeLine("\(each(e@objref)) \(each(es@objref)) \(pair(p@objref)) \(pair(ps@objref))")
+                Console.writeLine("\(deep(d@objref)) \(deep(ds@objref)) \(meet(m@objref)) \(outer(o@objref)) \(outer(os@objref))")
+            """;
+        ScalarEmissionTest.EmitFixture("TypeIdentityPerCallOrigins", Source, "true false true false\ntrue false true true false\n");
+    }
 
     // The table that joins the spellings is rebuilt by each Bind, warm ones included: it allocates nothing.
     [Trait("Purpose", "Allocation")]

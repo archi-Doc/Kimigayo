@@ -91,7 +91,7 @@ public sealed partial class Binding
     // What the proof scope in progress read: the slot of the channel's stack at its depth.
     private ref ProofReads ScopeReads => ref this.proofScopes[this.proofNesting];
 
-    // What the judgment in progress, and the last one, read so far: a premise's question judges nothing and leaves it as it is (Unavailable, StandsAtItsType, AlternativeRows).
+    // What the judgment in progress, and the last one, read so far: a premise's question judges nothing and leaves it as it is (Unavailable, StandsAtItsType, AlternativeRows, StandsAt).
     private (ProofReads Reads, CallableUnknown? Unknown, ClauseFact? Clause, ICheckCause? Cause) JudgingFacts
     {
         get => (this.ScopeReads, this.failedUnknown, this.failedClause, this.failedCause);
@@ -554,8 +554,8 @@ public sealed partial class Binding
     // record's node (Refusal.Use) once the run has recorded it (settled here or earlier: Refusal.Recorded), which a check failing on
     // the refused reading rests on (rule W, RecordTypeMismatch); null while it is held (a candidate trial's, a proof's limit: no node
     // state rests on a refusal that may be dropped, G1406-16 C4) and after the pass. Its callers are ReadIdentityLimit, ExpandScopeContractPremises (a scope
-    // past PremiseLimit, which then records it whatever the proof or the trial answers), TypeHeightLimit and ContractTypeCore's closed
-    // read past PremiseClosureLimit (ReadIdentityLimit's third exception) alone (ArchitectureRulesTest).
+    // past PremiseLimit, which then records it whatever the proof or the trial answers), TypeHeightLimit, ProveWays (a proof past ProofLimit)
+    // and ContractTypeCore's closed read past PremiseClosureLimit (ReadIdentityLimit's third exception) alone (ArchitectureRulesTest).
     private Koto? RefuseProof(BindingScope scope, BindingRequirement limit)
     {
         if (!this.producing)

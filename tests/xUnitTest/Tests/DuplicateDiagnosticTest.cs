@@ -17,7 +17,54 @@ public sealed class DuplicateDiagnosticTest(ITestOutputHelper output)
 
     private const string Setter = "struct Gauge\n    public var level: i32 = 4\n        set(value: i32)\n";
 
+    private const string Two = "func f(x: i32) -> i32 => 1\nfunc f(y: i32) -> i32 => 2\n";
+
+    private const string Run = "func run<F>(action: ref/F) -> i32\n    F is Callable<(i32) -> i32>\n";
+
+    private const string RunIn = "func run<F>(action: ref/F) -> i32\n        F is Callable<(i32) -> i32>\n        return action(1)";
+
+    private const string Pick = "func pick<A, B>(a: A, b: B) -> A\n    A is Copy\n    return a\n";
+
     private const string Method = "struct Gauge\n    public func read(self, value: i32, storage: i32) -> i32\n";
+
+    // SPEC 9.1, 23.1.2 (PLAN G4010; Q-1830): a Duplicate is a failure of the pair, not of either declaration. What stands inside each of the two is judged
+    // whole: its body under its own Constraints, a header's own failure, a second slip (-2, fn-body-w2*, fn-head, clause). A use that a duplicate may apply to
+    // rests on the Duplicate, since which of the two it means is what the Duplicate leaves open: a call, a reference with and without a fixed call signature
+    // or Type arguments, an argument. A use that neither fits, that another function of the group answers (use-third*) or that is ambiguous without the later
+    // one too (a third), is judged by the Signatures.
+    [Theory]
+    [InlineData("fn-body-w", Run + "    return action(1)\n" + Run + "    return action(1)\n", "1*DuplicateBinding_Kd")]
+    [InlineData("fn-body-d", Run + "    return action(1)\nfunc run<F>(action: ref/F, extra: i32 = 0) -> i32\n    F is Callable<(i32) -> i32>\n    return action(extra)\n", "1*DuplicateBinding_Kd")]
+    [InlineData("fn-body-w2a", Run + "    let text: string = 1\n    return action(1)\n" + Run + "    return action(1)\n", "1*DuplicateBinding_Kd 1*TypeMismatch_Kd")]
+    [InlineData("fn-body-w2b", Run + "    return action(1)\n" + Run + "    let text: string = 1\n    return action(1)\n", "1*DuplicateBinding_Kd 1*TypeMismatch_Kd")]
+    [InlineData("fn-same-2", "func same<T, U>(a: T, b: U) -> T\n    T is U\n    return b@move\nfunc same<T, U>(a: T, b: U) -> T\n    return b@move\n", "1*DuplicateBinding_Kd 1*TypeMismatch_Kd")]
+    [InlineData("fn-head", "struct Box<T>\n    T is Copy\nfunc open1<T>(x: ref/Box<T>) -> i32 => 1\nfunc open1<T>(x: ref/Box<T>) -> i32 => 1\n", "1*DuplicateBinding_Kd 2*UnprovenConstraint_Kd")]
+    [InlineData("fn-copy-2", "func twice<T>(x: ref/T) -> (T, T)\n    T is Copy\n    return (x@follow, x@follow)\nfunc twice<T>(x: ref/T) -> (T, T)\n    return (x@follow, x@follow)\n", "1*DuplicateBinding_Kd 2*TransferRequired_Kd")]
+    [InlineData("m-body", "struct S\n    " + RunIn + "\n    " + RunIn + "\n", "1*DuplicateBinding_Kd")]
+    [InlineData("t-enum-body", "enum E\n    A\n    " + RunIn + "\nenum E\n    A\n    " + RunIn + "\n", "3*DuplicateBinding_Kd")]
+    [InlineData("k-inh", "open struct A\n    public func n(self) -> i32 => 1\nstruct D: A\n    public func n(self) -> i32 => 2\n    " + RunIn + "\n", "1*DuplicateBinding_Kd")]
+    [InlineData("clause", "func same<T, U>(a: T, b: U) -> T\n    T is U\n    T is Wrong\n    return b@move\nfunc same<T, U>(a: T, b: U) -> T\n    T is U\n    T is Wrong\n    return b@move\n", "1*DuplicateBinding_Kd 2*UnresolvedBinding_Kd")]
+    [InlineData("use-call", Two + "func use() -> i32 => f(1)\n", "1*DuplicateBinding_Kd")]
+    [InlineData("use-call-2", Two + "func use() -> i32 => f(\"a\")\n", "1*DuplicateBinding_Kd 1*NoApplicableOverload_Kd")]
+    [InlineData("use-call-dt", "func f(x: i32) -> i32 => 1\nfunc f(x: i32, y: i32 = 0) -> i32 => 2\nfunc use() -> string => f(1, 2)\n", "1*DuplicateBinding_Kd 1*NoApplicableOverload_Kd")]
+    [InlineData("use-third", Two + "func f(z: string) -> i32 => 3\nfunc use() -> i32 => f(\"a\")\n", "1*DuplicateBinding_Kd")]
+    [InlineData("use-third-2", Two + "func f(z: string) -> i32 => 3\nfunc use() -> string => f(\"a\")\n", "1*DuplicateBinding_Kd 1*NoApplicableOverload_Kd")]
+    [InlineData("use-ref", Two + "func use()\n    let r: (i32) -> i32 = f\n", "1*DuplicateBinding_Kd")]
+    [InlineData("use-ref-2", Two + "func use()\n    let r: (string) -> i32 = f\n", "1*DuplicateBinding_Kd 1*NoApplicableOverload_Kd")]
+    [InlineData("fn-pass", Two + "func apply(g: (i32) -> i32) -> i32 => g(1)\nfunc use() -> i32 => apply(f)\n", "1*DuplicateBinding_Kd")]
+    [InlineData("fn-op", Two + "func apply<F>(n: i32, g: ref/F) -> i32\n    F is Callable<(i32) -> i32>\n    return g(n)\nfunc use() -> i32 => apply(1, f)\n", "1*DuplicateBinding_Kd")]
+    [InlineData("ref-free", Two + "func use()\n    let g = f\n", "1*DuplicateBinding_Kd")]
+    [InlineData("ref-item", "func id<T>(x: T) -> T => x@move\nfunc id<T>(x: T) -> T => x@move\nfunc use()\n    let g = id<i32>\n", "1*DuplicateBinding_Kd")]
+    [InlineData("ref-free, a third", Two + "func f(z: string) -> i32 => 3\nfunc use()\n    let g = f\n", "1*AmbiguousBinding_Kd 1*DuplicateBinding_Kd")]
+    [InlineData("ref-free, a slot", "func id<T>(x: T) -> T => x@move\nfunc id<T>(x: T) -> T => x@move\nfunc use()\n    let g = id\n", "1*DuplicateBinding_Kd 1*UnboundTypeArgument_Kd")]
+    [InlineData("ref-item, a third", "func id<T>(x: T) -> T => x@move\nfunc id<T>(x: T) -> T => x@move\nfunc id<T>(x: T, y: i32) -> T => x@move\nfunc use()\n    let g = id<i32>\n", "1*AmbiguousBinding_Kd 1*DuplicateBinding_Kd")]
+    [InlineData("init-use-2", "struct S\n    var x: i32\n    public init(a: i32) => self.x = a\n    public init(b: i32) => self.x = b\nfunc use()\n    let s = S.init(\"a\")\n", "1*DuplicateBinding_Kd 1*NoApplicableOverload_Kd")]
+    [InlineData("one Type twice", Pick + Pick + "func use() -> i32 => pick<i32, i32>(1, 2)\n", "1*DuplicateBinding_Kd")]
+    [InlineData("one Type twice, its value", Pick + Pick + "func use()\n    let g = pick<i32, i32>\n", "1*DuplicateBinding_Kd")]
+    [InlineData("calls itself", "func down<T>(n: i32, x: T) -> T\n    T is Copy\n    return if n > 0 => down(n - 1, x) else => x\nfunc down<T>(n: i32, x: T) -> T\n    T is Copy\n    return if n > 0 => down(n - 1, x) else => x\n", "1*DuplicateBinding_Kd")]
+    [InlineData("calls itself-2", "func down<T>(n: i32, x: T) -> T\n    T is Copy\n    return if n > 0 => down(n - 1, x) else => x\nfunc down<T>(n: i32, x: T) -> T\n    T is Copy\n    return if n > 0 => down(\"a\", x) else => x\n", "1*DuplicateBinding_Kd 1*NoApplicableOverload_Kd")]
+    public void ADuplicateIsAFailureOfThePairAlone(string form, string source, string records)
+        => Assert.Equal(form + ": " + records, form + ": " + DiagnosticCorpus.RecordProfile(source));
 
     [Theory]
     [InlineData("let x = 1\nlet x = 2\nlet x = 3", "x", "x")]
@@ -179,20 +226,22 @@ public sealed class DuplicateDiagnosticTest(ITestOutputHelper output)
     public void ARepeatedLoopNameIsReportedBesideItsLoopsRecovery(string name, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile("public func main()\n    for ((p, q), a, " + name + ") in [((1, 2), 3, 4)]\n        ()\n", "Application"));
 
-    [Fact]
-    public void TheFirstDeclarationFollowsConsumedSourceOrder()
+    [Theory]
+    [InlineData("group G\n    public func x() => ()", "group G\n    public func x() => ()", 24, 3)]
+    [InlineData("struct Handle\n    public let value: i32", "enum Handle\n    Closed\n    Open(i32)", 0, 4)] // each body by its own kind
+    public void TheFirstDeclarationFollowsConsumedSourceOrder(string first, string second, int start, int length)
     {
         var c = Compilation.CreateForTest();
         Assert.True(c.Prepare(TargetProfile.Windows.Target));
-        c.Kotonoha.AddSource(new SourceDocument("z-first.kimi", "group G\n    public func x() => ()"));
-        c.Kotonoha.AddSource(new SourceDocument("a-second.kimi", "group G\n    public func x() => ()"));
+        c.Kotonoha.AddSource(new SourceDocument("z-first.kimi", first));
+        c.Kotonoha.AddSource(new SourceDocument("a-second.kimi", second));
         Assert.False(c.Bind().IsComplete);
         c.Binding.ReportDiagnostics();
         var result = c.Diagnostics.Finalize(rejected: true);
         var error = Assert.Single(result.Diagnostics);
         Assert.Equal(["z-first.kimi", "a-second.kimi"], result.Sources.Select(static x => x.Path));
         Assert.Equal(1, error.Source);
-        Assert.Equal(new SourceSpan(24, 3), error.Span);
+        Assert.Equal(new SourceSpan(start, length), error.Span);
         Assert.Equal(0, Assert.Single(error.Related!).Source);
     }
 
@@ -328,8 +377,35 @@ public sealed class DuplicateDiagnosticTest(ITestOutputHelper output)
     [InlineData("contract C<X>\nstruct S<T>\n    Self is C<i32>\n    Self is C<T>\n    Self is C<i32>\n", "4>3 5>3")]
     [InlineData("group G\n    public func f(x: i32) -> i32 => 1\n    public let f: i32 = 1\n    public func f(x: string) -> i32 => 2\n", "3>2 4>3")] // c-mixed
     [InlineData("group G\n    public func f() -> i32 => 1\n    public func f() -> i32 => 2\n    public let f: i32 = 1\n", "3>2 4>2")] // the scope's pairs are found before the group's
+    [InlineData("struct Box\n    let x: i32 = 1\nenum Box\n    One\nstruct Box\n    func f(self) -> i32 => self.x\n", "3>1")] // the third is the first's fragment
+    [InlineData("struct A\n    let x: i32 = 1\nrootgroup A.B\n    func f() -> i32 => 1\n", "3>1")] // the path's first group
+    [InlineData("rootgroup A.B\n    func f() -> i32 => 1\nstruct A\n    let x: i32 = 1\n", "3>1")]
+    [InlineData("alias A = i32\nrootgroup A.B\n    func f() -> i32 => 1\n", "2>1")]
+    [InlineData("struct Handle\n    let value: i32\nenum Handle\n    Open(i32)\nfunc use(handle: Handle) -> i32 => handle.value\nfunc make(value: i32) -> Handle => value@Handle\n", "3>1")] // what only the pair makes ambiguous rests on it
+    [InlineData("group G\n    public struct H\n        public let value: i32 = 1\n    public enum H\n        Open(i32)\nopen struct Base\n    public group P\n        public let value: i32 = 1\n    public struct P\nstruct Cover: Base\nfunc use(h: G.H) -> i32 => h.value\nfunc make() -> G.H => G.H.Open(1)\nfunc read() -> i32 => Cover.P.value\n", "4>2 9>7")]
+    [InlineData("alias G\nalias F\ngroup G\n    public struct H\n    public enum H\n        Open\ngroup F\n    public struct H\nfunc use(h: H) -> i32 => 1\n", "5>4 9:AmbiguousBinding_Kd")] // F's H too
+    [InlineData("alias F\nalias G\ngroup G\n    public struct H\n    public enum H\n        Open\ngroup F\n    public struct H\nfunc use(h: H) -> i32 => 1\n", "5>4 9:AmbiguousBinding_Kd")]
     public void ALaterDeclarationRelatesTheEarliestItCollidesWith(string source, string records)
         => Assert.Equal(records, Relations(source));
+
+    // SPEC 9.1, 23.1.2: one Name for two kinds is one error whatever the arities, at the later declaration, and each body is read by its own kind: each
+    // ordered pair of the four kinds, the later one with and without a Type parameter where its kind takes one.
+    [Theory]
+    [InlineData("")]
+    [InlineData("group Outer\n")]
+    [InlineData("struct Outer\n")]
+    public void OneNameOfTwoKindsIsOneDuplicate(string place)
+    {
+        (string Kind, string Member)[] kinds = [("group", "func f() -> i32 => 1"), ("struct", "init() => ()"), ("enum", "Closed"), ("contract", "func f(self: ref/Self) -> i32")];
+        var pairs = kinds.SelectMany(a => kinds.Where(b => a != b).SelectMany(b => (b.Kind == "group" ? new[] { string.Empty } : [string.Empty, "<T>"]).Select(x => (First: a, Second: b, Parameters: x)))).ToArray();
+        var indent = place.Length == 0 ? string.Empty : "    ";
+        var source = place + string.Concat(pairs.Select((x, i) => Declare(x.First, i, string.Empty) + Declare(x.Second, i, x.Parameters)));
+        var first = place.Length == 0 ? 1 : 2;
+        Assert.Equal(string.Join(' ', pairs.Select((_, i) => $"{first + (4 * i) + 2}>{first + (4 * i)}").Order(StringComparer.Ordinal)), Relations(source));
+
+        string Declare((string Kind, string Member) declaration, int index, string parameters)
+            => $"{indent}{declaration.Kind} P{index}{parameters}\n{indent}    {declaration.Member}\n";
+    }
 
     // SPEC 9.1 (DECISIONS Q80): two functions of one scope with one Name and one generic count are duplicates when some list of parameter Types is
     // left of both once defaulted parameters are omitted, any of them, all or none; the later one relates the earliest it shares one with, and a

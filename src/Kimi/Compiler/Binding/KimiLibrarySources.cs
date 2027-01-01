@@ -73,7 +73,7 @@ public sealed partial class KimiLibrary
                 return cached;
             }
 
-            var tokenizer = new Tokenizer(context.DiagnosticCollection, context.SourceDocument!) { CollectDocumentation = collect, OptionalHoverOwner = optionalOwner };
+            var tokenizer = new Tokenizer(context.DiagnosticCollection, context.SourceDocument!) { CollectDocumentation = collect, Compilation = context.Compilation };
             try
             {
                 tokenizer.ReadAll();

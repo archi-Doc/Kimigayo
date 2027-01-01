@@ -106,10 +106,8 @@ public class AdaptationTargetBindingTest
     // esc4 with their v twins (a callee's `{c}` is its fresh region) are accepted, and a relation the operand's Origin breaks is
     // that relation's record (esc1, escr, esc3r: UnprovenOriginRelation_Kd at the returned conversion). A selector layer on the operand
     // alone takes b in every case of a second binder below it: twv is accepted and twi is the relation's record (dev gave
-    // InternalInvariant_Kd on both). A case target whose pair binder admits one Semantics has that head (8.2.3), which no Type
-    // represents yet but for owner, where `s/U` is U (13.5.5, Q-1482: ctv, mctr and n2m are accepted, cti and n2mi are the relation's
-    // record). For another one (PLAN G1696, G1008: its result `s/U` would mismatch the head at a fit) its omission is the guard's located
-    // Unsupported_Kd at the target until G1696 or G1008 lands: ctra and nest (V; nest's acceptance is withdrawn by B's ruling on U8's ctv fix). A static initializer's target is
+    // InternalInvariant_Kd on both). A case target whose pair binder admits one Semantics is that Type (8.2.3, 13.5.5; PLAN G1696, G2467): ctv,
+    // mctr, n2m, ctra and nest are accepted, cti and n2mi are the relation's record. A static initializer's target is
     // a Given row too, so s3, s4c and sb (its static stores a Borrow, 11.8) are accepted, and an object target's omission there is the row's located
     // Unsupported_Kd, as in every other context (sobj V; sobjw writes the Origin and is accepted; G203 (1)'s object row). Per case
     // (8.15.2), a case without an operation is the case route's TypeMismatch_Kd at the conversion, and the definition proof owes no
@@ -121,7 +119,7 @@ public class AdaptationTargetBindingTest
     [InlineData("func takeO(c: ref/i32, o: Option<ref{c}/i32>) => ()\nfunc f(b: ref/i32, o: Option<ref{b}/i32>)\n    takeO(b, o@Option<ref/i32>)")] // rev7v
     [InlineData("func takeO(c: ref/i32, o: Option<ref{c}/i32>) => ()\nfunc f(b: ref/i32, c: ref/i32, o: Option<ref{b}/i32>)\n    takeO(c, o@Option<ref/i32>)")] // rev7
     [InlineData("func keep<T>(x: T) => ()\nfunc g<s/T>(b: ref/i32, o: Option<s{b}/i32>, m: s/T)\n    s is owner or ref\n    keep(o@Option<s/i32>)")] // nbb
-    [InlineData("struct Vec2\n    public var x: i32 = 0\n    public init() => ()\nfunc keep<T>(x: T) => ()\nfunc h<s/T, t/U>(m: s/T, n: t/U, a: t/Vec2) -> i32\n    s is ref\n    t is owner or ref\n    keep(a@s/(t/Vec2))\n    return 0", "Unsupported_Kd: s/(t/Vec2)")] // nest
+    [InlineData("struct Vec2\n    public var x: i32 = 0\n    public init() => ()\nfunc keep<T>(x: T) => ()\nfunc h<s/T, t/U>(m: s/T, n: t/U, a: t/Vec2) -> i32\n    s is ref\n    t is owner or ref\n    keep(a@s/(t/Vec2))\n    return 0")] // nest
     [InlineData("func g<s/T>(b: ref/i32, v: s/Option<ref{b}/i32>, m: s/T) -> Option<ref{static}/i32>\n    s is owner\n    return v@Option<ref/i32>", "UnprovenOriginRelation_Kd: v@Option<ref/i32>")] // esc1
     [InlineData("group Values\n    public func ignore<T>(x: T) -> i32 => 0\n    public let n: i32 = ignore(Option<ref/i32>.None@Option<ref/i32>)", "DeclarationOrderWarning_Kd: let")] // s3
     [InlineData("group Values\n    public func ignoreO(o: Option<ref{static}/i32>) -> i32 => 0\n    public let n: i32 = ignoreO(Option<ref/i32>.None@Option<ref/i32>)", "DeclarationOrderWarning_Kd: let")] // s4c
@@ -143,11 +141,11 @@ public class AdaptationTargetBindingTest
     [InlineData("func keep<T>(x: T) => ()\nfunc g<s/T, t/U>(c: ref/i32, x: s/Option<t{c}/i32>, m: s/T, n: t/U)\n    s is ref\n    t is owner or ref\n    keep(x@s/Option<t/i32>)", "TypeMismatch_Kd: x@s/Option<t/i32>")] // n2r2
     [InlineData("func keep<T>(x: T) => ()\nfunc g<s/T>(b: ref/i32, c: ref/i32, x: s/(Option<s{c}/i32>, ref{b}/i32), m: s/T)\n    s is owner or ref\n    keep(x@s/(Option<s/i32>, ref/i32))", "TypeMismatch_Kd: x@s/(Option<s/i32>, ref/i32)")] // n2mr
     [InlineData("func keep<T>(x: T) => ()\nfunc g<s/T>(b: ref/i32, c: ref/i32, x: s/(Option<s{c}/i32>, ref{b}/i32), m: s/T)\n    s is owner\n    keep(x@s/(Option<s/i32>, ref/i32))")] // n2m
-    [InlineData("func g<s/T>(b: ref/i32, c: ref/i32, x: s/(Option<s{c}/i32>, ref{b}/i32), m: s/T) -> s/(Option<s{c}/i32>, ref{c}/i32)\n    s is owner\n    return x@s/(Option<s/i32>, ref/i32)", "UnprovenOriginRelation_Kd: x@s/(Option<s/i32>, ref/i32)")] // n2mi
+    [InlineData("func g<s/T>(b: ref/i32, c: ref/i32, x: s/(Option<s{c}/i32>, ref{b}/i32), m: s/T) -> s{b and c}/(Option<s{c}/i32>, ref{c}/i32)\n    s is owner\n    return x@s/(Option<s/i32>, ref/i32)", "UnprovenOriginRelation_Kd: x@s/(Option<s/i32>, ref/i32)")] // n2mi
     [InlineData("func g<s/T>(b: ref/i32, c: ref/i32, p: Option<ref{b}/i32>, m: s/T) -> Option<ref{b}/i32>\n    s is owner\n    return p@s/Option<ref/i32>")] // ctv
     [InlineData("func g<s/T>(b: ref/i32, c: ref/i32, p: Option<ref{b}/i32>, m: s/T) -> Option<ref{c}/i32>\n    s is owner\n    return p@s/Option<ref/i32>", "UnprovenOriginRelation_Kd: p@s/Option<ref/i32>")] // cti
     [InlineData("func g<s/T>(b: ref/i32, x: s/Option<ref{b}/i32>, m: s/T) -> Option<ref{b}/i32>\n    s is owner\n    return x@s/Option<ref/i32>")] // mctr
-    [InlineData("func take(b: ref/i32, q: ref/Option<ref{b}/i32>) => ()\nfunc g<s/T>(b: ref/i32, p: Option<ref{b}/i32>, m: s/T)\n    s is ref\n    take(b, p@s/Option<ref/i32>)", "Unsupported_Kd: s/Option<ref/i32>")] // ctra
+    [InlineData("func take(b: ref/i32, q: ref/Option<ref{b}/i32>) => ()\nfunc g<s/T>(b: ref/i32, p: Option<ref{b}/i32>, m: s/T)\n    s is ref\n    take(b, p@s/Option<ref/i32>)")] // ctra
     public void AnotherTargetsOmittedOriginIsTheOperands(string declarations, params string[] records)
         => Assert.Equal(records, RawPointerSyntaxTest.Records(declarations));
 
@@ -189,11 +187,11 @@ public class AdaptationTargetBindingTest
     // SPEC 15.4.2, 8.15 (PLAN G203 (1), DECISIONS R7-M211): a conversion target's omissions taken from the operand (TakeOmissions) are
     // built on Binding's nested scratch, and the guard reads the case enumeration (Binding.Cases) once in it, so a warm rebind allocates
     // nothing: a typed borrow whose V takes its omission (here before its mismatch), and a conversion with two pair binders in scope on
-    // the general arm (npr's form, every case read) and on the selecting arm (n2's form).
+    // the general arm (npo's form, the cases read to the one that disagrees) and on the selecting arm (n2's form).
     [Theory]
     [Trait("Purpose", "Allocation")]
     [InlineData("func keep<T>(x: T) => ()\nfunc g(b: ref/i32, q: ref/ref{b}/i32)\n    keep(q@ref/(ref/i32))", "TypeMismatch_Kd")] // tb
-    [InlineData("func keep<T>(x: T) => ()\nfunc g<s/T, t/U>(b: ref/i32, o: Option<s{b}/i32>, m: s/T, n: t/U)\n    s is ref\n    t is owner or ref or uniq or raw\n    keep(o@Option<ref/i32>)", "Unsupported_Kd")] // npr, 4 cases
+    [InlineData("func keep<T>(x: T) => ()\nfunc g<s/T, t/U>(b: ref/i32, o: Option<s{b}/i32>, m: s/T, n: t/U)\n    s is owner or ref\n    t is owner or ref or uniq or raw\n    keep(o@Option<ref/i32>)", "TypeMismatch_Kd")] // npo, 8 cases
     [InlineData("func keep<T>(x: T) => ()\nfunc g<s/T, t/U>(c: ref/i32, x: s/Option<s{c}/i32>, m: s/T, n: t/U)\n    s is owner\n    t is owner or ref\n    keep(x@s/Option<s/i32>)")] // n2, 2 cases
     public void AWarmConversionTakesItsTargetsOmissionsWithoutAllocation(string declarations, params string[] records)
     {

@@ -109,7 +109,7 @@ public sealed partial class Binding
 
         iteration.Decomposition.Reset(null);
         iteration.Scope.Parent = scope;
-        iteration.Scope.Function = scope.Function;
+        (iteration.Scope.Function, iteration.Scope.Body) = (scope.Function, scope.Body);
         this.ResetSynthetic(iteration.Subject);
 
         // SPEC 15.1.6, 14.6.2: the Subject acquired by the match's rule; one borrowed in place is the Subject Place `$for.subject`, the
@@ -128,16 +128,16 @@ public sealed partial class Binding
         var userEntry = iterable is not null && this.BindUserIteration(source, scope, iterable, operand, out element);
 
         // SPEC 14.6.2, 15.1.6: Some delivers one owned item, independently of the entry mode, which the ordinary match plan
-        // decomposes: a parenthesized binding by the item's Tuple position and one Binding position per slot, each selected by the
-        // Pattern layer step; a single slot binds the item unchanged.
+        // decomposes: a parenthesized binding by the item's Tuple position, selected by the Pattern layer step, and one Binding position
+        // per slot, which takes its element as it is; a single slot binds the item unchanged.
         var decomposition = userEntry ? this.BeginIterationStep(source, element!, borrow, bound) : null;
         var reach = new PatternReach(PatternAccessMode.Owned, null, OwnedPart: true);
         var tuple = element;
         if (decomposition is not null && source.IsTupleBinding)
         {
-            tuple = this.SelectLayers(decomposition, element!, structural: true, scope, ref reach, out var layers);
+            tuple = this.SelectLayers(decomposition, element!, scope, ref reach, out var layers);
             var item = new BoundPattern(HirTables.Iteration(source)!.Item, element!, BoundPatternKind.Tuple, 0, 0, decomposition.PositionStorage[0].End);
-            decomposition.PositionStorage.Add(item with { AccessMode = reach.Access, ImplicitFollows = layers, OwnedPart = reach.OwnedPart, SelectedType = tuple, Dependency = reach.Origin });
+            decomposition.PositionStorage.Add(item with { AccessMode = reach.Access, ImplicitFollows = layers, OwnedPart = reach.OwnedPart, Dependency = reach.Origin });
         }
 
         var result = this.BeginResult(source, scope, BoundType.Unit);
@@ -146,14 +146,10 @@ public sealed partial class Binding
         {
             var name = source.Bindings[i];
             duplicate ??= HirTables.Symbol(name)!.Next is not null ? name : null;
-            var slot = source.IsTupleBinding && tuple?.Kind == BoundTypeKind.Tuple && i < tuple.Components.Count ? tuple.Components[i] : element;
-            var slotReach = reach;
-            var slotLayers = 0;
-            var selected = decomposition is not null && source.IsTupleBinding && slot is not null && name.IdentifierName != "_"
-                ? this.SelectLayers(decomposition, slot, structural: false, scope, ref slotReach, out slotLayers) : slot;
+            var slot = !source.IsTupleBinding ? element : tuple?.Kind == BoundTypeKind.Tuple && i < tuple.Components.Count ? tuple.Components[i] : null;
             var symbol = HirTables.Symbol(name)!;
             symbol.Type = null; // A decomposed slot's is formed from its position once every slot is bound (FormBindingTypes).
-            symbol.BindsReference = slotReach.Access != PatternAccessMode.Owned;
+            symbol.BindsReference = reach.Access != PatternAccessMode.Owned;
             if (decomposition is not null && slot is not null)
             {
                 // Acquired by the match's rule, when the match's bindings are (AcquireReferenceBindings, CompleteIterationAcquisitions).
@@ -163,11 +159,9 @@ public sealed partial class Binding
                 {
                     BodySymbol = symbol,
                     WholePosition = true,
-                    AccessMode = slotReach.Access,
-                    ImplicitFollows = slotLayers,
-                    OwnedPart = slotReach.OwnedPart,
-                    SelectedType = selected,
-                    Dependency = slotReach.Origin,
+                    AccessMode = reach.Access,
+                    OwnedPart = reach.OwnedPart,
+                    Dependency = reach.Origin,
                 });
             }
         }
@@ -179,11 +173,23 @@ public sealed partial class Binding
             this.AcquireReferenceBindings(decomposition); // Before the body, which states the item bindings' atoms.
         }
 
+        // The Subject and the item's shape are judged before the names and the body, which rest on them (SPEC 23.1.2).
+        var failed = iterable is null || !userEntry;
+        if (iterable is not null && !userEntry)
+        {
+            this.FailIterationSubject(source, scope, iterable);
+        }
+        else if (!failed && source.IsTupleBinding && (tuple?.Kind != BoundTypeKind.Tuple || tuple.Components.Count != source.Bindings.Count))
+        {
+            this.Record(source, BindingRequirement.TypeMismatch, []);
+            failed = true;
+        }
+
         for (var i = 0; i < source.Bindings.Count; i++)
         {
-            // SPEC 23.1.2: a binding of a failed iterable rests on it, as a local rests on a failed initializer (BindReference).
+            // SPEC 23.1.2: a binding of a failed iterable or loop rests on it, as a local rests on a failed initializer (BindReference).
             _ = iterable is null ? this.CompleteDependent(source.Bindings[i], source.Iterable)
-                : HirTables.Symbol(source.Bindings[i])!.Type is { } item ? Complete(source.Bindings[i], item) : this.CompleteUntyped(source.Bindings[i], source.Iterable);
+                : HirTables.Symbol(source.Bindings[i])!.Type is { } item ? Complete(source.Bindings[i], item) : this.CompleteUntyped(source.Bindings[i], source.Iterable, source);
         }
 
         this.BindNode(source.Body, scope);
@@ -193,28 +199,13 @@ public sealed partial class Binding
             return this.CompleteDependent(source, duplicate);
         }
 
-        if (iterable is null)
-        {
-            return this.CompleteUntyped(source, source.Iterable);
-        }
-
-        if (!userEntry)
-        {
-            return this.FailIterationSubject(source, scope, iterable);
-        }
-
-        if (source.IsTupleBinding && (tuple?.Kind != BoundTypeKind.Tuple || tuple.Components.Count != source.Bindings.Count))
-        {
-            return this.Record(source, BindingRequirement.TypeMismatch, []);
-        }
-
-        return this.FinishResult(source, result);
+        return failed ? this.CompleteUntyped(source, source.Iterable) : this.FinishResult(source, result);
     }
 
     // SPEC 14.6.2: a missing entry conformance is an error of the Subject, decided like any other Contract requirement:
     // refuted for a Type that lacks it, unproven for one whose conformance is not established, such as an unconstrained Type
     // parameter. A proven conformance whose entry or step did not bind remains an implementation boundary of the loop.
-    private BoundType? FailIterationSubject(ForKoto source, BindingScope scope, BoundType subject)
+    private void FailIterationSubject(ForKoto source, BindingScope scope, BoundType subject)
     {
         var entry = this.IterationEntry(source, scope, ref subject);
         var proposition = this.Proposition(subject, entry);
@@ -223,7 +214,8 @@ public sealed partial class Binding
         {
             // SPEC 23.1.2: the boundary's input is the entry or step call that did not bind.
             var input = this.FailedInput(HirTables.EntryCall(source)) ?? this.FailedInput(HirTables.Iteration(source)!.Next);
-            return this.Record(source, BindingRequirement.Unsupported, input is { } failed ? [failed] : []);
+            this.Record(source, BindingRequirement.Unsupported, input is { } failed ? [failed] : []);
+            return;
         }
 
         // SPEC 4.6.4: a range Subject's record relates its selected entry (role 2, "entry") and keeps the proposition, whose boundary Types
@@ -234,7 +226,6 @@ public sealed partial class Binding
             proof,
             proof != ConstraintProof.Error && IsRangeShape(subject) ? [new(ProblemFactKind.Related, this.FactSite(entry.Declaration), 2), this.PropositionFact(source.Iterable, proposition)] : [],
             BindingState.Invalid);
-        return this.CompleteUntyped(source, source.Iterable);
     }
 
     // SPEC 14.6.2, 3.4.3: the Subject mode selects the entry, which a borrowing mode searches at the referent of every

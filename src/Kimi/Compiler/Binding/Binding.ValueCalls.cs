@@ -76,8 +76,13 @@ public sealed partial class Binding
     }
 
     // One node's atom (CallAtomsOf); a meet node is none, its operands being nodes of their own.
-    private static CallAtoms CallAtomOf(BoundOrigin node, FunctionKoto closure, Koto call)
+    private static CallAtoms CallAtomOf(BoundOrigin node, FunctionKoto? closure, Koto call)
     {
+        if (IsCallResult(node))
+        {
+            return ReferenceEquals(node.Binder, closure) ? CallAtoms.Result : CallAtoms.None; // Another literal's is a fixed Origin here.
+        }
+
         if (node.Kind is not (OriginKind.Projection or OriginKind.Input or OriginKind.Parameter) ||
             node.Declaration is not FunctionKoto { IsAnonymous: true } binder)
         {
@@ -89,12 +94,7 @@ public sealed partial class Binding
             return IsWithin(call, binder) ? CallAtoms.None : CallAtoms.Foreign;
         }
 
-        return node.Kind != OriginKind.Projection ? CallAtoms.None : node.Slot switch
-        {
-            ClosureValueSlot => CallAtoms.Receiver,
-            CallResultSlot => CallAtoms.Result,
-            _ => CallAtoms.None,
-        };
+        return node is { Kind: OriginKind.Projection, Slot: ClosureValueSlot } ? CallAtoms.Receiver : CallAtoms.None;
     }
 
     private BoundConstraint BindCallableRequirement(Koto node, BoundType subject, BindingScope scope, BindingSymbol target)
@@ -193,13 +193,13 @@ public sealed partial class Binding
         return false;
     }
 
-    // The atoms of Closures a value call's result names in its Origin positions (SPEC 15.8.2; DECISIONS R4-M152,
-    // R4-M159): its callee Closure's call receiver ρ and call result, each of which the call substitutes, and F1's residue, an atom of
-    // another Closure that does not enclose the call, which no image reached (a broken contract, R7-M53): a Closure value returned from its
-    // maker's call reads that call's images through its Type's Origin arguments (ClosureSignature), so only a value that reached the call
-    // without passing its maker's call could still name one. The atoms of its Origin summary's Nodes
+    // The atoms of Closures that a Type of a value call's signature names in its Origin positions (SPEC 15.8.2; DECISIONS
+    // R4-M152, R4-M159): its callee Closure's call receiver ρ and call result, each of which the call substitutes, and F1's residue, an atom of
+    // another Closure that does not enclose the call, which no image reached: a Closure value returned from its maker's call reads that call's
+    // images through its Type's Origin arguments (ClosureSignature), and only one whose maker a Callable clause called, without that call's
+    // images, still names one (PLAN G3872). The atoms of its Origin summary's Nodes
     // (Binding.OriginSummaries), a meet's operands each a node.
-    private CallAtoms CallAtomsOf(BoundType type, FunctionKoto closure, Koto call)
+    private CallAtoms CallAtomsOf(BoundType type, FunctionKoto? closure, Koto call)
     {
         var atoms = CallAtoms.None;
         foreach (var node in this.SummaryOf(type).Nodes)
@@ -233,7 +233,7 @@ public sealed partial class Binding
         return ReferenceEquals(normalized, owner) ? null : this.CallableClosure(normalized, scope);
     }
 
-    private bool TryCallable(BoundType type, BindingScope scope, out BoundType signature, out SemanticsKind receiver) => this.TryCallable(type, scope, out signature, out receiver, out _, out _, out _);
+    private bool TryCallable(BoundType type, BindingScope scope, out BoundType signature, out SemanticsKind receiver) => this.TryCallable(type, scope, out signature, out receiver, out _, out _);
 
     // SPEC 7.3.3, 3.4.3: a callee is called below its acquisition layers (CallableCore) and an object layer in every case (ObjectCases).
     private BoundType CalledThrough(BoundType type, BindingScope scope)
@@ -246,18 +246,15 @@ public sealed partial class Binding
     // (`several`); with them there is no single signature S, nor with one found over a cut scope's premises. A Closure Type's
     // signature and receiver are its definition's (ClosureDef.Of), whatever its literal's creation outcome (DECISIONS R5-M63,
     // R4-M152). `read` is the premise rows' reading (FirstRows), which a miss's writer reads (ReadIdentityLimit): a reader, it refuses
-    // nothing of its own (G1406-64). `instance`: a Function Item's signature under its binding before that view's class form, which its
-    // call's result premises read (WellFormedPremises' input contract).
-    private bool TryCallable(BoundType type, BindingScope scope, out BoundType signature, out SemanticsKind receiver, out bool several, out IdentityClasses? read, out BoundType? instance)
+    // nothing of its own (G1406-64).
+    private bool TryCallable(BoundType type, BindingScope scope, out BoundType signature, out SemanticsKind receiver, out bool several, out IdentityClasses? read)
     {
         several = false;
         read = null;
-        instance = null;
         var owner = this.CalledThrough(type, scope);
         if (this.FunctionItemSignature(owner) is { } itemSignature)
         {
-            instance = this.ContractType(itemSignature, scope);
-            signature = this.ClassForm(instance, scope, out _); // in the call's view, as a Callable premise's signature (ruling 268; CallableContractType)
+            signature = this.CallableContractType(itemSignature, scope); // in the call's view, as a Callable premise's signature (ruling 268)
             receiver = SemanticsKind.Ref;
             return true;
         }
@@ -271,7 +268,7 @@ public sealed partial class Binding
 
         if (this.CallableClosure(owner, scope) is { } closureType)
         {
-            signature = this.ClosureSignature(closureType)!;
+            signature = this.ReadHeads(this.ClosureSignature(closureType)!, scope); // in the call's view too
             receiver = ClosureDef.Of(closureType)!.Receiver;
             return true;
         }
@@ -279,7 +276,7 @@ public sealed partial class Binding
         var normalizedOwner = this.CallableContractType(owner, scope);
         if (!ReferenceEquals(normalizedOwner, owner))
         {
-            return this.TryCallable(normalizedOwner, scope, out signature, out receiver, out several, out read, out instance);
+            return this.TryCallable(normalizedOwner, scope, out signature, out receiver, out several, out read);
         }
 
         // SPEC 8.10, 8.3.2: the Callable Constraints on the callee are the available Callable rows its premises supply, at every
@@ -343,22 +340,14 @@ public sealed partial class Binding
             return CalleeOutcome.Write;
         }
 
-        var unsupported = this.IndirectObjectCallee(handle) || (!view && this.OwnedLending(handle, scope, receiver == SemanticsKind.Uniq, false, receiver: true, fixedExpectation: false) != BindingRequirement.None);
-        var adapted = (BoundType?)null;
-        if (!unsupported && receiver == SemanticsKind.Ref)
-        {
-            adapted = this.types.Reference(SemanticsKind.Ref, payload, this.PlaceOrigin(handle));
-        }
-        else if (!unsupported && !this.TryPayloadProjection(handle, this.types.Reference(receiver, payload), handleType, scope, out adapted))
-        {
-            unsupported = true;
-        }
-
-        if (unsupported)
+        if (this.IndirectObjectCallee(handle) ||
+            (!view && this.OwnedLending(handle, scope, receiver == SemanticsKind.Uniq, false, receiver: true, fixedExpectation: false) != BindingRequirement.None) ||
+            (receiver == SemanticsKind.Uniq && (this.ProveSealed(payload, scope, handle) != ConstraintProof.Proven || !this.ExclusivelyAcquirable(handle))))
         {
             return CalleeOutcome.Located;
         }
 
+        var adapted = this.types.Reference(receiver, payload, this.PlaceOrigin(handle));
         operation = new(handle, handleType, adapted, ArgumentOperationKind.PayloadProjection, ArgumentAdaptation.CrossSemanticsBorrow, AdaptedType: adapted);
         return CalleeOutcome.Formed;
     }
@@ -458,7 +447,7 @@ public sealed partial class Binding
         return CalleeOutcome.Formed;
     }
 
-    private BoundType? BindValueCall(InvocationKoto call, BindingScope scope, in EvaluatedCandidate row, SemanticsKind receiver, BoundType? expected, BoundType? itemInstance)
+    private BoundType? BindValueCall(InvocationKoto call, BindingScope scope, in EvaluatedCandidate row, SemanticsKind receiver, BoundType? expected)
     {
         var signature = row.Signature.FunctionType!;
         // A function value has no Type parameters of its own, so explicit Type arguments select nothing (SPEC 7.7, 12.5.2);
@@ -649,17 +638,14 @@ public sealed partial class Binding
 
             if (this.ItemPartImage(ownBinder, pairs, instantiation, count, scope) is { } itemResult)
             {
-                (result, itemInstance) = (itemResult, null);
+                result = itemResult;
             }
 
             // SPEC 15.3.7, 15.6.4 step 3: the callee's result premises under the Item's binding, as a named call's (RequireResultPremises'
             // CarriesResultPremises): a premise may exist only under the binding (a slot's solution, an annotated original, SPEC 15.6.1, 8.1.2).
-            // A named function's read its part (ItemPartImage), a requirement's Item's its instance (TryCallable), imaged as ValueCallResult images an Item's result: by its inputs.
             if (ownBinder is FunctionKoto callee)
             {
-                var instance = itemInstance is null ? result
-                    : this.SubstituteStoredOrigins(itemInstance.Components[1], ownBinder, origins.AsSpan(0, originCount), new(argumentOrigins.AsSpan(0, inputCount), null, null, call: call));
-                this.RequireResultPremises(callee, instance, call, pairs);
+                this.RequireResultPremises(callee, result, call, pairs);
             }
 
             // Every relation of the call is formed (its waiting parts completed and fitted above).
@@ -793,7 +779,7 @@ public sealed partial class Binding
     // over a fixed Origin of the calling body stays as written. A Closure's result naming its call receiver ρ takes the receiver
     // acquisition's Origin, and one naming its call result atom (P8's per-call result Origin, SPEC 15.8.2) takes this call's own call
     // result region in the calling body (CallResultRegion, B1; the region of a callee Origin no evidence supplies, 15.6.4, BU-104), each
-    // image built only where the result names its atom; one naming another Closure's atom is a broken contract (F1's residue, R7-M53).
+    // image built only where the result names its atom; a signature naming another Closure's atom (F1's residue) is the located limit.
     // The relations of that region, and of an Origin parameter that the call solved (SolvedResultOrigins), are the call's rows (RequireClause), so
     // a result naming one is proven well formed here, as a named callee's is (FormResultPremises; 15.6.4 step 3, R7-M307).
     private BoundType? ValueCallResult(
@@ -808,10 +794,10 @@ public sealed partial class Binding
     {
         var result = signature.Components[1];
         var closure = ownBinder is FunctionKoto { IsAnonymous: true } binder && ClosureDef.Of(binder) is not null ? binder : null;
-        var atoms = closure is null ? CallAtoms.None : this.CallAtomsOf(result, closure, call);
-        if ((atoms & CallAtoms.Foreign) != 0)
+        var atoms = this.CallAtomsOf(result, closure, call);
+        if (((atoms | this.CallAtomsOf(signature.Components[0], closure, call)) & CallAtoms.Foreign) != 0)
         {
-            return this.Record(call, BindingRequirement.Internal, []); // F1's residue (DECISIONS R4-M159, R7-M53, R7-M57; C-488 C3): no form reaches it.
+            return this.Record(call, BindingRequirement.Unsupported, []); // F1's residue (DECISIONS R4-M159, R7-M53), of an input too.
         }
 
         if (ownBinder is null)

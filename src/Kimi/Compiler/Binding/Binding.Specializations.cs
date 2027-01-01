@@ -328,7 +328,7 @@ public sealed partial class Binding
                 {
                     equal &= restated.Input(p) is { } actual && target.Input(p) is { } input &&
                         this.SubstituteType(input, ordinary, arguments, lengths) is { } substituted &&
-                        this.SignatureEquals(substituted, actual, target.Binder, restated.Binder);
+                        this.SameRestatedType(substituted, actual, target.Binder, restated.Binder, function);
                 }
 
                 if (equal)
@@ -372,6 +372,7 @@ public sealed partial class Binding
                 continue;
             }
 
+            entry.Original = original;
             var valid = this.CompleteImplementationOrigins(function, definition, arguments, lengths, out var originMismatch, out failed);
             if ((failed is null || !IsSpecializationArgument(function, failed)) && !this.SatisfiesInheritedConstraints(function, definition, arguments, lengths))
             {
@@ -429,7 +430,6 @@ public sealed partial class Binding
             if (valid)
             {
                 var (names, inputs) = (HirTables.Symbol(definition)!.Schema?.Origins.Count ?? 0, InputOriginCount(definition));
-                entry.Original = original!;
                 entry.Origins = entry.Origins.Length == names ? entry.Origins : new BoundOrigin[names];
                 entry.Inputs = entry.Inputs.Length == inputs ? entry.Inputs : new BoundOrigin[inputs];
                 this.InheritOrigins(function, definition, entry.Origins, entry.Inputs);
@@ -599,7 +599,8 @@ public sealed partial class Binding
 
     /// <summary>The `specializationStorage` family's one accessor (DECISIONS BU-220): a kept family, a specialization's entry, made at its
     /// first verification and kept in its declaration's module's NodeColumns at its SyntaxId, so a warm rebind reuses its slot arrays;
-    /// PrepareSpecializations reads and writes it for the running pass's specializations only.</summary>
+    /// PrepareSpecializations reads and writes it for the running pass's specializations only; its Original is this pass's where the header has inherited its
+    /// contract (AwaitsNames), verified or not.</summary>
     private readonly struct SpecializationStorageRows
     {
         // The kept slot, read and written before the column's next Ref (DeclareKept's form).

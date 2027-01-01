@@ -72,7 +72,26 @@ internal sealed class MirContracts(TyCtxt types)
             return types.Premises(cases.TypeOf(call.Operand), body.Consts[callee.Arg].Type, body.Key.Decl, cases.View);
         }
 
-        return callee.Symbol is { } function ? types.Premises(function, callee.Subst, body.Key.Decl, cases.View) : null;
+        return callee.Symbol is { } function ? types.Premises(function, callee.Subst, body.Key.Decl, cases.View, Given(types, cases, body, call)) : null;
+
+        // SPEC 15.6.4: the callable that a call gives each input of its callee at a Function Type, by its own Type (MirLocal.Given): a Function value's, or that of the Closure or the function item
+        // that the call erases. A Tuple with Unit for every other input; null where the call gives none, or none whose Type names two Origins that it could relate or an abstract Type.
+        static BoundType? Given(TyCtxt types, MirCases cases, MirBody body, in MirTerminator call)
+        {
+            BoundType[]? given = null;
+            for (var i = 0; MirFlows.Template(call.Callee) < 0 && i < call.Count; i++)
+            {
+                ref readonly var operand = ref body.Operands[call.Start + i];
+                if (cases.KnownTypeOf(operand) is { } type && Binding.CallableCore(type) is { Kind: BoundTypeKind.Function, Components: [var inputs, var result] } function &&
+                    (function.HasAbstractPart || types.NamedOrigins(inputs).Length + types.NamedOrigins(result).Length > 1))
+                {
+                    given ??= Enumerable.Repeat(BoundType.Unit, call.Count).ToArray();
+                    given[MirCallee.Slot(call.Callee.Symbol!, i)] = operand.Place.Root >= 0 && cases.KnownType(body.Locals[operand.Place.Root].Given) is { } own ? own : type;
+                }
+            }
+
+            return given is null ? null : types.Tuple(given);
+        }
     }
 
     /// <summary>Gets the input of a contract that an operand of a call is given to.</summary>
@@ -169,9 +188,30 @@ internal sealed class MirContracts(TyCtxt types)
     internal void AddFormed(MirProgram program, MirBody body, long view, List<(BoundOrigin From, BoundOrigin To, BoundOrigin With)> pairs)
     {
         this.Read(program);
-        foreach (var callable in this.formed.Named(body, view))
+        var named = this.formed.Named(body, view);
+        if (named.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var callable in named)
         {
             this.AddFormed(this.Formed(program, callable.Definition), callable, body.Key, pairs);
+        }
+
+        var reached = new List<NestedCallable>(named);
+        var known = new HashSet<BindingSymbol>(ReferenceEqualityComparer.Instance);
+        for (var i = 0; i < reached.Count; i++)
+        {
+            var row = this.Formed(program, reached[i].Definition);
+            this.AddRelated(row, reached[i], body.Key, pairs);
+            foreach (var inner in row.Premises.Named)
+            {
+                if (known.Add(inner.Definition))
+                {
+                    reached.Add(new(inner.Definition, null, null));
+                }
+            }
         }
     }
 
@@ -265,8 +305,7 @@ internal sealed class MirContracts(TyCtxt types)
     // One callable's. What a group does is asked as at a call of the body's own, so at the name by which the nested body has the group's member.
     private void AddFormed(ContractRow row, in NestedCallable callable, MirDefKey key, List<(BoundOrigin From, BoundOrigin To, BoundOrigin With)> pairs)
     {
-        var ends = new List<BoundOrigin>();
-        var places = this.Meets(row.Premises, callable, End, origin => End(origin) is >= 0 and var end ? [end] : []);
+        var (ends, places) = this.EndsOf(row.Premises, callable, key);
         foreach (var given in places)
         {
             foreach (var taken in places)
@@ -279,26 +318,67 @@ internal sealed class MirContracts(TyCtxt types)
 
                 for (var member = 0; two && member < row.Premises.Origins.Length; member++)
                 {
-                    if (row.Edge(given.Own, member) && row.Asks(member, taken.Own) && End(row.Premises.Origins[member]) is >= 0 and var name)
+                    if (row.Edge(given.Own, member) && row.Asks(member, taken.Own) && this.EndOf(row.Premises.Origins[member], key) is { } name)
                     {
-                        pairs.Add((ends[given.Node], ends[taken.Node], ends[name]));
+                        pairs.Add((ends[given.Node], ends[taken.Node], name));
                     }
                 }
             }
         }
+    }
 
-        // An end of this body, as MirBorrows.AddGiven reads one: a hidden part's own is fixed here, and what a signature chooses per call is none.
+    // One's at any depth: a member of a group of its own is asked by each name that it outlives there without a Loan that moves (ContractFlow.Proven), as the body itself asks its relations at a
+    // call (MirOrigins.Reaches). A row composes the flows of the bodies in it, but no relation, so each tells its own.
+    private void AddRelated(ContractRow row, in NestedCallable callable, MirDefKey key, List<(BoundOrigin From, BoundOrigin To, BoundOrigin With)> pairs)
+    {
+        var (ends, places) = this.EndsOf(row.Premises, callable, key);
+        for (var node = 0; node < row.Premises.Origins.Length; node++)
+        {
+            var member = node;
+            var names = new List<BoundOrigin>();
+            for (var name = 0; name < row.Premises.Origins.Length; name++)
+            {
+                if (row.Premises.Proven(member, name) && !row.Edge(member, name) && this.EndOf(row.Premises.Origins[name], key) is { } end)
+                {
+                    names.Add(end);
+                }
+            }
+
+            var taken = names.Count > 0 ? places.FindAll(x => x.Taken && row.Asks(member, x.Own)) : [];
+            foreach (var given in taken.Count > 0 ? places.FindAll(x => x.Given && row.Edge(x.Own, member)) : [])
+            {
+                taken.ForEach(to => names.ForEach(with => pairs.Add((ends[given.Node], ends[to.Node], with))));
+            }
+        }
+    }
+
+    // Where what a nested body forms meets the ends of a body.
+    private (List<BoundOrigin> Ends, List<HandedPlace> Places) EndsOf(ContractFlow own, in NestedCallable callable, MirDefKey key)
+    {
+        var ends = new List<BoundOrigin>();
+        return (ends, this.Meets(own, callable, End, origin => End(origin) is >= 0 and var end ? [end] : []));
+
         short End(BoundOrigin origin)
         {
-            var none = origin.OwnedType is { } hidden ? !types.Carries(hidden, key.Decl) : origin.Kind == OriginKind.Static || types.IsCalleeOrigin(origin, null, key.Body);
-            var end = origin.OwnedType is null ? origin : BoundOrigin.Static;
-            if (!none && !ends.Contains(end))
+            var end = this.EndOf(origin, key);
+            if (end is not null && !ends.Contains(end))
             {
                 ends.Add(end);
             }
 
-            return (short)(none ? -1 : ends.IndexOf(end));
+            return (short)(end is null ? -1 : ends.IndexOf(end));
         }
+    }
+
+    // An end of a body, as MirBorrows.AddGiven reads one: a hidden part's own is fixed there, and what a signature chooses per call is none.
+    private BoundOrigin? EndOf(BoundOrigin origin, MirDefKey key)
+    {
+        if (origin.OwnedType is { } hidden)
+        {
+            return types.Carries(hidden, key.Decl) ? BoundOrigin.Static : null;
+        }
+
+        return origin.Kind == OriginKind.Static || types.IsCalleeOrigin(origin, null, key.Body) ? null : origin;
     }
 
     // Drops what was read of another program, or before an edit: without one, each version has the same bodies, judgments and stage 1.

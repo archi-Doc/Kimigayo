@@ -41,7 +41,7 @@ public class KimiOptions
         (TataraCommand.Name, string.Empty, static x => ActivatorUtilities.CreateInstance<TataraCommand>(x)),
         (TestCommand.Name, "<input>", static x => ActivatorUtilities.CreateInstance<TestCommand>(x)),
         (ToolchainCommand.Name, "verify", static x => ActivatorUtilities.CreateInstance<ToolchainCommand>(x)),
-        (LspCommand.Name, string.Empty, static x => ActivatorUtilities.CreateInstance<LspCommand>(x)),
+        (CspCommand.Name, string.Empty, static x => ActivatorUtilities.CreateInstance<CspCommand>(x)),
     ];
 
     private static readonly string[] Compiling = [CheckCommand.Name, EmitCommand.Name, BuildCommand.Name, RunCommand.Name, TestCommand.Name];
@@ -60,6 +60,7 @@ public class KimiOptions
         ("--Native", Kind.Value, [BuildCommand.Name], null, "<Name.link.json>"),
         ("--no-build", Kind.BareBoolean, [RunCommand.Name], null, null),
         ("--Report", Kind.Value, [ToolchainCommand.Name], null, "<path>"),
+        (CspCommand.Mcp, Kind.Flag, [CspCommand.Name], null, null),
         ("--list", Kind.Flag, Testing, null, null),
         ("--allow-empty", Kind.Flag, Testing, null, null),
         ("--no-parallel", Kind.Flag, Testing, null, null),

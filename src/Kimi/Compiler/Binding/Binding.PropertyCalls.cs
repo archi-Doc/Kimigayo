@@ -149,9 +149,8 @@ public sealed partial class Binding
     // complete theirs: the read Type (the node's) and the destination Type (its propertyUpdateInputs row, PropertyUpdateDestination), to which
     // the update's operation fits its result. A standard `get` reads and a standard `set` writes the Field's Place as the body reads it
     // (MemberRead), which also types the storage node; a custom accessor's Type is its call's. A side without a Type leaves the update
-    // unresolved, as the read is. The storage is reached through the receiver the target names, located once as an exclusive borrow of
-    // the referent below its safe value-reference layer (LayerBelow; a pair layer followed as its accessor calls follow it, PLAN G1112);
-    // a static Property has no receiver (SPEC 11.3.1), so its bare and its qualified name update one Place, its slot.
+    // unresolved, as the read is. Each custom accessor's call judges the receiver (BindPropertyCall), and CheckDestination a standard
+    // `set`'s destination, whose storage the builder reaches through the receiver located once (MirBuilder.Update).
     private BoundType? BindPropertyUpdate(Koto target, BindingScope scope)
     {
         var property = HirTables.Symbol(target)!.Property!;
@@ -164,28 +163,7 @@ public sealed partial class Binding
         }
 
         this.propertyUpdateInputs[target] = destination;
-        if (IsStatic(property.Symbol))
-        {
-            return Complete(target, result);
-        }
-
-        var node = (MemberAccessKoto)target;
-        var owner = HirTables.TypeOf(node.Left)!;
-        var referent = this.LayerBelow(owner, scope) ?? owner;
-        var type = this.types.Reference(SemanticsKind.Uniq, referent, this.PlaceOrigin(node.Left));
-        // SPEC 13.7.2, 11.3.1: the storage write's receiver; a denied one is the stored destination's (CheckDestination).
-        var enclosing = this.acquisitionFailure;
-        this.acquisitionFailure = null;
-        var adapts = this.AdaptInput(node.Left, FixedPattern.Open(type), owner, scope, null, null, out var adapted, out var quality, out var kind, receiver: true, deferAcquisition: true);
-        this.acquisitionFailure = enclosing;
-        if (!adapts)
-        {
-            this.FailWrite(node, node);
-            return null;
-        }
-
-        this.receiverOperations[node] = new(node.Left, owner, adapted, kind, quality, ParameterIndex: 0);
-        return Complete(node, result);
+        return Complete(target, result);
     }
 
     // SPEC 13.7.1: the destination Type of an update with a custom accessor (BindPropertyUpdate, in this pass), to which its operation fits the result.
@@ -310,21 +288,12 @@ public sealed partial class Binding
                 }
             }
 
-            var proof = selection.Path is null ? ConstraintProof.Proven : ProjectedReceiverProof(accessor.Property.Symbol, accessor);
             if (refused is { } denial)
             {
                 this.FailAcquisition(node, denial.Kind, denial.Place, denial.Object); // R7-M95 E4a-4: its limits are not judged.
             }
-            else if ((proof != ConstraintProof.Proven ||
-                (this.ObjectCases(this.LayersTerminal(actual, scope), scope, out _) != SemanticsMask.None && required.Semantics != SemanticsKind.Ref)) &&
-                this.InvalidDeclarationContextCause(accessor.Declaration ?? (Koto)accessor.Property.Declaration) is null)
-            {
-                // SPEC 23.1.2: a failed declaration silences this limit alone: the use goes on as its direct twin and rests on it at Check.
-                this.RecordPending(node, BindingRequirement.Unsupported, []);
-                return false;
-            }
 
-            receiverOperation = new(receiver, actual, adapted, kind, quality, selection.Path, 0, proof);
+            receiverOperation = new(receiver, actual, adapted, kind, quality, selection.Path, 0);
         }
 
         var length = call.ArgumentNodes.Count + (evaluated ? 1 : 0); // The written operands and an update's prepared value (no node).

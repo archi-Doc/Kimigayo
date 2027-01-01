@@ -111,7 +111,7 @@ public sealed partial class Binding
     {
         while (!this.SettleSources(ref solution, ref open, out var failed))
         {
-            if (failed < solution.First(3) && Math.DivRem(failed, solution.Mapping.Length) is (not 1, var i))
+            if (solution.ArgumentOf(failed, out _) is >= 0 and var i)
             {
                 var part = PartAt(solution.Call, i);
                 var type = this.ParameterOf(solution.Signature, solution.Mapping[i])!;
@@ -183,18 +183,17 @@ public sealed partial class Binding
     // declared result, `pattern`, bounds the Origin that stands there, the callee's own or one inside a slot (SlotSolution.SkeletonResult), by the expected
     // result as ExpectedResultRead reads it, in both call forms (SolveLate, SolveValueCallOrigins). The use is the bounds' source, for the result "gives these
     // Origins no further position" (10.8; PlaceSlotVariables).
-    private void CollectExpectedResult(OriginInference inference, BoundType pattern, BoundType read)
+    private void CollectExpectedResult(ref SlotSolution solution, BindingScope scope, BoundType pattern, BoundType declared, BoundType? type, BoundType read)
     {
+        var inference = solution.BeginInference();
         inference.Source = (0, inference.Use, false);
-        this.slotCollectMemo = this.slotCollectTable;
         try
         {
-            this.CollectOriginInference(pattern, read, inference, inference.Use, result: true);
+            this.CollectOnce(pattern, read, inference, inference.Use, result: true);
+            this.CollectProjections(declared, type, read, ref solution, scope, result: true);
         }
         finally
         {
-            this.slotCollectMemo = null;
-            this.slotCollectTable.Clear();
             inference.Source = default;
         }
     }
@@ -305,7 +304,11 @@ public sealed partial class Binding
 
             (row.CallableRead, row.RequiredRead) = (null, null);
             solution.OpenArguments(ref sources, 0);
-            solution.OpenArguments(ref sources, 1);
+            for (var g = 0; g < CallSlotCount(function); g++)
+            {
+                sources.Add(g); // Its Type's known call signature.
+            }
+
             this.SettleTrial(ref solution, ref sources, ref refused);
 
             // Supplied inputs have an independent mapping even when a required input is absent.
@@ -347,6 +350,10 @@ public sealed partial class Binding
                 return CandidateApplicability.Inapplicable;
             }
 
+            // SPEC 15.6.4 steps 1 and 2, 15.3.6: an Origin without a candidate is a local region of the call, opened before any argument is fitted: a recursive
+            // call's callee has the caller's own Origins, and a premise about the caller's says nothing of the call's.
+            this.OpenUnsolvedOrigins(call, origins.Slice(0, function.Origins.Count), solution.InputSpan());
+
             if (receiverSlot >= 0 && this.ParameterOf(solution.Signature, receiverSlot) is { } receiverPattern)
             {
                 var requiredReceiver = solution.Type(receiverPattern);
@@ -377,6 +384,11 @@ public sealed partial class Binding
                 row.HeadFits = true;
             }
 
+            if (solution.OpenSignatureRefuted())
+            {
+                return CandidateApplicability.Inapplicable;
+            }
+
             var ordinaryPasses = contextualInputs ? 2 : 1;
             for (var pass = 0; pass < ordinaryPasses + (contextualCallables ? 1 : 0); pass++)
             {
@@ -392,8 +404,7 @@ public sealed partial class Binding
                         continue;
                     }
 
-                    if (((contextualInputs || contextualCallables) && !this.TakeWaiting(argument, pattern, solution.SlotOwner, new WrittenHeaders(solution))) ||
-                        solution.OpenSignatureRefuted(pattern, argument, ref operations[i]))
+                    if ((contextualInputs || contextualCallables) && !this.TakeWaiting(argument, pattern, solution.SlotOwner, new WrittenHeaders(solution)))
                     {
                         return CandidateApplicability.Inapplicable;
                     }
@@ -562,9 +573,6 @@ public sealed partial class Binding
                 }
             }
 
-            // SPEC 15.3.6: an Origin without a candidate is a local region of the call.
-            this.OpenUnsolvedOrigins(call, origins.Slice(0, function.Origins.Count), solution.InputSpan());
-
             // SPEC 10.8: required structural slots, length slots included, remain rankable. An open position closed by a later literal
             // default, or a slot an environment result left without evidence, still keeps the candidate pending.
             this.UnsolvedSlots(call, solution.Signature, frame.Types, frame.Lengths, mapping, ref unsolvedSlots);
@@ -705,7 +713,7 @@ public sealed partial class Binding
         // SPEC 10.8, 10.2.1: the defaults bind what no evidence bound (the owner's O-343 (a), O-347 (a)); an argument formed only now is read
         // now. The expected result reads no more: it fills at step 4 alone.
         sources.Remove(solution.First(4));
-        solution.OpenArguments(ref sources, 2);
+        solution.OpenArguments(ref sources, 1);
         this.SettleTrial(ref solution, ref sources, ref refused);
         if (refused is not null)
         {
@@ -718,7 +726,7 @@ public sealed partial class Binding
         solution.OpenSlotVariables(); // G1128: before the rows' premises read the slots.
         if (solution.ResultPattern is { } declared && solution.SkeletonResult(declared) is { CarriesOrigin: true } result)
         {
-            this.CollectExpectedResult(solution.BeginInference(), result, solution.Expected!); // After the slots' bindings: a bound that both give is the binding's, with its position.
+            this.CollectExpectedResult(ref solution, solution.Scope, result, declared, declared.NamesAssociatedProjection ? solution.CalleeImage(declared) : null, solution.Expected!); // After the slots' bindings: a bound that both give is the binding's, with its position.
         }
 
         this.CollectPositionPremises(ref solution);
@@ -728,7 +736,7 @@ public sealed partial class Binding
             if (defaults.Contains(i) && this.ParameterOf(solution.Signature, i) is { } pattern &&
                 solution.FrameType(pattern) is { } instantiated)
             {
-                DiscoverPremiseOrigins(inference, instantiated);
+                this.DiscoverPremiseOrigins(inference, instantiated);
                 this.CollectInputPremises(pattern, instantiated, null, inference, call, solution.Pairs, null); // Rule C: over the instantiated parameter Type (SPEC 15.6.4 step 3).
             }
         }

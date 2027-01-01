@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Text;
 using Kimi.Checking;
 using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
 
 namespace Kimi.Compiler;
 
@@ -40,6 +41,7 @@ public sealed partial class Binding
         (MismatchForm.FloatingPointLiteral, _) => "floating-point literal",
         (MismatchForm.PositionType, _) => "a Type proven Position or PositionRange",
         (MismatchForm.FixedArray, _) => "a fixed array",
+        (MismatchForm.Option, _) => "an Option",
         _ => throw new ArgumentOutOfRangeException(nameof(form)),
     };
 
@@ -78,6 +80,9 @@ public sealed partial class Binding
             budget?.At(part.Depth);
             switch (part.Value)
             {
+                case BoundType when budget is null && text.Length > DiagnosticLimits.TypeText: // Hover is interrupted there (HoverBudget).
+                    text.Append(DiagnosticText.Elision);
+                    break;
                 case BoundType inner:
                     Show(inner);
                     break;
@@ -252,7 +257,27 @@ public sealed partial class Binding
 
             if (current.Kind == BoundTypeKind.Function && current.Components.Count == 2)
             {
-                Emit(current.Components[0], " -> ", current.Components[1]);
+                // SPEC 15.3.4, F.5: the header where Origins are shown, and the inputs' Names.
+                for (var i = 0; complete && current.Binder is { } signature && HeaderOf(signature) is { } header && i < header.Items.Length; i++)
+                {
+                    Emit(i == 0 ? "{origin " : ", origin ", ((IdentifierNameKoto)header.Items[i].Value).IdentifierName, i == header.Items.Length - 1 ? "} " : null);
+                }
+
+                if (current.Binder is FunctionTypeKoto { InputNames: { } names })
+                {
+                    for (var i = 0; i < names.Length; i++)
+                    {
+                        Emit(i == 0 ? "(" : ", ", names[i].Name, names[i].Name is null ? null : ": ", current.Components[0].Components[i]);
+                    }
+
+                    Emit(")");
+                }
+                else
+                {
+                    Emit(current.Components[0]);
+                }
+
+                Emit(" -> ", current.Components[1]);
                 return;
             }
 
@@ -406,10 +431,12 @@ public sealed partial class Binding
     // has; for one that is no expression, a sign that no program can write.
     private static string Braced(BoundOrigin origin, Koto? value, bool typeLevel, Koto? node)
         => origin.Kind == OriginKind.Intersection ? string.Join(" and ", origin.Operands.Select(x => Braced(x, null, typeLevel, null)))
-            : OriginDisplay(origin, value, typeLevel, node) is var display && display.Kind == "expression" ? display.Text : $"<{display.Kind} origin: {display.Text}>";
+            : Sign(OriginDisplay(origin, value, typeLevel, node));
+
+    private static string Sign(DiagnosticOrigin display) => display.Kind == "expression" ? display.Text : $"<{display.Kind} origin: {display.Text}>";
 
     // The text of an Origin that a display writes for itself: every one in Hover, a projection's arguments in a record. An unnamed Origin
-    // of a body shows its place, in a sign as Braced's.
+    // of a body is a sign as Braced's: in Hover its place; in a record, which no edit elsewhere may change, its words (OriginWords) or its kind.
     private static string DisplayOrigin(BoundOrigin origin, HoverBudget? budget)
     {
         using var guard = budget?.Enter();
@@ -436,7 +463,12 @@ public sealed partial class Binding
             return string.Join(" and ", origin.Operands.Select(x => DisplayOrigin(x, budget)));
         }
 
-        var at = origin.Occurrence ?? origin.Binder;
+        if (budget is null && OriginWords(origin, null, typeLevel: true, null) is { } words)
+        {
+            return Sign(words);
+        }
+
+        var at = budget is null ? null : origin.Occurrence ?? origin.Binder;
         var position = at?.CodeContext.SourceDocument?.GetPosition(at.Span.Start);
         return position is { } location
             ? $"<{origin.Kind.ToString().ToLowerInvariant()} origin at {location.Line + 1}:{location.Character + 1}>"

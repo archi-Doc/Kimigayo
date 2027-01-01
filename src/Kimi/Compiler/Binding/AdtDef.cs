@@ -214,7 +214,7 @@ internal sealed class AdtDef
         // instance's readers read it as a limit (Binding's storage walk, Layout's HeightLimit), never Rejected.
         internal bool HeightLimit { get; set; }
 
-        // The pass that substituted these Types; not current otherwise.
-        internal ulong Version { get; set; }
+        // When these Types were substituted: 2 x pass, + 1 where the forms were ready; a storage of the library's pass is ready and stays current in the program's (Binding.Instance). 0: never current.
+        internal ulong Stage { get; set; }
     }
 }

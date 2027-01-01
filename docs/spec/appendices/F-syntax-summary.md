@@ -34,7 +34,7 @@ Punctuator      := "(" | ")" | "[" | "]" | "{" | "}" | "," | ";" | "." | ":" | "
 ```
 
 - **Longest match.** Outside comments and literals, the longest punctuator spelling is taken: `a+++b` is `a`, `++`, `+`, `b`. Punctuation that forms no sequence of listed tokens is an error.
-- **Generic closers.** When the parser closes Type arguments or generic parameters at a token that begins with `>` (`>`, `>=`, `>>`, `>>=`), it takes the first `>` as the closer and lexes the remaining source again from that point. Expression shifts and comparisons are unaffected.
+- **Generic closers.** When the parser closes Type arguments, generic parameters or a CallableRequirement at a token that begins with `>` (`>`, `>=`, `>>`, `>>=`), it takes the first `>` as the closer and lexes the remaining source again from that point. Expression shifts and comparisons are unaffected.
 - `$` and `#` are separate tokens: `$abort` is `$` followed by the operation name `abort`, and `#if` is `#` followed by the keyword `if`.
 - `;` occurs only in the task slot and task argument `task;` ([§F.6.3](#f63-functions-parameters-and-bindings)); `!` only as the parameter-list boundary; `{` and `}` only as Origin braces ([§F.8](#f8-origins)). Any other occurrence is an error.
 - `&&`, `||`, `++` and `--` are tokens only so that every use is reported as an error; the logical operators are `and` and `or`, and an increment or decrement is written `x += 1` or `x -= 1`.
@@ -148,7 +148,7 @@ This table is exhaustive.
 | `move` `copy` `follow` `clone` `downgrade` `upgrade` `exchange` `swap` `wrap` `bits` | Immediately after `@`; `wrap` and `bits` only when directly followed by `<`, with no whitespace or comment between them; `exchange` and `swap` with or without a following `(`. |
 | `abort` `tryWrite` `expect` `require` `message` | After `$`, the next token is a Composition Root operation name, matched by spelling even when it is a reserved word ([§13.8](../13-operators-and-assignment.md#138-reserved-syntax-and-the-composition-root)). `message` is the argument label of `$expect` and `$require`. |
 | `noinit` | As the entire unparenthesized Initializer after `=`; there it is never a Name, and it is valid only as [§4.3.4](../04-arrays-indexing-and-slices.md#434-noinit) allows. |
-| `of` `length` | `of` after an ArrayLength in `[N of T]` and `[N of value]`; `length` at the start of a GenericParameter. |
+| `of` `length` | `of` after an ArrayLength in `[N of T]` and `[N of value]`; `length` at the start of a GenericParameter when a Name follows it; otherwise it is the slot's Name, as in `<length>` and `<length is Copy>`. |
 
 `open` and `task` are ordinary Names outside these contexts: in `file.open(task; path)`, `open` is a member Name and `task;` is the task argument.
 
@@ -209,10 +209,10 @@ A **body** is every position where the grammar admits `IndentedList<X>`: executa
 
 ### F.4.3. Delimiters and continuation
 
-- The delimiters are parentheses, brackets, Origin braces, and the angle brackets of Type arguments and generic parameters in Type positions. A comparison `<` opens no delimiter, and Type arguments in an expression never span lines ([§F.9.3](#f93-type-arguments-or-less-than)).
+- The delimiters are parentheses, brackets, Origin braces, and the angle brackets of Type arguments in Type positions and of a declaration's generic parameters. A comparison `<` opens no delimiter, and Type arguments in an expression never span lines ([§F.9.3](#f93-type-arguments-or-less-than)).
 - Content continued inside a delimiter is indented one level per open delimiter beyond the active body or chain level. A matching closer may align with its opening line or with the content.
 - Outside delimiters, an expression continues onto the next line only by a leading-`.` chain line ([§F.4.6](#f46-attached-lists-and-leading-dot-lines)), and a header only by a leading `->` line. A trailing binary operator or `=` does not continue a line; the incomplete expression is an error. An alias's Name, `=` and the start of its target therefore share one line. A line that starts with a binary operator does not continue the previous line.
-- Inside a delimiter, and outside any body nested in it, a continuation line may start with a binary operator, which continues the expression. A leading `+` or `-` there is binary when an operand precedes it in the same element.
+- Inside a delimiter, and outside any body nested in it, a continuation line may start with a binary operator, which continues the expression, or in a generic list with `and` or `or`, which continues the requirement. A leading `+` or `-` there is binary when an operand precedes it in the same element.
 - A leading `->` continues a function header only where its grammar still expects `->`, one level deeper than the header baseline. It does not change the baseline. Content of a delimiter opened on the `->` line is indented one level beyond that line. The next effective line at or above the `->` line's level starts the body or the next item.
 
 ```kimi
@@ -235,7 +235,7 @@ alias Output =          // Error: the line end does not continue the alias
 
 ### F.4.4. Header expressions and delimiter regions
 
-A **header expression** is an expression that a construct header ends with its Body or arm list: the condition of `if`, `else if`, `while` and `require`, the subject of `match`, the `in` expression of `for`, and a match-arm guard. A body-bearing expression (`if`, `match`, `for`, `while`, `loop`, `do`, `unsafe`, a labeled construct or an anonymous function) may appear in a header expression only inside a delimiter opened within it: grouping parentheses, an argument list, or a Tuple, Array or Dictionary element. Parameter defaults are not header expressions. A header expression that continues across lines does so only inside such delimiters; grouping the whole construct does not continue its header.
+A **header expression** is an expression that a construct header ends with its Body or arm list: the condition of `if`, `else if`, `while` and `require` (a named condition is read as one header expression), the subject of `match`, the `in` expression of `for`, and a match-arm guard. A body-bearing expression (`if`, `match`, `for`, `while`, `loop`, `do`, `unsafe`, a labeled construct or an anonymous function) may appear in a header expression only inside a delimiter opened within it: grouping parentheses, an argument list, or a Tuple, Array or Dictionary element. Parameter defaults are not header expressions. A header expression that continues across lines does so only inside such delimiters; grouping the whole construct does not continue its header.
 
 A **delimiter region** starts at each grouped expression, each argument or element in parentheses or brackets (ending at its closer or separator), each item of an indented body and each match arm. Labels, transfer operands and successive `=>` tokens start no region.
 
@@ -285,8 +285,9 @@ struct Counter
 ```ebnf
 Type               := FunctionType | AnnotatedType
 AnnotatedType      := SemanticsType "?"*
-FunctionType       := FunctionParameters "->" Type
-FunctionParameters := "(" TaskSlot? TrailingList<Type>? ")"
+FunctionType       := OriginHeader? FunctionParameters "->" Type
+FunctionParameters := "(" TaskSlot? TrailingList<FunctionInput>? ")"
+FunctionInput      := (Name ":")? Type
 SemanticsType      := Semantics OriginBraces? "/" SemanticsType | TypeAtom
 TypeAtom           := CoreType | "(" Type ")"
 Semantics          := BuiltinSemantics | Name
@@ -317,15 +318,16 @@ PrimitiveType      := "isize" | "usize" | "i8" | "i16" | "i32" | "i64" | "i128"
 TypeArguments      := "<" TrailingList<GenericArgument> ">"
 GenericArgument    := Type | ArrayLength
 GenericParameters  := "<" TrailingList<GenericParameter> ">"
-GenericParameter   := Name | Name "/" Name | "length" Name
+GenericParameter   := Name ("is" IsRequirement)? | Name "/" Name | "length" Name
 ```
 
-- `Name "/" Name` declares a pair parameter: its pair binder and pair target ([§8.1.1](../08-generics-constraints-and-contracts.md#811-type-slots-and-pair-parameters)). `length Name` declares a function length slot ([§4.4](../04-arrays-indexing-and-slices.md#44-function-length-parameters)). A GenericArgument that is a Name or grouped expression is classified by the declared slot kind, never by its uses ([§4.4](../04-arrays-indexing-and-slices.md#44-function-length-parameters)).
+- `Name` declares a Type slot, with `is` also its requirement ([§8.2.1](../08-generics-constraints-and-contracts.md#821-constraint-clauses); `IsRequirement`: [§F.6.2](#f62-contracts-requirements-and-conformance)); a pair and a length slot take none in the list. `Name "/" Name` declares a pair parameter: its pair binder and pair target ([§8.1.1](../08-generics-constraints-and-contracts.md#811-type-slots-and-pair-parameters)). `length Name` declares a function length slot ([§4.4](../04-arrays-indexing-and-slices.md#44-function-length-parameters)). A GenericArgument that is a Name or grouped expression is classified by the declared slot kind, never by its uses ([§4.4](../04-arrays-indexing-and-slices.md#44-function-length-parameters)).
 - `_` as an ArrayLength or ArrayElementType is valid only in an initialized local annotation ([§4.3.1](../04-arrays-indexing-and-slices.md#431-array-literals-and-annotation-holes)).
 - Where Origin braces attach is defined in [§3.3.2](../03-types-and-values.md#332-nested-semantics-and-origin-annotations). A `ContainerPath` may name a Contract or associated Type in the positions that [§9.7.1](../09-names-signatures-and-access.md#971-bound-container-paths) and [§8.5](../08-generics-constraints-and-contracts.md#85-associated-types) allow; a named target may denote a runtime Contract View ([§8.12](../08-generics-constraints-and-contracts.md#812-runtime-contracts)).
 - A lone Name, without `::`, a path or TypeArguments, followed by OriginBraces and then `/` is a Semantics prefix (a pair binder with an Origin); the decision takes one token after `}`. In a Type, `{…}/` after any other Type name is an error; after an adaptation target that ends in such a name, the `/` is division, as in `x@Vec<f32>{a} / y` ([§F.9.4](#f94-adaptation-targets)).
 - A PathQualifier is a Core without a path as the base of an associated-Type projection ([§8.5.2](../08-generics-constraints-and-contracts.md#852-projections)), as in `(i32, u8).(C).Item` and `[4 of u8].Element`; a Function Type base is grouped, as in `((i32) -> i32).(C).Item`. No other grouped Type is a PathQualifier, so `(S).Item`, `(S?).(C).Item` and `(ref/S).(C).Item` are invalid. It is a Type-side form: the ContainerPath of a PlainNamedType and of a NamedCoreType has no PathQualifier as its head, and an adaptation target groups such a projection, as in `x@((i32, u8).(C).Item)` ([§F.9.4](#f94-adaptation-targets)).
 - OriginHeader, OriginBraces and OriginDeclaration are defined in [§F.8](#f8-origins).
+- At the start of a FunctionInput, a Name followed by `:` is the input's Name, also one that [§F.3.2](#f32-contextual-keywords) lists, as in `(owner: ref/User) -> ref{owner}/string`. The elements of a Tuple Type have no Names.
 
 ```kimi
 func first<T>(values: ref/Array<T>) -> ref{values}/T
@@ -403,7 +405,7 @@ ContractSelector     := ContainerPath | "(" ContractReference ")"
 ContractItem         := FunctionRequirement | PropertyRequirement | AssociatedTypeDeclaration
                       | AssociatedTypeSpecification | EffectSpecification | ConstraintClause
                       | Directive<ContractItem>
-FunctionRequirement  := "unsafe"? "func" Name GenericParameters?
+FunctionRequirement  := "unsafe"? "func" Name GenericParameters? OriginHeader?
                         ParameterList<PlainParameter> ("->" Type)?
                         RequirementConstraints?
 RequirementConstraints := IndentedList<ConstraintClause | OriginRelation | EffectClause>
@@ -445,7 +447,8 @@ RequirementAtom      := CallableRequirement | Type | Semantics | SemanticsCatego
                       | "(" Requirement ")"
 SemanticsCategory    := "value" | "valueborrow" | "object" | "objectborrow"
                       | "borrow" | "owning" | "reference"
-CallableRequirement  := "Callable" "<" (CallableReceiver ",")? FunctionType ">"
+CallableRequirement  := "Callable" "<" (CallableReceiver ",")? CallableSignature ">"
+CallableSignature    := FunctionType | "(" CallableSignature ")"
 CallableReceiver     := "ref" | "uniq" | "owner"
 ```
 
@@ -466,7 +469,7 @@ func apply<F>(f: ref/F, x: i32) -> i32
 ### F.6.3. Functions, parameters and bindings
 
 ```ebnf
-FunctionHeader       := Access? FunctionModifier? "func" Name GenericParameters?
+FunctionHeader       := Access? FunctionModifier? "func" Name GenericParameters? OriginHeader?
                         ParameterList<Parameter> ("->" Type)?
 FunctionModifier     := "unsafe" | "virtual"
 FunctionDefinition   := FunctionHeader FunctionBody
@@ -482,7 +485,7 @@ SpecializationDeclaration := "specialize" "func" Name TypeArguments
 OverrideDeclaration  := "override" "func" Name
                         "(" TaskSlot? TrailingList<PlainParameter>? ")"
                         ("->" Type)? FunctionBody
-ConstructorDeclaration := Access? "init" ParameterList<Parameter> BaseInitializer? FunctionBody?   // no Body only where [§22.1](../22-core-execution-and-foreign-functions.md#221-required-kimi-declarations) allows
+ConstructorDeclaration := Access? "init" OriginHeader? ParameterList<Parameter> BaseInitializer? FunctionBody?   // no Body only where [§22.1](../22-core-execution-and-foreign-functions.md#221-required-kimi-declarations) allows
 BaseInitializer      := ":" "base" "(" TaskSlot? TrailingList<Argument>? ")"
 DropDeclaration      := "drop" ExecutableBody
 ParameterList<P>     := "(" TaskSlot? (TrailingList<P> | List<P>? "!" TrailingList<P>)? ")"
@@ -501,7 +504,7 @@ Initializer          := "noinit" | Expression
 - Which lists admit the task slot is defined in [§24.2.1](../24-suspension-and-asynchronous-tasks.md#2421-form).
 - A BodilessFunctionDeclaration has no body and appears only where [§22.6](../22-core-execution-and-foreign-functions.md#226-foreign-function-imports) (an import) or [§22.1](../22-core-execution-and-foreign-functions.md#221-required-kimi-declarations) (a Kimi declaration without a definition) allows; a Body that holds only a leading region is a FunctionBody. Explicit specializations follow [§8.13](../08-generics-constraints-and-contracts.md#813-explicit-full-function-specialization), constructors [§6.3](../06-declarations-and-containers.md#63-constructors), and `drop` [§16.3](../16-scope-exit-and-destruction.md#163-destruction-declarations).
 - An OverrideDeclaration is valid only as a member of a derived struct, directly or in a conditional-conformance Block ([§6.4.3](../06-declarations-and-containers.md#643-calls-and-conditional-slots)), and its leading region holds no ConstraintClause or EffectClause ([§6.4.1](../06-declarations-and-containers.md#641-declarations)).
-- After `func`, a Name starts a function definition and `(` or `[` starts a FunctionExpression ([§F.9.1](#f91-productions)).
+- After `func`, a Name starts a function definition and `(`, `[` or `{` starts a FunctionExpression ([§F.9.1](#f91-productions)).
 
 ```kimi
 func find(task; value: i32 ! start: i32, end: i32) -> isize => 0
@@ -523,8 +526,8 @@ ComputedDeclaration  := Access? "computed" Name ":" Type
                         IndentedList<CustomAccessor>
 StoredAccessor       := Access? ("get" | "set") | CustomAccessor
 CustomAccessor       := Access? (GetterSignature | SetterSignature) AccessorBody
-GetterSignature      := "get" "(" AccessorReceiver? ")"
-SetterSignature      := "set" "(" (AccessorReceiver ",")? "value" ":" Type ")"
+GetterSignature      := "get" OriginHeader? "(" AccessorReceiver? ")"
+SetterSignature      := "set" OriginHeader? "(" (AccessorReceiver ",")? "value" ":" Type ")"
 AccessorReceiver     := "self" ":" Type
 AccessorBody         := Body<FunctionItem>
 PropertyRequirement  := "property" Name ":" Type
@@ -562,7 +565,7 @@ OriginRelation    := OriginExpression "outlives" OriginExpression
 OriginClauses     := IndentedList<OriginRelation>
 ```
 
-- An OriginHeader follows the generic parameters of a struct or enum and the Name of an associated-Type declaration. OriginBraces follow a Semantics word or pair binder ([§3.3.2](../03-types-and-values.md#332-nested-semantics-and-origin-annotations)), a TypeSegment ([§15.3.1](../15-ownership-and-lifetime-analysis.md#1531-origin-braces)), an associated-Type name in a reference ([§8.5.4](../08-generics-constraints-and-contracts.md#854-origin-parameters)) or, in an expression, a segment that denotes a Type ([§F.9.1](#f91-productions)); an associated-Type specification uses a SpecificationParameterList ([§F.6.2](#f62-contracts-requirements-and-conformance)).
+- An OriginHeader follows the generic parameters of a struct or enum and the Name of an associated-Type declaration, and stands right before the parameter list of a callable signature, a Function Type's included, except in a specialization or an override. OriginBraces follow a Semantics word or pair binder ([§3.3.2](../03-types-and-values.md#332-nested-semantics-and-origin-annotations)), a TypeSegment ([§15.3.1](../15-ownership-and-lifetime-analysis.md#1531-origin-braces)), an associated-Type name in a reference ([§8.5.4](../08-generics-constraints-and-contracts.md#854-origin-parameters)) or, in an expression, a segment that denotes a Type ([§F.9.1](#f91-productions)); an associated-Type specification uses a SpecificationParameterList ([§F.6.2](#f62-contracts-requirements-and-conformance)).
 - `Name ":"` entries are only for multi-slot Types, OriginDeclarations only where [§15.3.4](../15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification) permits them. A raw layer takes no OriginBraces ([§5.7](../05-raw-pointers-and-unsafe-memory.md#57-raw-pointers-that-a-value-keeps)). A Contract's own segment and an enum's own segment in a Case reference take no OriginBraces; the Containers before them keep theirs. No segment of a Case Pattern's qualifier ([§F.10](#f10-statements-bodies-and-patterns)) takes any. Types inside Type arguments keep theirs.
 - An intersection inside braces needs no grouping. Relation operands take full OriginExpressions.
 - OriginRelations are declaration metadata, attached one level below their owner or placed in a leading region ([§15.3.3](../15-ownership-and-lifetime-analysis.md#1533-declaration-attached-relations), [§7.5](../07-functions-and-callable-values.md#75-function-constraints)).
@@ -571,9 +574,9 @@ OriginClauses     := IndentedList<OriginRelation>
 struct View<T> {origin source}
     let items: ref{source}/Array<T>
 
-func pick<T>(a: ref/T, b: ref/T) -> ref{a}/T
+func pick<T is Iterator>(a: ref/T, b: ref/T) -> ref{a}/T
     b outlives a
-    T is Copy                  // Still in the leading region
+    T.Item is Copy             // Still in the leading region
     return a
 ```
 
@@ -628,7 +631,7 @@ TupleExpression  := "(" Expression "," TrailingList<Expression>? ")"
 ArrayExpression  := "[" TrailingList<Expression>? "]" | "[" ArrayLength "of" Expression "]"
 DictionaryExpression := "[" ":" "]" | "[" TrailingList<DictionaryEntry> "]"
 DictionaryEntry  := Expression ":" Expression
-FunctionExpression := "func" CaptureList? "(" TaskSlot? TrailingList<AnonymousParameter>? ")"
+FunctionExpression := "func" CaptureList? OriginHeader? "(" TaskSlot? TrailingList<AnonymousParameter>? ")"
                       ("->" Type)? ExecutableBody
 AnonymousParameter := Name (":" Type)?
 CaptureList      := "[" TrailingList<Capture>? "]"
@@ -696,7 +699,7 @@ In an expression, a `<` after a Name (in a postfix suffix, after `base.f`, or af
 
 1. It directly follows a Name, `Self` or a primitive Type name, with no whitespace or comment between them.
 2. The tokens after it, on the same line, form a `TypeArguments` closed by a matching `>`; a token beginning with `>` is split as in the generic-closer rule of [§F.2.1](#f21-tokens-comments-and-punctuation). A `>=` that leaves a lone `=` closes no Type arguments here.
-3. The token after that `>` is `(` or `.`, or a token that cannot begin an expression (for example `)`, `,`, `]`, `==`, `@`, `=>`, the line end, or `{` as in `Outer<i32>{a}.Inner.init(x)`).
+3. The token after that `>` is `(` or `.`, or a token that cannot begin an expression (for example `)`, `,`, `]`, `==`, `@`, `=>`, the line end, or `{` as in `Outer<i32>{a}.Inner.init(x)`). Where that `>` ends an adaptation target, the token may also be `+`, `-`, `*`, `^`, `[`, `..` or `..=`.
 
 Otherwise `<` is the less-than operator. The test uses tokens only, never name lookup, and a later failure never revises it. Everywhere else, including Type annotations, the operand of `is` and the Type argument of `@wrap` and `@bits`, a `<` after a Type name always begins Type arguments. After an open adaptation target, a following `(` or `[` is still a syntax error ([§F.9.4](#f94-adaptation-targets)).
 
@@ -707,7 +710,7 @@ let c = (p<q, r>(s))     // The generic call p<q, r>(s)
 let d = (p < q, r > s)   // Two comparisons: the first < is preceded by a space
 let h = f(i<n, c>=d)     // Two comparisons: >= would leave a lone =
 let e = x@Box<i32> == y  // Type arguments: == cannot begin an expression
-let g = (x@Box<i32>) + 1 // Grouped: + could begin an operand
+let g = x@Box<i32> + 1   // Type arguments: + may follow an adaptation target
 ```
 
 ### F.9.4. Adaptation targets
@@ -744,7 +747,7 @@ ExecutableItem   := Expression | LocalBinding | AttributedFunctionDefinition | S
                   | Directive<ExecutableItem>
 Statement        := DeferStatement | RequireStatement | DiscardStatement | TestVerification
 DeferStatement   := "defer" ExecutableBody
-RequireStatement := "require" Expression RequireJoin "else" ExecutableBody
+RequireStatement := "require" Condition RequireJoin "else" ExecutableBody
 RequireJoin      := NEWLINE?
 DiscardStatement := "_" "=" Expression
 TestVerification := "$" ("expect" | "require") "(" Expression ("," "message" ":" Expression)? ")"
@@ -766,16 +769,20 @@ unsafe
 LabelPrefix        := "label" Name ":"
 LabelableConstruct := IfExpression | MatchExpression | ForExpression | WhileExpression
                     | LoopExpression | DoExpression
-IfExpression       := "if" Expression ExecutableBody
-                      (BranchJoin "else" "if" Expression ExecutableBody)*
+IfExpression       := "if" Condition ExecutableBody
+                      (BranchJoin "else" "if" Condition ExecutableBody)*
                       (BranchJoin "else" ExecutableBody)?
 BranchJoin         := NEWLINE?
+Condition          := Expression
+                    | ConditionTerm ("and" ConditionTerm)*   // at least one NamedTerm
+ConditionTerm      := Comparison | NamedTerm
+NamedTerm          := BitOr "as" Name (":" Type)?
 MatchExpression    := "match" Expression IndentedList<MatchArm>
 MatchArm           := Pattern ("if" Expression)? ExecutableBody
 ForExpression      := "for" ForBinding "in" Expression ExecutableBody
 ForBinding         := ForSlot | "(" ForSlot "," TrailingList<ForSlot>? ")"
 ForSlot            := Name | "var" Name | "_"
-WhileExpression    := "while" Expression ExecutableBody
+WhileExpression    := "while" Condition ExecutableBody
 LoopExpression     := "loop" ExecutableBody
 DoExpression       := "do" ExecutableBody
 UnsafeExpression   := "unsafe" ExecutableBody
@@ -786,6 +793,7 @@ Transfer           := "return" Expression?
 ```
 
 - `label`, the Label Name, `:` and the construct keyword share one physical line ([§14.4](../14-control-flow.md#144-labels)).
+- `as` is no operator and has no precedence row. The Type of a NamedTerm is judged by [§13.6.5](../13-operators-and-assignment.md#1365-checked-casts-and-target-completion). A named condition stands on one line except inside a delimiter of a term ([§F.4.3](#f43-delimiters-and-continuation)); a longer one is written as nested `if`s or successive `require`s.
 - A match arm list is nonempty and admits no directive.
 - A parenthesized ForBinding follows the Tuple convention: `(a, b)` decomposes a pair and `(a,)` a one-element Tuple; `(x)` is a syntax error ([§14.6.1](../14-control-flow.md#1461-for-and-while)).
 - `to Label` and the operand start on the keyword's line. The operand is omitted exactly when the next token is the line end, end of file, a layout boundary, or an enclosing `,`, `)`, `]`, `else`, `=>` or parameter-list `!`; `:` and `and` never omit it. A Label and the first token of its operand are separated by whitespace or a block comment: `exit to work (x)`, never `exit to work(x)`. Meaning: [§14.5.1](../14-control-flow.md#1451-syntax-and-operands).

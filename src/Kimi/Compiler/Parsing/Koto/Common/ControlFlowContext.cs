@@ -137,6 +137,46 @@ public static partial class KotoHelper
         return node;
     }
 
+    // SPEC 14.10.1: the construct whose condition holds a named term, by itself or, misplaced, under an `or`, a `not` or parentheses
+    // (NamesTerm's search from the other end); null for a term misplaced anywhere else, a value that names nothing.
+    internal static Koto? ConditionOwner(Koto term)
+    {
+        while (term.Parent is BinaryKoto { Akind: KotoKind.And or KotoKind.Or } or UnaryKoto { Akind: KotoKind.Not } or ParenthesizedKoto)
+        {
+            term = term.Parent;
+        }
+
+        return term.Parent switch
+        {
+            IfKoto or WhileKoto => term.Parent, // Their Bodies are blocks, which no term is.
+            RequireKoto require when ReferenceEquals(term, require.Condition) => require,
+            _ => null,
+        };
+    }
+
+    // SPEC 14.10.1: whether a condition names a term, one that an `or`, a `not` or parentheses misplace included.
+    internal static bool NamesTerm(Koto condition)
+    {
+        while (true)
+        {
+            switch (UnwrapParentheses(condition))
+            {
+                case SyntaxFormKoto { Akind: KotoKind.NamedTerm }:
+                    return true;
+                case UnaryKoto { Akind: KotoKind.Not } not:
+                    condition = not.Operand;
+                    break;
+                case BinaryKoto { Akind: KotoKind.And or KotoKind.Or } logical when !NamesTerm(logical.Right):
+                    condition = logical.Left;
+                    break;
+                case BinaryKoto { Akind: KotoKind.And or KotoKind.Or }:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+    }
+
     internal static bool IsBodyExpression(Koto body) => body is ExpressionKoto and not CodeBlockKoto or FunctionKoto { IsAnonymous: true };
 
     // SPEC 14.7, 14.8: whether the child is a branch's or an arm's Body of its parent, the part the selection attached it as.

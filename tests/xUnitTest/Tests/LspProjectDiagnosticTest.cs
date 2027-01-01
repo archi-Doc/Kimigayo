@@ -2,6 +2,8 @@
 
 using System.Text.Json;
 using Kimi;
+using Kimi.Checking;
+using Kimi.Command;
 using Kimi.Compiler;
 using Xunit;
 
@@ -42,11 +44,13 @@ public sealed class LspProjectDiagnosticTest : IDisposable
 
     // DECISIONS R7-M160, its guard: a changed document is parsed again (CodeContext.Parse), so no change reaches an edit entry or
     // HirTables.Revoke; after the open, a change to a second text and the change back, each text's diagnostics are a fresh session's.
-    [Fact]
-    public async Task EachChangeIsCheckedAsAFreshSessionChecksItsText()
+    [Theory]
+    [InlineData(Broken, "func one() -> i32 => true\n")]
+    [InlineData("func one() -> i32 => true\n#if linux\nstruct Handle\n    let value: i32\n#if macos\nstruct Handle\n    let state: i32\n", "func one() -> i32 => true\n#if linux\nstruct Handle\n    let value: i32\n#if macos\nenum Handle\n    Closed\n")]
+    public async Task EachChangeIsCheckedAsAFreshSessionChecksItsText(string first, string second)
     {
         var path = Path.Combine(this.directory, "Hello.kimi");
-        string[] texts = [Broken, "func one() -> i32 => true\n", Broken];
+        string[] texts = [first, second, first];
         await using var client = new LspTestClient();
         await client.InitializeAsync($"{{\"checkQuietPeriodMs\":0,\"target\":\"{TargetProfile.Windows.Target}\"}}");
         await client.OpenAsync(path, texts[0]);
@@ -68,7 +72,7 @@ public sealed class LspProjectDiagnosticTest : IDisposable
             await fresh.InitializeAsync($"{{\"checkQuietPeriodMs\":0,\"target\":\"{TargetProfile.Windows.Target}\"}}");
             await fresh.OpenAsync(path, text);
             var diagnostics = (await fresh.ReceiveAsync(x => LspTestClient.IsPublish(x, LspTestClient.Uri(path)))).GetProperty("params").GetProperty("diagnostics");
-            Assert.NotEqual(0, diagnostics.GetArrayLength());
+            Assert.Equal(2, diagnostics.GetArrayLength());
             return diagnostics.ToString();
         }
     }
@@ -196,7 +200,7 @@ public sealed class LspProjectDiagnosticTest : IDisposable
         if (dependency)
         {
             this.WriteProject("Lib", ("main.kimi", Valid), "PackageId=\"lib\" PackageVersion=\"1\"");
-            var resolution = DependencyResolver.Resolve(project, TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken);
+            var resolution = DependencyResolver.Resolve(project, TestInputs.Disk(), TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken);
             DependencyLock.Update(DependencyLock.PathForProject(project), resolution, TestContext.Current.CancellationToken); // A check never restores.
         }
 
@@ -228,6 +232,39 @@ public sealed class LspProjectDiagnosticTest : IDisposable
 
         await client.ChangeAsync(main, 3, LspTestClient.Range(0, 0, 1, 0, string.Empty));
         Assert.Equal(0, (await client.PublishAsync(main)).GetArrayLength());
+    }
+
+    // SPEC 23.4: a diagnostic is the one that kimi check gives for the same inputs, its Note included where an input cannot be read: a
+    // source, a project file, a dependency's project file and a lock that another program holds, and a dependency whose file or whose folder
+    // is missing, which the host words differently.
+    [Theory]
+    [InlineData("App/main.kimi", true)]
+    [InlineData("App/App.kimiproj", true)]
+    [InlineData("Lib/Lib.kimiproj", true)]
+    [InlineData("App/App.kimi.lock.json", true)]
+    [InlineData("Lib/Lib.kimiproj", false)]
+    [InlineData("Lib", false)]
+    public async Task AnUnreadableInputHasTheNoteOfTheCommand(string input, bool held)
+    {
+        this.WriteProject("Lib", ("main.kimi", Valid), "PackageId=\"lib\" PackageVersion=\"1\"");
+        var project = this.WriteProject("App", ("main.kimi", Valid), string.Empty, "Lib={PackageId=\"lib\" PackageVersion=\"1\" Project=\"../Lib/Lib.kimiproj\"}");
+        var resolution = DependencyResolver.Resolve(project, TestInputs.Disk(), TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken);
+        DependencyLock.Update(DependencyLock.PathForProject(project), resolution, TestContext.Current.CancellationToken);
+        var path = this.PathOf(input.Split('/'));
+        using var hold = held ? new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None) : null;
+        if (!held)
+        {
+            Directory.Delete(this.PathOf("Lib"), true);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        }
+
+        var record = Assert.Single(Assert.Single(CheckJsonOutput.Create(new KimiOptions(), [project], DiskReader.Read, TestContext.Current.CancellationToken).Units).Diagnostics);
+        Assert.NotNull(record.Note);
+        await using var client = new LspTestClient();
+        await client.InitializeAsync($"{{\"checkQuietPeriodMs\":0,\"selectedProjects\":[{JsonSerializer.Serialize(project)}]}}");
+        var sent = Assert.Single((await client.PublishAsync(input.EndsWith(".kimi", StringComparison.Ordinal) ? path : project)).EnumerateArray());
+        Assert.Equal(record.Code, sent.GetProperty("code").GetString());
+        Assert.Equal($"{record.Message}\nnote: {record.Note}", sent.GetProperty("message").GetString());
     }
 
     [Fact]
@@ -286,6 +323,18 @@ public sealed class LspProjectDiagnosticTest : IDisposable
         await client.InitializeAsync($"{{\"checkQuietPeriodMs\":0,\"selectedProjects\":[{JsonSerializer.Serialize(project)}]}}");
         var diagnostics = await client.PublishAsync(project);
         Assert.Equal("ProjectLoadFailed_Kd", diagnostics[0].GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task TheDebugSettingReachesTheCheck()
+    {
+        const string Source = "#if debug\n    func one() -> i32 => true\n";
+        var project = this.WriteProject("App", ("main.kimi", Source));
+        await using var client = new LspTestClient();
+        await client.InitializeAsync("{\"checkQuietPeriodMs\":0,\"debug\":true}");
+        await client.OpenAsync(this.PathOf("App", "main.kimi"), Source);
+        await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Product {TargetProfile.Windows.Target}): Completed"));
+        Assert.Equal([[1]], await ListsAsync(client, this.PathOf("App", "main.kimi")));
     }
 
     [Fact]
@@ -445,7 +494,7 @@ public sealed class LspProjectDiagnosticTest : IDisposable
     {
         var library = this.WriteProject("Lib", ("main.kimi", "func two() -> i32 => 2 +\n"), "PackageId=\"lib\" PackageVersion=\"1\"");
         var project = this.WriteProject("App", ("main.kimi", Valid), string.Empty, "Lib={PackageId=\"lib\" PackageVersion=\"1\" Project=\"../Lib/Lib.kimiproj\"}");
-        var resolution = DependencyResolver.Resolve(project, TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken);
+        var resolution = DependencyResolver.Resolve(project, TestInputs.Disk(), TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken);
         DependencyLock.Update(DependencyLock.PathForProject(project), resolution, TestContext.Current.CancellationToken); // A check never restores.
         await using var client = new LspTestClient();
         await client.InitializeAsync();
@@ -499,6 +548,45 @@ public sealed class LspProjectDiagnosticTest : IDisposable
         await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Product {Linux}): Completed"));
         var lists = await ListsAsync(client, main);
         Assert.Equal([[1], []], lists);
+    }
+
+    // SPEC 23.4: the former target's Test unit stays until the new target's Product unit has reported, so an error of both is not sent anew.
+    [Fact]
+    public async Task AnErrorOfBothUnitsIsNotSentAgainWhenTheTargetIsReplaced()
+    {
+        const string Linux = "x86_64-unknown-linux-musl";
+        const string Source = "func one() -> i32 => true\n\n#Test\nfunc checks()\n    $expect(one() == 1)\n";
+        var project = this.WriteProject("App", ("main.kimi", Source));
+        var main = this.PathOf("App", "main.kimi");
+        await using var client = new LspTestClient();
+        await client.InitializeAsync();
+        await client.OpenAsync(main, Source);
+        await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Test {TargetProfile.Windows.Target}): Completed"));
+
+        this.WriteProject("App", ("main.kimi", Source), $"Targets={{\"{Linux}\"}}");
+        await client.NotifyAsync("workspace/didChangeWatchedFiles", $"{{\"changes\":[{{\"uri\":\"{LspTestClient.Uri(project)}\",\"type\":2}}]}}");
+        await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Test {Linux}): "));
+        Assert.Equal([[0]], await ListsAsync(client, main));
+    }
+
+    // SPEC 23.4 (PLAN G4187): when the project file names no target any more, its Test unit goes as its Product unit does, and their list with
+    // them: without a target nothing decides later whether the Test unit stays.
+    [Fact]
+    public async Task AProjectWithoutATargetRetiresItsTestUnitAndItsList()
+    {
+        const string Source = "func one( -> i32\n";
+        var project = this.WriteProject("App", ("main.kimi", Source));
+        var main = this.PathOf("App", "main.kimi");
+        await using var client = new LspTestClient();
+        await client.InitializeAsync();
+        await client.OpenAsync(main, Source);
+        await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Test {TargetProfile.Windows.Target}): Completed"));
+
+        this.WriteProject("App", ("main.kimi", Source), "Targets={}");
+        await client.NotifyAsync("workspace/didChangeWatchedFiles", $"{{\"changes\":[{{\"uri\":\"{LspTestClient.Uri(project)}\",\"type\":2}}]}}");
+        await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Product): Blocked"));
+        var lists = await ListsAsync(client, main);
+        Assert.Equal([[0, 0], []], lists);
     }
 
     // The start lines of each list sent for a document so far; the answer to a request follows every list of the results adopted before it.

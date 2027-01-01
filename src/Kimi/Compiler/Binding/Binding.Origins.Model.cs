@@ -425,7 +425,8 @@ public sealed class OriginParameter(string name, int slot, BoundOrigin origin, S
 /// <param name="Projection">The projection, over the declaration's own parameters.</param>
 /// <param name="Variance">Its variance in the storage.</param>
 /// <param name="Layers">What stands above it there.</param>
-internal record struct KeptProjection(BoundType Projection, OriginVariance Variance, PositionLayers Layers);
+/// <param name="Carried">Whether it is only part of what the declaration's premises give (<see cref="Binding"/>.StandsAt).</param>
+internal record struct KeptProjection(BoundType Projection, OriginVariance Variance, PositionLayers Layers, bool Carried);
 
 /// <summary>Shared ordered generic and Origin binders for one declaration.</summary>
 public sealed class DeclarationSchema(GenericSlot[] slots, OriginParameter[] origins)
@@ -478,7 +479,8 @@ public sealed class BoundOrigin
 
     public IReadOnlyList<BoundOrigin> Operands { get; }
 
-    /// <summary>Gets the value input carrying this Origin; distinct from its inference slot.</summary>
+    /// <summary>Gets the value input carrying this Origin; distinct from its inference slot. Below 0: an Origin of a signature at no input, as one that the
+    /// header of a nested signature declares.</summary>
     public int InputIndex { get; internal init; }
 
     // SPEC 15.2.3, 15.3.4 (DECISIONS BU-73, R7-M561): what a Type as a borrow layer stores it (Binding.StoredSignature, its one writer) holds in the
@@ -487,8 +489,11 @@ public sealed class BoundOrigin
     // compares the atom, so a Type closed to it is never one that a premise names: the question `is Owned` closes to `static` itself.
     internal static BoundOrigin Closed { get; } = new(OriginKind.Static, name: "static");
 
-    // SPEC 8.2.3, 8.10, 15.3.4: whether a Function Type quantifies the Origin, or an operand of the meet that it is (a result's omitted Origin is the
-    // meet of the per-call inputs, 15.4.3): the quantification structure of 8.2.3's Function row.
+    // The bit of the input in a set over a signature's inputs; none for an Origin at no input and past the 64th.
+    internal ulong InputBit => (uint)this.InputIndex < 64 ? 1UL << this.InputIndex : 0;
+
+    // SPEC 8.2.3, 8.10, 15.3.4: whether a Function Type quantifies the Origin, or an operand of the meet that it is (a result's `{a and b}` over
+    // two inputs, 15.3.1): the quantification structure of 8.2.3's Function row.
     internal bool IsPerCall { get; }
 
     // SPEC 15.6.4: whether this is what a part of a callable's signature that a contract shows at some choice of the callable (Binding.ChoiceOf, its one asker)
@@ -526,6 +531,9 @@ public sealed class BoundOrigin
     // every other atom, a Type parameter's and a pair target's included. The readers that relate such an atom by its parts read it.
     internal BoundType? Projection => this.OwnedType is { Kind: BoundTypeKind.AssociatedProjection } type ? type : null;
 
+    // SPEC 8.2.3, 15.2.3: the Type of an owned atom that a view may have under another name: an unresolved projection, or the target made of a Type (BoundType.Stands).
+    internal BoundType? Named => this.Projection ?? (this.OwnedType is { Stands: not null } made ? made : null);
+
     // SPEC 15.6.5, 15.3.4 (DECISIONS R7-M363): the declaration whose contract this atom belongs to, set when the atom is created: its
     // binder, except an owned atom's, which is its parameter's declaring declaration (Binding.OwnedOrigin). The ownership predicates read it
     // (Binding.InContract); identity, the interner's key and the atoms' order stay the binder's.
@@ -541,19 +549,9 @@ public sealed class BoundOrigin
 
     internal int TargetSlot { get; init; }
 
-    // A nested anonymous/local Function input is fixed in its enclosing body, never a temporary signature-evidence stand-in.
-    internal bool IsLocalInput { get; init; }
-
     // SPEC 10.8, 15.3.6: an inferred region, either temporary signature evidence or a body-local omitted Origin.
     // Its binder and slot give stable identity; local constraints and value flow determine the actual Loans.
     internal bool Open { get; init; }
-
-    // An open stand-in, which the body's solve values (a call's region, a call's variable for an evidence Origin): Open and not a local
-    // input, which is fixed in its enclosing body (SPEC 15 Nested signatures). Its readers (PLAN G1127 R1): the node that shows an
-    // unnamed Origin (StandInNode), J2's opening (OpensAsSlotRegion), which keeps only a stand-in, and the each-bound reading of a call's open region
-    // (the body oracle's source arm, UniversalRelations.Outlives, and SolvedStatic; PLAN G1756), which a local input, a region
-    // variable (Binding.LocalRegions' RegionVariable), never takes.
-    internal bool IsOpenStandIn => this.Open && !this.IsLocalInput;
 
     internal BindingSymbol? BorrowCondition { get; set; }
 
@@ -569,6 +567,12 @@ public sealed class BoundOrigin
     internal static int InputSlot(int level, int input)
         => input < RigidLevel ? checked((level * RigidLevel) + input)
             : throw new InvalidOperationException($"A compared signature has {RigidLevel} inputs or more (InternalInvariant; PLAN G2248).");
+
+    // SPEC 15.4.4: whether this is a local input, the region slot of a local (Binding.DeclaredRegion) that its annotation declares in an input of the
+    // innermost Function Type around it, a `var` local's region for a `let` too: a level below the local's other slots, so none of them is its atom.
+    internal bool IsLocalInput => this is { Kind: OriginKind.Inference, Open: false } && this.Slot < -RigidLevel;
+
+    internal static int LocalInputSlot(int slot) => slot - RigidLevel;
 
     // The level of a slot that InputSlot made.
     internal static int InputLevel(int slot) => slot / RigidLevel;
@@ -614,6 +618,10 @@ public readonly record struct BindingObligation(BindingObligationKind Kind, Koto
     // Type stands (RequireInputPremises: a literal, a default): the call owes it, and no Type of an argument states it.
     internal bool OfSignature { get; init; }
 
+    // SPEC 15.3.6: an own relation that its producer alone knows as one, since other rows name the same regions: of a Type argument of a call, which its solution owes
+    // (RequireFormation; what the callee writes gives none), or what a compared Type needs of an Origin that an initializer infers (Binding.BoundInitializerOrigin).
+    internal bool Own { get; init; }
+
     // SPEC 15.8.2 ("a callable that either calls, hands on or converts may supply, a callable by its contract"): a relation of a comparison that holds, whatever
     // proves it (Binding.PublishSupply). It is no row and no premise: only the reader that forms the comparison's rows takes it (FormComparisonRows, AddHandedBy), as a supply. A premise of a callee's input is one too (SupplyInput), which FormBodyRelation records.
     internal bool SupplyOnly { get; init; }
@@ -637,6 +645,10 @@ internal enum TypePosition : byte
     // declaration, from the operand (13.5.1; Owner is the conversion), or a Type argument in a Case Pattern, from the matched Type (6.5.2; Owner is
     // the Case reference).
     Given,
+
+    // SPEC 13.6.4, 13.6.5: the target of a runtime Type test or a checked cast, which writes no Origin: each one is `static`, but a Function Type's own (15.3.4) (Target
+    // completion's second row; Binding.CompleteTarget gives the first row's); Owner is the test or the cast's name (IsTestTarget).
+    TestTarget,
 
     // SPEC 15.3.6, 15.4.2 (PLAN G2771): a Type written in an expression of an executable body (a function's or an accessor's), outside a
     // local and a Pattern; Owner is the expression it parameterizes or qualifies (Binding.IntroducingExpression). Every reader reads it as
@@ -790,6 +802,19 @@ internal readonly struct CallableInstance
     // BeginRequest builds it from Assume alone.
     internal bool RequirementOnly { get; private init; }
 
+    // What the request asks for (BindingObligation's marks): neither, a fit of two parts, which is evidence of a region that it bounds; or what a Type needs of itself, a clause that a callable or
+    // its Type declares, or a layer's or a stored part's well-formedness, which gives a region nothing (SPEC 10.8, 15.3.6). Who asks says it (Needing), and each row that the request leaves
+    // to the body carries it (Binding.LeavesBodyRows, their one writer).
+    internal Koto? Clause { get; private init; }
+
+    internal bool WellFormed { get; private init; }
+
+    // Whether it asks what a Type needs of itself, an own relation of a Type with inference variables of its own (SPEC 15.3.6).
+    internal bool IsNeed => this.WellFormed || this.Clause is not null;
+
+    // The same comparison, asked for `clause`, or without one for a Type's well-formedness (WellFormedPremise.Clause).
+    internal CallableInstance Needing(Koto? clause) => this with { Clause = clause, WellFormed = clause is null };
+
     // The enclosing premises of a comparison nested in this one: this comparison's required signature before its own enclosing ones.
     // A signature that carries no Origin has no well-formedness, so it adds no node.
     internal ComparisonPremises? Enclosing => this.expected is { CarriesOrigin: true } required ? new(required, this.expectedBinder, this.outer) : this.outer;
@@ -821,19 +846,16 @@ internal readonly struct CallableInstance
 
         return false;
     }
-
-    // A per-call Origin of the required signature: the outer Origin of a direct required input, bound by that signature at its slot; an
-    // enclosing comparison's is not this one's.
-    internal bool IsRequiredSlot(BoundOrigin origin)
-        => this.expected is not null && this.expectedBinder is not null && origin is { Kind: OriginKind.Input, Occurrence: null } && ReferenceEquals(origin.Binder, this.expectedBinder) &&
-            (uint)origin.InputIndex < (uint)this.expected.Components[0].Components.Count && ReferenceEquals(this.expected.Components[0].Components[origin.InputIndex].Origin, origin);
 }
 
 // CallQualifier: the Type expression qualifies a called member in an expression (SPEC 15.4.4), whose omitted Origin slots the call
 // infers; Member judges them once the member is known.
 // Projected: the Type stands in a projection's subject or Contract reference, which the projection's Type does not hold (SPEC 8.2.3).
 // Inputs: the inputs of the Function Type whose result the Type is, as formed so far, since no node keeps a withheld one's (InputLoan).
-internal readonly record struct TypeBindingContext(TypePosition Position, Koto Owner, int Slot = 0, bool Direct = false, bool SuppressOuter = false, bool CallQualifier = false, bool Projected = false, BoundType? Inputs = null)
+// InExpression: the Type stands in an expression outside a local (SPEC 15.3.6, 15.4.4: a body, a Property's initializer, a default, a base call) or in a
+// length (9.7.2), whichever row completes what it omits. StandsInExpression (15.6.1: whose node owes its
+// clauses) holds in a local's initializer and at a conversion's target too.
+internal readonly record struct TypeBindingContext(TypePosition Position, Koto Owner, int Slot = 0, bool Direct = false, bool SuppressOuter = false, bool CallQualifier = false, bool Projected = false, BoundType? Inputs = null, bool InExpression = false)
 {
     internal TypeBindingContext Nested => this with { Direct = false, SuppressOuter = false };
 }
@@ -1047,5 +1069,8 @@ public sealed partial class Binding
 
         // Whether the row is one that a Callable condition leaves to the body (Binding.CallableRows; BindingObligation.Compared): what makes a way available, and none that the way leaves (AddWays).
         internal bool Compared { get; init; }
+
+        // Such a row's BindingObligation.WellFormed.
+        internal bool WellFormed { get; init; }
     }
 }

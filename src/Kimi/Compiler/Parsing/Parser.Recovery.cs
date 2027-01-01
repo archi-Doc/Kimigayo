@@ -18,6 +18,7 @@ public static partial class Parser
     internal static void SkipUnavailableDeclaration(ref TokenReader reader)
     {
         SkipItemForRecovery(ref reader);
+        reader.Written?.Omit(in reader);
         reader.ClearContext();
     }
 
@@ -25,17 +26,8 @@ public static partial class Parser
     /// <param name="reader">The token reader.</param>
     internal static void SkipDeclarationLine(ref TokenReader reader)
     {
-        // The reader stays at the line boundary, so the enclosing item ends there and the next line keeps its own statement.
-        if (reader.CurrentTokenKind != TokenKind.StartBlock)
-        {
-            reader.SkipUntil(TokenKind.Separator, TokenKind.EndBlock);
-        }
-
-        if (reader.TrySkipSeparatorsTo(TokenKind.StartBlock))
-        {
-            reader.SkipCurrentBlock();
-        }
-
+        reader.SkipLine(); // To the line boundary, so the enclosing item ends there and the next line keeps its own statement.
+        reader.Written?.Omit(in reader);
         reader.ClearContext();
     }
 

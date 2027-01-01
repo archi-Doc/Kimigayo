@@ -139,7 +139,7 @@ public sealed partial class Binding
     // atom being walked has none yet, and rests on itself. Met: the atoms being walked that this one's walk met again (evidenceMet). Givers: evidenceGivers.
     private Dictionary<(BoundType Type, BindingSymbol Contract), (List<OriginRelation>? Rows, HashSet<EvidenceRest> Awaits, HashSet<int> Met, HashSet<Giver> Givers)> evidenceRows = new();
 
-    // The walks in progress (EvidenceOf). Each asks at every conformance that it meets whether its paths hold, which rests on all below, so the proofs of the outermost are kept until it ends (ProofInRequest).
+    // The walks in progress (EvidenceOf). Each asks at every conformance that it meets whether its paths hold, which rests on all below, so its proofs are kept (KeepsProofs).
     private int evidenceWalks;
 
     // SPEC 8.3.3: the declared conformances whose clauses a use follows, each with the depth of its atom and its Type's height. One that is met again there at a taller Type is read
@@ -430,7 +430,7 @@ public sealed partial class Binding
 
     // The relation of a body that `row`, a condition of the evidence at `use`, is there.
     private static BindingObligation EvidenceRow(OriginRelation row, Koto use)
-        => new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, row.Longer, row.Shorter, Clause: row.Compared && ReferenceEquals(row.Syntax, use) ? null : row.Syntax)
+        => new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, row.Longer, row.Shorter, Clause: row.Compared && ReferenceEquals(row.Syntax, use) ? null : row.Syntax, WellFormed: row.WellFormed)
         {
             Cases = row.Compared ? row.Cases : Required(row.Cases), OnOpenPath = row.OnOpenPath, Compared = row.Compared,
         };
@@ -630,9 +630,10 @@ public sealed partial class Binding
         }
 
         // SPEC 8.6.1: what its Contract writes in a Constraint too, at the conforming Type: a projection there, which the Constraint names only resolved.
+        // One whose application failed (an Origin of its family that nothing declares, ApplyFamily) formed no Type: its record stands at the use.
         foreach (var projection in this.writtenProjections)
         {
-            if (projection.Signature is not null || ProjectionDeclarationOwner(projection.Use) is not ContractKoto contract)
+            if (projection.Signature is not null || ProjectionDeclarationOwner(projection.Use) is not ContractKoto contract || HirTables.TypeOf(((MemberAccessKoto)projection.Use).Right) is not { } written)
             {
                 continue;
             }
@@ -641,7 +642,7 @@ public sealed partial class Binding
             {
                 if (!path.Invalid && path.InheritedFrom is null && ReferenceEquals(path.Contract.Declaration, contract))
                 {
-                    PublishWellFormed(path, this.ContractType(HirTables.TypeOf(((MemberAccessKoto)projection.Use).Right)!, path.Scope, this.ConformanceSelf(path), normalize: false));
+                    PublishWellFormed(path, this.ContractType(written, path.Scope, this.ConformanceSelf(path), normalize: false));
                     PublishNamed(path);
                 }
             }
@@ -1182,8 +1183,8 @@ public sealed partial class Binding
                 return;
             }
 
-            var perCall = requirement is null && (QuantifiedBy(row.Longer, use) || QuantifiedBy(row.Shorter, use));
-            bool? its = owner is not DeclarationContainerKoto ? true : perCall ? false :
+            var perCall = requirement is null && (QuantifiedBy(row.Longer, null) || QuantifiedBy(row.Shorter, null));
+            bool? its = perCall ? false : owner is not DeclarationContainerKoto ? true :
                 requirement is not null && !(OfType(row.Longer, owner) && OfType(row.Shorter, owner)) ? false :
                 DeclarationAtom(row.Longer) && DeclarationAtom(row.Shorter) ? FormationRow(row.Longer, row.Shorter, owner) : null;
             if (its == false && row.Longer.Kind == OriginKind.Intersection)
@@ -2068,11 +2069,8 @@ public sealed partial class Binding
         }
         finally
         {
-            if (--this.evidenceWalks == 0 && !this.InferenceRequestOpen)
-            {
-                this.requestProofs.Clear();
-            }
-
+            this.evidenceWalks--;
+            this.EndProofs();
             enclosing.evidenceAwaits.UnionWith(this.evidenceAwaits.Where(x => x.Undecided || this.evidenceForming.Contains(x)));
             (this.evidenceRows, this.evidenceSupplies, this.evidenceGivers, this.evidenceAwaits) = enclosing;
         }
@@ -2214,7 +2212,7 @@ public sealed partial class Binding
             var row = this.comparisonRows[i];
             if (!row.SupplyOnly)
             {
-                rows.Add(new(row.Longer!, row.Shorter!, false, row.Clause ?? at.Use, row.Cases) { Compared = true });
+                rows.Add(new(row.Longer!, row.Shorter!, false, row.Clause ?? at.Use, row.Cases) { Compared = true, WellFormed = row.WellFormed });
             }
         }
 
@@ -2263,7 +2261,7 @@ public sealed partial class Binding
     // relation that its comparison leaves is one that still stands, so that A5 judges it.
     private bool LeftToBody(BoundConstraint constraint, BindingScope scope)
     {
-        if (this.callableRows.Count == 0 || this.JudgedBody(scope) is not { IsBody: true } body)
+        if (this.callableRows.Count == 0 || scope.Body is not { IsBody: true } body)
         {
             return false;
         }
@@ -2303,6 +2301,7 @@ public sealed partial class Binding
             return;
         }
 
+        Debug.Assert(at.Scope.Body == this.formingBody, "A clause is owed in the body that its scope stands in, where its proof looks for the rows (NotOwed; InternalInvariant; PLAN G4031).");
         constraint = this.NormalizeProofConstraint(constraint, at.Scope, out _);
         var (start, first) = (this.comparisonRows.Count, this.owedKeys.Count);
         var holds = this.LeavesPlaces(constraint, at.Scope, at.Use);
@@ -2332,7 +2331,7 @@ public sealed partial class Binding
     };
 
     // SPEC 8.2.3, 15.3.6: whether two Types are one but for the Origins at their places, each of which outlives the other, operand by operand of the longer end and never of the shorter one: by
-    // the premises, or by a row of the body where an end, as the use reads it, is or holds a region of the body. Two finite Origins and two raw Borrows agree by the premises alone (DECISIONS Q72).
+    // the premises, or by a row of the body where an end, as the use reads it, is or holds a region of the body, a Name of the annotation whose initializer is open among them (OpensAsLocalInput). Two finite Origins and two raw Borrows agree by the premises alone (DECISIONS Q72).
     private bool PlacesAgree(BoundType one, BoundType other, BindingScope scope, Koto use)
     {
         var (places, met, body) = (this.identityPlaces, this.identityMet, ScopeBody(scope));
@@ -2355,7 +2354,7 @@ public sealed partial class Binding
                 var (from, to) = (this.IdentityEnd(atom, scope.Owner, body, ref unused), this.IdentityEnd(shorter, scope.Owner, body, ref unused));
                 if (!this.OriginOutlivesRead(from, to, scope.Owner, ref unused))
                 {
-                    holds = (InferredIn(from, this.formingBody) || InferredIn(to, this.formingBody)) && this.ClassedIn(atom, this.formingBody) && this.ClassedIn(shorter, this.formingBody) &&
+                    holds = (InferredIn(from, this.formingBody) || InferredIn(to, this.formingBody) || this.OpensAsLocalInput(from, use) || this.OpensAsLocalInput(to, use)) && this.ClassedIn(atom, this.formingBody) && this.ClassedIn(shorter, this.formingBody) &&
                         !this.CasedAtCall(atom) && !this.CasedAtCall(shorter);
                     this.comparisonRows.Add(new(BindingObligationKind.OriginOutlives, use, BindingDeadline.BodyOrigins, null, atom, shorter) { Cases = RegionCases.Every, OnlyChecks = true });
                 }
@@ -2474,7 +2473,7 @@ public sealed partial class Binding
             return;
         }
 
-        if ((at.Given ? ImplTable.Builtin(type, contract) : this.BuiltinConformance(type, contract, at.Scope, at.Use)).Kind == ImplTable.BuiltinKind.Composed)
+        if ((at.Given ? ImplTable.Builtin(type, contract) : this.BuiltinConformance(type, contract, at.Scope, at.Use, out _)).Kind == ImplTable.BuiltinKind.Composed)
         {
             for (var i = 0; i < type.Components.Count; i++)
             {

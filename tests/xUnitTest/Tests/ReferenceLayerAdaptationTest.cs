@@ -145,8 +145,8 @@ public class ReferenceLayerAdaptationTest
     [InlineData(Viewed + "func f(slot: uniq/(rc/Viewed)) => slot.poke()", nameof(Kimi.DiagnosticCode.SharedPathAccess_Kd))] // R7-M209, Q13 (recode): was NoApplicableOverload_Kd
     [InlineData(Gauge + "func f(slot: uniq/(rc/Gauge))\n    let n = slot.level", null)]
     [InlineData(Gauge + "func f(slot: uniq/(obj/Gauge))\n    let n = slot.level", null)]
-    [InlineData(Gauge + "func f(slot: uniq/(obj/Gauge))\n    slot.level = 9", nameof(Kimi.DiagnosticCode.Unsupported_Kd))]
-    [InlineData(Gauge + "func f(slot: uniq/(obj/Gauge))\n    slot.level += 1", nameof(Kimi.DiagnosticCode.Unsupported_Kd))]
+    [InlineData(Gauge + "func f(slot: uniq/(obj/Gauge))\n    slot.level = 9", null)]
+    [InlineData(Gauge + "func f(slot: uniq/(obj/Gauge))\n    slot.level += 1", null)]
     // SPEC 7.3.3, 15.6.3: the valid twins of OriginRelationDiagnosticTest's object-kind receivers through layers, each result used within
     // b, which the met Origin satisfies; and an objref terminal, whose meet stops at the objref (its Origin a alone).
     [InlineData(ObjectNode + "func f(r: ref{origin b}/objuniq{origin a}/Node) -> ref{b}/i32 => r.view()", null)]

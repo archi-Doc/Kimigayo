@@ -96,7 +96,7 @@ public sealed partial class Binding
     // other than an Origin relation with both ends.
     private bool IsUnjudged(in BindingObligation obligation) => obligation switch
     {
-        { Discharge: OriginDischarge.CallBorrows } or { Kind: BindingObligationKind.OriginOutlives, Longer: not null, Shorter: not null } => false,
+        { Discharge: OriginDischarge.CallBorrows } or { Kind: BindingObligationKind.TypeFormation, Deadline: BindingDeadline.BodyOrigins } or { Kind: BindingObligationKind.OriginOutlives, Longer: not null, Shorter: not null } => false,
         { Length: not null } => HirTables.State(obligation.Use) == BindingState.Resolved && !this.IsVerifiedLengthObligation(obligation),
         { Kind: BindingObligationKind.OriginInference } => LocalBound(obligation.Use) && !this.IsVerifiedOriginObligation(obligation),
         _ => true,
@@ -122,7 +122,7 @@ public sealed partial class Binding
             return;
         }
 
-        var (at, longer, shorter, equality, condition) = (OutsideInputs(row.Use), row.Longer!, row.Shorter!, row.Equality, row.Cases.Fixed);
+        var (at, longer, shorter, equality, condition) = (JudgedAt(row), row.Longer!, row.Shorter!, row.Equality, row.Cases.Fixed);
         if (ReferenceEquals(longer, shorter))
         {
             return;
@@ -204,7 +204,7 @@ public sealed partial class Binding
     {
         foreach (var node in this.SummaryOf(projection).Nodes)
         {
-            if (SlotRegion(node) && !IsMutableDeclaration(node.Binder) && this.Region(node) is { Published.IsEmpty: true, FixedBy: not RegionFixing.Declaration })
+            if (SlotRegion(node) && !VarRegion(node) && this.Region(node) is { Published.IsEmpty: true, FixedBy: not RegionFixing.Declaration })
             {
                 return true;
             }
@@ -282,9 +282,8 @@ public sealed partial class Binding
     }
 
     // Whether an Origin relation has an end that ForeignDeclarationAtom classes foreign to the forming body, a meet by its operands as
-    // ClassifyMeet classes them (a Closure's result defaulting to the meet of its borrowed inputs, SPEC 15.4.3 rule 2; meets are flat).
-    // A call's argument fit relates the call's images and regions of its callee's Origins, never the callee's own atoms (a composite's
-    // value Type formed at the trial's parameter is completed at the call's, CompleteOperationTypes), so no call forms such a row.
+    // ClassifyMeet classes them (a Closure's result over the meet of its borrowed inputs, SPEC 15.3.1; meets are flat).
+    // A call's argument fit relates the call's images and regions of its callee's Origins, never the callee's own atoms, so no call forms such a row.
     private bool ForeignEnd(in BindingObligation obligation)
     {
         if (obligation is not { Kind: BindingObligationKind.OriginOutlives, Longer: { } longer, Shorter: { } shorter })

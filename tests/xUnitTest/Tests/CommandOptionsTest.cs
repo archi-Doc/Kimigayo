@@ -16,7 +16,7 @@ public class CommandOptionsTest
     // value; a removed option is invalid with any value and every other invalid option is reported where it is read; a repeated option
     // is invalid in any spelling (O-526 Q3), and each occurrence's value that reads is kept (PLAN G1715); each command takes its rows
     // (IMPL 20.3, 20.5, 20.6.2; restore's --Target, O-527); a word of dashes alone is an input, and an option after it is read (O-526
-    // Q2); the inputs follow the command's synopsis (IMPL 20.3; R9-M20): a placeholder takes any, tatara and lsp none, toolchain the
+    // Q2); the inputs follow the command's synopsis (IMPL 20.3; R9-M20): a placeholder takes any, tatara and csp none, toolchain the
     // word verify, compared exactly, and each other input or a missing word is its own error; on kimi's own line (the empty command,
     // which has no row) the first word, when it is an input, is an unknown command after the invalid options, and an option word or an
     // ill-formed word there is only its invalid option (IMPL 20.3; PLAN G1703).
@@ -60,9 +60,9 @@ public class CommandOptionsTest
     [InlineData("tatara", "help", "", "help", "Unexpected input: help. Use kimi help tatara.")]
     [InlineData("toolchain", "--Report r", "--Report=r", "", "Missing input: verify. Use kimi help toolchain.")]
     [InlineData("toolchain", "verify extra", "", "verify extra", "Unexpected input: extra. Use kimi help toolchain.")]
-    [InlineData("lsp", "a b", "", "a b", "Unexpected input: a. Use kimi help lsp.|Unexpected input: b. Use kimi help lsp.")]
+    [InlineData("csp", "a b", "", "a b", "Unexpected input: a. Use kimi help csp.|Unexpected input: b. Use kimi help csp.")]
     [InlineData("toolchain", "Verify", "", "Verify", "Unexpected input: Verify. Use kimi help toolchain.")]
-    [InlineData("lsp", "", "", "", "")]
+    [InlineData("csp", "", "", "", "")]
     [InlineData("", "bulid --Target x", "", "bulid x", "Unknown option: --Target|Unknown command 'bulid'. Use kimi help to list the commands.")]
     [InlineData("", "-- --Debug true", "", "-- true", "Unknown option: --Debug|Unknown command '--'. Use kimi help to list the commands.")]
     [InlineData("", "bulid x", "", "bulid x", "Unknown command 'bulid'. Use kimi help to list the commands.")]
@@ -120,7 +120,7 @@ public class CommandOptionsTest
     [InlineData("build", "kimi build <input>\n  --Target <value>\n  --Debug true|false\n  --locked [true|false]\n  --Manifest <file>\n  --Native <Name.link.json>")]
     [InlineData("check", "kimi check <input>\n  --Target <value>\n  --Debug true|false\n  --locked [true|false]\n  --Format text|json")]
     [InlineData("toolchain", "kimi toolchain verify\n  --Report <path>")]
-    [InlineData("lsp", "kimi lsp")]
+    [InlineData("csp", "kimi csp\n  --Mcp")]
     [InlineData("restore", "kimi restore <project>\n  --Target <value>")]
     [InlineData("emit", "kimi emit <input>\n  --Target <value>\n  --Debug true|false\n  --locked [true|false]")]
     [InlineData("run", "kimi run <input>\n  --Target <value>\n  --Debug true|false\n  --locked [true|false]\n  --no-build [true|false]")]
@@ -144,7 +144,7 @@ public class CommandOptionsTest
     [Fact]
     public void TheCommandsAreInTheOrderOfImpl()
     {
-        Assert.Equal(["restore", "check", "emit", "build", "run", "tatara", "test", "toolchain", "lsp"], KimiOptions.Commands.Select(x => x.Name));
+        Assert.Equal(["restore", "check", "emit", "build", "run", "tatara", "test", "toolchain", "csp"], KimiOptions.Commands.Select(x => x.Name));
     }
 
     // Each Commands row creates its own command (CommandUnit.Product.Execute runs it on the words after the row's name; no other list

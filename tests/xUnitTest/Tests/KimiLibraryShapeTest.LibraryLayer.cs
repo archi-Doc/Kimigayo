@@ -384,6 +384,7 @@ public partial class KimiLibraryShapeTest
             ["Binding.types.witnesses"] = Rule.Memo, // A requirement's target by requirement, Contract and Subst.
             ["Binding.types.erasedTypes"] = Rule.Memo, // A Type's erased form, structural.
             ["Binding.types.erasedSubsts"] = Rule.Memo, // A substitution's erased form, structural.
+            ["Binding.types.SubjectKeys"] = Rule.Memo, // A projection's key as a subject as written, structural: its associated Types' symbols and its first subject erased; no reset, as erasedTypes.
             ["Binding.types.settledTypes"] = Rule.Memo, // A Type's settled form (TyCtxt.Settled): a function of the Type until an edit (ResetDispatch), an open one of its query.
             ["Binding.types.settledSubsts"] = Rule.Memo, // A substitution's settled form, with the same lifetime.
             ["Binding.types.substs"] = Rule.Memo, // The substitution interner: a row is its own key, keyed by no Type (constraints' class).
@@ -468,7 +469,7 @@ public partial class KimiLibraryShapeTest
             ["Binding.retentionOccurred"] = Rule.Program,
             ["Binding.types.handedFound"] = Rule.Program, // HandedCallables' walk.
             ["Binding.types.handedSeen"] = Rule.Program,
-            ["Binding.types.handedHeld"] = Rule.Program, // HandedFunctions' held Closures and its answer.
+            ["Binding.types.handedRead"] = Rule.Program, // The Types that HandedFunctions read, and its answer.
             ["Binding.types.handedFunctions"] = Rule.Program,
             ["Binding.types.handedPast"] = Rule.Program, // HandedPast's answers, per HandedCallables query (G408-B).
             ["Binding.types.retentionBounds"] = Rule.Program, // A retention computation's handed callables (HandedSignatures, HandedInstances, InstanceParts).

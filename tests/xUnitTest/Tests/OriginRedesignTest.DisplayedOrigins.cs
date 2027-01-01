@@ -37,6 +37,7 @@ public partial class OriginRedesignTest
     [InlineData("a slot of the Type itself", TwoSlots + "    func f(self: ref/Self) -> ref{self.b}/i32 => self.right", "ref{self}/Pair{a: a, b: b}, ref{b}/i32")]
     [InlineData("a Function Type below a layer", "func f(g: ref/(() -> i32)) -> i32 => 0", "ref{g}/(() -> i32), i32")]
     [InlineData("a per-call Origin", "func f(g: (ref/i32) -> i32) -> i32 => 0", "(ref{<omitted origin: ref/i32>}/i32,) -> i32, i32")]
+    [InlineData("a meet of per-call Origins", "func f(g: (a: ref/i32, ref/i32, b: ref/i32) -> ref{a and b}/i32) -> i32 => 0", "(a: ref{a}/i32, ref{<omitted origin: ref/i32>}/i32, b: ref{b}/i32) -> ref{a and b}/i32, i32")]
     [InlineData("an omitted slot", TwoSlots + "func f(x: ref/i32, v: Pair{a: x}) -> i32 => 0", "ref{x}/i32, Pair{a: x, b: v.b}, i32")]
     [InlineData("a requirement's own Origins", "contract Q\n    func f(self: ref{origin k}/Self, x: ref{origin l}/i32) -> ref{k and l}/i32", "ref{k}/Self, ref{l}/i32, ref{k and l}/i32")]
     public void HoverShowsEveryOriginInBraces(string form, string source, string types)
@@ -70,8 +71,7 @@ public partial class OriginRedesignTest
         string Open(int count) => c.Binding.HoverTypeName(c.Types.Intern(type.Kind, type.Symbol, type.Semantics, (BoundType[])type.Components, originArguments: [.. Enumerable.Repeat<BoundOrigin>(null!, count), .. type.OriginArguments.Skip(count)]));
     }
 
-    // A record's Type shows the Origin of the borrow layer that failed, a projection its arguments; an Origin without a name has a sign that no
-    // program can write.
+    // A record's Type shows the Origin of the borrow layer that failed, a projection its arguments; a layer whose Origin has no name has no braces.
     [Theory]
     [InlineData("the layer", "func f(p: ref/i32, q: ref/i32) -> i32\n    let r: ref{p}/i32 = q\n    return 0", "ref{p}/i32")]
     [InlineData("static", "func f(q: ref/i32) -> ref{static}/i32 => q", "ref{static}/i32")]
@@ -81,18 +81,20 @@ public partial class OriginRedesignTest
     [InlineData("a meet", "func f(p: ref/i32, q: ref/i32, r: ref/i32) -> ref{p and q}/i32 => r", "ref{p and q}/i32")]
     [InlineData("a slot of the receiver", TwoSlots + "    func f(self: ref/Self, x: ref/i32) -> ref{self.a}/i32 => x", "ref{self.a}/i32")]
     [InlineData("a Function Type", "func f(a: ref/((i32) -> i32), b: ref/i32) -> i32\n    let c: ref{b}/((i32) -> i32) = a\n    return 0", "ref{b}/((i32) -> i32)")]
-    [InlineData("a meet with an unnamed Origin", "func f<s/T>(x: s/T, y: ref/i32) -> ref/i32\n    s is ref\n    let l = 1\n    return l@ref", "ref{<omitted origin: s/T> and y}/i32")]
+    [InlineData("a meet with a pair's Origin", "func f<s/T>(x: s{origin xOrigin}/T, y: ref/i32) -> ref{xOrigin and y}/i32\n    s is ref\n    let l = 1\n    return l@ref", "ref{xOrigin and y}/i32")]
+    [InlineData("an unnamed Origin", "func f<s/T>(x: s/T) -> ref/i32\n    s is ref\n    let l = 1\n    return l@ref", "ref/i32")]
     public void ARecordShowsTheOriginOfTheFailedLayer(string form, string source, string destination)
     {
         var record = Assert.Single(DiagnosticCorpus.Check(source + Main).Diagnostics);
         Assert.Equal((form, destination), (form, record.Reason!.Single(static x => x.Name == "destination").Value));
     }
 
-    // SPEC 8.5: the arguments of a projection by their names, never by the kind of an atom.
+    // SPEC 8.5: the arguments of a projection by their names, never by the kind of an atom; one without a name has a sign that no program can write.
     [Theory]
     [InlineData("a: ref/T", "a.peek()", "T.Item{a}")]
     [InlineData("a: ref/T, b: ref/T, c: bool", "(if c => a else => b).peek()", "T.Item{a and b}")]
     [InlineData("a: ref{static}/T", "a.peek()", "T.Item{static}")]
+    [InlineData("a: ref/ref/T", "a@follow.peek()", "T.Item{<omitted origin: ref/T>}")]
     public void ARecordShowsTheArgumentsOfAProjection(string inputs, string call, string actual)
     {
         var record = Assert.Single(DiagnosticCorpus.Check(Peek + "func f<T>(" + inputs + ") -> i32\n    T is Peek\n    let v = " + call + "\n    let y: i32 = v\n    return 0" + Main).Diagnostics);
@@ -142,6 +144,34 @@ public partial class OriginRedesignTest
         c = Bound($"{head}    let again: {displayed} = {value}\n    return 0");
         Assert.Equal(displayed, c.Binding.HoverTypeName(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<VariableKoto>().Single(static x => x.NameKoto.IdentifierName == "again").TypeKoto!.TypeOf()!));
     }
+
+    // SPEC 23.1: a record's Type names an Origin that no program can write by the words of the relation records: a local, the region of a
+    // local, an environment binding, a Pattern binding, each by its Name; a temporary by its first line. It holds no line and column, so a line
+    // above changes no record.
+    [Theory]
+    [InlineData("    var mine = it@move\n    let item = mine.next()\n    return item", "{<borrow origin: mine>}")]
+    [InlineData("    var mine = it@move\n    let lent = mine@uniq\n    let item = lent.next()\n    return item", "{<omitted origin: lent>}")]
+    [InlineData("    let item = make().next()\n    return item", "{<omitted origin: I> and <borrow origin: make()>}")]
+    [InlineData("    let item = held.next()\n    return item", "{held}")]
+    [InlineData("    var mine = it@move\n    let run = func [var mine@move] () -> i32\n        let item = mine.next()\n        return item\n    return 1", "{<omitted origin: I> and <borrow origin: mine>}")]
+    [InlineData("    let some: Option<I> = .Some(it@move)\n    match some@move\n        .Some(var two)\n            let item = two.next()\n            return item\n        .None => return 0", "{<omitted origin: I> and <borrow origin: two>}")]
+    [InlineData("    let item = kept(it@move, func () -> i32\n        let limit = 10\n        return limit\n    ).next()\n    return item\nfunc kept<I>(source: I, keep: () -> i32) -> I => source@move", "{<omitted origin: I> and <borrow origin: kept(it@move, func () -> i32…>}")]
+    public void ARecordNamesAnUnnamedOriginWithoutItsPlace(string body, string origins)
+    {
+        foreach (var above in new[] { string.Empty, "// A line above.\n" })
+        {
+            var check = DiagnosticCorpus.Check(above + "func f<I>(it: I, held: uniq/I, make: () -> I) -> i32\n    I is LendingIterator\n" + body + Main);
+            Assert.Equal($"expected i32, found Option<I.LentItem{origins}>", Assert.Single(check.Diagnostics, static x => x.Code == nameof(DiagnosticCode.TypeMismatch_Kd)).Label);
+        }
+    }
+
+    // SPEC 23.1, 11.3: an accessor's input by its Name, and a Borrow that is written over lines by its first one, in a relation record as in a Type.
+    [Theory]
+    [InlineData("contract Book\n    associate Page{origin o} for ref{o}/Self\n    func open(self: ref/Self) -> Self.Page{self}\nstruct Shelf<B>\n    B is Book\n    public computed best: B\n        get(self: ref/Self) => $abort(\"none\")\n        set(self: uniq/Self, value: B)\n            let page = value.open()\n            let n: i32 = page\n", "expected i32, found B.Page{<omitted origin: B> and <borrow origin: value>}")]
+    [InlineData("func page(row: ref/i32, keep: (i32) -> bool) -> i32 => 1\nfunc first(source: ref/i32) -> ref{static}/i32\n    return page(source, func (n: i32) -> bool\n        let limit = 10\n        return n < limit\n    )@ref\n", "requires the borrow page(source, func (n: i32) -> bool… outlives static, which is false")]
+    [InlineData("func kept(x: ref{static}/ref{static}/i32) -> () -> i32 => func [x] () -> i32 => x@follow@follow\nfunc f(p: ref{static}/i32, b: bool) -> () -> i32 => kept((if b => p else => p)@ref)\n", "requires the borrow (if b => p… outlives static, which is false")]
+    public void ARecordNamesAPlaceByItsNameOrTheFirstLineOfItsText(string source, string label)
+        => Assert.Equal(label, Assert.Single(DiagnosticCorpus.Check(source + Main).Diagnostics).Label);
 
     // SPEC F.8: no entry of a list begins with `<`, so the sign of an Origin without a name is no Origin of a program.
     [Theory]

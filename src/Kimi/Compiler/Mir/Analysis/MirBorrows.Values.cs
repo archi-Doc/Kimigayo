@@ -16,7 +16,7 @@ internal sealed partial class MirBorrows
         _ => 0,
     };
 
-    // Whether an rvalue's value is its first operand's (val, A3 5): a Use, an Adapt, a value-keeping Cast (Erasure, Upcast, between raw
+    // Whether an rvalue's value is its first operand's (val, A3 5): a Use, an Adapt, a value-keeping Cast (Erasure, a change of View, between raw
     // pointer Types, 5.4) or a raw pointer's displacement (5.3); the may-set (ValueOperands) reads it.
     // An operand of no Type, a derived temp's read (PLAN G1073, MirCases.KnownTypeOf), is no raw pointer (rule W). Each kind has its
     // row; a kind without one is an InternalInvariant.
@@ -25,7 +25,7 @@ internal sealed partial class MirBorrows
         MirRvalueKind.Use or MirRvalueKind.Adapt => true,
         MirRvalueKind.Cast => (MirCastKind)rvalue.Op switch
         {
-            MirCastKind.Erasure or MirCastKind.Upcast => true,
+            MirCastKind.Erasure or MirCastKind.Upcast or MirCastKind.ObjectDowncast => true,
             MirCastKind.Pointer => rvalue.Type is { IsPointer: true },
             MirCastKind.Integer or MirCastKind.Floating or MirCastKind.Numeric or MirCastKind.Wrap => false, // Numeric.
             MirCastKind.Bits or MirCastKind.IntToPointer => false, // A bit pattern.

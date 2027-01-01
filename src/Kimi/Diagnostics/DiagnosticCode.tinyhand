@@ -30,11 +30,6 @@
     Message="This declaration-attached block admits only Origin relation clauses"
     Label="expected an Origin relation here"
 
-  + Name="CallableOriginList_Kd"
-    Category="Language"
-    Message="A callable declaration has no Origin parameter list"
-    Label="Origin list is not permitted on this callable"
-
   + Name="OriginBracesTarget_Kd"
     Category="Language"
     Message="Origin braces must attach directly to a Semantics word or a named Type"
@@ -51,7 +46,7 @@
   + Name="AmbiguousBinding_Kd"
     Category="Language"
     Message="More than one declaration or operation remains applicable"
-    Evidence="candidates:Number"
+    Evidence="candidates:Number|requirement:Text"
     Label="no unique best candidate among {0} candidates"
 
   + Name="DuplicateBinding_Kd"
@@ -173,6 +168,8 @@
   + Name="MissingContractImplementation_Kd"
     Category="Language"
     Message="No implementation matches the Contract requirement after Type substitution"
+    Evidence="requirement:Text"
+    Label="{0} has no matching implementation"
 
   + Name="InvalidEffectBound_Kd"
     Category="Language"
@@ -189,7 +186,7 @@
   + Name="IncompatibleContractImplementation_Kd"
     Category="Language"
     Message="The identified implementation does not satisfy the Contract's constraints, Origins, result, or access contract"
-    Evidence="reason:Text"
+    Evidence="reason:Text,requirement:Text|reason:Text"
     Label="{0}"
 
   + Name="AssociatedTypeInferenceFailed_Kd"
@@ -201,7 +198,7 @@
   + Name="InvalidAssociatedType_Kd"
     Category="Language"
     Message="The associated Type has an ambiguous, missing, contradictory, or invalid complete-Type binding"
-    Evidence="left:Type,right:Type,associated:Text,first:Type,second:Type"
+    Evidence="left:Type,right:Type,associated:Text,first:Type,second:Type|requirement:Text"
     Label="at {0} = {1}, {2}'s Types {3} and {4} are not proven equal"
 
   + Name="InvalidCompileTimeCondition_Kd"
@@ -641,6 +638,11 @@
     Arguments="accessor:Text,written:Text"
     Evidence="required:Text"
     Label="a {0} receiver is {2}"
+
+  + Name="WholeReceiverUse_Kd"
+    Category="Language"
+    Message="In an open struct, the self of a uniq/Self body may be a part of a larger object: reach a part of it or call a function on it, never hold or write the whole exclusively"
+    Evidence="use:Enumeration"
 
   + Name="ParameterShapeMismatch_Kd"
     Category="Language"

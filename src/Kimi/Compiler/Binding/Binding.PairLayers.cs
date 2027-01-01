@@ -1,5 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
+using System.Numerics;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -16,7 +18,7 @@ public sealed partial class Binding
     /// <summary>Gets the steps the walks of one Type's parts took in the latest pass (PLAN G647): a layer (ref, uniq or pair) followed by
     /// LayersTerminal, a layer followed by PairSubject, PairTerminal, FormedApplication or SharedReferenceThroughLayers, a part entered
     /// by AddTypeClauseObligations, SolveOmittedOrigins, Occurs, Holds, Borrows or CExchangeable, a part a selected call's fit reads
-    /// (FormCallFitRows), and an owner-case level of the bare Reborrow rule (ReborrowedType); read by the scaling tests.</summary>
+    /// (FormCallFitRows), a part that Infer or MatchInputOrigins compares part by part, and an owner-case level of the bare Reborrow rule (ReborrowedType); read by the scaling tests.</summary>
     internal int TermWalkWork => this.termWalks;
 
     /// <summary>Decomposes a pair layer (SPEC 13.5.5): the original <c>s/T</c>, stored as the pair's whole Type, an annotated
@@ -115,6 +117,11 @@ public sealed partial class Binding
     // The pair, as PairBinder.Target names it, that `type` is an occurrence of over its own target (`t/X`, annotated or not); else null.
     private static BindingSymbol? OwnLayer(BoundType? type) => type is { Kind: BoundTypeKind.Parameter, Symbol: { Kind: BindingSymbolKind.SemanticsTarget } target } ? target : null;
 
+    // Whether a call finds a slot by the layer `type` (FrameSlot): one of a binder of the declaration whose header, `scope`, writes it.
+    private static bool IsCallSlot(BoundType type, BindingScope scope, TypePosition position)
+        => position is TypePosition.Parameter or TypePosition.Result or TypePosition.InstanceStorage or TypePosition.Explicit &&
+            scope.Owner is FunctionKoto { IsAnonymous: false } or StructKoto or EnumKoto && FrameSlot(CallSlotOwner(scope.Owner), type.Symbol!.Root) >= 0;
+
     // SPEC 8.2.3 Structure: a pair is its target exactly when its binder admits owner alone in this view, at every position that names the binder (`t/W<t/U>` is `W<U>`).
     // A Contract proof and its evidence must see the same target even in a scope without Type identity premises.
     private BoundType OwnerTarget(BoundType type, BindingScope scope)
@@ -127,16 +134,29 @@ public sealed partial class Binding
         return type;
     }
 
-    // SPEC 8.1.1, 8.2.3 Structure, 13.5.5 (PLAN G2467): the Type that `type`, written or read in `scope`, is there: an application `s/U` whose binder
-    // admits owner alone is `U`, as `owner/U` is, so whatever takes a Type apart, a pair slot's split first, meets no such layer. The original `s/T`
-    // stays: it is the binding that carries its binder's premises, and a slot that takes it takes the whole value. Its parts have been read so. Its
-    // readers are the entries of a Type into a scope: where it is written (BindType, and Written for a Signature as written), where it is read there
-    // (ContractTypeCore) and where a call forms a callee's layer under the caller's pair (LayerUnder). A Type written in an outer scope, where the binder
-    // is open, is read again in one whose premises hold more: a member's or a requirement's (DeclaredImage), a conformance path's reference (ReferenceOf),
-    // a premise (ReadsView), a base's argument (ComputeInheritedConformances). What a slot took apart before that stays so: LimitSplits records it, and
-    // ReadsParentsOtherwise a conformance whose parents were taken from it.
-    private BoundType WithoutOwnerLayer(BoundType type, BindingScope scope)
-        => type.Kind == BoundTypeKind.SemanticsApplication && this.IsItsTarget(type, scope, out var target) ? target : type;
+    // SPEC 8.1.1, 8.2.3 Structure, 13.5.5 (PLAN G1696, G2467): the Type that `type`, written or read in `scope`, is there: a layer `s/U` whose binder
+    // admits one Semantics `k` is `k/U` (Form: `U` itself for owner), so whatever takes a Type apart, a pair slot's split first, meets no such layer.
+    // Its parts have been read so. Its readers are the entries of a Type into a scope: where it is written (BindType, and Written for a signature), where it is
+    // read there (ContractTypeCore, for a body or a relation ReadHeads, and a class's Target), where a premise's pattern meets a Type so read (PatternPart)
+    // and where a call forms a layer: a callee's under the caller's pair (LayerUnder) and one that the callee's own clauses decide (CalleeHead).
+    // A Type written in an outer scope, where the binder is open, is read again in one whose premises hold more: a member's or a requirement's
+    // (DeclaredImage), a conformance path's reference (ReferenceOf), a premise (ReadsView), a base's argument (ComputeInheritedConformances). What a slot
+    // took apart before that stays so: LimitSplits records it, and ReadsParentsOtherwise a conformance whose parents were taken from it. The header of the
+    // declaration whose binder it is keeps the layer (IsCallSlot), but for owner alone, since a call finds a slot by it and takes what is matched there as
+    // evidence of its binder; and the original `s/T`, which carries the binder's premises, stays wherever it is written, under owner alone too (PLAN G4044).
+    private BoundType WithHead(BoundType type, BindingScope scope)
+        => TryPairLayer(type, out var whole, out var target) && this.HeadOf(whole, scope) is { } head && (head != SemanticsKind.Owner || type.Kind == BoundTypeKind.SemanticsApplication)
+            ? this.Form(head, target, this.OuterOrigin(type)) : type;
+
+    // The same for a declared Type that a body or a relation reads, at every depth (ContractTypeCore).
+    [return: NotNullIfNotNull(nameof(type))]
+    private BoundType? ReadHeads(BoundType? type, BindingScope scope)
+        => type is { ContainsPairLayer: true } ? this.types.Unrested(this.ContractType(type, scope)) : type;
+
+    // SPEC 8.2.3's pair row: the one Semantics that a pair's binder admits in this view, or that the premises prove what it is bound to has
+    // (`X is ObjectPayload`, `t is owner` of a bare `U`; ResultSemantics); null where the head is undetermined.
+    private SemanticsKind? HeadOf(BoundType whole, BindingScope scope)
+        => this.ResultSemantics(whole, scope, QuerySite.Nested) is var left && left.IsSingle() ? (SemanticsKind)BitOperations.TrailingZeroCount((uint)left) : null;
 
     // SPEC 8.1.1, 8.2.3: whether a Type is an application `s/U` to a target other than the pair's own in this view. There the owner case is U,
     // whose own outer layer shows. Over the pair's own target, U of its structure here (no Origin decides a layer, and a local's regions differ),
@@ -144,10 +164,9 @@ public sealed partial class Binding
     private bool AppliesToOther(BoundType type, BindingScope scope)
         => type is { Kind: BoundTypeKind.SemanticsApplication, Symbol: { } pair, Components: [var target] } && !(pair.Type is { } own && this.SameStructuralPart(target, this.CallableContractType(own, scope)));
 
-    // Whether a Type is a pair layer that is its target in this view: its binder admits owner alone, or the premises prove what it is bound to an owner
-    // Type (`X is ObjectPayload`, `t is owner` of a bare `U`; ResultSemantics).
+    // Whether a Type is a pair layer that is its target in this view.
     private bool IsItsTarget(BoundType type, BindingScope scope, out BoundType target)
-        => TryPairLayer(type, out var whole, out target) && this.ResultSemantics(whole, scope, QuerySite.Nested) == SemanticsMask.Owner;
+        => TryPairLayer(type, out var whole, out target) && this.HeadOf(whole, scope) == SemanticsKind.Owner;
 
     /// <summary>Gets the object Semantics a Type takes in every case and the View Target they share (SPEC 3.4.3, 8.1.1, 8.15.2): a
     /// concrete object handle's or borrow's own, and a pair layer's admitted set where it lies in the object family, each case an object

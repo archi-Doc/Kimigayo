@@ -70,7 +70,7 @@ public sealed partial class Binding
     // Those of each path's own Contract's clauses, at the path's reference (ReferenceAt: its key keeps the Self of the Contract that wrote it), which its
     // uses owe and its comparisons assume with its column; one on a family is an atom that holds for every value of its Origins, so no use owes it
     // (SupplyPremises) and its specification proves its rows. Then those of its Type's specifications, which the verification proves whole (ProveSpecification): the binding's own
-    // identity owes nothing here, and an heir's path has its base's (SPEC 8.6.2).
+    // identity owes nothing here, and an heir's path has its base's and what the heir's own lines need (SPEC 8.6.2, JudgeHeirSpecifications).
     private void AddClauseParts()
     {
         foreach (var path in this.impls.InPass.Paths)
@@ -89,11 +89,8 @@ public sealed partial class Binding
                 }
             }
 
-            if (path.InheritedFrom is null)
-            {
-                AddSpecifications(path.Declaration.Parent is SyntaxFormKoto syntax && TryConditionalBlock(syntax, out var block) ? block.Items : []);
-                AddSpecifications(((DeclarationContainerKoto)owner).Members);
-            }
+            AddSpecifications(path.InheritedFrom is null && path.Declaration.Parent is SyntaxFormKoto syntax && TryConditionalBlock(syntax, out var block) ? block.Items : []);
+            AddSpecifications(((DeclarationContainerKoto)owner).Members);
 
             void AddSpecifications(IReadOnlyList<Koto> items)
             {

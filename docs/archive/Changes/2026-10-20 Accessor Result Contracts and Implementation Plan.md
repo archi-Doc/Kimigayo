@@ -260,8 +260,8 @@ All are in the Front's area (Syntax, Binding, diagnostics, Hover, the extension)
 | [As Naming](<2026-10-20 As Naming Syntax and Implementation Plan.md>) | its list of spans in the test texts; rows of `SyntaxForm.cs`, `DiagnosticRequirement.tinyhand`, `syntax.json` | It lands first |
 | [Introduction-Site Requirements](<../../proposals/2026-10-21 Introduction-Site Requirements and Implementation Plan.md>) | `FunctionKoto.cs`, `SyntaxForm.cs` | This plan first; no shared rule |
 | [Unlabeled Exit](<2026-10-17 Unlabeled Exit from Do B.md>) | `Binding.ValueContext.cs`, another function; a row with a setter in its tests | Any order; the row is written in, or converted to, the accessor form of the day |
-| [Named Conditions](<../../implementing/2026-12-26 Named Conditions and Implementation Plan.md>) | rows of `SyntaxForm.cs`, `DiagnosticRequirement.tinyhand`, `syntax.json` | Independent; the later one merges |
-| [Named Alias](<../../implementing/2026-10-16 Named Alias Declarations.md>) | none | Independent |
+| [Named Conditions](<2026-12-26 Named Conditions and Implementation Plan.md>) | rows of `SyntaxForm.cs`, `DiagnosticRequirement.tinyhand`, `syntax.json` | Independent; the later one merges |
+| [Named Alias](<2026-10-16 Named Alias Declarations.md>) | none | Independent |
 | [Published Copy Verdicts](<2026-11-03 Published Copy Verdicts Plan.md>) | none; the Copy proof of a stored getter stays | Independent |
 | Parked branches of the three plans and of the repairs | accessors in their tests | Landed before, or converted by `carry.py` |
 | PLAN G1354 (a Property's access word stays pending) | `Parser.Properties.cs` | Independent; not repaired here |

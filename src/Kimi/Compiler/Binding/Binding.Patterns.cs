@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
 
@@ -23,13 +24,97 @@ public sealed partial class Binding
     public IReadOnlyList<PatternWarning> PatternWarnings => this.patternWarnings;
 
     /// <summary>Gets the current positional Pattern and coverage plan, including Invalid/Pending results.</summary>
-    /// <param name="match">The selected match syntax.</param>
+    /// <param name="construct">The selected syntax of the construct that owns the plan, such as a match.</param>
     /// <param name="plan">The current plan, or null if the syntax was replaced.</param>
-    /// <returns>Whether the current Binding pass indexed this match.</returns>
-    public bool TryGetMatch(MatchKoto match, out PatternPlan? plan) => this.matches.TryGetValue(match, out plan);
+    /// <returns>Whether the current Binding pass indexed this construct.</returns>
+    public bool TryGetMatch(Koto construct, out PatternPlan? plan) => this.matches.TryGetValue(construct, out plan);
 
     // A pattern's syntax node no check typed has the Unit Type (PatternMarker's rule; also the Case Name a member step settles).
     private static void CompletePatternSyntax(Koto node) => Complete(node, BoundType.Unit);
+
+    // SPEC 14.8.1: what the structural positions of a match over `subject` take apart: they selected every safe reference layer and qualifying pair layer.
+    private static BoundType BelowSubjectLayers(BoundType subject)
+    {
+        while (true)
+        {
+            if (subject.SafeReferent is { } referent)
+            {
+                subject = referent;
+            }
+            else if (TryPairLayer(subject, out _, out var target))
+            {
+                subject = target;
+            }
+            else
+            {
+                return subject;
+            }
+        }
+    }
+
+    // SPEC 14.8.4: the one table of covered domains, for the Patterns that unguarded arms write at one position: the Subject, or the one payload
+    // element of a Case, at any depth, whose Case Pattern is `within`. `type` is the position's Type past the layers that a structural Pattern
+    // selects there; `patterns` are the Patterns' indexes, sorted here by Case. What arms write at the elements of a Tuple, or of a Case with
+    // several, is never combined. The answer names the first lack in declaration order.
+    private static MatchCoverage Cover(ReadOnlySpan<BoundPattern> positions, BoundType type, Span<long> patterns, Koto? within)
+    {
+        var values = 0; // The bool values that appear, a bit each.
+        foreach (ref var pattern in patterns)
+        {
+            ref readonly var position = ref positions[(int)pattern];
+            if (position.WholePosition)
+            {
+                return new(MatchCoverageState.Exhaustive);
+            }
+
+            values |= position.Literal.Kind == PatternLiteralKind.Boolean ? 1 << (int)position.Literal.Bits : 0;
+            pattern |= (long)(position.Case?.Ordinal ?? 0) << 32;
+        }
+
+        if (type.Symbol?.Declaration is not EnumKoto enumeration || HirTables.Symbol(enumeration) is not { Adt.Cases: { Length: > 0 } cases })
+        {
+            return values == 3 ? new(MatchCoverageState.Exhaustive) :
+                new(MatchCoverageState.NonExhaustive, ReferenceEquals(type, BoundType.Boolean) ? MatchCoverageReason.BooleanValuesRequired : MatchCoverageReason.CatchAllRequired, Within: within);
+        }
+
+        patterns.Sort();
+        for (var i = 0; i < cases.Length; i++)
+        {
+            var count = 0;
+            var whole = false; // An arm has a whole-position Pattern at every payload element.
+            for (; count < patterns.Length && patterns[count] >> 32 == i; count++)
+            {
+                var element = (int)patterns[count] + 1;
+                var end = positions[element - 1].End;
+                patterns[count] = element; // The first element's Pattern, which is judged below where it is the only one.
+                while (element < end && positions[element].WholePosition)
+                {
+                    element = positions[element].End;
+                }
+
+                whole |= element == end;
+            }
+
+            if (count == 0)
+            {
+                return new(MatchCoverageState.NonExhaustive, MatchCoverageReason.MissingCase, i, within);
+            }
+
+            if (!whole)
+            {
+                var first = (int)patterns[0];
+                var lack = cases[i]!.Payload.Length == 1 ? Cover(positions, BelowSubjectLayers(positions[first].MatchedType!), patterns[..count], positions[first - 1].Source) : new(MatchCoverageState.NonExhaustive);
+                if (lack.State != MatchCoverageState.Exhaustive)
+                {
+                    return lack.Requirement == MatchCoverageReason.CatchAllRequired ? new(MatchCoverageState.NonExhaustive, MatchCoverageReason.WholePayloadRequired, i, within) : lack;
+                }
+            }
+
+            patterns = patterns[count..];
+        }
+
+        return new(MatchCoverageState.Exhaustive);
+    }
 
     private void ResetMatches()
     {
@@ -85,16 +170,17 @@ public sealed partial class Binding
         this.pass.Part.PreviousPatternNodes.Clear();
     }
 
-    private void IndexMatch(MatchKoto match)
+    // `construct` owns the plan (PatternPlan.Owner) and `subject` is its Subject's expression.
+    private void IndexMatch(Koto construct, Koto subject)
     {
-        if (!this.matchPlans.TryGetValue(match, out var plan))
+        if (!this.matchPlans.TryGetValue(construct, out var plan))
         {
             plan = new();
-            this.matchPlans.Add(match, plan);
+            this.matchPlans.Add(construct, plan);
         }
 
-        plan.Reset(match.Expression);
-        this.matches.Add(match, plan);
+        plan.Reset(subject);
+        this.matches.Add(construct, plan);
     }
 
     // A live match of the pass's modules that the pass did not index drops its plan (no corpus program or Binding test has one: PLAN
@@ -103,10 +189,9 @@ public sealed partial class Binding
     {
         for (var plans = this.matchPlans.Values.In(this.pass); plans.MoveNext();)
         {
-            var match = (MatchKoto)plans.Node;
-            if (!this.matches.ContainsKey(match))
+            if (!this.matches.ContainsKey(plans.Node))
             {
-                this.matchPlans.Remove(match);
+                this.matchPlans.Remove(plans.Node);
             }
         }
     }
@@ -215,6 +300,74 @@ public sealed partial class Binding
         // reads the arm bodies and the expected Type, never the Subject or the Patterns, and a failed body is one failed source of it.
         return this.FinishResult(match, resultContext);
     }
+
+    // SPEC 14.10.1: a named term, `E as x` or `E as x: T`: its plan has the positions that its test reads and the name's Binding below them, and no
+    // arm, so no coverage. One that fails names nothing: its name rests on it.
+    private BoundType? BindNamedTerm(SyntaxFormKoto term, BindingScope scope)
+    {
+        var (expression, name) = (term.Operands[0], term.Operands[1]);
+        var plan = this.matches[term];
+        plan.Reset(expression);
+        var bound = plan.SubjectType = this.BindNode(expression, scope);
+        plan.MovedPlace = KotoHelper.UnwrapParentheses(expression) is ConversionKoto transfer && HirTables.Conversion(transfer) == ConversionBinding.Transfer &&
+            this.IsBarePlace(transfer.Left) ? transfer.Left : null;
+        if (name is not SyntaxFormKoto binding)
+        {
+            return this.CompleteUntyped(term, name); // Cut at the syntax nesting limit (IMPL A.4): which of the two the term is, is not known.
+        }
+
+        if (!(binding.Operands is [_, var target] ? this.BindCheckedCast(plan, term, name, target, bound, scope) : this.BindOptionTerm(plan, term, name, bound, scope)))
+        {
+            this.MarkPatternTree(name, term, scope);
+            return null;
+        }
+
+        this.FormBindingTypes(plan, term, expression, this.BorrowsInPlace(expression, bound) ? null : bound);
+        this.AcquireReferenceBindings(plan); // Before the later terms and the Body, which state the name's atoms.
+        return Complete(term, BoundType.Boolean);
+    }
+
+    // SPEC 14.10.1: `E as x` holds where `E`, an Option also behind safe references, is Some, and binds the payload as the arm `.Some(let x)`
+    // of `match E` does, by its Subject, layers, positions and acquisition.
+    private bool BindOptionTerm(PatternPlan plan, SyntaxFormKoto term, Koto name, BoundType? bound, BindingScope scope)
+    {
+        var expression = plan.Expression;
+        var subject = this.AcquireSubject(term, expression, bound, out var borrow, out var mode);
+        (plan.SubjectBorrow, plan.Mode) = (borrow, mode);
+        if (subject is null)
+        {
+            this.CompleteUntyped(term, expression);
+            return false;
+        }
+
+        var reach = new PatternReach(PatternAccessMode.Owned, null, OwnedPart: mode == SubjectMode.ByValue);
+        var option = this.SelectLayers(plan, subject, scope, ref reach, out var layers);
+        if (!ReferenceEquals(option.Symbol, this.Library.Option))
+        {
+            this.RecordTypeMismatch(term, expression, bound!, new(null, MismatchForm.Option), ComparisonFailure.Shape);
+            return false;
+        }
+
+        this.AddTest(plan, subject, reach, layers, AdtDef.Case(option, this.Library.OptionSome), end: 2);
+        this.BindPattern(name, option.Components[0], scope, plan, 0, 0, reach);
+        return true;
+    }
+
+    // A position that a named term tests: the Some of an Option, or the handle of a checked cast. The test of a Place that the term moves from
+    // reads it where the Move does, so a failure of both is one record.
+    private void AddTest(PatternPlan plan, BoundType matched, in PatternReach reach, int layers, BoundEnumCase? some, int end)
+        => plan.PositionStorage.Add(new(
+            plan.MovedPlace ?? plan.Owner,
+            matched,
+            some is null ? BoundPatternKind.Cast : BoundPatternKind.Case,
+            plan.PositionStorage.Count - 1,
+            0,
+            end,
+            Case: some,
+            AccessMode: reach.Access,
+            ImplicitFollows: layers,
+            OwnedPart: reach.OwnedPart,
+            Dependency: reach.Origin));
 
     // SPEC 15.1.6 subject rule: the Subject mode is the access that the Subject Place grants to its first layer that
     // is not a safe reference. Reference layers that are all uniq/objuniq give Exclusive, and a ref/objref layer, or a
@@ -326,11 +479,11 @@ public sealed partial class Binding
             plan.Invalid = true;
         }
 
-        // SPEC 14.8.1: a Wildcard (and a grouping, bound as its operand) selects nothing.
+        // SPEC 14.8.1: a Binding and a Wildcard (and a grouping, bound as its operand) select nothing.
         var wildcard = syntax is IdentifierNameKoto { IdentifierName: "_" };
         var structural = !wildcard && syntax is not SyntaxFormKoto { Akind: KotoKind.BindingPattern };
         var layers = 0;
-        var type = wildcard ? matched : this.SelectLayers(plan, matched, structural, outer, ref reach, out layers);
+        var type = structural ? this.SelectLayers(plan, matched, outer, ref reach, out layers) : matched;
 
         if (structural && type.Semantics != SemanticsKind.Owner)
         {
@@ -446,7 +599,6 @@ public sealed partial class Binding
             AccessMode = reach.Access,
             ImplicitFollows = layers,
             OwnedPart = reach.OwnedPart,
-            SelectedType = type,
             Dependency = reach.Origin,
         };
         plan.PositionStorage[index] = position;
@@ -558,15 +710,16 @@ public sealed partial class Binding
 
     // The plan's one reading of its Subject Type's formation verdict, at its root position `syntax` (BindMatch; its recheck,
     // CompletePatternAcquisitions). The Subject carries that Type (PLAN G1278), so a refuted or unproven one records nothing here: its
-    // record is at the Type's formation site; the plan is Invalid. Invariant: this proof is never less decided than the judgment that
-    // records the Type's formation, a written site's in the same or an enclosing declaration, whose premises the match's scope includes,
-    // or, for a call result (its site is in the callee), the call's own proof at the call; so an Invalid plan's unproven root rests on an
-    // Unknown recorded at Final there.
+    // record is at the Type's formation site; the plan is Invalid. Invariant: but for one that waits for the regions of the body
+    // (AwaitsRegions), which fails no plan, this proof is never less decided than the judgment that records the Type's formation, a written
+    // site's in the same or an enclosing declaration, whose premises the match's scope includes, or, for a call result (its site is in the
+    // callee), the call's own proof at the call; so an Invalid plan's unproven root rests on an Unknown recorded at Final there.
     private bool ReadSubjectTypeVerdict(PatternPlan plan, Koto syntax, BoundType type, BindingScope scope)
     {
         var proof = this.CheckTypeConstraints(type, scope, syntax);
-        plan.Invalid |= proof != ConstraintProof.Proven;
-        return proof == ConstraintProof.Proven;
+        var failed = proof != ConstraintProof.Proven && !this.AwaitsRegions(proof, BelowSubjectLayers(type)); // A layer states no clause; that of a Subject borrowed in place is the match's own.
+        plan.Invalid |= failed;
+        return !failed;
     }
 
     private void CompletePatternAcquisitions()
@@ -598,9 +751,11 @@ public sealed partial class Binding
             if (plan.Coverage.State == MatchCoverageState.NonExhaustive)
             {
                 // SPEC 14.8.4: the reason a match lacks as a Reason, its Case's declaration index plus one packed above its byte (0 for
-                // none; R7-E3 E3c-2). B1 none: this runs once, after the positions' checks, which fail positions, never the match.
+                // none; R7-E3 E3c-2), and the Case Pattern whose payload element lacks it as a Related fact, none at the Subject. B1 none:
+                // this runs once, after the positions' checks, which fail positions, never the match.
                 var coverage = plan.Coverage;
-                this.Record(plan.Owner, BindingRequirement.NonExhaustiveMatch, [new(ProblemFactKind.Reason, SourceRef.Of(plan.Owner), (long)coverage.Requirement | ((long)(coverage.CaseIndex + 1) << 8))]);
+                var reason = new ProblemFact(ProblemFactKind.Reason, SourceRef.Of(plan.Owner), (long)coverage.Requirement | ((long)(coverage.CaseIndex + 1) << 8));
+                this.Record(plan.Owner, BindingRequirement.NonExhaustiveMatch, coverage.Within is { } within ? [reason, new(ProblemFactKind.Related, SourceRef.Of(within), 0)] : [reason]);
             }
 
             // Publish coverage warnings only after all Pattern Type checks have completed.
@@ -618,7 +773,8 @@ public sealed partial class Binding
     // where a judgment needs its answer). The one binding left with Owned access, a whole-Subject binding of a Subject borrowed in place
     // or of a reference-typed temporary, has a reference layer's Type, whose Copy its Semantics decides (SPEC 3.5.2): Copied for `ref/`,
     // `objref/` and raw, Moved (the Reborrow) for `uniq/` and `objuniq/`; its plan's Subject Type passed ReadSubjectTypeVerdict's
-    // recheck, so any other verdict there is a broken contract (F's C8 ruling 27, amending R4-M179). Its plan stays buildable and its
+    // recheck, so any other verdict there is a broken contract (F's C8 ruling 27, amending R4-M179). A part left with Owned access is the
+    // name of a checked cast over a stored `objref`, Copied by its Semantics whatever its View (SPEC 13.6.1). Its plan stays buildable and its
     // coverage stays the Patterns' (Invalid means a located Pattern or guard failure, or a Subject Type refuted or unproven at its
     // formation site; SPEC 14.8.4, 23.1.2).
     private void AcquireBinding(PatternPlan plan, int index)
@@ -626,6 +782,7 @@ public sealed partial class Binding
         var position = plan.PositionStorage[index];
         var acquisition = position.AccessMode != PatternAccessMode.Owned ? PatternAcquisition.Borrow
             : position.OwnedPart ? PatternAcquisition.Move
+            : position.Parent >= 0 ? PatternAcquisition.Copy
             : this.ProveCopy(position.MatchedType!, position.Source) switch
             {
                 ConstraintProof.Proven => PatternAcquisition.Copy,
@@ -636,8 +793,8 @@ public sealed partial class Binding
     }
 
     // SPEC 14.8.2, 14.8.3, 15.1.6: the one step that forms a construct's Pattern binding Types, run once its Patterns are bound (BindMatch,
-    // BindIteration): each standing Binding position's local takes BindingTypeOf of the part its layer step selected and the reach it
-    // published (SelectedType, AccessMode, Dependency), and its guard candidate a shared reference to the Place the binding takes during
+    // BindIteration): each standing Binding position's local takes BindingTypeOf of the part it matched and the reach its parent
+    // published (MatchedType, AccessMode, Dependency), and its guard candidate a shared reference to the Place the binding takes during
     // the guard alone, whatever the mode, the Copy capability and the Subject's own Origin, both read through the held value's opening.
     // A binding a Case leaf rested has no standing position (RestOnFailure), so it takes no Type and stores nothing.
     // The opening, SPEC 15.1.6, 14.8.3, 15.3.6 (O-735 (A): "A variable of that declaration, the local's or one that its initializer or
@@ -670,7 +827,7 @@ public sealed partial class Binding
                     {
                         declares = true;
                         opening.Store(position.Dependency);
-                        opening.Store(position.SelectedType!, visit);
+                        opening.Store(position.MatchedType!, visit);
                     }
                 }
             }
@@ -696,9 +853,13 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var selected = opening.Part(position.SelectedType!, OriginVariance.Covariant);
+                var selected = opening.Part(position.MatchedType!, OriginVariance.Covariant);
                 var dependency = position.Dependency is { } reached ? opening.Origin(reached, OriginVariance.Covariant) : null;
-                symbol.Type = this.BindingTypeOf(selected, new(position.AccessMode, dependency, position.OwnedPart), position.Source);
+                var shared = position.AccessMode == PatternAccessMode.Shared;
+                var borrow = position.Parent >= 0 && plan.PositionStorage[position.Parent].Kind == BoundPatternKind.Cast
+                    ? shared ? SemanticsKind.ObjRef : SemanticsKind.ObjUniq // The object below the handle.
+                    : shared ? SemanticsKind.Ref : SemanticsKind.Uniq;
+                symbol.Type = this.BindingTypeOf(selected, new(position.AccessMode, dependency, position.OwnedPart), borrow, position.Source);
                 if (position.CandidateSymbol is { } candidate)
                 {
                     var candidateOrigin = this.OriginAtom(CandidateOriginBinder(candidate), OriginKind.Projection, candidate.Slot);
@@ -736,81 +897,15 @@ public sealed partial class Binding
             return;
         }
 
-        // The structural positions selected every safe reference layer and qualifying pair layer (SPEC 14.8.1).
-        while (true)
+        foreach (var arm in plan.ArmStorage)
         {
-            if (subject.SafeReferent is { } referent)
+            if (arm.Syntax.Guard is null)
             {
-                subject = referent;
-            }
-            else if (TryPairLayer(subject, out _, out var target))
-            {
-                subject = target;
-            }
-            else
-            {
-                break;
+                plan.UnguardedPatterns.Add(arm.Pattern);
             }
         }
 
-        var caseCount = subject.Symbol?.Declaration is EnumKoto enumeration && HirTables.Symbol(enumeration) is { Adt: { } shape } ? shape.Cases.Length : 0;
-        for (var i = 0; i < caseCount; i++)
-        {
-            plan.CaseCoverage.Add(0);
-        }
-
-        var hasTrue = false;
-        var hasFalse = false;
-        for (var i = 0; i < plan.Arms.Count; i++)
-        {
-            if (plan.Arms[i].Syntax.Guard is not null)
-            {
-                continue;
-            }
-
-            var root = plan.PositionStorage[plan.Arms[i].Pattern];
-            if (root.WholePosition)
-            {
-                plan.Coverage = new(MatchCoverageState.Exhaustive);
-                return;
-            }
-
-            if (root.Kind == BoundPatternKind.Case)
-            {
-                var whole = true;
-                for (var child = plan.Arms[i].Pattern + 1; child < root.End; child = plan.PositionStorage[child].End)
-                {
-                    whole &= plan.PositionStorage[child].WholePosition;
-                }
-
-                var ordinal = root.Case!.Ordinal;
-                plan.CaseCoverage[ordinal] = Math.Max(plan.CaseCoverage[ordinal], whole ? (byte)2 : (byte)1);
-            }
-            else if (root.Literal.Kind == PatternLiteralKind.Boolean)
-            {
-                hasTrue |= root.Literal.Bits != 0;
-                hasFalse |= root.Literal.Bits == 0;
-            }
-        }
-
-        if (caseCount != 0)
-        {
-            for (var i = 0; i < caseCount; i++)
-            {
-                if (plan.CaseCoverage[i] != 2)
-                {
-                    plan.Coverage = new(MatchCoverageState.NonExhaustive, plan.CaseCoverage[i] == 0 ? MatchCoverageReason.MissingCase : MatchCoverageReason.WholePayloadRequired, i);
-                    return;
-                }
-            }
-
-            plan.Coverage = new(MatchCoverageState.Exhaustive);
-        }
-        else
-        {
-            plan.Coverage = hasTrue && hasFalse ? new(MatchCoverageState.Exhaustive) :
-                new(MatchCoverageState.NonExhaustive, ReferenceEquals(subject, BoundType.Boolean) ? MatchCoverageReason.BooleanValuesRequired : MatchCoverageReason.CatchAllRequired);
-        }
+        plan.Coverage = Cover(CollectionsMarshal.AsSpan(plan.PositionStorage), BelowSubjectLayers(subject), CollectionsMarshal.AsSpan(plan.UnguardedPatterns), null);
     }
 
     // Completes what BindPattern left unvisited: Unit, or resting on the nearest failure above it, a failed position or the failure it
@@ -869,18 +964,18 @@ public sealed partial class Binding
     {
         internal FamilyRows<PatternPlan?> Values => new(binding, static (table, b) => HirTables.In(table).Families.Matches.Enumerate(b));
 
-        internal PatternPlan this[MatchKoto match] => this.TryGetValue(match, out var plan) ? plan : throw new KeyNotFoundException($"`{match}` was not indexed in this pass.");
+        internal PatternPlan this[Koto construct] => this.TryGetValue(construct, out var plan) ? plan : throw new KeyNotFoundException($"`{construct}` was not indexed in this pass.");
 
-        internal void Add(MatchKoto match, PatternPlan plan)
+        internal void Add(Koto construct, PatternPlan plan)
         {
-            ref var row = ref HirTables.Of(match).Families.Matches.Ref(match.SyntaxId, binding);
-            row = row is null ? plan : throw new ArgumentException($"`{match}` was already indexed in this pass.", nameof(match));
+            ref var row = ref HirTables.Of(construct).Families.Matches.Ref(construct.SyntaxId, binding);
+            row = row is null ? plan : throw new ArgumentException($"`{construct}` was already indexed in this pass.", nameof(construct));
         }
 
-        internal bool ContainsKey(MatchKoto match) => this.TryGetValue(match, out _);
+        internal bool ContainsKey(Koto construct) => this.TryGetValue(construct, out _);
 
-        internal bool TryGetValue(MatchKoto match, [NotNullWhen(true)] out PatternPlan? plan)
-            => (plan = match.SyntaxOwner is { } table ? HirTables.In(table).Families.Matches.Get(match.SyntaxId, binding) : null) is not null;
+        internal bool TryGetValue(Koto construct, [NotNullWhen(true)] out PatternPlan? plan)
+            => (plan = construct.SyntaxOwner is { } table ? HirTables.In(table).Families.Matches.Get(construct.SyntaxId, binding) : null) is not null;
     }
 
     /// <summary>The `matchPlans` family's one accessor (DECISIONS BU-220): a kept family, the plan object a match keeps across rebinds (each
@@ -890,20 +985,21 @@ public sealed partial class Binding
     {
         internal FamilyRows<PatternPlan?> Values => new(binding, static (table, _) => HirTables.In(table).Families.MatchPlans.Enumerate());
 
-        internal void Add(MatchKoto match, PatternPlan plan)
+        internal void Add(Koto construct, PatternPlan plan)
         {
-            ref var row = ref HirTables.Of(match).Families.MatchPlans.Ref(match.SyntaxId);
-            row = row is null ? plan : throw new ArgumentException($"`{match}` already keeps a plan.", nameof(match));
+            ref var row = ref HirTables.Of(construct).Families.MatchPlans.Ref(construct.SyntaxId);
+            row = row is null ? plan : throw new ArgumentException($"`{construct}` already keeps a plan.", nameof(construct));
         }
 
-        internal void Remove(MatchKoto match) => HirTables.Of(match).Families.MatchPlans.Ref(match.SyntaxId) = null;
+        internal void Remove(Koto construct) => HirTables.Of(construct).Families.MatchPlans.Ref(construct.SyntaxId) = null;
 
-        internal bool TryGetValue(MatchKoto match, [NotNullWhen(true)] out PatternPlan? plan)
-            => (plan = match.SyntaxOwner is { } table ? HirTables.In(table).Families.MatchPlans.Get(match.SyntaxId) : null) is not null;
+        internal bool TryGetValue(Koto construct, [NotNullWhen(true)] out PatternPlan? plan)
+            => (plan = construct.SyntaxOwner is { } table ? HirTables.In(table).Families.MatchPlans.Get(construct.SyntaxId) : null) is not null;
     }
 
     /// <summary>The pattern nodes' and guard scopes' one accessor (DECISIONS BU-220): a kept family, whether the latest run of a node's pass
-    /// indexed it as a pattern node (the index walk's Pattern context) or a guard scope, a `(Pattern, Guard)` row in the node's module's
+    /// indexed it as a pattern node (the index walk's Pattern context) or a guard scope, the scope of a condition that names a term included
+    /// (PushCondition), a `(Pattern, Guard)` row in the node's module's
     /// NodeColumns at its SyntaxId (the two sets the pass's part held, one row by the key's two slots). The pass's reset copies its
     /// modules' rows into the part's previous-run lists, which its prune steps compare with the new run's, and empties them
     /// (ResetMatches); so a pass prunes against its own previous run and never removes a scope another pass indexed.</summary>
@@ -1000,7 +1096,7 @@ public sealed partial class Binding
                     this.Store(origin.Operands[i]);
                 }
             }
-            else if (origin is { IsOpenStandIn: true })
+            else if (origin is { Open: true })
             {
                 (this.variables ??= new(ReferenceEqualityComparer.Instance)).Add(origin);
             }

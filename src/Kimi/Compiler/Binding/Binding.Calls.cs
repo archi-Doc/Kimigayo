@@ -183,12 +183,11 @@ public sealed partial class Binding
             var several = false;
             BoundType signature = null!;
             var receiverKind = SemanticsKind.Owner;
-            BoundType? itemInstance = null;
-            var callable = callableType is not null && this.TryCallable(callableType, scope, out signature, out receiverKind, out several, out read, out itemInstance);
+            var callable = callableType is not null && this.TryCallable(callableType, scope, out signature, out receiverKind, out several, out read);
             if (callable)
             {
                 this.NoteBound(callee); // A name's or a member's callee is bound here, not by BindNode.
-                return this.BindValueCall(call, scope, this.ValueCallRow(call, signature), receiverKind, expected, itemInstance);
+                return this.BindValueCall(call, scope, this.ValueCallRow(call, signature), receiverKind, expected);
             }
 
             if (several)
@@ -569,22 +568,20 @@ public sealed partial class Binding
                 return null;
             }
 
-            receiverOperation = receiverOperation with { ObjectCompatibility = receiverOperation.BasePath is null ? ConstraintProof.Proven : ProjectedReceiverProof(symbol) };
             this.receiverOperations[call] = receiverOperation;
-            if (receiverOperation.ObjectCompatibility != ConstraintProof.Proven)
+            if (receiverOperation is { BasePath: not null, ParameterType.Semantics: SemanticsKind.ObjUniq })
             {
-                // Pending effect verification is an implementation boundary, not a
-                // completed public NotProven guarantee (SPEC 12.7).
+                // Valid (SPEC 9.6.1); a limit until PLAN G156: the borrow check loses the reservation at the view's upcast, so freed memory would be read.
                 return this.RecordPending(call, BindingRequirement.Unsupported, []);
             }
         }
 
-        for (var i = 0; i < argumentCount; i++)
+        for (var i = 0; i <= argumentCount; i++)
         {
             if (selectedOperations[i].MissingOrigin)
             {
                 // SPEC 15.3.6, 10.8: judged after selection; it never made the candidate inapplicable.
-                return this.FailPerCallOrigin(call, selected, solveFrame.Types, PartAt(call, i).Location);
+                return this.FailPerCallOrigin(call, selected, solveFrame.Types, i < argumentCount ? PartAt(call, i).Location : evaluation.Target.Receiver ?? call);
             }
         }
 
@@ -606,18 +603,14 @@ public sealed partial class Binding
         // lengths, the callee's Origins and per-call images, a requirement's Self); every reader below takes it, never a narrower copy.
         var solution = this.Solution(evaluation, winner, selected, selectedType);
 
-        // SPEC 8.2.3 (F's C2 ruling 268): the call publishes its instantiated result in its one form in the call's view, the form its
-        // Type takes there (BindAndAdaptNode), through the normalizer a value call's signature takes (TryCallable), once the call's regions
-        // have their values (RecordOpenings), which a projection reads. A result with no
-        // abstract part is its own form (F's C2 ruling 317 (2): over the whole suite no such result's form differed from it). Its result
-        // premises read the instance, the callee's result under the call's binding, never that form (WellFormedPremises' input contract).
-        if (solution.Type(returnType) is not { } instance)
+        // SPEC 8.2.3 (F's C2 ruling 268): the call publishes its instantiated result in its one form in the call's view (SlotSolution.InView), the
+        // form its Type takes there (BindAndAdaptNode), once the call's regions have their values (RecordOpenings), which a projection reads.
+        if (solution.Type(returnType) is not { } result)
         {
             return this.RecordPending(call, BindingRequirement.MissingType, []);
         }
 
-        var result = instance.HasAbstractPart ? this.CallableContractType(instance, evaluation.Scope) : instance;
-        this.RequireResultPremises(selected, instance, call, solution.Pairs); // SPEC 15.3.7: the callee's result premises.
+        this.RequireResultPremises(selected, result, call, solution.Pairs); // SPEC 15.3.7: the callee's result premises.
         var rests = evaluation.RestsOf(winner);
         if (rests is (var provider, var reference))
         {
@@ -626,7 +619,7 @@ public sealed partial class Binding
 
         var occurrence = selected.IsConstructor ? null : evaluation.Self ?? selectedType;
         this.BoundOccurrence(occurrence, evaluation.Scope, call);
-        this.FixCallRegions(call, result, selectedType, selectedOperations, defaults.AsSpan(0, evaluation.Evaluated[winner].DefaultsUsed));
+        this.FixCallRegions(call, result, selectedType, selectedOperations, defaults.AsSpan(0, evaluation.Evaluated[winner].DefaultsUsed), solution.Types[..CallOwnSlots(solution.Binder).Count]);
         this.RequireSlotSolutions(solution, call); // SPEC 15.3.6, 15.6.4 step 3 (PLAN G2225): owed, checked against the fixed solution.
         this.OweOccurrence(occurrence, call);
         this.OweMemberEvidence(symbol, solution.Pairs, selectedType, evaluation.Scope, call); // SPEC 8.6.1, 10.8: the conditions of the conformances that the call uses, against its fixed solution.

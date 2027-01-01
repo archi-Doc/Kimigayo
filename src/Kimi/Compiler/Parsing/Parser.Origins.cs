@@ -7,8 +7,8 @@ using Kimi.Diagnostics;
 namespace Kimi.Compiler;
 
 // Origin syntax (SPEC 8.1.2, 15.3.1, Appendix F.8): relations and attached relation blocks, Origin braces after a Type's or an associated
-// Type's declared Name, a Semantics word or a Type, which one reader reads (ParseOriginBraces), and the rejection of the
-// lists a Callable or an adaptation target takes none of.
+// Type's declared Name, before a callable's inputs, a Semantics word or a Type, which one reader reads (ParseOriginBraces), and the
+// rejection of the lists an adaptation target takes none of.
 // Input: a reader at the Origin syntax, or a parsed Type it annotates. Output: the nodes of the annotation, or the annotated Type.
 // Invariants: an item before text that a list's recovery skipped is a recovery (Parser.Recovery).
 // Prohibitions: what an Origin Name denotes, and whether a relation holds, belong to Binding and the ownership analyses.
@@ -16,7 +16,7 @@ public static partial class Parser
 {
     // What a place admits in braces (SPEC 15.3.1, 8.5.4, Admits): a Type name and a layer; an associated Type's declaration; its specification.
     private const OriginEntryKind InType = OriginEntryKind.Reference | OriginEntryKind.Declaration;
-    private const OriginEntryKind InDeclaration = OriginEntryKind.Declaration; // OriginHeader (F.8), of a struct, an enum or an associated Type.
+    private const OriginEntryKind InDeclaration = OriginEntryKind.Declaration; // OriginHeader (F.8), of a struct, an enum, an associated Type or a callable's signature.
     private const OriginEntryKind InSpecification = OriginEntryKind.Declaration | OriginEntryKind.Unused;
 
     // SPEC F.3.2: an item is an Origin clause where an OriginExpression, `outlives` and a token that begins an OriginAtom follow each other.
@@ -111,14 +111,34 @@ public static partial class Parser
         }
     }
 
-    /// <summary>Reports and consumes an Origin header written after a function or accessor Name; callables declare no Origin slots (SPEC 15.3.2).</summary>
-    /// <param name="reader">The token reader.</param>
-    private static void RejectCallableOriginList(ref TokenReader reader)
+    // SPEC 15.3.4, F.8: the OriginHeader of a callable signature, right before its inputs, or null where none is written. As a Type's header
+    // (ParseOriginHeader) it is one record at its first other entry, and every name that an entry writes stays declared, resting on that record.
+    private static OriginEntries? ParseSignatureHeader(ref TokenReader reader)
     {
-        if (reader.CurrentTokenKind == TokenKind.OpenBrace)
+        if (reader.CurrentTokenKind != TokenKind.OpenBrace)
         {
-            reader.AddDiagnostic(DiagnosticCode.CallableOriginList_Kd);
-            _ = ParseOriginBraces(ref reader, out _);
+            return null;
+        }
+
+        var entries = ParseOriginBraces(ref reader, out var cause);
+        if ((cause ?? RejectEntry(ref reader, entries, InDeclaration)) is not { } refused)
+        {
+            return entries;
+        }
+
+        var names = Array.ConvertAll(Array.FindAll(entries.Items, static x => WritesName(x)), static x => new OriginEntry(OriginEntryKind.Declaration, x.Span, x.Value));
+        var header = names.Length == 0 ? null : new OriginEntries(entries.Span, names);
+        RestHeader(ref reader, header, refused);
+        return header;
+    }
+
+    // The Names of a header rest on `cause`, the Error that left the header or an input of its signature unread, if there is one: how often the signature
+    // uses such a Name is then not known.
+    private static void RestHeader(ref TokenReader reader, OriginEntries? header, DiagnosticKey? cause)
+    {
+        foreach (var name in header?.Items ?? [])
+        {
+            RecoverItem(ref reader, name.Value, cause);
         }
     }
 
@@ -274,7 +294,7 @@ public static partial class Parser
         return new(SourceSpan.FromBounds(open.Start, Math.Max(items[^1].Span.End, close.End)), items);
     }
 
-    // Whether the entry at the reader begins with a slot's Name and ":".
+    // Whether the entry of Origin braces, or the input of a Function Type, at the reader begins with a Name and ":".
     private static bool NamesSlot(ref TokenReader reader) => reader.CurrentTokenKind.IsIdentifierOrContextualKeyword() && reader.PeekKind(1) == TokenKind.Colon;
 
     // SPEC 15.3.1 OriginEntry := (Name ":")? ("origin" Name | OriginExpression | "_"). Inside braces `origin` always begins a declaration.

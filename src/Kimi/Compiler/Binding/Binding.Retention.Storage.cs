@@ -246,13 +246,13 @@ public sealed partial class Binding
         BoundType? Image(BoundType type) => this.Instantiated(type, types) is { } image ? this.CallableContractType(image, premises) : null;
     }
 
-    // SPEC 8.2.3: for each Type parameter the projection that the clauses of `own` make one with it, of several one that no call chooses (OwnParameters, `declared` naming what it does); else null, as
+    // SPEC 8.2.3: for each Type parameter the projection that the clauses of `own` make one with it, of several one that no call chooses (OwnParameters, `declared` naming what it does, its own Types first in `parameters`); else null, as
     // for a parameter of the Contract's, which no call chooses, beside a projection that one does. Empty where the classes are undecided, which CalleeForms.Cut says.
     internal BoundType?[] StatedProjections(BindingScope own, BoundType?[] parameters, Subst declared)
     {
-        return HasTypeIdentity(own) && this.StatedClasses(own, parameters.OfType<BoundType>().ToHashSet()) is { } classes ? Array.ConvertAll(parameters, Projection) : [];
+        return HasTypeIdentity(own) && this.StatedClasses(own, parameters.OfType<BoundType>().ToHashSet()) is { } classes ? parameters.Select(Projection).ToArray() : [];
 
-        BoundType? Projection(BoundType? parameter)
+        BoundType? Projection(BoundType? parameter, int place)
         {
             var found = new List<BoundType>();
             if (parameter is not null)
@@ -260,10 +260,8 @@ public sealed partial class Binding
                 classes.ProjectionMembers(parameter, found);
             }
 
-            return found.Find(x => !Chosen(x)) ?? found.Find(x => Chosen(parameter!));
+            return found.Find(x => this.OwnParameters(declared, this.OwnedOrigin(x)!) is null) ?? (place < declared.Types.Length ? found.FirstOrDefault() : null);
         }
-
-        bool Chosen(BoundType type) => this.OwnParameters(declared, this.OwnedOrigin(type)!) is not null;
     }
 
     // Whether a view can give an abstract Type a form: a premise of its scope identifies Types, or the callee's identities left one bound.
@@ -1138,7 +1136,7 @@ public sealed partial class Binding
     private BoundType KnownPart(BoundType type, BindingScope premises, KnownRewrite parts)
     {
         var form = this.RebuildEachPart(type, OriginVariance.Covariant, ref parts);
-        if (form is not { Kind: BoundTypeKind.AssociatedProjection, Symbol: { } associated, Components: [var self, var reference] })
+        if (form is not { Kind: BoundTypeKind.AssociatedProjection, Components: [var self, _] })
         {
             return form;
         }
@@ -1148,35 +1146,45 @@ public sealed partial class Binding
             return this.ProjectionSpecification(form, premises, QuerySite.Nested) is { Subject: null, Type: { } item } ? item : form; // A built-in one declares none.
         }
 
-        self = this.OwnerTarget(self, premises);
+        BoundType? one = null;
+        foreach (var item in this.PathItems(form, premises))
+        {
+            if (item is null || (one is not null && !this.SameCompleteType(one, item)))
+            {
+                return form;
+            }
+
+            one = item;
+        }
+
+        return one is null ? form : parts.Part(one, OriginVariance.Covariant);
+    }
+
+    // What a projection is by each path of its Self that `premises` does not refute, none where the Self declares no conformance; null for a path that names no Type.
+    private BoundType?[] PathItems(BoundType projection, BindingScope premises)
+    {
+        var self = this.OwnerTarget(projection.Components[0], premises);
         if (self.Symbol is not { } owner || this.ConformancesOf(owner) is null)
         {
-            return form;
+            return [];
         }
 
         List<(BoundConformance Identity, BoundType Reference)> known = [];
-        this.KnownConformance(self, reference, default, known);
-        BoundType? one = null;
+        List<BoundType?> items = [];
+        this.KnownConformance(self, projection.Components[1], default, known);
         foreach (var (identity, _) in known)
         {
             foreach (var path in this.impls.PathsOf(identity))
             {
-                if (this.Unavailable(path, self, premises))
+                if (!this.Unavailable(path, self, premises))
                 {
-                    continue;
+                    items.Add(this.FormedBinding(path, new(projection.Symbol!, path.Contract)) is { } binding
+                        ? this.StoredType(this.SubstituteStoredOrigins(binding, projection.Symbol!.Declaration, (BoundOrigin[])projection.OriginArguments), self) : null);
                 }
-
-                var instance = this.FormedBinding(path, new(associated, path.Contract)) is { } binding ? this.StoredType(this.SubstituteStoredOrigins(binding, associated.Declaration, (BoundOrigin[])form.OriginArguments), self) : null;
-                if (instance is null || (one is not null && !this.SameCompleteType(one, instance)))
-                {
-                    return form;
-                }
-
-                one = instance;
             }
         }
 
-        return one is null ? form : parts.Part(one, OriginVariance.Covariant);
+        return [.. items];
     }
 
     // CalleeForm's rewrite of each part; an Origin stays as it is.

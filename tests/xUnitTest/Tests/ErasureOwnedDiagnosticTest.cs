@@ -89,6 +89,22 @@ public class ErasureOwnedDiagnosticTest
     public void AnAddressAddsNoOwnedOrigin()
         => Assert.Empty(Records(AddressInWrap + "    let f: () -> () = func [h@move] () => ()\n    f()\n"));
 
+    // SPEC 15.2.3, 23.1.2 (PLAN G3774): h rests on the header that names no slot. The capture names the meet of h and o, whose conjunct of h holds and whose
+    // conjunct of o fails by itself, at any depth of the capture: its record names o alone (an internal error before), so too the borrow m of a local, which cannot be static. Of h
+    // alone nothing is left to fail.
+    [Theory]
+    [InlineData("Option<ref{h and o}/i32>", "InvalidOriginBinding_Kd x.q | UnprovenConstraint_Kd func [e] () => (): the capture e depends on o, which is not static")]
+    [InlineData("Option<Option<ref{h and o}/i32>>", "InvalidOriginBinding_Kd x.q | UnprovenConstraint_Kd func [e] () => (): the capture e depends on o, which is not static")]
+    [InlineData("Option<ref{h and m}/i32>", "InvalidOriginBinding_Kd x.q | UnsatisfiedConstraint_Kd func [e] () => (): the capture e depends on the borrow n, which is not static")]
+    [InlineData("Option<(i32, Option<ref{h and m}/i32>)>", "InvalidOriginBinding_Kd x.q | UnsatisfiedConstraint_Kd func [e] () => (): the capture e depends on the borrow n, which is not static")]
+    [InlineData("Option<ref{h}/i32>", "InvalidOriginBinding_Kd x.q")]
+    public void AnOwnedRecordNamesNoOriginThatRests(string captured, string expected)
+    {
+        var source = "func id(x: ref/i32) -> ref{x.q}/i32 => x\nfunc k(o: ref/i32)\n    let n = 1\n    let m = n@ref\n    let h: ref/i32 = id(o)\n" + $"    let e: {captured} = .None\n    let f: () -> () = func [e] () => ()\n" + Main + "    return\n";
+        var output = DiagnosticCorpus.Check(source);
+        Assert.Equal(expected, string.Join(" | ", output.Diagnostics.Select(x => $"{x.Code} {Text(source, x.Span)}" + (x.Note?.Split("; ") is [_, var member] ? ": " + member : string.Empty))));
+    }
+
     // SPEC 7.7.4, 15.2.3 (PLAN G148 (1), the Origin-atom borrows read while a body binds; G147 rulings 11, 36): a named Closure erased at
     // a call's applicability in a nested body, whose environment holds an enclosing body's Borrow atom (Owned Unknown there), is judged by
     // ReceiverIndependence while the bodies bind and keeps its Unproven record, not the located limit. The atom: a capture's borrow of the

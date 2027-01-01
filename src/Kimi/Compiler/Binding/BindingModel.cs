@@ -538,8 +538,6 @@ public sealed class BindingSymbol
     // Intrinsic, a built-in target's Shim (PrepareBuiltinTargets); otherwise Body.
     internal IntrinsicDisposition Definition { get; init; }
 
-    internal List<BoundOrigin>? AggregateInputOrigins { get; set; }
-
     internal BoundType? WholeType { get; set; }
 
     // SPEC 8.1.2, 8.2.3 (DECISIONS R7-M841): the abstract Type that a layer selector stands for, whose outer Semantics the layers that name it take
@@ -742,7 +740,7 @@ public sealed class BoundType : IEquatable<BoundType?>
         // Components are complete before interning, so these summaries are exact and never revisited.
         var found = origin is not null || originArguments is { Length: > 0 };
         var slot = found || kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection;
-        var parameter = kind is BoundTypeKind.Parameter or BoundTypeKind.SemanticsAdaptation;
+        var parameter = kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection or BoundTypeKind.SemanticsAdaptation;
         var original = kind == BoundTypeKind.Parameter && symbol?.Kind == BindingSymbolKind.SemanticsTarget;
         BindingSymbol[] pair = [];
         var written = found || original;
@@ -761,7 +759,7 @@ public sealed class BoundType : IEquatable<BoundType?>
         var layered = symbol?.Selected is { namesAssociatedProjection: true };
         var pointer = this.IsPointer;
         var holds = kind is BoundTypeKind.Tuple or BoundTypeKind.FixedArray || symbol?.LibraryDeclaration == KimiDeclarationId.Option;
-        var height = instanceContext is null ? 0 : instanceContext.Height + 1;
+        var height = Math.Max(instanceContext?.Height + 1 ?? 0, symbol?.Selected?.height + 1 ?? 0);
         var perCall = this.Origin is { IsPerCall: true } || (originArguments is not null && Array.Exists(originArguments, static x => x is { IsPerCall: true })) ||
             instanceContext?.Any(static x => x.HoldsPerCall) == true;
         var varies = (kind == BoundTypeKind.Function && components is [{ carriesOrigin: true }, ..]) || instanceContext?.Any(static x => x.IdentityVaries) == true;
@@ -863,6 +861,7 @@ public sealed class BoundType : IEquatable<BoundType?>
         this.namesAssociatedProjection = projection;
         this.layersProjection = layered;
         this.height = height;
+        this.ProjectionDepth = subjectOnly ? this.Components[0].ProjectionDepth + (kind == BoundTypeKind.AssociatedProjection ? 1 : 0) : 0;
         this.HoldsPerCall = perCall;
         this.IdentityVaries = varies;
         this.Nesting = nesting + (kind == BoundTypeKind.Function ? 1 : 0);
@@ -1020,15 +1019,19 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// <remarks>Requirement accumulation only reads those two, so everything else is skippable.</remarks>
     internal bool CarriesOriginOrSlot => this.carriesOriginOrSlot;
 
-    /// <summary>Gets a value indicating whether this subtree contains a Type parameter, which a Type-identity premise
-    /// may substitute (SPEC 8.2).</summary>
+    /// <summary>Gets a value indicating whether this subtree contains a Type parameter or a pair's target (SPEC 8.1.1), which a
+    /// Type-identity premise may substitute (SPEC 8.2).</summary>
     internal bool ContainsParameter => this.containsParameter;
 
     /// <summary>Gets the height of this Type as an interned term (DECISIONS BU-71): 0 for a leaf, else 1 + the greatest height of its
-    /// children, the parts its identity holds as Types: its components and a Closure's whole context (<see cref="Subst.Height"/>).</summary>
+    /// children, the parts its identity holds as Types: its components, a Closure's whole context (<see cref="Subst.Height"/>) and the Type
+    /// that a made selector's stands for (<see cref="Stands"/>).</summary>
     /// <remarks>SPEC-neutral: a measure of the term, which no language rule reads; the instance collector bounds Type growth by it (PLAN
     /// G332). Its children are not <see cref="ContainsParameter"/>'s, which reads only a held context's instance (BU-60).</remarks>
     internal int Height => this.height;
+
+    /// <summary>Gets how many projections stand on this Type's first subject; a rested one counts as the projection it stands for (O-690 (a)).</summary>
+    internal int ProjectionDepth { get; }
 
     /// <summary>Gets a value indicating whether an Origin of this Type, of a component or of a Type its context binds is per call
     /// (<see cref="BoundOrigin.IsPerCall"/>), which the runtime identity keeps (SPEC 3.3.1; <see cref="TyCtxt.Settled(BoundType)"/>).</summary>
@@ -1357,6 +1360,10 @@ internal sealed class BindingScope(Koto owner)
     internal (int Environment, int Link, int Parent) ViewState { get; set; }
 
     internal FunctionKoto? Function { get; set; }
+
+    // SPEC 15.3.4, 15.6.1: the executable body that this scope stands in, whose rows prove what is asked here and whose regions are read here as that body reads them: the index
+    // walk's (IndexNode), whatever the body's kind; no body for a declaration's scope, where a region or a Borrow's Origin is fixed in none. A scope lent over another has that one's.
+    internal ExecutableBody Body { get => this.ReadsNoOrigin ? this.Parent!.Body : field; set; }
 
     // The scope's Type-namespace members: never a formal parameter (Parameters).
     internal Dictionary<string, BindingSymbol> Types { get; } = new(StringComparer.Ordinal);

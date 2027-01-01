@@ -286,9 +286,13 @@ public sealed partial class Binding
 
         // SPEC 10.8, 9.7.1, 8.6.4 (selfcall F1, PLAN G2798): a pattern under the frame's Type and length slots alone, a method's container
         // slots read from the declaring occurrence its frame is seeded from (CallSubstitution.Slot) and a requirement's Self from its
-        // column, then normalized in the caller's terms (CallType's order, selfcall SF-18); null where a slot it names is unbound, but for
+        // column, then in its form in the caller's terms (CallType's order, selfcall SF-18; InView); null where a slot it names is unbound, but for
         // the bare target of a pair, which evidence of its own fixes (SlotFrame.Targets).
-        internal readonly BoundType? FrameType(BoundType pattern)
+        internal readonly BoundType? FrameType(BoundType pattern) => this.InView(this.FrameImage(pattern));
+
+        // FrameType before the view forms it: an application of an associated Type stays one, at the callee's own Origins, which the call has not solved. A recursion's are the caller's
+        // too, so its view would answer by what the caller's premises say of the caller's Origins (CollectProjections asks the premises itself).
+        internal readonly BoundType? FrameImage(BoundType pattern)
             => this.Binding.DeclaredImage(
                 pattern,
                 SubstitutionOf(this.SlotOwner, this.DeclaringType, this.Types, this.Lengths) with { Self = this.Self, Targets = this.Frame.IsSet ? this.Frame.Targets : default },
@@ -420,7 +424,7 @@ public sealed partial class Binding
                 var marked = this.StandIns(restored.AsSpan(0, count), marks);
                 if (!marked || this.Prove(restored.AsSpan(0, count), false) != ConstraintProof.Proven)
                 {
-                    for (var i = 0; i < PartCount(this.Call) && marked; i++)
+                    for (var i = 0; i < marks.Length && marked; i++)
                     {
                         marks[i] = marks[i] with { MissingOrigin = false };
                     }
@@ -490,7 +494,7 @@ public sealed partial class Binding
                 }
 
                 var inference = this.BeginInference();
-                if (binding.SlotSkeleton(type, head, this.Frame.BindsCovariantly(g), waits, this.Call, inference, g) is not { } skeleton)
+                if (binding.SlotSkeleton(type, head, waits, this.Call, inference, g) is not { } skeleton)
                 {
                     continue;
                 }
@@ -547,34 +551,39 @@ public sealed partial class Binding
         // (SlotFrame.Targets). A result of another structure than the expected Type
         // (ResultMisfits), such as a Closure at a Function Type, has no place in it: as declared.
         internal readonly BoundType SkeletonResult(BoundType declared)
-        {
-            if (this.ResultMisfits || this.OriginInference is not { SlotVariableCount: > 0 } inference)
-            {
-                return declared;
-            }
+            => this.ResultMisfits || this.OriginInference is not { SlotVariableCount: > 0 } inference ? declared : this.InView(this.Erasing(declared, inference)) ?? declared;
 
+        // `declared` as the callee writes it (FrameImage), a slot's Type that names the callee's own Origins with `static` for each: in a recursive call they are the caller's there (CollectProjections).
+        internal readonly BoundType? CalleeImage(BoundType declared) => this.Erasing(declared, null);
+
+        // `declared` over the frame (FrameImage), a slot's Type with `static` for each Origin where it names no variable of `inference`, or, without one, where it names the callee's own Origins.
+        internal readonly BoundType? Erasing(BoundType declared, OriginInference? inference)
+        {
             var trial = this.Binding.infer.Snapshot();
             try
             {
                 for (var g = 0; g < CallOwnSlots(this.Binder).Count; g++)
                 {
-                    if (this.Types[g] is { CarriesOrigin: true } held && !this.Binding.NamesSlotVariable(held, inference))
+                    if (this.Types[g] is { CarriesOrigin: true } held && Erases(this.Binding, this.Binder, held, inference))
                     {
                         this.Frame.SetType(g, this.Binding.types.Erase(held));
                     }
 
-                    if (this.Frame.Targets[g] is { CarriesOrigin: true } target && !this.Binding.NamesSlotVariable(target, inference))
+                    if (this.Frame.Targets[g] is { CarriesOrigin: true } target && Erases(this.Binding, this.Binder, target, inference))
                     {
                         this.Frame.SetTarget(g, this.Binding.types.Erase(target));
                     }
                 }
 
-                return this.FrameType(declared) ?? declared;
+                return this.FrameImage(declared);
             }
             finally
             {
                 this.Binding.infer.Rollback(trial);
             }
+
+            static bool Erases(Binding binding, Koto binder, BoundType type, OriginInference? inference)
+                => inference is null ? binding.Quantifies(type, binder) : !binding.NamesSlotVariable(type, inference);
         }
 
         // G1128 (R1.3 (e) 3): after the call's solve, each skeleton takes its variables' values (SubstituteSlotVariables) and the
@@ -647,9 +656,7 @@ public sealed partial class Binding
             return new(waiting, blocked);
         }
 
-        // Each operation's parameter Type with the solution substituted, where it is complete, and the source and adapted Types its fit
-        // derived from the parameter Type (ValueAtParameter) derived again from the completed one by the same rule (ExpectedValueType;
-        // SPEC 10.2 row 2, 15.6.4 step 1); any other operation's source and adapted Types are the source's own and stay.
+        // Each operation's parameter Type with the solution substituted, where it is complete; its source and adapted Types stay.
         internal readonly void CompleteOperationTypes(Span<BoundArgumentOperation> operations)
         {
             for (var i = 0; i < operations.Length; i++)
@@ -658,11 +665,6 @@ public sealed partial class Binding
                     this.Type(this.Binding.ParameterOf(this.Signature, operation.ParameterIndex)!) is { } completed)
                 {
                     operations[i] = operation with { ParameterType = completed };
-                    if (operation.ValueAtParameter)
-                    {
-                        var value = this.Binding.ExpectedValueType(operation.Source!, completed, this.Scope, out _, out var borrow); // Only a composite's fit (FitComposite) sets ValueAtParameter.
-                        operations[i] = operations[i] with { SourceType = value, AdaptedType = borrow };
-                    }
                 }
             }
         }
@@ -747,6 +749,12 @@ public sealed partial class Binding
         // which the call's width covers (RequireOriginWidths).
         internal readonly Span<BoundOrigin> InputSpan() => this.Inputs.IsEmpty ? this.Inputs : this.Inputs.Slice(0, InputOriginCount(this.Binder));
 
+        // SPEC 8.2.3 (PLAN G3450): a part of the call takes the one form that its Type has in the call's view here, where the solution makes it, so every
+        // reader of the part meets that form: its evidence, its argument's fit, the choice between two candidates, the selected operation, the published
+        // result and the premises that it owes. A maker whose image another view reads (a conformance's requirement, DeclaredImage) gives none, and the
+        // call's bindings stay as written (FixCallSlots): the retention judge knows the call's own choice by them (OwnParameters).
+        private readonly BoundType? InView(BoundType? image) => image is null ? null : this.Binding.ClassForm(image, this.View, out _);
+
         // The pattern under the candidate's substitution, over `types` and `lengths`, its slots as solved or an open slot's atom (OpenType). SPEC 8.2.3, 15.3.6,
         // 8.15.2 (PLAN G3388): an identity reads a region of the call at the value that the call's solve gave it. That is the region's published value once the
         // candidate is selected (IdentityEnd), and a trial publishes none; so a projection that stays open is formed again with each region at its one value
@@ -757,7 +765,7 @@ public sealed partial class Binding
             var type = binding.CallType(pattern, this.Binder, types, this.View, this.Self, this.Origins, this.Inputs, this.DeclaringType, lengths, this.Call);
             if (type is not { NamesAssociatedProjection: true } || this.Kept is not [{ Opened.Count: not 0 } solved])
             {
-                return type;
+                return this.InView(type);
             }
 
             var (columns, image) = (binding.originScratch.Rent(width + this.Inputs.Length), new SolvedRegionImage(solved));
@@ -768,7 +776,7 @@ public sealed partial class Binding
                     columns[i] = (i < width ? this.Origins[i] : this.Inputs[i - width]) is { } origin ? binding.MeetImage(origin, ref image, out _) : null!;
                 }
 
-                return binding.CallType(pattern, this.Binder, types, this.View, this.Self, columns.AsSpan(0, width), columns.AsSpan(width, this.Inputs.Length), this.DeclaringType, lengths, this.Call);
+                return this.InView(binding.CallType(pattern, this.Binder, types, this.View, this.Self, columns.AsSpan(0, width), columns.AsSpan(width, this.Inputs.Length), this.DeclaringType, lengths, this.Call));
             }
             finally
             {
@@ -875,20 +883,22 @@ public sealed partial class Binding
 
         // A slot's own validity: a length is Unknown while unbound; a Type slot is checked when bound and Proven when it is unbound only
         // because it is unsolved.
-        // Replaces the open regions of each argument whose Callable signature holds one, marking that argument where one stands at S's own per-call input;
+        // Replaces the open regions of each slot's callable whose S holds one, marking its holder where one stands at S's own per-call input;
         // whether it marked one.
         private readonly bool StandIns(Span<BoundType?> slots, Span<BoundArgumentOperation> targets)
         {
             var binding = this.Binding;
             var marked = false;
-            for (var i = 0; i < PartCount(this.Call); i++)
+            for (var f = 0; f < CallSlotCount(this.Binder); f++)
             {
-                var source = PartAt(this.Call, i);
-                if (this.Binding.ParameterOf(this.Signature, this.Mapping[i]) is not { } parameter || this.CallableSlot(parameter) is not { } callableSlot ||
-                    BoundTypeOf(source) is null ||
-                    !binding.TryCallable(callableSlot, binding.ConstraintScope(this.Function), out var requiredSignature, out _) ||
-                    this.Type(binding.CallMemberPattern(requiredSignature, this.DeclaringType)) is not { } required ||
-                    binding.PerCallStandIn(required, source.Node!, required) is null)
+                if (this.Types[f] is not { } bound || !binding.TryCallableSlot(this.Binder, f, bound, this.Scope, out var stated, out _, out _) ||
+                    this.Type(this.Pattern(stated!)) is not { } required)
+                {
+                    continue;
+                }
+
+                var (i, _, source) = this.HolderOf(f);
+                if (binding.PerCallStandIn(required, source, required) is null)
                 {
                     continue;
                 }
@@ -897,11 +907,11 @@ public sealed partial class Binding
                 {
                     if (slots[g] is { } solution)
                     {
-                        slots[g] = binding.ReplaceOpenOrigins(solution, source.Node!, required);
+                        slots[g] = binding.ReplaceOpenOrigins(solution, source, required);
                     }
                 }
 
-                if (binding.PerCallStandIn(binding.ReplaceOpenOrigins(required, source.Node!, required, true), source.Node!, required) is not null)
+                if (binding.PerCallStandIn(binding.ReplaceOpenOrigins(required, source, required, true), source, required) is not null)
                 {
                     targets[i] = targets[i] with { MissingOrigin = true };
                     marked = true;

@@ -195,7 +195,8 @@ public sealed partial class Binding
 
     // Adds each position of `given` with each one at the same place of `taken`, or of what `taken` is a reference to (`behind`). Where two parts are not
     // one form, as a premise may give one of them, nothing shows which positions are one place: each of the one is added with each of the other, and
-    // the answer is false.
+    // the answer is false. The parts that two Types name say whether they are one; what a declaration keeps is no part of that, for the Origins alone may decide
+    // which path of the subject gives its form, and some are open in one of the two (SPEC 8.9.2; PLAN G4280).
     internal bool PairPositions(BoundType given, BoundType taken, bool behind, List<PositionPair> pairs)
     {
         this.BeginPairs(this.Listed(given), this.Listed(taken));
@@ -237,7 +238,7 @@ public sealed partial class Binding
         if (!formed)
         {
             var self = this.SelfType(type.Symbol!);
-            var written = this.OwnPartOf(self, part, index) is { } own ? this.KeptForm(own, self, type.Symbol!.Declaration) : null;
+            var written = this.OwnPartOf(self, part, index) is { } own ? this.StoredForm(own, this.scopes[type.Symbol!.Declaration]) : null;
             this.partPairs.Clear();
             this.BeginPairs(row, this.Listed(stored));
             if (written is not null)
@@ -275,7 +276,7 @@ public sealed partial class Binding
         }
 
         return (origin.Declaration is { } declaration && ReferenceEquals(declaration, callee?.Declaration)) || !this.ClassedIn(origin, body) ||
-            ((RoleOf(origin) is ProjectionRole.ClosureValue or ProjectionRole.CallResult || SolvedAtCalls(origin)) && !RunsIn(origin, body));
+            ((RoleOf(origin) == ProjectionRole.ClosureValue || SolvedAtCalls(origin)) && !RunsIn(origin, body));
     }
 
     // Whether a Type is a borrow or a pair layer, whose position a pair binder's own Origin is where the Type is the binder's argument.
@@ -420,6 +421,16 @@ public sealed partial class Binding
                     Reach(Part(part, i));
                 }
 
+                // SPEC 8.9.2 (PLAN G4280, G4307): a projection that its Self's paths leave open, for the Origins or for what a path waits for, leads on as each one gives it.
+                foreach (var item in part.Kind == BoundTypeKind.AssociatedProjection ? this.PathItems(part, this.EffectPremises(null)) : [])
+                {
+                    if (item is not null)
+                    {
+                        grows |= item.Height > TyCtxt.KeyHeightLimit;
+                        Reach(this.WithRawLayers(item, BoundTypeKind.KeptPointer));
+                    }
+                }
+
                 if (this.Keeper(part) is { } schema)
                 {
                     grows = schema.IsKeptPast || ++kept > TyCtxt.KeyCountLimit;
@@ -486,8 +497,8 @@ public sealed partial class Binding
     // KeptPointer, for what stands behind it counts as what a Field writes there; one in a Type argument shows nothing.
     private BoundType KeptPart(BoundType projection, BoundType type, Koto? reader)
     {
-        var part = this.KeptForm(projection, this.WithRawLayers(type, BoundTypeKind.Semantics), reader);
-        return part is null ? BoundType.Unit : this.WithRawLayers(part, BoundTypeKind.KeptPointer);
+        var part = this.KeptType(projection, this.WithRawLayers(type, BoundTypeKind.Semantics));
+        return part is null ? BoundType.Unit : this.WithRawLayers(reader is null ? part : this.StoredForm(part, this.scopes[reader]), BoundTypeKind.KeptPointer);
     }
 
     // A Type with each raw layer that a value of it has as one of `kind`, a raw pointer's or KeptPointer.
@@ -599,7 +610,8 @@ public sealed partial class Binding
     // PairPositions' walk of two parts, at `from` and `to` in the wholes of `givers` and `takers`; two that it has taken at such places give nothing new.
     private bool PairParts(BoundType given, in AbovePart from, BoundType taken, in AbovePart to, List<PositionPair> pairs)
     {
-        var (own, parts) = (PlacesOf(given).Own, this.PartsIn(given));
+        var (own, named) = PlacesOf(given);
+        var parts = this.PartsIn(given);
         var (gives, takes) = (this.HasPosition(given), this.HasPosition(taken));
         if (!gives || !takes)
         {
@@ -637,7 +649,7 @@ public sealed partial class Binding
         var agree = true;
         for (var i = 0; i < parts; i++)
         {
-            agree &= this.PairParts(this.PartOf(given, i), this.Below(this.givers, from, given, i), this.PartOf(taken, i), this.Below(this.takers, to, taken, i), pairs);
+            agree &= this.PairParts(this.PartOf(given, i), this.Below(this.givers, from, given, i), this.PartOf(taken, i), this.Below(this.takers, to, taken, i), pairs) || i >= named;
         }
 
         return agree;

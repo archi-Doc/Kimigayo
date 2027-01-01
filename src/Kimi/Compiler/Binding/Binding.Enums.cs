@@ -166,14 +166,14 @@ public sealed partial class Binding
         BoundType? type;
         if (qualifier is TypeSemanticsKoto { Type: not null } || this.NamedAliasOf(qualifier) is not null || (symbol.SelfOf is not null && BracedName(qualifier) is not null))
         {
-            type = this.BindType(qualifier, scope, this.TypeContext(qualifier, scope) with { SuppressOuter = true });
+            type = this.BindType(qualifier, scope, this.TypeContext(qualifier) with { SuppressOuter = true });
         }
         else if (WritesOwnList(qualifier))
         {
             // Only nested complete Type arguments carry annotations here. Enum Origin slots
             // are determined by the construction's expected Type and payloads. The written list forms the qualifier's Type (FormedTypeRows).
             FormedTypeRows.Add(qualifier, this.formingBody);
-            type = this.BindTypeStructure(qualifier, scope, this.TypeContext(qualifier, scope));
+            type = this.BindTypeStructure(qualifier, scope, this.TypeContext(qualifier));
         }
         else if (symbol.SelfOf is not null)
         {
@@ -675,7 +675,7 @@ public sealed partial class Binding
 
             if (call is not null)
             {
-                this.FixCallRegions(call, result, null, operations.AsSpan(0, done), []);
+                this.FixCallRegions(call, result, null, operations.AsSpan(0, done), [], solution.Types[..CallOwnSlots(solution.Binder).Count]);
             }
 
             if (forms)
@@ -693,7 +693,7 @@ public sealed partial class Binding
             // PLAN G1278: an acquisition judges the Enum's clauses only where it forms its Type; else it carries a Type its site judges.
             Span<BoundOrigin> single = [BoundOrigin.Static];
             var proof = forms ? this.CheckConstraints(declaration.ConstraintNodes, OccurrenceOf(result, single), scope, use) : ConstraintProof.Proven;
-            if (proof != ConstraintProof.Proven)
+            if (proof != ConstraintProof.Proven && !this.AwaitsRegions(proof, result))
             {
                 return proof == ConstraintProof.Unknown ? this.FailUnprovenConstraint(use, this.TakeUnknownFact(), BindingState.Unresolved) : this.RecordConstraint(use, proof, [], BindingState.Invalid);
             }
@@ -931,7 +931,7 @@ public sealed partial class Binding
     private bool InferPayloads(Koto use, ReadOnlySpan<Koto> payload, ref SlotSolution solution, SlotSet settled, ref SlotSet sources, bool late)
     {
         solution.Late = late;
-        solution.OpenArguments(ref sources, late ? 2 : 0, settled);
+        solution.OpenArguments(ref sources, late ? 1 : 0, settled);
         var inferred = this.SettleSources(ref solution, ref sources, out _);
         for (var i = 0; inferred && i < payload.Length; i++)
         {
@@ -1083,7 +1083,11 @@ public sealed partial class Binding
             // (BoundEnumConstruction.FormsType) judges it; one that carries it judges nothing.
             var scope = this.ConstraintScope(use);
             var formation = plan.FormsType ? this.CheckTypeConstraints(plan.Type, scope, use) : ConstraintProof.Proven;
-            if (formation != ConstraintProof.Proven)
+            if (this.AwaitsRegions(formation, plan.Type))
+            {
+                this.AddObligation(new(BindingObligationKind.TypeFormation, use, BindingDeadline.BodyOrigins, plan.Type)); // JudgeInferredTypes.
+            }
+            else if (formation != ConstraintProof.Proven)
             {
                 plan.IsValid = false;
                 this.RecordConstraint(use, formation, [], formation == ConstraintProof.Unknown ? BindingState.Unresolved : BindingState.Invalid);

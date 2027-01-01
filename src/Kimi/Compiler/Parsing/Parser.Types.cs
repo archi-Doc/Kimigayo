@@ -12,8 +12,7 @@ namespace Kimi.Compiler;
 // Input: a reader at a Type and its TypeContext. Output: a TypeKoto, an ArrayLength where the context admits one, or an ErrorKoto where no
 // Type was read.
 // Invariants: every Type is read by ParseType, and its context alone decides which productions follow the head; where `<` could also
-// compare values, it applies Type arguments only when adjacent to what it follows, with its matching `>` found by the tokenizer (SPEC
-// 12.5.2).
+// compare values, it applies Type arguments only when adjacent to what it follows, with its list read by the tokenizer (SPEC F.9.3).
 // Prohibitions: Origin annotations belong to Parser.Origins, Names and fixed Array Types to Parser.Syntax, Container references and Type
 // suffixes to Parser.ContainerReferences.
 public static partial class Parser
@@ -57,22 +56,27 @@ public static partial class Parser
             context = TypeContext.Type;
         }
 
-        var type = ParseAnnotatedType(ref reader, context, out var parameterList);
-        if (context != TypeContext.Type || reader.CurrentTokenKind != TokenKind.MinusGreaterThan)
+        if (context != TypeContext.Type)
         {
-            return type;
+            return ParseAnnotatedType(ref reader, context, out _, out _);
+        }
+
+        var head = ParseFunctionTypeHead(ref reader);
+        if (reader.CurrentTokenKind != TokenKind.MinusGreaterThan)
+        {
+            return EndType(ref reader, head);
         }
 
         // A Function Type's result is a Type, so `->` nests to the right: the links are read in this loop and nested from the last, as
         // a recursive read would build them, so a chain takes no recursion (PLAN G444 U2b).
-        (Koto Parameters, SourceSpan Arrow)? link = null;
-        Stack<(Koto Parameters, SourceSpan Arrow)>? outer = null;
+        (FunctionTypeHead Head, SourceSpan Arrow)? link = null;
+        Stack<(FunctionTypeHead Head, SourceSpan Arrow)>? outer = null;
         do
         {
-            if (!parameterList)
+            if (!head.IsList)
             {
                 // A bare or Semantics-applied Type cannot replace the Function Parameter List: ref/(T) -> U is invalid (SPEC 3.2).
-                type.Expected(SyntaxForm.FunctionParameterList);
+                head.Inputs.Expected(SyntaxForm.FunctionParameterList);
             }
 
             if (link is { } enclosing)
@@ -80,20 +84,21 @@ public static partial class Parser
                 (outer ??= new()).Push(enclosing);
             }
 
-            link = (type, reader.CurrentTokenRange);
+            link = (head, reader.CurrentTokenRange);
             reader.Advance();
             reader.Depth++; // The rest of the chain lies one level below its link (DECISIONS BU-112).
-            type = ParseAnnotatedType(ref reader, TypeContext.Type, out parameterList);
+            head = ParseFunctionTypeHead(ref reader);
         }
         while (reader.CurrentTokenKind == TokenKind.MinusGreaterThan);
 
+        var type = EndType(ref reader, head);
         while (link is { } frame)
         {
             reader.Depth--;
             var functionType = new FunctionTypeKoto(
                 ref reader,
-                SourceSpan.FromBounds(frame.Parameters.Span.Start, Math.Max(frame.Arrow.End, type.Span.End)),
-                frame.Parameters,
+                SourceSpan.FromBounds(frame.Head.OriginHeader?.Span.Start ?? frame.Head.Inputs.Span.Start, Math.Max(frame.Arrow.End, type.Span.End)),
+                frame.Head,
                 type);
             reader.Hover(functionType, frame.Arrow);
             type = functionType;
@@ -101,12 +106,33 @@ public static partial class Parser
         }
 
         return type;
+
+        // SPEC F.5: without an arrow a Type is the AnnotatedType alone. A header and Names belong to a Function Type, whose arrow and result are then missing: it keeps them.
+        static Koto EndType(ref TokenReader reader, in FunctionTypeHead head)
+        {
+            if (head is { OriginHeader: null, Names: null } or { Inputs: ErrorKoto })
+            {
+                return head.Inputs;
+            }
+
+            RestHeader(ref reader, head.OriginHeader, reader.Expect(SyntaxForm.FunctionArrow));
+            var result = reader.NewErrorKoto();
+            return new FunctionTypeKoto(ref reader, SourceSpan.FromBounds(head.OriginHeader?.Span.Start ?? head.Inputs.Span.Start, head.Inputs.Span.End), head, result);
+        }
+    }
+
+    // SPEC F.5: FunctionType := OriginHeader? FunctionParameters "->" Type, up to the arrow, or an AnnotatedType.
+    private static FunctionTypeHead ParseFunctionTypeHead(ref TokenReader reader)
+    {
+        var header = ParseSignatureHeader(ref reader);
+        return new(header, ParseAnnotatedType(ref reader, TypeContext.Type, out var parameterList, out var names), names, parameterList);
     }
 
     // SPEC F.5: AnnotatedType := SemanticsType "?"*, with the parts its context admits; parameterList reports a bare group,
-    // which can be a Function Type's FunctionParameters.
-    private static Koto ParseAnnotatedType(ref TokenReader reader, TypeContext context, out bool parameterList)
+    // which can be a Function Type's FunctionParameters, with the Names of its inputs.
+    private static Koto ParseAnnotatedType(ref TokenReader reader, TypeContext context, out bool parameterList, out FunctionInputName[]? names)
     {
+        names = null;
         var start = reader.CurrentTokenRange.Start;
         var target = context is TypeContext.Target or TypeContext.TargetOperand;
         Koto type;
@@ -118,7 +144,7 @@ public static partial class Parser
         if (grouped)
         {
             // SPEC F.5: a grouped head takes suffixes only as ContinuesGroupedType allows.
-            type = ParseBareParenthesizedType(ref reader);
+            type = ParseBareParenthesizedType(ref reader, context == TypeContext.Type, out names);
             parameterList = true;
             if (!delimitedTarget && ContinuesGroupedType(ref reader, type))
             {
@@ -182,7 +208,7 @@ public static partial class Parser
 
                 // A group, a fixed array or a second '::' written there is read as the Type it writes, so nothing of it is left to the
                 // enclosing construct, and that Type is a written Type outside its grammar: '::' roots only a TypeSegment.
-                var written = ParseAnnotatedType(ref reader, target ? TypeContext.TargetOperand : TypeContext.SemanticsOperand, out _);
+                var written = ParseAnnotatedType(ref reader, target ? TypeContext.TargetOperand : TypeContext.SemanticsOperand, out _, out _);
                 return RecoverRejectedPart(ref reader, SourceSpan.FromBounds(rootStart, written.Span.End), written, cause);
             }
 
@@ -244,7 +270,7 @@ public static partial class Parser
             }
 
             reader.Advance(); // The slash that selected this path.
-            var type = ParseAnnotatedType(ref reader, target ? TypeContext.TargetOperand : TypeContext.SemanticsOperand, out _);
+            var type = ParseAnnotatedType(ref reader, target ? TypeContext.TargetOperand : TypeContext.SemanticsOperand, out _, out _);
             if (cause is { } operationCause)
             {
                 return RecoverRejectedPart(ref reader, SourceSpan.FromBounds(token.Span.Start, type.Span.End), type, operationCause);
@@ -334,8 +360,8 @@ public static partial class Parser
 
     /// <summary>
     /// Determines whether the current <c>&lt;</c> applies Type arguments to the syntax that ends at <paramref name="targetSpan"/>: it is
-    /// adjacent to it, and the tokenizer found its matching <c>&gt;</c> (SPEC 12.5.2, <see cref="Token.OpensTypeArguments"/>). Otherwise
-    /// it compares values, so spaces around a comparison avoid the ambiguity.
+    /// adjacent to it, and the tokenizer read its list (SPEC F.9.3, <see cref="Token.OpensTypeArguments"/>). Otherwise it compares
+    /// values, so spaces around a comparison avoid the ambiguity.
     /// </summary>
     private static bool OpensAdjacentTypeArguments(ref TokenReader reader, SourceSpan targetSpan)
         => reader.CurrentToken.OpensTypeArguments && reader.CurrentTokenRange.Start == targetSpan.End;
@@ -345,8 +371,12 @@ public static partial class Parser
     /// optional suffix follows it here, because the caller continues the enclosing form (an AnnotatedType, or a
     /// Contract-qualified projection such as <c>I.(LendingIterator).LentItem</c>, SPEC 8.5).
     /// </summary>
-    private static Koto ParseBareParenthesizedType(ref TokenReader reader)
+    /// <param name="reader">The token reader at the opening parenthesis.</param>
+    /// <param name="asInputs">Whether an <c>-&gt;</c> may follow, so that an element may be a FunctionInput (SPEC F.5).</param>
+    /// <param name="names">The elements' Names by their places, or null where none has one.</param>
+    private static Koto ParseBareParenthesizedType(ref TokenReader reader, bool asInputs, out FunctionInputName[]? names)
     {
+        List<FunctionInputName>? named = null;
         // Each element is a delimiter region of its own, as an element in parentheses is (SPEC F.4.4), so an enclosing if body's
         // else ends none of them; the nesting levels are unchanged.
         var region = reader.EnterRegion();
@@ -360,6 +390,14 @@ public static partial class Parser
         reader.Depth++; // The elements lie one level below their group (DECISIONS BU-112).
         while (reader.CanRead && reader.CurrentTokenKind is not (TokenKind.CloseParenthesis or TokenKind.Separator or TokenKind.EndBlock))
         {
+            if (asInputs && NamesSlot(ref reader))
+            {
+                // SPEC F.5: FunctionInput := (Name ":")? Type, also a Name that F.3.2 lists.
+                NameUpTo(elements.Count);
+                named!.Add(new(reader.GetIdentifier(reader.CurrentToken), reader.CurrentToken.Span));
+                reader.Advance(2);
+            }
+
             var element = reader.PastLimit ? reader.SkipPastLimit() : ParseType(ref reader, TypeContext.Type);
             firstElement ??= element;
             lastEnd = element.Span.End;
@@ -384,7 +422,12 @@ public static partial class Parser
         reader.ExpectCloser(TokenKind.CloseParenthesis, out var closeRange);
         reader.RestoreRegion(region);
         var end = Math.Max(Math.Max(openRange.End, lastEnd), closeRange.End);
+        if (named is not null)
+        {
+            NameUpTo(elements.Count);
+        }
 
+        names = named?.ToArray();
         var range = SourceSpan.FromBounds(openRange.Start, end);
         if (elements.Count == 1 && !hasComma)
         {
@@ -394,28 +437,39 @@ public static partial class Parser
         var tuple = new TupleTypeKoto(ref reader, range, elements.ToArray());
         reader.Hover(tuple, openRange);
         return tuple;
+
+        // The elements before `count` that write no Name have none.
+        void NameUpTo(int count)
+        {
+            named ??= new();
+            while (named.Count < count)
+            {
+                named.Add(default);
+            }
+        }
     }
 
     /// <summary>Parses a declaration's Type parameters at their <c>&lt;</c> (SPEC F.5 GenericParameters).</summary>
     /// <param name="reader">The token reader.</param>
+    /// <param name="constraints">The Constraint Clauses written on the slots, in their order, or <see langword="null"/> when there is none.</param>
     /// <param name="allowLength">Whether the declaration takes length slots: a function does (SPEC 4.4), a Container does not.</param>
     /// <returns>The parameters read, or <see langword="null"/> when there is none; a failed parameter is reported and left out.</returns>
-    private static List<TypeKoto>? ParseGenericParameters(ref TokenReader reader, bool allowLength = false)
+    private static List<TypeKoto>? ParseGenericParameters(ref TokenReader reader, out List<IsKoto>? constraints, bool allowLength = false)
     {
+        constraints = null;
         Debug.Assert(reader.CurrentTokenKind == TokenKind.LessThan);
-        reader.Advance();
+        var open = reader.Read();
 
         List<TypeKoto>? list = default;
         var skipped = false;
         while (reader.CanRead)
         {
-            var itemStart = reader.Position;
             if (TryEndGenericList(ref reader, list is null && !skipped ? SyntaxForm.Name : null))
             {
                 return list;
             }
 
-            if (ParseGenericParameter(ref reader) is not { } parameter)
+            if (ParseGenericParameter(ref reader, ref constraints) is not { } parameter)
             {
                 // The failed parameter is skipped within the list, which continues after its comma.
                 reader.SkipListItem(typeArguments: true);
@@ -431,12 +485,10 @@ public static partial class Parser
                 }
 
                 (list ??= new(2)).Add(parameter);
-                ContinueGenericList(ref reader);
-            }
-
-            if (reader.Position == itemStart)
-            {
-                break; // A token that neither starts nor ends a parameter, such as '!'.
+                if (!ContinueGenericList(ref reader, open))
+                {
+                    break;
+                }
             }
         }
 
@@ -444,9 +496,12 @@ public static partial class Parser
         return list;
     }
 
-    /// <summary>Parses one Type parameter (SPEC F.5 GenericParameter): a Name, a pair <c>Name / Name</c> or a length slot <c>length Name</c>.</summary>
+    /// <summary>Parses one Type parameter (SPEC F.5 GenericParameter): a Name with its requirement, a pair <c>Name / Name</c> or a length slot
+    /// <c>length Name</c>.</summary>
+    /// <param name="reader">The token reader.</param>
+    /// <param name="constraints">The list's Constraint Clauses so far, to which a slot's are added.</param>
     /// <returns>The parameter, or <see langword="null"/> where its Name is missing (reported here, by the Name read); the list skips the item.</returns>
-    private static TypeKoto? ParseGenericParameter(ref TokenReader reader)
+    private static TypeKoto? ParseGenericParameter(ref TokenReader reader, ref List<IsKoto>? constraints)
     {
         if (reader.IsCurrentIdentifier("length") && reader.PeekKind(1).IsIdentifierOrContextualKeyword())
         {
@@ -472,6 +527,11 @@ public static partial class Parser
 
         var parameter = new GenericParameterKoto(ref reader, SourceSpan.FromBounds(first.Start, reader.PreviousSyntaxEnd), name, semantics);
         reader.Hover(parameter, nameSpan);
+        if (semantics is null && reader.CurrentTokenKind == TokenKind.Is)
+        {
+            ParseSlotConstraints(ref reader, parameter, constraints ??= []);
+        }
+
         return parameter;
     }
 
@@ -483,12 +543,11 @@ public static partial class Parser
     private static List<TypeKoto>? ParseSpecializationArguments(ref TokenReader reader)
     {
         Debug.Assert(reader.CurrentTokenKind == TokenKind.LessThan);
-        reader.Advance();
+        var open = reader.Read();
 
         List<TypeKoto>? list = default;
         while (reader.CanRead)
         {
-            var itemStart = reader.Position;
             if (TryEndGenericList(ref reader, list is null ? SyntaxForm.Type : null))
             {
                 return list;
@@ -496,10 +555,9 @@ public static partial class Parser
 
             var argument = ParseType(ref reader, TypeContext.Argument);
             (list ??= new(2)).Add(argument as TypeKoto ?? new TypeSemanticsKoto(ref reader, argument.Span, argument));
-            ContinueGenericList(ref reader);
-            if (reader.Position == itemStart)
+            if (!ContinueGenericList(ref reader, open))
             {
-                break; // A token that neither starts nor ends an argument, such as '!'.
+                break;
             }
         }
 
@@ -544,20 +602,50 @@ public static partial class Parser
     }
 
     /// <summary>
-    /// Reads what follows an item of a declaration header's generic list: its comma, or nothing before the closer; anything else is
-    /// reported and skipped with the next comma.
+    /// Reads what follows an item of a declaration header's generic list: its comma, or nothing before the closer. Anything else is
+    /// reported as a missing comma and skipped with the next one where the list goes on behind it.
     /// </summary>
-    private static void ContinueGenericList(ref TokenReader reader)
+    /// <param name="reader">The token reader.</param>
+    /// <param name="open">The list's <c>&lt;</c>.</param>
+    /// <returns><see langword="false"/> where neither a comma nor the closer follows in the list: it ends here, unclosed.</returns>
+    private static bool ContinueGenericList(ref TokenReader reader, in Token open)
     {
-        if (reader.CurrentTokenKind == TokenKind.Comma)
+        if (!IsTypeClose(reader.CurrentTokenKind) && !reader.TryConsume(TokenKind.Comma))
         {
-            reader.Advance();
-        }
-        else if (!IsTypeClose(reader.CurrentTokenKind))
-        {
+            // A '=>' is the declaration's body only where its header can go on at this token, else a part of what does not belong here
+            // (`<F: (i32) => i32>`); so is a deeper line where the tokenizer found the list's '>'.
+            var header = reader.CurrentTokenKind is TokenKind.OpenParenthesis or TokenKind.OpenBrace;
+            var lines = open.OpensTypeArguments;
+            var rest = reader;
+            SkipRest(ref rest, header, lines);
+            if (rest.CurrentTokenKind != TokenKind.Comma && !IsTypeClose(rest.CurrentTokenKind))
+            {
+                return false;
+            }
+
             reader.Expect(SyntaxForm.Comma);
-            reader.SkipListItem(typeArguments: true);
+            SkipRest(ref reader, header, lines);
             reader.TryConsume(TokenKind.Comma);
+        }
+
+        return true;
+
+        static void SkipRest(ref TokenReader reader, bool header, bool lines)
+        {
+            reader.SkipListItem(typeArguments: true);
+            while (reader.CurrentTokenKind switch { TokenKind.EqualsGreaterThan => !header, TokenKind.Separator or TokenKind.StartBlock => lines, _ => false })
+            {
+                if (reader.CurrentTokenKind == TokenKind.StartBlock)
+                {
+                    reader.SkipCurrentBlock();
+                }
+                else
+                {
+                    reader.Advance();
+                }
+
+                reader.SkipListItem(typeArguments: true);
+            }
         }
     }
 

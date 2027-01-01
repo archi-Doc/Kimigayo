@@ -1365,6 +1365,72 @@ public sealed partial class MirBorrowsTest
         });
     }
 
+    // SPEC 15.6.4 (PLAN G4243): a value that holds a callback, called behind a shared layer in a nested body, has the title that it is given by the comparison of the callback's signature with the one asked for, as in the body
+    // around: the label keeps the title, and the titles may not change while it is used. That a callback only prints is not seen: its Type names `a`, for which the label has a place.
+    [Theory]
+    [InlineData("let run = Runner.init(g@move)|        run.go(slot, text)")]
+    [InlineData("let run = Runner.init(g@move)|        let two = run@ref|        two.go(slot, text)")]
+    [InlineData("let run = Runner.init(g@move)|        start(run@ref, slot, text)")]
+    [InlineData("let o = Option.Some(Runner.init(g@move))|        match o@ref|            .Some(let r) => r.go(slot, text)|            .None => ()")]
+    [InlineData("let d = Derived.init(g@move)|        d.go(slot, text)")]
+    public void AHeldCallbackBehindASharedLayerTakesTheTitle(string use)
+    {
+        const string Runner = "open struct Runner<X> {origin s}|    public let g: (uniq/X, ref{s}/string) -> ()|    public init(g: (uniq/X, ref{s}/string) -> ()) => self.g = g@move|" +
+            "    public func go(self: ref/Self, x: uniq/X, t: ref{s}/string) => self.g(x, t)|struct Derived<X> {origin s} : Runner<X>{s}|    public init(g: (uniq/X, ref{s}/string) -> ()) : base(g@move) => ()|" +
+            "func start<X>(r: ref/Runner<X>{origin s}, x: uniq/X, t: ref{s}/string) => r.go(x, t)|";
+        string Of(string body, string after)
+            => Records(Labels(Runner, $"var text = names@follow[0]@ref|    if names@follow.length > 1 => text = names@follow[1]@ref|    var fill = func [text] (slot: uniq/X)|        let g: (uniq/X, ref{{a}}/string) -> () = func [] (s: uniq/X, t: ref{{a}}/string) => {body}|        {use}|    each(slots, fill@uniq)", after));
+        Assert.Equal("ComparisonLoanConflict_Kd names@follow = [\"second\"]", Of("s.put(t)", "    names@follow = [\"second\"]|"));
+        Assert.Equal("ComparisonLoanConflict_Kd names@follow = [\"second\"]", Of("Console.writeLine(t)", "    names@follow = [\"second\"]|"));
+        Assert.Equal(string.Empty, Of("s.put(t)", string.Empty));
+    }
+
+    // SPEC 15.6.4, 15.6.5 (PLAN G4252): what proves a Constraint of a call in a nested body is a relation of that body, which no operand shows: `Runner<X>` goes over texts of its own Origin, so the title that a helper gives it by
+    // the contract is one of the callback's, as in the body around. The same where a struct states the Constraint, where an identity leads to it, through a local of the callback, and in a callback inside it.
+    [Theory]
+    [InlineData("ref", "func start<R, X, V>(r: ref/R, x: uniq/X, t: V)|    R is Goer<X, V>|    r.go(x, t@move)|", "start(run@ref, slot, text)")]
+    [InlineData("ref", "func start<R, X, V>(r: ref/R, x: uniq/X, t: V)|    R is Goer<X, V>|    r.go(x, t@move)|", "var own = text|        start(run@ref, slot, own)")]
+    [InlineData("ref", "func start<R, X, V>(r: ref/R, x: uniq/X, t: V)|    R is Goer<X, V>|    r.go(x, t@move)|", "var step = func [text] (own: uniq/X)|            let h: (uniq/X, ref{a}/string) -> () = func [] (s: uniq/X, t: ref{a}/string) => s.put(t)|            let inner = Runner.init(h@move)|            start(inner@ref, own, text)|        turn(slot, step@uniq)")]
+    [InlineData("uniq", "func start<R, X, V>(r: uniq/R, x: uniq/X, t: V)|    R is Goer<X, V>|    r.go(x, t@move)|", "start(run@uniq, slot, text)")]
+    [InlineData("ref", "func start<R, X, V, W>(r: ref/R, x: uniq/X, t: W, sample: V)|    R is Goer<X, V>|    W is V|    r.go(x, t@move)|", "start(run@ref, slot, text, text)")]
+    [InlineData("ref", "struct Desk<R, X, V>|    R is Goer<X, V>|    let run: R|    let first: V|    public init(run: R, first: V, none: Option<X>)|        self.run = run@move|        self.first = first@move|    public func start(self: ref/Self, x: uniq/X, t: V) => self.run.go(x, t@move)|", "let desk = Desk.init(run@move, text, Option<X>.None)|        desk.start(slot, text)")]
+    public void WhatProvesAConstraintLeadsTheTitle(string layer, string helper, string use)
+    {
+        var runner = $"contract Goer<X, V>|    func go(self: {layer}/Self, x: uniq/X, t: V)|struct Runner<X> {{origin s}}|    Self is Goer<X, ref{{s}}/string>|    public let g: (uniq/X, ref{{s}}/string) -> ()|" +
+            $"    public init(g: (uniq/X, ref{{s}}/string) -> ()) => self.g = g@move|    public func go(self: {layer}/Self, x: uniq/X, t: ref{{s}}/string) => self.g(x, t)|";
+        string Of(string after)
+            => Records(Labels(runner + helper, $"var text = names@follow[0]@ref|    if names@follow.length > 1 => text = names@follow[1]@ref|    var fill = func [text] (slot: uniq/X)|        let g: (uniq/X, ref{{a}}/string) -> () = func [] (s: uniq/X, t: ref{{a}}/string) => s.put(t)|        var run = Runner.init(g@move)|        {use}|    each(slots, fill@uniq)", after));
+        Assert.Equal("ComparisonLoanConflict_Kd names@follow = [\"second\"]", Of("    names@follow = [\"second\"]|"));
+        Assert.Equal(string.Empty, Of(string.Empty));
+    }
+
+    // SPEC 15.6, 15.6.4 (PLAN G4252): such a relation passes nothing by itself, as in the body around: the title is compared with a lasting text by a contract of that text's Origin, or printed by a function that names `a`, and the
+    // callback puts the lasting text.
+    [Theory]
+    [InlineData("let text = names@follow[0]@ref", "", " => both(slot, text, safe, func [] (t: ref{a}/string) => Console.writeLine(t), func [] (s: uniq/X, t: ref{a}/string) => s.put(t))")]
+    [InlineData("var text = names@follow[0]@ref|    if names@follow.length > 1 => text = names@follow[1]@ref", "", " => both(slot, text, safe, func [] (t: ref{a}/string) => Console.writeLine(t), func [] (s: uniq/X, t: ref{a}/string) => s.put(t))")]
+    [InlineData("var text = names@follow[0]@ref|    if names@follow.length > 1 => text = names@follow[1]@ref", "contract Filter<V>|    func wants(self: ref/Self, value: V) -> bool|", "|        let words = Words.init(safe)|        if wanted(words@ref, text) => slot.put(safe)")]
+    [InlineData("var text = names@follow[0]@ref|    if names@follow.length > 1 => text = names@follow[1]@ref", "", "|        var step = func [text, safe] (own: uniq/X)|            let say = func [] (s: uniq/X, t: ref{a}/string) => Console.writeLine(t)|            let set = func [] (s: uniq/X, t: ref{a}/string) => s.put(t)|            say(own, text)|            set(own, safe)|        turn(slot, step@uniq)")]
+    public void WhatACallbackOnlyComparesComesToNoLabel(string title, string filter, string callback)
+    {
+        var words = filter.Length == 0 ? string.Empty : "struct Words {origin w}|    Self is Filter<ref{w}/string>|    public let first: ref{w}/string|    public init(first: ref{w}/string) => self.first = first|" +
+            "    public func wants(self: ref/Self, value: ref{w}/string) -> bool => value != self.first|func wanted<C, V>(filter: ref/C, value: V) -> bool|    C is Filter<V>|    return filter.wants(value@move)|";
+        const string Both = "func both<S, T, U, L, G>(s: S, t: T, u: U, log: L, g: G)|    L is Callable<(T) -> ()>|    G is Callable<(S, U) -> ()>|    log(t@move)|    g(s@move, u@move)|";
+        Assert.Equal(string.Empty, Records(Labels(Both + filter + words, $"{title}|    var fill = func [text, safe] (slot: uniq/X){callback}|    each(slots, fill@uniq)", "    names@follow = [\"second\"]|")
+            .Replace("names: uniq{origin a}/Array<string>)", "names: uniq{origin a}/Array<string>, safe: ref{a}/string)", StringComparison.Ordinal)
+            .Replace("    relabel(slots@uniq, names@uniq)", "    let safe = \"a lasting text\"\n    relabel(slots@uniq, names@uniq, safe@ref)", StringComparison.Ordinal)));
+    }
+
+    // SPEC 15.6: a value that holds no callback gets nothing behind a shared layer, at an exclusive place of its Fields either: it may be asked beside the title, and the titles may change afterwards.
+    [Theory]
+    [InlineData("struct Shelf {origin s}|    public let texts: Array<ref{s}/string>|    public init(texts: Array<ref{s}/string>) => self.texts = texts@move|", "let shelf = Shelf.init([text])")]
+    [InlineData("struct Shelf {origin s, origin u}|    public let texts: uniq{u}/Array<ref{s}/string>|    public init(texts: uniq{u}/Array<ref{s}/string>) => self.texts = texts|", "var texts: Array<ref{a}/string> = []|        let shelf = Shelf.init(texts@uniq)")]
+    public void AValueWithoutACallbackBehindASharedLayerTakesNothing(string shelf, string make)
+        => Assert.Equal(string.Empty, Records(Labels(
+            shelf + "    public func has(self: ref/Self, t: ref{s}/string) -> bool => self.texts.length > 3|",
+            $"var text = names@follow[0]@ref|    if names@follow.length > 1 => text = names@follow[1]@ref|    var fill = func [text] (slot: uniq/X)|        {make}|        if shelf.has(text) => slot@follow.show()|    each(slots, fill@uniq)",
+            "    names@follow = [\"second\"]|")));
+
     // Such a name is each callable's own: what comes to `a` in the hands of one that prints it comes to no other's that puts a text of `a` into the label, and to no value beside them that has `a` in its Type.
     // An Origin that a use gives in a Type argument is no name of the callable's (`note<ref{a}/string>`).
     [Theory]

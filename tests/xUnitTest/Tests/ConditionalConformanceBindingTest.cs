@@ -35,7 +35,7 @@ public class ConditionalConformanceBindingTest
 
     // g's result needs `q outlives x` for its layer in every case and for the Copy of `Q<P<..>>` where s2 is an owner; `#` is f's relations.
     private const string LayerAndCopy = CopyTypes +
-        "func g<s2/U>(p1: s2/U, p0: ref{origin q}/i32) -> (Option<Wc<s2/Q<P<ref{q}/i32>{origin x}>>>, Option<ref{x}/ref{q}/i32>)\n    s2 is owner or ref\n    return (.None, .None)\nfunc f<s/T>(v: s/i32, y: ref{origin b}/i32, z: ref{origin z0}/i32) -> i32\n    s is owner or ref\n#    let t = g<s/i32>(v@move, y)\n    let u = t.1\n    let w: Option<ref{z0}/ref{b}/i32> = u\n    return 0\n";
+        "func g<s2/U>(p1: s2{origin p1Origin}/U, p0: ref{origin q}/i32) -> (Option<Wc<s2{p1Origin and q}/Q<P<ref{q}/i32>{origin x}>>>, Option<ref{x}/ref{q}/i32>)\n    s2 is owner or ref\n    return (.None, .None)\nfunc f<s/T>(v: s/i32, y: ref{origin b}/i32, z: ref{origin z0}/i32) -> i32\n    s is owner or ref\n#    let t = g<s/i32>(v@move, y)\n    let u = t.1\n    let w: Option<ref{z0}/ref{b}/i32> = u\n    return 0\n";
 
     private const string BorrowCasePremise = "x: t{q}/ref{p}/i32, ";
     private const string PinnedQ = "z: uniq/ref{q}/i32, ";
@@ -212,11 +212,12 @@ public class ConditionalConformanceBindingTest
 
     // SPEC 8.2.3 ("Other contradictory evidence is an Error only for a proposition obtained directly or queried"), 8.3.2: the Type's own
     // Constraint is obtained directly, and a path's condition refutes each of its alternatives, whatever D is. That 8.8.2 verifies a path
-    // "even if no Type satisfies `P`" keeps such an error; it does not excuse it. The last row's path can hold.
+    // "even if no Type satisfies `P`" keeps such an error; it does not excuse it. The last row's path can hold. The conformance rests on the path's failed
+    // condition, in which its implementation stands (SPEC 23.1.2).
     [Theory]
-    [InlineData("string or bool", "i32", "1*IncompatibleContractImplementation_Kd 2*InvalidConstraint_Kd")]
-    [InlineData("string or bool", "Option<D>", "1*IncompatibleContractImplementation_Kd 2*InvalidConstraint_Kd")]
-    [InlineData("string or ((ref/i32) -> i32) -> string", "(D) -> i32", "1*IncompatibleContractImplementation_Kd 2*InvalidConstraint_Kd")]
+    [InlineData("string or bool", "i32", "2*InvalidConstraint_Kd")]
+    [InlineData("string or bool", "Option<D>", "2*InvalidConstraint_Kd")]
+    [InlineData("string or ((ref/i32) -> i32) -> string", "(D) -> i32", "2*InvalidConstraint_Kd")]
     [InlineData("string or ((ref/i32) -> i32) -> i32", "(D) -> i32", "clean")]
     public void APathThatRefutesItsTypesConstraintIsAnError(string constraint, string condition, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile("contract Base\n    associate A\ncontract L: Base\n    func make(self: ref/Self) -> Self.A\n" +
@@ -472,7 +473,7 @@ public class ConditionalConformanceBindingTest
     [InlineData("        t is ref\n", "        t is ref\n", "r", "clean")]
     [InlineData("        t is ref or uniq\n", "        t is ref or uniq\n", "static", "1*IncompatibleContractImplementation_Kd")]
     [InlineData("", "        t is ref\n", "static", "1*IncompatibleContractImplementation_Kd 1*UnprovenConstraint_Kd")]
-    [InlineData("        t is ref\n", "", "static", "1*IncompatibleContractImplementation_Kd 1*UnprovenConstraint_Kd")]
+    [InlineData("        t is ref\n", "", "static", "1*UnprovenConstraint_Kd")] // in the comparison the binder is the requirement's, `ref`, so the target is covariant there too (8.6.3)
     public void ARequirementsOwnBinderIsReadAtItsSignaturesClauses(string requirementClause, string implementationClause, string required, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
             $"contract M\n    func put<t/U>(self: uniq/Self, r: ref/i32, value: t{{r}}/ref{{{required}}}/i32) -> i32\n{requirementClause}" +
@@ -1277,7 +1278,7 @@ public class ConditionalConformanceBindingTest
     [InlineData("copy-i", "owner or ref", ResultPremiseTest.Convs + ResultPremiseTest.CopyRes + "func sink<s2/U>(wz: ref{origin q0}/V, wa: s2{origin a0}/U, wb: Conv{o: a0}, wd: C{origin m}) -> " + ResultPremiseTest.CopySink + "" + ResultPremiseTest.ConvEnds + ResultPremiseTest.ConvResult + ResultPremiseTest.ConvCaller + ResultPremiseTest.ConvCall + ResultPremiseTest.ConvRead, "    y outlives a\n", "UnprovenOriginRelation_Kd: return g@follow(wy)")]
     // Both parts of a bound: x is b in every case, by the layer. Labels, blind: .83, .83 / .93 (f-1225dp).
     [InlineData("both-first-v", "owner or ref", LayerAndCopy, "    b outlives z0\n", "")]
-    [InlineData("both-last-v", "owner or ref", CopyTypes + "func g<s2/U>(p1: s2/U, p0: ref{origin q}/i32) -> (Option<ref{origin x}/ref{q}/i32>, Option<Wc<s2/Q<P<ref{q}/i32>{x}>>>)\n    s2 is owner or ref\n    return (.None, .None)\nfunc f<s/T>(v: s/i32, y: ref{origin b}/i32, z: ref{origin z0}/i32) -> i32\n    s is owner or ref\n#    let t = g<s/i32>(v@move, y)\n    let u = t.0\n    let w: Option<ref{z0}/ref{b}/i32> = u\n    return 0\n", "    b outlives z0\n", "")]
+    [InlineData("both-last-v", "owner or ref", CopyTypes + "func g<s2/U>(p1: s2{origin p1Origin}/U, p0: ref{origin q}/i32) -> (Option<ref{origin x}/ref{q}/i32>, Option<Wc<s2{p1Origin and q}/Q<P<ref{q}/i32>{x}>>>)\n    s2 is owner or ref\n    return (.None, .None)\nfunc f<s/T>(v: s/i32, y: ref{origin b}/i32, z: ref{origin z0}/i32) -> i32\n    s is owner or ref\n#    let t = g<s/i32>(v@move, y)\n    let u = t.0\n    let w: Option<ref{z0}/ref{b}/i32> = u\n    return 0\n", "    b outlives z0\n", "")]
     [InlineData("both-first-i", "owner or ref", LayerAndCopy, "", "UnprovenOriginRelation_Kd: let w: Option<ref{z0}/ref{b}/i32> = u")]
     // t.b is y in every case, so where s is a borrow m needs `w0 outlives y`. Label, blind: .81 (1225ds).
     [InlineData("stated-i", "owner or ref", CopyTypes + "struct S5<A> {origin b}\n    public let v: ref{b}/i32\n    public let w: Option<A>\n    public init(v: ref{b}/i32)\n        self.v = v\n        self.w = .None\nfunc g<s2/U>(p0: s2{origin q}/U, y: ref{origin b}/i32, e: Option<ref{origin x}/i32> = .None) -> S5<Wc<s2{origin m}/Q<P<ref{q}/i32>{x}>>>{b}\n    s2 is owner or ref\n    x outlives b\n    return S5<Wc<s2{m}/Q<P<ref{q}/i32>{x}>>>.init(y)\nfunc f<s/T>(v: s{origin w0}/i32, v2: s{w0}/i32, y: ref/i32) -> i32\n    s is owner or ref\n    let t = g<s/i32>(v@move, y)\n    let m: s{t.b}/i32 = v2@move\n    return 0\n", "", "UnprovenOriginRelation_Kd: let m: s{t.b}/i32 = v2@move")]
@@ -1926,6 +1927,49 @@ public class ConditionalConformanceBindingTest
             Assert.True(c.Binding.Result.IsComplete, Describe(c));
             return c.Binding.ReferenceWork;
         }
+    }
+
+    // SPEC 8.7.1, 8.8.1, 8.3.3 Finality (PLAN G3460): Note's Copy asks `Tagged<Leaf> is Marker`, which asks `Leaf is Copy`, a judgment not made yet: that answer is
+    // of one evaluation of Note's Copy, and the next one, made once Leaf's stands, asks again. So too where two judgments ask it (`two`).
+    [Theory]
+    [InlineData("one", "Log<Note<Tagged<Leaf>>>")]
+    [InlineData("two", "Log<(Note<Tagged<Leaf>>, Twin<Tagged<Leaf>>)>")]
+    public void AnAnswerOverAJudgmentNotMadeYetIsAskedAgain(string form, string type)
+    {
+        var program = "contract Marker\ncontract K\nstruct Leaf\n    Self is Copy\n    public let n: i32\nstruct Tagged<V>\n    Self is Marker when V is Copy\n" +
+            "struct Note<U>\n    Self is Copy when U is Marker\nstruct Twin<U>\n    Self is Copy when U is Marker\nstruct Log<X>\n    Self is K when X is Copy\n" +
+            $"func need<T>(t: ref/T)\n    T is K\n    ()\nfunc use(t: ref/{type}) => need(t)\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, program, string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines(form, program.Replace("struct Leaf\n    Self is Copy\n", "struct Leaf\n", StringComparison.Ordinal), $"NoApplicableOverload_Kd: func use(t: ref/{type}) => need(t)");
+    }
+
+    // SPEC 8.2.3, 8.6.2, 8.3.3 (PLAN G3460): Heir's premise on its own inherited X makes the identity classes of Heir's premises ask whether Heir is C, so its base clauses are
+    // asked while those classes form, where `U is K` is not seen (U is K as T's Item alone). That answer is of the forming alone: Heir is E by the same clauses, asked
+    // again once the classes stand. Without the premise that T's Item is K they fail.
+    [Fact]
+    public void AnAnswerMadeWhileTheClassesFormIsAskedAgain()
+    {
+        const string Item = "    T is Has\n    T.(Has).Item is U\n", Known = "    T.(Has).Item is K\n";
+        const string Head = "contract K\ncontract J\ncontract K1\ncontract K2\ncontract E\ncontract Z\ncontract Has\n    associate Item\ncontract C\n    associate X\ncontract Q\n    associate Y is Z\n" +
+            "struct W<A>\n    Self is K1 when A is K\n    Self is K2 when A is K\n    Self is J when A is K\nstruct Hold<A>\n    Self is Z when A is E\n" +
+            "open struct Base<V>\n    V is K1\n    V is K2\n    Self is E\n    Self is C\n    associate C.X is V\n";
+        const string Asker = "struct S<T, U>\n" + Item + Known + "    Self is Q\n    associate Q.Y is Hold<Heir<T, U>>\n", Main = "public func main() => ()\n";
+        const string Heir = "struct Heir<T, U>: Base<W<U>>\n" + Item + Known + "    Heir<T, U>.(C).X is J\n";
+        CompilationTestHelper.AssertRecordsAtLines("asker first", Head + Asker + Heir + Main, string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines("heir first", Head + Heir + Asker + Main, string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines("not K", Head + Asker + Heir.Replace(Known, string.Empty, StringComparison.Ordinal) + Main, "UnprovenConstraint_Kd: struct Heir<T, U>: Base<W<U>> | UnprovenConstraint_Kd: Heir<T, U>.(C).X is J");
+    }
+
+    // SPEC 8.2.3, 8.3.2 (PLAN G3460): below a reading that forms (S's premise on Heir's inherited X), a proof reads the written facts alone: there `W<Option<T>> is K2` is
+    // Refuted. Outside, Heir's premise, read as `Option<T> is K`, contradicts that, an Error. Two questions, so neither answers the other: 4 proofs fewer where one did.
+    [Fact]
+    public void AProofBelowAReadingIsAQuestionOfItsOwn()
+    {
+        const string Program = "contract K\ncontract J\ncontract K2\ncontract Has\n    associate Item\ncontract C\n    associate X\ncontract Q\n    associate Y is J\nstruct Box<T>\n    Self is Has\n    associate Has.Item is Option<T>\n" +
+            "struct W<A>\n    Self is K2 when A is K\n    Self is J when A is K\nstruct S<U>\n    Heir<U>.(C).X is J\n    Self is Q\n    associate Q.Y is Heir<U>.(C).X\n" +
+            "struct Heir<T>: Base<W<Option<T>>>\n    Box<T>.(Has).Item is K\nopen struct Base<V>\n    V is K2\n    Self is C\n    associate C.X is V\npublic func main() => ()\n";
+        Assert.Equal(47, MinimalEmissionTest.Analyze(Program).Binding.RequestProofWork);
+        CompilationTestHelper.AssertRecordsAtLines("premise", Program, "InvalidConstraint_Kd: struct Heir<T>: Base<W<Option<T>>> | UnprovenConstraint_Kd: Self is Q");
     }
 
     // SPEC 8.8.2, 15.3.4: the condition of a conformance that declares an Origin is asked at that Origin: the conformance's own Block proves it from the same premise,

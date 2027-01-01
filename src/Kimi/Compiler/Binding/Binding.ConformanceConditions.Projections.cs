@@ -43,21 +43,12 @@ public sealed partial class Binding
 
     // The signature that the written Type of `projection` is a part of: a function's or an accessor's own, and the getter's for the Type of a
     // computed or required Property (SPEC 11.3, 11.4); null for a Type of no signature (an alias's).
-    private Koto? SignatureOf(Koto projection)
+    private Koto? SignatureOf(Koto projection) => WrittenRoot(projection).Parent switch
     {
-        var end = FormationEnd(projection);
-        while (end.Parent is FunctionTypeKoto nested)
-        {
-            end = FormationEnd(nested);
-        }
-
-        return end.Parent switch
-        {
-            PropertyAccessorKoto accessor => accessor,
-            PropertyKoto header when HirTables.Symbol(header)?.Property is { IsStored: false } property => property.Getter.Declaration,
-            _ => this.ConstraintScope(projection).Function is { } function ? OriginBinder(function) : null,
-        };
-    }
+        PropertyAccessorKoto accessor => accessor,
+        PropertyKoto header when HirTables.Symbol(header)?.Property is { IsStored: false } property => property.Getter.Declaration,
+        _ => this.ConstraintScope(projection).Function is { } function ? OriginBinder(function) : null,
+    };
 
     // What `projection` uses at `use`: the conformance of its subject, and those that its subject's own formation uses.
     private void AddProjectionParts(in (Koto Use, BoundType Subject, BindingSymbol Contract, Koto? Signature) projection, BoundConformancePath? path, Koto owner, Koto use)
@@ -77,9 +68,10 @@ public sealed partial class Binding
                 continue;
             }
 
+            var at = OutsideInputs(projection.Use); // No other input of a nested signature gives what its projection needs (SPEC 15.6.1).
             if (!conformance)
             {
-                this.AddProjectionParts(projection, null, owner, projection.Use);
+                this.AddProjectionParts(projection, null, owner, at);
                 continue;
             }
 
@@ -89,7 +81,7 @@ public sealed partial class Binding
                 {
                     if (path.InheritedFrom is null && !path.Invalid && this.Writes(path, projection.Use))
                     {
-                        this.AddProjectionParts(projection, path, owner, projection.Use);
+                        this.AddProjectionParts(projection, path, owner, at);
                     }
                 }
             }
@@ -125,19 +117,22 @@ public sealed partial class Binding
             }
 
             var root = OutsideRoot(projection.Use);
-            if (root is not null && FormationOwner(root) is not null)
-            {
-                continue;
-            }
-
+            var stated = root is not null && FormationOwner(root) is not null; // With its root's own (AddProjectionParts).
             this.evidenceParts.Clear();
-            if (root is not null && owner is not null && StatesPremise(projection))
+            if (!stated && root is not null && owner is not null && StatesPremise(projection))
             {
                 var clauses = this.FormingEvidence(owner, false);
                 var count = clauses.Count;
                 this.AddProjectionParts(projection, null, owner, owner);
                 this.StateParts();
                 this.FormingEvidence(owner, true).AddRange(clauses.Skip(count)); // What a call's solve takes as bounds (CollectDeclaredRelations).
+                this.evidenceParts.Clear();
+                stated = true;
+            }
+
+            // One in a nested signature's input is owed where it stands too: what is on a per-call Origin of that signature is stated by none (PartRows).
+            if (stated && FormationEnd(projection.Use).Parent is not FunctionTypeKoto)
+            {
                 continue;
             }
 

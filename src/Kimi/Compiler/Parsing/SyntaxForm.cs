@@ -253,6 +253,9 @@ public enum SyntaxForm : ushort
     /// <summary>The Function Parameter List before '->'.</summary>
     FunctionParameterList,
 
+    /// <summary>The '->' behind an Origin header with a parenthesized list, or behind a list with Names, which only a Function Type has (SPEC F.5).</summary>
+    FunctionArrow,
+
     /// <summary>A 'length' parameter outside a function's Type parameter list.</summary>
     LengthParameter,
 
@@ -324,4 +327,8 @@ public enum SyntaxForm : ushort
 
     /// <summary>An 'as' clause whose internal Name is the external one (SPEC 7.2.1).</summary>
     NonRenamingClause,
+
+    /// <summary>An 'as' that names a term where none stands: outside the condition of an if, a while or a require, or in one under anything
+    /// but its 'and's (SPEC 14.10.1).</summary>
+    NamedTermPosition,
 }

@@ -118,6 +118,13 @@ public class IndexableContractTest
 
     private const string Beside = "func f<X>(o: uniq/X) -> ()\n    X is Indexable<i32>\n    X is UniqIndexable<bool>\n    X.(Indexable<i32>).Element is i32\n    X.(Indexable<bool>).Element is i32\n";
 
+    // SPEC 4.7.1, 22.1 (PLAN G715, G2742): functions for whatever is indexed by position, here given fixed arrays.
+    private const string LendAt =
+        "func lend<T>(x: ref/T, i: isize) -> ref{x}/T.(Indexable<isize>).Element\n    T is Indexable<isize>\n    return x[i]@ref\n";
+
+    private const string ReadAt =
+        "func at<T>(x: ref/T, i: isize) -> i32\n    T is Indexable<isize>\n    T.(Indexable<isize>).Element is i32\n    return x[i]\n";
+
     private const string FirstUniq =
         "func firstUniq<S>(items: uniq/S) -> uniq{items}/S.Element\n    S is UniqIndexable<isize>\n    return items[0]@uniq\n";
 
@@ -155,6 +162,10 @@ public class IndexableContractTest
         { "GenericConformanceReference", Keyed + FirstPlace + "let keyed = Keyed<isize>.init(7)\nrequire firstPlace(keyed) == 7 and keyed[1] == 7 else => $abort(\"keyed\")\nConsole.writeLine(\"ok\")", "ok\n" },
         { "GenericArray", FirstPlace + FirstUniq + "var values: Array<i32> = [1, 2]\nfirstUniq(values@uniq)@follow = 40\nrequire firstPlace(values) == 40 and values.index(1)@follow == 2 and values[0] == 40 else => $abort(\"array\")\nConsole.writeLine(\"ok\")", "ok\n" },
         { "GenericSlice", FirstPlace + "func pick(values: ref{origin a}/Array<string>) -> ref{a}/string\n    let view = values.slice()\n    return view.index(1)\nlet names: Array<string> = [\"a\", \"b\"]\nlet all = names.slice()\nConsole.writeLine(firstPlace(all))\nConsole.writeLine(pick(names))\nlet counts: Array<i32> = [7, 8]\nlet view = counts[1..]\nrequire firstPlace(view) == 8 and view.index(0)@follow == 8 and view[0] == 8 else => $abort(\"slice\")\nConsole.writeLine(\"ok\")", "a\nb\nok\n" },
+        { "FixedArray", LendAt + ReadAt + "func put<T>(x: uniq/T, i: isize, v: i32)\n    T is UniqIndexable<isize>\n    T.(Indexable<isize>).Element is i32\n    x[i] = v\nfunc head<length N>(a: ref/[N of i32]) -> i32 => at(a, 0)\nfunc top<E>(a: ref/[3 of E]) -> ref{a}/E => lend(a, 0)\nfunc pick<T>(x: ref/T, i: isize) -> T.(Indexable<isize>).Element\n    T is Indexable<isize>\n    T.(Indexable<isize>).Element is Copy\n    return x[i]\nvar a: [3 of i32] = [5, 6, 7]\nput(a@uniq, 1, 9)\nlet names: [3 of string] = [\"al\", \"bo\", \"cy\"]\nlet grid: [2 of [2 of i32]] = [[1, 2], [3, 4]]\nlet m: i32 = 7\nlet n: i32 = 8\nlet lent: [2 of ref/i32] = [m@ref, n@ref]\nConsole.writeLine(\"\\(at(a@ref, 0)) \\(at(a@ref, 1)) \\(head(a@ref)) \\(lend(names@ref, 1)) \\(top(names@ref)) \\(top(a@ref)@follow)\")\nConsole.writeLine(\"\\(lend(lend(grid@ref, 1), 0)@follow) \\(pick(lent@ref, 1)@follow)\")", "5 9 5 bo al 5\n3 8\n" },
+        { "FixedArraySort", "func sort<T>(items: uniq/T, count: isize)\n    T is UniqIndexable<isize>\n    T.(Indexable<isize>).Element is Comparable and Copy\n    for i in 1..count\n        let value = items[i]\n        var at = i\n        while at > 0 and value < items[at - 1]\n            items[at] = items[at - 1]\n            at -= 1\n        items[at] = value\nfunc find<T>(items: ref/T, count: isize, value: T.(Indexable<isize>).Element) -> isize\n    T is Indexable<isize>\n    T.(Indexable<isize>).Element is Comparable and Copy\n    var low: isize = 0\n    var high = count\n    while low < high\n        let middle = low + (high - low) / 2\n        if items[middle] < value => low = middle + 1\n        else => high = middle\n    return low\nvar numbers: [6 of i32] = [40, 10, 60, 20, 50, 30]\nsort(numbers@uniq, 6)\nvar words: Array<i64> = [3, 1, 2]\nsort(words@uniq, 3)\nConsole.writeLine(\"\\(numbers[0]) \\(numbers[1]) \\(numbers[2]) \\(numbers[3]) \\(numbers[4]) \\(numbers[5]) at \\(find(numbers@ref, 6, 50)); \\(words[0]) \\(words[1]) \\(words[2])\")", "10 20 30 40 50 60 at 4; 1 2 3\n" },
+        { "FixedArrayVirtual", "open struct Probe<T>\n    public init() => ()\n    public virtual func pick(self: objref/Self, v: ref/T) -> i32\n        T is Indexable<isize>\n        T.(Indexable<isize>).Element is i32\n        return v[0]\n    public virtual func clear(self: objref/Self, v: uniq/T)\n        T is UniqIndexable<isize>\n        T.(Indexable<isize>).Element is i32\n        v[0] = 0\n    public virtual func find(self: objref/Self, v: ref/T, name: string) -> i32\n        T is Indexable<string>\n        T.(Indexable<string>).Element is i32\n        return v[name]\nstruct Last : Probe<[2 of i32]>\n    public init() : base() => ()\n    override func pick(self: objref/Self, v: ref/[2 of i32]) -> i32 => v[1]\nfunc show(p: objref/Probe<[2 of i32]>, v: ref/[2 of i32]) => Console.writeLine(\"\\(p.pick(v))\")\nvar v: [2 of i32] = [5, 6]\nlet plain = Probe<[2 of i32]>.init()@obj\nlet last = Last.init()@obj\nshow(plain@objref, v@ref)\nshow(last@objref/Probe<[2 of i32]>, v@ref)\nplain.clear(v@uniq)\nshow(plain@objref, v@ref)", "5\n6\n0\n" },
+        { "FixedArrayConditional", "contract Shown\n    func show(self: ref/Self) -> i32\nstruct Holder<T>\n    let v: T\n    public init(v: T) => self.v = v@move\n    Self is Shown when T is Indexable<isize>, T.(Indexable<isize>).Element is i32\n        public func show(self: ref/Self) -> i32 => self.v[0]\nfunc print<S>(s: ref/S)\n    S is Shown\n    Console.writeLine(\"\\(s.show())\")\nfunc kind<T>(x: ref/T) -> string\n    T is Indexable<isize>\n    return \"indexed\"\nfunc kind(x: ref/i32) -> string => \"number\"\nlet held = Holder<[2 of i32]>.init([5, 6])\nprint(held@ref)\nlet a: [2 of i32] = [5, 6]\nlet one: i32 = 1\nlet element: [4 of u8].(Indexable<isize>).Element = 7\nConsole.writeLine(\"\\(kind(a@ref)) \\(kind(one@ref)) \\(element)\")", "5\nindexed number 7\n" },
         { "PlaceComparison", Pair + FirstPlace + "var names = Pair<string>.init(\"a\", \"b\")\nlet held = names[1]@ref\nrequire firstPlace(names) == \"a\" and names[1] == held and firstPlace(names) != held and held == names[1] else => $abort(\"compare\")\nConsole.writeLine(\"ok\")", "ok\n" },
         { "ConditionalKeys", Tables + "var shelves = Table<Shelf>.init()\nvar people = Table<Person>.init()\nConsole.writeLine(\"\\(shelves[0]) \\(people[0])\")\nshelves[0] += 30\npeople[0] = \"bob\"\nlet keys = Keys<string, isize, isize>.init()\nConsole.writeLine(\"\\(shelves[0]) \\(people[0]) \\(Shelves.init()[0]) \\(keys[0])\")", "12 ann\n42 bob 12 2\n" },
     };
@@ -177,6 +188,10 @@ public class IndexableContractTest
     [InlineData("func f<S>(items: uniq/S) -> uniq{items}/S.Element\n    S is Indexable<isize>\n    return items[0]@uniq", DiagnosticCode.SharedPathAccess_Kd)]
     [InlineData(Shared + FirstUniq + "var view = View.init(1)\nfirstUniq(view@uniq)@follow = 2", DiagnosticCode.NoApplicableOverload_Kd)]
     [InlineData("func firstKeyed<S>(items: ref/S) -> ref{items}/S.Element\n    S is Indexable<i32>\n    return items[0]@ref\nlet values: Array<i32> = [1, 2]\nlet first = firstKeyed(values)", DiagnosticCode.NoApplicableOverload_Kd)]
+    [InlineData("func firstKeyed<S>(items: ref/S) -> ref{items}/S.Element\n    S is Indexable<i32>\n    return items[0]@ref\nlet values: [2 of i32] = [1, 2]\nlet first = firstKeyed(values)", DiagnosticCode.NoApplicableOverload_Kd)]
+    [InlineData(LendAt + "var a: [2 of i32] = [5, 6]\nlet r = lend(a@ref, 0)\na[0] = 9\nlet n = r@follow", DiagnosticCode.ComparisonLoanConflict_Kd)]
+    [InlineData(LendAt + "func bad() -> ref{static}/i32\n    let a: [2 of i32] = [5, 6]\n    return lend(a@ref, 0)", DiagnosticCode.UnsatisfiedOriginRelation_Kd)]
+    [InlineData(FirstUniq + "let a: [2 of i32] = [5, 6]\nfirstUniq(a@uniq)@follow = 2", DiagnosticCode.InvalidAssignment_Kd)]
     [InlineData(FirstUniq + "let values: Array<i32> = [1, 2]\nvar view = values.slice()\nlet first = firstUniq(view@uniq)", DiagnosticCode.NoApplicableOverload_Kd)]
     [InlineData("func pick(values: ref{origin a}/Array<i32>) -> ref{static}/i32\n    return values.slice().index(0)", DiagnosticCode.UnprovenOriginRelation_Kd)]
     [InlineData(FirstPlace + "func pick(values: ref{origin a}/Array<i32>) -> ref{a}/i32\n    let view = values.slice()\n    return firstPlace(view)", DiagnosticCode.UnsatisfiedOriginRelation_Kd)]
@@ -208,11 +223,13 @@ public class IndexableContractTest
         Assert.True(c.Binding.Result.IsComplete && c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
     }
 
-    // SPEC 4.7.1, 8.5.2 (PLAN G715): Array conforms to UniqIndexable<isize> and Slice to Indexable<isize>, so a projection through it or its
+    // SPEC 4.7.1, 8.5.2 (PLAN G715): Array and a fixed array conform to UniqIndexable<isize> and Slice to Indexable<isize>, so a projection through it or its
     // parent names the element Type; another Key, or a Contract that the Type does not state, names none.
     [Theory]
     [InlineData("let byte: Array<u8>.(Indexable<isize>).Element = 7\nlet other: Array<u8>.(UniqIndexable<isize>).Element = 7\nlet bare: Array<u8>.Element = 7", null)]
     [InlineData("let byte: Array<u8>.(Indexable<i32>).Element = 7", DiagnosticCode.UnsatisfiedConstraint_Kd)]
+    [InlineData("let byte: [4 of u8].(Indexable<isize>).Element = 7\nlet other: [4 of u8].(UniqIndexable<isize>).Element = 7", null)]
+    [InlineData("let byte: [4 of u8].(Indexable<i32>).Element = 7", DiagnosticCode.UnsatisfiedConstraint_Kd)]
     [InlineData("let byte: Slice<u8>.(Indexable<isize>).Element = 7\nlet bare: Slice<u8>.Element = 7", null)]
     [InlineData("let byte: Slice<u8>.(UniqIndexable<isize>).Element = 7", DiagnosticCode.UnsatisfiedConstraint_Kd)]
     public void ABuiltinSequenceProjectionNamesItsElement(string source, DiagnosticCode? code)
@@ -224,12 +241,12 @@ public class IndexableContractTest
 
     // SPEC 8.2.3, 3.4.3, 8.3.2, 4.7.1: a Type parameter indexes through every Contract its premises supply for it, here through an identity
     // premise (`U is S` makes S one Type with U, whose Indexable row is S's): the indexer's gate, the synthesized call and the projection
-    // S.Element read the same rows (c2r, r14: rejected before R7-C2c2 c2-3a). A refinement naming a failed Contract supplies no evidence
-    // (8.3.1): the index is rejected beside the clause's own records (c1u, R2-4's unavailable refinement through an indexer).
+    // S.Element read the same rows (c2r, r14: rejected before R7-C2c2 c2-3a). An index through a refinement whose
+    // Contract has a failed clause has no record beside that of the clause's failed part (23.1.2; c1u).
     [Theory]
     [InlineData("func firstPlace<S, U>(items: ref/S) -> ref{items}/U.Element\n    U is Indexable<isize>\n    U is S\n    return items[0]@ref", "")]
     [InlineData("func firstPlace<S, U>(items: ref/S) -> ref{items}/S.Element\n    U is Indexable<isize>\n    U is S\n    return items[0]@ref", "")]
-    [InlineData("contract Seq: Indexable<isize>\n    Self is Missing\nfunc firstPlace<S>(items: ref/S) -> ref{items}/S.Element\n    S is Seq\n    return items[0]@ref", "InvalidConstraint_Kd NotIndexable_Kd UnresolvedBinding_Kd")]
+    [InlineData("contract Seq: Indexable<isize>\n    Self is Missing\nfunc firstPlace<S>(items: ref/S) -> ref{items}/S.Element\n    S is Seq\n    return items[0]@ref", "UnresolvedBinding_Kd")]
     // SPEC 4.7.1, 8.2.3 (PLAN G401): any abstract Type indexes through its premise: a pair target, under any restriction of `s`, through a
     // `ref` layer or the pair's original, and a projection; without the premise the index is rejected (and an unrestricted `s` keeps `ref/T`'s
     // role record, 8.1.1).

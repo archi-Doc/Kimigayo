@@ -131,7 +131,7 @@ The receiver of an accessor is fixed by the operation, never by the body. An ins
 
 An operation that needs exclusive access to its receiver or consumes it is a function ([§7.3](07-functions-and-callable-values.md#73-receivers)), named by the pairs of [§4.9.2](04-arrays-indexing-and-slices.md#492-naming-convention).
 
-Calls through object borrows and base-subobject projections require ObjectCallCompatible Proven ([§12.7](12-expressions.md#127-object-receiver-compatibility)); a `ref/Self` accessor is Proven by its shape ([§12.7.1](12-expressions.md#1271-effect-rules)), and a `uniq/Self` receiver alone supplies no proof.
+A setter of an open struct keeps the limit of [§12.7](12-expressions.md#127-exclusive-receivers-of-open-structs).
 
 ```kimi
 struct Meter
@@ -199,7 +199,7 @@ let view = object.position@ref
 
 A stored Property states its Type, and its declaration initializer is checked against that Type. Nothing is inferred from the initializer, an accessor or an assignment.
 
-Storage binds every required Origin explicitly ([§15.4](15-ownership-and-lifetime-analysis.md#154-origin-completion-and-elision)); `self` creates no self-borrowing storage. Accessors declare per-call Origins with `origin` in their signatures' braces ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)), not an Origin list. Attached Origin clauses precede an accessor's executable items, in source order including excluded syntax ([§19.4](19-compile-time-directives.md#194-excluded-syntax)). Inherited Origin names cannot be redeclared.
+Storage binds every required Origin explicitly ([§15.4](15-ownership-and-lifetime-analysis.md#154-origin-completion-and-elision)); `self` creates no self-borrowing storage. An accessor may have an Origin header before its parameter list ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)). Attached Origin clauses precede an accessor's executable items, in source order including excluded syntax ([§19.4](19-compile-time-directives.md#194-excluded-syntax)). Inherited Origin names cannot be redeclared.
 
 A stored custom setter's `value` inherits omitted Origins from the storage Type `T` (not from `self`), before function elision; written bindings are checked against it. No accessor parameter may narrow the calls the storage allows. The inputs of computed and required accessors use ordinary function elision.
 

@@ -8,6 +8,12 @@ public partial class SpecializationBindingTest
 {
     private const string Shop = "group Shop\n    public struct Row\n        public let n: i32 = 0\n        public init() => ()\n    public struct Item\n";
 
+    // An associated Type bound to a number, a text, a Function Type and a borrow.
+    private const string Sources = "contract Source\n    associate Item\nstruct Ages\n    Self is Source\n    associate Source.Item is i32\nstruct Years\n    Self is Source\n    associate Source.Item is i32\nstruct Names\n    Self is Source\n    associate Source.Item is string\n" +
+        "struct Calls\n    Self is Source\n    associate Source.Item is (ref/i32) -> i32\nstruct Cursor {origin at}\n    Self is Source\n    associate Source.Item is ref{at}/i32\n    public let r: ref{at}/i32\nstruct Plain\n";
+
+    private const string Give = Sources + "func give<S>(s: ref/S, item: S.(Source).Item) -> S.(Source).Item\n    S is Source\n    return item@move\n";
+
     private const string Ordinary = "func weight<T>(value: ref/T) -> i32 => 1\n";
     private const string FailedPath = "struct Outer<T>\n    public contract C\n        associate X\nstruct S\nfunc g<T>(x: ref/T) -> i32 => 1\n";
 
@@ -345,7 +351,7 @@ public partial class SpecializationBindingTest
     [InlineData("C23 i6", "specialize func f<Box>(x: ref/Box) -> i32 => 1\nspecialize func f<Box>(x: ref/Box) -> i32 => 2", "specialize func f<Box>(x: ref/Box) -> i32 => 2", Kimi.DiagnosticCode.DuplicateBinding_Kd)]
     [InlineData("G888 R16", "func h<T>(x: T) -> i32 => 0\nspecialize func h<raw/Box{static}>(x: raw/Box{static}) -> i32 => 1", "specialize func h<raw/Box{static}>(x: raw/Box{static}) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
     [InlineData("G888 X24", "contract Marker\nfunc tr<T>(x: T) -> i32\n    T is Marker\n    return 0\nspecialize func tr<raw/i32>(x: raw/i32) -> i32 => 1", "specialize func tr<raw/i32>(x: raw/i32) -> i32 => 1", Kimi.DiagnosticCode.UnsatisfiedConstraint_Kd)]
-    [InlineData("G888 X24 array", "contract Marker\nfunc tr<T>(x: T) -> i32\n    T is Marker\n    return 0\nspecialize func tr<[2 of i32]>(x: [2 of i32]) -> i32 => 1", "specialize func tr<[2 of i32]>(x: [2 of i32]) -> i32 => 1", Kimi.DiagnosticCode.UnprovenConstraint_Kd)]
+    [InlineData("G888 X24 array", "contract Marker\nfunc tr<T>(x: T) -> i32\n    T is Marker\n    return 0\nspecialize func tr<[2 of i32]>(x: [2 of i32]) -> i32 => 1", "specialize func tr<[2 of i32]>(x: [2 of i32]) -> i32 => 1", Kimi.DiagnosticCode.UnsatisfiedConstraint_Kd)]
     [InlineData("G888 X19", "func apply<T>(f: T) -> i32 => 0\nspecialize func apply<(ref{static}/i32) -> i32>(f: (ref{static}/i32) -> i32) -> i32 => 1", "specialize func apply<(ref{static}/i32) -> i32>(f: (ref{static}/i32) -> i32) -> i32 => 1", Kimi.DiagnosticCode.IncompatibleContractImplementation_Kd)]
     [InlineData("G3420 input", "func with<T>(t: T, g: (ref/i32) -> i32) -> i32 => 0\nspecialize func with<i32>(t: i32, g: (ref{static}/i32) -> i32) -> i32 => 1", "specialize func with<i32>(t: i32, g: (ref{static}/i32) -> i32) -> i32 => 1", Kimi.DiagnosticCode.UnprovenOriginContract_Kd)]
     [InlineData("G3420 T", "func mk<T>(x: T) -> T => x@move\nspecialize func mk<(ref/i32) -> ref/i32>(x: (ref/i32) -> ref/i32) -> (ref/i32) -> ref/i32 => x@move", "specialize func mk<(ref/i32) -> ref/i32>(x: (ref/i32) -> ref/i32) -> (ref/i32) -> ref/i32 => x@move", Kimi.DiagnosticCode.UnprovenOriginContract_Kd)]
@@ -463,6 +469,13 @@ public partial class SpecializationBindingTest
             c.Binding.Issues.Select(x => (x.Code, x.Node.ToString())));
     }
 
+    // SPEC 8.13.2, 8.2.3: a callback restated with its Origins omitted is the original's; one that fixes an Origin is another Function Type.
+    [Theory]
+    [InlineData("v", OriginRedesignTest.TokenStruct + "func visit<T>(value: ref/T, on: (Option<T>, Token) -> ()) => ()\nspecialize func visit<i32>(value: ref/i32, on: (Option<i32>, Token) -> ()) => ()\nfunc go(n: ref/i32) => visit<i32>(n, func [] (v, t) => ())\n", "")]
+    [InlineData("i", OriginRedesignTest.TokenStruct + "func visit<T>(value: ref/T, on: (Token) -> ()) => ()\nspecialize func visit<i32>(value: ref/i32, on: (Token{static}) -> ()) => ()\n", "UnprovenOriginContract_Kd: specialize func visit<i32>(value: ref/i32, on: (Token{static}) -> ()) => ()")]
+    public void ACallbackIsRestatedByWhatItQuantifies(string name, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(name, program + "public func main() => ()\n", records);
+
     // SPEC 8.13.3: specializations never enter the candidate set; an invalid one does not fail calls to the original.
     [Fact]
     public void InvalidSpecializationDoesNotCascadeIntoCalls()
@@ -560,6 +573,65 @@ public partial class SpecializationBindingTest
     [InlineData("override-ambiguous", "alias Shop\nalias Store\n" + Shop + "group Store\n    public struct Row\nopen struct Printer\n    public virtual func show(self: objref/Self) -> Shop.Row => Shop.Row.init()\nstruct Loud : Printer\n    override func show(self: objref/Self) -> Row => $abort(\"\")", "AmbiguousBinding_Kd: override func show(self: objref/Self) -> Row => $abort(\"\")")]
     public void ARestatedHeaderNamesATypeByAPath(string form, string program, string records)
         => CompilationTestHelper.AssertBindingRecordsAtLines(form, program + "\n()", records);
+
+    // SPEC 8.13.1, 9.1 (PLAN G3466): the original's parameter with the header's arguments is compared in its normalized form, a completed projection
+    // expanded, however the header writes it. A header that does not restate it has its record at its own line.
+    [Theory]
+    [InlineData("ref/S.(Source).Item", "Ages", "ref/i32", "")]
+    [InlineData("ref/S.(Source).Item", "Ages", "ref/Ages.(Source).Item", "")]
+    [InlineData("ref/S.(Source).Item", "Ages", "ref/Years.(Source).Item", "")]
+    [InlineData("S.(Source).Item", "Names", "string", "")]
+    [InlineData("S.(Source).Item", "Calls", "(ref/i32) -> i32", "")]
+    [InlineData("S.(Source).Item", "Cursor", "ref/i32", "")]
+    [InlineData("(S.(Source).Item) -> i32", "Ages", "(i32) -> i32", "")]
+    [InlineData("Option<S.(Source).Item>", "Ages", "Option<i32>", "")]
+    [InlineData("(S.(Source).Item, i64)", "Ages", "(i32, i64)", "")]
+    [InlineData("ref/[2 of S.(Source).Item]", "Ages", "ref/[2 of i32]", "")]
+    [InlineData("ref/S.(Source).Item", "Ages", "ref/i64", "SpecializationInputMismatch_Kd")]
+    [InlineData("ref/S.(Source).Item", "Ages", "i32", "SpecializationInputMismatch_Kd")]
+    [InlineData("ref/S.(Source).Item", "Ages", "ref/Names.(Source).Item", "SpecializationInputMismatch_Kd")]
+    [InlineData("ref/S.(Source).Item", "Plain", "ref/i32", "SpecializationInputMismatch_Kd")]
+    [InlineData("S.(Source).Item", "Calls", "(ref/i64) -> i32", "SpecializationInputMismatch_Kd")]
+    [InlineData("S.(Source).Item", "Cursor", "ref{static}/i32", "UnprovenOriginContract_Kd")]
+    public void AProjectionIsRestatedByWhatItIs(string original, string argument, string header, string code)
+    {
+        var specialization = $"specialize func take<{argument}>(s: ref/{argument}, item: {header}) -> i32 => 1";
+        CompilationTestHelper.AssertRecordsAtLines(
+            header,
+            $"{Sources}func take<S>(s: ref/S, item: {original}) -> i32\n    S is Source\n    return 0\n{specialization}\n()",
+            code.Length == 0 ? string.Empty : $"{code}: {specialization}");
+    }
+
+    // SPEC 8.13.1 to 8.13.3: what stands behind the match is judged as for any other parameter: the result, the external names, one key for two
+    // spellings; and two originals of one input structure are two matches.
+    [Theory]
+    [InlineData("result", Give + "specialize func give<Ages>(s: ref/Ages, item: i32) -> i32 => item + 1", "")]
+    [InlineData("result-other", Give + "specialize func give<Ages>(s: ref/Ages, item: i32) -> i64 => 1", "IncompatibleContractImplementation_Kd: specialize func give<Ages>(s: ref/Ages, item: i32) -> i64 => 1")]
+    [InlineData("name-other", Give + "specialize func give<Ages>(s: ref/Ages, thing: i32) -> i32 => 1", "IncompatibleContractImplementation_Kd: specialize func give<Ages>(s: ref/Ages, thing: i32) -> i32 => 1")]
+    [InlineData("one-key", Give + "specialize func give<Ages>(s: ref/Ages, item: i32) -> i32 => 1\nspecialize func give<Ages>(s: ref/Ages, item: Ages.(Source).Item) -> i32 => 2", "DuplicateBinding_Kd: specialize func give<Ages>(s: ref/Ages, item: Ages.(Source).Item) -> i32 => 2")]
+    [InlineData("premise", "contract Keys\n    associate Item\nstruct Table<K>\n    K is Keys\n    K.(Keys).Item is i32\n    public func get<T>(self: ref/Self, tag: T, item: K.(Keys).Item) -> i32 => 0\n    specialize func get<bool>(self: ref/Self, tag: bool, item: i32) -> i32 => item", "")]
+    [InlineData("premise-none", "contract Keys\n    associate Item\nstruct Table<K>\n    K is Keys\n    public func get<T>(self: ref/Self, tag: T, item: K.(Keys).Item) -> i32 => 0\n    specialize func get<bool>(self: ref/Self, tag: bool, item: i32) -> i32 => item", "SpecializationInputMismatch_Kd: specialize func get<bool>(self: ref/Self, tag: bool, item: i32) -> i32 => item")]
+    [InlineData("two-originals", Sources + "func show<S>(s: ref/S, item: ref/S.(Source).Item) -> i32\n    S is Source\n    return 0\nfunc show<S>(s: ref/S, item: ref/i32) -> i32\n    S is Source\n    return 1\nspecialize func show<Ages>(s: ref/Ages, item: ref/i32) -> i32 => 2", "AmbiguousBinding_Kd: specialize func show<Ages>(s: ref/Ages, item: ref/i32) -> i32 => 2")]
+    public void ARestatedProjectionIsJudgedAsAnyParameter(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program + "\n()", records);
+
+    // SPEC 8.13.3: the specialization runs where the key is known at the call and where a generic caller's arguments give it: a method, a function with
+    // a borrowed item, a projection of a projection, a Function Type with a borrowed input and a result; another key runs the original.
+    [Fact]
+    public void ASpecializationThatRestatesAProjectionRuns()
+    {
+        const string Program =
+            "contract Source\n    associate Item\nstruct Ages\n    Self is Source\n    associate Source.Item is i32\n    public init() => ()\nstruct Names\n    Self is Source\n    associate Source.Item is string\n    public init() => ()\nstruct Calls\n    Self is Source\n    associate Source.Item is (ref/i32) -> i32\n    public init() => ()\n" +
+            "contract Shelf\n    associate Kept is Source\nstruct Room\n    Self is Shelf\n    associate Shelf.Kept is Ages\n    public init() => ()\n" +
+            "struct Log\n    public var total: i32\n    public init() => self.total = 0\n    public func add<S>(self: uniq/Self, s: ref/S, item: S.(Source).Item)\n        S is Source\n        self.total = self.total + 1\n    specialize func add<Ages>(self: uniq/Self, s: ref/Ages, item: i32) => self.total = self.total + item\n" +
+            "func show<S>(s: ref/S, item: ref/S.(Source).Item) -> i32\n    S is Source\n    return 0\nspecialize func show<Ages>(s: ref/Ages, item: ref/i32) -> i32 => item@follow\nfunc relay<S>(s: ref/S, item: ref/S.(Source).Item) -> i32\n    S is Source\n    return show(s, item)\n" +
+            "func size<R>(r: ref/R, item: R.(Shelf).Kept.(Source).Item) -> i32\n    R is Shelf\n    return 0\nspecialize func size<Room>(r: ref/Room, item: i32) -> i32 => item\n" +
+            "func call<S>(s: ref/S, n: i32, item: S.(Source).Item) -> i32\n    S is Source\n    return 0\nspecialize func call<Calls>(s: ref/Calls, n: i32, item: (ref/i32) -> i32) -> i32 => item(n@ref)\n" +
+            "func give<S>(s: ref/S, item: S.(Source).Item) -> S.(Source).Item\n    S is Source\n    return item@move\nspecialize func give<Ages>(s: ref/Ages, item: i32) -> i32 => item + 1\n" +
+            "let ages = Ages.init()\nlet names = Names.init()\nlet calls = Calls.init()\nlet room = Room.init()\nlet n: i32 = 5\nlet t = \"text\"\nvar log = Log.init()\nlog.add(ages@ref, 40)\nlog.add(names@ref, \"x\")\nrequire log.total == 41 else => $abort(\"method\")\nrequire show(ages@ref, n@ref) == 5 and relay(ages@ref, n@ref) == 5 and relay(names@ref, t@ref) == 0 else => $abort(\"relay\")\n" +
+            "require size(room@ref, 8) == 8 else => $abort(\"chain\")\nrequire call(calls@ref, 7, func [] (z: ref/i32) -> i32 => z@follow) == 7 else => $abort(\"callable\")\nrequire give(ages@ref, 5) == 6 else => $abort(\"result\")\nConsole.writeLine(give(names@ref, \"ok\"))";
+        ScalarEmissionTest.EmitFixture("SpecializationProjectedParameters", Program, "ok\n");
+    }
 
     // SPEC 8.13.2: "Origin relations are never written under a specialization": the clause belongs to no declaration (F.6.3).
     [Theory]

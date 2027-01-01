@@ -198,9 +198,9 @@ public sealed class DiagnosticSnapshotTest : IDisposable
         }
 
         Assert.True(
-            Project.TryCreate(Kimigayo.CreateSilent(), null, project, CheckInputSource.Disk, out var loaded, out var failures),
+            Project.TryCreate(Kimigayo.CreateSilent(), null, project, TestInputs.Disk(), out var loaded, out var failures),
             string.Join(", ", failures));
-        var output = CheckService.Run(loaded, TargetProfile.Windows.Target, CheckMode.Product, false, CheckInputSource.Disk, TestContext.Current.CancellationToken);
+        var output = CheckService.Run(loaded, TargetProfile.Windows.Target, CheckMode.Product, false, TestInputs.Disk(), TestContext.Current.CancellationToken);
         var root = Path.GetDirectoryName(project)!;
         var diagnostics = output.Diagnostics.Select(x => new SnapshotDiagnostic(x.Code, x.Severity.ToString(), x.Message, Relative(root, x.Source < 0 ? null : output.Sources[x.Source].Path), Format(x.Display?.Range), Format(x.Repairs))).ToArray();
         return new(name, output.Outcome.ToString(), output.Accepted, diagnostics);

@@ -295,6 +295,46 @@ public class ControlFlowRevisionParseTest
         }
     }
 
+    // SPEC 14.10.1, F.10.2: a named term is one node of the condition's own `and`s, its operand (a BitOr) and its binding, which is no part
+    // that the condition evaluates; the tree and the text go around.
+    [Theory]
+    [InlineData("if find(1) as n and n > 0 => ()", "find(1) as n")]
+    [InlineData("if not busy and a + b as sum and c as item: objref/Leaf<T> => ()", "a + b as sum", "c as item: objref/Leaf<T>")]
+    [InlineData("while queue.pop() as job => ()", "queue.pop() as job")]
+    [InlineData("require pet@move as dog: obj/Dog\n    else => return", "pet@move as dog: obj/Dog")]
+    [InlineData("if a => ()\n    else if not b as c => ()", "not b as c")]
+    public void ANamedTermIsOneNodeOfItsCondition(string statement, params string[] terms)
+    {
+        foreach (var tree in Versions(Parse("func run()\n    " + statement)))
+        {
+            var named = KotoTree.Walk(Function(tree)).OfType<SyntaxFormKoto>().Where(static x => x.Akind == KotoKind.NamedTerm).ToArray();
+            Assert.Equal(terms, named.Select(static x => x.ToString()));
+            Assert.All(named, static x =>
+            {
+                Assert.True(x.Parent is IfKoto or WhileKoto or RequireKoto or BinaryKoto { Akind: KotoKind.And });
+                Assert.Equal((2, SelectionRole.None, SelectionRole.Pattern), (x.Operands.Length, x.Operands[0].SelectionRole, x.Operands[1].SelectionRole));
+                Assert.Equal(KotoKind.BindingPattern, x.Operands[1].Akind);
+                Assert.Equal((x.Operands[0].Span.Start, x.Operands[1].Span.End), (x.Span.Start, x.Span.End));
+                Assert.NotNull(KotoHelper.ConditionOwner(x));
+            });
+        }
+    }
+
+    // SPEC 13.1, F.10.2: a condition that names no term is the Expression that it is anywhere else.
+    [Theory]
+    [InlineData("a and b == c and not d or e and f")]
+    [InlineData("a or b and c")]
+    [InlineData("a is T and b | c > d")]
+    [InlineData("try a and b..c")]
+    [InlineData("a and (b or c) and d = e")]
+    public void AConditionWithoutANameIsAnExpression(string condition)
+    {
+        var expected = Assert.IsType<FieldKoto>(Assert.Single(Function(Parse("func run()\n    let x = " + condition)).Body!.Items)).InitializerKoto!;
+        var actual = Assert.IsType<IfKoto>(Assert.Single(Function(Parse("func run()\n    if " + condition + " => ()")).Body!.Items)).Branches[0].Condition;
+        Assert.Equal(KotoTree.Walk(expected).Select(static x => (x.Akind, x.ToString())), KotoTree.Walk(actual).Select(static x => (x.Akind, x.ToString())));
+        Assert.False(KotoHelper.NamesTerm(actual));
+    }
+
     private static FunctionKoto Function(Kotonoha tree)
         => Assert.IsType<FunctionKoto>(Assert.Single(tree.GeneratedFunction!.Body!.Items));
 

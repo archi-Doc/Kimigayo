@@ -217,8 +217,7 @@ public sealed partial class Binding
                         return this.RecordPending(node, BindingRequirement.Unsupported, [LocatedFact(node, sourceReceiver.Span)]); // SPEC 7.3: a receiver no rule lends or denies yet.
                     }
 
-                    var compatibility = kind == ArgumentOperationKind.PayloadProjection ? ConstraintProof.Proven : ProjectedReceiverProof(symbol, operation);
-                    this.receiverOperations[node] = new(sourceReceiver, sourceType, projectedReceiver, kind, quality, pathSelection.Path, 0, compatibility);
+                    this.receiverOperations[node] = new(sourceReceiver, sourceType, projectedReceiver, kind, quality, pathSelection.Path, 0);
                 }
 
                 // SPEC 13.7.1: a write's set takes its source operand; an update's takes the result it computes, no node (BindPropertyCall).
@@ -239,6 +238,6 @@ public sealed partial class Binding
             }
         }
 
-        return (node is MemberAccessKoto || symbol.Property is not null ? this.MemberRead(node, symbol, scope) : symbol.Type) is { } read ? Complete(node, read) : this.CompleteUntyped(node, this.UntypedSource(symbol));
+        return (node is MemberAccessKoto || symbol.Property is not null ? this.MemberRead(node, symbol, scope) : this.ReadHeads(symbol.Type, scope)) is { } read ? Complete(node, read) : this.CompleteUntyped(node, this.UntypedSource(symbol));
     }
 }

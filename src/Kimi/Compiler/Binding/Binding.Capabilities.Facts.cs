@@ -60,17 +60,11 @@ public sealed partial class Binding
         return null;
     }
 
-    // The body a judgment in `scope` is made in, the one that forms the scope's Origins (EnterBody), whoever asks and when: no body for a
-    // declaration's scope and a Field initializer's, where a region or a Borrow's Origin is fixed in none.
-    private ExecutableBody JudgedBody(BindingScope scope)
-        => scope.Function is { } function ? AccessorBody(FunctionBody(function, this.symbols.GetValueOrDefault(function))) : default;
-
     // SPEC 15.2.3, 8.15.2: an Origin of a Type's OwnedOrigins is Owned when it is proven to outlive `static` in each borrow pattern of the
     // judgment's cases, from that pattern's premises (its borrows and the slot's Condition are the proof's condition, 15.6.5), each region
     // the judgment's body reads as its value in that case read so (ValueIn: a `let` region of that body, a `var` region of it once it is
-    // bound, one fixed at its call, a region the body carries; R7-O2 A1+A2); a raw anchor the body formed is a region with no
-    // candidate, never proven (NeverStatic; the owner's O-822 (B)), and a region a nested signature names stays the
-    // region (SPEC 15.3.4); every pattern is read, so the deferral fact is ORed over them, and proven until one fails. The judgment varies
+    // bound, one fixed at its call, a region of a local around it, captured or only named; R7-O2 A1+A2); a raw anchor the body
+    // formed is a region with no candidate, never proven (NeverStatic; the owner's O-822 (B)); every pattern is read, so the deferral fact is ORed over them, and proven until one fails. The judgment varies
     // by case only where its read takes a per-case value (ValueIn's Cased, published by its one reading): its cases are those of the
     // definition of every region such a read takes (VaryingBinders; a Field initializer's scope names none), each read at the pattern's
     // numbers alone, as no Condition or position names a binder that does not vary (PairSlotCondition numbers a binder only where it mixes
@@ -109,22 +103,16 @@ public sealed partial class Binding
         var resolved = origin is null ? null : this.ResolveReceiver(this.CompletedOrigin(origin));
         var proven = resolved is not null;
         Koto? rests = null; // the part a pattern that held only by a resting end rests on
-        Koto? function = scope.Function; // the function whose body asks, as RegionBody names a body
+        var function = this.BodyFunction(scope.Body); // the function whose body asks, as RegionBody names a body
         var at = resolved is null ? null : RegionOperand(resolved)?.Binder;
         var cases = at is null ? BorrowPattern.None : this.VaryingBinders(at);
         if (proven)
         {
-            // SPEC 15.3.6, 15.6.1 (PLAN G2990): the body being bound asks, whatever its kind: a module's top-level statements, an accessor and an
-            // initializer have no function of their own in their scope, so it is named as RegionBody names a region's. Any other question without
-            // a function is a declaration's, asked while a function's body is bound (what a Field's Type requires, PLAN G3482), the second one of
-            // top-level statements (the Final loop) or MIR's about an instance's Type, whose Self can hold the Origins of several functions, none
-            // of them the instance's (VirtualApplicability): each is read in the function that binds it or forms its region, with that function's
-            // premises and cases, its value being final.
-            if (function is null && this.formingBody.IsBody && this.formingBody.Definition?.Declaration is not FunctionKoto)
-            {
-                function = this.BodyFunction(this.formingBody);
-            }
-            else if (function is null && (at is not null ? BodyOwner(at) : resolved!.Binder as FunctionKoto) is { } home)
+            // SPEC 15.3.6, 15.6.1: a question in no body is a declaration's, asked while a body is bound (what a Field's Type requires, PLAN G3482),
+            // or MIR's about an instance's Type, whose Self can hold the Origins of several functions, none of them the instance's
+            // (VirtualApplicability): each is read in the function that binds it or forms its region, with that function's premises and cases, its
+            // value being final.
+            if (!scope.Body.IsBody && (at is not null ? BodyOwner(at) : resolved!.Binder as FunctionKoto) is { } home)
             {
                 (function, scope) = (home, this.ConstraintScope(home));
             }
@@ -139,7 +127,7 @@ public sealed partial class Binding
             var varying = cased ? cases.GetValueOrDefault() : BorrowPattern.None;
 
             var use = JudgedAt(scope);
-            var body = this.JudgedBody(scope);
+            var body = scope.Body;
             var leaf = new StaticLeaf(this, use, body, function);
             var borrows = slot & varying;
             while (true)
@@ -190,12 +178,12 @@ public sealed partial class Binding
     // under it with its own Condition, the entry rule). A `var` region of that body whose bounds are not complete is read so too, by those
     // recorded so far (none: no answer), for a question that owes its second one (proofOwed; PLAN G2331), else it has no answer yet. While
     // that body is being bound a later line may take either answer away, so ValueIn's read of it leaves the deferral fact beside it
-    // (StaticOrigin). A region slot or a local input (PLAN G1756) is read through ValueIn alone (its candidate in a body that reads it so; a
-    // region a body only names stays the region, e-ownf). Removed with PLAN G936's late solve.
+    // (StaticOrigin). A region slot or a local input (PLAN G1756) is read through ValueIn alone (its candidate, in a
+    // nested body too, captured or only named, SPEC 15.6.5). Removed with PLAN G936's late solve.
     private bool SolvedStatic(BoundOrigin origin, Koto? function, BorrowPattern condition)
     {
         if (RegionOperand(origin) is not { Binder: { } binder } region || this.OpensWithoutCandidate(origin, function, condition) ||
-            !(region.IsOpenStandIn ? ReferenceEquals(BodyOwner(binder), function) && this.RegionBounded(region)
+            !(region.Open ? ReferenceEquals(BodyOwner(binder), function) && this.RegionBounded(region)
                 : this.proofOwed is not null && this.OwnVarRegion(region, function)))
         {
             return false;
@@ -379,12 +367,12 @@ public sealed partial class Binding
             }
         }
 
-        if (!origin.IsOpenStandIn && !this.OwnVarRegion(origin, function))
+        if (!origin.Open && !this.OwnVarRegion(origin, function))
         {
             return false;
         }
 
-        foreach (var source in origin.IsOpenStandIn ? this.ValueSources(origin) : this.LocalRegionSources(origin))
+        foreach (var source in origin.Open ? this.ValueSources(origin) : this.LocalRegionSources(origin))
         {
             if (NeverStatic(source.Origin, origin.Body))
             {

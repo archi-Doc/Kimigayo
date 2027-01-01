@@ -28,6 +28,10 @@ public partial class Compilation
     /// <summary>The only language version currently implemented by this compiler.</summary>
     public const string CurrentLanguageVersion = "0.0.2";
 
+    // The two Conditions of the Debug setting, whose use is marked (ReadsDebug).
+    private const string DebugCondition = "debug";
+    private const string ReleaseCondition = "release";
+
     // The built-in Conditions (SPEC 19.2.1; os and arch by the triple's IMPL 20.2.1 families), one row per name: Prepare builds them
     // from the target and the Debug setting, and checks each compile-time setting against their names, which no target changes. A string
     // Condition lists its values, which no target changes either.
@@ -39,8 +43,8 @@ public partial class Compilation
         ("linux", static (triple, _, _) => new(triple.OsFamily == "linux"), null),
         ("macos", static (triple, _, _) => new(triple.OsFamily == "macos"), null),
         ("pointerWidth", static (_, target, _) => new(target.PointerWidth), null),
-        ("debug", static (_, _, debug) => new(debug), null),
-        ("release", static (_, _, debug) => new(!debug), null),
+        (DebugCondition, static (_, _, debug) => new(debug), null),
+        (ReleaseCondition, static (_, _, debug) => new(!debug), null),
     ];
 
     // The Kimi library's Conditions in a compilation without a target (the Tatara plan's F1 (a), B7b6): windows-x64's built-in Conditions
@@ -117,6 +121,7 @@ public partial class Compilation
     private readonly IdentifierTable identifiers = new();
 
     private bool hasParsedSource;
+    private bool namesDebug;
     private Binding? binding;
 
     // The compilation's library (PLAN G949 Stage 2 U3; DECISIONS R8-M55): the one given before its Binding (UseLibrary: the
@@ -156,6 +161,14 @@ public partial class Compilation
         this.Diagnostics.AddLibrary(library.Kotonoha, library.SyntaxRecords);
         this.ReadHoverData(library);
     }
+
+    /// <summary>Gets a value indicating whether a Condition of a parsed source, a dependency's too, was answered <c>debug</c> or <c>release</c>
+    /// (SPEC 19.2.1); null where nothing was parsed.</summary>
+    internal bool? ReadsDebug => this.hasParsedSource ? this.namesDebug : null;
+
+    /// <summary>Gets or sets the record that the parser keeps of the written declarations, or null, as in every check: only
+    /// <see cref="WrittenDeclarations.Of(Kotonoha, SourceDocument)"/> asks for one.</summary>
+    internal WrittenDeclarations? Declarations { get; set; }
 
     /// <summary>Gets the process's current directory, captured once before the root module is created: the base of a project
     /// without a directory (<see cref="Kotonoha.Base"/>), so a later change of the process's directory renames nothing.</summary>
@@ -396,7 +409,17 @@ public partial class Compilation
         var module = koto.CodeContext.Kotonoha;
         var variables = this.moduleVariables?.GetValueOrDefault(module) ??
             (module.Syntax.IsLibrary && this.TargetTriple == TargetTriple.Invalid ? TargetlessLibraryConditions : this.Variables);
-        return variables.TryGetValue(koto.IdentifierName, out basicValue);
+        if (!variables.TryGetValue(koto.IdentifierName, out basicValue))
+        {
+            return false;
+        }
+
+        if (koto.IdentifierName is DebugCondition or ReleaseCondition)
+        {
+            this.namesDebug = true; // Written, never cleared: sources may be parsed at once.
+        }
+
+        return true;
     }
 
     // The built-in Conditions of a target and a Debug setting, one value per row of the one table.

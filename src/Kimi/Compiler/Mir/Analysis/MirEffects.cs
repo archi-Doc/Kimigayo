@@ -25,7 +25,7 @@
 // driver's last step, with no local facts) misses; the round goes on to its end, so it demands every body it reads, and commits nothing,
 // and the driver steps and runs the next round until one is clean.
 // Atoms compose through each call's substitution into the caller (an atom concrete there is resolved there; the fixed point is finite but
-// for a family of growing instances, which ends at G128's bound), a call atom's signature with its Type; a call through an abstract input
+// for atoms that a recursion makes ever higher, which end at MirTypes.Bound), a call atom's signature with its Type; a call through an abstract input
 // takes the bounds of the caller's premises with that signature (TyCtxt.CallableBounds), requirement calls on an abstract Self and virtual
 // calls the bounds of the caller's own premises, a requirement on another Self what its witnesses run; one worklist with recorded
 // dependencies solves
@@ -193,7 +193,7 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
             types.CloseSite(site);
         }
 
-        // SPEC 15.6.4, 12.7.2 (the owner's O-109 (a)): a function's summary, computed once per declaration, includes every implementation
+        // SPEC 15.6.4 (the owner's O-109 (a)): a function's summary, computed once per declaration, includes every implementation
         // of its closed explicit-specialization set: whatever body a call's key selects, a call enters the declaration (SPEC 8.13.3:
         // specializations are never candidates). A specialization fixes only its own slots (SPEC 8.13.1), so it is entered at the
         // declaration's own substitution, which binds its Container's parameters to themselves: the view of the same Container case.

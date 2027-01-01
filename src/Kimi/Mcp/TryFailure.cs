@@ -1,0 +1,168 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using Kimi.Checking;
+using Kimi.Csp;
+using Kimi.Diagnostics;
+using static System.FormattableString;
+
+#pragma warning disable SA1402 // A failure and what carries it are one unit.
+
+namespace Kimi.Mcp;
+
+/// <summary>Why <c>try</c> gives no check.</summary>
+internal enum TryFailureKind : byte
+{
+    InvalidRequest,
+    NoLongerKept,
+    TooLarge,
+    PlaceNotDecided,
+    Conflict,
+    InvalidChangeSet,
+}
+
+/// <summary>What is wrong with an invalid request.</summary>
+internal enum RefusalReason : byte
+{
+    UnknownArgument,
+    BadArgument,
+    NoProject,
+    SeveralProjects,
+    UnknownTarget,
+    TargetNeeded,
+    AmbiguousBase,
+    StartWithoutBase,
+    StartPastTheEnd,
+    EditsWithoutBase,
+    EditsWithStart,
+    RepairOfAnotherCheck,
+    NoSuchRepair,
+}
+
+/// <summary>The answer of a call that gives no check; <c>try.output.schema.json</c> describes its members.</summary>
+internal sealed record TryFailure(TryFailureKind Failure, string Message, RefusalReason? Reason = null, string? Argument = null)
+{
+    /// <summary>Initializes a new instance of the <see cref="TryFailure"/> class for edits that cannot be made; the first one names the failure of the call.</summary>
+    /// <param name="failed">The failed edits.</param>
+    /// <param name="proposals">How many edits each proposal of the call has.</param>
+    /// <param name="number">The number of the state that they edit.</param>
+    public TryFailure(FailedEdit[] failed, int[] proposals, string number)
+        : this(failed[0].Failure, Invariant($"{failed.Length} of {proposals.Sum()} edits cannot be made on state {number}, so none was.{(proposals.Length == 1 ? string.Empty : " Each proposal is made on that state by itself, without the edits of the others.")}"), null, "edits")
+    {
+        this.Edits = new(failed.Length, failed);
+    }
+
+    public string[]? Targets { get; init; }
+
+    public StateName[]? States { get; init; }
+
+    public AnswerList<string>? Projects { get; init; }
+
+    public LookedBelow? LookedBelow { get; init; }
+
+    public AnswerList<FailedEdit>? Edits { get; init; }
+
+    public TryArguments? Next { get; init; }
+}
+
+/// <summary>A place that an edit may mean.</summary>
+/// <param name="At">The place.</param>
+/// <param name="Excerpt">The line on which it begins.</param>
+/// <param name="Document">Of a declaration, the document without which <paramref name="Declaration"/> does not mean it alone; null where it does.</param>
+/// <param name="Declaration">The shortest name of the declaration that decides; null where none does.</param>
+internal readonly record struct PlaceItem(Place At, DiagnosticExcerptLine Excerpt, string? Document = null, string? Declaration = null);
+
+/// <summary>A searched document that could not be read whole.</summary>
+/// <param name="File">The document.</param>
+/// <param name="Unread">How many of its declarations have no name that could be read; null where it is no text that could be read.</param>
+internal readonly record struct GapItem(string File, int? Unread);
+
+/// <summary>An edit that cannot be made, by its number in the proposal, and the proposal's where the call has several.</summary>
+internal sealed record FailedEdit(int? Proposal, int Edit, TryFailureKind Failure, EditReason Reason, string File, string Message, Place? Searched, AnswerList<PlaceItem>? Places, string[]? Parts, AnswerList<GapItem>? Gaps)
+{
+    /// <summary>Forms the entry of a failure.</summary>
+    /// <param name="x">The failure.</param>
+    /// <param name="project">The project.</param>
+    /// <param name="number">The number of the state that is edited.</param>
+    /// <param name="proposal">The number of the proposal; null for the only one.</param>
+    /// <returns>The entry.</returns>
+    public static FailedEdit Create(EditFailure x, SourceIdentity project, string number, int? proposal)
+    {
+        var folder = Path.GetDirectoryName(project.Value)!;
+        var file = Name(x.File);
+
+        // The client's own words, which may be long; the text in which a quotation was looked for, and the documents in which a name was.
+        var name = DiagnosticText.Bound(x.Name ?? string.Empty).Text;
+        var text = x.Name is null ? file : $"{file}, in the part of {name} that was searched,";
+        var searched = x.Search is { } search && x.File == project ? $"the {AnswerText.Number(search.Files, "source")} of {file}" : file;
+        return new(
+            proposal,
+            x.Edit,
+            x.Reason switch { <= EditReason.PartNotThere => TryFailureKind.PlaceNotDecided, <= EditReason.NotRead => TryFailureKind.Conflict, _ => TryFailureKind.InvalidChangeSet },
+            x.Reason,
+            file,
+            Sentence(x, file, SourceIdentity.Spelling(folder), number, name, text, searched),
+            x.Searched is { } range ? Place.Of(file, range) : null,
+            x.Found == 0 ? null : new(x.Found, Array.ConvertAll(x.Places!, y => new PlaceItem(Place.Of(Name(y.File), y.Range), y.Line, y is { Name: not null, InDocument: true } ? Name(y.File) : null, y.Name))),
+            x.Parts is null ? null : Array.ConvertAll(x.Parts, static y => WrittenEdit.Parts[(int)y]),
+            x is { Reason: EditReason.NoDeclaration, Search.Gaps: { Length: > 0 } gaps } ? AnswerList<GapItem>.Of(gaps.Select(y => new GapItem(Name(y.File), y.Unread))) : null);
+
+        string Name(SourceIdentity document) => DiagnosticText.Bound(TryAnswer.Name(document.Value, folder), DiagnosticLimits.NoteLength).Text;
+    }
+
+    private static string Sentence(EditFailure x, string file, string folder, string number, string name, string text, string searched) => x.Reason switch
+    {
+        EditReason.NoPlace => $"In state {number} {text} does not have this quotation. It must stand there character by character, blanks too; only the kinds of line ends count as one. No similar place was looked for.",
+        EditReason.SeveralPlaces => Invariant($"{text} has this quotation {x.Found} times, and it must stand there exactly once. Quote more of the text around the place that you mean."),
+        EditReason.NoDeclaration => $"No declaration {name} {(x.Search!.Gaps.Length == 0 ? "stands" : "could be read")} in {searched}. {(x.Search.Gaps.Length == 0 ? string.Empty : $"That does not say that there is none: {AnswerText.Number(x.Search.Gaps.Length, "source")} could not be read whole. ")}A name begins at the outermost declaration, as in Group.Type.member; no similar name was looked for.",
+        EditReason.SeveralDeclarations => Invariant($"{x.Found} declarations in {searched} have{(x.Search!.Gaps.Length == 0 ? string.Empty : ", or may have,")} the name {name}. Send the one that you mean as it is written behind its place."),
+        EditReason.StartShared => $"Something else stands in front of {name} on its first line, so it has no whole lines of its own.{Others(x.Parts!)}",
+        EditReason.EndUnsure => $"Where {name} ends is not sure: the line shown, or what stands at its end, may be part of it or not.{Others(x.Parts!)}",
+        EditReason.PartGuessed => $"The header of {name} has a syntax error, so where its signature ends and its body begins is a guess.{Others(x.Parts!)}",
+        EditReason.PartNotThere => $"{name} does not have this part: \"body\" needs a body, and \"end\" one that stands on lines of its own.{Others(x.Parts!)}",
+        EditReason.AlreadyThere => $"{file} is there already. \"create\" makes a new document; to replace this one whole send \"content\".",
+        EditReason.NotThere => $"{file} is not there. \"create\" makes a new document.",
+        EditReason.AnotherState => $"{file} is another in this state than the change was made from.",
+        EditReason.NotRead => $"{file} could not be read in this state, so what stands there is not known. \"content\" gives it a whole new text.",
+        EditReason.ProjectNotLoaded => "The project does not load in this state, so which files are its sources is not known. Mend it on the disk, then call try without \"base\".",
+        EditReason.ConfigurationRefused => "The configuration of the project is refused in this state, so its sources were not read. Mend it on the disk, then call try without \"base\".",
+        EditReason.ProjectOrLockFile => $"{file} is no source, and only sources are edited here. Change it on the disk, then call try without \"base\".",
+        EditReason.DependencyFile => $"{file} belongs to a dependency or to the library, not to this project, so it is only read here.",
+        EditReason.OutsideTheProject => $"{file} lies outside the project's folder.",
+        EditReason.NoSource => $"{file} is no source of this project. Its sources are the .kimi files that lie directly in its folder, and what TestSources lists. Documents are named from {folder}.",
+        EditReason.SecondFileOfALoneSource => $"{file} is no source here: a lone .kimi is the only source of its project.",
+        EditReason.BehindALink => $"{file} is a link or lies behind one, so the file itself is elsewhere; it is not edited here.",
+        EditReason.DiskNotAsked => $"The disk could not be asked whether {file} lies behind a link, so it is not edited.",
+        EditReason.NoFileName => $"No file on this machine can have the name {file}.",
+        EditReason.NotUtf8 => $"{file} is no UTF-8 text in this state, so no part of it can be edited. \"content\" gives it a whole new text.",
+        EditReason.SplitCharacter => $"The edit of {file} would divide a character that is two UTF-16 units.",
+        EditReason.Overlap => Invariant($"Its place in {file} overlaps that of edit {x.Other}. All places are those of the base: send one edit for what both change, or make one of them and edit its candidate."),
+        EditReason.EditedTwice => Invariant($"Edit {x.Other} changes {file}, too, and one of the two changes it as a whole: send one edit for it."),
+        EditReason.NotReadThere => $"{file} could not be read in the state that \"as\" names.",
+        _ => $"The state that \"as\" names does not tell whether {file} was there.",
+    };
+
+    // What of a declaration can be used in place of the part that was asked for.
+    private static string Others(DeclarationPart[] parts)
+        => Array.ConvertAll(parts, static x => $"\"{WrittenEdit.Parts[(int)x]}\"") is [.. var first, var last] ? $" Its {string.Join(", ", first)}{(first.Length == 0 ? string.Empty : " and ")}{last} can be used; else quote the text that you mean, without \"declaration\"." :
+            " Quote the text that you mean, without \"declaration\".";
+}
+
+/// <summary>Ends a call with a failure.</summary>
+/// <param name="failure">The failure.</param>
+internal sealed class TryException(TryFailure failure) : Exception(failure.Message)
+{
+    /// <summary>Gets the failure.</summary>
+    public TryFailure Failure { get; } = failure;
+
+    /// <summary>Refuses an invalid request.</summary>
+    /// <param name="reason">The reason.</param>
+    /// <param name="argument">The argument.</param>
+    /// <param name="message">The message, bounded here, since it may hold the client's words.</param>
+    /// <param name="more">Adds what the client can choose from.</param>
+    /// <returns>The exception.</returns>
+    public static TryException Refuse(RefusalReason reason, string argument, string message, Func<TryFailure, TryFailure>? more = null)
+    {
+        var failure = new TryFailure(TryFailureKind.InvalidRequest, DiagnosticText.Bound(message, 2_000).Text, reason, DiagnosticText.Bound(argument).Text);
+        return new(more is null ? failure : more(failure));
+    }
+}

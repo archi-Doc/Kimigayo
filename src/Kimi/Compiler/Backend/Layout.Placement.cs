@@ -113,6 +113,11 @@ internal sealed partial class Layout
             return entry;
         }
 
+        if (this.memo.Count + this.exhausted.Count >= MaximumTypes)
+        {
+            return Entry.Of(Outcome.CountLimit, null, null, 1, 0, 0);
+        }
+
         entry = type.Kind switch
         {
             _ when type.Symbol?.Adt is { InlineCycle: true } => Rejected(type),
@@ -214,8 +219,9 @@ internal sealed partial class Layout
         return (Align(size, alignment), alignment);
     }
 
-    // The record of an arrangement every part of which is laid out, within the generation limit: C mode writes the parts' storage
-    // types (ordinary LLVM structs derive the same ABI padding; never packed structs), Kimigayo mode the bytes.
+    // The record of an arrangement every part of which is laid out, within the generation limit: C mode writes its parts in order, a row's
+    // storage type and a placed part's bytes, so no text holds another placement's (ordinary LLVM structs derive the same ABI padding;
+    // never packed structs), Kimigayo mode the bytes.
     private ValueLowering Write(ReadOnlySpan<Entry> parts, UInt128 size, int alignment, bool cLayout)
     {
         var local = this.scratch;
@@ -225,7 +231,14 @@ internal sealed partial class Layout
             for (var i = 0; i < parts.Length; i++)
             {
                 local.Write(i == 0 ? "{ " : ", ");
-                local.Write(parts[i].Result.Value!.Layout.StorageType);
+                if (parts[i].Height == 0)
+                {
+                    local.Write(parts[i].Result.Value!.Layout.StorageType);
+                }
+                else
+                {
+                    local.WriteBytes(parts[i].Alignment, (long)parts[i].Size);
+                }
             }
 
             local.Write(" }");

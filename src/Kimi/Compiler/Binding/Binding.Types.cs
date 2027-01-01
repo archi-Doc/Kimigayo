@@ -103,7 +103,7 @@ public sealed partial class Binding
     }
 
     private BoundType? BindType(Koto syntax, BindingScope scope)
-        => this.BindType(syntax, scope, this.TypeContext(syntax, scope));
+        => this.BindType(syntax, scope, this.TypeContext(syntax));
 
     // SPEC 8.5.5 (C4 rulings 8-9): a Type-expression node's Type value is published here, once, and only Complete: after the gate a Type
     // holding a pending projection (HoldsPendingProjection) stays unpublished and is returned for a partial header to inspect, so the
@@ -262,7 +262,7 @@ public sealed partial class Binding
                 return this.HeightChecked(syntax, type);
             }
 
-            type = type is null ? null : this.WithoutOwnerLayer(type, scope); // The layer's own Origin and obligations are formed above.
+            type = type is { Kind: BoundTypeKind.SemanticsApplication } && (!IsCallSlot(type, scope, context.Position) || this.IsItsTarget(type, scope, out _)) ? this.WithHead(type, scope) : type; // The layer's own Origin and obligations are formed above.
             FormedTypeRows.Add(syntax, this.formingBody);
             _ = withheld && type is { } rested ? Complete(syntax, rested) : this.PublishType(syntax, type); // A held Type here is a rested form, decided above in the premises it is formed in (`scope`: an override header's are not its node's).
             this.CompleteOriginDeclaration(originDeclaration);
@@ -574,7 +574,7 @@ public sealed partial class Binding
             }
 
             HirTables.WriteSymbol(syntax, symbol);
-
+            this.projectionUses.Add((syntax, self, search.Reference!, false));
             return this.ApplyFamily(syntax, this.ProjectionIdentity(self, symbol, search.Reference!), scope) is { } applied ? this.NormalizedProjection(applied, scope) : null;
         }
 

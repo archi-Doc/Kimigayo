@@ -3,14 +3,16 @@
 // Owns what a nested body forms (SPEC 15.6.4, 15.6.5; PLAN G3008): which Loans the body of a nested function or a Closure may move from one
 // Origin to another, those of the bodies around it among them, which no declaration of it says.
 // Input: a validated program's bodies, read in every Semantics case and at every block that the case reaches; stage 1 of the contracts that
-// their calls name (TyCtxt.Premises); the relations that a body's own judgment refuses (MirProgram.Failed), at which nothing passes.
+// their calls name (TyCtxt.Premises); the relations of a body (TyCtxt.OriginRows), and those that its own judgment refuses (MirProgram.Failed), at which
+// nothing passes.
 // Output: Of, one graph per definition, in the form that a contract has (ContractFlow), so that stage 2 composes it as it composes a contract's
 // (MirContracts): its nodes are the Origins that MIR's Types name in the body, its rows what its values and borrows move, its Handed one call
-// each per call, drop and conversion of a callable, and its Meets those of its values' Types.
+// each per call, drop and conversion of a callable, and its Meets those of its values' Types; Proven has the body's own relations too, which
+// answer its groups in the bodies around (MirContracts.AddRelated), as in the body itself at a call (MirOrigins.Reaches).
 // Invariants: a node of a callee's row is a node of that one call, never one of all calls of the callee; an Origin that a signature chooses per
 // call is a node of the one flow that shows it; an Origin around the body that only a definition named in it relates has a node too. The walk of
 // a body asks no row, so it ends in every cycle of bodies.
-// Must not: read a body's relations or its Loans, judge a relation, compare Origins as atoms (`let c = b` keeps two names), or decide what an
+// Must not: take a body's relation for what a flow moves, read its Loans, judge a relation, compare Origins as atoms (`let c = b` keeps two names), or decide what an
 // unseen callable does: that is a group, which the body that owns the Origins decides.
 
 using Kimi.Compiler.Parsing;
@@ -149,6 +151,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
         {
             this.Reach(body, view);
             this.AddNamed(body, graph.Named);
+            this.AddRelations(graph);
             foreach (var block in this.reach.Postorder)
             {
                 for (var i = 0; i <= body.Blocks[block].Count; i++)
@@ -167,6 +170,20 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
         }
 
         return graph;
+    }
+
+    // What the body relates in the selected view: the rows that its own judgment reads (MirOrigins).
+    private void AddRelations(Graph graph)
+    {
+        var rows = types.OriginRows(graph.Key.Body);
+        for (var i = 0; i < rows.Rows.Count; i++)
+        {
+            var row = rows.Rows[i];
+            if (row.Cases.In(cases.Borrows()))
+            {
+                graph.Relate(rows.Atoms[row.Longer].Atom, rows.Atoms[row.Shorter].Atom, row.Equality);
+            }
+        }
     }
 
     // The edges of one location: what each of its flows moves.
@@ -321,7 +338,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
             }
         }
 
-        // SPEC 15.6: into an argument a call passes no Loan at an Origin that stands in it only behind a shared layer, as a body that the call is judged in reads it (MirBorrows.AddEnd).
+        // SPEC 15.6: a call passes no Loan into a value of a hidden part that stands in an argument only behind a shared layer, as a body that the call is judged in reads it (MirBorrows.AddEnd).
         for (var i = 0; i < places.Count; i++)
         {
             places[i] = places[i] with { Taken = places[i].Taken && contract.Leaves(places[i].Own) };
@@ -384,6 +401,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
         private readonly Dictionary<BoundOrigin, short> index = new(ReferenceEqualityComparer.Instance);
         private readonly Dictionary<BoundOrigin, short> chosen = new(ReferenceEqualityComparer.Instance);
         private readonly List<(short From, short To)> edges = new();
+        private readonly List<(short From, short To)> relations = new();
         private readonly List<short[]> groups = new();
         private ulong view; // The view that the location is read in, a bit.
         private SourceRef? site; // Where the location's relations are asked for; none where none of the body fails.
@@ -459,8 +477,8 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
         }
 
         // A call: the places where its contract meets the Types of this body, and each Origin of this body or of one around it that one of the contract is or
-        // stands for (TyCtxt.OriginBehind), which no operand and no result has to name (a callable's signature, a nested function's, a Type argument). What comes to
-        // a named Origin the body that owns it decides, wherever the contract has it; a hidden part takes only where the call may leave a Loan in a value of it.
+        // stands for (TyCtxt.OriginBehind), which no operand and no result has to name (a callable's signature, a nested function's, a Type argument), and
+        // which takes where ContractFlow.Leaves says.
         internal void Add(ContractFlow contract, in (BoundType? Closure, Subst? Subst) behind, List<HandedPlace> places, (short From, short To)[] failed, BoundType? callable = null)
         {
             for (var i = 0; i < contract.Origins.Length; i++)
@@ -469,7 +487,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
                 var there = own.Operands.Count == 0 && types.OriginBehind(own, behind) is { } given ? given : own;
                 if (this.Stays(there, ReferenceEquals(own, there) ? contract.Callee : null) && this.Node(there) is >= 0 and var node)
                 {
-                    places.Add(new(node, (short)i, Given: true, Taken: own.OwnedType is null || contract.Leaves(i)));
+                    places.Add(new(node, (short)i, Given: true, Taken: contract.Leaves(i)));
                 }
             }
 
@@ -482,6 +500,20 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
             if (this.Stays(origin, null))
             {
                 _ = this.Node(origin);
+            }
+        }
+
+        internal void Relate(BoundOrigin longer, BoundOrigin shorter, bool equality)
+        {
+            this.Around(longer);
+            this.Around(shorter);
+            if (this.index.TryGetValue(longer, out var from) && this.index.TryGetValue(shorter, out var to))
+            {
+                this.relations.Add((from, to));
+                if (equality)
+                {
+                    this.relations.Add((to, from));
+                }
             }
         }
 
@@ -560,29 +592,34 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
 
             var words = (count + 63) >> 6;
             var rows = new ulong[count * words];
-            foreach (var (from, to) in this.edges)
-            {
-                rows[(from * words) + (to >> 6)] |= 1UL << to;
-            }
-
-            ContractFlow.Close(rows, count);
             var flow = new ContractFlow([], [.. this.Origins], this.index, [], [], [0, 0], [])
             {
                 Former = key.Decl, Meets = [.. this.Meets], Named = [.. this.Named], Handed = [.. this.Calls], State = this.State,
             };
-            for (var from = 0; from < count; from++)
+            Tell(this.edges, flow.Relate);
+            Tell(this.relations, flow.Prove);
+            this.groups.ForEach(flow.AddUnseen);
+            return flow;
+
+            void Tell(List<(short From, short To)> told, Action<int, int> say)
             {
-                for (var to = 0; to < count; to++)
+                foreach (var (from, to) in told)
                 {
-                    if (flow.Has(rows, from, to))
+                    rows[(from * words) + (to >> 6)] |= 1UL << to;
+                }
+
+                ContractFlow.Close(rows, count);
+                for (var from = 0; from < count; from++)
+                {
+                    for (var to = 0; to < count; to++)
                     {
-                        flow.Relate(from, to);
+                        if (from == to || flow.Has(rows, from, to))
+                        {
+                            say(from, to);
+                        }
                     }
                 }
             }
-
-            this.groups.ForEach(flow.AddUnseen);
-            return flow;
         }
 
         // The edge of a relation; of one that fails for an operand of a meet, the edge of each other operand (SPEC 15.3.6).

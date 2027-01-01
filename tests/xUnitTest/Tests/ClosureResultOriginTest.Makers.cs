@@ -431,6 +431,19 @@ public partial class ClosureResultOriginTest
     public void AReturnedClosureHandedToAFunctionTypeIsReadAsItIsCalled(string source, string handed, string called, string captured, string records)
         => Assert.Equal((captured + records, records), (Records(source.Replace("CALL", handed)), Records(source.Replace("CALL", called))));
 
+    // SPEC 15.8.2, 15.6.4 (PLAN G3872, G4188): a maker that a Callable clause calls gives its Closure, or a function's item, with the Origin that its result
+    // publishes for a borrow of its body's local at an input: only `static` outlives it, and p does, as where the maker is called directly. (The located limit
+    // before, since the signature named an Origin that no call of the maker had imaged.) The item has a record of its own where it is written, since its Type
+    // argument is not `static`.
+    [Theory]
+    [InlineData("func [] (x: ref{r}/i32) -> i32 => 0", "run(mk@move)", "")]
+    [InlineData("sink<ref{r}/i32>", "run(mk@move)", "UnsatisfiedOriginRelation_Kd sink<ref{r}/i32>")]
+    [InlineData("func [] (x: ref{r}/i32) -> i32 => 0", "mk()", "")]
+    [InlineData("func [] (x: ref/i32) -> i32 => 0", "run(mk@move)", "")]
+    public void ARuleThatACallableClauseFetchesIsCalled(string rule, string fetch, string records)
+        => Assert.Equal(records, Records("func sink<T>(x: T) -> i32 => 0\nfunc run<F, R>(f: F) -> R\n    F is Callable<() -> R>\n    return f()\nfunc k(p: ref{static}/i32) -> i32\n" +
+            $"    let mk = func [] ()\n        let n: i32 = 1\n        let r = n@ref\n        return {rule}\n    let h = {fetch}\n    return h(p)\n" + MainUnit));
+
     // SPEC 15.4.3 rule 3, 15.6.1, 10.7: `Callable<() -> ref/i32>` has no borrowed input, so its omitted result Origin is `static`, and a
     // result over the maker's ρ (q2, q6) or input (q3, q9) would have to outlive it. The Origin part of that Callable compatibility is
     // judged from premises alone, so it is Proven or Unknown (SPEC 15.6.1), and Unknown is a Constraint failure inside a Callable

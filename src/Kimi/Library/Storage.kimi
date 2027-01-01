@@ -64,8 +64,7 @@ internal group Storage
 
     /// Selects a range from an exclusive capability without copying elements or weakening its Loan.
     #CallerLocation
-    internal func sliceUniq<E, R>(state: UniqRemainder<E>, range: R) -> UniqSlice<E>{state.source}
-        R is PositionRange
+    internal func sliceUniq<E, R is PositionRange>(state: UniqRemainder<E>, range: R) -> UniqSlice<E>{state.source}
         let selected = match range.tryResolve(state.count)
             .Some(let resolved) => resolved
             .None => Storage.indexBounds()
@@ -116,15 +115,16 @@ internal group Storage
             self.loan = Loan<uniq{source}/(K, V)>.init()
 
     /// Lends a Dictionary's live entries, which are only read through the remainder's `storage`.
-    internal func borrowStorage<K, V>(value: ref/Dictionary<K, V>) -> DictionaryRefRemainder<K, V>{value}
-        K is Equatable
+    internal func borrowStorage<K is Equatable, V>(value: ref/Dictionary<K, V>) -> DictionaryRefRemainder<K, V>{value}
         let handle = value@follow@raw@raw/DictionaryStorage.Handle
         unsafe => return DictionaryRefRemainder<K, V>.init((*handle).buffer, (*handle).head, (*handle).length)
 
     /// Transfers an exclusive borrow of a Dictionary to its live entries, whose values may be written while that Loan is
     /// live (SPEC 5.2.1).
-    internal func borrowStorageUniq<K, V>(value: uniq/Dictionary<K, V>) -> DictionaryUniqRemainder<K, V>{value}
-        K is Equatable
+    internal func borrowStorageUniq<
+        K is Equatable,
+        V,
+    >(value: uniq/Dictionary<K, V>) -> DictionaryUniqRemainder<K, V>{value}
         let handle = value@follow@raw@raw/DictionaryStorage.Handle
         unsafe => return DictionaryUniqRemainder<K, V>.init((*handle).buffer, (*handle).head, (*handle).length)
 
@@ -149,8 +149,7 @@ internal group Storage
             unsafe => destroyDictionary<K, V>(self@raw@raw/DictionaryStorage.Handle)
 
     /// Transfers a Dictionary's slot storage, entries and their destruction responsibility.
-    internal func ownStorage<K, V>(value: Dictionary<K, V>) -> DictionaryOwnedRemainder<K, V>
-        K is Equatable
+    internal func ownStorage<K is Equatable, V>(value: Dictionary<K, V>) -> DictionaryOwnedRemainder<K, V>
         // Held so that the compiler does not destroy the Dictionary whose storage is taken (SPEC 5.2.3).
         var held = InlineStorage<Dictionary<K, V>>.init(value@move)
         unsafe => return (*(held@raw@raw/DictionaryOwnedRemainder<K, V>))@move
@@ -205,8 +204,7 @@ internal group Storage
                 _ = (*DictionaryStorage.keyAt<K, V>(slot))@move
 
     /// Returns the matching live link, or zero; comparison uses stored.equals(search), with no entry acquisition.
-    internal func findDictionaryLink<K, V>(state: uniq/DictionaryRefRemainder<K, V>, key: ref/K) -> isize
-        K is Equatable
+    internal func findDictionaryLink<K is Equatable, V>(state: uniq/DictionaryRefRemainder<K, V>, key: ref/K) -> isize
         loop
             let link = state.link
             match splitFirst(state)
@@ -302,11 +300,9 @@ internal group Storage
         unsafe => return .Some((state.storage@raw@raw/E)[position]@move)
 
     /// Consumes a contiguous exclusive remainder and splits two distinct positions, preserving argument order.
-    internal func tryGetPairUniq<E, P, Q>(
+    internal func tryGetPairUniq<E, P is Position, Q is Position>(
         source: UniqRemainder<E> ! first: P, second: Q
     ) -> Option<(uniq{source.source}/E, uniq{source.source}/E)>
-        P is Position
-        Q is Position
         let count = source.count
         let firstPosition: isize = match first.tryResolve(count)
             .Some(let position) => position
@@ -338,8 +334,7 @@ internal group Storage
             return self[..]
 
         #CallerLocation
-        public func slice<E, length N, R>(self: ref/[N of E], range: R) -> Slice<E>{self}
-            R is PositionRange
+        public func slice<E, length N, R is PositionRange>(self: ref/[N of E], range: R) -> Slice<E>{self}
             return self[range]
 
         /// Borrows the complete contiguous storage exclusively, including an empty array.
@@ -347,13 +342,11 @@ internal group Storage
             return UniqSlice<E>.init(Storage.borrowStorageUniq(self))
 
         #CallerLocation
-        public func sliceUniq<E, length N, R>(self: uniq/[N of E], range: R) -> UniqSlice<E>{self}
-            R is PositionRange
+        public func sliceUniq<E, length N, R is PositionRange>(self: uniq/[N of E], range: R) -> UniqSlice<E>{self}
             return Storage.sliceUniq(Storage.borrowStorageUniq(self), range)
 
         /// Returns a shared reference to the element `index` resolves to, or `None` when it resolves to no element.
-        public func tryGet<E, length N, P>(self: ref/[N of E], index: P) -> Option<ref{self}/E>
-            P is Position
+        public func tryGet<E, length N, P is Position>(self: ref/[N of E], index: P) -> Option<ref{self}/E>
             match index.tryResolve(self.length)
                 .Some(let position)
                     require position < self.length else => return .None
@@ -361,8 +354,7 @@ internal group Storage
                 .None => return .None
 
         /// Returns the Slice `range` selects, or `None` when `range` does not resolve against the length.
-        public func trySlice<E, length N, R>(self: ref/[N of E], range: R) -> Option<Slice<E>{self}>
-            R is PositionRange
+        public func trySlice<E, length N, R is PositionRange>(self: ref/[N of E], range: R) -> Option<Slice<E>{self}>
             match range.tryResolve(self.length)
                 .Some(let resolved) => return .Some(self[resolved])
                 .None => return .None
@@ -371,28 +363,33 @@ internal group Storage
         ///
         /// - abort: `index` does not resolve against the length.
         #CallerLocation
-        public func splitAt<E, length N, P>(self: ref/[N of E], index: P) -> (Slice<E>{self}, Slice<E>{self})
-            P is Position
+        public func splitAt<
+            E,
+            length N,
+            P is Position,
+        >(self: ref/[N of E], index: P) -> (Slice<E>{self}, Slice<E>{self})
             let position = PositionSyntax.resolved(index, self.length)
             return (self[..position], self[position..])
 
         /// Splits the elements at the boundary `index` resolves to, returning `None` when it does not resolve.
-        public func trySplitAt<E, length N, P>(self: ref/[N of E], index: P) -> Option<(Slice<E>{self}, Slice<E>{self})>
-            P is Position
+        public func trySplitAt<
+            E,
+            length N,
+            P is Position,
+        >(self: ref/[N of E], index: P) -> Option<(Slice<E>{self}, Slice<E>{self})>
             match index.tryResolve(self.length)
                 .Some(let position) => return .Some((self[..position], self[position..]))
                 .None => return .None
 
         /// Returns two disjoint exclusive element references in argument order, or `None` for invalid/equal positions.
-        public func tryGetPairUniq<E, length N, P, Q>(
+        public func tryGetPairUniq<E, length N, P is Position, Q is Position>(
             self: uniq/[N of E] ! first: P, second: Q
         ) -> Option<(uniq{self}/E, uniq{self}/E)>
-            P is Position
-            Q is Position
             return Storage.tryGetPairUniq(borrowStorageUniq(self), first: first, second: second)
 
-    // SPEC 22.1, 22.2.1, 14.6.2 (PLAN G32, G776): the witnesses of the built-in fixed array's entry conformances (Iterable,
-    // UniqIterable, IntoIterable), which the witness table's FixedArrayEntries row selects; a fixed array gains no members from them.
+    // SPEC 22.1, 22.2.1, 14.6.2, 4.7.1 (PLAN G32, G776, G715): the witnesses of the built-in fixed array's conformances (Iterable,
+    // UniqIterable, IntoIterable, UniqIndexable<isize> and its parent), which the witness table's FixedArrayEntries row selects; a fixed
+    // array gains no members from them.
     #Lang("FixedArrayEntries")
     internal group FixedArrayEntries
         /// Starts a shared enumeration of the elements in index order.
@@ -408,6 +405,16 @@ internal group Storage
         public func intoIterator<E, length N>(self: [N of E]) -> FixedArrayOwningIterator<E, [N of E]>
             return FixedArrayOwningIterator<E, [N of E]>.init(
                 FixedOwnedRemainder<E, [N of E]>.init(self.length, self@move))
+
+        /// Lends the element at `key` for shared access; a key outside the elements Aborts at the caller's access.
+        #CallerLocation
+        public func index<E, length N>(self: ref/[N of E], key: ref/isize) -> ref{self}/E
+            return self[key]@ref
+
+        /// Lends the element at `key` for exclusive access; a key outside the elements Aborts at the caller's access.
+        #CallerLocation
+        public func indexUniq<E, length N>(self: uniq/[N of E], key: ref/isize) -> uniq{self}/E
+            return self[key]@uniq
 
     /// The one component of an `Array<T>`, under IMPL 21.1.3's Handles, reached by the raw conversion of SPEC 5.4.
     /// The Array owns the storage that `data` addresses (SPEC 5.7).
@@ -592,8 +599,7 @@ internal group Storage
     /// as its `dispatch`, which `erasedReserve` calls through. Nothing reads or writes through it, and it is no function
     /// value, which is a pair of words (IMPL 21.1.3).
     #Intrinsic("ReserveDispatch")
-    internal func reserveDispatch<W>() -> raw/u8
-        W is BufferWriter
+    internal func reserveDispatch<W is BufferWriter>() -> raw/u8
     /// Writes the shortest round-trip text of a float (the FormatFloat intrinsic; SPEC 22.10.2) at the start of
     /// `destination` and returns its length: fixed notation for `-4 <= e < 16`, else scientific; `NaN`, `Infinity`,
     /// `-Infinity`, `0` and `-0`. `bits` is an f64's IEEE 754 encoding, or with `narrow` an f32's in its low 32 bits, of
@@ -621,5 +627,4 @@ internal group Storage
     ///   storage, and `storage` and the result lie within its provenance or one past its end. Where `R`'s start
     ///   boundary is `Start`, `start` is 0.
     #Lang("ViewStart")
-    internal unsafe func viewStart<P, R>(storage: P, start: isize) -> P
-        R is PositionRange
+    internal unsafe func viewStart<P, R is PositionRange>(storage: P, start: isize) -> P

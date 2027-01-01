@@ -17,8 +17,9 @@ namespace Kimi.Compiler;
 // - Prohibitions: no record; no node-keyed table of its own.
 
 // SPEC 10.8, 15.3.6: a known call signature as evidence for an outer candidate's slots. Binder quantifies the signature's own Origins
-// (the Function Item or closure declaration, or the Function Type's own syntax); Source is the argument that supplied it.
-internal readonly record struct SignatureEvidence(Koto? Binder, Koto Source);
+// (the Function Item or closure declaration, or the Function Type's own syntax); Source is the occurrence that keys them (EvidenceVariable),
+// and Place, which a record shows, the argument that supplied it.
+internal readonly record struct SignatureEvidence(Koto? Binder, Koto Source, Koto Place);
 
 public sealed partial class Binding
 {
@@ -77,12 +78,12 @@ public sealed partial class Binding
     private readonly List<List<(Koto? Occurrence, int Key, int Place)>> slotVariableLists = new();
     private int slotVariableListCount;
 
-    // An Origin that a known call signature's binder quantifies, or that a nested Function Type's own syntax binds per call.
-    private static bool QuantifiedBy(BoundOrigin origin, Koto binder)
+    // An Origin that a known call signature's binder quantifies, if one is asked for, or that a nested Function Type's own syntax binds per call.
+    private static bool QuantifiedBy(BoundOrigin origin, Koto? binder)
     {
         if (origin.Kind is OriginKind.Input or OriginKind.Parameter)
         {
-            return ReferenceEquals(origin.Binder, binder) || origin.Binder is FunctionTypeKoto;
+            return origin.Binder is FunctionTypeKoto || (binder is not null && ReferenceEquals(origin.Binder, binder));
         }
 
         for (var i = 0; i < origin.Operands.Count; i++)
@@ -164,38 +165,6 @@ public sealed partial class Binding
     // The polarity of a position of `variance` at `polarity` (1, -1 or 0), the one composition of an Origin solve's walks.
     private static int ComposePolarity(int polarity, OriginVariance variance)
         => variance == OriginVariance.Covariant ? polarity : variance == OriginVariance.Contravariant ? -polarity : 0;
-
-    // Whether an Origin the evidence of `call` supplied at a position of `polarity` is opened there as a slot
-    // variable (BecomesSlotVariable): a fixed Origin (static, a parameter's or an input's, a local's region, a borrow's, an anonymous
-    // function's omitted nested input Origin, fixed in its enclosing body), or a meet; an open stand-in is kept (BU-223; PLAN G1127 R1:
-    // a local input is no stand-in, so `keep(.Some(a@ref), q)` with a Closure's `q: ref/(ref/i32)` opens it as rc3v's captures are).
-    // At a covariant position a meet is opened unless it holds a region of this call: its candidate is the meet of every binding's Origin
-    // (SPEC 10.8, 15.3.6), so a region that another call opened and its `let` fixed is an operand like any other (PLAN G2000: kept, it
-    // left a binding's Origin out). Elsewhere a meet is opened only where each operand is: the other candidates compare bounds by premises,
-    // which relate no region, so two bindings `(p and r1)` and `(p and r2)` with r1 = r2 = p would give none (conc2-v, pc2-v). Removed
-    // when that comparison reads a region fixed at its call as its value; PLAN G1921's fixing alone does not (conc2-v, conc2m-v, pc2-v).
-    private static bool OpensAsSlotRegion(BoundOrigin origin, int polarity, Koto call)
-    {
-        switch (origin.Kind)
-        {
-            case OriginKind.Static or OriginKind.Parameter or OriginKind.Input or OriginKind.Inference or OriginKind.Projection:
-                return !origin.IsOpenStandIn;
-            case OriginKind.Intersection when polarity == 1:
-                return !HoldsOpenFrom(origin, call);
-            case OriginKind.Intersection:
-                for (var i = 0; i < origin.Operands.Count; i++)
-                {
-                    if (!OpensAsSlotRegion(origin.Operands[i], polarity, call))
-                    {
-                        return false;
-                    }
-                }
-
-                return origin.Operands.Count != 0;
-            default:
-                return false;
-        }
-    }
 
     // Whether `origin` is an open region that `source` supplied or a meet holding one.
     private static bool HoldsOpenFrom(BoundOrigin origin, Koto source)
@@ -410,7 +379,7 @@ public sealed partial class Binding
         {
             if (i == start || !ReferenceEquals(rows[i].Proposition, rows[i - 1].Proposition))
             {
-                this.keptPropositions.Add(this.KeepOccurrence(rows[i].Proposition, this.keptOrigins));
+                this.keptPropositions.Add(this.RewriteConstraint(rows[i].Proposition, this.keptOrigins, static (binding, kept, type) => binding.KeepOccurrence(type, kept)));
             }
         }
 
@@ -471,19 +440,6 @@ public sealed partial class Binding
             this.partForms.End(query);
         }
     }
-
-    private BoundConstraint KeepOccurrence(BoundConstraint proposition, Dictionary<BoundOrigin, BoundOrigin> kept) => proposition switch
-    {
-        { Kind: ConstraintKind.Not, Left: { } negated } => this.NegateConstraint(this.KeepOccurrence(negated, kept)),
-        { Kind: ConstraintKind.And or ConstraintKind.Or, Left: { } left, Right: { } right } => this.InternConstraint(new(proposition.Kind, left: this.KeepOccurrence(left, kept), right: this.KeepOccurrence(right, kept))),
-        { Subject: { } subject } => this.InternConstraint(new(
-            proposition.Kind,
-            this.KeepOccurrence(subject, kept),
-            proposition.RequiredType is { } required ? this.KeepOccurrence(required, kept) : null,
-            proposition.Contract is { } contract && IsBoundContractReference(contract) ? this.BoundContractReference(this.KeepOccurrence(contract.Type!, kept)) : proposition.Contract,
-            proposition.Mask)),
-        _ => proposition,
-    };
 
     // Whether a call of `member` can shorten an Origin of its receiver's Type: a parameter beside the receiver, or a clause, names a slot of the
     // declaring Type, or the callee states a relation, or assumes one of its result (SPEC 15.6.1), which may bound one slot by another. Any other occurrence keeps the receiver's Origins, which the receiver's fit alone gives.
@@ -663,7 +619,7 @@ public sealed partial class Binding
         var result = region.Binder is { } binder ? HirTables.TypeOf(binder) : null;
         return IsCallRegion(region) && result is not null && row is not { FixedBy: RegionFixing.Call } && this.OccurrenceVariance(result, region, null) switch
         {
-            OriginVariance.Covariant => !this.HasRecordedBound(region),
+            OriginVariance.Covariant => !this.HasBoundAbove(region),
             OriginVariance.Contravariant => row is not { BelowCount: not 0 },
             _ => false,
         };
@@ -678,11 +634,11 @@ public sealed partial class Binding
     // occurrence of pair slot `slot`'s original leaves to other evidence; keyed apart from argument evidence and from CallRegion.
     private BoundOrigin AnnotatedOuterRegion(Koto source, int slot) => this.OpenOrigin(source, (UnsolvedKey / 4) - slot);
 
-    private BoundOrigin OpenOrigin(Koto source, int key, bool localInput = false)
+    private BoundOrigin OpenOrigin(Koto source, int key)
     {
         if (!this.openOrigins.TryGetValue((source, key), out var origin))
         {
-            origin = new(OriginKind.Inference, source, key) { Open = true, InputIndex = -1, IsLocalInput = localInput, Body = this.formingBody };
+            origin = new(OriginKind.Inference, source, key) { Open = true, InputIndex = -1, Body = this.formingBody };
             this.openOrigins.Add((source, key), origin);
         }
 
@@ -813,7 +769,9 @@ public sealed partial class Binding
     // slot variable of `call`'s solve (SlotVariable, counted with the others and under MaxSlotVariables' limit): one per occurrence and
     // Origin, so the slots that one occurrence's input and result bind (A and B of `(A) -> B`, retfn-v) name one variable and two
     // occurrences two. The occurrence is the callee's Function Type a nested input's pair met (key: the input), or the argument whose
-    // known call signature quantifies the Origin (key: an Input slot, or -1 - a Parameter slot). Every binding and fit bounds it at its
+    // known call signature quantifies the Origin (key: an Input slot, or -1 - a Parameter slot). An anonymous function's written header is two, each with
+    // the slot of the header's own Origin as its key (SPEC 7.7.1): the input's syntax, for what stands at the place that the input omits (HeaderPlace), and
+    // the function, for the header's own Origin there, which its result may name. Every binding and fit bounds it at its
     // polarity (CollectOriginInference), no other binding rewrites it, and the call's solve values it once for all its slots; without a
     // candidate it stays the call's region (SlotValue).
     private BoundOrigin EvidenceVariable(Koto call, Koto occurrence, int key) => this.SlotVariable(call, occurrence, key, 0);
@@ -871,15 +829,24 @@ public sealed partial class Binding
     private (Koto Occurrence, int Key)? EvidenceOf(BoundOrigin origin)
         => this.StandsFor(origin) is { Occurrence: { } occurrence, Key: >= PlaceEvidenceKey + MaxPartRegions and var key } ? (occurrence, key) : null;
 
+    // SPEC 7.7.1, 10.8: the anonymous function in whose written header an input omits the Origin of the place that `origin` stands for (InferHeaderInput), with the
+    // slot of the header's own Origin there; null for any other Origin. A Function Type is an occurrence for its own signature's Origins alone (EvidenceVariable).
+    private (FunctionKoto Header, int Key)? HeaderPlace(BoundOrigin origin)
+        => this.EvidenceOf(origin) is { Occurrence: not FunctionTypeKoto and { Parent: FunctionKoto { IsAnonymous: true } header } input, Key: var key } && InSignature(input, header)
+            ? (header, key) : null;
+
     // What a slot variable stands for (SlotVariable): an evidence occurrence and its key, or, without one, a Type slot and its place; null for any other Origin.
     private (Koto? Occurrence, int Key, int Place)? StandsFor(BoundOrigin origin)
         => IsSlotVariable(origin) && origin.Binder is { } call && this.SlotVariablesOf(call) is { } minted && SlotVariableIndex(origin) < minted.Count
             ? minted[SlotVariableIndex(origin)] : null;
 
     // SPEC 23.1 (PLAN G239, G2342): the node an unnamed stand-in occurs at, for an Origin fact recorded where its check fails: an evidence
-    // variable's occurrence (EvidenceOf), else the stand-in's Binder (a call's region at its call); null for any other Origin.
+    // variable's occurrence (EvidenceOf), where that is the slot of a kept function the argument that keeps it (CallableArgument), else the
+    // stand-in's Binder (a call's region at its call); null for any other Origin.
     private Koto? StandInNode(BoundOrigin origin)
-        => origin is { Kind: OriginKind.Inference, IsOpenStandIn: true, Binder: { } binder } ? this.EvidenceOf(origin)?.Occurrence ?? binder : null;
+        => origin is not { Kind: OriginKind.Inference, Open: true, Binder: { } binder } ? null
+            : this.EvidenceOf(origin)?.Occurrence is not { } occurrence ? binder
+            : HirTables.Symbol(occurrence) is { Kind: BindingSymbolKind.TypeParameter } slot ? this.CallableArgument(binder, slot) : occurrence;
 
     // The count of a call's slot variables up to its last evidence variable (EvidenceVariable), which its solve counts before those of its slots.
     private int EvidenceVariableCount(Koto call) => 1 + (this.SlotVariablesOf(call)?.FindLastIndex(static x => x.Occurrence is not null) ?? -1);
@@ -1017,11 +984,10 @@ public sealed partial class Binding
         if (this.EvidenceOf(origin) is { } found && ReferenceEquals(found.Occurrence, source))
         {
             var slot = found.Key;
-            // A required input's own per-call Origin is the outer Origin of a direct borrow that the signature's binder
-            // (BoundType.Binder) quantifies at that position (SPEC 8.10); any other Origin there is fixed.
+            // An Origin that the required signature quantifies, the input's own or one that a projection puts at its outer layer, is new for each call of the callback
+            // (SPEC 8.10, 15.3.4), so it is no solution of a slot (10.8); any other Origin there is fixed.
             var inputs = signature.Components[0];
-            return slot >= 0 && slot < inputs.Components.Count && inputs.Components[slot].Origin is { Open: false } perCall &&
-                !(fixedOnly && perCall is { Kind: OriginKind.Input, Occurrence: null } && ReferenceEquals(perCall.Binder, signature.Binder) && perCall.Slot == slot) ? perCall : origin;
+            return slot >= 0 && slot < inputs.Components.Count && inputs.Components[slot].Origin is { Open: false } outer && !(fixedOnly && outer.IsPerCall) ? outer : origin;
         }
 
         if (origin.Kind == OriginKind.Intersection && origin.Operands.Count != 0)
@@ -1095,7 +1061,7 @@ public sealed partial class Binding
         public BoundOrigin Origin(BoundOrigin origin, OriginVariance row, int place = -1)
         {
             var image = this;
-            return binding.MeetImage(origin, ref image, out _);
+            return kept.TryGetValue(origin, out var whole) ? whole : binding.MeetImage(origin, ref image, out _);
         }
 
         public BoundType Part(BoundType current, OriginVariance variance, in PartSite at = default)

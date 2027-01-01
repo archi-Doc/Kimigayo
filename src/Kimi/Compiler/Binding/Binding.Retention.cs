@@ -785,11 +785,12 @@ public sealed partial class Binding
     // SPEC 8.10, 15.6.4 (design-t 13.2): the entry of a Callable condition's signature on its subject F, a premise's (ReadPremise) and that of an atom of the
     // evidence (AddEvidence): its Declared and Signature have the call receiver at parameter 0, read once from the mask (CallableReceiver): `uniq/F` or
     // `ref/F`, F itself under `owner`; then the signature's parameters. Its Instance is F, the value the receiver acquires.
+    // The signature has the receiver before the inputs, so it is no writing of the callable's: the entry alone carries the Binder.
     private HandedCallable HandedCallableOf(BoundType subject, BoundType callable, SemanticsMask mask)
     {
         var kind = CallableReceiver(mask);
         var receiver = kind == SemanticsKind.Owner ? subject : this.types.Reference(kind, subject);
-        var signature = this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [this.types.Tuple([receiver, .. TyCtxt.Inputs(callable)]), callable.Components[1]], binder: callable.Binder);
+        var signature = this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [this.types.Tuple([receiver, .. TyCtxt.Inputs(callable)]), callable.Components[1]]);
         return new(signature, signature, callable.Binder, subject, null, null);
     }
 
@@ -801,25 +802,25 @@ public sealed partial class Binding
     // callable's own signature is no part of it.
     private void DeclaredParts(BindingScope scope, ReadOnlySpan<BoundType> signature, List<HandedCallable> handed, List<(BoundType? Type, PairCase[] Cases)> subjects, PairCase[] cases)
     {
-        var views = HasTypeIdentity(scope);
+        var (views, kept) = (HasTypeIdentity(scope), new RetentionView(scope, cases, ShownTypes.Kept));
         var bounds = handed.Count;
         foreach (var type in signature)
         {
-            this.DeclaredPart(views ? this.ViewedDeclared(type, subjects, cases) : type, handed, subjects, cases);
+            this.DeclaredPart(views ? this.ViewedDeclared(type, subjects, cases) : type, handed, subjects, kept);
         }
 
         for (var i = 0; i < bounds; i++)
         {
             var viewed = views ? this.ViewedDeclared(handed[i].Declared!, subjects, cases) : handed[i].Declared!;
             handed[i] = handed[i] with { Declared = viewed };
-            TyCtxt.Given(viewed).ForEach(part => this.DeclaredPart(part, handed, subjects, cases));
+            TyCtxt.Given(viewed).ForEach(part => this.DeclaredPart(part, handed, subjects, kept));
         }
     }
 
-    // The Function parts of a declared Type into the list, each once among the Declared (DeclaredParts).
-    private void DeclaredPart(BoundType type, List<HandedCallable> handed, List<(BoundType? Type, PairCase[] Cases)> subjects, PairCase[] cases)
+    // The Function parts of a declared Type in a view into the list, each once among the Declared (DeclaredParts).
+    private void DeclaredPart(BoundType type, List<HandedCallable> handed, List<(BoundType? Type, PairCase[] Cases)> subjects, RetentionView view)
     {
-        foreach (var part in this.types.HandedFunctions(type, subjects, cases))
+        foreach (var part in this.types.HandedFunctions(type, subjects, view))
         {
             var listed = false;
             for (var k = 0; !listed && k < handed.Count; k++)
@@ -1213,7 +1214,7 @@ public sealed partial class Binding
         foreach (var callable in evidence.Callables)
         {
             List<HandedCallable> handed = [this.HandedCallableOf(callable.Subject!, callable.RequiredType!, callable.Mask)];
-            this.DeclaredPart(handed[0].Signature, handed, this.retentionPast, this.retentionViews.Instantiated.Cases);
+            this.DeclaredPart(handed[0].Signature, handed, this.retentionPast, this.retentionViews.Instantiated);
             handed.ForEach(x => this.AddErasedSignature(environment, x, rule));
         }
     }
@@ -1889,8 +1890,8 @@ public sealed partial class Binding
     // SPEC 15.6.4, 15.2.3 (PLAN G2264): in a retention's graph each Origin that a projection's Origin arguments and Contract reference name
     // outlives what the projection's atom (OwnedOrigin) does, by an edge of its own: a retention asks which Loans a value may carry, and what
     // the projection stores may be a Borrow at any of them, so the relation is followed here although no premise states it, and the layers of
-    // a source's path read direct edges (Related). Its subject is none of them: a value of it gives one of the projection only through a
-    // requirement or a callable, whose signature says so, or a Field, which is walked itself (PLAN G2411). Each has the rule of the edge that
+    // a source's path read direct edges (Related). Its subject is none of them, for a value of it gives one of the projection to a generic body only through a
+    // requirement or a callable, whose signature says so, or a Field, which is walked itself (PLAN G2411); what another body may do AddHeldParts adds. Each has the rule of the edge that
     // it comes from, so what a contract's declarations prove rests on it (ContractFlow.Proven). Over the edges it adds
     // too, a nested projection's, each distinct one once; after the computation's last premise and before its regions are read (AddRegionMeet).
     // An atom is the longer end of premises alone.
@@ -1916,20 +1917,20 @@ public sealed partial class Binding
     // AddOwnedPart of the projection's Origin arguments alone; the projection, null where the edge tells nothing.
     private BoundType? AddOwnedOrigins(OriginPremiseEnvironment environment, int edge)
     {
-        var (longer, shorter, rule, cases) = environment.Closure.Edge(edge);
-        if (environment.Closure.Origin(longer)?.Projection is not { } projection || environment.Closure.Repeats(edge) ||
-            Array.Exists(this.SummaryOf(projection).Nodes, static x => x.IsChoice))
-        {
-            return null;
-        }
-
-        for (var i = 0; i < projection.OriginArguments.Count; i++)
+        var (_, shorter, rule, cases) = environment.Closure.Edge(edge);
+        var projection = this.StoredProjection(environment, edge);
+        for (var i = 0; i < projection?.OriginArguments.Count; i++)
         {
             AddPremiseEdge(environment.Closure, this.PremiseNode(environment, projection.OriginArguments[i]), shorter, rule, cases);
         }
 
         return projection;
     }
+
+    // The projection at an edge's longer end, at the first such edge; null for none, and for one at some choice of a callable.
+    private BoundType? StoredProjection(OriginPremiseEnvironment environment, int edge)
+        => environment.Closure.Origin(environment.Closure.Edge(edge).Longer)?.Projection is { } projection && !environment.Closure.Repeats(edge) &&
+            !Array.Exists(this.SummaryOf(projection).Nodes, static x => x.IsChoice) ? projection : null;
 
     // An atom's node: an Origin's own, or a carrier's one unnamed node for the computation, the Origins its instances hide (SPEC 15.3.5,
     // R4-M36), so occurrences of one carrier share it.
@@ -2149,11 +2150,14 @@ public sealed partial class Binding
         internal DeclaredWays? Ways { get; init; }
 
         internal (BoundOrigin Name, short Node)[]? Names { get; init; }
+
+        // What the callable's own Type has of the calling body (NamesGiven), each with its node.
+        internal (BoundOrigin Name, short Node)[]? Given { get; init; }
     }
 
     // SPEC 15.6.4, 8.6.1 (design-t 13.3, 14.4; T3's c0): the row of a handed callable's record, TyCtxt.RecordOf's one decision, which
     // AddErasedSignature reads: Erased, 15.6.4's erased reading by the entry's signature (R4-M52's relations), every entry RecordOf does not
-    // read; Visible, a Closure's or a Function Item's own signature (the Value path's record); Conformance, a function requirement at a Self
+    // read; Visible, the own signature of a Closure, a Function Item (the Value path's record) or a Function value that is given where another is asked for; Conformance, a function requirement at a Self
     // with no abstract part whose atom has evidence (HasHandedEvidence), read by the Contract's signature at that Self (ContractRetains)
     // and related by its conformance, not as an erased callee.
     internal enum HandedRow : byte
@@ -2194,7 +2198,7 @@ public sealed partial class Binding
             var names = ReferenceEquals(origin.Binder, OriginBinder((FunctionKoto)this.Callee!.Declaration)) && origin.Kind switch
             {
                 OriginKind.Parameter => origin.Slot < 64 && (this.Origins & (1UL << origin.Slot)) != 0,
-                OriginKind.Input => origin.InputIndex < 64 && (this.Inputs & (1UL << origin.InputIndex)) != 0,
+                OriginKind.Input => (this.Inputs & origin.InputBit) != 0,
                 _ => false,
             };
             for (var i = 0; !names && i < origin.Operands.Count; i++)

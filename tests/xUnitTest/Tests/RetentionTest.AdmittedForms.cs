@@ -53,7 +53,7 @@ public sealed partial class RetentionTest
     // What the callee is: a Closure, a local function, a Function Item, two functions deep, a requirement on a known Self, a constructor, a
     // method whose receiver is kept; its abstract Type an enclosing Type's, a length, a projection.
     [Theory]
-    [InlineData(ForK + "    let c = func (x: ref/i32, y: ref/K) -> ref/K => y\n    let r = c" + OfValues)]
+    [InlineData(ForK + "    let c = func (x: ref/i32, y: ref/K) -> ref{x and y}/K => y\n    let r = c" + OfValues)]
     [InlineData(ForK + "    func pk(x: ref{origin q}/i32, y: ref{q}/K) -> ref{q}/K => y\n    let r = pk" + OfValues)]
     [InlineData(PickT + ForK + "    let f = pick<K>\n    let r = f" + OfValues)]
     [InlineData(PickT + "func keyOf<K>(values: ref{origin q}/Array<i32>, k: ref{q}/K) -> ref{q}/K => pick(values@follow[0]@ref, k)\n" + ForK + "    let r = keyOf(values@follow@ref, k@ref)\n")]
@@ -128,15 +128,15 @@ public sealed partial class RetentionTest
     // so what an unseen implementation gives as a `ref/K` or a `Slice<K>` may be one formed in a bool (0 for 1 at run time, without it). No
     // PositionRange is a byte, but rule R (SPEC 15.6.4; DECISIONS Q34) does not ask: a stands at first's Origin.
     [Theory]
-    [InlineData("PrimitiveInteger", "ref/K", "bool", "false")]
-    [InlineData("Position", "ref/K", "bool", "false")]
-    [InlineData("PrimitiveInteger", "Option<ref/K>", "Option<bool>", ".None")]
-    [InlineData("PrimitiveInteger", "Slice<K>", "bool", "false")]
-    [InlineData("PositionRange", "ref/K", "bool", "false")]
+    [InlineData("PrimitiveInteger", "ref{r and c}/K", "bool", "false")]
+    [InlineData("Position", "ref{r and c}/K", "bool", "false")]
+    [InlineData("PrimitiveInteger", "Option<ref{r and c}/K>", "Option<bool>", ".None")]
+    [InlineData("PrimitiveInteger", "Slice<K>{r and c}", "bool", "false")]
+    [InlineData("PositionRange", "ref{r and c}/K", "bool", "false")]
     public void AnUnseenImplementationMayGiveAViewOfBytes(string contract, string result, string storage, string value)
     {
         string Of(string order) => MirBorrowsTest.Records("func see<T>(t: ref/T) => ()\n" +
-            $"func keep<K>(row: ref/i64, at: (ref/i64, ref/{storage}) -> {result})\n    K is {contract}\n    var first: {storage} = {value}\n    let a = at(row, first@ref)\n{order}public func main() => ()\n");
+            $"func keep<K>(row: ref/i64, at: (r: ref/i64, c: ref/{storage}) -> {result})\n    K is {contract}\n    var first: {storage} = {value}\n    let a = at(row, first@ref)\n{order}public func main() => ()\n");
         Assert.Equal(($"ComparisonLoanConflict_Kd first = {value}", string.Empty), (Of($"    first = {value}\n    see(a@ref)\n"), Of($"    see(a@ref)\n    first = {value}\n")));
     }
 

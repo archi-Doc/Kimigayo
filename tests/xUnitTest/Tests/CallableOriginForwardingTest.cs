@@ -237,10 +237,79 @@ public partial class CallableOriginForwardingTest
     public void APerCallOriginOfASlotDropsNoCallableCandidate(string id, string program, string records)
         => Assert.Equal((id, records), (id, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program).Select(static x => string.Join(' ', x.Split(' ').Take(2))))));
 
+    private const string HoldStruct = "struct Hold<T, U>\n    public let f: (T) -> U\n    public init(f: (T) -> U) => self.f = f@move\nfunc hold<T, U>(f: (T) -> U) -> Hold<T, U> => Hold<T, U>.init(f@move)\n";
+
+    // SPEC 8.10, 15.3.4, 15.3.7: the signature in `Callable` has the Origins that its inputs omit, as a Function Type has; a function that fixes or ties one of
+    // them does not satisfy it. A result over such an Origin of a held function keeps the argument's Loan (15.6).
+    [Theory]
+    [InlineData("key-v", "struct Named {origin n}\n    public let name: ref{n}/string\n    public init(name: ref{n}/string) => self.name = name\nfunc first<T, F>(data: ref/Array<T>, key: F) -> i32\n    F is Callable<(ref/T) -> i32>\n    return key(data[0]@ref)\nfunc go(list: ref/Array<Named>) -> i32 => first(list, func [] (x: ref/Named) => 4)\n", "")]
+    [InlineData("premise-v", "func inner(x: ref{origin a}/ref{origin b}/i32) -> ref{b}/i32 => x@follow\nfunc peek(x: ref/(ref/i32), get: (ref/(ref/i32)) -> ref/i32) -> i32 => get(x)@follow\nfunc go(r: ref/i32) -> i32 => peek(r@ref, inner)\n", "")]
+    [InlineData("fixed-i", "func run<F>(use: F) -> i32\n    F is Callable<(Option<ref/i32>) -> i32>\n    let one: i32 = 1\n    return use(.Some(one@ref))\nfunc go(p: ref/i32) -> i32\n    let f = func [] (o: Option<ref{p}/i32>) -> i32 => 0\n    return run(f@move)\n", "UnprovenConstraint_Kd: return run(f@move)")]
+    [InlineData("tied-i", "func put(list: uniq/Array<ref{origin k}/i32>, item: ref{k}/i32) => list.append(item)\nfunc addLocal<F>(list: uniq/Array<ref/i32>, add: F)\n    F is Callable<(uniq/Array<ref/i32>, ref/i32) -> ()>\n    let one: i32 = 1\n    add(list, one@ref)\nfunc go(kept: uniq/Array<ref/i32>) => addLocal(kept, put)\n", "UnprovenConstraint_Kd: func go(kept: uniq/Array<ref/i32>) => addLocal(kept, put)")]
+    [InlineData("held-i", HoldStruct + "func go() -> i32\n    let n: i32 = 7\n    let m: i32 = 8\n    var v = n@ref\n    let h = hold(func [] (p: ref/ref/i32) -> ref/ref/i32 => p)\n    let z = h.f(v@ref)\n    v = m@ref\n    return z@follow@follow\n", "ComparisonLoanConflict_Kd: v = m@ref")]
+    public void ACallablesInputOmitsAnOriginOfItsOwn(string name, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(name, program + Main, records);
+
+    // SPEC 10.8, 15.6: a header's result over the callee's Origin and over a written Origin below a per-call one ends its Loan with its use.
+    [Fact]
+    public void AHeadersResultEndsItsLoanWithItsUse()
+    {
+        const string Source = """
+            func first<B>(f: (ref{origin o}/i32) -> B, x: ref{o}/i32) -> B => f(x)
+            func pass<T, B>(f: (ref/T) -> B, x: ref/T) -> B => f(x)
+            func under(a: ref{origin s}/i32, b: ref{s}/i32) -> i32
+                var v = a
+                let z = pass(func [] (n: ref/ref{s}/i32) -> ref{s}/i32 => n@follow, v@ref)
+                v = b
+                return z@follow
+            public func main()
+                var m: Array<i32> = [7, 8]
+                let r = first(func [] (n: ref/i32) -> ref/i32 => n, m[0]@ref)@follow
+                m = [1, 2]
+                Console.writeLine("\(r) \(under(m[0]@ref, m[1]@ref))")
+            """;
+        ScalarEmissionTest.EmitFixture("CallableOriginForwardHeader", Source, "7 1\n");
+    }
+
     // SPEC 10.7: a per-call implementation fits a required input written over a fixed Origin by instantiating its call-time Origin.
     [Fact]
     public void APerCallImplementationFitsAFixedInput()
         => ScalarEmissionTest.EmitFixture("CallableInstanceFixedInput", "func use(x: ref/i32) -> i32\n    let c = func (n: ref/i32) => n@follow\n    let g: (ref{x}/i32) -> i32 = c\n    return g(x)\nlet a: i32 = 3\nrequire use(a@ref) == 3 else => $abort(\"fixed input\")", string.Empty);
+
+    // SPEC 8.10, 10.7, 15.3.7: a Callable premise on F gives each condition that a callable of its signature satisfies: a result at a shorter Origin, an input at a longer one, a stronger receiver;
+    // its negation denies each that would satisfy it. Fail-before: only the premise itself was read, so the valid ones were refused too (UnprovenConstraint_Kd).
+    [Theory]
+    [InlineData("a call", "Callable<() -> ref{a}/i32>", "return need(f, y)")]
+    [InlineData("a written Type", "Callable<() -> ref{a}/i32>", "let none: Option<Maker<F>{b}> = .None")]
+    [InlineData("an input", "Callable<(ref{b}/i32) -> ()>", "feed(f, x)")]
+    [InlineData("a denied one", "not Callable<() -> ref{b}/i32>", "deny(f, x)")]
+    public void APremiseGivesEachSignatureThatItsOwnFits(string asks, string premise, string use)
+    {
+        CompilationTestHelper.AssertRecordsAtLines(asks, Generic(premise, "a outlives b", use), string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines(asks, Generic(premise, "b outlives a", use), "UnprovenConstraint_Kd: " + use);
+    }
+
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("owner, ", "UnprovenConstraint_Kd: return need(f, x)")]
+    public void APremiseServesAStrongerReceiverAlone(string receiver, string record)
+        => CompilationTestHelper.AssertRecordsAtLines(receiver, Generic("Callable<" + receiver + "() -> ref{a}/i32>", "a outlives b", "return need(f, x)"), record);
+
+    // SPEC 8.10: a result cannot borrow the hidden callable receiver, which each call chooses, so no relation of the body gives it, whatever the other end is there.
+    [Theory]
+    [InlineData("near@ref")]
+    [InlineData("r")]
+    public void ANumberOfTheEnvironmentIsLeftToNoBody(string number)
+        => CompilationTestHelper.AssertRecordsAtLines(number, Lending("Copy", "var r = x\n    let own = 5\n    let c = func [own] () => own@ref\n    let m = Maker.init(c, " + number + ")"), "UnprovenConstraint_Kd: let m = Maker.init(c, " + number + ")");
+
+    // SPEC 15.6.4: what f may keep is what the premise lets it keep, by whatever condition it is handed on.
+    [Fact]
+    public void AFunctionHandedOnKeepsWhatItsPremiseLetsItKeep()
+    {
+        var program = Generic("Callable<uniq, (ref{b}/i32) -> ()>", "a outlives b", "feed(f, p@follow@ref)\n    p@follow = 5").Replace("y: ref", "p: uniq{origin q}/i32, y: ref", StringComparison.Ordinal).Replace("a outlives b", "q outlives b", StringComparison.Ordinal);
+        CompilationTestHelper.AssertRecordsAtLines("written behind it", program, "ComparisonLoanConflict_Kd: p@follow = 5");
+        CompilationTestHelper.AssertRecordsAtLines("no more written", program.Replace("    p@follow = 5\n", string.Empty, StringComparison.Ordinal), string.Empty);
+    }
 
     [Trait("Purpose", "Allocation")]
     [Fact]
@@ -255,4 +324,19 @@ public partial class CallableOriginForwardingTest
         Assert.True(valid, MinimalEmissionTest.Describe(c));
         Assert.Equal(0, allocated);
     }
+
+    private static string Lending(string premise, string body)
+        => "struct Maker<F> {origin a}\n    F is Callable<() -> ref{a}/i32>\n    public let make: F\n    public let last: ref{a}/i32\n" +
+            "    public init(make: F, last: ref{a}/i32)\n        self.make = make@move\n        self.last = last\n" +
+            "struct Eater<F> {origin a}\n    F is Callable<(ref{a}/i32) -> ()>\n    public func give(f: ref/F, r: ref{a}/i32) -> () => f(r)\n" +
+            "func feed<F>(f: ref/F, r: ref{origin c}/i32) -> ()\n    F is Callable<(ref{c}/i32) -> ()>\n    f(r)\n" +
+            "func either<F>(f: ref/F, x: ref{origin s}/i32, y: ref{origin t}/i32) -> ref{t}/i32\n    F is Callable<(ref{s}/i32) -> ref{t}/i32>\n    return if y@follow > 3 => y else => f(x)\n" +
+            $"func work<F>(f: F, h: () -> ref{{origin a}}/i32, x: ref{{a}}/i32) -> ref{{a}}/i32\n    F is Copy\n    F is {premise}\n    var near = 3\n    {body}\n    return x\npublic func main() => ()\n";
+
+    private static string Generic(string premise, string relation, string use)
+        => "struct Maker<F> {origin a}\n    F is Callable<() -> ref{a}/i32>\n    public let make: F\n    public init(make: F) => self.make = make@move\n" +
+            "func need<F>(f: uniq/F, x: ref{origin c}/i32) -> i32\n    F is Callable<uniq, () -> ref{c}/i32>\n    return f()@follow\n" +
+            "func feed<F>(f: uniq/F, x: ref{origin c}/i32) -> ()\n    F is Callable<uniq, (ref{c}/i32) -> ()>\n    f(x)\n" +
+            "func deny<F>(f: uniq/F, x: ref{origin c}/i32) -> ()\n    F is not Callable<() -> ref{c}/i32>\n    ()\n" +
+            $"func pick<F>(f: uniq/F, x: ref{{origin a}}/i32, y: ref{{origin b}}/i32) -> i32\n    F is {premise}\n    {relation}\n    {use}\n{(use.StartsWith("return", StringComparison.Ordinal) ? string.Empty : "    return 1\n")}public func main() => ()\n";
 }

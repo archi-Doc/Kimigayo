@@ -68,7 +68,7 @@ public partial class TypeIdentityTest
     public void ABarePairLayerIsBorrowedAtAnOpenReference(string signature, string premises, string body, string codes)
         => Assert.Equal(codes, PairTargetCodes($"func f<s/T>{signature}\n    {premises}\n    {body}\n"));
 
-    // SPEC 13.5.5, 10.2.2, 10.4 step 1: a pair layer ranks by its worst admitted case. A stored `ref/X` is Copied as it stands, Exact, so it prefers
+    // SPEC 13.5.5, 10.2.2, 10.4 step 1: a pair layer ranks by its worst admitted case, and where one Semantics is left it is that Type (`s is uniq`, DECISIONS Q170: as `uniq/X` there). A stored `ref/X` is Copied as it stands, Exact, so it prefers
     // `ref/X` to `ref/W`, as a plain `ref/X` does; an owned Place's borrow and a `uniq/X`'s shared Reborrow are of the slot borrow's class, and `ref/X`
     // beside `ref/(s/X)` is ambiguous (fail-before: `s is ref`, Tool's in every form).
     [Theory]
@@ -76,8 +76,8 @@ public partial class TypeIdentityTest
     [InlineData("(a: s/T) -> i32", "s is ref\n    T is Array<i32>", "return look(a)", "")]
     [InlineData("(a: s/Array<i32>, like: s/T) -> i32", "s is ref", "return look(if a.length == 0 => a else => a)", "")]
     [InlineData("(a: s/T, tool: ref/Tool<T>) -> i32", "s is ref", "return tool.look(a)", "")]
-    [InlineData("(a: s/T, tool: ref/Tool<T>) -> i32", "s is uniq", "return tool.look(a)", "AmbiguousBinding_Kd")]
-    [InlineData("(a: s/Array<i32>, like: s/T) -> i32", "s is uniq", "return look(a)", "AmbiguousBinding_Kd")]
+    [InlineData("(a: s/T, tool: ref/Tool<T>) -> i32", "s is uniq", "return tool.look(a)", "")]
+    [InlineData("(a: s/Array<i32>, like: s/T) -> i32", "s is uniq", "return look(a)", "")]
     [InlineData("(a: s/Array<i32>, like: s/T) -> i32", "s is ref or uniq", "return look(a)", "AmbiguousBinding_Kd")]
     [InlineData("(a: s/Array<i32>, like: s/T) -> i32", "s is owner or ref", "return look(a)", "AmbiguousBinding_Kd")]
     [InlineData("(a: s/Array<i32>, like: s/T) -> i32", "s is value or valueborrow", "return look(a@follow@ref)", "")]

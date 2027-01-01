@@ -54,16 +54,46 @@ public sealed partial class Binding
     // function of the rows, so of no reader's order.
     internal bool ReadsShorter(BoundOrigin origin, BorrowPattern borrows)
         => this.SourcesAreValue(origin) ? this.OnlyChecked(origin) || this.ValueSources(origin) != this.LocalRegionSources(origin)
-            : this.TakenIn(origin, borrows) && (this.OnlyChecked(origin) || this.LeavesOut(origin, borrows));
+            : this.TakenIn(origin, borrows) && this.Shortens(origin, borrows);
 
     // SPEC 15.3.6 ("What is only checked"): whether a relation that gives `origin` no bound has it at its shorter end (LocalRegion.OnlyChecked): no reader of the
     // region's candidate took with it what that relation names (MarkTaken).
     internal bool OnlyChecked(BoundOrigin origin) => this.Region(origin) is { OnlyChecked: true };
 
+    // SPEC 15.6.5, 8.15.2: whether `origin`, a region of a body around the reader's, outlives its candidate in its own body in each of `cases`: no region that is one variable with it there
+    // (VariableRegions, as where it is captured) has a bound that the candidate leaves out (Shortens), or that body checks it for a Closure that carries it (Taken). A nested body that
+    // only names the region is told no more than that (UniversalRelations.ValueEdge).
+    internal bool OutlivesCandidate(BoundOrigin origin, RegionCases cases)
+    {
+        var (varying, borrows, regions, start, outlives) = (this.VaryingBinders(origin.Binder!) ?? BorrowPattern.None, BorrowPattern.None, this.walkPath, this.walkPath.Count, true);
+        var asked = PatternsIn(varying, cases);
+        do
+        {
+            if ((asked & PatternAt(varying, borrows)) != 0)
+            {
+                var there = varying.IsNone ? BorrowPattern.All : borrows;
+                regions.Add(origin); // also where it has a value of its own
+                this.VariableRegions(origin, there, regions);
+                for (var i = start; outlives && i < regions.Count; i++)
+                {
+                    outlives = this.TakenIn(regions[i], borrows) || !this.Shortens(regions[i], there);
+                }
+
+                regions.RemoveRange(start, regions.Count - start);
+            }
+        }
+        while (outlives && !(borrows = borrows.Next(varying)).IsNone);
+        return outlives;
+    }
+
     // SPEC 15.6.5: whether a reader takes the value of `origin`, a region variable, in the case whose borrows are `borrows` (LocalRegion.Taken).
     private bool TakenIn(BoundOrigin origin, BorrowPattern borrows)
-        => RegionVariable(origin) && this.Region(origin) is { Taken: not 0 and var taken } &&
+        => SlotRegion(origin) && this.Region(origin) is { Taken: not 0 and var taken } &&
             (taken & PatternAt(this.VaryingBinders(origin.Binder!) ?? BorrowPattern.None, borrows)) != 0;
+
+    // SPEC 15.3.6: whether the candidate of `origin`, a region variable, in the case whose borrows are `borrows` may not be outlived by what the body puts above the region: a bound of it gives
+    // the candidate less than it is (LeavesOut), or a relation only checks it (OnlyChecked).
+    private bool Shortens(BoundOrigin origin, BorrowPattern borrows) => this.OnlyChecked(origin) || this.LeavesOut(origin, borrows);
 
     // Take in each case of `origin`'s region (VaryingBinders at its binder) where the slot `slot` is one; of an Origin without a region nobody reads the mark.
     private void Take(BoundOrigin origin, BorrowPattern slot)
@@ -112,8 +142,11 @@ public sealed partial class Binding
         var varying = this.carriers.ContainsKey(body) ? this.VaryingBinders(function) ?? BorrowPattern.None : BorrowPattern.None;
         for (var number = this.carriers.GetValueOrDefault(body); number != 0; number = this.carrierChain[number - 1].Before)
         {
-            var literal = this.carrierChain[number - 1].Literal;
-            this.CarryEntries(ClosurePlan(literal)!, literal, varying, carried);
+            var at = -1;
+            foreach (var entry in ClosurePlan(this.carrierChain[number - 1].Literal)!.Carried)
+            {
+                Carry(carried, entry.Origin, PatternsIn(varying, new(entry.Cases.Fixed)), ref at);
+            }
         }
 
         this.CarryInTurn(varying, carried);
@@ -205,9 +238,9 @@ public sealed partial class Binding
         {
             if (ClosurePlan(this.nodes[i]) is { Published: true } plan)
             {
-                foreach (var (region, cases) in this.CarriedRegions(plan, this.nodes[i]))
+                foreach (var entry in plan.Carried)
                 {
-                    this.Region(region)!.Taken |= cases;
+                    this.Take(entry.Origin, entry.Cases.Fixed);
                 }
             }
         }
@@ -245,7 +278,7 @@ public sealed partial class Binding
     // SPEC 8.15.2, 15.6.5: the pair binders of the definition of `origin`, a region variable that is taken in one case and not in another (TakenIn), so that A5 judges
     // its body in each of its cases (ValueBinders); none for a region that is taken in every case or in none.
     private BorrowPattern TakenBinders(BoundOrigin origin)
-        => RegionVariable(origin) && this.Region(origin) is { Taken: not 0 and var taken } && this.VaryingBinders(origin.Binder!) is { } every &&
+        => SlotRegion(origin) && this.Region(origin) is { Taken: not 0 and var taken } && this.VaryingBinders(origin.Binder!) is { } every &&
             taken != PatternsIn(every, RegionCases.Every) ? every : BorrowPattern.None;
 
     // SPEC 8.15.2, 15.6.5 (PLAN G3630): the binders of the value that a reader takes for `origin`, a region of the body that A5 judges, where A5 relates what reaches the
@@ -264,9 +297,9 @@ public sealed partial class Binding
     }
 
     // SPEC 14.9.2 step 2, 15.3.6: whether one of `types`, a join's sources, names an Origin of the body being bound without a candidate.
-    private bool NamesCandidateless(List<BoundType> types)
+    private bool NamesCandidateless(ReadOnlySpan<BoundType> types)
     {
-        for (var i = 0; this.formingBody.IsBody && i < types.Count; i++)
+        for (var i = 0; this.formingBody.IsBody && i < types.Length; i++)
         {
             foreach (var origin in types[i].CarriesOrigin ? this.SummaryOf(types[i]).Nodes : [])
             {
@@ -278,6 +311,24 @@ public sealed partial class Binding
         }
 
         return false;
+    }
+
+    // SPEC 15.3.6: whether two different ones of `types` name an Origin that gives something, and one names an Origin that gives nothing. Where one alone gives, the common Type is its Type.
+    private bool GivesBesideNone(ReadOnlySpan<BoundType> types)
+    {
+        var (first, two) = ((BoundType?)null, false);
+        for (var i = 0; !two && i < types.Length; i++)
+        {
+            var gives = false;
+            foreach (var origin in !ReferenceEquals(first, types[i]) && types[i].CarriesOrigin ? this.SummaryOf(types[i]).Nodes : [])
+            {
+                gives |= this.Giving(origin, this.formingBody, null) is not null;
+            }
+
+            (first, two) = gives ? (types[i], first is not null) : (first, two);
+        }
+
+        return two && this.NamesCandidateless(types);
     }
 
     // SPEC 15.3.6 ("What a bound gives"): what `bound`, a whole upper bound of a variable as `body` reads it, gives the variable's candidate in the
@@ -322,7 +373,7 @@ public sealed partial class Binding
                 continue;
             }
 
-            settled = RegionIn(origin, body) && (!origin.IsOpenStandIn || this.RecordedFailure(origin.Binder!) == BindingRequirement.None) && this.RegionBounded(origin);
+            settled = RegionIn(origin, body) && (!origin.Open || this.RecordedFailure(origin.Binder!) == BindingRequirement.None) && this.RegionBounded(origin);
             foreach (var entry in settled && this.Region(origin) is { GivesNothing: false } row ? row.Published : [])
             {
                 for (var k = 0; !entry.Recorded && k < (entry.Origin.Kind == OriginKind.Intersection ? entry.Origin.Operands.Count : 1); k++)
@@ -709,7 +760,7 @@ public sealed partial class Binding
         }
 
         var position = row.Row.At(met.Borrows);
-        var either = position is not (OriginVariance.Covariant or OriginVariance.Contravariant) && (row.Row != default || RegionVariable(met.Origin));
+        var either = position is not (OriginVariance.Covariant or OriginVariance.Contravariant) && (row.Row != default || SlotRegion(met.Origin));
         var lowers = met.Below || either || position == OriginVariance.Contravariant;
         for (var i = lowers && (met.Below || !either) ? row.Parents.Count : 0; i < row.Parents.Count + (lowers ? row.BelowCount : 0); i++)
         {
@@ -845,7 +896,7 @@ public sealed partial class Binding
         }
 
         var kind = this.NodeOf(atom, body);
-        if (kind == RelationNode.None || this.InitializerForms(atom) || (RegionVariable(atom) && !this.RegionBounded(atom) && !this.Waiting(atom)) ||
+        if (kind == RelationNode.None || this.InitializerForms(atom) || (SlotRegion(atom) && !this.RegionBounded(atom) && !this.Waiting(atom)) ||
             ((kind & RelationNode.End) != 0 && !((kind & RelationNode.Inner) != 0 && this.FixedAtCall(atom))))
         {
             walk.Reach(node);

@@ -253,12 +253,10 @@ public group Raw   // Kimi.Raw
     public func allocate<T>(count: isize) -> raw/T
     public unsafe func release<T>(storage: raw/T)
     public unsafe func initialize<T>(storage: raw/T, value: T)
-    public unsafe func slice<T>(storage: raw/T, length: isize) -> Slice<T>{origin s}
-    public unsafe func lend<T>(storage: raw/T) -> Ref<T>{origin s}
-    public unsafe func readVolatile<T>(storage: raw/T) -> T
-        T is PrimitiveInteger
-    public unsafe func writeVolatile<T>(storage: raw/T, value: T)
-        T is PrimitiveInteger
+    public unsafe func slice<T> {origin s} (storage: raw/T, length: isize) -> Slice<T>{s}
+    public unsafe func lend<T> {origin s} (storage: raw/T) -> Ref<T>{s}
+    public unsafe func readVolatile<T is PrimitiveInteger>(storage: raw/T) -> T
+    public unsafe func writeVolatile<T is PrimitiveInteger>(storage: raw/T, value: T)
 
     public struct Ref<T> {origin source}     // A pointer that stands for a ref{source}/T.
         Self is Copy

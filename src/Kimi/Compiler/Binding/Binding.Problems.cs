@@ -20,7 +20,8 @@ namespace Kimi.Compiler;
 //   A problem beside its node is recorded only where its operation is final: a located limit at a selected input (JudgeSelectedInput:
 //   judged once per pass, never adapted again at another Type; a candidate trial records nothing), a try's failure path at the try
 //   (Binding.Try: it reads the target's fixed result or the Target set before the body binds, never the expectation), a Type's height at
-//   its substitution's binder, where no site of the pass runs (RefuseHeight). So it leaves only with the pass's reset or a trial's
+//   its substitution's binder, where no site of the pass runs (RefuseHeight), an exclusive use of a whole receiver after the publication
+//   (Binding.ReceiverUses). So it leaves only with the pass's reset or a trial's
 //   snapshot, never through ClearFailure. The Final summary publishes every problem of a node (Binding.Check, CollectIssues).
 // - Prohibitions: no failure is decided and no message rendered here.
 public sealed partial class Binding
@@ -154,8 +155,9 @@ public sealed partial class Binding
     // SPEC 23.1.1, 23.1.2 (PLAN G254c): a problem beside its node, which keeps its state, Type and rows: a problem that sets
     // no slot, so no consumer reads the node as a failed input, published as every other (CollectIssues). Its rows: a selected input's
     // located limit (Unsupported, its Span fact), a try's failure-path checks (Binding.Try, SPEC 17.3), an erasure's value-side record at
-    // a try's failure value (RecordErasure) and a Type's height no site takes (RefuseHeight), whose binder can be another module's: the
-    // pass lists such a node (ForeignEntry), so CountStates collects it.
+    // a try's failure value (RecordErasure), an exclusive use of the whole of a receiver that may be a part (RecordWholeUse, SPEC 12.7) and
+    // a Type's height no site takes (RefuseHeight), whose binder can be another module's: the pass lists such a node (ForeignEntry), so
+    // CountStates collects it.
     // At condition 1 at least, so the node's own first failure, set later at 0, keeps its key; under the same requirement the node's own
     // failure is numbered past this one (BindingReport.Condition).
     // An equal record keeps its first's (DIAGNOSTICS 4.3), so a check judged again at one node is one record.
@@ -267,7 +269,7 @@ public sealed partial class Binding
                 this.ReportArrayInference(node, store, index, problem);
                 break;
             case BindingRequirement.NonExhaustiveMatch when this.FactOf(index, ProblemFactKind.Reason) is { } coverage:
-                ReportMatchCoverage(node, store, problem, coverage.Value);
+                this.ReportMatchCoverage(node, store, index, problem, coverage.Value);
                 break;
             case BindingRequirement.Cycle when this.report.Facts(index) is [{ Kind: ProblemFactKind.Related }, ..]:
                 this.ReportRecursiveContract(node, store, index, problem);
@@ -298,6 +300,10 @@ public sealed partial class Binding
                     problem.Code,
                     note: "Loan<T> keeps the dependency of a borrow value, so T must be a complete ref, uniq, objref or objuniq borrow Type",
                     condition: problem.Condition);
+                break;
+            case BindingRequirement.InvalidTypeFormation when this.report.Facts(index) is [{ Kind: ProblemFactKind.Related, Value: 3 }]:
+                // The Type of a named term that is no `s/D` (JudgeTestTarget): role 3, "target", read here and not shown.
+                node.ReportIn(store, problem.Requirement, problem.Code, note: "a Type is written here only to cast an object", condition: problem.Condition);
                 break;
             case BindingRequirement.Capture or BindingRequirement.TransferRequired or BindingRequirement.InvalidAssignment or BindingRequirement.Duplicate
                 when this.FactOf(index, ProblemFactKind.Span) is not null && this.FactOf(index, ProblemFactKind.Reason) is not null:
@@ -343,7 +349,15 @@ public sealed partial class Binding
             case BindingRequirement.MissingImplementation or BindingRequirement.IncompatibleImplementation or BindingRequirement.Ambiguous or BindingRequirement.InvalidAssociatedType
                 when this.report.Facts(index) is [{ Kind: ProblemFactKind.Related, Value: 1 } requirement]:
                 // Role 1, "requirement": the requirement a conformance's own check failed (VerifyConformance's Rel, R7-N6).
-                node.ReportIn(store, problem.Requirement, problem.Code, related: [("requirement", this.compilation.SyntaxOf(requirement.Site), null)], condition: problem.Condition);
+                var unmet = this.compilation.SyntaxOf(requirement.Site);
+                var unmetText = RequirementText(unmet);
+                node.ReportIn(
+                    store,
+                    problem.Requirement,
+                    problem.Code,
+                    evidence: problem.Code == DiagnosticCode.IncompatibleContractImplementation_Kd ? [unmetText + " is not implemented as its Contract requires", unmetText] : [unmetText],
+                    related: [("requirement", unmet, null)],
+                    condition: problem.Condition);
                 break;
             case BindingRequirement.InvalidAssociatedType
                 when this.report.Facts(index) is [{ Kind: ProblemFactKind.Related, Value: 1 } requirement, { Kind: ProblemFactKind.Related, Value: 0 } specification]:
@@ -353,6 +367,7 @@ public sealed partial class Binding
                     store,
                     problem.Requirement,
                     problem.Code,
+                    evidence: [RequirementText(this.compilation.SyntaxOf(requirement.Site))],
                     related: [("requirement", this.compilation.SyntaxOf(requirement.Site), null), ("specification", this.compilation.SyntaxOf(specification.Site), null)],
                     condition: problem.Condition);
                 break;
@@ -444,6 +459,12 @@ public sealed partial class Binding
             case BindingRequirement.AccessorReceiverShape when node is PropertyAccessorKoto { ReceiverType: { } written } accessor:
                 this.ReportAccessorReceiverShape(accessor, store, written, problem.Requirement);
                 break;
+            case BindingRequirement.WholeReceiverUse when this.report.Facts(index) is [{ Kind: ProblemFactKind.Reason } use, { Kind: ProblemFactKind.Actual } self]:
+                ReportWholeUse(node, store, problem, (WholeUse)use.Value, this.report.Value(self));
+                break;
+            case BindingRequirement.InvalidOrigin when node is IdentifierNameKoto declared && this.FactOf(index, ProblemFactKind.Reason) is { } fault:
+                this.ReportHeaderName(declared, store, index, problem, (HeaderFault)fault.Value);
+                break;
             case BindingRequirement.InvalidOrigin when this.FactOf(index, ProblemFactKind.Related) is { Value: 1 } typeDeclaration:
                 ReportAbsentSlot(node, store, problem, this.compilation.SyntaxOf(typeDeclaration.Site)); // Role 1: the Type that declares no such slot.
                 break;
@@ -458,6 +479,9 @@ public sealed partial class Binding
                 break;
             case BindingRequirement.MissingOrigin when this.FactOf(index, ProblemFactKind.Related) is { Value: 2 } original: // Role 2: the restated declaration.
                 node.ReportIn(store, problem.Requirement, problem.Code, evidence: ["the original's contract has no Origin at this place"], related: [("declaration", this.compilation.SyntaxOf(original.Site), "the original")], condition: problem.Condition);
+                break;
+            case BindingRequirement.MissingOrigin when this.FactOf(index, ProblemFactKind.Related) is { Value: 3 } signature: // Role 3: the signature that must write its result's Origin.
+                ReportUnwrittenOrigin(node, store, problem, this.compilation.SyntaxOf(signature.Site), this.report.Facts(index)[1..]);
                 break;
             case BindingRequirement.MissingOrigin when this.FactOf(index, ProblemFactKind.Related) is null && this.FactOf(index, ProblemFactKind.Reason) is { } formation:
                 ReportFormationCause(node, store, problem, formation.Value); // SPEC 8.1.2: FailTypeRole's Language cause, at the occurrence.

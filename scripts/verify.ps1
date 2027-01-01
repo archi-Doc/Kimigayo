@@ -4,7 +4,7 @@
 # classes/methods joined with the common compiler checks (ArchitectureRulesTest; these alone when nothing is selected),
 # then native O0/O2 execution of the fixtures those tests regenerated and the selected milestone harnesses.
 #   ./scripts/verify.ps1 -Class XunitTest.ForeignEmissionTest -Fixtures 'ForeignPointer*.ll'
-#   ./scripts/verify.ps1 -Class XunitTest.IterationAdapterTest -Fixtures 'IterationAdapter*.ll','LendingIterator*.ll'
+#   ./scripts/verify.ps1 -Class IterationAdapterTest,LendingIteratorContractTest -Fixtures 'IterationAdapter*.ll','LendingIterator*.ll'
 #   ./scripts/verify.ps1 -Method XunitTest.ForeignEmissionTest.PointerSubplacesAccessOnlyTheirStoredParts
 #   ./scripts/verify.ps1 -Milestone 18
 #
@@ -17,6 +17,9 @@
 # the selected native fixtures and milestone harnesses with the same compiler configuration.
 #   ./scripts/verify.ps1 -Mode Session -Fixtures 'ForeignPointer*.ll' -Milestone 1,15,18
 #
+# A Unit run uses the strict build of an earlier Unit run of this tree when its inputs and its outputs are unchanged by their hashes
+# (build.json in the evidence); a Session always builds.
+#
 # Both modes use one compiler configuration. Select Debug explicitly when needed:
 #   ./scripts/verify.ps1 -Configuration Debug -Class XunitTest.ForeignEmissionTest -Fixtures 'ForeignPointer*.ll'
 #   ./scripts/verify.ps1 -Mode Session -Configuration Debug
@@ -24,6 +27,7 @@
 #
 # Tests run up to -TestParallel collections at a time (default up to 8), respecting disabled
 # parallelization on test collections. Use -TestParallel 1 for serial execution.
+# A Unit run leaves out the suite's dearest test methods (dearest-tests.txt) unless -Method names them or -Dearest takes them in.
 # Unit -TestPurpose Functional/Allocation narrows a focused check; Session always runs both.
 # Native fixtures build in up to -NativeParallel kimi tatara sessions of the configuration's compiler and run up to -NativeParallel
 # at a time (default up to 4), with individual logs.
@@ -39,6 +43,7 @@ param(
     [string[]] $Class = @(),
     [string[]] $Method = @(),
     [ValidateSet('All', 'Functional', 'Allocation')] [string] $TestPurpose = 'All',
+    [switch] $Dearest,
     # One or more fixture patterns; each runs as its own native step over the same fixture directory.
     [string[]] $Fixtures = @(),
     [int[]] $Milestone = @(),
@@ -67,6 +72,7 @@ if ($Mode -eq 'Unit') {
     $Class = $selection.Class
     $Method = $selection.Method
 }
+$leftOut = @(if ($Mode -eq 'Unit' -and -not $Dearest) { Get-KimiDearestTests $Class $Method })
 $repo = Split-Path -Parent $PSScriptRoot
 $buildTarget = if ($Mode -eq 'Session') { 'Kimigayo.slnx' } else { 'tests/xUnitTest/xUnitTest.csproj' }
 $stamp = (Get-Date).ToUniversalTime().ToString('yyyyMMdd-HHmmss-fff')
@@ -118,10 +124,25 @@ function Complete-ScriptJob($run) {
 
 function Invoke-Build([string] $configuration) {
     $timer = Start-Step "build $configuration"
+    $record = Join-Path $evidence 'build.json'
+    $of = "$buildTarget, $configuration, SDK $(& dotnet --version)"
+    $earlier = if ($Mode -eq 'Unit') { Find-KimiBuild $repo $of $configuration $beforeInputs } else { 'a Session builds' }
+    if ($earlier -isnot [string]) {
+        $script:builtBy = $earlier.builtBy
+        $earlier | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $record
+        Add-Step "build $configuration" $true "the build of $builtBy; its inputs and its $($earlier.outputs.Count) files are unchanged" $timer.Elapsed.TotalSeconds
+        return
+    }
     $log = Join-Path $evidence "build-$configuration.log"
-    # --no-incremental recompiles every project, so analyzers (StyleCop) report on sources another build left up to date.
-    & dotnet build (Join-Path $repo $buildTarget) --no-restore --no-incremental -c $configuration -warnaserror -p:EmitCompilerGeneratedFiles=false -v quiet *> $log
-    Add-Step "build $configuration" ($LASTEXITCODE -eq 0) $log $timer.Elapsed.TotalSeconds
+    # --no-incremental recompiles every project, so analyzers (StyleCop) report on sources another build left up to date;
+    # RunAnalyzers holds against the environment variable with which quiet_guard.py switches them off for feedback builds.
+    & dotnet build (Join-Path $repo $buildTarget) --no-restore --no-incremental -c $configuration -warnaserror -p:RunAnalyzers=true -p:EmitCompilerGeneratedFiles=false -v quiet *> $log
+    $ok = $LASTEXITCODE -eq 0
+    if ($ok -and $Mode -eq 'Unit') {
+        [ordered]@{ of = $of; builtBy = $label; outputs = @(Get-KimiBuildOutputs $repo $configuration) } |
+            ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $record
+    }
+    Add-Step "build $configuration" $ok "$log; built anew: $earlier" $timer.Elapsed.TotalSeconds
 }
 
 function Test-LspDiscoveryAccess {
@@ -149,6 +170,13 @@ function Test-LspDiscoveryAccess {
     return $ok
 }
 
+# Runs the built test assembly. Its arguments reach it by a file, one in a line: a selection can be longer than a command line of Windows.
+function Invoke-Runner([string] $dll, [string] $name, [string[]] $arguments) {
+    $file = Join-Path $evidence "$name.arguments.txt"
+    [IO.File]::WriteAllLines($file, $arguments)
+    & dotnet $dll '@@' $file
+}
+
 function Invoke-Tests([string] $configuration, [string[]] $filters, [string] $tag) {
     $timer = Start-Step "tests $configuration $tag (up to $TestParallel collections)"
     $log = Join-Path $evidence "tests-$configuration-$tag.log"
@@ -161,7 +189,7 @@ function Invoke-Tests([string] $configuration, [string[]] $filters, [string] $ta
     try {
         $env:KIMI_FIXTURE_DIRECTORY = $fixtureDirectory
         $parallelMode = if ($TestParallel -eq 1) { 'none' } else { 'collections' }
-        & dotnet $dll -parallelMode $parallelMode -maxThreads $TestParallel -result-xml $xml @filters *> $log
+        Invoke-Runner $dll "tests-$configuration-$tag" (@('-parallelMode', $parallelMode, '-maxThreads', "$TestParallel", '-result-xml', $xml) + $filters) *> $log
         $code = $LASTEXITCODE
     }
     finally { $env:KIMI_FIXTURE_DIRECTORY = $previousDirectory }
@@ -191,15 +219,16 @@ function Test-Selection([string] $configuration) {
     try {
         & dotnet $dll -noLogo -list methods/json > $catalog
         if ($LASTEXITCODE -ne 0) { throw "Test discovery failed; see $catalog" }
-        $methods = @(Get-Content -LiteralPath $catalog -Raw | ConvertFrom-Json)
+        $methods = @(Get-KimiListedTests $catalog)
         Assert-KimiTestSelections $Class $Method $methods 'in the freshly built assembly'
-        $script:filters += @(Get-KimiTestFilters $Class $Method $methods)
+        $script:filters += @(Get-KimiTestFilters $Class $Method $methods) + @($leftOut | ForEach-Object { '-method-'; $_ })
         # The runner applies the actual class/method intersection and trait rules.
-        & dotnet $dll -noLogo -list methods/json @filters > $selected
+        Invoke-Runner $dll 'selected-methods' (@('-noLogo', '-list', 'methods/json') + $script:filters) > $selected
         if ($LASTEXITCODE -ne 0) { throw "Selected test discovery failed; see $selected" }
-        $count = @(Get-Content -LiteralPath $selected -Raw | ConvertFrom-Json).Count
-        if ($count -eq 0) { throw 'No test methods match the combined class, method and purpose filters.' }
-        Add-Step 'test selection' $true "$count selected methods; $selected" $timer.Elapsed.TotalSeconds
+        $chosen = @(Get-KimiListedTests $selected)
+        if ($chosen.Count -eq 0) { throw 'No test methods match the combined class, method and purpose filters.' }
+        Assert-KimiTestSelections $requestedClass $requestedMethod $chosen "among the selected tests ($($leftOut.Count) of the dearest left out, which -Dearest takes in)"
+        Add-Step 'test selection' $true "$($chosen.Count) selected methods, $($leftOut.Count) of the dearest left out; $selected" $timer.Elapsed.TotalSeconds
     }
     catch { Add-Step 'test selection' $false $_.Exception.Message $timer.Elapsed.TotalSeconds }
 }
@@ -207,17 +236,32 @@ function Test-Selection([string] $configuration) {
 $head = (& git -C $repo rev-parse HEAD).Trim()
 $dirty = [bool](& git -C $repo status --porcelain --untracked-files=all)
 $inputStability = 'not-performed'
+$builtBy = $label
 $beforeInputs = $null
 $timer = Start-Step 'input manifest'
 try {
     $beforeInputs = Get-KimiVerificationInputs $repo
     $beforeInputs | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $evidence 'inputs-before.json')
-    Add-Step 'input manifest' $true "$($beforeInputs.files.Count) source/configuration files, $($beforeInputs.dependencies.Count) NuGet inputs" $timer.Elapsed.TotalSeconds
+    Add-Step 'input manifest' $true "$($beforeInputs.files.Count) source/configuration files, $($beforeInputs.dependencies.Count) NuGet and toolchain inputs" $timer.Elapsed.TotalSeconds
 }
 catch { Add-Step 'input manifest' $false $_.Exception.Message $timer.Elapsed.TotalSeconds }
+if (-not $failed) {
+    $timer = Start-Step 'test sources'
+    try {
+        $sources = @{}
+        foreach ($file in $beforeInputs.files) {
+            if ($file.path -clike 'tests/xUnitTest/*.cs') { $sources[$file.path] = [IO.File]::ReadAllText((Join-Path $repo $file.path)) }
+        }
+        Assert-KimiTestSources $Class $Method $Fixtures $sources
+        try { Assert-KimiTestSources @() @(Get-KimiDearestTests @() @()) @() $sources }
+        catch { throw "scripts/dearest-tests.txt: $($_.Exception.Message) A renamed or removed test takes its line with it." }
+        Add-Step 'test sources' $true 'The selected classes, methods and fixtures stand in the test sources' $timer.Elapsed.TotalSeconds
+    }
+    catch { Add-Step 'test sources' $false $_.Exception.Message $timer.Elapsed.TotalSeconds }
+}
 $scriptRuns = @()
 if (-not $failed) {
-    # The script regressions need no compiler build; they run while it compiles.
+    # The script regressions need no compiler build; they run beside it and the tests.
     $scriptRuns = @('VerificationSelectionTest', 'VerificationInputsTest' | ForEach-Object {
         Start-ScriptJob $_ (Join-Path $repo "tests/scripts/$_.ps1") (Join-Path $evidence "$_.log") @{}
     })
@@ -242,7 +286,6 @@ foreach ($pattern in $classPatterns) {
 if ($needsLspAccess) { $null = Test-LspDiscoveryAccess }
 
 if (-not $failed) { Invoke-Build $Configuration }
-foreach ($run in $scriptRuns) { Complete-ScriptJob $run }
 $toolchainVerification = 'not-performed'
 if (-not $failed -and $VerifyToolchain) {
     $timer = Start-Step 'toolchain verify'
@@ -259,6 +302,7 @@ if (-not $failed -and $VerifyToolchain) {
 }
 if (-not $failed -and $Mode -eq 'Unit') { Test-Selection $Configuration }
 if (-not $failed) { Invoke-Tests $Configuration $filters $(if ($Mode -eq 'Session') { 'full' } else { 'focused' }) }
+foreach ($run in $scriptRuns) { Complete-ScriptJob $run }
 
 if (-not $failed -and $DiagnosticSnapshot) {
     $timer = Start-Step "diagnostic snapshot $Configuration"
@@ -319,14 +363,14 @@ if ($null -ne $beforeInputs) {
         $afterInputs | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $evidence 'inputs-after.json')
         Assert-KimiVerificationInputsStable $beforeInputs $afterInputs
         $inputStability = 'passed'
-        Add-Step 'input stability' $true 'Source/configuration and NuGet inputs unchanged' $timer.Elapsed.TotalSeconds
+        Add-Step 'input stability' $true 'Source/configuration, NuGet and toolchain inputs unchanged' $timer.Elapsed.TotalSeconds
     }
     catch {
         $inputStability = 'failed'
         Add-Step 'input stability' $false $_.Exception.Message $timer.Elapsed.TotalSeconds
     }
 }
-$summary = [ordered]@{ mode = $Mode; configuration = $Configuration; buildTarget = $buildTarget; testPurpose = $TestPurpose; head = $head; dirty = $dirty; inputStability = $inputStability; started = $stamp; workDirectory = $work; toolchainVerification = $toolchainVerification; testParallel = $TestParallel; nativeParallel = $NativeParallel; milestoneParallel = $Parallel; seconds = [Math]::Round($totalTimer.Elapsed.TotalSeconds, 3); steps = $steps }
+$summary = [ordered]@{ mode = $Mode; configuration = $Configuration; buildTarget = $buildTarget; testPurpose = $TestPurpose; dearestLeftOut = $leftOut.Count; builtBy = $builtBy; head = $head; dirty = $dirty; inputStability = $inputStability; started = $stamp; workDirectory = $work; toolchainVerification = $toolchainVerification; testParallel = $TestParallel; nativeParallel = $NativeParallel; milestoneParallel = $Parallel; seconds = [Math]::Round($totalTimer.Elapsed.TotalSeconds, 3); steps = $steps }
 $summary | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $evidence 'summary.json')
 Write-Host "Evidence: $evidence (HEAD $head$(if ($dirty) { ', uncommitted changes' }))"
 if ($failed) { exit 1 }

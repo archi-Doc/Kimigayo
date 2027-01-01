@@ -27,26 +27,26 @@ public sealed partial class Binding
     internal static Koto? SignatureOwner(BoundType callee)
         => CallableCore(callee) is { Kind: BoundTypeKind.FunctionItem or BoundTypeKind.Closure, Symbol.Declaration: FunctionKoto declaration } ? declaration : null;
 
-    // SPEC 10.5: the input Origins a slot binding holds, formed from the opened S (OpenedSignature), whose inputs are `parameters`. `perCall`
-    // collects the parameters of S whose per-call Origin, the rigid outer Origin of a direct input that S quantifies, the binding holds,
+    // SPEC 10.5: the input Origins a slot binding holds, formed from the opened S (OpenedSignature), whose inputs name `named`. `perCall`
+    // collects the parameters of S a per-call Origin of which, a rigid one that S quantifies, the binding holds,
     // alone or in a meet; `foreign` is any other input Origin, except one that a Function Type inside the binding quantifies itself (an
     // inner per-call Origin never escapes its Function Type) and an input Origin of a function enclosing the reference, which is fixed in
     // its body (SPEC 15.6.5), so a bound argument may hold it.
-    private static void InputOrigins(BoundType type, BoundType parameters, Koto use, bool nested, ref ulong perCall, ref bool foreign)
+    private static void InputOrigins(BoundType type, BoundOrigin[] named, Koto use, bool nested, ref ulong perCall, ref bool foreign)
     {
-        Origin(type.Origin, parameters, use, nested, ref perCall, ref foreign, 0);
+        Origin(type.Origin, named, use, nested, ref perCall, ref foreign, 0);
         for (var i = 0; i < type.OriginArguments.Count; i++)
         {
-            Origin(type.OriginArguments[i], parameters, use, nested, ref perCall, ref foreign, 0);
+            Origin(type.OriginArguments[i], named, use, nested, ref perCall, ref foreign, 0);
         }
 
         nested |= type.Kind == BoundTypeKind.Function;
         for (var i = 0; i < type.Components.Count; i++)
         {
-            InputOrigins(type.Components[i], parameters, use, nested, ref perCall, ref foreign);
+            InputOrigins(type.Components[i], named, use, nested, ref perCall, ref foreign);
         }
 
-        static void Origin(BoundOrigin? origin, BoundType parameters, Koto use, bool nested, ref ulong perCall, ref bool foreign, int depth)
+        static void Origin(BoundOrigin? origin, BoundOrigin[] named, Koto use, bool nested, ref ulong perCall, ref bool foreign, int depth)
         {
             if (origin is null)
             {
@@ -57,7 +57,7 @@ public sealed partial class Binding
             {
                 for (var i = 0; i < origin.Operands.Count && depth < 64; i++)
                 {
-                    Origin(origin.Operands[i], parameters, use, nested, ref perCall, ref foreign, depth + 1);
+                    Origin(origin.Operands[i], named, use, nested, ref perCall, ref foreign, depth + 1);
                 }
 
                 return;
@@ -68,9 +68,9 @@ public sealed partial class Binding
                 return;
             }
 
-            if (origin.IsRigid && origin.InputIndex < Math.Min(parameters.Components.Count, 64) && ReferenceEquals(parameters.Components[origin.InputIndex].Origin, origin))
+            if (origin.IsRigid && origin.InputBit != 0 && Array.IndexOf(named, origin) >= 0)
             {
-                perCall |= 1UL << origin.InputIndex;
+                perCall |= origin.InputBit;
             }
             else if (!(nested && origin.Binder is FunctionTypeKoto && !origin.IsRigid) && !(origin.Declaration is FunctionKoto owner && IsWithin(use, owner)))
             {
@@ -580,36 +580,30 @@ public sealed partial class Binding
 
     private BoundType? BindFunctionType(FunctionTypeKoto function, BindingScope scope)
     {
+        this.BindOriginHeader(function, scope);
         var tuple = function.Parameters as TupleTypeKoto;
         var count = tuple?.ElementNodes.Count ?? 1;
         var scratch = this.RentTypes(count);
         try
         {
+            var complete = true;
             for (var i = 0; i < count; i++)
             {
-                var syntax = tuple is null ? function.Parameters : tuple.ElementNodes[i];
-                if (this.BindType(syntax, scope, new(TypePosition.Parameter, function, i, true)) is not { } input)
-                {
-                    return null;
-                }
-
-                scratch[i] = input;
+                scratch[i] = this.BindType(tuple is null ? function.Parameters : tuple.ElementNodes[i], scope, new(TypePosition.Parameter, function, i, true))!;
+                complete &= scratch[i] is not null;
             }
 
-            var parameters = count == 0 ? BoundType.Unit : this.types.Tuple(scratch.AsSpan(0, count));
-            if (tuple is not null)
+            // Each part keeps its own record (SPEC 23.1.2); over a failed input the result is bound without one to take an Origin from.
+            var parameters = !complete ? null : count == 0 ? BoundType.Unit : this.types.Tuple(scratch.AsSpan(0, count));
+            if (tuple is not null && complete)
             {
                 this.PublishType(tuple, parameters);
             }
 
             // The result is formed where it is written (FormNestedResult); the inputs add no obligation here (R4-M137).
             var result = this.FormNestedResult(this.BindType(function.ReturnType, scope, new(TypePosition.Result, function, Inputs: parameters)), function.ReturnType);
-            if (result is null)
-            {
-                return null;
-            }
-
-            return this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [parameters, result], binder: function);
+            return this.RepeatsInputName(function) || parameters is null || result is null ? null
+                : this.types.Intern(BoundTypeKind.Function, null, SemanticsKind.Owner, [parameters, result], binder: function);
         }
         finally
         {
