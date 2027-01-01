@@ -105,7 +105,7 @@ public partial class LocalOriginClauseTest
     public void AClauseOverAMeetFixesItsSlotsAlone()
         => Assert.Equal(["UnprovenOriginRelation_Kd: (D{origin r}, Option<Over{a: r and y, b: static}>)"], ClauseRecords("let d: (D{origin r}, Option<Over{a: r and y, b: static}>) = (D.init((*p)@ref), .None)\n        need(d.0)\n"));
 
-    // PLAN G2121: the fixed slot needs no candidate, so a local input with a lower bound alone is Owned by the condition, and only by it.
+    // PLAN G2121: the fixed slot needs no candidate, so an Origin that a Function Type names in an input, with a lower bound alone, is Owned by the condition, and only by it.
     [Theory]
     [InlineData("t", "")]
     [InlineData("y", "UnprovenConstraint_Kd: need(v@move)")]

@@ -630,7 +630,7 @@ public sealed partial class MirBorrowsTest
     // for it: each was accepted, e01-safe returning m as `{w}` with nothing relating them (wait-i had its record at `return d(m)` alone). A
     // candidate the declaration gives (-v) is the premise; f05-letlet-v and waitref-v name the region itself, which r's candidate is
     // (rejected before), and g2's meet asks nothing of it (15.6.5). The last five read such a region's floor in the oracle (R7-M352): a
-    // call's (d06-safe), a slot of `.None` (capslotlate-i), a local input (alias-i), the record in d (a10-conlate-i) and a pair binder
+    // call's (d06-safe), a slot of `.None` (capslotlate-i), a `var` slot that a Function Type names in an input (alias-i), the record in d (a10-conlate-i) and a pair binder
     // (letfel-t0-i); the floor fill reads RegionValue's gate, so the later bound of z gives none there either. letfel-v is valid (blind
     // f-blind-1222r): the bounds of k's own row are w alone, so "followed without passing that other" they "reach nothing", it "is no
     // bound in the candidate of another variable of that declaration", and w is x.source, which outlives t0 (15.3.6); letfel-t0-i lacks that relation.
