@@ -43,6 +43,64 @@ function Get-KimiTestFilters([string[]] $Class, [string[]] $Method, [string[]] $
     }
 }
 
+# What the test sources tell of a selection before a build; the exact rule reads the built assembly (Assert-KimiTestSelections).
+# $Sources holds the text of each test source by its path. A selector without '*' names a class, all parts of a nested name declared in
+# one file, with tests in a file of the class, and a method written in one. A fixture pattern can match an .ll file, and a file of the
+# selected classes writes it: it calls a function named ..Fixture, and a string literal in it, of five characters or more, begins the
+# fixture's name or is a beginning of it.
+function Assert-KimiTestSources([string[]] $Class, [string[]] $Method, [string[]] $Fixtures, [Collections.IDictionary] $Sources) {
+    $files = @{} # the files that declare a class, by its simple name
+    foreach ($path in $Sources.Keys) {
+        foreach ($match in [regex]::Matches($Sources[$path], '\b(?:class|struct|record)\s+(\w+)')) { $files[$match.Groups[1].Value] += @($path) }
+    }
+    $find = {
+        param([string] $Name)
+        $parts = $Name.Substring($Name.LastIndexOf('.') + 1).Split('+')
+        $found = @($files[$parts[0]] | Where-Object { $_ })
+        foreach ($part in $parts) { $found = @($found.Where({ $files[$part] -contains $_ })) }
+        if (-not $found.Where({ $Sources[$_] -match '\[\w*(?:Fact|Theory)\b' })) { throw "No test source declares the test class '$Name'." }
+        $found
+    }
+    $writers = @()
+    foreach ($selection in $Class) { $writers += if ($selection.Contains('*')) { $Sources.Keys } else { & $find $selection } }
+    foreach ($selection in $Method) {
+        $separator = $selection.LastIndexOf('.')
+        if ($separator -lt 0 -or $selection.Substring(0, $separator).Contains('*')) { $writers += $Sources.Keys; continue }
+        $found = & $find $selection.Substring(0, $separator)
+        $name = $selection.Substring($separator + 1)
+        if (-not $name.Contains('*') -and -not $found.Where({ $Sources[$_] -match "\b$name\s*[(<]" })) { throw "No test source declares the test method '$selection'." }
+        $writers += $found
+    }
+    if ($writers.Count -eq 0) { $writers = $Sources.Keys }
+    foreach ($pattern in $Fixtures) {
+        if ($pattern -notmatch '(?:\.ll|\*)$') { throw "Fixture pattern '$pattern' matches no .ll file; write '$pattern*.ll'." }
+        $start = $pattern -replace '\.ll$' -replace '[*?].*$'
+        if (-not $start) { continue }
+        $beginnings = @($start) + @(for ($i = $start.Length - 1; $i -ge 5; $i--) { $start.Substring(0, $i) + '(?!\w)' })
+        $literal = [regex]('"(?:' + ($beginnings -join '|') + ')')
+        if (-not @($writers).Where({ $Sources[$_].Contains('Fixture(') -and $literal.IsMatch($Sources[$_]) }, 'First')) {
+            $others = @()
+            foreach ($beginning in $beginnings) { if (-not $others) { $others = @($Sources.Keys.Where({ $Sources[$_].Contains('Fixture(') -and $Sources[$_] -cmatch ('"' + $beginning) }) | Sort-Object) } }
+            throw "No selected test class writes a fixture '$pattern'; $(if ($others) { "its name stands in $($others[0..2] -join ', ')" } else { 'no test source names it' })."
+        }
+    }
+}
+
+# The test methods that take nearly half of the suite's test time (dearest-tests.txt, whose lines are a method and what it measures) and
+# that the selections hold without naming them: a Unit run leaves them out.
+function Get-KimiDearestTests([string[]] $Class, [string[]] $Method) {
+    foreach ($line in (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'dearest-tests.txt')) -notlike '#*') {
+        $test = $line.Split(' ')[0]
+        $type = $test.Substring(0, $test.LastIndexOf('.'))
+        if ($Class.Count -gt 0 -and -not ($Class | Where-Object { (Get-KimiTestAlternatives $_).Where({ $type -like $_ }) })) { continue }
+        if ($Method.Count -gt 0) {
+            $holding = @($Method | Where-Object { (Get-KimiTestAlternatives $_ -Method).Where({ $test -like $_ }) })
+            if ($holding.Count -eq 0 -or $holding.Where({ -not $_.Contains('*') })) { continue }
+        }
+        $test
+    }
+}
+
 # The common compiler checks every Unit test selection includes (docs/dev/VERIFICATION.md, verification scope).
 $KimiCommonTestClasses = @('XunitTest.ArchitectureRulesTest')
 
