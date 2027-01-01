@@ -58,7 +58,7 @@ public class TestProtocolTest
         }
 
         input.Position = 0;
-        await Assert.ThrowsAsync<InvalidDataException>(() => TestWorker.Receive(input, outcome, new(), new(TestOptions.Read([])), TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<InvalidDataException>(() => TestWorker.Receive(input, outcome, new(), new(new TestLimits()), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -71,7 +71,7 @@ public class TestProtocolTest
         Frame(input, 2, 1, 0, 1);
         Frame(input, 6, count: 1000);
         input.Position = 0;
-        await TestWorker.Receive(input, outcome, new() { DiagnosticCount = 0, DiagnosticBytes = 0 }, new(TestOptions.Read([])), TestContext.Current.CancellationToken);
+        await TestWorker.Receive(input, outcome, new() { DiagnosticCount = 0, DiagnosticBytes = 0 }, new(new TestLimits()), TestContext.Current.CancellationToken);
         Assert.True(outcome.Completed);
         Assert.Equal(1000UL, outcome.FailureCount);
         Assert.Empty(outcome.Failures);
@@ -90,7 +90,7 @@ public class TestProtocolTest
         Frame(input, 3, 1, 0, 2, "outer");
         Frame(input, 4, 1, 0, 2);
         input.Position = 0;
-        await TestWorker.Receive(input, outcome, new(), new(TestOptions.Read([])), TestContext.Current.CancellationToken);
+        await TestWorker.Receive(input, outcome, new(), new(new TestLimits()), TestContext.Current.CancellationToken);
         Assert.False(outcome.Completed);
         Assert.Equal("requireAbort", outcome.Termination);
         Assert.Equal("outer", outcome.Failures[0].Message);
@@ -114,7 +114,7 @@ public class TestProtocolTest
         Frame(input, 5, count: 1);
         Phase(input, phase);
         input.Position = 0;
-        await TestWorker.Receive(input, outcome, new(), new(TestOptions.Read([])), TestContext.Current.CancellationToken);
+        await TestWorker.Receive(input, outcome, new(), new(new TestLimits()), TestContext.Current.CancellationToken);
         Assert.Equal("abort", outcome.Termination);
         Assert.Equal(name, outcome.Failures[0].Phase);
         Assert.Equal(name, outcome.TerminationPhase);
@@ -134,7 +134,7 @@ public class TestProtocolTest
     {
         var outcome = Create();
         using var input = new MemoryStream([32, 0, 0]);
-        await Assert.ThrowsAsync<EndOfStreamException>(() => TestWorker.Receive(input, outcome, new(), new(TestOptions.Read([])), TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<EndOfStreamException>(() => TestWorker.Receive(input, outcome, new(), new(new TestLimits()), TestContext.Current.CancellationToken));
         Assert.False(outcome.Completed);
     }
 
@@ -191,7 +191,7 @@ public class TestProtocolTest
         var options = TestOptions.Read(["--timeout", "1s", "--case-log-bytes", "0", "--jobs", "2"]);
         options.Validate();
         var settings = options.Settings(new());
-        Assert.Equal(("1s", 0, 2), (settings.Timeout, settings.LogBytes, options.Jobs));
+        Assert.Equal(("1s", 0, 2), (settings.Timeout, settings.LogBytes, options.Limits.Jobs));
     }
 
     [Theory]

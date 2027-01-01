@@ -1,7 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Buffers;
-using System.Collections;
 using System.Text;
 using System.Text.Json;
 using Kimi.Build;
@@ -19,13 +18,14 @@ namespace Kimi.Command;
 // project whose target this host does not run, Project.RunsOnHost; IMPL 20.6.4's unsupported host or target), generation and the native
 // build's toolchain failure are results with their own owners, exit 2, each adding one errors entry naming the project; a runner step's
 // failure (the temporary root, the run directory, a project's artifact directory, its startup, result storage) is the runner's, exit 3,
-// an output failure (FileFailures.IsOutputFailure) printing its message. In the run, a runner failure ends only its case: TestWorker.Run
-// classifies the case's own failures into the case, and any other exception leaving a case's run is the command's fault, kept by its
-// worker and rendered once every worker has ended, exit 3 (PLAN G1622).
+// an output failure (FileFailures.IsOutputFailure) printing its message. In the run (TestRun.Run), a runner failure ends only its case:
+// TestWorker.Run classifies the case's own failures into the case, and any other exception leaving a case's run is the command's fault,
+// kept in the outcome and rendered once every worker has ended, exit 3 (PLAN G1622).
 // Any other exception is the command's fault: one CheckFaulted_Kd without a location, rendered on standard error, and its code and
 // message as the result's errors entry, exit 2, or 3 in a runner step. Cancellation is the command's token's (IMPL 20.3;
-// DiagnosticFaults.IsCancellation): an OperationCanceledException once the token is cancelled passes the run's catches, and any other
-// is a fault as any other exception, its runner step's, its case's or the command's; the result step's catches take every exception.
+// DiagnosticFaults.IsCancellation): an OperationCanceledException once the token is cancelled passes the runner steps' catches and is no
+// case's fault, and any other is a fault as any other exception, its runner step's, its case's or the command's; the result step's
+// catches take every exception.
 // The finally is the result step: it reads the token once, at its start, and returns 130 when the run was cancelled, on every path
 // (IMPL 20.6.4; PLAN G1650); nothing after that read observes the token, so a started publication keeps its code (SPEC 23.2.3). It then
 // stores the result (the runner's step, 3) and reports it (a fault there is the command's, 2; a failed record is its own fault, Report).
@@ -54,15 +54,7 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
         {
             read.Validate();
             options = read;
-            var snapshot = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (DictionaryEntry item in Environment.GetEnvironmentVariables())
-            {
-                if (item.Key is string name && item.Value is string value && !name.StartsWith("KIMI_TEST_", StringComparison.OrdinalIgnoreCase))
-                {
-                    snapshot[name] = value;
-                }
-            }
-
+            var environment = TestProcess.Inherited();
             solution.LoadForBuild(null, options.Compiler, options.Input is null ? [] : [options.Input]);
             solution.PrepareProject(null, new(DiskReader.Read));
             if (!solution.Loaded)
@@ -93,30 +85,10 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
                 }
 
                 prepared.Add((project, compilation, options.Settings(project.ProjectFile.Test)));
-                foreach (var test in compilation.Tests.Cases)
-                {
-                    outcomes.Add(new(test, compilation.Tests)
-                    {
-                        Selected = options.Get("--case") is { } id ? test.CaseId == id : options.Get("--filter") is not { } filter || test.Name.Contains(filter, StringComparison.Ordinal),
-                    });
-                }
+                outcomes.AddRange(TestRun.Choose(compilation.Tests, options.Get("--case"), options.Get("--filter")));
             }
 
-            outcomes.Sort(static (a, b) =>
-            {
-                var order = string.CompareOrdinal(a.Test.Name, b.Test.Name);
-                if (order == 0)
-                {
-                    order = string.CompareOrdinal(a.Test.File, b.Test.File);
-                }
-
-                if (order == 0)
-                {
-                    order = string.CompareOrdinal(a.Catalog.ProjectId, b.Catalog.ProjectId);
-                }
-
-                return order == 0 ? string.CompareOrdinal(a.Test.CaseId, b.Test.CaseId) : order;
-            });
+            outcomes.Sort(TestRun.Order);
             if (exit != 0)
             {
                 return;
@@ -176,9 +148,9 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
                 return;
             }
 
-            var artifacts = new Dictionary<TestCatalog, ArtifactPaths>();
+            var programs = new Dictionary<TestCatalog, TestProgram>();
             var artifactIndex = 0;
-            foreach (var (project, compilation, _) in prepared)
+            foreach (var (project, compilation, settings) in prepared)
             {
                 if (!outcomes.Any(x => ReferenceEquals(x.Catalog, compilation.Tests) && x.Selected))
                 {
@@ -217,13 +189,13 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
                     continue;
                 }
 
-                // The runner's startup: the pinned executable, its case manifest and the artifact map (R9-M12; a startup failure ends
-                // the project loop).
+                // The runner's startup: the pinned executable, its case manifest and what its cases run from (R9-M12; a startup failure
+                // ends the project loop).
                 try
                 {
                     pinnedExecutables.Add(new FileStream(paths.Executable, FileMode.Open, FileAccess.Read, FileShare.Read));
                     compilation.Tests.WriteManifest(stem + ".test.json", paths.Executable);
-                    artifacts.Add(compilation.Tests, paths);
+                    programs.Add(compilation.Tests, new(paths.Executable, Path.GetFullPath(project.Directory), settings));
                 }
                 catch (Exception ex) when (!DiagnosticFaults.IsCancellation(ex, cancellationToken))
                 {
@@ -237,59 +209,19 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
                 return;
             }
 
-            var budget = new TestBudget(options);
-            var selected = outcomes.Where(x => x.Selected).ToArray();
-            var faults = new Exception?[selected.Length];
-            var next = -1;
-            var workers = new Task[Math.Min(options.Jobs, selected.Length)];
-            for (var w = 0; w < workers.Length; w++)
-            {
-                workers[w] = Worker();
-            }
-
-            // A runner failure ends only its case (IMPL 20.6.4). Once every worker has ended, each fault a worker kept is the command's, one
+            // A runner failure ends only its case (IMPL 20.6.4). Once every worker has ended, each fault an outcome keeps is the command's, one
             // record each in the selection's order, so the report is the same for every --jobs (DECISIONS R9-M12; PLAN G1622).
-            await Task.WhenAll(workers).ConfigureAwait(false);
-            for (var i = 0; i < selected.Length; i++)
+            var selected = outcomes.Where(x => x.Selected).ToArray();
+            await TestRun.Run(selected, programs, options.Limits, runDirectory, temporaryRoot, environment, DropLogs, cancellationToken).ConfigureAwait(false);
+            foreach (var outcome in selected)
             {
-                var outcome = selected[i];
-                if (faults[i] is { } fault)
+                if (outcome.Fault is { } fault)
                 {
                     exit = Math.Max(exit, 3);
                     Fault(fault);
                 }
 
-                if (outcome.Termination == "notStarted")
-                {
-                    outcome.Termination = cancellationToken.IsCancellationRequested ? "cancelled" : outcome.Started ? "runnerError" : "notStarted";
-                }
-
                 exit = Math.Max(exit, outcome.ExitCode);
-            }
-
-            // Each worker runs cases until the selection is exhausted or the run is cancelled. Its one catch spans the case's run: an exception
-            // TestWorker.Run does not classify ends only that case and is kept for the run step; the run's cancellation passes (IsCancellation).
-            async Task Worker()
-            {
-                while (!cancellationToken.IsCancellationRequested)
-                {
-                    var index = Interlocked.Increment(ref next);
-                    if (index >= selected.Length)
-                    {
-                        return;
-                    }
-
-                    var outcome = selected[index];
-                    var owner = prepared.Find(x => ReferenceEquals(x.Compilation.Tests, outcome.Catalog));
-                    try
-                    {
-                        await TestWorker.Run(artifacts[outcome.Catalog].Executable, Path.GetFullPath(owner.Project.Directory), temporaryRoot, runDirectory, outcome.Catalog.Cases.IndexOf(outcome.Test), owner.Settings, snapshot, outcome, budget, cancellationToken).ConfigureAwait(false);
-                    }
-                    catch (Exception ex) when (!DiagnosticFaults.IsCancellation(ex, cancellationToken))
-                    {
-                        faults[index] = ex;
-                    }
-                }
             }
         }
         catch (Exception ex) when (DiagnosticFaults.IsCancellation(ex, cancellationToken))
@@ -351,6 +283,34 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
             }
 
             Environment.ExitCode = exit;
+        }
+
+        // A passing case's logs go as it ends; one that cannot be deleted stays named, and that is the case's runner failure.
+        static void DropLogs(TestOutcome outcome)
+        {
+            if (outcome.ExitCode != 0)
+            {
+                return;
+            }
+
+            try
+            {
+                if (outcome.Stdout is { } stdout)
+                {
+                    File.Delete(stdout);
+                    outcome.Stdout = null;
+                }
+
+                if (outcome.Stderr is { } stderr)
+                {
+                    File.Delete(stderr);
+                    outcome.Stderr = null;
+                }
+            }
+            catch (Exception ex) when (FileFailures.IsOutputFailure(ex))
+            {
+                outcome.Errors.Add("Log cleanup failed: " + ex.Message);
+            }
         }
 
         // A runner step's failure (IMPL 20.6.4: 3), result storage's parts included: an output failure is its message after the step's
@@ -496,10 +456,10 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
                 writer.WriteString("filter", options.Get("--filter"));
                 writer.WriteString("case", options.Get("--case"));
                 writer.WriteBoolean("allowEmpty", options.AllowEmpty);
-                writer.WriteNumber("jobs", options.Jobs);
-                writer.WriteNumber("diagnosticCount", options.Number("--run-diagnostic-count", 100000));
-                writer.WriteNumber("diagnosticBytes", options.Number("--run-diagnostic-bytes", 67108864));
-                writer.WriteNumber("logBytes", options.Number("--run-log-bytes", 268435456));
+                writer.WriteNumber("jobs", options.Limits.Jobs);
+                writer.WriteNumber("diagnosticCount", options.Limits.DiagnosticCount);
+                writer.WriteNumber("diagnosticBytes", options.Limits.DiagnosticBytes);
+                writer.WriteNumber("logBytes", options.Limits.LogBytes);
                 writer.WriteString("resultDirectory", runDirectory);
                 writer.WriteEndObject();
             }
