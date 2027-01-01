@@ -149,7 +149,7 @@ public sealed partial class MirBorrowsTest
             records,
             Records("contract Lender\n    associate Lent{origin o} for ref{o}/Self\n    func lend(self: ref/Self) -> Self.Lent{self}\n" +
                 $"struct Frame<s/T> {{origin h}}\n    public let item: ref{{h}}/(s/T)\n    public init(item: ref{{h}}/(s/T)) => self.item = item\n{declaration}" +
-                $"func pick<V>(v: V, frame: Option<{type}<V>{{origin h}}>, other: ref{{h}}/i32) -> ref{{h}}/i32 => other\n" +
+                $"func pick<V> {{origin h}} (v: V, frame: Option<{type}<V>{{h}}>, other: ref{{h}}/i32) -> ref{{h}}/i32 => other\n" +
                 $"specialize func pick<ref/i32>(v: ref/i32, frame: Option<{type}<ref/i32>{{h}}>, other: ref{{h}}/i32) -> ref{{h}}/i32 => if v@follow > other@follow => v else => other\n" +
                 $"func call<T is Lender>(t: T, u: T) -> i32\n    var z = t@move\n    let one = 1\n    let r = pick(z@ref.lend(), .None, one@ref)\n    {end}\npublic func main() => ()\n"));
 
@@ -163,14 +163,14 @@ public sealed partial class MirBorrowsTest
     // SPEC 8.13.2 (DECISIONS Q135; `q1617/rv-impl/p/s*`): what the original assumes of its own signature is a premise of the header, also where its longer end is what a Type parameter stores: the header's
     // argument stands there, as at a call.
     [Theory]
-    [InlineData("struct Words<V> {origin o}\n    Self is Source\n    associate Source.Item is ref{o}/V\n", "Words<V>{origin o}", "Words<ref/string>{o}")]
-    [InlineData("struct Words<V>\n    Self is Source\n    associate Source.Item is ref{static}/V\n", "Words<V>", "Words<ref/string>")]
-    [InlineData("struct Words<s/V>\n    Self is Source\n    associate Source.Item is ref{static}/(s/V)\n", "Words<V>", "Words<ref/string>")]
-    public void AHeaderAssumesWhatItsOriginalDoesOfATypeParametersOrigins(string declaration, string type, string restated)
+    [InlineData("struct Words<V> {origin o}\n    Self is Source\n    associate Source.Item is ref{o}/V\n", " {origin o} ", "Words<V>{o}", "Words<ref/string>{o}")]
+    [InlineData("struct Words<V>\n    Self is Source\n    associate Source.Item is ref{static}/V\n", "", "Words<V>", "Words<ref/string>")]
+    [InlineData("struct Words<s/V>\n    Self is Source\n    associate Source.Item is ref{static}/(s/V)\n", "", "Words<V>", "Words<ref/string>")]
+    public void AHeaderAssumesWhatItsOriginalDoesOfATypeParametersOrigins(string declaration, string header, string type, string restated)
         => Assert.Equal(
             string.Empty,
             Records($"contract Source\n    associate Item\n{declaration}struct Kept<T is Source>\n    public let n: i32\n    public init(n: i32) => self.n = n\n" +
-                $"func progress<V>(k: ref/Kept<{type}>, v: V) -> i32 => 0\nspecialize func progress<ref/string>(k: ref/Kept<{restated}>, v: ref/string) -> i32 => k.n\npublic func main() => ()\n"));
+                $"func progress<V>{header}(k: ref/Kept<{type}>, v: V) -> i32 => 0\nspecialize func progress<ref/string>(k: ref/Kept<{restated}>, v: ref/string) -> i32 => k.n\npublic func main() => ()\n"));
 
     // SPEC 8.13.2, 15.6.4 (DECISIONS Q135): no caller sees the relation that a conformance needs where it knows the Constraint by a premise, so the header proves it, whether the original states the Constraint
     // or a Type argument needs it (`q1617/rv1/p/min-i`, `q1617/b2j/p/fb-{clause,free}-i`). Each was accepted once, and the last read of c.y read freed storage natively.
