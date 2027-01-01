@@ -127,7 +127,7 @@ internal sealed class TestOutcome(TestCase test, TestCatalog catalog)
             {
                 writer.WriteStartObject();
                 writer.WriteString("role", value.Side == 0 ? "left" : "right");
-                writer.WriteString("type", value.Kind switch { 1 => "bool", 2 => "signed", 3 => "unsigned", _ => "float" });
+                writer.WriteString("type", value.Kind switch { 1 => "bool", 2 => "signed", 3 => "unsigned", 4 => "float", _ => "char" });
                 writer.WriteNumber("width", value.Width);
                 writer.WriteString("bits", value.Bits);
                 writer.WriteEndObject();

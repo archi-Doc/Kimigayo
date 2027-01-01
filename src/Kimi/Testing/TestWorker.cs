@@ -303,8 +303,8 @@ internal static class TestWorker
                     var scalarKind = BinaryPrimitives.ReadUInt16LittleEndian(payload[4..]);
                     var width = BinaryPrimitives.ReadUInt16LittleEndian(payload[6..]);
                     var bits = BinaryPrimitives.ReadUInt128LittleEndian(payload[8..]);
-                    if (side is < 0 or > 1 || scalarKind is < 1 or > 4 ||
-                        (scalarKind == 1 ? width != 1 : scalarKind == 4 ? width is not (32 or 64) : width is not (8 or 16 or 32 or 64 or 128)) ||
+                    if (side is < 0 or > 1 || scalarKind is < 1 or > 5 ||
+                        scalarKind switch { 1 => width != 1, 4 => width is not (32 or 64), 5 => width != 32, _ => width is not (8 or 16 or 32 or 64 or 128) } ||
                         (width < 128 && bits >> width != 0) || (captured is not null && captured.Values.Any(x => x.Side == side)))
                     {
                         throw new InvalidDataException("Invalid scalar snapshot type.");

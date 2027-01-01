@@ -187,6 +187,43 @@ public class TestProtocolTest
         Assert.Equal(cut ? null : ("Shop.kimi", 6, 16), outcome.TerminationLocation);
     }
 
+    // SPEC 17.6.3: a compared value's record names its Type's kind, by the test runtime's numbering (TestRuntime.ValueKind), and a width that the kind has:
+    // a char of 32 bits alone. The result says the kind in words.
+    [Theory]
+    [InlineData(1, 1, "bool")]
+    [InlineData(2, 64, "signed")]
+    [InlineData(3, 32, "unsigned")]
+    [InlineData(4, 32, "float")]
+    [InlineData(5, 32, "char")]
+    [InlineData(0, 32, null)]
+    [InlineData(1, 32, null)]
+    [InlineData(3, 1, null)]
+    [InlineData(4, 16, null)]
+    [InlineData(5, 16, null)]
+    [InlineData(5, 64, null)]
+    [InlineData(6, 32, null)]
+    public async Task AComparedValueHasItsTypesKind(int kind, int width, string? type)
+    {
+        var outcome = Create();
+        using var input = new MemoryStream();
+        Frame(input, 0, payload: outcome.Catalog.ArtifactId);
+        Frame(input, 1, payload: outcome.Test.CaseId);
+        Frame(input, 2, 1, 0, 1);
+        Frame(input, 7, 1, -1, 1, $"\0\0\0\0{(char)kind}\0{(char)width}\0\u0001" + new string('\0', 15)); // The left side's value, whose bits are 1.
+        input.Position = 0;
+        var received = TestWorker.Receive(input, outcome, new(), new(new TestLimits()), TestContext.Current.CancellationToken);
+        if (type is null)
+        {
+            Assert.Equal("Invalid scalar snapshot type.", (await Assert.ThrowsAsync<InvalidDataException>(() => received)).Message);
+            return;
+        }
+
+        await received;
+        using var document = Written(outcome);
+        var value = document.RootElement.GetProperty("failures")[0].GetProperty("values")[0];
+        Assert.Equal(("left", type, width, "1".PadLeft(32, '0')), (value.GetProperty("role").GetString(), value.GetProperty("type").GetString(), value.GetProperty("width").GetInt32(), value.GetProperty("bits").GetString()));
+    }
+
     // The runner names the phase a frame reports by the test runtime's numbering (TestRuntime.Phase), a failure's and an Abort's alike.
     [Theory]
     [InlineData((int)TestRuntime.Phase.Body, "body")]
@@ -299,8 +336,8 @@ public class TestProtocolTest
         return new(compilation.Tests.Cases[0], compilation.Tests);
     }
 
-    // The place in a case's part of the result document.
-    private static (string? File, int Line, int Column)? WrittenLocation(TestOutcome outcome)
+    // A case's part of the result document.
+    private static JsonDocument Written(TestOutcome outcome)
     {
         using var output = new MemoryStream();
         using (var writer = new Utf8JsonWriter(output))
@@ -308,7 +345,13 @@ public class TestProtocolTest
             outcome.Write(writer);
         }
 
-        using var document = JsonDocument.Parse(output.ToArray());
+        return JsonDocument.Parse(output.ToArray());
+    }
+
+    // The place in it.
+    private static (string? File, int Line, int Column)? WrittenLocation(TestOutcome outcome)
+    {
+        using var document = Written(outcome);
         var location = document.RootElement.GetProperty("terminationLocation");
         return location.ValueKind == JsonValueKind.Null ? null : (location.GetProperty("file").GetString(), location.GetProperty("line").GetInt32(), location.GetProperty("column").GetInt32());
     }

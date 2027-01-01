@@ -37,12 +37,13 @@ internal static class TestRuntime
     internal static string Text { get; } = Read();
 
     /// <summary>Gets the kind an observed scalar's frame gives its Type, as the runner reads it: 1 bool, 2 a signed integer, 3 an
-    /// unsigned integer or a char, 4 a floating-point number.</summary>
+    /// unsigned integer, 4 a floating-point number, 5 a char.</summary>
     /// <param name="type">The scalar's Type.</param>
     /// <returns>The kind.</returns>
     internal static int ValueKind(BoundType type) => type switch
     {
         _ when ReferenceEquals(type, BoundType.Boolean) => 1,
+        _ when ReferenceEquals(type, BoundType.Char) => 5,
         { IsFloatingPoint: true } => 4,
         { IsSigned: true } => 2,
         _ => 3,
