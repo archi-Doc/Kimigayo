@@ -16,7 +16,7 @@ internal sealed class LookTool(ClientStates client)
 
     private const int LongestWhole = 18_000; // Of a section with those inside it, which then fits one answer with what stands around it.
 
-    private const int Least = 10; // No entry of an outline is shorter, in either form.
+    private const int MostEntries = AnswerPage.Maximum / 30; // Of an outline in one answer: no entry is shorter in the data.
 
     private static readonly FailureWords Words = new("Nothing is shown.", "Send a state's \"project\" with its number as \"at\", or leave out \"at\" and \"start\" to look at the files as they are now.");
 
@@ -119,8 +119,8 @@ internal sealed class LookTool(ClientStates client)
 
         // As many entries from the first one on as can have room.
         var outline = new Outline(written, place, asked.DetailOf, asked.Name);
-        var (first, size) = (asked.Start is { } start && AnswerPlace.Read(start) is { List: AnswerPlace.Outline } from ? from.Item : 1, 0);
-        var entries = Enumerable.Range(first - 1, Math.Max(outline.Count - first + 1, 0)).Select(x => outline[x]).TakeWhile(x => (size += Least + (x.Signature?.Length ?? 0)) - Least - (x.Signature?.Length ?? 0) < AnswerPage.Maximum);
+        var first = asked.Start is { } start && AnswerPlace.Read(start) is { List: AnswerPlace.Outline } from ? from.Item : 1;
+        var entries = Enumerable.Range(first - 1, Math.Clamp(outline.Count - first + 1, 0, MostEntries)).Select(x => outline[x]);
         answer = answer with
         {
             SyntaxErrors = place.Document is not null && asked.Name is null && place.In[0].Written!.Complete == false ? true : null,

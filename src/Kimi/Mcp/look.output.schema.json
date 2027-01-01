@@ -19,19 +19,7 @@
         "released": { "$ref": "#/$defs/states", "description": "States that are not kept any more." },
         "sourcesNotKnown": { "enum": ["ProjectNotLoaded", "ConfigurationRefused"], "description": "The project does not load, or its configuration is refused, so its sources are not known, and diagnostics is the whole answer." },
         "excludedNotKnown": { "const": true, "description": "What directives exclude is not known for this target, so nothing is marked as excluded; diagnostics says why." },
-        "changed": {
-          "description": "The files that stand otherwise on the disk than you were last told, each since the answer that told it: one that no answer named yet stays in the list. What this answer leaves out of it the next answer on the files names. Absent where there is nothing to compare with, and where at was named.",
-          "type": "object",
-          "required": ["count"],
-          "additionalProperties": false,
-          "properties": {
-            "count": { "$ref": "#/$defs/count" },
-            "items": {
-              "type": "array",
-              "items": { "type": "object", "required": ["file", "change"], "additionalProperties": false, "properties": { "file": { "type": "string" }, "change": { "enum": ["Changed", "Added", "Removed"] } } }
-            }
-          }
-        },
+        "changed": { "$ref": "#/$defs/changed", "description": "The files that stand otherwise on the disk than you were last told, each since the answer that told it: one that no answer named yet stays in the list. What this answer leaves out of it the next answer on the files names. Absent where there is nothing to compare with, and where at was named." },
         "diagnostics": { "$ref": "#/$defs/diagnostics", "description": "Present where sourcesNotKnown or excludedNotKnown is: what a check says that ends for the same reason before it reads a source." },
         "place": { "$ref": "#/$defs/asked", "description": "What is shown, with its document. Absent for the project." },
         "forTests": { "$ref": "#/$defs/forTests" },
@@ -166,30 +154,9 @@
             "file": { "type": "string", "description": "The document; where a declaration was looked for in every source, the project's own file." },
             "message": { "type": "string" },
             "searched": { "$ref": "#/$defs/place", "description": "Where the quotation was looked for." },
-            "places": {
-              "description": "Where the quotation or the name stands: how often, and the first places.",
-              "type": "object",
-              "required": ["count", "items"],
-              "additionalProperties": false,
-              "properties": {
-                "count": { "$ref": "#/$defs/count" },
-                "items": {
-                  "type": "array",
-                  "items": { "type": "object", "required": ["at", "excerpt"], "additionalProperties": false, "properties": { "at": { "$ref": "#/$defs/place" }, "excerpt": { "$ref": "#/$defs/excerptLine" }, "document": { "type": "string" }, "declaration": { "type": "string", "description": "What to send, with document where it stands here, to mean this one alone." } } }
-                }
-              }
-            },
+            "places": { "$ref": "#/$defs/places" },
             "parts": { "type": "array", "items": { "enum": ["whole", "signature", "body"] }, "description": "The parts of the declaration that can be asked for." },
-            "gaps": {
-              "description": "Of NoDeclaration: the searched documents that could not be read whole, so it may stand there all the same.",
-              "type": "object",
-              "required": ["count", "items"],
-              "additionalProperties": false,
-              "properties": {
-                "count": { "$ref": "#/$defs/count" },
-                "items": { "type": "array", "items": { "type": "object", "required": ["file"], "additionalProperties": false, "properties": { "file": { "type": "string" }, "unread": { "$ref": "#/$defs/count", "description": "How many of its declarations have no name that could be read. Absent where it is no text that could be read." } } } }
-              }
-            }
+            "gaps": { "$ref": "#/$defs/gaps", "description": "Of NoDeclaration: the searched documents that could not be read whole, so it may stand there all the same." }
           }
         },
         "next": { "$ref": "#/$defs/request" }
