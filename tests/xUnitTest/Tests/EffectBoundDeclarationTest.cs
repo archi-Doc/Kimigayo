@@ -15,6 +15,9 @@ public class EffectBoundDeclarationTest
 
     private const string Main = "public func main() => ()\n";
 
+    // A Contract nested in a struct without Type parameters, and a child of it by its path.
+    private const string QuietPath = "struct A\n    public contract K\n        func take(self: ref/Self) -> i32\ncontract Z: A.K\n";
+
     // An effect specification anywhere but among a Contract's items (SPEC 8.11.1, F.6; PLAN G219).
     private const string Misplaced = "an effect specification outside a Contract's items";
 
@@ -150,7 +153,8 @@ public class EffectBoundDeclarationTest
     // SPEC 9.7, 8.11.1, 23.1.2 (DECISIONS R7-M150; PLAN G533): a selector's written Type arguments bind whatever its head and the item's
     // position, each reporting its own failure. A selector that fails only in its arguments is no fault of the item, which rests on the
     // first failed one (f03, two arguments); the arity and a head naming no Contract stay the item's own records (e01, f01, `Nope`), and
-    // a misplaced item keeps its placement record. Its twins: a valid selector, misplaced and in place.
+    // a misplaced item keeps its placement record. Its twins: a valid selector, misplaced and in place. A path's segment is read as a head is
+    // (SPEC 9.7.1): a Type argument that it does not take, also a Function Type with its own Origins, and one that names nothing.
     [Theory]
     [InlineData("contract Take<T>\n    func take(self: ref/Self)\ncontract QuietTake: Take<i32>\n    effect Take<Missing>.take confined\n", new[] { "UnresolvedBinding_Kd Missing" })]
     [InlineData("contract Take<U, V>\n    func take(self: ref/Self)\ncontract QuietTake: Take<i32, i32>\n    effect Take<Missing1, Missing2>.take confined\n", new[] { "UnresolvedBinding_Kd Missing1", "UnresolvedBinding_Kd Missing2" })]
@@ -160,6 +164,14 @@ public class EffectBoundDeclarationTest
     [InlineData("contract Take<T>\n    func take(self: ref/Self)\nstruct S\n    effect Take<Missing>.take confined\n", new[] { "InvalidEffectBound_Kd effect Take<Missing>.take confined", "UnresolvedBinding_Kd Missing" })]
     [InlineData("contract Take<T>\n    func take(self: ref/Self)\nstruct S\n    effect Take<i32>.take confined\n", new[] { "InvalidEffectBound_Kd effect Take<i32>.take confined" })]
     [InlineData("contract Take<T>\n    func take(self: ref/Self)\ncontract QuietTake: Take<i32>\n    effect Take<i32>.take confined\n", new string[0])]
+    [InlineData(QuietPath + "    effect A.K.take confined\n", new string[0])]
+    [InlineData(QuietPath + "    effect (A.K).take confined\n", new string[0])]
+    [InlineData(QuietPath + "    effect A<Nosuch>.K.take confined\n", new[] { "InvalidEffectBound_Kd effect A<Nosuch>.K.take confined", "UnresolvedBinding_Kd Nosuch" })]
+    [InlineData(QuietPath + "    effect A<i32>.K.take confined\n", new[] { "InvalidEffectBound_Kd effect A<i32>.K.take confined" })]
+    [InlineData(QuietPath + "    effect (A<i32>.K).take confined\n", new[] { "InvalidEffectBound_Kd effect (A<i32>.K).take confined" })]
+    [InlineData("group G\n    public contract K\n        func take(self: ref/Self) -> i32\ncontract Z: G.K\n    effect G<i32>.K.take confined\n", new[] { "InvalidEffectBound_Kd effect G<i32>.K.take confined" })]
+    [InlineData(QuietPath + "    effect A<{origin a} (ref/Array<ref{a}/i32>) -> ref{a}/i32>.K.take confined\n", new[] { "InvalidEffectBound_Kd effect A<{origin a} (ref/Array<ref{a}/i32>) -> ref{a}/i32>.K.take confined" })]
+    [InlineData("struct B<T>\n    public contract K\n        func take(self: ref/Self) -> i32\ncontract Z: B<{origin a} (ref/Array<ref{a}/i32>) -> ref{a}/i32>.K\n    effect B<{origin b} (ref/Array<ref{b}/i32>) -> ref{b}/i32>.K.take confined\n", new string[0])]
     public void BindsTheSelectorsTypeArgumentsOnEveryPath(string declarations, string[] records)
     {
         var c = MinimalEmissionTest.Analyze(Source + declarations + Main);

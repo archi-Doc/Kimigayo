@@ -363,9 +363,9 @@ public sealed partial class Binding
 
             foreach (var (at, row) in CollectionsMarshal.AsSpan(path.PlacedConditions))
             {
-                if (!this.ProvesPlaced(path, at, row))
+                if (SpecifiedFamilyAt(at) is null && !this.ProvesPlaced(path, at, row))
                 {
-                    proof = CombineProof(proof, row.Counted ? ConstraintProof.Unknown : ConstraintProof.Refuted, true); // SPEC 8.6.2: the clauses on a family fail at `Self := D`: no path, and no record at D.
+                    proof = CombineProof(proof, row.Counted ? ConstraintProof.Unknown : ConstraintProof.Refuted, true); // SPEC 8.6.2: the clauses on a family fail at `Self := D`: no path, and no record at D. A line of D has its own (ProvePlaced).
                 }
             }
 
