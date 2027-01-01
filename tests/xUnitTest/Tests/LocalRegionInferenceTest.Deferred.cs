@@ -131,9 +131,8 @@ public partial class LocalRegionInferenceTest
     // And in the two bodies that are no function's own: a default value's and a getter's form what waits in them at their own ends.
     [Fact]
     public void AProjectionInADefaultValueAndInAGetterIsJudgedToo()
-        => CompilationTestHelper.AssertRecordsAtLines(
-            "parts-i",
-            $$"""
+    {
+        const string Source = $$"""
             contract K
                 associate X{origin step}
             func d<P is K and Owned>(x: P, y: i32 = label m: do
@@ -153,8 +152,9 @@ public partial class LocalRegionInferenceTest
                         _ = Option<ref{static}/P.(K).X{k}>.None
                         return v@follow
             {{GivenMain}}
-            """,
-            "UnsatisfiedOriginRelation_Kd: let one = Option<ref{static}/P.(K).X{k}>.None | UnsatisfiedOriginRelation_Kd: _ = Option<ref{static}/P.(K).X{k}>.None");
+            """;
+        CompilationTestHelper.AssertRecordsAtLines("parts-i", Source, "UnsatisfiedOriginRelation_Kd: let one = Option<ref{static}/P.(K).X{k}>.None | UnsatisfiedOriginRelation_Kd: _ = Option<ref{static}/P.(K).X{k}>.None");
+    }
 
     // The values that the locals keep when they run: of two branches, of a `match`, of a loop's rounds, through a Closure and through a callback's holder.
     [Fact]
