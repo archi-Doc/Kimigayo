@@ -462,7 +462,6 @@ public static partial class Parser
         var skipped = false;
         while (reader.CanRead)
         {
-            var itemStart = reader.Position;
             if (TryEndGenericList(ref reader, list is null && !skipped ? SyntaxForm.Name : null))
             {
                 return list;
@@ -488,11 +487,6 @@ public static partial class Parser
                 {
                     break;
                 }
-            }
-
-            if (reader.Position == itemStart)
-            {
-                break; // A token that neither starts nor ends a parameter, such as '!'.
             }
         }
 
@@ -544,7 +538,6 @@ public static partial class Parser
         List<TypeKoto>? list = default;
         while (reader.CanRead)
         {
-            var itemStart = reader.Position;
             if (TryEndGenericList(ref reader, list is null ? SyntaxForm.Type : null))
             {
                 return list;
@@ -552,9 +545,9 @@ public static partial class Parser
 
             var argument = ParseType(ref reader, TypeContext.Argument);
             (list ??= new(2)).Add(argument as TypeKoto ?? new TypeSemanticsKoto(ref reader, argument.Span, argument));
-            if (!ContinueGenericList(ref reader) || reader.Position == itemStart)
+            if (!ContinueGenericList(ref reader))
             {
-                break; // A token that neither starts nor ends an argument, such as '!'.
+                break;
             }
         }
 

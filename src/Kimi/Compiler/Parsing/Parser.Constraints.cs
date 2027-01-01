@@ -124,7 +124,14 @@ public static partial class Parser
             reader.CodeContext.RecordRecovery(name, rejected);
         }
 
-        return RecoverUngroupedNegation(ref reader, FinishConstraint(ref reader, name, lastError, finishLine: false));
+        var ends = reader.CurrentTokenKind == TokenKind.Is;
+        var constraint = RecoverUngroupedNegation(ref reader, FinishConstraint(ref reader, name, lastError, finishLine: false));
+        if (!ends)
+        {
+            reader.SkipLine(); // No production derives the line behind the head, where the "is" was expected.
+        }
+
+        return constraint;
     }
 
     /// <summary>Judges the IsRequirement of a ConstraintClause or an associated Type's item (SPEC 8.2.2, F.6.2): <c>is not</c> takes one
