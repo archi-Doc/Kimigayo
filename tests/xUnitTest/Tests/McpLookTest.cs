@@ -316,8 +316,8 @@ public sealed class McpLookTest : IDisposable
 
     // What is asked in a wrong way, or not told yet, is refused by its argument, and what can be asked in its place is said.
     [Theory]
-    [InlineData("""{"want":"uses"}""", "NotToldYet", "want", "it tells outline and text")]
-    [InlineData("""{"want":"nix"}""", "BadArgument", "want", "one of outline, text")]
+    [InlineData("""{"want":"uses"}""", "NotToldYet", "want", "it tells outline, text, guide")]
+    [InlineData("""{"want":"nix"}""", "BadArgument", "want", "one of outline, text, guide")]
     [InlineData("""{"mode":"Test"}""", "NotToldYet", "mode", "no unit is checked")]
     [InlineData("""{"from":"0123456789ab"}""", "NotToldYet", "from", "try does")]
     [InlineData("""{"place":{"diagnostic":3}}""", "NotToldYet", "place", "quote the line")]
@@ -343,7 +343,12 @@ public sealed class McpLookTest : IDisposable
     [InlineData("""{"at":"#","start":"outline:8"}""", "StartPastTheEnd", "start", "outline")]
     [InlineData("""{"at":"#","start":"text:1"}""", "StartPastTheEnd", "start", "text")]
     [InlineData("""{"target":"nix"}""", "UnknownTarget", "target", "nix")]
-    [InlineData("""{"projects":"Shop"}""", "UnknownArgument", "projects", "project, target, debug, at, place, want, name, detail and start")]
+    [InlineData("""{"projects":"Shop"}""", "UnknownArgument", "projects", "project, target, debug, at, place, want, name, detail, section and start")]
+    [InlineData("""{"want":"guide","name":"x"}""", "BadArgument", "section", "without \"place\", \"name\" and \"detail\"")]
+    [InlineData("""{"section":"7.5","want":"outline"}""", "BadArgument", "section", "it goes with \"want\":\"guide\"")]
+    [InlineData("""{"section":"7.5","place":{"declaration":"Box"}}""", "BadArgument", "section", "of no project")]
+    [InlineData("""{"want":"guide","start":"outline:1"}""", "StartPastTheEnd", "start", "outline")]
+    [InlineData("""{"want":"guide","start":"sections:99"}""", "StartPastTheEnd", "start", "36 entries")]
     public async Task AWrongQuestionIsRefused(string asked, string reason, string argument, string said)
     {
         this.Write("Shop/Box.kimi", Box);
@@ -539,12 +544,64 @@ public sealed class McpLookTest : IDisposable
         Assert.All(told, static x => Assert.InRange(x.Value.Length, 400, 4_000));
         Assert.InRange(told.Sum(static x => x.Value.Length), 0, 6_500);
         var sent = tools["look"].GetProperty("inputSchema").GetProperty("properties");
-        Assert.Equal(["project", "target", "debug", "at", "place", "want", "name", "detail", "start"], sent.EnumerateObject().Select(static x => x.Name));
+        Assert.Equal(["project", "target", "debug", "at", "place", "want", "name", "detail", "section", "start"], sent.EnumerateObject().Select(static x => x.Name));
         Assert.Equal(LookArguments.Wants, sent.GetProperty("want").GetProperty("enum").EnumerateArray().Select(static x => x.GetString()));
         Assert.Equal(LookArguments.Details, sent.GetProperty("detail").GetProperty("enum").EnumerateArray().Select(static x => x.GetString()));
         Assert.Equal(LookPlace.Parts, sent.GetProperty("place").GetProperty("properties").GetProperty("part").GetProperty("enum").EnumerateArray().Select(static x => x.GetString()));
         var example = Assert.Single(Regex.Matches(told["look"], "\\{\"place\".*?\\}\\}"));
         Assert.Equal(1, (await client.LookAsync(JsonElement.Parse(example.Value))).Json.GetProperty("text").GetProperty("count").GetInt32());
+    }
+
+    // How Kimigayo is written, asked where no project is: what there is, a section, and what may be meant.
+    [Fact]
+    public async Task TheGuideIsToldOfNoProject()
+    {
+        await using var client = new McpTestClient(this.directory);
+        var (json, text) = await client.LookAsync(new { want = "guide" });
+        Assert.StartsWith(
+            $$"""
+            GUIDE AND SPEC of kimi {{Workspace.Version}}. GUIDE is an introduction and holds no rule; where it and SPEC differ, SPEC holds. Chapters 20 and 21 and Appendix A, to which SPEC refers, are IMPL's, and this compiler does not hold them.
+            For a section call look with {"want":"guide","section":"7.5"}, SPEC's by its number, or {"want":"guide","section":"GUIDE 4"}.
+
+            SECTIONS (36):
+            GUIDE Kimigayo Coding Guide (10 inside)
+            GUIDE 1 Source and programs
+
+            """.ReplaceLineEndings("\n"),
+            text);
+        Assert.Equal(Guide.Contents.Select(static x => x.Name), json.GetProperty("sections").GetProperty("items").EnumerateArray().Select(static x => x.GetProperty("name").GetString()));
+
+        (_, text) = await client.LookAsync(new { want = "guide", section = "GUIDE 4" });
+        Assert.Matches($"^GUIDE 4 Functions and control flow, of kimi {Regex.Escape(Workspace.Version)}\\. Where GUIDE and SPEC differ, SPEC holds\\.\n\n\\d+ lines:\n## 4\\. Functions and control flow\n", text);
+        (json, text) = await client.LookAsync(new { section = "20.2.1" });
+        Assert.StartsWith($"\"20.2.1\" means no single section of GUIDE and SPEC, of kimi {Workspace.Version}. Chapters 20 and 21 and Appendix A, to which SPEC refers, are IMPL's, and this compiler does not hold them.\n\nSECTIONS that may be meant (", text, StringComparison.Ordinal);
+        Assert.False(json.TryGetProperty("section", out _));
+        (_, text) = await client.LookAsync(new { section = "## 19.4. Excluded syntax" });
+        Assert.StartsWith("SPEC 19.4 Excluded syntax, ", text, StringComparison.Ordinal);
+    }
+
+    // Each section by its name, in as many parts as it needs, is its lines with those inside it, or its own with the names of those.
+    [Fact]
+    public async Task EverySectionOfTheGuideIsTold()
+    {
+        await using var client = new McpTestClient(this.directory);
+        var (cut, named) = (0, 0);
+        foreach (var section in Guide.Sections)
+        {
+            var parts = await Parts(client, (await client.LookAsync(new { want = "guide", section = section.Name })).Json);
+            var sections = Items(parts, "sections");
+            (cut, named) = (cut + (parts.Count == 1 ? 0 : 1), named + (sections.Length == 0 ? 0 : 1));
+            Assert.Equal(sections.Length == 0 ? [.. section.Lines, .. section.Inside.SelectMany(static x => x.Lines)] : section.Lines, Items(parts, "text").Select(static x => x.GetString()!));
+            Assert.Equal(sections.Length == 0 ? [] : section.Inside.Select(static x => (x.Name, x.Heading, x.Inside.Count)), sections.Select(static x => (x.GetProperty("name").GetString()!, x.GetProperty("heading").GetString()!, x.TryGetProperty("inside", out var inside) ? inside.GetInt32() : 0)));
+        }
+
+        Assert.True(cut >= 3 && named > 15, $"{cut} in parts, {named} without what is inside");
+
+        var near = await Parts(client, (await client.LookAsync(new { section = "PEC" })).Json);
+        Assert.InRange(near.Count, 2, 9);
+        Assert.Equal(Guide.Find("PEC").Near.Select(static x => x.Name), Items(near, "sections").Select(static x => x.GetProperty("name").GetString()));
+
+        static JsonElement[] Items(List<JsonElement> parts, string name) => [.. parts.SelectMany(x => x.TryGetProperty(name, out var list) && list.TryGetProperty("items", out var items) ? items.EnumerateArray() : default)];
     }
 
     private static async Task<List<JsonElement>> Parts(McpTestClient client, JsonElement first)

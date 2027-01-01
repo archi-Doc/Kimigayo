@@ -50,6 +50,9 @@ internal static partial class Guide
 
     private const string Resources = "Kimi.Guide.";
 
+    /// <summary>Gets what a client chooses from that names no section: GUIDE's sections and SPEC's chapters. Those that SPEC leaves out, 20, 21 and Appendix A, are IMPL's.</summary>
+    public static IReadOnlyList<GuideSection> Contents => [.. Sections.Where(static x => x.Level == 1 || x.Name.StartsWith("GUIDE", StringComparison.Ordinal))];
+
     /// <summary>Gets every section, GUIDE's first, in the order of the texts. They are read when they are first asked for, and kept.</summary>
     public static IReadOnlyList<GuideSection> Sections => field ??= Read();
 
@@ -66,7 +69,8 @@ internal static partial class Guide
     private static partial Regex Link { get; }
 
     /// <summary>Finds a section.</summary>
-    /// <param name="asked">Its number, which is SPEC's unless it says <c>GUIDE</c>, or its heading, or both as an answer names it; case does not count.</param>
+    /// <param name="asked">Its number, which is SPEC's unless it says <c>GUIDE</c>, or its heading, or both as an answer names it or as the text writes it; case does not
+    /// count.</param>
     /// <returns>The section alone; or none, and those that may be meant: what lies directly below the longest part of the number that is there, or
     /// every section whose name and heading hold the words; else the chapters.</returns>
     public static (GuideSection? Found, IReadOnlyList<GuideSection> Near) Find(string asked)
@@ -86,8 +90,9 @@ internal static partial class Guide
         else
         {
             var words = asked.Trim();
-            GuideSection[] holding = [.. Sections.Where(x => Named(x).Contains(words, StringComparison.OrdinalIgnoreCase))];
-            GuideSection[] equal = [.. holding.Where(x => x.Heading.Equals(words, StringComparison.OrdinalIgnoreCase) || Named(x).Length == words.Length)];
+            words = Heading.Match(words is ['#', ..] ? words : "# " + words) is { Success: true } written ? $"{written.Groups[2].Value} {written.Groups[3].Value}".TrimStart() : words;
+            GuideSection[] holding = [.. Sections.Where(x => Spellings(x)[0].Contains(words, StringComparison.OrdinalIgnoreCase))];
+            GuideSection[] equal = [.. holding.Where(x => Spellings(x).Contains(words, StringComparer.OrdinalIgnoreCase))];
             if (holding.Length != 0)
             {
                 return equal is [var only] ? (only, []) : (null, holding);
@@ -96,7 +101,7 @@ internal static partial class Guide
 
         return (null, [.. Sections.Where(static x => x.Level == 1)]);
 
-        static string Named(GuideSection x) => $"{x.Name} {x.Heading}";
+        static string[] Spellings(GuideSection x) => [$"{x.Name} {x.Heading}", $"{x.Name[(x.Name.IndexOf(' ') + 1)..]} {x.Heading}", x.Heading];
     }
 
     private static List<GuideSection> Read()

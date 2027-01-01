@@ -25,8 +25,10 @@ internal readonly record struct AnswerPlace(int List, int Item)
 
     public const int Text = 8;
 
+    public const int Sections = 9;
+
     /// <summary>The lists in an answer's order, named as in its JSON. No answer has all of them: those behind the files are of <c>look</c>.</summary>
-    private static readonly string[] Lists = ["notChecked", "edited", "changed", "diagnostics", "gone", "repaired", "files", "outline", "text"];
+    private static readonly string[] Lists = ["notChecked", "edited", "changed", "diagnostics", "gone", "repaired", "files", "outline", "text", "sections"];
 
     /// <summary>Reads a place.</summary>
     /// <param name="text">The text.</param>
@@ -77,6 +79,25 @@ internal static class AnswerPage
             };
             var next = lists.Next is { } place ? asked with { Start = place.ToString() } : null;
             return (next is null && asked.Start is null ? page : page with { Part = new(start.ToString(), next) }, next);
+        }
+    }
+
+    /// <summary>Forms the part of an answer on the guide that begins at a place, with as many lines and sections as fit.</summary>
+    /// <param name="whole">The answer.</param>
+    /// <param name="asked">The request, from which the one that goes on is made.</param>
+    /// <returns>Both forms.</returns>
+    /// <exception cref="TryException">The place is not in the answer, or its entry does not fit alone.</exception>
+    public static (string Text, string Json) Cut(GuideAnswer whole, LookArguments asked)
+    {
+        var (lines, sections) = (whole.Text?.Count ?? 0, whole.Sections?.Count ?? 0);
+        var start = StartOf(asked.Start, x => x switch { AnswerPlace.Text => lines, AnswerPlace.Sections => sections, _ => 0 });
+        return PartFrom(start, lines + sections, Maximum, static x => (AnswerText.Of(x, Maximum), JsonSerializer.Serialize(x, McpJsonContext.Plain.GuideAnswer)), static x => x.Part?.Next, At).Best;
+
+        GuideAnswer At(int most)
+        {
+            var lists = new Taking(start, most);
+            var page = whole with { Text = lists.From(AnswerPlace.Text, whole.Text), Sections = lists.From(AnswerPlace.Sections, whole.Sections) };
+            return lists.Next is null && asked.Start is null ? page : page with { Part = new(start.ToString(), lists.Next is { } next ? asked with { Start = next.ToString() } : null) };
         }
     }
 

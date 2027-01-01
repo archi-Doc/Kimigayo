@@ -2,7 +2,26 @@
 
 using Kimi.Csp;
 
+#pragma warning disable SA1402 // What the tool answers is one vocabulary.
+
 namespace Kimi.Mcp;
+
+/// <summary>An answer on how Kimigayo is written (<see cref="Guide"/>), whole or a part of it: what there is, a section, or what may be meant.</summary>
+/// <param name="Kimi">The version of the compiler, whose own these texts are.</param>
+/// <param name="Asked">What was asked for, where it is no single section.</param>
+/// <param name="Section">The section.</param>
+/// <param name="Text">Its lines.</param>
+/// <param name="Sections">The sections there are; those inside the section, where the lines are its own alone; or those that may be meant.</param>
+internal sealed record GuideAnswer(string Kimi, string? Asked, SectionItem? Section, AnswerList<string>? Text, AnswerList<SectionItem>? Sections)
+{
+    public AnswerPart? Part { get; init; }
+}
+
+/// <summary>A section by its name.</summary>
+/// <param name="Name">The name.</param>
+/// <param name="Heading">The heading.</param>
+/// <param name="Inside">How many sections are inside it; null for none.</param>
+internal sealed record SectionItem(string Name, string Heading, int? Inside);
 
 /// <summary>The answer of <c>look</c>, whole or a part of it (<see cref="AnswerPage"/>); <c>look.output.schema.json</c> describes its members. A member that is null is left
 /// out.</summary>

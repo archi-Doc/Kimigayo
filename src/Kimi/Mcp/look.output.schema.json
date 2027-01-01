@@ -1,22 +1,16 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "What the sources of a project say, or a part of it that is cut at 20,000 UTF-16 units; or a failure, with isError. The text beside it says the same. Nothing was checked: that something stands here does not say that it is valid.",
+  "description": "What the sources of a project say, or a section of the guide to Kimigayo, or a part of it that is cut at 20,000 UTF-16 units; or a failure, with isError. The text beside it says the same. Nothing was checked: that something stands here does not say that it is valid.",
   "type": "object",
   "if": { "required": ["failure"] },
   "then": { "$ref": "#/$defs/failure" },
-  "else": { "$ref": "#/$defs/look" },
+  "else": { "if": { "required": ["kimi"] }, "then": { "$ref": "#/$defs/guide" }, "else": { "$ref": "#/$defs/look" } },
   "$defs": {
     "look": {
       "required": ["checked", "state", "project", "debug"],
       "additionalProperties": false,
       "properties": {
-        "part": {
-          "description": "Present in a part of an answer: where it begins, and the request for the next part, absent in the last one.",
-          "type": "object",
-          "required": ["from"],
-          "additionalProperties": false,
-          "properties": { "from": { "type": "string" }, "next": { "$ref": "#/$defs/request" } }
-        },
+        "part": { "$ref": "#/$defs/part" },
         "checked": { "const": false },
         "state": { "$ref": "#/$defs/state" },
         "project": { "type": "string", "description": "The full path. Files below its folder are named from there, others by their full path." },
@@ -69,6 +63,43 @@
           "items": { "type": "object", "required": ["line", "endLine", "by"], "additionalProperties": false, "properties": { "line": { "$ref": "#/$defs/line" }, "endLine": { "$ref": "#/$defs/line" }, "by": { "$ref": "#/$defs/exclusion" } } }
         }
       }
+    },
+    "part": {
+      "description": "Present in a part of an answer: where it begins, and the request for the next part, absent in the last one.",
+      "type": "object",
+      "required": ["from"],
+      "additionalProperties": false,
+      "properties": { "from": { "type": "string" }, "next": { "$ref": "#/$defs/request" } }
+    },
+    "guide": {
+      "required": ["kimi"],
+      "additionalProperties": false,
+      "properties": {
+        "part": { "$ref": "#/$defs/part" },
+        "kimi": { "type": "string", "description": "The version of the compiler, whose own guide and specification (SPEC) these are. Where GUIDE and SPEC differ, SPEC holds." },
+        "asked": { "type": "string", "description": "What was asked for, where it means no single section; sections are those that may be meant. Chapters 20 and 21 and Appendix A are not in the compiler." },
+        "section": { "$ref": "#/$defs/section" },
+        "text": {
+          "description": "The lines of the section, Markdown, its heading first; those of the sections inside it, too, where all of it fits one answer.",
+          "type": "object",
+          "required": ["count"],
+          "additionalProperties": false,
+          "properties": { "count": { "$ref": "#/$defs/count" }, "first": { "$ref": "#/$defs/first" }, "items": { "type": "array", "items": { "type": "string" } } }
+        },
+        "sections": {
+          "description": "Without section: GUIDE's sections and SPEC's chapters, or those that may be meant. With it: those inside it, whose lines are not here.",
+          "type": "object",
+          "required": ["count"],
+          "additionalProperties": false,
+          "properties": { "count": { "$ref": "#/$defs/count" }, "first": { "$ref": "#/$defs/first" }, "items": { "type": "array", "items": { "$ref": "#/$defs/section" } } }
+        }
+      }
+    },
+    "section": {
+      "type": "object",
+      "required": ["name", "heading"],
+      "additionalProperties": false,
+      "properties": { "name": { "type": "string", "description": "What it is asked for by, as section." }, "heading": { "type": "string" }, "inside": { "type": "integer", "minimum": 1, "description": "How many sections are inside it." } }
     },
     "entry": {
       "description": "A source, without line; or a declaration, with line.",
@@ -176,7 +207,7 @@
       "description": "The arguments of a call of look that goes on here.",
       "type": "object",
       "additionalProperties": false,
-      "properties": { "project": { "type": "string" }, "target": { "type": "string" }, "debug": { "type": "boolean" }, "at": { "$ref": "#/$defs/number" }, "place": { "$ref": "#/$defs/asked" }, "want": { "enum": ["outline", "text"] }, "name": { "type": "string" }, "detail": { "$ref": "#/$defs/detail" }, "start": { "type": "string" } }
+      "properties": { "project": { "type": "string" }, "target": { "type": "string" }, "debug": { "type": "boolean" }, "at": { "$ref": "#/$defs/number" }, "place": { "$ref": "#/$defs/asked" }, "want": { "enum": ["outline", "text", "guide"] }, "name": { "type": "string" }, "detail": { "$ref": "#/$defs/detail" }, "section": { "type": "string" }, "start": { "type": "string" } }
     }
   }
 }

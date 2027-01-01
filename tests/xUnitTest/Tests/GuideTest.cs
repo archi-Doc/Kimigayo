@@ -72,7 +72,14 @@ public sealed partial class GuideTest
     [InlineData("Excluded syntax", "SPEC 19.4")]
     [InlineData("SPEC 19.4 Excluded syntax", "SPEC 19.4")]
     [InlineData("guide 4 Functions and control flow", "GUIDE 4")]
-    [InlineData("19.4 Excluded syntax", "near SPEC 19.4")]
+    [InlineData("19.4 Excluded syntax", "SPEC 19.4")]
+    [InlineData("## 19.4. Excluded syntax", "SPEC 19.4")] // As SPEC writes it.
+    [InlineData("19.4. excluded syntax", "SPEC 19.4")]
+    [InlineData("## 4. Functions and control flow", "GUIDE 4")]
+    [InlineData("# Appendix F. Grammar", "SPEC F")]
+    [InlineData("# Kimigayo Coding Guide", "GUIDE")]
+    [InlineData("9.4 Excluded syntax", "near SPEC 19.4")]
+    [InlineData("## 2.5. Excluded syntax", "chapters")]
     [InlineData("section 7.5", "SPEC 7.5")]
     [InlineData("Chapter 15", "SPEC 15")]
     [InlineData("7.12", "near SPEC 7.1, SPEC 7.2, SPEC 7.3, SPEC 7.4, SPEC 7.5, SPEC 7.6, SPEC 7.7")]
@@ -94,6 +101,17 @@ public sealed partial class GuideTest
     }
 
     // A text of many blanks has its answer at once: without the rule that they are taken whole, this test does not end.
+    // What a client is told of a number that is not there: SPEC refers to these three alone outside itself.
+    [Fact]
+    public void WhatSpecRefersToIsThereOrIsImpls()
+    {
+        var names = Guide.Sections.Select(static x => x.Name).ToHashSet();
+        var missing = Guide.Sections.SelectMany(static x => x.Lines).SelectMany(static x => Regex.Matches(x, @"§((?:\d+|[A-Z])(?:\.\d+)*)").Select(static y => y.Groups[1].Value)).Where(x => !names.Contains("SPEC " + x)).ToArray();
+        Assert.InRange(missing.Length, 20, 200);
+        Assert.All(missing, static x => Assert.Contains(x.Split('.')[0], (string[])["20", "21", "A"]));
+        Assert.Equal(["GUIDE", .. Enumerable.Range(1, 10).Select(static x => $"GUIDE {x}"), .. Guide.Sections.Where(static x => x.Level == 1).Skip(1).Select(static x => x.Name)], Guide.Contents.Select(static x => x.Name));
+    }
+
     [Fact]
     public void ManyBlanksAreTakenWhole()
     {

@@ -42,7 +42,7 @@ internal sealed class TryTool(ClientStates client)
             "Alternatives can be sent in one call: each proposal is checked by itself. " +
             "The diagnostics of a candidate are compared with those of its base, or of the state named by \"from\": stayed, new, or no longer reported. That one stayed does not say that its cause did, and that one is no longer reported not that it is mended. While a unit has an error, others may be hidden behind it, those of your edits too. " +
             "When you have written a candidate with your own editor, a call without \"base\" tells whether the disk is the same as it. " +
-            Invariant($"The {HeldStates.Maximum} states last asked for are kept, over all projects.\n\n{Guide.OftenWrong}"))}},"inputSchema":{{Schema("input")}},"outputSchema":{{Schema("output")}},"annotations":{"readOnlyHint":true,"openWorldHint":false} }
+            Invariant($"The {HeldStates.Maximum} states last asked for are kept, over all projects.\n\nFor the guide to Kimigayo, and for a section of its specification, call look with {{\"want\":\"guide\"}}.\n\n{Guide.OftenWrong}"))}},"inputSchema":{{Schema("input")}},"outputSchema":{{Schema("output")}},"annotations":{"readOnlyHint":true,"openWorldHint":false} }
         """;
 
     /// <summary>Answers one call.</summary>

@@ -1,7 +1,9 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Globalization;
 using System.Text;
 using Kimi.Csp;
+using Kimi.Diagnostics;
 using static System.FormattableString;
 
 namespace Kimi.Mcp;
@@ -63,6 +65,42 @@ internal static partial class AnswerText
                 Invariant($"TEXT ({lines.Count}) of {what}, by lines.{(answer.Excluded is null ? string.Empty : $" EXCLUDED: {string.Join("; ", answer.Excluded.Select(static x => $"{Lines(x.Line, x.EndLine)} by {Of(x.By)}"))}.")}"),
                 $"TEXT of {what}: it is empty.",
                 (x, i) => $"{Invariant($"{answer.Line + i - (lines.First ?? 1)}").PadLeft(width)} |{(x.Length == 0 ? string.Empty : " " + x)}");
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>Writes an answer on the guide or a part of one.</summary>
+    /// <param name="answer">The answer.</param>
+    /// <param name="maximum">The most characters of an answer.</param>
+    /// <returns>The text.</returns>
+    public static string Of(GuideAnswer answer, int maximum)
+    {
+        var text = new StringBuilder();
+        if (answer.Part is { } part)
+        {
+            var (here, elsewhere) = (new List<string>(), new List<string>());
+            Tell("LINES", answer.Text, here, elsewhere);
+            Tell("SECTIONS", answer.Sections, here, elsewhere);
+            text.Append(Of(part, maximum, here, elsewhere));
+        }
+
+        const string impl = "Chapters 20 and 21 and Appendix A, to which SPEC refers, are IMPL's, and this compiler does not hold them.";
+        text.Append((answer.Section, answer.Asked) switch
+        {
+            ({ } section, _) => $"{section.Name} {section.Heading}{(section.Inside is null || answer.Sections is not null ? string.Empty : $", with the {Number(section.Inside.Value, "section")} inside it")}, of kimi {answer.Kimi}. Where GUIDE and SPEC differ, SPEC holds.\n",
+            (_, { } asked) => $"\"{DiagnosticText.Bound(asked).Text}\" means no single section of GUIDE and SPEC, of kimi {answer.Kimi}. {impl}\n",
+            _ => $"GUIDE AND SPEC of kimi {answer.Kimi}. GUIDE is an introduction and holds no rule; where it and SPEC differ, SPEC holds. {impl}\nFor a section call look with {{\"want\":\"guide\",\"section\":\"7.5\"}}, SPEC's by its number, or {{\"want\":\"guide\",\"section\":\"GUIDE 4\"}}.\n",
+        });
+        if (answer.Text is { } lines)
+        {
+            List(text, lines, $"{Number(lines.Count, "line")}:", string.Empty, static (x, _) => x);
+        }
+
+        if (answer.Sections is { } sections)
+        {
+            var title = answer.Section is not null ? "SECTIONS inside it ({0}), not shown: ask for each by its name:" : answer.Asked is null ? "SECTIONS ({0}):" : "SECTIONS that may be meant ({0}):";
+            List(text, sections, string.Format(CultureInfo.InvariantCulture, title, sections.Count), string.Empty, static (x, _) => $"{x.Name} {x.Heading}{(x.Inside is null ? string.Empty : Invariant($" ({x.Inside} inside)"))}");
         }
 
         return text.ToString();

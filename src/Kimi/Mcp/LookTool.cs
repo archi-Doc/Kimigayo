@@ -14,6 +14,8 @@ internal sealed class LookTool(ClientStates client)
 {
     public const string Name = "look";
 
+    private const int LongestWhole = 18_000; // Of a section with those inside it, which then fits one answer with what stands around it.
+
     private const int Least = 10; // No entry of an outline is shorter, in either form.
 
     private static readonly FailureWords Words = new("Nothing is shown.", "Send a state's \"project\" with its number as \"at\", or leave out \"at\" and \"start\" to look at the files as they are now.");
@@ -26,6 +28,7 @@ internal sealed class LookTool(ClientStates client)
             "A declaration is shown as it is written: its lines, its comment, its signature and, deeper below, the lines of its body that belong to its contract, such as Constraints. Before that stand: " +
             "private, where it writes no access word; document-local, a function at the root, which only the root functions and statements of its own document can call; under ..., the condition without which it is not there; EXCLUDED, where #if or #switch leaves it out for this target and Debug setting.\n" +
             "The name behind \"declaration\" means this declaration alone. Send it as place, {\"place\":{\"declaration\":\"Shop.Order.total\"}}, or as the place of an edit of try. Where no name does, quote its text.\n" +
+            "How Kimigayo itself is written: {\"want\":\"guide\"} lists the sections of its guide and of its specification, SPEC; {\"want\":\"guide\",\"section\":\"7.5\"} gives one. That needs no project.\n" +
             "Not told yet: what the library (Kimi) and the dependencies declare, what a type has from its Contracts and its base, and who uses a declaration.\n" +
             "An answer has at most 20,000 characters; one that is cut gives the request for its rest, which is of the same state whatever has changed since. The states that are kept are those of try.")}},"inputSchema":{{TryTool.Schema("input", Name)}},"outputSchema":{{TryTool.Schema("output", Name)}},"annotations":{"readOnlyHint":true,"openWorldHint":false} }
         """;
@@ -40,6 +43,12 @@ internal sealed class LookTool(ClientStates client)
         try
         {
             var asked = LookArguments.Read(arguments);
+            if (asked.Want == LookArguments.Guide)
+            {
+                var (guide, guideJson) = AnswerPage.Cut(Look(asked.Section), new(Want: asked.Want, Section: asked.Section, Start: asked.Start));
+                return (guide, guideJson, false, null);
+            }
+
             var (project, now) = (client.Select(asked.Project, asked.At, stop), asked.At is null);
             var state = now ? client.StateOf(project.Session.Take(), project) : client.Find(asked.At!, "at", project);
             var (target, debug) = (ClientStates.Target(asked.Target, project, state.Snapshot), asked.Debug == true);
@@ -65,6 +74,16 @@ internal sealed class LookTool(ClientStates client)
             var (text, json) = AnswerPage.Cut(ex.Failure, Words);
             return (text, json, true, null);
         }
+    }
+
+    // A section of the guide, with what is inside it or the names of that; else what there is, or what may be meant.
+    private static GuideAnswer Look(string? section)
+    {
+        var (found, near) = section is null ? (null, Guide.Contents) : Guide.Find(section);
+        var (lines, whole) = found?.Shown(LongestWhole) ?? ([], false);
+        return new(Workspace.Version, found is null ? section : null, found is null ? null : Item(found), found is null ? null : AnswerList<string>.Of(lines), whole ? null : AnswerList<SectionItem>.Of((found?.Inside ?? near).Select(Item)));
+
+        static SectionItem Item(GuideSection x) => new(x.Name, x.Heading, x.Inside.Count == 0 ? null : x.Inside.Count);
     }
 
     // What the request asks for: the answer with it, and the request with its place and its want as they were understood.

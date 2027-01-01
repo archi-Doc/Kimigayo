@@ -18,9 +18,10 @@
         "quote": { "type": "string", "description": "Text that stands in the document, or in the part of the declaration, exactly once, character by character: its whole lines are shown." }
       }
     },
-    "want": { "enum": ["outline", "text"], "description": "outline: the declarations of the place, each with its comment, signature, Constraints and access, and the name by which it is asked for and edited. text: the whole lines of the place with their numbers. Without it: outline for the project, a document, a group, a struct, an enum and a contract; text for any other place." },
+    "want": { "enum": ["outline", "text", "guide"], "description": "outline: the declarations of the place, each with its comment, signature, Constraints and access, and the name by which it is asked for and edited. text: the whole lines of the place with their numbers. guide: how Kimigayo is written, of no project. Without it: outline for the project, a document, a group, a struct, an enum and a contract; text for any other place." },
     "name": { "type": "string", "minLength": 1, "description": "Lists the declarations whose own Name contains this text, at every level of the project or of place. Capital and small letters are different." },
     "detail": { "enum": ["minimal", "normal", "full"], "description": "Of an outline. minimal: without comments. normal, if it is left out: with the first line of each. full: with whole comments and the declarations of every level." },
-    "start": { "type": "string", "pattern": "^(diagnostics|outline|text):[1-9][0-9]*$", "description": "Where an answer goes on, as an answer named it; it needs at." }
+    "section": { "type": "string", "description": "Of the guide: a section of SPEC by its number, 7.5 or F.3.1, one of GUIDE as GUIDE 4, or either by its heading. Without it: the list of the sections." },
+    "start": { "type": "string", "pattern": "^(diagnostics|outline|text|sections):[1-9][0-9]*$", "description": "Where an answer goes on, as an answer named it; but for the guide it needs at." }
   }
 }

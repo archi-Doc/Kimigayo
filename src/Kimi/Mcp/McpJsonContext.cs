@@ -9,6 +9,7 @@ namespace Kimi.Mcp;
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(TryAnswer))]
 [JsonSerializable(typeof(ProposalsAnswer))]
+[JsonSerializable(typeof(GuideAnswer))]
 [JsonSerializable(typeof(LookAnswer))]
 [JsonSerializable(typeof(TryFailure))]
 [JsonSerializable(typeof(ToolRequest))]
