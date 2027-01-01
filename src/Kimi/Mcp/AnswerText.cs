@@ -139,7 +139,7 @@ internal static class AnswerText
         var text = new StringBuilder(answer.Message).Append('\n');
         Line(answer.State is { } state ? $"{Numbered(answer.Answer)}State {state.Number}: {Of(state)}." : answer.Answer is null ? null : Numbered(answer.Answer).TrimEnd());
         text.Append(Named(answer.Project)).Append(Of(answer.Released));
-        Some(answer.Failure is null ? "DOCUMENTS" : "IN CONFLICT", answer.Documents, $" that candidate {answer.Candidate} changes", static x => $"{x.File}{(x.Outcome is DocumentOutcome.Missing or DocumentOutcome.NotDone or DocumentOutcome.NotReached or DocumentOutcome.Done ? ": " : " ")}{Of(x)}");
+        Some(answer.Failure is null ? "DOCUMENTS" : "IN CONFLICT", answer.Documents, $"{(answer.Failure is null ? string.Empty : ", of the documents")} that candidate {answer.Candidate} changes", static x => $"{x.File}{(x.Outcome is DocumentOutcome.Missing or DocumentOutcome.NotDone or DocumentOutcome.NotReached or DocumentOutcome.Done ? ": " : " ")}{Of(x)}");
         Some("WHAT STANDS", answer.Standing, ", - lines as you last knew them or as the entry says, + lines as they are now", Of);
         Some("CHANGED", answer.Changed, " on the disk since you were last told of each", Of, "CHANGED on the disk since you were last told: none.");
         Line(answer.Changed is { } changed && changed.Count != changed.Items?.Length ? "The next answer of try on the files names those that this one does not." : null);

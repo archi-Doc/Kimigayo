@@ -221,7 +221,7 @@ internal sealed record ApplyAnswer
                 (documents.Any(static x => x.Outcome is DocumentOutcome.Done or DocumentOutcome.InPlace or DocumentOutcome.NotKnown) ? $"PARTLY APPLIED: {string.Join(", ", said)}." : "Nothing else was written.");
         }
 
-        static string Others(int count) => count == 0 ? string.Empty : $" Nothing stands against the {(count == 1 ? "other one, which was" : Invariant($"{count} others, which were"))} not written either.";
+        static string Others(int count) => count == 0 ? string.Empty : count == 1 ? " The other one was not written either." : Invariant($" The {count} others were not written either.");
 
         static string Sentences(DocumentItem[] items) => string.Join(". ", items.Take(AnswerText.MaximumNames).Select(AnswerText.About)) + "." + (items.Length > AnswerText.MaximumNames ? Invariant($" And {items.Length - AnswerText.MaximumNames} more.") : string.Empty);
 

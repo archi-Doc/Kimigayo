@@ -17,6 +17,6 @@
         "delete": { "type": "array", "items": { "type": "string" }, "description": "Those that are deleted." }
       }
     },
-    "answer": { "type": "integer", "minimum": 1, "description": "The number of the answer that hands the request out. A document of which a later answer told a change is not written, or only where it is as in from again: then, and when you mean to write it all the same, send a later number. To write over another text, make a new candidate on the files as they are now." }
+    "answer": { "type": "integer", "minimum": 1, "description": "The number of the answer that hands the request out. A document of which a later answer told a change is not written. Where it is as in from again and you mean to write it all the same, send that later number. To write over another text, make a new candidate on the files as they are now." }
   }
 }

@@ -529,6 +529,19 @@ public sealed partial class McpApplyTest
             var between = Between(from, candidate);
             string[] others = from == candidate ? [.. from.Side.Told == false ? (string[])[Settings] : [], .. from.Side.Documents.Where(i => this.told[i][^1].Text != candidate.Texts![i]).Select(static i => Names[i])] :
                 [.. between.Where(i => standing[i] != candidate.Texts![i] && (standing[i] != from.Texts![i] || this.told[i][^1].Text != from.Texts[i])).Select(static i => Names[i])];
+
+            // A candidate that stood and was taken back: of the states that stood and led to it, and from which it can be written as the files are, the one that leaves the most to write.
+            var lineage = this.Held(candidate).Project.Lineage;
+            var hands = this.kept.Where(x => from == candidate && others.Length != 0 && x != candidate && x.Side == candidate.Side && x.Stood && x.Loads && lineage.Leads(x.Id, candidate.Id) &&
+                Between(x, candidate).All(i => standing[i] == candidate.Texts![i] || (standing[i] == x.Texts![i] && this.told[i][^1].Text == x.Texts[i]))).ToLookup(x => Between(x, candidate).Count(i => standing[i] != candidate.Texts![i]));
+            var most = hands.Max(static x => (int?)x.Key);
+            Assert.Equal(most > 0, ready.Despite is not null);
+            if (ready.Despite is { } despite)
+            {
+                this.AssertNames(Assert.Single(hands[most!.Value], x => x.Number == despite.From), candidate, despite.Documents);
+            }
+
+            others = most == 0 ? [] : others;
             Assert.Equal(others.Order(StringComparer.Ordinal), ready.Documents.Select(static x => x.File).Order(StringComparer.Ordinal));
             var nothing = between.All(i => standing[i] == candidate.Texts![i]);
             Assert.Equal(others.Length != 0 ? NoRequest.Otherwise : nothing ? NoRequest.Nothing : null, ready.Why);

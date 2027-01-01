@@ -210,7 +210,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
             Answer 4. State #3: the files on the disk now.
             Project C:/shop/App.kimiproj. Files are named from C:/shop.
 
-            IN CONFLICT (2) that candidate #2 changes:
+            IN CONFLICT (2), of the documents that candidate #2 changes:
             Cart.kimi is neither what state #1 nor what candidate #2 has
             main.kimi has the text of state #1 again; you last knew it as in candidate #2
 
@@ -245,7 +245,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
             Answer 4. State #1: the files on the disk now; they are not candidate #2, which was made last.
             Project C:/shop/App.kimiproj. Files are named from C:/shop.
 
-            IN CONFLICT (1) that candidate #2 changes:
+            IN CONFLICT (1), of the documents that candidate #2 changes:
             main.kimi changed, and answer 3 told it, after answer 2, from which this request comes
 
             WHAT STANDS (1), - lines as you last knew them or as the entry says, + lines as they are now:
@@ -307,7 +307,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
         this.Write("main.kimi", Main + "// mine\n");
         this.Write("Cart.kimi", Cart);
         var (json, text) = await this.Apply(s0, s3, ["Cart.kimi", "main.kimi"], ["Old.kimi"]);
-        Assert.Equal(("Conflict", "CONFLICT, nothing was written: main.kimi is neither what state #1 nor what candidate #2 has. Nothing stands against the 2 others, which were not written either."), (json.GetProperty("failure").GetString(), this.Line((json, text))));
+        Assert.Equal(("Conflict", "CONFLICT, nothing was written: main.kimi is neither what state #1 nor what candidate #2 has. The 2 others were not written either."), (json.GetProperty("failure").GetString(), this.Line((json, text))));
         Assert.Equal(["main.kimi Conflict"], json.GetProperty("documents").GetProperty("items").EnumerateArray().Select(static x => $"{x.GetProperty("file").GetString()} {x.GetProperty("outcome").GetString()}"));
     }
 
@@ -864,7 +864,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
 
         this.Write(files[7], "// mine\n");
         (json, text) = await this.Apply(s0, s3, files, []);
-        Assert.Equal($"CONFLICT, nothing was written: {files[7]} is neither what state #1 nor what candidate #2 has. Nothing stands against the 299 others, which were not written either.", this.Line((json, text)));
+        Assert.Equal($"CONFLICT, nothing was written: {files[7]} is neither what state #1 nor what candidate #2 has. The 299 others were not written either.", this.Line((json, text)));
         Assert.Contains($"\n\nWHAT STANDS (1), - lines as you last knew them or as the entry says, + lines as they are now:\n{files[7]}: edited\n- // 0\n+ // mine\n\nCHANGED (1) on the disk since you were last told of each:\n{files[7]}: changed\n\nTo go on", text, StringComparison.Ordinal);
     }
 
@@ -912,6 +912,24 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
         Assert.Equal("Applied", json.GetProperty("applied").GetString());
         Assert.False(json.TryGetProperty("candidates", out _));
         Assert.Equal("Applied", (await this.Apply(s0, s3, ["main.kimi"], [])).Json.GetProperty("applied").GetString());
+
+        // Two written one after the other, and the first taken back: the sentence names the state from which that one is written again, not the one that has it. Where only another file
+        // stands otherwise, nothing is left to write.
+        var s5 = await this.Edit(s3, new { document = "Old.kimi", @new = "=> 1 - 1", quote = "=> 0" });
+        await this.Apply(s3, s5, ["Old.kimi"], []);
+        this.Write("main.kimi", Main);
+        await this.Take();
+        Assert.Contains($"call apply with \"from\":\"{s0}\", \"candidate\":\"{s5}\"", await Asked(), StringComparison.Ordinal);
+        Assert.Equal("Applied", (await this.Apply(s0, s5, ["Old.kimi", "main.kimi"], [])).Json.GetProperty("applied").GetString());
+        this.Write("t.kimi", "// mine\n");
+        await this.Take();
+        Assert.Equal("Nothing to write: when you were last told of the files, they had what this candidate has.", await Asked());
+
+        async Task<string> Asked()
+        {
+            this.answers++;
+            return (await this.client.TryAsync(new { project = "App.kimiproj", @base = s5, debug = true })).Json.GetProperty("noApply").GetString()!;
+        }
     }
 
     [Theory]

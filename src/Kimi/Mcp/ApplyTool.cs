@@ -37,7 +37,7 @@ internal sealed class ApplyTool(ClientStates client)
     /// <summary>Gets the JSON that describes the tool.</summary>
     public static string Description { get; } = $$"""
         {"name":"{{Name}}","title":"Write a tried candidate to the files","description":{{McpProtocol.Json(
-            "Writes a candidate that `try` made to the files: the documents that differ between the states `from` and `candidate` are written, made and deleted, all of them or none; only where the system fails in the middle does the first line say PARTLY APPLIED, or that a file is MISSING, and what was written. " +
+            "Writes a candidate that `try` made to the files: the documents that differ between the states `from` and `candidate` are written, made and deleted, all of them or none; only where the system fails or another program comes between does the first line say PARTLY APPLIED, or that a file is MISSING, and what was written. " +
             "Send the request that stands at the end of an answer on the candidate as it is; `documents` tells the person who allows it what is written and deleted. " +
             "A document is written only if it still is as in `from` and nothing changed in it that you were not told. " +
             "Else the answer is CONFLICT, nothing was written, and shows what stands now: with try make your edits again on the state that it names. " +
