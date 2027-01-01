@@ -12,20 +12,30 @@ public sealed partial class Binding
 
     internal sealed partial class IdentityClasses
     {
-        // The projections that the premises make one with a Type which names one of `stated`, for each class and each root of a chain one.
+        // The projections, at `static`, that a family's clause makes one Type at every Origin (StatedClasses); null where no family's clause is said.
+        internal HashSet<BoundType>? Every { get; set; }
+
+        // The projections that the premises make one with a Type which names an Origin or one of `stated`. An argument whose family has that Type at every Origin brings nothing (SPEC 15.6.4), and is
+        // `static` here.
         internal List<BoundType> Naming(IEnumerable<BoundType> stated)
         {
             var asked = stated.Select(this.ClassOf).ToHashSet();
-            var (names, met, found) = (new Dictionary<int, bool>(), new HashSet<(int Class, BoundType Root)>(), new List<BoundType>());
-            foreach (var type in this.types.ToArray())
-            {
-                if (type.Kind == BoundTypeKind.AssociatedProjection && Names(this.ClassOf(type)) && met.Add((this.ClassOf(type), Chain(type).Root)))
-                {
-                    found.Add(type);
-                }
-            }
+            var names = new Dictionary<int, bool>();
+            return this.types.ToArray().Where(type => type.Kind == BoundTypeKind.AssociatedProjection && Names(this.ClassOf(type))).Select(type => this.Every is { } every ? AtFamily(type, every) : type).Distinct().ToList();
 
-            return found;
+            BoundType AtFamily(BoundType type, HashSet<BoundType> every)
+            {
+                for (var at = type; at.Kind == BoundTypeKind.AssociatedProjection; at = at.Components[0])
+                {
+                    foreach (var argument in (BoundOrigin[])at.OriginArguments)
+                    {
+                        var other = binding.PartAtCall(type, null, argument, BoundOrigin.Static);
+                        type = every.Contains(other) ? other : type;
+                    }
+                }
+
+                return type;
+            }
 
             bool Names(int root)
             {
@@ -35,7 +45,8 @@ public sealed partial class Binding
                 }
 
                 names[root] = false; // A class met below itself is asked already.
-                var (shown, answer) = (this.ConstructedMember(root, -1), asked.Contains(root));
+                var shown = this.ConstructedMember(root, -1);
+                var answer = asked.Contains(root) || (shown >= 0 && this.types[shown].CarriesOrigin);
                 for (var k = 0; !answer && shown >= 0 && k < Arity(this.types[shown]); k++)
                 {
                     answer = Names(this.ClassOf(Component(this.types[shown], k)));
@@ -68,18 +79,6 @@ public sealed partial class Binding
             => type.Components.Aggregate(HashCode.Combine(type.Kind, type.Symbol, type.Semantics), (hash, component) => HashCode.Combine(hash, this.ComponentClass(component)));
     }
 
-    // The Type at the root of a subject's chain of projections, and the number of its links.
-    private static (BoundType Root, int Links) Chain(BoundType subject)
-    {
-        var links = 0;
-        for (; subject.Kind == BoundTypeKind.AssociatedProjection; links++)
-        {
-            subject = subject.Components[0];
-        }
-
-        return (subject, links);
-    }
-
     // The Origins that a Type names itself: its arguments, then its layer's.
     private static List<BoundOrigin> OwnOrigins(BoundType type)
     {
@@ -110,6 +109,7 @@ public sealed partial class Binding
 
         var (rows, start, seeds) = (this.identityRows, this.identityRows.Count, this.identitySeeds.Count);
         var (said, patterns) = (new HashSet<BoundConstraint>(ReferenceEqualityComparer.Instance), new List<(BoundConstraint Fact, List<BoundType> Parts)>());
+        var every = new HashSet<BoundType>(ReferenceEqualityComparer.Instance);
         try
         {
             for (var current = scope; classes is { Final: true, Worst: IdentityClasses.One } && current is not null; current = current.Parent)
@@ -137,6 +137,7 @@ public sealed partial class Binding
             {
                 count = said.Count;
                 classes = this.ClassesOver(this.identityStated ??= new(this), scope, rows, start, seeds);
+                classes.Every = every;
                 var nodes = classes.ByHead();
                 for (var p = 0; p < patterns.Count; p++)
                 {
@@ -196,6 +197,11 @@ public sealed partial class Binding
 
             var stated = this.familyParameters.Count == first ? fact : this.ConstraintAt(fact, this.familyParameters[first].Binder!, [], this.FamilyImages(first));
             this.LeaveFamily(first);
+            if (ReferenceEquals(stated.RequiredType, fact.RequiredType) && origins.TrueForAll(static x => x.Kind == OriginKind.Static))
+            {
+                every.Add(stated.Subject!);
+            }
+
             Say(stated, this.FamilyParts(stated));
         }
 

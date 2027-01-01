@@ -285,6 +285,55 @@ public sealed partial class MirBorrowsTest
 
             """));
 
+    // SPEC 15.6.4 (a) (2) (PLAN G4343): the same where a premise of the callee says what an item is one Contract deeper, so that no Type of the contract names the projection: `L is TextPair<V>`, that
+    // supplies `L.(Pair).Half is Texts<V>`, that supplies `L.(Pair).Half.(Listing).Item is V`. Of two projections that are one Type each brings what its own subject holds, whichever is said
+    // first; a clause of one list at `static` is no clause of its family. Nothing comes where the item has no Origin (`Counts`). Fail-before on dev 3adf72c486: no row had a record.
+    [Theory]
+    [InlineData("TextPair", "<L>(list: ref/L", "L is TextPair<ref{v}/i32>", "label(t@ref, page)", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("Sorted", "<L>(list: ref/L", "L is Sorted<ref{v}/i32>", "label(t@ref, page)", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("Numbered", "<L>(list: ref/L", "L is Numbered<ref{v}/i32>", "label(t@ref, page)", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("Counts", "<L>(list: ref/L", "L is Counts<ref{v}/i32>", "label(t@ref, page)", "")]
+    [InlineData("TextPair", "<D>(d: ref/D, list: ref/D.(Maker).E{origin i}", "D is Maker\n    D.(Maker).Front is TextPair<ref{v}/i32>\n    D.(Maker).E{i} is TextPair<ref{v}/i32>", "label(d, t@ref, page)", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("TextPair", "<D>(d: ref/D, list: ref/D.(Maker).E{origin i}", "D is Maker\n    D.(Maker).E{i} is TextPair<ref{v}/i32>\n    D.(Maker).Front is TextPair<ref{v}/i32>", "label(d, t@ref, page)", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("TextPair", "<D>(d: ref/D, list: ref/D.(Maker).E{origin i}", "D is Maker\n    D.(Maker).E{static} is TextPair<ref{v}/i32>\n    D.(Maker).E{i} is TextPair<ref{v}/i32>", "label(d, t@ref, page)", "ComparisonLoanConflict_Kd y@follow = 5")]
+    public void WhatAPremiseSuppliesDeeperTakesWhatItsSubjectHolds(string pair, string list, string premises, string call, string records)
+        => Assert.Equal(records, Records($$"""
+            contract Listing
+                associate Item
+            contract Texts<V>: Listing
+                Self.Item is V
+            contract Pair
+                associate Half is Listing
+            contract TextPair<V>: Pair
+                Self.Half is Texts<V>
+            contract Sorted<V>: TextPair<V>
+            contract Numbered<V>: Pair
+                Self.Half is Texts<(V, i32)>
+            contract Counts<V>: Pair
+                Self.Half is Texts<i32>
+            contract Maker
+                associate Front is Pair
+                associate E{origin i} is Pair
+                func make(self: ref/Self, x: ref{origin i}/i32) -> Self.E{i}
+            func label{{list}}, page: ref{origin v}/i32) -> ref{v}/i32
+                {{premises}}
+                return page
+            func see<T>(x: T) => ()
+            func job<D>(d: ref/D, page: ref{w}/i32, y: uniq{origin w}/i32)
+                D is Maker
+                D.(Maker).Front is TextPair<ref{w}/i32>
+                D.(Maker).E{static} is TextPair<ref{w}/i32>
+                D.(Maker).E{w} is {{pair}}<ref{w}/i32>
+                var h = page
+                do
+                    let t: D.(Maker).E{w} = d.make(y@follow@ref)
+                    h = {{call}}
+                y@follow = 5
+                see(h)
+            public func main() => ()
+
+            """));
+
     // Who states what the item of a list is, and what (PLAN G4178): each cell of the table `artifacts/units/repairs/g4178/table`. `job` keeps the label of a cursor after what its list borrows at `w` has
     // a new value. The Loan is in the label unless `job` proves the item Owned, by its own Constraint or a Contract's; whatever else is stated, a callee's own Constraint too, takes none away: `ref{v}/i32`
     // may be `ref{w}/i32`, since `v` and `w` may be one. One of these is harmless always, and refused: Copy, which a borrow is too.
