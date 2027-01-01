@@ -2903,11 +2903,11 @@ public partial class CallOriginRelationTest(ITestOutputHelper output)
     // g2000-enuw-i (PLAN G2007)
     [InlineData("enum E3<T>\n    Both(T, Option<T>)\n" + JoinCall + JoinRegion + "    let k = E3.Both(both(t, n), .Some(both(t, q)))\n    let g = func [k@move] () -> ref{m}/i32\n        return match k\n            .Both(let a, _) => a\n    return g()\n", "UnprovenOriginRelation_Kd@a")]
     // g2000-recv-i (PLAN G2006)
-    [InlineData("struct Bx<T>\n    T is Copy\n    public let v: T\n    public init(v: T) => self.v = v\n    public func alt(self: ref/Self, o: T) -> T => o\n" + JoinCall + JoinRegion + "    let b = Bx.init(both(t, n))\n    let k = b.alt(both(t, q))\n" + JoinUse, "UnprovenOriginRelation_Kd@k", Explicit = true)] // PLAN G2006
+    [InlineData("struct Bx<T is Copy>\n    public let v: T\n    public init(v: T) => self.v = v\n    public func alt(self: ref/Self, o: T) -> T => o\n" + JoinCall + JoinRegion + "    let b = Bx.init(both(t, n))\n    let k = b.alt(both(t, q))\n" + JoinUse, "UnprovenOriginRelation_Kd@k", Explicit = true)] // PLAN G2006
     // g2000-key-i (PLAN G2006)
     [InlineData("func thi<T>(x: T, g: (T) -> i32, y: T) -> T => y@move\n" + JoinCall + JoinRegion + "    let k = thi(both(t, n), func (x: ref/i32) -> i32 => x@follow, both(t, q))\n" + JoinUse, "UnprovenOriginRelation_Kd@k")]
     // g2000-copy-i (PLAN G2006)
-    [InlineData("func wc<T>(x: Option<T>, y: T) -> T\n    T is Copy\n    return y\n" + JoinCall + JoinRegion + "    let k = wc(.Some(both(t, q)), both(t, n))\n" + JoinUse, "UnprovenOriginRelation_Kd@k", Explicit = true)] // PLAN G2006
+    [InlineData("func wc<T is Copy>(x: Option<T>, y: T) -> T\n    return y\n" + JoinCall + JoinRegion + "    let k = wc(.Some(both(t, q)), both(t, n))\n" + JoinUse, "UnprovenOriginRelation_Kd@k", Explicit = true)] // PLAN G2006
     // PLAN G2000 with RS-F4 (F's ruling 12, G2000's consent C1): t, g5's region with a limit only `s is ref` has, met by value with n and q;
     // RS-F4 alone rejected the -v forms (c01, e01 to e03, e05, e06, e10), each -i keeps one record at k (c01b-i: one, two before)
     [InlineData(JoinG5 + "    l outlives m\n    q outlives m\n" + JoinG5Region + "    let k = pick(both(t, n), both(t, q))\n" + JoinUse, "")]

@@ -184,7 +184,7 @@ public sealed class WrittenDeclarationsTest
     [InlineData("struct S\n    computed y: i32\n        get(self: ref{a}/Self)\n            #if linux\n                a outlives static\n            1", "S: default", "y: default | {get(self: ref{a}/Self); a outlives static}")]
     [InlineData("struct S\n    associate P.C.Item{origin a} is ref{a}/i32\n        a outlives static\n    associate Made is (func () -> i32)\n        effect confined", "S: default", "P.C.Item: - | {a outlives static}", "Made: - | {effect confined}")]
     [InlineData("func f<T is Copy>(x: T)\n    ()\nfunc g<T>(x: T)\n    T.Item is Copy\n    ()\nfunc h<T is Copy>(x: T)\n    T.Item is Equatable\n    ()", "f: -", "g: - | {T.Item is Copy}", "h: - | {T.Item is Equatable}")]
-    [InlineData("struct Box<T is Copy and P,\n    U is not Q> : B\n    T is Equatable\n    let x: T\nfunc f<V is P and\n    Copy>(x: V)\n    V is Equatable\n    ()", "Box: default | {T is Equatable}", "x: default", "f: - | {V is Equatable}")]
+    [InlineData("struct Box<T is Copy and P,\n    U is not Q> : B\n    T.Item is Equatable\n    let x: T\nfunc f<V is P and\n    Copy>(x: V)\n    V.Item is Equatable\n    ()", "Box: default | {T.Item is Equatable}", "x: default", "f: - | {V.Item is Equatable}")]
     [InlineData("struct A<T is Copy>\nstruct B<T>\n    T.Item is Copy\nstruct C<T is Copy, U>\n    T.Item is Equatable\n    Self is Copy when U is Copy", "A: default", "B: default | {T.Item is Copy}", "C: default | {T.Item is Equatable; Self is Copy when U is Copy}")]
     [InlineData("")]
     [InlineData("/// nobody's")]

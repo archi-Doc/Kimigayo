@@ -14,7 +14,7 @@ public class ConstraintBindingTest
     // Declarations a row adds after S: a nested generic B, and Containers with an Origin header for a qualifier with Origin braces.
     private const string BoundSubjects = "struct A\n    public struct B<U>\n        public struct C\n            Self is K\n            public init() => ()\nstruct Outer<T> {origin a}\n    public struct Cell\n        Self is K\n        public init() => ()\nstruct Plain {origin a}\n    public struct Cell\n        Self is K\n        public init() => ()\nstruct DO<T> {origin a}\n    Self is HasItem\n    associate HasItem.Item is T\n    public init() => ()\n";
 
-    private const string SlotContracts = "contract Source\n    associate Item\ncontract Other\n    associate Item\ncontract A<K>\n    associate Y\ncontract B<K>\n    associate X\ncontract Keeper<K>\nstruct Cell<K>\n    K is Copy\n    public init() => ()\n";
+    private const string SlotContracts = "contract Source\n    associate Item\ncontract Other\n    associate Item\ncontract A<K>\n    associate Y\ncontract B<K>\n    associate X\ncontract Keeper<K>\nstruct Cell<K is Copy>\n    public init() => ()\n";
 
     private const string LateClause = """
         contract Z

@@ -92,7 +92,6 @@ public partial class TypeIdentityTest
     public static TheoryData<string, string, string> CycleRows => new()
     {
         { "cy2", Cy + "func f<T is Cy2>(t: ref/T)\n    T.(Cy2).X.(Mid).Next is T\n    need(t)\n", string.Empty },
-        { "cy2o", Cy + "func f<T>(t: ref/T)\n    T.(Cy2).X.(Mid).Next is T\n    T is Cy2\n    need(t)\n", string.Empty },
         { "cy2x", Cy + "func f<T is Cy2>(x: ref/T.(Cy2).X.(Mid).Next)\n    T.(Cy2).X.(Mid).Next is T\n    need(x)\n", string.Empty },
         { "cy2n", Cy + "func f<T is Cy20>(t: ref/T)\n    T.(Cy20).X.(Mid0).Next is T\n    need(t)\n", "UnprovenConstraint_Kd" },
         { "cy2m", Cy + "func f<T is Cy2>(t: ref/T)\n    T.(Cy2).X.(Mid).Next is T\n    need(t)\n    let g = t.get()\n    need(t)\n", string.Empty },
@@ -108,9 +107,8 @@ public partial class TypeIdentityTest
         { "nosupc", Cy + "func needCopy<X is Copy>(x: ref/X)\n    return\nfunc f<T>(t: ref/T)\n    T.(Cy2).X.(Mid).Next is T\n    need(t)\n    needCopy(t)\n", "UnprovenConstraint_Kd UnprovenConstraint_Kd UnprovenConstraint_Kd UnprovenConstraint_Kd" }, // R7-C3 (F's C2 rulings 254, 255): `T is Copy` has no premise: an independent requirement keeps its record (23.1.2)
         { "nosupi", Cy + "func needCopyV<X is Copy>(x: X)\n    return\nfunc f<T>(t: ref/T)\n    T.(Cy2).X.(Mid).Next is T\n    need(t)\n    needCopyV(1)\n", "UnprovenConstraint_Kd UnprovenConstraint_Kd UnprovenConstraint_Kd" }, // R7-C3 (F's C2 ruling 254): `i32 is Copy` is answered in the remainder, accepted
         { "selfsup", Selfs + "func f<T>(t: ref/T)\n    T.(InnerS).G.(MidS).Next is T\n    needS(t)\n", "UnprovenConstraint_Kd UnprovenConstraint_Kd" }, // R7-C3 (F's (c), ruling 230): no record at the use; its requirement check rests on f's reported failure (8.2.3, 23.1.2)
-        { "hcy2", Cy + "func fjc2<T>(dst: uniq/T, p: raw/u8)\n    T is Cy2\n    T.(Cy2).X.(Mid).Next is T\n    return\nfunc fjc2Bad<T>(x: T) -> ()\n    T is Cy2\n    T.(Cy2).X.(Mid).Next is T\n    var t = x@move\n    var y: i32 = 1\n    var w: ref/i32 = y@ref\n    fjc2<T>(t@uniq, w@raw@raw/u8)\n    y = 5\n    consume(t@move)\n", string.Empty }, // I at A4's text (15.6 Addresses: the raw argument `w@raw@raw/u8` carries y's Loan into t); V by S1-h18 and S2-h5, FIRST A3a
+        { "hcy2", Cy + "func fjc2<T is Cy2>(dst: uniq/T, p: raw/u8)\n    T.(Cy2).X.(Mid).Next is T\n    return\nfunc fjc2Bad<T is Cy2>(x: T) -> ()\n    T.(Cy2).X.(Mid).Next is T\n    var t = x@move\n    var y: i32 = 1\n    var w: ref/i32 = y@ref\n    fjc2<T>(t@uniq, w@raw@raw/u8)\n    y = 5\n    consume(t@move)\n", string.Empty }, // I at A4's text (15.6 Addresses: the raw argument `w@raw@raw/u8` carries y's Loan into t); V by S1-h18 and S2-h5, FIRST A3a
         { "hcy2bare", Cy + "func fjc2<T is Cy20>(dst: uniq/T, p: raw/u8)\n    T.(Cy20).X.(Mid0).Next is T\n    return\nfunc fjc2Bad<T is Cy20>(x: T) -> ()\n    T.(Cy20).X.(Mid0).Next is T\n    var t = x@move\n    var y: i32 = 1\n    var w: ref/i32 = y@ref\n    fjc2<T>(t@uniq, w@raw@raw/u8)\n    y = 5\n    consume(t@move)\n", string.Empty },
-        { "hcy2o", Cy + "func fjc2<T is Cy2>(dst: uniq/T, p: raw/u8)\n    T.(Cy2).X.(Mid).Next is T\n    return\nfunc fjc2Bad<T is Cy2>(x: T) -> ()\n    T.(Cy2).X.(Mid).Next is T\n    var t = x@move\n    var y: i32 = 1\n    var w: ref/i32 = y@ref\n    fjc2<T>(t@uniq, w@raw@raw/u8)\n    y = 5\n    consume(t@move)\n", string.Empty }, // I at A4's text (15.6 Addresses: the raw argument `w@raw@raw/u8` carries y's Loan into t); V by S1-h18 and S2-h5, FIRST A3a
         { "c3", C3 + "func f<T, U is Cb, V is Cc>(t: ref/T, u: ref/U, v: ref/V)\n    V.(Cc).Z is T\n    T.(Ca).X.(Mid).Next is U\n    U.(Cb).Y.(MidO).Next is V\n    need(u)\n    needO(v)\n    needCa(t)\n", string.Empty },
         { "c3o", C3 + "func f<T, U is Cb, V is Cc>(t: ref/T, u: ref/U, v: ref/V)\n    U.(Cb).Y.(MidO).Next is V\n    T.(Ca).X.(Mid).Next is U\n    V.(Cc).Z is T\n    need(u)\n    needO(v)\n    needCa(t)\n", string.Empty },
         { "c3n", C3 + "func f<T, U is Cb, V is Cc0>(t: ref/T, u: ref/U, v: ref/V)\n    V.(Cc0).Z is T\n    T.(Ca0).X.(Mid0).Next is U\n    U.(Cb).Y.(MidO).Next is V\n    need(u)\n", "UnprovenConstraint_Kd" },
@@ -656,7 +654,7 @@ public partial class TypeIdentityTest
 
     private const string Associates = "contract S1\n    associate El\ncontract S2\n    associate El\n";
 
-    private const string NeedG = "func needG<X>() -> i32\n    X is G\n    return 0\n";
+    private const string NeedG = "func needG<X is G>() -> i32\n    return 0\n";
 
     // The delta re-check's ov3, line for line: two paths to one conformance (D: C), C's under `T.Next^68.Up is Inner`, D's under that,
     // `T.Next^69.Up is Inner` and `T is Copy`; the agreement of C's two paths reaches the bound where their mappings are compared (G1406-53).
@@ -776,16 +774,16 @@ public partial class TypeIdentityTest
     {
         { "fan-in-v", Fan(-1, "G") + NeedG + FanOf("T", "T"), string.Empty },
         { "fan-in-i", Fan(-1) + NeedG + FanOf("T", "T"), "UnprovenConstraint_Kd: let p = needG<T>()" },
-        { "fan-past-v", Fan(-1, "G") + NeedG + FanOf("T, S", "T", "S", "S is G"), "AnalysisLimit_Kd: func f<T, S>() -> i32" },
-        { "fan-out-v", Fan(0, "G") + NeedG + FanOf("T", "T"), "AnalysisLimit_Kd: contract F0<A, B>" },
-        { "fan-out-i", Fan(0) + NeedG + FanOf("T, S", "T", "S", "S is G"), "AnalysisLimit_Kd: contract F0<A, B>" },
-        { "fan-silent-v", Fan(0) + "group K\n    public func needs<X>(x: ref/X)\n        X is G\n        ()\nstruct S<T>\n    T is F0<T, i32>\n    T is G\n    public func a(self: ref/Self, x: ref/T) => K.needs(x)\n    public func b(self: ref/Self, x: ref/T) => K.needs(x)\n", "AnalysisLimit_Kd: contract F0<A, B>" },
-        { "recursive-own-i", "contract F0<A, B>\n    A is F0<Self, Option<B>>\ncontract G\n" + NeedG + FanOf("T", "T"), "CyclicBinding_Kd: contract F0<A, B>" },
-        { "recursive-dag-i", "contract F0<A, B>\n    A is F0<Self, (B, B)>\ncontract G\n" + NeedG + FanOf("T", "T"), "CyclicBinding_Kd: contract F0<A, B>" },
+        { "fan-past-v", Fan(-1, "G") + NeedG + FanOf("T, S is G", "T", "S"), "AnalysisLimit_Kd: func f<T is F0<T, i32>, S is G>() -> i32" },
+        { "fan-out-v", Fan(0, "G") + NeedG + FanOf("T", "T"), "AnalysisLimit_Kd: contract F0<A is F1<Self, Option<B>> and F1<Self, (B, i32)>, B>" },
+        { "fan-out-i", Fan(0) + NeedG + FanOf("T, S is G", "T", "S"), "AnalysisLimit_Kd: contract F0<A is F1<Self, Option<B>> and F1<Self, (B, i32)>, B>" },
+        { "fan-silent-v", Fan(0) + "group K\n    public func needs<X is G>(x: ref/X)\n        ()\nstruct S<T is F0<T, i32> and G>\n    public func a(self: ref/Self, x: ref/T) => K.needs(x)\n    public func b(self: ref/Self, x: ref/T) => K.needs(x)\n", "AnalysisLimit_Kd: contract F0<A is F1<Self, Option<B>> and F1<Self, (B, i32)>, B>" },
+        { "recursive-own-i", "contract F0<A is F0<Self, Option<B>>, B>\ncontract G\n" + NeedG + FanOf("T", "T"), "CyclicBinding_Kd: contract F0<A is F0<Self, Option<B>>, B>" },
+        { "recursive-dag-i", "contract F0<A is F0<Self, (B, B)>, B>\ncontract G\n" + NeedG + FanOf("T", "T"), "CyclicBinding_Kd: contract F0<A is F0<Self, (B, B)>, B>" },
         { "recursive-swing-i", Swing("A, B", "Self.(H).N.(H).N is K2<A, (Self, B)>", "U, E"), "CyclicBinding_Kd: contract K2<A, B>: H | CyclicBinding_Kd: contract K3<A, B>: H | UnprovenConstraint_Kd: return needG<U>()" },
-        { "recursive-swing-param-i", Swing("A, B, C", "C is K2<A, (Self, B), Self>", "U, E, U"), "CyclicBinding_Kd: contract K2<A, B, C>: H | CyclicBinding_Kd: contract K3<A, B, C>: H | UnprovenConstraint_Kd: return needG<U>()" },
-        { "recursive-flip-i", Flip(true), "CyclicBinding_Kd: contract D0<A, B> | CyclicBinding_Kd: contract D1<A, B> | CyclicBinding_Kd: contract D2<A, B>" },
-        { "recursive-flip-back-i", Flip(false), "CyclicBinding_Kd: contract D0<A, B> | CyclicBinding_Kd: contract D1<A, B> | CyclicBinding_Kd: contract D2<A, B>" },
+        { "recursive-swing-param-i", Swing("A, B, C", "C is K2<A, (Self, B), Self>", "U, E, U"), "CyclicBinding_Kd: contract K2<A, B, C>: H | CyclicBinding_Kd: contract K3<A, B, C is K2<A, (Self, B), Self>>: H | UnprovenConstraint_Kd: return needG<U>()" },
+        { "recursive-flip-i", Flip(true), "CyclicBinding_Kd: contract D0<A is D1<Self, B> and D0<Self, Option<B>>, B> | CyclicBinding_Kd: contract D1<A is D2<Self, B> and D1<Self, Option<B>>, B> | CyclicBinding_Kd: contract D2<A is D2<Self, Option<B>>, B>" },
+        { "recursive-flip-back-i", Flip(false), "CyclicBinding_Kd: contract D0<A is D0<Self, Option<B>> and D1<Self, B>, B> | CyclicBinding_Kd: contract D1<A is D1<Self, Option<B>> and D2<Self, B>, B> | CyclicBinding_Kd: contract D2<A is D2<Self, Option<B>>, B>" },
     };
 
     // A reader that finds two candidates through two chains of premises has its own rule's record: 8.6.4 (member, type-member, property), 8.5.2 (associate, and in
@@ -811,7 +809,7 @@ public partial class TypeIdentityTest
             rows.Add(form + "-v", Three(contracts, first, string.Empty, tail), string.Empty);
         }
 
-        const string Picks = "internal group One\n    internal func pick<F, R>(f: ref/F, a: ref/R, c: i32 = 0) -> i32\n        F is Callable<ref, () -> Option<R>>\n        return 1\n";
+        const string Picks = "internal group One\n    internal func pick<F is Callable<ref, () -> Option<R>>, R>(f: ref/F, a: ref/R, c: i32 = 0) -> i32\n        return 1\n";
         const string Other = "internal group Two\n    internal func pick<F, R>(f: ref/F, a: ref/R, d: i64 = 0) -> i32\n        return 2\n";
         const string Use = "return pick(x, v@ref)";
         const string Listed = "Callable<ref, () -> i32>";
@@ -820,7 +818,7 @@ public partial class TypeIdentityTest
         rows.Add("signature-i", Three("alias One\nalias Two\n" + Picks + Other, Listed, Behind, Call), $"AmbiguousBinding_Kd: {Use}");
         rows.Add("signature-alone-v", Three("alias One\n" + Picks, Listed, Behind, Call), string.Empty);
         rows.Add("signature-alone-i", Three("alias One\n" + Picks, Listed, string.Empty, Call), $"NoApplicableOverload_Kd: {Use}");
-        rows.Add("joined-i", Joined("    V is S2\n"), "AmbiguousBinding_Kd: return x.show()");
+        rows.Add("joined-i", Joined(" is S2"), "AmbiguousBinding_Kd: return x.show()");
         rows.Add("joined-v", Joined(string.Empty), string.Empty);
         return rows;
     }
@@ -843,7 +841,7 @@ public partial class TypeIdentityTest
 
         void Add(string row, string first, string last, string use)
         {
-            var asks = $"alias One\nalias Two\ncontract G\nfunc need<Z>(z: ref/Z) -> i32\n    Z is {first}\n    return 0\ninternal group One\n    internal func pick<Z>(z: ref/Z, c: i32 = 0) -> i32\n        Z is {first}\n        return 1\n" +
+            var asks = $"alias One\nalias Two\ncontract G\nfunc need<Z is {first}>(z: ref/Z) -> i32\n    return 0\ninternal group One\n    internal func pick<Z is {first}>(z: ref/Z, c: i32 = 0) -> i32\n        return 1\n" +
                 "    internal func wrap(a: i32) -> i32 => a\ninternal group Two\n    internal func pick<Z>(z: ref/Z) -> i32\n        return 2\n    internal func wrap(a: i32, b: i32 = 0) -> i32 => a\n";
             rows.Add(row, Three(asks, first, last, $"    let x = make<{Below}>()\n    {use}\n"), last.Length == 0 ? string.Empty : $"InvalidConstraint_Kd: {use}");
         }
@@ -1002,10 +1000,10 @@ public partial class TypeIdentityTest
     // Contracts F0 to Fn, each stating both references of the next of its own argument, so `T is F0<T, i32>` is 2^(n + 1) - 1 premises
     // of T with itself: Binding.PremiseLimit - 1 at `more` -1, past the limit from 0. The last one states `A is last`. No Contract refers to itself.
     internal static string Fan(int more, string last = "")
-        => "contract G\n" + Chain("F", int.Log2(Binding.PremiseLimit) + more) + (last.Length == 0 ? string.Empty : $"    A is {last}\n");
+        => "contract G\n" + Chain("F", int.Log2(Binding.PremiseLimit) + more, last.Length == 0 ? string.Empty : $" is {last}");
 
-    private static string Chain(string name, int levels)
-        => string.Concat(Enumerable.Range(0, levels).Select(i => $"contract {name}{i}<A, B>\n    A is {name}{i + 1}<Self, Option<B>>\n    A is {name}{i + 1}<Self, (B, i32)>\n")) + $"contract {name}{levels}<A, B>\n";
+    private static string Chain(string name, int levels, string last = "")
+        => string.Concat(Enumerable.Range(0, levels).Select(i => $"contract {name}{i}<A is {name}{i + 1}<Self, Option<B>> and {name}{i + 1}<Self, (B, i32)>, B>\n")) + $"contract {name}{levels}<A{last}, B>\n";
 
     // f<T> with `body`, whose Type `T.(H0).X.(A1).Y` (Below) stands in the body alone and has the premises of three chains: the first states
     // `first` of it, the last `last`.
@@ -1014,38 +1012,37 @@ public partial class TypeIdentityTest
             string.Concat(new[] { first, string.Empty, last }.Select((clause, c) => Chain($"C{c}L", 2) +
                 $"contract A{c + 1}: H\n    Self.(H).Y is C{c}L0<Self.(H).Y, i32>\n" + (clause.Length == 0 ? string.Empty : $"    Self.(H).Y is {clause}\n") +
                 $"contract K{c + 1}: H0\n    Self.(H0).X is A{c + 1}\n")) +
-            "func make<Z>() -> Z\n    return make<Z>()\nfunc f<T>() -> i32\n    T is K1\n    T is K2\n    T is K3\n" + body;
+            "func make<Z>() -> Z\n    return make<Z>()\nfunc f<T is K1 and K2 and K3>() -> i32\n" + body;
 
-    // f<T, U, V> with `T is S1` and `last`, whose T and V are one class through the third chain of U's associate alone (Three's chains).
+    // f<T, U, V> with `T is S1` and `V{last}`, whose T and V are one class through the third chain of U's associate alone (Three's chains).
     private static string Joined(string last)
-        => Shows + "contract H\n    associate Y\ncontract E\n    associate El is H\ncontract D1<A, W>\n    A is H\n    A.(H).Y is Option<W>\ncontract D0<A, W>\n    A is D1<A, W>\n" +
+        => Shows + "contract H\n    associate Y\ncontract E\n    associate El is H\ncontract D1<A is H, W>\n    A.(H).Y is Option<W>\ncontract D0<A is D1<A, W>, W>\n" +
             string.Concat(Enumerable.Range(0, 3).Select(c => Chain($"C{c}L", 2) +
                 $"contract K{c + 1}{(c == 2 ? "<W>" : string.Empty)}: E\n    Self.(E).El is C{c}L0<Self.(E).El, i32>\n" + (c == 2 ? "    Self.(E).El is D0<Self.(E).El, W>\n" : string.Empty))) +
-            $"func f<T, U, V>(x: ref/T) -> i32\n    T is S1\n{last}    U is K1\n    U is K2\n    U is K3<V>\n    U.(E).El.(H).Y is Option<T>\n    return x.show()\n";
+            $"func f<T is S1, U is K1 and K2 and K3<V>, V{last}>(x: ref/T) -> i32\n    U.(E).El.(H).Y is Option<T>\n    return x.show()\n";
 
-    // f over the first parameter's F0 premise and `premises`, asking `X is G` of `first`, then of `second`.
-    private static string FanOf(string parameters, string first, string? second = null, string premises = "")
+    // f over `parameters`, the first one with its F0 premise, asking `X is G` of `first`, then of `second`.
+    private static string FanOf(string parameters, string first, string? second = null)
     {
         var fanned = parameters.Split(',')[0];
-        return $"func f<{parameters}>() -> i32\n    {fanned} is F0<{fanned}, i32>\n" + (premises.Length == 0 ? string.Empty : $"    {premises}\n") +
-            $"    let p = needG<{first}>()\n" + (second is null ? string.Empty : $"    let q = needG<{second}>()\n") + "    return 0\n";
+        return $"func f<{fanned} is F0<{fanned}, i32>{parameters[fanned.Length..]}>() -> i32\n    let p = needG<{first}>()\n" + (second is null ? string.Empty : $"    let q = needG<{second}>()\n") + "    return 0\n";
     }
 
     // The growth between two links: K2 and K3 supply each other, K3 by `clause`, at H's associate, which K0 makes Self two steps on.
     private static string Swing(string parameters, string clause, string arguments)
         => $"contract G\ncontract H\n    associate N\ncontract K0: H\n    Self.(H).N is H\n    Self.(H).N.(H).N is Self\ncontract K2<{parameters}>: H\n    Self.(H).N is K3<B, A{parameters[4..]}>\n" +
-            $"contract K3<{parameters}>: H\n    Self.(H).N is H\n    {clause}\n" + NeedG + $"func f<U, E>() -> i32\n    U is K2<{arguments}>\n    U is K0\n    return needG<U>()\n";
+            (clause[0] == 'C' ? $"contract K3<{parameters[..^1]}{clause}>: H\n    Self.(H).N is H\n" : $"contract K3<{parameters}>: H\n    Self.(H).N is H\n    {clause}\n") + NeedG + $"func f<U is K2<{arguments}> and K0, E>() -> i32\n    return needG<U>()\n";
 
     // Three Contracts that each grow of their own argument and state the next one, before (`near`) or after the growing clause.
     private static string Flip(bool near)
     {
         string Of(int i)
         {
-            var (next, grow) = (i == 2 ? string.Empty : $"    A is D{i + 1}<Self, B>\n", $"    A is D{i}<Self, Option<B>>\n");
-            return $"contract D{i}<A, B>\n" + (near ? next + grow : grow + next);
+            var (next, grow) = ($"D{i + 1}<Self, B>", $"D{i}<Self, Option<B>>");
+            return $"contract D{i}<A is {(i == 2 ? grow : near ? $"{next} and {grow}" : $"{grow} and {next}")}, B>\n";
         }
 
-        return "contract G\n" + Of(0) + Of(1) + Of(2) + NeedG + "func f<T>() -> i32\n    T is D0<T, i32>\n    return needG<T>()\n";
+        return "contract G\n" + Of(0) + Of(1) + Of(2) + NeedG + "func f<T is D0<T, i32>>() -> i32\n    return needG<T>()\n";
     }
 
     // The rows' programs: Pq's chains (n links of `.(Pq).Next`); Pq of stride 2 with the premise at 68 links (spm) or of stride 1 at
@@ -1063,8 +1060,8 @@ public partial class TypeIdentityTest
 
     private static string PqProgram(int stride, string declarations, int x, string parameters, string premise, string body)
         => "contract Inner\ncontract Pq[70]\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self" + Next(stride) + ".(Pq).Up\n" +
-            "func need<X is Inner>(x: ref/X)\n    return\n" + declarations + "func f<T>(x: ref/T" + Next(x) + ".(Pq).Up" + parameters + ")\n" +
-            "    T is Pq\n" + premise + body + "public func main() => ()\n";
+            "func need<X is Inner>(x: ref/X)\n    return\n" + declarations + "func f<T is Pq>(x: ref/T" + Next(x) + ".(Pq).Up" + parameters + ")\n" +
+            premise + body + "public func main() => ()\n";
 
     // f's premise `T.Next^links.Up is contract`.
     private static string Up(int links, string contract) => "    T" + Next(links) + ".(Pq).Up is " + contract + "\n";

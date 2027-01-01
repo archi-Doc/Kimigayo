@@ -67,7 +67,7 @@ public class ExcludedSyntaxTest
                     static func f() => ()
                 #case _
                     ()
-            func process<T>(value: T) -> ()
+            func process<s/T>(value: s/T) -> ()
                 #if debug
                     ()
                 T is Copy
