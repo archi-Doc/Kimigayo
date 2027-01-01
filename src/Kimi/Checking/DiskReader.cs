@@ -64,17 +64,18 @@ internal static class DiskReader
 
     /// <summary>Observes a file and leaves it open. The state of a file is formed here alone.</summary>
     /// <param name="path">The path.</param>
+    /// <param name="access">What the caller does with the file: it reads, or writes too.</param>
     /// <param name="share">What others may do with the file while it is open.</param>
     /// <param name="file">The open file, which the caller closes; null where it could not be opened or read.</param>
     /// <returns>The state.</returns>
-    public static InputState Open(string path, FileShare share, out FileStream? file)
+    public static InputState Open(string path, FileAccess access, FileShare share, out FileStream? file)
     {
         file = null;
         FileStream? opened = null;
         try
         {
             // One open file gives the stamp and the bytes: asking the path for its stamp is a second question to the disk for each source.
-            opened = new FileStream(path, FileMode.Open, FileAccess.Read, share, 1, FileOptions.SequentialScan);
+            opened = new FileStream(path, FileMode.Open, access, share, 1, FileOptions.SequentialScan);
             var stamp = File.GetLastWriteTimeUtc(opened.SafeFileHandle).Ticks;
             var bytes = opened.Length <= Array.MaxLength ? new byte[opened.Length] : throw new IOException("The file is too long.");
             opened.ReadExactly(bytes);
@@ -151,7 +152,7 @@ internal static class DiskReader
 
     private static InputState ReadFile(string path)
     {
-        var state = Open(path, FileShare.Read, out var file);
+        var state = Open(path, FileAccess.Read, FileShare.Read, out var file);
         file?.Dispose();
         return state;
     }
