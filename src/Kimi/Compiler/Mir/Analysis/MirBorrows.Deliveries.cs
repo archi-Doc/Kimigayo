@@ -240,6 +240,10 @@ internal sealed partial class MirBorrows
             {
                 owner.dropBodies.Add((null, type));
             }
+            else
+            {
+                MirDepths.Meet(owner.entered, type); // Delivery.Deep.
+            }
 
             return false;
         }

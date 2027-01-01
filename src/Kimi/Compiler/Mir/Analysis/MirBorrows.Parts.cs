@@ -89,7 +89,8 @@ internal sealed partial class MirBorrows
         return part.Map.Value;
     }
 
-    // Whether destroying a value of a Type gives all of it to a `drop`, or to one that the walk cannot see.
+    // Whether the components of a Type do not show what its destruction uses: a handle's, and those of a Type with a `drop`, which is given all of the value; a
+    // library Type's too, for it destroys what its arguments hold behind raw pointers (MirTypes.LibraryDrop).
     private static bool DropsWhole(BoundType type) => type.Kind == BoundTypeKind.Semantics || AdtDef.DestructorSymbol(type) is not null;
 
     // The components of a path that have a path of their own.
