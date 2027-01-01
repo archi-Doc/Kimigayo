@@ -80,6 +80,20 @@ public partial class LocalRegionInferenceTest
                 self.first = first@move
                 self.f = f@move
             public func run(self: ref/Self, x: T) => self.f(x@move)
+        struct Passing<T, U, F>
+            F is Callable<(T) -> U>
+            public let first: T
+            public let f: F
+            public init(first: T, f: F)
+                self.first = first@move
+                self.f = f@move
+        struct Pair<T, F>
+            F is Callable<uniq, (T) -> ()>
+            public let a: (T) -> ()
+            public var g: F
+            public init(a: (T) -> (), g: F)
+                self.a = a@move
+                self.g = g@move
         struct Slot<T>
             public let first: T
             public let f: (T) -> ()
@@ -98,11 +112,19 @@ public partial class LocalRegionInferenceTest
             public func beside<F>(self: Self, first: T, f: F) -> Beside<T, F>
                 F is Callable<(T) -> ()>
                 return Beside<T, F>.init(first@move, f@move)
+            public func passing<F>(self: Self, first: T, f: F) -> Passing<T, U, F>
+                F is Callable<(T) -> U>
+                return Passing<T, U, F>.init(first@move, f@move)
+            public func pair<F>(self: Self, a: (T) -> (), g: F) -> Pair<T, F>
+                F is Callable<uniq, (T) -> ()>
+                return Pair<T, F>.init(a@move, g@move)
 
         """;
 
     private const string Gives = "func [] (n: ref/i32) -> ref/i32 => n";
     private const string Notes = "func [] (n: ref/i32) => Last.shown = n";
+    private const string Waits = "var shown = a\n    if true\n        let made = Owns<ref/i32, ()>.init().pair(func [] (n: ref{shown}/i32) => show(n), func [shown@uniq] (n: ref/i32) => shown@follow = n)\n        var two = made@move\n        ";
+    private const string Given = "\n    let give = func [shown] () => shown\n    return give()";
 
     // SPEC 7.7.1 ("A written result Type is the function's own contract, which the body proves"), 15.4.4, 15.6.4: what a function gives back under its header, and proves by its input's
     // well-formedness or as `static`, gives the Origin that the kept function's Type leaves open no value, in each way in which it is kept. So it takes a lender that is a local, whose
@@ -231,6 +253,16 @@ public partial class LocalRegionInferenceTest
             CompilationTestHelper.AssertRecordsAtLines($"{call}: {made}", Own + $"func use()\n    let near: i32 = 7\n    {made}\n    {call}\n", record);
         }
     }
+
+    // Where the declaration made that Origin a meet, what the function gives back outlives no operand alone; where its value waits for the body's end, what the function stores is stored under it.
+    // Each was accepted before; by the second a freed number was read.
+    [Theory]
+    [InlineData("c: bool, a: ref/i32, b: ref/i32) -> ref{a and b}", "let step = Owns<ref/i32, ref/i32>.init().passing(if c => a else => b, " + Gives + ")\n    return step.f(a)", "")]
+    [InlineData("c: bool, a: ref/i32, b: ref/i32) -> ref{a}", "let step = Owns<ref/i32, ref/i32>.init().passing(if c => a else => b, " + Gives + ")\n    return step.f(a)", "UnprovenOriginRelation_Kd: return step.f(a)")]
+    [InlineData("a: ref/i32, b: ref/i32) -> ref{a}", Waits + "two.g(a)" + Given, "")]
+    [InlineData("a: ref/i32, b: ref/i32) -> ref{a}", Waits + "two.g(b)" + Given, "UnprovenOriginRelation_Kd: two.g(b) | UnprovenOriginRelation_Kd: return give()")]
+    public void AFunctionKeptAtItsOwnTypeIsBoundByWhatItsLocalsOriginIs(string header, string body, string record)
+        => CompilationTestHelper.AssertRecordsAtLines($"{header}: {body}", Own + $"func use({header}/i32\n    {body}\n", record);
 
     // The place that a sample gives the Type parameter stands beside the input's, written or inferred: the sample's Origin is the kept function's.
     [Theory]

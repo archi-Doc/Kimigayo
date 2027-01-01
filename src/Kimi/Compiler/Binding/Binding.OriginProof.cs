@@ -455,8 +455,8 @@ public sealed partial class Binding
     private BoundOrigin OriginAtUse(BoundOrigin origin, in BindingObligation obligation)
         => this.ResolveReceiver(this.SuppliedAtUse(origin, obligation));
 
-    // An Origin at its use as written: OriginAtUse with a region kept as the slot, not its value (RegionValueAtUse). A written Origin
-    // binds so (BindOrigin); Binding.LocalRegions.cs's contract.
+    // An Origin at its use as written: OriginAtUse with a region kept as the slot, not its value (RegionValueAtUse), but where its
+    // initializer's own Origin names it (InitializerValue). A written Origin binds so (BindOrigin); Binding.LocalRegions.cs's contract.
     private BoundOrigin SlotAtUse(BoundOrigin origin, Koto use) => this.ResolveReceiver(this.DeclaredAtUse(origin, use));
 
     // SPEC 15.3.6 ("equal and solved as one"; the owner's O-725 (a); PLAN G2255): `origin`, resolved at its use, with each region of the
