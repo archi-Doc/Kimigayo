@@ -970,7 +970,7 @@ public sealed partial class Binding
     // What a projection that a nested declaration keeps is at `type`, a Type of it, for the declaration of `work`, which is visited again as the declarations that it names gain facts.
     private BoundType? KeptForm(BoundType projection, BoundType type, SlotPropertyWork work)
     {
-        var form = this.KeptForm(projection, type, work.Owner);
+        var form = this.KeptType(projection, type) is { } kept ? this.StoredForm(kept, this.scopes[work.Owner]) : null;
         if (form is null)
         {
             return null;

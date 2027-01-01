@@ -536,14 +536,9 @@ public sealed partial class Binding
     // KeptPointer, for what stands behind it counts as what a Field writes there; one in a Type argument shows nothing.
     private BoundType KeptPart(BoundType projection, BoundType type, Koto? reader)
     {
-        var plain = this.WithRawLayers(type, BoundTypeKind.Semantics);
-        return (reader is null ? this.KeptType(projection, plain) : this.KeptForm(projection, plain, reader)) is { } part ? this.WithRawLayers(part, BoundTypeKind.KeptPointer) : BoundType.Unit;
+        var part = this.KeptType(projection, this.WithRawLayers(type, BoundTypeKind.Semantics));
+        return part is null ? BoundType.Unit : this.WithRawLayers(reader is null ? part : this.StoredForm(part, this.scopes[reader]), BoundTypeKind.KeptPointer);
     }
-
-    // SPEC 8.2.3, 15.3.5: what a kept projection is at `type` where the declaration `reader` writes it: as the reader's premises state it on a declared subject (StatedType; `Box<T, U>.Reply` is U where
-    // `T is i32`), then as its storage reads it (StoredForm). The walk that keeps it and the map that looks for it ask here, so both have one form.
-    private BoundType? KeptForm(BoundType projection, BoundType type, Koto reader)
-        => this.KeptType(projection, type) is { } part ? this.StoredForm(this.StatedType(part, this.scopes[reader]), this.scopes[reader]) : null;
 
     // A Type with each raw layer that a value of it has as one of `kind`, a raw pointer's or KeptPointer.
     private BoundType WithRawLayers(BoundType type, BoundTypeKind kind)
