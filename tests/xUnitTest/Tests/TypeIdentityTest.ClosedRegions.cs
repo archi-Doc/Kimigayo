@@ -262,7 +262,7 @@ public partial class TypeIdentityTest
     public void AListTakesNumbersThatLiveForEver(string body, string record)
         => AssertFiled(body, IsLong, string.Empty, body, record);
 
-    // SPEC 15.2.3, 15.3.6: a region without a candidate is not read as anything, so it bounds the holder's region by nothing. That region is proven at its candidate, `static`, and has to outlive the other, which fails where the number enters.
+    // SPEC 15.2.3, 15.3.6: a region without a candidate is not read as anything, so it bounds the holder's region by nothing. That region is proven at its candidate, `static`, and has to outlive `static`, which fails where the number enters.
     [Theory]
     [InlineData("called", "", "    var v = Sign<P>.init(e)\n    v.text = k\n    v.file()\n", "v.text = k")]
     [InlineData("written", "", "    var v: Sign<P> = Sign<P>.init(e)\n    v.text = k\n    v.file()\n", "v.text = k")]
@@ -331,7 +331,7 @@ public partial class TypeIdentityTest
         => ScalarEmissionTest.EmitFixture("TypeIdentityClosedRegionArm", Filed(Lives, Last, "    var v: Last<Box<ref/i32>> = Last.init(Box.init(e))\n    match v@move\n        let w if e@follow > 9 => Console.writeLine(\"much\")\n        let w => w.box.file()\n", "e"), "5\n5\n");
 
     // SPEC 23.1.2 leaves it open whether what rests on a failed part has a record: here a Tuple, a list and a join have none beside their part. The join has no valid twin: each branch is refused with the long number too,
-    // as the candidate of a meet of `static` and a region without a value drops `static`. A member that is not there is one failure; the Type of its receiver is judged all the same, and holds.
+    // as the candidate of a meet of `static` and a region without a value drops `static` here (an open gap: by 15.3.6 `static` is the candidate). A member that is not there is one failure; the Type of its receiver is judged all the same, and holds.
     [Theory]
     [InlineData("    var v = (Tasks<Tag>.init(), 1)\n    v.0.items.append(Tag.init(short))\n", "1*UnprovenConstraint_Kd")]
     [InlineData("    var v = (Tasks<Tag>.init(), 1)\n    v.0.items.append(Tag.init(e))\n", "clean")]
