@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Text.Json;
+using Kimi;
 using Kimi.Checking;
 using Kimi.Compiler;
 using Kimi.Csp;
@@ -122,6 +123,7 @@ internal sealed class HoverSessionWorkload : IDisposable
             {
                 Key = participant.Key,
                 Output = new(CheckOutcome.Completed, true, TestPresence.No, DiagnosticResult.Empty) { Hover = new([]) { Documents = new Dictionary<SourceIdentity, HoverDocument> { [HoverWorkloads.Source] = participant.Document } } },
+                Snapshot = Snapshot.Close(Kimigayo.CreateSilent(), owner, DiskReader.Read),
                 View = new PlacedResult([], []),
                 Inputs = [new(file, this.Workspace.Store.Find(file)!.Revision, null)],
             };

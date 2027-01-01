@@ -870,13 +870,14 @@ public sealed class CheckSchedulerTest : IDisposable
             this.gate.Dispose();
         }
 
-        private void Start(WorkspaceCheck check)
-        {
-            this.started = check;
-            this.Starts++;
-        }
-
-        private CheckOutput Run(StoreSnapshot snapshot, CheckInputs inputs, UnitPlan plan, CheckInputSource source, CancellationToken cancellationToken)
+        /// <summary>Checks a unit by the words of its first source, and waits before that where <see cref="CheckAsync"/> says so; a runner of a test's own may call it.</summary>
+        /// <param name="snapshot">The committed inputs.</param>
+        /// <param name="inputs">The run's inputs.</param>
+        /// <param name="plan">The unit.</param>
+        /// <param name="source">The unit's reader.</param>
+        /// <param name="cancellationToken">Cancels the wait.</param>
+        /// <returns>The output.</returns>
+        public CheckOutput Run(StoreSnapshot snapshot, CheckInputs inputs, UnitPlan plan, CheckInputSource source, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref this.runs);
             var path = plan.Members[0].Value;
@@ -899,6 +900,12 @@ public sealed class CheckSchedulerTest : IDisposable
             }
 
             return new(CheckOutcome.Completed, diagnostics.Count == 0, text.Contains("test", StringComparison.Ordinal) ? TestPresence.Yes : TestPresence.No, diagnostics.ToArray(), [new(SourceIdentity.FromPath(path).Value, true)]);
+        }
+
+        private void Start(WorkspaceCheck check)
+        {
+            this.started = check;
+            this.Starts++;
         }
     }
 
