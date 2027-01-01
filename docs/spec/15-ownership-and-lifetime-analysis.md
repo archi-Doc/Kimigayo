@@ -146,7 +146,7 @@ consume(tasks@move)
 | A bare Place, including a standard projection of a temporary ([§3.4](03-types-and-values.md#34-places-and-storage)) | A shared borrow of the Place; when the Place stores `ref/T` or `uniq/T`, a Reborrow of that reference in its own mode, bounded to Shared by any shared layer on the path, including a layer the Place's own Type stores: a Place storing `uniq/(ref/T)` gives a shared borrow |
 | Any other expression (`E@ref`, `E@uniq`, `E@move`, `E@copy`, a temporary, ...) | The value it produces |
 
-The **Subject mode** is the access the Subject Place grants past its safe-reference layers: Shared (`ref`, `objref`), Exclusive (`uniq`, `objuniq`) or ByValue (owned). For a qualifying pair layer it is the weakest mode of the admitted cases ([§13.5.5](13-operators-and-assignment.md#1355-follow)), never ByValue; any other pair layer, such as one admitting Object Semantics, is no safe-reference layer, so a Binding takes its slot by value. A shared layer anywhere on the path bounds the mode to Shared. The path includes the reference layers the Place stores. In a Closure body, a Subject mode is decided with no Call Receiver layer on a path from an environment binding ([§7.7.3](07-functions-and-callable-values.md#773-call-receiver)). The mode never depends on `var`, Copy capability, conformances or the body. An explicit borrow applies to the written slot, so `values@uniq` on `let values: uniq/Array<T>` is an error; write `values` or `values@follow@uniq`. `for` selects its iteration entry from the mode ([§14.6.2](14-control-flow.md#1462-iteration-protocol)); Patterns select Places as in [§14.8.1](14-control-flow.md#1481-patterns).
+The **Subject mode** is the access the Subject Place grants past its safe-reference layers: Shared (`ref`, `objref`), Exclusive (`uniq`, `objuniq`) or ByValue (owned). For a qualifying pair layer it is the weakest mode of the admitted cases ([§13.5.5](13-operators-and-assignment.md#1355-follow)), never ByValue; any other pair layer, such as one admitting Object Semantics, is no safe-reference layer. A shared layer anywhere on the path bounds the mode to Shared. The path includes the reference layers the Place stores. In a Closure body, a Subject mode is decided with no Call Receiver layer on a path from an environment binding ([§7.7.3](07-functions-and-callable-values.md#773-call-receiver)). The mode never depends on `var`, Copy capability, conformances or the body. An explicit borrow applies to the written slot, so `values@uniq` on `let values: uniq/Array<T>` is an error; write `values` or `values@follow@uniq`. `for` selects its iteration entry from the mode ([§14.6.2](14-control-flow.md#1462-iteration-protocol)); Patterns select Places as in [§14.8.1](14-control-flow.md#1481-patterns).
 
 - The Subject Place is initialized before arm selection. A Property with a custom, computed or required `get` is read once, and the Subject Place is that Temporary Place, with the restriction of [§11.5](11-properties.md#115-getter-results).
 - Exclusive mode, also past a pair layer, grants exclusive access only where the lending point can be exclusively acquired ([§15.1.5](#1515-access-operations-and-acquisition)); a binding or `for` entry that needs exclusive access elsewhere is an error, never a shared binding.
@@ -162,7 +162,7 @@ The **Subject mode** is the access the Subject Place grants past its safe-refere
 | `_` | Nothing; the Subject keeps the responsibility |
 
 - `let` and `var` decide only whether the local may be reassigned; on a borrowed path a `var` binding is a reassignable reference.
-- Binding a whole borrowed Subject binds a reference to the original Place; for a Subject that Reborrows a stored `ref/E` or `uniq/E`, that Place is the referent, bound as `ref/E` in a Shared Subject and `uniq/E` in an Exclusive Subject. Binding a whole owned Subject transfers it.
+- Binding a whole Subject that is a bare Place binds a reference to that Place; where the Place stores `ref/E`, `uniq/E` or a qualifying pair layer `s/E`, it binds `ref/E` in a Shared Subject and `uniq/E` in an Exclusive Subject. Binding any other whole Subject takes the value that it holds as it is, a pair layer included, with its responsibility.
 - Through a reference, parts are bound with that path's capability and never Moved out. Unbound parts of an owned Subject stay with the Subject. Payload Copy capability changes no binding Type.
 
 **Lifetime.** Subject temporaries live until the construct finishes ([§3.6](03-types-and-values.md#36-temporaries)). Those of a named term, and what is left of its Subject, live until its condition ends ([§14.10.2](14-control-flow.md#14102-evaluation-transfer-and-cleanup)). A result or outward transfer value is secured first, then the arm scope is cleaned up (body bindings in reverse order), then the Subject's remaining parts are destroyed; of an enum for which the arm's Pattern names a Case, the Subject or a part of it, these are the remaining payloads of that Case alone. An outward transfer from a guard cleans guard temporaries before the Subject ([§16.2.1](16-scope-exit-and-destruction.md#1621-cleanup-order)). A borrow through a borrowed Subject depends on the referent and the original Loan, not the internal slot. A new borrow into an owned Subject's payload cannot escape the match.
@@ -175,9 +175,10 @@ match counter@uniq                   // Exclusive Subject.
     .Count(let n) => n@follow += 1   // n: uniq/i32
     _ => ()
 
-// holder.p has a computed getter returning (s/T, i32); s is owner or uniq.
-match holder.p
-    (let x, _) => use(x)             // Error: in the owner case x would be uniq/T into the getter result.
+// holder.o has a computed getter returning s/Option<i32>; s is owner or uniq.
+match holder.o
+    .Some(let x) => use(x)           // Error: in the owner case x would be uniq/i32 into the getter result.
+    .None => ()
 ```
 
 ## 15.2. Origins
