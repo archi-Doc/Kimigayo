@@ -47,12 +47,12 @@ public partial class LocalOriginClauseTest
         { "c2", "func f(p: ref/i64, q: ref/i64) -> ref{p}/i64\n    var t = (p, p)\n    t.0 = q\n    return t.1\n", string.Empty },
         // invalid: the returned part holds `q`.
         { "c2n", "func f(p: ref/i64, q: ref/i64) -> ref{p}/i64\n    var t = (p, p)\n    t.0 = q\n    return t.0\n", "UnprovenOriginRelation_Kd@4:12 requires q outlives p, which is not proven" },
-        // invalid: a Type mismatch after a failing Origin position; the Origin relation beside it is dev's record selection.
-        { "c3n", "func f(p: ref/i64, q: ref/i64, b: bool) -> (ref{p}/i64, i32)\n    var t = (q, b)\n    return t\n", "TypeMismatch_Kd@3:12 expected (ref/i64, i32), found (ref/i64, bool)|UnprovenOriginRelation_Kd@3:12 requires q outlives p, which is not proven" },
+        // invalid: a Type mismatch after an Origin position: once the structure fails, no Origin relation forms (SPEC 15.6.1).
+        { "c3n", "func f(p: ref/i64, q: ref/i64, b: bool) -> (ref{p}/i64, i32)\n    var t = (q, b)\n    return t\n", "TypeMismatch_Kd@3:12 expected (ref/i64, i32), found (ref/i64, bool)" },
         // invalid: the Type mismatch first.
         { "c3bn", "func f(p: ref/i64, q: ref/i64, b: bool) -> (i32, ref{p}/i64)\n    var t = (b, q)\n    return t\n", "TypeMismatch_Kd@3:12 expected (i32, ref/i64), found (bool, ref/i64)" },
         // invalid: the Type mismatch one level down (as c3n).
-        { "c3cn", "func f(p: ref/i64, q: ref/i64, b: bool) -> ((ref{p}/i64, i32), ref{p}/i64)\n    var t = ((q, b), q)\n    return t\n", "TypeMismatch_Kd@3:12 expected ((ref/i64, i32), ref/i64), found ((ref/i64, bool), ref/i64)|UnprovenOriginRelation_Kd@3:12 requires q outlives p, which is not proven" },
+        { "c3cn", "func f(p: ref/i64, q: ref/i64, b: bool) -> ((ref{p}/i64, i32), ref{p}/i64)\n    var t = ((q, b), q)\n    return t\n", "TypeMismatch_Kd@3:12 expected ((ref/i64, i32), ref/i64), found ((ref/i64, bool), ref/i64)" },
         // valid: an exclusive borrow of a region local.
         { "c4", "func f(p: ref/i64) -> i64\n    var r = p\n    var s = r\n    let u = s@uniq\n    return 0\n", string.Empty },
         // valid: an inferred length at a fitted part.
