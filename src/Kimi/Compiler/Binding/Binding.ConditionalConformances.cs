@@ -147,42 +147,35 @@ public sealed partial class Binding
             // Bind ordinary parameter facts before projections, independent of clause order.
             for (var pass = 0; pass < 2; pass++)
             {
-                for (var i = 0; i < premises.Operands.Length; i++)
+                var start = this.stepMembers.Count;
+                this.ListClauses(syntax, scope, pass); // A Semantics premise is bound already (BindSemanticsPremises).
+                this.BindClauses(start);
+            }
+
+            foreach (var premise in premises.Operands)
+            {
+                if (premise is not IsKoto condition)
                 {
-                    if (premises.Operands[i] is not IsKoto condition)
-                    {
-                        valid = false;
-                        continue;
-                    }
+                    valid = false;
+                    continue;
+                }
 
-                    var order = this.DeferredConstraint(condition, scope);
-                    if (((order & ClauseOrder.AfterConformances) != 0) != (pass != 0))
-                    {
-                        continue;
-                    }
+                this.AddPrerequisite(syntax, condition);
+                this.AddPrerequisite(target, condition);
+                var subject = HirTables.Constraint(condition)?.Subject ?? HirTables.TypeOf(condition.Left);
+                while (subject?.Kind == BoundTypeKind.AssociatedProjection)
+                {
+                    subject = subject.Components[0];
+                }
 
-                    if ((order & ClauseOrder.Semantics) == 0)
-                    {
-                        this.BindConstraint(condition, scope); // A Semantics premise is bound already (BindSemanticsPremises).
-                    }
-
-                    this.AddPrerequisite(syntax, condition);
-                    this.AddPrerequisite(target, condition);
-                    var subject = HirTables.Constraint(condition)?.Subject ?? HirTables.TypeOf(condition.Left);
-                    while (subject?.Kind == BoundTypeKind.AssociatedProjection)
-                    {
-                        subject = subject.Components[0];
-                    }
-
-                    // A pending subject (BindConstraint) is judged by its root, the base its projection chain published.
-                    if (HirTables.Constraint(condition) is not { } requirement || !PositiveRequirement(requirement) ||
-                        (subject?.Symbol ?? HirTables.Symbol(SubjectBase(condition.Left))) is not { } parameter || ContainerSlot(container, parameter) < 0)
-                    {
-                        // SPEC 23.1.2: a condition that failed by its own check, or the name it could not resolve, is an input; one that
-                        // formed and is no condition of the container's Parameters (SPEC 8.8.1) is the conformance's own failure.
-                        this.Record(syntax, BindingRequirement.InvalidConstraint, (this.FailedInput(condition) ?? this.FailedInput(this.FailedRequirementPart(condition))) is { } input ? [input] : []);
-                        valid = false;
-                    }
+                // A pending subject (BindConstraint) is judged by its root, the base its projection chain published.
+                if (HirTables.Constraint(condition) is not { } requirement || !PositiveRequirement(requirement) ||
+                    (subject?.Symbol ?? HirTables.Symbol(SubjectBase(condition.Left))) is not { } parameter || ContainerSlot(container, parameter) < 0)
+                {
+                    // SPEC 23.1.2: a condition that failed by its own check, or the name it could not resolve, is an input; one that
+                    // formed and is no condition of the container's Parameters (SPEC 8.8.1) is the conformance's own failure.
+                    this.Record(syntax, BindingRequirement.InvalidConstraint, (this.FailedInput(condition) ?? this.FailedInput(this.FailedRequirementPart(condition))) is { } input ? [input] : []);
+                    valid = false;
                 }
             }
 
