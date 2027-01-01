@@ -2,9 +2,11 @@
 
 using System.Runtime.CompilerServices;
 using Kimi;
+using Kimi.Checking;
 using Kimi.Compiler;
 using Kimi.Compiler.Lexing;
 using Kimi.Compiler.Parsing;
+using Kimi.Compiler.Target;
 using Kimi.Diagnostics;
 using Xunit;
 
@@ -80,6 +82,37 @@ public sealed class WrittenDeclarationsTest
             // A constructor takes no Attribute elsewhere, so a comment above one is not its own there (SPEC 2.3, 6.7).
             Assert.All(marked.Items.Zip(alone.Items).Where(static x => x.First.Start != x.Second.Start), x => Assert.StartsWith("#Lang", document.SourceText[x.Second.Start..]));
         }
+    }
+
+    // As the sources that the compiler holds: a declaration without a Body is whole there, its comment is its own, and what speaks to the implementation alone is no
+    // Attribute of it. `#Unsupported` is one.
+    [Fact]
+    public void TheLibraryIsReadAsTheLibrary()
+    {
+        var read = KimiLibrary.Texts.Select(static x => (x.Path, x.Text, Written: SourceContent.FromLibrary(x.Path, x.Text).Declarations(Service))).ToArray();
+        Assert.Equal(Directory.GetFiles(DiagnosticCorpus.RepositoryPath("src", "Kimi", "Library"), "*.kimi").Length, read.Length);
+        Assert.All(read, static x => Assert.True(x.Written.Complete && x.Written.Items.All(static y => y is { Guessed: false, Name.Length: > 0 }), x.Path));
+        Assert.Equal(["#Layout", "#LibraryImport", "#Unsupported"], read.SelectMany(static x => x.Written.Items.SelectMany(static y => y.Attributes, (_, y) => Text(x.Text, y).Split('(')[0])).Distinct().Order(StringComparer.Ordinal));
+        var array = read.Single(static x => x.Path.EndsWith("/Array.kimi", StringComparison.Ordinal));
+        var constructor = array.Written.Items.First(static x => x.Introducer == TokenKind.Init);
+        Assert.Equal("public init(! capacity: isize)", Text(array.Text, SourceSpan.FromBounds(constructor.Header, constructor.SignatureEnd)));
+        Assert.StartsWith("/// Creates an empty Array", Text(array.Text, constructor.Comment), StringComparison.Ordinal);
+    }
+
+    // Its Conditions have the values of its freeze, whatever the project's: a file is excluded for a target that another one selects it for.
+    [Fact]
+    public void TheLibraryExcludesWhatItsFreezeDoes()
+    {
+        foreach (var target in new[] { "x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "x86_64-unknown-none-elf" })
+        {
+            var conditions = Compilation.LibraryConditions(target)!;
+            Assert.Equal(KimiLibrary.Unfrozen(TargetTriple.Parse(target), Service, new Project(Service)).Variables.OrderBy(static x => x.Key), conditions.OrderBy(static x => x.Key));
+            Assert.Equal(
+                target == TargetProfile.Windows.Target ? [] : ["Time.kimi", "Windows.kimi"],
+                KimiLibrary.Texts.Where(x => SourceContent.FromLibrary(x.Path, x.Text).Excluded(Service, conditions).Parts.Any(y => Text(x.Text, y.Directive) == "windows")).Select(static x => x.Path.Split('/')[^1]).Order(StringComparer.Ordinal));
+        }
+
+        Assert.Null(Compilation.LibraryConditions("nowhere"));
     }
 
     [Theory]
@@ -329,7 +362,7 @@ public sealed class WrittenDeclarationsTest
         var (compilation, written) = Of(source, TargetProfile.Windows.Target);
         var differences = new List<string>();
         var left = written.Items.Where(static x => x.Name.Length != 0).ToDictionary(static x => x.Name.Start);
-        var fragments = left.Values.Where(x => Introducer(x) is "group" or "struct" or "enum" or "contract" or "rootgroup").ToArray();
+        var fragments = left.Values.Where(x => x.Introducer is TokenKind.Group or TokenKind.Struct or TokenKind.Enum or TokenKind.Contract or TokenKind.RootGroup).ToArray();
         foreach (var node in KotoTree.WalkWithSource(compilation.Kotonoha.RootKoto).Where(static x => Named.Contains(x.Akind)))
         {
             if (node is DeclarationContainerKoto container)
@@ -373,8 +406,9 @@ public sealed class WrittenDeclarationsTest
         }
 
         // A Property whose accessor could not be read has no node.
-        differences.AddRange(left.Values.Where(x => written.Complete || Introducer(x) is not ("let" or "var" or "computed" or "property")).Select(x => $"no node of {Text(x.Name)}"));
+        differences.AddRange(left.Values.Where(x => written.Complete || x.Introducer is not (TokenKind.Let or TokenKind.Var or TokenKind.Computed or TokenKind.Property)).Select(x => $"no node of {Text(x.Name)}"));
         Check(written.Complete == !TestDiagnostics.Of(compilation).Any(static x => x.Severity == DiagnosticSeverity.Error && x.Code != "UnknownCompileTimeName_Kd"), "another Complete");
+        var cases = KotoTree.WalkWithSource(compilation.Kotonoha.RootKoto).Where(static x => x.Akind == KotoKind.EnumCase).Select(x => NameOf(source, x)?.Start ?? -1).ToHashSet();
         var enclosing = new Stack<WrittenDeclaration>();
         var headers = new HashSet<int>();
         foreach (var item in written.Items)
@@ -384,6 +418,7 @@ public sealed class WrittenDeclarationsTest
             Check(item.Body.Length == 0 || (item.SignatureEnd < item.Body.Start && item.Body.End == item.End), $"a body outside: {Text(item.Name)}");
             Check(!item.Guessed || !written.Complete, $"guessed: {Text(item.Name)}");
             Check(headers.Add(item.Header), $"a second record: {Text(item.Name)}");
+            Check(item.Introducer == TokenKind.Invalid ? item.Name.Length == 0 || cases.Contains(item.Name.Start) : Words(item).Contains(item.Introducer.ToText()), $"introduced by {item.Introducer}: {Text(item.Name)}");
             while (enclosing.TryPeek(out var last) && last.End <= item.Start)
             {
                 enclosing.Pop();
@@ -464,7 +499,8 @@ public sealed class WrittenDeclarationsTest
 
         string Text(SourceSpan span) => source.Substring(span.Start, span.Length);
 
-        string Introducer(WrittenDeclaration x) => source[x.Header..x.Name.Start].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) is [.., var last] ? last : string.Empty;
+        // The words up to the Name; that of a constructor and of a destructor is its word.
+        string[] Words(WrittenDeclaration x) => source[x.Header..(x.Introducer is TokenKind.Init or TokenKind.Drop ? x.Name.End : x.Name.Start)].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
 
         bool Edge(SourceSpan span, string before, string after)
             => before.Contains(source[..span.Start].TrimEnd()[^1]) && after.Contains(source[span.End..].TrimStart()[0]);

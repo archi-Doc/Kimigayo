@@ -980,6 +980,8 @@ public class ArchitectureRulesTest
     [InlineData("The host's writes", "src/Kimi", @"\bFile\.(?:Write|Append|Create|Copy|Move|Replace|Delete|Set)\w*\(|\bFileMode\.(?!Open\b)|\bFileAccess\.(?:Read)?Write\b|\bFileSystemRights\.|\bnew StreamWriter\(|\bFileInfo\([^)]*\)\.\w+\(|\bDirectory(?:Info\(\w+\))?\.(?:Create|Move|Delete|Set)\w*\(", "Build/ArtifactFiles.cs=1;Build/EmissionArtifacts.cs=7;Build/NativeToolchain.Build.cs=7;Build/NativeToolchain.Verification.cs=1;Build/NativeToolchain.cs=5;Checking/DiskWriter.cs=15;Execution/ServerFolder.cs=8;SolutionAndProject/DependencyLock.cs=5;Testing/TestCatalog.cs=2;Testing/TestResultStore.cs=4;Testing/TestWorker.cs=4;Unit/Command/TestCommand.cs=9")]
     // A source is written by an apply alone (ApplyPlan.Write), which a check never reaches, and one tool asks for it. Deciding writes nothing: the windows ask what they may offer.
     [InlineData("The writer's one site", "src/Kimi", @"\bnew DiskWriter\(|\bApplyPlan\.Decide\(|\bSession\.Apply\(", "Csp/ApplyPlan.cs=1;Csp/Session.cs=2;Mcp/ApplyAnswer.cs=1;Mcp/ApplyTool.cs=2;Mcp/ClientStates.cs=1")]
+    // What a run may tell of the files rests on the count of their readings (ClientStates.Readings), so no tool has a session read or write them past it.
+    [InlineData("The client's readings", "src/Kimi/Mcp", @"(?i:session)\.(?:Take|Apply)\(", "ApplyTool.cs=1;ClientStates.cs=1")]
     // DECISIONS BU-88: the proof of a Type's Copy after Binding is the analyses' alone, one question a file; the builder, the validator and the
     // Backend read what a body's nodes Copy (TyCtxt.Copied).
     [InlineData("The analyses' door to the Copy proof", "src/Kimi", @"(?i:types)\.Copies\(", "Compiler/Binding/Binding.ContractFlow.cs=1;Compiler/Mir/Analysis/MirBorrows.Checks.cs=1;Compiler/Mir/Analysis/MirBorrows.Deliveries.cs=1;Compiler/Mir/Analysis/MirBorrows.Reaching.cs=1;Compiler/Mir/Analysis/MirEffects.Solve.cs=1;Compiler/Mir/MirContracts.Formed.cs=1;Compiler/Mir/MirTypes.Destruction.cs=1")]
@@ -1033,13 +1035,13 @@ public class ArchitectureRulesTest
     }
 
     // Q-1839: a component whose type names other components use too is ruled by its namespace. The windows, the editors' (Kimi.Lsp) and
-    // the AI clients' (Kimi.Mcp), are read by their command and its registration alone, so the core that they call (Kimi.Csp) knows no type of them. Kimi.Execution, which starts programs, is read by the one that prepares them. A reader is a file of
+    // the AI clients' (Kimi.Mcp), are read by their command and its registration alone, so the core that they call (Kimi.Csp) knows no type of them. Kimi.Execution, which starts programs, is read by the one that prepares them, the list of those that run and the tool that asks for them. A reader is a file of
     // src/Kimi outside the namespace's folder that imports or declares the namespace (Opens) or writes a name qualified through it, in full
     // or from Kimi on (Kimi.Lsp.X, Lsp.X). Roslyn reads the syntax, so comments and strings do not count.
     [Theory]
     [InlineData("Kimi.Lsp", "Unit/Command/CspCommand.cs;Unit/CommandUnit.cs")]
     [InlineData("Kimi.Mcp", "Unit/Command/CspCommand.cs")]
-    [InlineData("Kimi.Execution", "Csp/Session.cs")]
+    [InlineData("Kimi.Execution", "Csp/Executions.cs;Csp/Session.cs;Mcp/RunTool.cs")]
     public void ANamespaceIsReadOnlyByItsReaders(string name, string readers)
     {
         var last = name["Kimi.".Length..];

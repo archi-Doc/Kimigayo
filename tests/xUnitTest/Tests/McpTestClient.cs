@@ -37,11 +37,12 @@ internal sealed class McpTestClient : IAsyncDisposable
     /// <summary>Initializes a new instance of the <see cref="McpTestClient"/> class with answers of the test's own.</summary>
     /// <param name="answer">Answers a request.</param>
     /// <param name="older">Whether its requests name no revision.</param>
-    public McpTestClient(Func<McpRequest, (string Json, Action? Sent)> answer, bool older = false)
+    /// <param name="beside">Gives the late answers.</param>
+    public McpTestClient(Func<McpRequest, (string Json, Action? Sent)> answer, bool older = false, Func<McpRequest, LateAnswer?>? beside = null)
     {
         this.older = older;
         this.lines = new(this.output.Reader.AsStream());
-        this.Server = new McpServer(this.output.Writer.AsStream(), Begin).Run(this.input.Reader.AsStream(), this.stop.Token);
+        this.Server = new McpServer(this.output.Writer.AsStream(), Begin, beside).Run(this.input.Reader.AsStream(), this.stop.Token);
 
         (string Json, Action? Sent) Begin(McpRequest request)
         {
@@ -266,6 +267,7 @@ internal sealed class McpTestClient : IAsyncDisposable
                         ("excludedNotKnown", _) => "What #if and #switch exclude is not known for this target",
                         ("detail", var x) => x switch { "minimal" => "Comments are not shown.", "full" when !json.TryGetProperty("name", out _) => "Every level is listed.", _ => string.Empty },
                         ("forTests", _) => ", for tests alone",
+                        ("unusable", _) => "Only the code of its module can use it.",
                         ("syntaxErrors", _) => " has syntax errors, so a declaration may be missing",
                         ("unread", var x) => x == "NotUtf8" ? ": not read: it is no UTF-8 text" : ": not read: it could not be read",
                         ("noInit", _) => ", without a written init: it may have an implicit one",

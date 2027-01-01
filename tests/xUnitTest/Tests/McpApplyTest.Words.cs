@@ -46,7 +46,7 @@ public sealed partial class McpApplyTest
         var (text, json) = AnswerPage.Cut(ApplyAnswer.Create(asked, call, null, this.client), out _);
         Assert.Equal($"APPLIED: 1 document written, 1 deleted. The files are candidate {s3} now, which was ACCEPTED as far as it was checked, Product.\nProject {asked.Project}. Files are named from {asked.Project[..^"/App.kimiproj".Length]}.\n\nDOCUMENTS (2) that candidate {s3} changes:\nA.kimi: written\nB.kimi: deleted\n", text);
         McpTestClient.AssertForms(JsonElement.Parse(json), text, AnswerPage.Maximum, "apply");
-        Assert.Equal((2, 3), (this.client.Answers, this.client.Known.NumberOf(this.In("A.kimi"))));
+        Assert.Equal((3, 3), (this.client.Answers, this.client.Known.NumberOf(this.In("A.kimi"))));
 
         // A text that was moved away and is not there any more: it is said where it was, and not that it lies there.
         var moved = this.In("B.kimi").Value + ".1.old";
@@ -72,7 +72,7 @@ public sealed partial class McpApplyTest
         var before = this.client.Held.States[0].Snapshot;
         var candidate = Snapshot.Close(Kimi.Kimigayo.CreateSilent(), project.Input, x => x == InputKey.File(this.In("A.kimi")) ? new() { Content = SourceContent.FromText("// A\ud800", false) } : before.Read(x));
         var state = this.client.StateOf(candidate, project);
-        this.client.Keep(this.client.With([state], this.client.Held.States[0]), this.client.Held.States[0], false, [], state);
+        this.client.Keep(this.client.With([state], this.client.Held.States[0]), this.client.Held.States[0], false, [], this.client.Number(), state);
         var (text, json, failed, sent) = this.applies.Call(JsonSerializer.SerializeToElement(new { project = "App.kimiproj", from = s0, candidate = state.Id, documents = new { write = (string[])["A.kimi"], delete = (string[])[] }, answer = 2 }), null, CancellationToken.None);
         Assert.Equal("FAILED, invalid edits (argument \"candidate\"): The edit of A.kimi would divide a character that is two UTF-16 units.\nNothing was written.\n", text);
         McpTestClient.AssertForms(JsonElement.Parse(json), text, AnswerPage.Maximum, "apply");
