@@ -12,8 +12,7 @@ namespace Kimi.Compiler;
 // Input: a reader at a Type and its TypeContext. Output: a TypeKoto, an ArrayLength where the context admits one, or an ErrorKoto where no
 // Type was read.
 // Invariants: every Type is read by ParseType, and its context alone decides which productions follow the head; where `<` could also
-// compare values, it applies Type arguments only when adjacent to what it follows, with its matching `>` found by the tokenizer (SPEC
-// 12.5.2).
+// compare values, it applies Type arguments only when adjacent to what it follows, with its list read by the tokenizer (SPEC F.9.3).
 // Prohibitions: Origin annotations belong to Parser.Origins, Names and fixed Array Types to Parser.Syntax, Container references and Type
 // suffixes to Parser.ContainerReferences.
 public static partial class Parser
@@ -361,8 +360,8 @@ public static partial class Parser
 
     /// <summary>
     /// Determines whether the current <c>&lt;</c> applies Type arguments to the syntax that ends at <paramref name="targetSpan"/>: it is
-    /// adjacent to it, and the tokenizer found its matching <c>&gt;</c> (SPEC 12.5.2, <see cref="Token.OpensTypeArguments"/>). Otherwise
-    /// it compares values, so spaces around a comparison avoid the ambiguity.
+    /// adjacent to it, and the tokenizer read its list (SPEC F.9.3, <see cref="Token.OpensTypeArguments"/>). Otherwise it compares
+    /// values, so spaces around a comparison avoid the ambiguity.
     /// </summary>
     private static bool OpensAdjacentTypeArguments(ref TokenReader reader, SourceSpan targetSpan)
         => reader.CurrentToken.OpensTypeArguments && reader.CurrentTokenRange.Start == targetSpan.End;

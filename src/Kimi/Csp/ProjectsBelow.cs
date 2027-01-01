@@ -100,6 +100,10 @@ internal sealed class ProjectsBelow
     public IEnumerable<SourceIdentity> UsersOf(SourceIdentity project)
         => this.projects.Where(x => x.Named.Contains(project.Value, SourceIdentity.PathComparer)).Select(static x => x.Project);
 
+    // Whether a file or a folder is a link: it has a target. Not everything with the reparse attribute has one: a folder of OneDrive whose files are fetched on
+    // demand has the attribute, too. What is not there is no link.
+    internal static bool IsLink(FileSystemInfo entry) => (entry.Attributes & FileAttributes.ReparsePoint) != 0 && entry.LinkTarget is not null;
+
     private void Read(string folder, Queue<string> folders)
     {
         string[] files, inner;
@@ -107,8 +111,7 @@ internal sealed class ProjectsBelow
         {
             files = Directory.GetFiles(folder, InputKey.ProjectPattern);
 
-            // Not everything with the reparse attribute is a link: a folder of OneDrive whose files are fetched on demand has it, too.
-            inner = [.. new DirectoryInfo(folder).EnumerateDirectories().Where(static x => (x.Attributes & FileAttributes.ReparsePoint) == 0 || x.LinkTarget is null).Select(static x => x.FullName)];
+            inner = [.. new DirectoryInfo(folder).EnumerateDirectories().Where(static x => !IsLink(x)).Select(static x => x.FullName)];
         }
         catch (Exception ex) when (CheckInputSource.IsReadFailure(ex))
         {

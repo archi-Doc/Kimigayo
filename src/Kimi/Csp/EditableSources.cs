@@ -1,0 +1,83 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using Kimi.Checking;
+
+namespace Kimi.Csp;
+
+/// <summary>What of a project may be edited on one state of it (settled design 6.1): the project's own sources in its folder, those that are there and
+/// those that can come. A lone <c>.kimi</c> is its project's only one.</summary>
+internal sealed class EditableSources
+{
+    private readonly Snapshot snapshot;
+    private readonly string folder;
+    private readonly bool lone;
+    private readonly HashSet<string>? testSources;
+    private readonly EditReason? none;
+
+    /// <summary>Initializes a new instance of the <see cref="EditableSources"/> class.</summary>
+    /// <param name="snapshot">The state.</param>
+    /// <param name="lone">Whether the input is a lone <c>.kimi</c>.</param>
+    /// <param name="project">The project as the state loads it, or null where it does not; not asked for a lone <c>.kimi</c>.</param>
+    public EditableSources(Snapshot snapshot, bool lone, Project? project)
+    {
+        this.snapshot = snapshot;
+        this.folder = Path.GetDirectoryName(snapshot.Input.Value)!;
+        this.lone = lone;
+        this.none = lone ? null : project is null ? EditReason.ProjectNotLoaded :
+            DependencyConfiguration.Validate(project.ProjectFile, this.folder, out this.testSources).Count != 0 ? EditReason.ConfigurationRefused : null;
+    }
+
+    /// <summary>Tells why a file may not be edited.</summary>
+    /// <param name="file">The file.</param>
+    /// <param name="own">The file as the project spells it, where it is one of its sources.</param>
+    /// <returns>The reason, or null where it may.</returns>
+    public EditReason? Refuse(SourceIdentity file, out SourceIdentity own)
+    {
+        own = file;
+        if (this.none is { } reason)
+        {
+            return reason;
+        }
+
+        if (this.lone)
+        {
+            return file != this.snapshot.Input ? EditReason.SecondFileOfALoneSource : this.Behind(file.Value);
+        }
+
+        // A new file is one that the folder's listing would have.
+        var listing = InputKey.Listing(this.folder, InputKey.SourcePattern);
+        IEnumerable<string> listed = this.snapshot.Read(listing).Names!;
+        var sources = DependencyConfiguration.OwnSources(InputKey.TryGetListing(file, out var shown) && shown == listing ? listed.Append(file.Value) : listed, this.testSources, true);
+        var source = sources.Select(static x => x.Path).FirstOrDefault(x => SourceIdentity.PathComparer.Equals(x, file.Value));
+        if (source is null)
+        {
+            return file == this.snapshot.Input || file == SourceIdentity.FromPath(DependencyLock.PathForProject(this.snapshot.Input.Value)) ? EditReason.ProjectOrLockFile :
+                file.IsBuiltIn || this.snapshot.StateOf(file) is not null ? EditReason.DependencyFile :
+                SourceIdentity.Under(file.Value, this.folder) == 0 ? EditReason.OutsideTheProject : EditReason.NoSource;
+        }
+
+        own = SourceIdentity.FromPath(source);
+        return SourceIdentity.Under(source, this.folder) == 0 ? EditReason.OutsideTheProject : Solution.HasNoFileName(source) ? EditReason.NoFileName : this.Behind(source);
+    }
+
+    // Whether the file, or a folder between the project's and it, is a link now: then the file is elsewhere. The project's folder itself may be one.
+    private EditReason? Behind(string source)
+    {
+        try
+        {
+            for (var path = source; path.Length > this.folder.Length; path = Path.GetDirectoryName(path)!)
+            {
+                if (ProjectsBelow.IsLink(path == source ? new FileInfo(path) : new DirectoryInfo(path)))
+                {
+                    return EditReason.BehindALink;
+                }
+            }
+
+            return null;
+        }
+        catch (Exception ex) when (CheckInputSource.IsReadFailure(ex))
+        {
+            return EditReason.DiskNotAsked;
+        }
+    }
+}
