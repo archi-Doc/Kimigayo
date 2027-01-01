@@ -72,30 +72,29 @@ internal sealed partial class MirBorrows
         var first = this.graphNodes.Count;
         var numbered = types.Numbered(whole);
         var places = types.Positions(part);
-        var behind = contract.Origins.IsEmpty ? default : types.ComponentPositions(contract.Type(0), 0); // Behind the layer of `self: uniq/Self`.
-        if (!contract.Origins.IsEmpty && behind.Count != places.Length)
+        this.standPairs.Clear(); // Each position of the part with its node: of an erased one the first place at its Origin, else each that stands there behind `self: uniq/Self`, as a call's operand meets its input.
+        for (var p = 0; drop is null && p < places.Length; p++)
         {
-            throw Unlike(part, contract.Type(0), site);
+            this.standPairs.Add(new(p, this.FirstAt(places, types.PlaceOrigin(places[p]))));
+        }
+
+        if (!contract.Origins.IsEmpty)
+        {
+            _ = types.PairPositions(part, contract.Type(0), behind: true, this.standPairs);
         }
 
         this.graphStanding.Add(0);
-        for (var p = 0; p < places.Length; p++)
+        foreach (var (p, at) in this.standPairs)
         {
             var origin = types.PlaceOrigin(places[p]);
-            var node = drop is null ? this.FirstAt(places, origin) : (short)-1;
-            if (!contract.Origins.IsEmpty)
-            {
-                node = contract.Nodes(0)[behind.Of(p)[0]];
-            }
-
-            this.graphNodes.Add(origin is not null && this.Stays(origin) ? node : (short)-1);
+            this.graphNodes.Add(origin is null || !this.Stays(origin) ? (short)-1 : drop is null ? (short)at : contract.Nodes(0)[at]);
             this.graphBits.Add((places[p].Takes, places[p].Many));
             this.AddStanding(origin, numbered);
         }
 
         this.graphStarts.Add(0);
-        this.graphStarts.Add(places.Length);
-        this.graphStarts.Add(places.Length); // No result.
+        this.graphStarts.Add(this.standPairs.Count);
+        this.graphStarts.Add(this.standPairs.Count); // No result.
         this.barredPairs.Clear();
         this.unseenPairs.Clear();
         if (drop is null)
@@ -186,9 +185,6 @@ internal sealed partial class MirBorrows
 
         return stands;
     }
-
-    private static InvalidOperationException Unlike(BoundType? type, BoundType input, SourceRef site)
-        => new($"`{type}` stands for the contract's `{input}` at {site} with positions of another number (InternalInvariant).");
 
     private int EndGraph(FlowState state)
     {
