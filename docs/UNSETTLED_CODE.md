@@ -3987,3 +3987,16 @@ public func main()
 - **Right by SPEC:** valid.
 - **Today:** `UnprovenConstraint_Kd`; an internal error until Q-1931. Accepted with the long name (`later-long-v`).
 - **Why it is not fixed:** nobody knows an ordinary program for it, no harm. (Q-1931, 2027-01-01)
+
+## UC315 A premise that names the very choice of the family
+
+- **Program:** `artifacts/units/nest/p/prem-twice-x`.
+- **Right by SPEC:** invalid, by the letter of 15.6.4 (a premise names the very choice of the family; blind twice, .77).
+- **Today:** accepted, as on dev.
+- **Why it is not fixed:** no harm is known and none is likely, for one conformance serves every choice. (Q-1868, 2027-01-01)
+
+## UC316 A very long callback gets `Unsupported_Kd` sooner than before Q-1868
+
+- **Case:** one callback of 150 lines that print three interpolations each is accepted and one of 175 refused, where dev took 200; 400 lines that print a constant are accepted, 800 refused. (`artifacts/units/repairs/g4160/rv-first/lim/`)
+- **Cause:** the bound of 1,024 nodes of one body's graph; each value has its own node now.
+- **Why it is not fixed:** far too long, no harm. (Q-1868, 2027-01-01)
