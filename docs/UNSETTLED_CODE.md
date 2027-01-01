@@ -4000,3 +4000,9 @@ public func main()
 - **Case:** one callback of 150 lines that print three interpolations each is accepted and one of 175 refused, where dev took 200; 400 lines that print a constant are accepted, 800 refused. (`artifacts/units/repairs/g4160/rv-first/lim/`)
 - **Cause:** the bound of 1,024 nodes of one body's graph; each value has its own node now.
 - **Why it is not fixed:** far too long, no harm. (Q-1868, 2027-01-01)
+
+## UC323 A signature of 128 borrow layers takes long to check
+
+- **Program:** `artifacts/units/f-repairs/hod/p/t-head-128`.
+- **Today:** 47 s of processor time; it ends with the right answer.
+- **Why it is not fixed:** nested very deep, nobody writes it; no harm. (Q-1881, 2027-01-02)
