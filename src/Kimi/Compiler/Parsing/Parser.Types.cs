@@ -458,7 +458,7 @@ public static partial class Parser
     {
         constraints = null;
         Debug.Assert(reader.CurrentTokenKind == TokenKind.LessThan);
-        reader.Advance();
+        var open = reader.Read();
 
         List<TypeKoto>? list = default;
         var skipped = false;
@@ -485,7 +485,7 @@ public static partial class Parser
                 }
 
                 (list ??= new(2)).Add(parameter);
-                if (!ContinueGenericList(ref reader))
+                if (!ContinueGenericList(ref reader, open))
                 {
                     break;
                 }
@@ -543,7 +543,7 @@ public static partial class Parser
     private static List<TypeKoto>? ParseSpecializationArguments(ref TokenReader reader)
     {
         Debug.Assert(reader.CurrentTokenKind == TokenKind.LessThan);
-        reader.Advance();
+        var open = reader.Read();
 
         List<TypeKoto>? list = default;
         while (reader.CanRead)
@@ -555,7 +555,7 @@ public static partial class Parser
 
             var argument = ParseType(ref reader, TypeContext.Argument);
             (list ??= new(2)).Add(argument as TypeKoto ?? new TypeSemanticsKoto(ref reader, argument.Span, argument));
-            if (!ContinueGenericList(ref reader))
+            if (!ContinueGenericList(ref reader, open))
             {
                 break;
             }
@@ -606,24 +606,47 @@ public static partial class Parser
     /// reported as a missing comma and skipped with the next one where the list goes on behind it.
     /// </summary>
     /// <param name="reader">The token reader.</param>
+    /// <param name="open">The list's <c>&lt;</c>.</param>
     /// <returns><see langword="false"/> where neither a comma nor the closer follows in the list: it ends here, unclosed.</returns>
-    private static bool ContinueGenericList(ref TokenReader reader)
+    private static bool ContinueGenericList(ref TokenReader reader, in Token open)
     {
         if (!IsTypeClose(reader.CurrentTokenKind) && !reader.TryConsume(TokenKind.Comma))
         {
+            // A '=>' is the declaration's body only where its header can go on at this token, else a part of what does not belong here
+            // (`<F: (i32) => i32>`); so is a deeper line where the tokenizer found the list's '>'.
+            var header = reader.CurrentTokenKind is TokenKind.OpenParenthesis or TokenKind.OpenBrace;
+            var lines = open.OpensTypeArguments;
             var rest = reader;
-            rest.SkipListItem(typeArguments: true);
+            SkipRest(ref rest, header, lines);
             if (rest.CurrentTokenKind != TokenKind.Comma && !IsTypeClose(rest.CurrentTokenKind))
             {
                 return false;
             }
 
             reader.Expect(SyntaxForm.Comma);
-            reader.SkipListItem(typeArguments: true);
+            SkipRest(ref reader, header, lines);
             reader.TryConsume(TokenKind.Comma);
         }
 
         return true;
+
+        static void SkipRest(ref TokenReader reader, bool header, bool lines)
+        {
+            reader.SkipListItem(typeArguments: true);
+            while (reader.CurrentTokenKind switch { TokenKind.EqualsGreaterThan => !header, TokenKind.Separator or TokenKind.StartBlock => lines, _ => false })
+            {
+                if (reader.CurrentTokenKind == TokenKind.StartBlock)
+                {
+                    reader.SkipCurrentBlock();
+                }
+                else
+                {
+                    reader.Advance();
+                }
+
+                reader.SkipListItem(typeArguments: true);
+            }
+        }
     }
 
     private static bool IsTypeClose(TokenKind kind)
