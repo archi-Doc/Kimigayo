@@ -104,6 +104,20 @@ internal sealed class McpProtocol(string folder, Func<string, InputState, InputS
         }
     }
 
+    // One that is cancelled while it waits, as when the server ends, never begins.
+    private (string Text, string Json, bool Failed, Action? Sent) Apply(JsonElement arguments, McpRequest request)
+    {
+        request.Publication.Wait(request.Stop);
+        try
+        {
+            return new ApplyTool(this.client).Call(arguments, writer, request.Stop);
+        }
+        finally
+        {
+            request.Publication.Release();
+        }
+    }
+
     private (string Members, Action? Sent) Call(McpRequest request)
     {
         var (name, arguments) = (Member(request.Params, "name"), Member(request.Params, "arguments"));
@@ -115,7 +129,7 @@ internal sealed class McpProtocol(string folder, Func<string, InputState, InputS
         var (text, json, failed, sent) = name.GetString() switch
         {
             TryTool.Name => new TryTool(this.client).Call(arguments, request.Stop),
-            ApplyTool.Name => new ApplyTool(this.client).Call(arguments, writer, request.Stop),
+            ApplyTool.Name => this.Apply(arguments, request),
             var called => throw new McpException(-32602, "Unknown tool: " + DiagnosticText.Bound(called!).Text),
         };
         return ($"\"content\":[{{\"type\":\"text\",\"text\":{Json(text)}}}],\"structuredContent\":{json},\"isError\":{(failed ? "true" : "false")}", sent);

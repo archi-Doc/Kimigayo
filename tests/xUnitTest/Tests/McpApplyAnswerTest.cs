@@ -615,6 +615,106 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
         Assert.StartsWith("// 3\n", this.Text(files[89]), StringComparison.Ordinal);
     }
 
+    // SPEC 23.2.3: once the first document is written the rest is, whatever becomes of the client; the server ends behind it. Until then nothing is, and the files of ours are gone.
+    [Theory]
+    [InlineData("input", 0)]
+    [InlineData("token", 130)]
+    [InlineData("cancelled", 0)]
+    public async Task WhatIsBegunIsWrittenToItsEnd(string end, int exit)
+    {
+        var s0 = await this.Take();
+        var (json, _) = await this.Try(s0, new { document = "main.kimi", quote = "=> 2", @new = "=> 4 - 2" }, new { document = "Cart.kimi", create = Cart }, new { document = "Old.kimi", delete = true });
+        using var come = new SemaphoreSlim(0);
+        using var go = new SemaphoreSlim(0);
+        this.writer = (path, before, after) => new DiskWriterTest.MeddledWriter(path, before, after, true) { AfterIn = Hold }; // Cart.kimi is there, and nothing else is done.
+        await this.client.SendAsync(this.client.Apply(json.GetProperty("apply")));
+        Assert.True(await come.WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken));
+        switch (end)
+        {
+            case "input":
+                this.client.EndInput();
+                break;
+            case "token":
+                this.client.Cancel();
+                break;
+            default:
+                await this.client.SendAsync("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":3}}");
+                break;
+        }
+
+        await Task.Delay(300, TestContext.Current.CancellationToken);
+        var (ended, done) = (this.client.Server.IsCompleted, File.Exists(this.At("Cart.kimi")) && File.Exists(this.At("Old.kimi")));
+        go.Release();
+        Assert.Equal((false, true), (ended, done));
+        if (end == "cancelled")
+        {
+            // It is not answered, but what it wrote is known, and so is that it wrote all: the next answer tells no change, and the candidate is the disk's.
+            var (next, _) = await this.client.TryAsync(new { project = "App.kimiproj" });
+            Assert.Equal((Number(json), 0, 3), (Number(next), next.GetProperty("changed").GetProperty("count").GetInt32(), next.GetProperty("answer").GetInt32()));
+            this.client.EndInput();
+        }
+
+        Assert.Equal(exit, await this.client.Server.WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken));
+        Assert.Equal((Cart, Main.Replace("=> 2", "=> 4 - 2", StringComparison.Ordinal)), (this.Text("Cart.kimi"), this.Text("main.kimi")));
+        Assert.Equal(["App.kimiproj", "Cart.kimi", "main.kimi", "t.kimi"], Directory.GetFiles(this.directory).Select(static x => Path.GetFileName(x)).Order(StringComparer.Ordinal));
+
+        void Hold()
+        {
+            come.Release();
+            go.Wait(LspTestClient.Patience);
+        }
+    }
+
+    [Theory]
+    [InlineData("input", 0)]
+    [InlineData("token", 130)]
+    [InlineData("cancelled", 0)]
+    public async Task WhatHasNotBegunWritesNothing(string end, int exit)
+    {
+        var s0 = await this.Take();
+        var (json, _) = await this.Try(s0, new { document = "main.kimi", quote = "=> 2", @new = "=> 4 - 2" }, new { document = "Cart.kimi", create = Cart });
+        using var come = new SemaphoreSlim(0);
+        using var go = new SemaphoreSlim(0);
+        var held = false;
+        this.writer = (path, before, after) => new DiskWriterTest.MeddledWriter(path, before, after, true) { Asked = Hold }; // Nothing is prepared yet.
+        await this.client.SendAsync(this.client.Apply(json.GetProperty("apply")), this.client.Apply(json.GetProperty("apply"))); // The second waits behind the first.
+        Assert.True(await come.WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken));
+        switch (end)
+        {
+            case "input":
+                this.client.EndInput();
+                break;
+            case "token":
+                this.client.Cancel();
+                break;
+            default:
+                await this.client.SendAsync("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":4}}", "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":3}}");
+                break;
+        }
+
+        await Task.Delay(300, TestContext.Current.CancellationToken);
+        go.Release();
+        if (end == "cancelled")
+        {
+            Assert.Equal((s0, 3), ((await this.client.TryAsync(new { project = "App.kimiproj" })).Json is var next ? Number(next) : null, next.GetProperty("answer").GetInt32()));
+            this.client.EndInput();
+        }
+
+        Assert.Equal(exit, await this.client.Server.WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken));
+        Assert.Equal(Main, this.Text("main.kimi"));
+        Assert.Equal(["App.kimiproj", "Old.kimi", "main.kimi", "t.kimi"], Directory.GetFiles(this.directory).Select(static x => Path.GetFileName(x)).Order(StringComparer.Ordinal));
+
+        void Hold()
+        {
+            if (!held)
+            {
+                held = true;
+                come.Release();
+                go.Wait(LspTestClient.Patience);
+            }
+        }
+    }
+
     // What is refused before the disk is asked: each with its reason, and with what can be sent instead.
     [Fact]
     public async Task AnInvalidRequestSaysWhatIsWrong()

@@ -17,7 +17,8 @@ namespace Kimi.Mcp;
 /// <param name="Method">The method.</param>
 /// <param name="Params">The parameters; undefined when the request has none.</param>
 /// <param name="Stop">Cancels the request.</param>
-internal sealed record McpRequest(RequestId Id, string Method, JsonElement Params, CancellationToken Stop);
+/// <param name="Publication">Is held by an answer that writes files as long as it may write. The server takes it when it ends, so that what was begun is written to its end (SPEC 23.2.3).</param>
+internal sealed record McpRequest(RequestId Id, string Method, JsonElement Params, CancellationToken Stop, SemaphoreSlim Publication);
 
 /// <summary>A request that is answered with a JSON-RPC error.</summary>
 /// <param name="code">The code.</param>
@@ -57,10 +58,12 @@ internal sealed class McpServer(Stream output, Func<McpRequest, (string Json, Ac
 
     private readonly Lock gate = new();
     private readonly Dictionary<RequestId, CancellationTokenSource> pending = [];
+    private readonly SemaphoreSlim publication = new(1, 1);
     private readonly Channel<McpRequest> requests = Channel.CreateUnbounded<McpRequest>(new() { SingleReader = true });
     private bool ended;
 
-    /// <summary>Serves one client until its input ends or it is gone. What is not answered then is cancelled, and no running check is waited for.</summary>
+    /// <summary>Serves one client until its input ends or it is gone. What is not answered then is cancelled, and no running check is waited for, but files that are being
+    /// written are written.</summary>
     /// <param name="input">The client's messages.</param>
     /// <param name="cancellationToken">Ends the server.</param>
     /// <returns>The process exit code: 0, or 130 where the token ended the server.</returns>
@@ -82,6 +85,7 @@ internal sealed class McpServer(Stream output, Func<McpRequest, (string Json, Ac
         }
         finally
         {
+            await Task.Yield(); // Off the thread of a Ctrl+C: one that waits here would keep the next from ending the process (IMPL 20.3).
             this.requests.Writer.Complete();
             lock (this.gate)
             {
@@ -91,6 +95,8 @@ internal sealed class McpServer(Stream output, Func<McpRequest, (string Json, Ac
                     stop.Cancel();
                 }
             }
+
+            await this.publication.WaitAsync(CancellationToken.None).ConfigureAwait(false); // Never given back: nothing is written any more.
         }
     }
 
@@ -202,7 +208,7 @@ internal sealed class McpServer(Stream output, Func<McpRequest, (string Json, Ac
             }
         }
 
-        this.requests.Writer.TryWrite(new(id, method, parameters, stop.Token));
+        this.requests.Writer.TryWrite(new(id, method, parameters, stop.Token, this.publication));
     }
 
     private async Task Work()
