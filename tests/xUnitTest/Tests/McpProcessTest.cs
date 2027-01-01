@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Xunit;
@@ -11,6 +12,8 @@ namespace XunitTest;
 // folder, says, and of its tests what the preparation of `kimi test` says; standard output carries the protocol alone, and the end of the input ends the process with 0.
 public sealed partial class McpProcessTest : IDisposable
 {
+    private static readonly Encoding Utf8 = new UTF8Encoding(false);
+
     private readonly string directory = Path.Combine(Path.GetTempPath(), "kimi-mcp-process-" + Guid.NewGuid().ToString("N"));
 
     public McpProcessTest() => Directory.CreateDirectory(this.directory);
@@ -105,6 +108,31 @@ public sealed partial class McpProcessTest : IDisposable
         await server.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken);
     }
 
+    // Settled design 6.7: what changed while the project file was broken, of which no state speaks then, is told once it is mended.
+    [Fact]
+    public async Task TheProcessTellsWhatChangedBehindABrokenProjectFile()
+    {
+        const string settings = "OutputKind=\"Library\" Targets={\"x86_64-unknown-linux-musl\"}";
+        Directory.CreateDirectory(Path.Combine(this.directory, "App"));
+        Write("App.kimiproj", settings);
+        Write("main.kimi", "func one() -> i32 => 1\n");
+        using var server = this.Start("csp", "--Mcp");
+        Assert.False((await Try(server, 1, "{\"project\":\"App\"}")).TryGetProperty("changed", out _));
+        Write("App.kimiproj", settings + " OutputKind=");
+        Write("main.kimi", "func one() -> i32 => 2\n");
+        Assert.Equal(["App.kimiproj"], await Changed(2));
+        Assert.Empty(await Changed(3));
+        Write("App.kimiproj", settings);
+        Assert.Equal(["App.kimiproj", "main.kimi"], await Changed(4));
+        Assert.Empty(await Changed(5));
+        server.StandardInput.Close();
+        await server.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken);
+
+        void Write(string file, string text) => File.WriteAllText(Path.Combine(this.directory, "App", file), text);
+
+        async Task<string?[]> Changed(int id) => [.. (await Try(server, id, "{\"project\":\"App\"}")).GetProperty("changed").GetProperty("items").EnumerateArray().Select(static x => x.GetProperty("file").GetString())];
+    }
+
     // The option takes no value and no input stands beside it: a wrong word ends the command before anything is served.
     [Theory]
     [InlineData("--Mcp", "true")]
@@ -148,6 +176,8 @@ public sealed partial class McpProcessTest : IDisposable
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            StandardInputEncoding = Utf8, // Else the code page of this process's console, which another process may have set.
+            StandardOutputEncoding = Utf8,
             WorkingDirectory = this.directory,
         })!;
 }
