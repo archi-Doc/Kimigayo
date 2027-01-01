@@ -98,6 +98,19 @@ public sealed class DeclarationPlacesTest
     [InlineData("#if linux // l\n\n// why\n/// f's\nfunc f() => 1\nfunc g() => 2\n", "f", Whole, "func k() => 3", "#if linux // l\n\n// why\nfunc k() => 3\nfunc g() => 2\n")]
     [InlineData("#if linux\n// why\n/// f's\nfunc f() => 1\nfunc g() => 2\n", "f", Whole, "", "func g() => 2\n")]
     [InlineData("#Test\n#if linux\nfunc f() => 1\nfunc g() => 2\n", "f", Whole, "", "func g() => 2\n")]
+    [InlineData("#if (os == \"linux\"\n    or os == \"macos\")\nfunc openFile() => 1\nfunc g() => 2\n", "openFile", Whole, "func openFile() => 9", "#if (os == \"linux\"\n    or os == \"macos\")\nfunc openFile() => 9\nfunc g() => 2\n")]
+    [InlineData("#if linux\n/* Opens\n   a file. */\nfunc f() => 1\nfunc g() => 2\n", "f", Whole, "func f() => 9", "#if linux\n/* Opens\n   a file. */\nfunc f() => 9\nfunc g() => 2\n")]
+    [InlineData("#Test\n#if windows\nfunc pathsJoin() => check(1)\nfunc g() => 2\n", "pathsJoin", Whole, "#Test\nfunc pathsJoin() => check(2)", "#if windows\n#Test\nfunc pathsJoin() => check(2)\nfunc g() => 2\n")]
+    [InlineData("#Test\n#if windows // w\n// why\n#if debug\nfunc pathsJoin() => check(1)\nfunc g() => 2\n", "pathsJoin", Whole, "/// Joins.\n#Test\nfunc pathsJoin() => check(2)", "#if windows // w\n// why\n#if debug\n/// Joins.\n#Test\nfunc pathsJoin() => check(2)\nfunc g() => 2\n")]
+    [InlineData("struct Header\n    #Offset(4)\n    #if windows\n    let length: i32\n    let kind: i32\n", "Header.length", Whole, "    #Offset(4)\n    let length: i64", "struct Header\n    #if windows\n    #Offset(4)\n    let length: i64\n    let kind: i32\n")]
+    [InlineData("#if windows\n#Test\n#if debug\nfunc f() => 1\nfunc g() => 2\n", "f", Whole, "func f() => 9", "#if windows\n#if debug\nfunc f() => 9\nfunc g() => 2\n")]
+    [InlineData("public #if linux\nfunc f() => 1\nfunc g() => 2\n", "f", Whole, "func f() => 9", "public #if linux\nfunc f() => 9\nfunc g() => 2\n")]
+    [InlineData("struct S\n    /* c */ #if linux\n        let x: i32\n    let y: i32\n", "S.x", Whole, "", "struct S\n    let y: i32\n")]
+    [InlineData("#if linux junk\nfunc f() => 1\nfunc g() => 2\n", "f", Whole, "func f() => 9", "#if linux junk\nfunc f() => 9\nfunc g() => 2\n")]
+    [InlineData("func f() => 1\n\n/*\nfunc g() => 2\nfunc h() => 3\n", "f", Whole, "func f() => 9", "func f() => 9\n\n/*\nfunc g() => 2\nfunc h() => 3\n")]
+    [InlineData("func f() => 1\n\n/*\nfunc g() => 2\nfunc h() => 3\n", "f", After, "func k() => 9", "func f() => 1\nfunc k() => 9\n\n/*\nfunc g() => 2\nfunc h() => 3\n")]
+    [InlineData("struct S\n    let x: i32\n    /*\n    let y: i32\n    let z: i32\nfunc g() => 1\n", "S.x", Whole, "", "struct S\n    /*\n    let y: i32\n    let z: i32\nfunc g() => 1\n")]
+    [InlineData("struct S\n    let x: i32\n    /*\n    let y: i32\nfunc g() => 1\n", "S", End, "    let w: i32", "struct S\n    let x: i32\n    let w: i32\n    /*\n    let y: i32\nfunc g() => 1\n")]
     [InlineData("#if linux\n    func f() => 1\nfunc g() => 2\n", "f", Whole, "    func k() => 3", "#if linux\n    func k() => 3\nfunc g() => 2\n")]
     [InlineData("#if linux\n    func f() => 1\nfunc g() => 2\n", "f", Whole, "", "func g() => 2\n")]
     [InlineData("#if linux\n    func f() => 1\nfunc g() => 2\n", "f", Before, "    func k() => 3", "#if linux\n    func k() => 3\n    func f() => 1\nfunc g() => 2\n")]
@@ -148,6 +161,64 @@ public sealed class DeclarationPlacesTest
         }
     }
 
+    // SPEC 19.1: a directive goes when the deletions of one call leave it nothing to control, however many they are and wherever they stand below it; else the next item
+    // would become conditional without an Error. It is read as the parser reads it: with a Condition of several lines, and above comments of several lines.
+    [Theory]
+    [InlineData("struct Settings\n    let a: i32\n    #if debug\n        let traceLevel: i32\n        let traceFile: string\n    let z: i32\n", "Settings.traceLevel, Settings.traceFile", "struct Settings\n    let a: i32\n    let z: i32\n")]
+    [InlineData("#if linux\n    func openUnix() => 1\n    func closeUnix() => 2\nfunc openFile() => 3\n", "closeUnix, openUnix", "func openFile() => 3\n")]
+    [InlineData("enum Event\n    Start\n    #if debug\n        Trace(string)\n        Dump\n    Stop\n", "Event.Trace, Event.Dump", "enum Event\n    Start\n    Stop\n")]
+    [InlineData("#if linux\n    #if debug\n        func a() => 1\n    #if release\n        func b() => 2\nfunc g() => 3\n", "a, b", "func g() => 3\n")]
+    [InlineData("#if linux\n    func a() => 1\n    // b's\n    func b() => 2\n\n    func c() => 3\nfunc g() => 3\n", "a, c, b", "    // b's\n\nfunc g() => 3\n")]
+    [InlineData("#if linux\n    func a() => 1\n    func b() => 2\n    func c() => 3\nfunc g() => 3\n", "a, c", "#if linux\n    func b() => 2\nfunc g() => 3\n")]
+    [InlineData("#if linux\n    group L\n        func a() => 1\n        func b() => 2\nfunc g() => 3\n", "L.a, L.b", "#if linux\n    group L\nfunc g() => 3\n")]
+    [InlineData("#if linux\n    func a() => 1\n#if debug\n    func b() => 2\nfunc g() => 3\n", "a, b", "func g() => 3\n")]
+    [InlineData("#if (os == \"linux\"\n    or os == \"macos\")\n    func openFile() => 1\nfunc g() => 2\n", "openFile", "func g() => 2\n")]
+    [InlineData("#if (os == \"linux\" or\n    os == \"macos\")\n    func openFile() => 1\nfunc g() => 2\n", "openFile", "func g() => 2\n")]
+    [InlineData("#if linux\n    /* Opens a file\n       as Unix does. */\n    func openUnix() => 1\nfunc g() => 2\n", "openUnix", "func g() => 2\n")]
+    [InlineData("#if linux\n    func openUnix() => 1\n    /* later:\n       closeUnix */\nfunc g() => 2\n", "openUnix", "    /* later:\n       closeUnix */\nfunc g() => 2\n")]
+    [InlineData("/// Opens.\n#if linux\nfunc openFile() => 1\nfunc g() => 2\n", "openFile", "/// Opens.\nfunc g() => 2\n")]
+    public void ADirectiveThatIsLeftNothingGoes(string text, string names, string expected)
+    {
+        var (session, state) = Lone(text);
+        var (changes, candidate) = session.Prepare(state, [.. names.Split(", ").Select(x => Named(state.Input, x, Whole, string.Empty))]);
+        Assert.Empty(changes.Failures);
+        Assert.Equal(expected, candidate!.States[InputKey.File(state.Input)].Content!.Text);
+    }
+
+    // It is asked of the whole call: what another edit takes, leaves or puts below the directive counts, and what it puts behind the block only where it is deeper.
+    [Fact]
+    public void ADirectiveStaysForWhatTheCallLeavesIt()
+    {
+        var (session, state) = Lone("#if linux\n    // a's\n    func a() => 1\n    func b() => 2\nfunc g() => 3\n");
+        var file = state.Input;
+        Assert.Equal("func g() => 3\n", Made(Gone("a"), Named(file, "b", Whole, string.Empty, "    func b() => 2\n")));
+        Assert.Equal("func g() => 3\n", Made(Gone("a"), new DocumentEdit.Replace(file, "    func b() => 2\n", string.Empty)));
+        Assert.Equal("// gone\nfunc g() => 3\n", Made(Gone("a"), Named(file, "b", Whole, "// gone")));
+        Assert.Equal("#if linux\n    // a's\n    func b() => 9\nfunc g() => 3\n", Made(Gone("a"), Named(file, "b", Whole, "    func b() => 9")));
+        Assert.Equal("#if linux\n    // a's\n\n    func k() => 4\nfunc g() => 3\n", Made(Gone("a"), Gone("b"), Named(file, "b", After, "\n    func k() => 4")));
+        Assert.Equal("#if linux\n    // a's\n    func k() => 4\nfunc g() => 3\n", Made(Gone("a"), Gone("b"), Named(file, "b", Before, "    func k() => 4")));
+        Assert.Equal("func k() => 4\nfunc g() => 3\n", Made(Gone("a"), Gone("b"), Named(file, "g", Before, "func k() => 4")));
+        Assert.Equal("func g() => 4\n", Made(Gone("a"), Gone("b"), Named(file, "g", Whole, "func g() => 4")));
+        Assert.Equal("func k() => 4\n", Made(Gone("a"), new DocumentEdit.Replace(file, "    func b() => 2\nfunc g() => 3", "func k() => 4")));
+        Assert.Equal("// A's\nfunc g() => 3\n", Made(Gone("a"), Gone("b"), new DocumentEdit.Replace(file, "    // a's\n", "// A's\n")));
+
+        // One that the call edits itself is what the call makes of it; and a quotation alone takes what it quotes.
+        Assert.Equal("func g() => 3\n", Made(new DocumentEdit.Replace(file, "#if linux\n    // a's\n", string.Empty), Gone("a"), Gone("b")));
+        Assert.Equal("#if linux\n    // a's\n    func a() => 1\nfunc g() => 3\n", Made(new DocumentEdit.Replace(file, "    func b() => 2\n", string.Empty)));
+
+        // At the level of the directive what stands behind its item is not below it.
+        (session, state) = Lone("#if linux\nfunc a() => 1");
+        Assert.Equal("\nfunc k() => 4", Made(Gone("a"), Named(file, "a", After, "func k() => 4")));
+
+        DocumentEdit.Declared Gone(string name) => Named(file, name, Whole, string.Empty);
+
+        string Made(params DocumentEdit[] edits)
+        {
+            var (changes, candidate) = session.Prepare(state, edits);
+            return candidate?.States[InputKey.File(file)].Content!.Text ?? string.Join(", ", changes.Failures.Select(static x => $"{x.Edit} {x.Reason} {x.Other}"));
+        }
+    }
+
     // A name that means none or several fails with what it found: the line of each, and the shortest name that means it alone, or that none does.
     [Theory]
     [InlineData(Boxes, "A.Box.init", "SeveralDeclarations", "3:8 A.Box.init()", "6:8 A.Box<T>.init")]
@@ -179,6 +250,12 @@ public sealed class DeclarationPlacesTest
     // A text with an Error may have more than it gives: how many of its items have no name that is known.
     [InlineData("struct S\n    func total -> i32\n    pubic func f() => 1\n    func g() => 2\n", "S.total", "NoDeclaration 2 unread")]
     [InlineData("func f() -> string => \"n \\(g(1)\"\nfunc h() => print(\"x\")\nfunc k() => ()\n", "h", "NoDeclaration 0 unread")]
+
+    // An item that could not be read and has the Name may be the one that is meant, where the name leaves a list out; the name that is then offered leaves none out.
+    [InlineData("pubic func total(x: i32) -> i32 => x\nfunc total(x: i64) -> i64 => x\n", "total", "SeveralDeclarations 1 unread", "1:5 total(i64)", "0:11 -")]
+    [InlineData("struct Box<T>\n    let x: i32\n    pubic init(x: i32)\n        self.x = x\n    init()\n        self.x = 0\n", "Box.init", "SeveralDeclarations 1 unread", "4:4 Box<T>.init()", "2:10 -")]
+    [InlineData("struct Box<T>\n    pubic init(x: i32)\n    init()\n        a()\n", "Box<T>.init", "SeveralDeclarations 1 unread", "2:4 Box<T>.init()", "1:10 -")]
+    [InlineData("func f(x: i32) => 1\nfunc f(x: i64) => 2\npubic func g() => f(1)\n", "f", "SeveralDeclarations 1 unread", "0:5 f(i32)", "1:5 f(i64)", "2:18 -")]
     public void ANameThatMeansNotOneDeclarationIsNoPlace(string text, string name, string expected, params string[] places)
     {
         var (session, state) = Lone(text);
@@ -186,7 +263,7 @@ public sealed class DeclarationPlacesTest
         Assert.Equal(expected, string.Join(" ", [failure.Reason, .. failure.Search!.Gaps.Select(static x => $"{x.Unread} unread")]));
         Assert.Equal(places, failure.Places!.Select(static x => $"{x.Range.Start.Line}:{x.Range.Start.Character} {x.Name ?? "-"}"));
         Assert.Equal((name, 1, places.Length, 0), (failure.Name, failure.Search.Files, failure.Found, failure.Other));
-        Assert.All(failure.Places!, x => Assert.Equal((state.Input, x.Range.Start.Line + 1, true), (x.File, x.Line.Line, x.InDocument)));
+        Assert.All(failure.Places!, x => Assert.Equal((state.Input, x.Range.Start.Line + 1, true), (x.File, x.Line.Line, x.InDocument || x.Name is null)));
     }
 
     // A part that is not there, or not surely there, is no place: with the line that shows it, and the parts that the declaration does give.
@@ -213,6 +290,12 @@ public sealed class DeclarationPlacesTest
     [InlineData("func f()\n    a() // see \"\"\"\n    b(\"n \\(g(1)\")\nfunc g() => print(\"x\")\nfunc h() => ()\n", "f", "EndUnsure 3:0", Whole, Signature, Body, After, End)]
     [InlineData("func 5() => 0\nfunc usage() -> string => \"\"\"Usage: app\nhelp\n\"\"\"\nfunc h() => 3\n", "usage", "EndUnsure 2:0", Whole, Signature, Body, After, End)]
     [InlineData("func 5() => 0\nfunc f()\n    a()\n/* old\nb()\n*/\n    c()\nfunc h() => 3\n", "f", "EndUnsure 3:0", Whole, Signature, Body, After, End)]
+
+    // What stands less deep is never taken for the declaration's in such a text, also where it would go on in something.
+    [InlineData("func main()\n    if a\n        func step() => \"n \\(g(1)\"\n    else => print(\"x\")\n    b()\n", "main.step", "EndUnsure 3:4", Whole, Signature, Body, After, End)]
+    [InlineData("func usage() -> string => \"\"\"Usage: app\nhelp\nfunc h() => 3\nfunc version() -> string => \"\"\"1.0\"\"\"\nfunc k() => 4\n", "usage", "EndUnsure 1:0", Whole, Signature, Body, After, End)]
+    [InlineData("func usage() -> string => \"\"\"\nUsage: app\n\nfunc h() => 3\nfunc version() -> string => \"\"\"\n1.0\n\"\"\"\nfunc k() => 4\n", "usage", "EndUnsure 1:0", Whole, Signature, Body, After, End)]
+    [InlineData("func run()\n    // all of src/*.kimi\n    let name = \"n \\(g(1)\"\nfunc h() => print(\"x\")\nfunc k() => ()\n", "run", "EndUnsure 3:0", Whole, Signature, Body, After, End)]
     public void APartThatIsNotSurelyThereIsNoPlace(string text, string name, string expected, params string[] refused)
     {
         var (session, state) = Lone(text);
@@ -242,6 +325,20 @@ public sealed class DeclarationPlacesTest
         var (session, state) = Lone(text);
         var (changes, candidate) = session.Prepare(state, [Named(state.Input, name, part, given, quotation)]);
         Assert.Equal(expected, changes.Failures is [var x] ? $"{x.Reason} {x.Found} in {Ranged(x.Searched!.Value)}" : candidate!.States[InputKey.File(state.Input)].Content!.Text);
+    }
+
+    // A name that writes every list is not in doubt, nor one whose last Name nothing unread has as a word.
+    [Theory]
+    [InlineData("pubic func total(x: i32) -> i32 => x\nfunc total(x: i64) -> i64 => x\n", "total(i64)", Body, "pubic func total(x: i32) -> i32 => x\nfunc total(x: i64) -> i64 => 3\n")]
+    [InlineData("func f() => 1\npubic func g() => 2\n", "f", Body, "func f() => 3\npubic func g() => 2\n")]
+    [InlineData("func f() => 1\npubic func off() => 2\n", "f", Body, "func f() => 3\npubic func off() => 2\n")]
+    [InlineData("struct Box\n    let f: i32 = 1\npubic struct Box<T>\n    let f: i32 = 2\n", "Box.f", Whole, "struct Box\n3\npubic struct Box<T>\n    let f: i32 = 2\n")]
+    public void ANameThatIsNotInDoubtGoesOn(string text, string name, string part, string expected)
+    {
+        var (session, state) = Lone(text);
+        var (changes, candidate) = session.Prepare(state, [Named(state.Input, name, part, "3")]);
+        Assert.Empty(changes.Failures);
+        Assert.Equal(expected, candidate!.States[InputKey.File(state.Input)].Content!.Text);
     }
 
     // Edits by name go together as others do, all on the base: they overlap or not, and at one place the deeper text stands first, so that it is in what it was
@@ -282,6 +379,8 @@ public sealed class DeclarationPlacesTest
     [InlineData("// one\n    // two\nfunc f() => 1\n", "f", Whole, "", "0:0-2:0")]
     [InlineData("a() // one\n/// far\n\n// near\n/// f's\nfunc f() => 1\n", "f", Whole, "", "3:0-4:0")]
     [InlineData("// one\n#if linux\n// two\nfunc f() => 1\n", "f", Whole, "// gone", "0:0-1:0")]
+    [InlineData("// one\n#if linux\n    // two\n    func f() => 1\n", "f", Whole, "", "0:0-1:0")]
+    [InlineData("#if linux\n    func e() => 0\n    // two\n    func f() => 1\n", "f", Whole, "", "2:0-3:0")]
     [InlineData("// one\n\nfunc f() => 1\n", "f", Whole, "", "")]
     [InlineData("// one\nfunc f() => 1\n", "f", Whole, "func g() => 1", "")]
     [InlineData("// one\nfunc f() => 1\n", "f", Body, "", "")]
@@ -327,6 +426,11 @@ public sealed class DeclarationPlacesTest
         Assert.Equal("ProjectOrLockFile App.kimi.lock.json", Told(At("App.kimi.lock.json"), "W"));
         Assert.Equal("OutsideTheProject out.kimi", Told(At("../out.kimi"), "out"));
 
+        // What could not be read in another document may be the one that is meant; where the document is named, that one is not searched.
+        (session, state) = Project(string.Empty, ("a.kimi", "group W\n    func x(y: i32) => 1\n"), ("b.kimi", "group W\n    pubic func x(y: i64) => 2\n"));
+        Assert.Equal("SeveralDeclarations App.kimiproj 2: a.kimi 1 W.x(i32), b.kimi 1 -", Told(state.Input, "W.x"));
+        Assert.Empty(session.Prepare(state, [Named(At("a.kimi"), "W.x", Whole, "x")]).Changes.Failures);
+
         string Told(SourceIdentity file, string name)
         {
             var x = Assert.Single(session.Prepare(state, [Named(file, name, Whole, "x")]).Changes.Failures);
@@ -366,16 +470,17 @@ public sealed class DeclarationPlacesTest
     // SPEC 19.1, 19.3: whatever is deleted below a directive, nothing beside it is selected, or excluded, by that without an Error: with the directive at the item's
     // level, above a block, in another one, and with an arm of a #switch, which stays and then has no item.
     [Theory]
-    [InlineData("#if linux\nfunc f() => 1\nfunc g() => 2\n", 2, 0)]
-    [InlineData("#if linux\n    func f() => 1\nfunc g() => 2\n", 1, 1)]
-    [InlineData("#if windows\n    func f() => 1\n    func e() => 0\n#if linux\n    func f() => 2\nfunc g() => 2\n", 2, 0)]
-    [InlineData("struct S\n    #if linux\n        // why\n        #if debug\n            let x: i32\n\n    #if windows\n    #if debug\n        let y: i32\n    let z: i32\n", 2, 2)]
-    [InlineData(Switch, 3, 0)]
-    public void ADeletionLeavesItsNeighboursAsTheyAre(string text, int alone, int withADirective)
+    [InlineData("#if linux\nfunc f() => 1\nfunc g() => 2\n", 2, 0, 0)]
+    [InlineData("#if linux\n    func f() => 1\nfunc g() => 2\n", 1, 1, 0)]
+    [InlineData("#if linux\n    func f() => 1\n    #if debug\n        func e() => 0\n    func d() => 0\nfunc g() => 2\n", 3, 1, 3)]
+    [InlineData("#if windows\n    func f() => 1\n    func e() => 0\n#if linux\n    func f() => 2\nfunc g() => 2\n", 2, 0, 0)]
+    [InlineData("struct S\n    #if linux\n        // why\n        #if debug\n            let x: i32\n\n    #if windows\n    #if debug\n        let y: i32\n    let z: i32\n", 2, 2, 0)]
+    [InlineData(Switch, 3, 0, 0)]
+    public void ADeletionLeavesItsNeighboursAsTheyAre(string text, int alone, int withADirective, int together)
     {
-        var counts = new int[6];
+        var counts = new int[7];
         Assert.Empty(new Edited(text, counts).Differences);
-        Assert.Equal((alone, withADirective), (counts[1], counts[2]));
+        Assert.Equal((alone, withADirective, together), (counts[1], counts[2], counts[6]));
     }
 
     // Over every eighth stored program; the other ones by AllStoredPrograms.
@@ -388,11 +493,11 @@ public sealed class DeclarationPlacesTest
     private static void Sweep(int step)
     {
         var programs = WrittenDeclarationsTest.Programs().Where((_, i) => i % step == 0).ToArray();
-        var counts = new int[6];
+        var counts = new int[7];
         var differences = programs.AsParallel().SelectMany(x => new Edited(x.Source, counts).Differences.Select(y => $"{x.Name}: {y}")).Order(StringComparer.Ordinal).ToArray();
-        TestContext.Current.SendDiagnosticMessage($"{programs.Length} programs: {string.Join(", ", new[] { "named", "deleted", "deleted with a directive", "left with an Error", "names offered", "not sure" }.Zip(counts))}");
+        TestContext.Current.SendDiagnosticMessage($"{programs.Length} programs: {string.Join(", ", new[] { "named", "deleted", "deleted with a directive", "left with an Error", "names offered", "not sure", "deleted together" }.Zip(counts))}");
         Assert.True(differences.Length == 0, $"{differences.Length}\n{string.Join('\n', differences.Take(40))}");
-        Assert.True(counts[0] > 3_000 / step && counts[1] > 1_500 / step && counts[2] > 0 && counts[4] > 100 / step, string.Join(", ", counts));
+        Assert.True(counts[0] > 3_000 / step && counts[1] > 1_500 / step && counts[2] > 0 && counts[4] > 100 / step && (counts[6] > 20 || step > 1), string.Join(", ", counts));
     }
 
     private static DocumentEdit.Declared Named(SourceIdentity file, string name, string part, string given, string? quotation = null) => new(file, name, Enum.Parse<DeclarationPart>(part), quotation, given);
@@ -436,6 +541,17 @@ public sealed class DeclarationPlacesTest
             foreach (var x in this.named)
             {
                 this.AskByName(x.Written, x.Full, x.Bare);
+            }
+
+            // Neighbors below one directive, in pairs and all together.
+            foreach (var directive in this.written.Directives)
+            {
+                var below = this.named.Where(x => directive.ConditionEnd <= x.Written.Start && x.Written.End <= directive.End && this.named.Count(y => y.Full.SequenceEqual(x.Full)) == 1).ToArray();
+                below = [.. below.Where(x => !below.Any(y => y.Written.Start < x.Written.Start && x.Written.End <= y.Written.End))];
+                foreach (var some in below.Zip(below.Skip(1), static (x, y) => new[] { x, y }).Append(below).Where(static x => x.Length > 1))
+                {
+                    this.DeleteAll([.. some.Select(static x => x.Written)], [.. some.Select(static x => Written(x.Full, 0))]);
+                }
             }
         }
 
@@ -515,12 +631,18 @@ public sealed class DeclarationPlacesTest
             // The bare name: those without a list, else all; each name that is offered means the declaration at its place alone.
             var alike = this.named.Where(y => y.Bare.SequenceEqual(bare)).ToArray();
             var meant = alike.Any(y => y.Full.SequenceEqual(bare)) ? alike.Where(y => y.Full.SequenceEqual(bare)).ToArray() : alike;
+            var unread = bare.SequenceEqual(meant[0].Full) ? 0 : this.written.Items.Count(y => y.Name.Length == 0 && Tokens(this.source[y.Header..y.End]).Contains(bare[^1]));
             var (place, failure) = this.Ask(Written(bare, x.Start), DeclarationPart.Signature, "x");
-            this.Check(x, failure?.Reason is null or EditReason.EndUnsure or EditReason.PartGuessed ? meant.Length == 1 : failure.Reason == EditReason.SeveralDeclarations && failure.Found == meant.Length, $"the bare name means {failure?.Found ?? 1} for {meant.Length}");
+            this.Check(x, failure?.Reason is null or EditReason.EndUnsure or EditReason.PartGuessed ? meant.Length + unread == 1 : failure.Reason == EditReason.SeveralDeclarations && failure.Found == meant.Length + unread, $"the bare name means {failure?.Found ?? 1} for {meant.Length}");
             foreach (var offered in failure is { Reason: EditReason.SeveralDeclarations } ? failure.Places! : [])
             {
                 var at = new SourceDocument("p.kimi", this.source).GetTextSpan(offered.Range);
-                var same = this.named.Single(y => y.Written.Name == at);
+                if (this.named.SingleOrDefault(y => y.Written.Name == at) is not { Written: not null } same)
+                {
+                    this.Check(x, offered.Name is null, "a name is offered for what could not be read");
+                    continue;
+                }
+
                 this.Check(x, offered.Name is null == this.named.Count(y => y.Full.SequenceEqual(same.Full)) > 1, $"{offered.Name ?? "no name"} is offered");
                 if (offered.Name is { } name)
                 {
@@ -547,7 +669,7 @@ public sealed class DeclarationPlacesTest
                 return;
             }
 
-            this.Check(x, place.End == behind && place.Start >= first && this.source[first..place.Start].Split('\n').All(static x => x.Trim() is "" or ['/', '/', ..] or ['#', 'i', 'f', ..]), "another whole");
+            this.Check(x, place.End == behind && place.Start >= first && this.IsOfDirectives(first, place.Start), "another whole");
             var body = this.LineStart(x.Body.Start);
             var lines = this.source[body..x.Body.Start].Trim().Length == 0;
             foreach (var (part, from, to) in new[] { (DeclarationPart.Whole, place.Start, place.End), (DeclarationPart.Signature, x.Header, x.SignatureEnd), (DeclarationPart.Body, lines ? body : x.Body.Start, lines ? behind : x.Body.End) })
@@ -571,27 +693,41 @@ public sealed class DeclarationPlacesTest
             this.Check(x, named.Select(static x => string.Concat(x.Full)).Where(static x => !x.EndsWith("added_1()", StringComparison.Ordinal)).SequenceEqual(this.named.Select(static x => string.Concat(x.Full))) && written.Items.Count == this.written.Items.Count + 1, $"{part} changes another");
         }
 
-        // What is deleted goes with what stands in it, and nothing else becomes selected, or is not any more, without an Error.
         private void Delete(WrittenDeclaration x, string called, int first, int behind)
         {
             var (place, failure) = this.Ask(called, DeclarationPart.Whole, string.Empty);
-            this.Check(x, failure is null && place.Start <= first && place.End == behind && this.source[place.Start..first].Split('\n').All(static x => x.Trim() is "" or ['/', '/', ..] or ['#', 'i', 'f', ..]), "takes another line");
+            this.Check(x, failure is null && place.Start <= first && place.End == behind && this.IsOfDirectives(place.Start, first), "takes another line");
             Interlocked.Increment(ref this.counts[place.Start < first ? 2 : 1]);
-            var (written, named) = this.Read(this.Made);
+            this.DeleteAll([x], [called]);
+        }
+
+        // What is deleted goes with what stands in it, and nothing else becomes selected, or is not any more, without an Error.
+        private void DeleteAll(WrittenDeclaration[] all, string[] called)
+        {
+            var (changes, candidate) = this.session.Prepare(this.state, [.. called.Select(x => new DocumentEdit.Declared(this.state.Input, x, DeclarationPart.Whole, null, string.Empty))]);
+            if (changes.Failures.Count != 0)
+            {
+                this.Check(all[0], all.Length > 1 && !this.written.Complete, "is not deleted");
+                return;
+            }
+
+            Interlocked.Add(ref this.counts[6], all.Length > 1 ? 1 : 0);
+            var made = candidate!.States[InputKey.File(this.state.Input)].Content!.Text;
+            var (written, named) = this.Read(made);
             if (!this.written.Complete || !written.Complete)
             {
                 Interlocked.Increment(ref this.counts[3]);
                 return;
             }
 
-            var gone = this.named.Where(y => x.Start <= y.Written.Start && y.Written.End <= x.End).ToArray();
-            this.Check(x, named.Select(static x => string.Concat(x.Full)).SequenceEqual(this.named.Except(gone).Select(static x => string.Concat(x.Full))), "its deletion changes the list otherwise");
-            foreach (var (before, after) in this.selected.Zip(Selected(this.Made)))
+            var gone = this.named.Where(y => all.Any(x => x.Start <= y.Written.Start && y.Written.End <= x.End)).ToArray();
+            this.Check(all[0], named.Select(static x => string.Concat(x.Full)).SequenceEqual(this.named.Except(gone).Select(static x => string.Concat(x.Full))), "its deletion changes the list otherwise");
+            foreach (var (before, after) in this.selected.Zip(Selected(made)))
             {
                 var left = before.ToList();
-                this.Check(x, after.All(left.Remove), "its deletion selects another");
+                this.Check(all[0], after.All(left.Remove), $"the deletion of {string.Join(", ", called)} selects another");
                 var names = gone.SelectMany(y => this.source.Substring(y.Written.Name.Start, y.Written.Name.Length).Split('.')).Select(static x => x.Trim()).ToList();
-                this.Check(x, left.TrueForAll(names.Remove), $"its deletion excludes {string.Join(' ', left)}");
+                this.Check(all[0], left.TrueForAll(names.Remove), $"the deletion of {string.Join(", ", called)} excludes {string.Join(' ', left)}");
             }
         }
 
@@ -599,7 +735,21 @@ public sealed class DeclarationPlacesTest
         {
             var (changes, candidate) = this.session.Prepare(this.state, [new DocumentEdit.Declared(this.state.Input, name, part, null, given)]);
             this.Made = candidate?.States[InputKey.File(this.state.Input)].Content!.Text ?? string.Empty;
-            return changes.Failures is [var failure] ? (default, failure) : (changes.Changes[0].Edits![0] is var edit ? new(edit.Start, edit.Length) : default, null);
+            return changes.Failures is [var failure] ? (default, failure) : (changes.Changes[0].Edits is [var first, ..] edits ? SourceSpan.FromBounds(first.Start, edits[^1].End) : default, null);
+        }
+
+        // Whether the lines from one to in front of another are blank, comments or those of directives.
+        private bool IsOfDirectives(int from, int to)
+        {
+            for (var line = from; line < to; line = this.NextLine(line))
+            {
+                if (this.source[line..this.NextLine(line)].Trim() is not ("" or ['/', '/', ..]) && !this.written.Directives.Any(x => this.LineStart(x.Start) <= line && line < x.ConditionEnd))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         private int LineStart(int at) => this.source.LastIndexOfAny(['\r', '\n'], Math.Max(at - 1, 0), at == 0 ? 0 : at) + 1;

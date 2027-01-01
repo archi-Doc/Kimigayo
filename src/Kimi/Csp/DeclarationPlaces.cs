@@ -28,6 +28,7 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
 {
     private const int MaximumChosen = 6;
     private readonly Dictionary<SourceIdentity, Listing> listings = [];
+    private readonly List<(int Edit, Listing In, int Start)> deleted = [];
     private readonly List<(int Edit, FoundPlace Comment)> commentsLeft = [];
 
     /// <summary>Gets the line comments that stand directly above what an edit deletes, and stay.</summary>
@@ -41,69 +42,134 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
     public (EditFailure? Failure, DocumentEdit? Edit) Decide(int number, DocumentEdit.Declared edit, SourceIdentity[] files)
     {
         var searched = Array.ConvertAll(files, this.List);
-        if (searched is [{ Unread: null }] && files[0] == edit.File)
+        if (searched is [{ Written: null }] && files[0] == edit.File)
         {
             return (new(number, EditReason.NotUtf8, edit.File), null);
         }
 
         var all = searched.SelectMany(static x => x.Items).ToArray();
-        var meant = Meant(all, Plain(edit.Name));
-        if (meant is not [var one])
+        var name = Plain(edit.Name);
+        var meant = Meant(all, name);
+
+        // Where a name leaves a list out, an item that could not be read and has the last Name may be the one that is meant.
+        var unread = meant is not [var first, ..] || IsWhole(first, name) ? [] : searched.SelectMany(x => Unread(x, first.Path.Last(static y => !IsList(y)).Split('.')[^1])).ToArray();
+        if (meant.Length != 1 || unread.Length != 0)
         {
             // Each spelling of one of them can mean only those that have the same Names around it.
             var rivals = meant.Length == 0 ? [] : Array.FindAll(all, x => Fits(x.Path, string.Concat(meant[0].Path.Where(static x => !IsList(x)))));
             FoundPlace[] places = [.. meant.Take(ChangeSet.MaximumPlaces).Select(x =>
             {
-                var alone = Shortest(x, rivals);
-                return PlaceOf(x, x.Written.Name) with { Name = alone ?? Shortest(x, Array.FindAll(rivals, y => y.File == x.File)), InDocument = alone is null || edit.File == x.File };
-            })];
-            var gaps = searched.Where(static x => !x.Complete).Select(static x => (x.File, x.Unread)).ToArray();
-            return (new(number, meant.Length == 0 ? EditReason.NoDeclaration : EditReason.SeveralDeclarations, edit.File, 0, null, meant.Length, places) { Search = new(files.Length, gaps) }, null);
+                var alone = Shortest(x, rivals, unread.Length != 0);
+                return PlaceOf(x.In, x.Written.Name) with { Name = alone ?? Shortest(x, Array.FindAll(rivals, y => y.In == x.In), unread.Length != 0), InDocument = alone is null || edit.File == x.In.File };
+            }).Concat(unread).Take(ChangeSet.MaximumPlaces)];
+            var gaps = searched.Where(static x => x.Written is not { Complete: true }).Select(static x => (x.File, x.Written?.Items.Count - x.Items.Count)).ToArray();
+            return (new(number, meant.Length == 0 ? EditReason.NoDeclaration : EditReason.SeveralDeclarations, edit.File, 0, null, meant.Length + unread.Length, places) { Search = new(files.Length, gaps) }, null);
         }
 
-        var deletes = edit.Part == DeclarationPart.Whole && edit.Quotation is null && Plain(edit.Text).Length == 0;
-        var (reason, place, indent) = PartOf(one, edit.Part, deletes);
+        var (one, text) = (meant[0], meant[0].In.Text!);
+        var (reason, place, indent) = PartOf(one, edit.Part);
         if (reason is not null)
         {
-            var parts = Array.FindAll(Enum.GetValues<DeclarationPart>(), x => PartOf(one, x, false).Reason is null);
-            return (new(number, reason.Value, one.File, 0, null, 1, [PlaceOf(one, place)]) { Parts = parts }, null);
+            var parts = Array.FindAll(Enum.GetValues<DeclarationPart>(), x => PartOf(one, x).Reason is null);
+            return (new(number, reason.Value, one.In.File, 0, null, 1, [PlaceOf(one.In, place)]) { Parts = parts }, null);
+        }
+
+        // A new text for the whole leaves the directives before the header: one that the declaration begins with where it is, one below an Attribute above the text.
+        var kept = string.Empty;
+        if (edit.Part == DeclarationPart.Whole && edit.Quotation is null && Plain(edit.Text).Length == 0)
+        {
+            this.deleted.Add((number, one.In, place.Start));
+        }
+        else if (edit.Part == DeclarationPart.Whole)
+        {
+            foreach (var directive in one.In.Written!.Directives.Where(x => one.Written.Start <= x.Start && x.Start < one.Written.Header))
+            {
+                var lines = LinesOf(text, directive);
+                (place, kept) = lines.Start == place.Start ? (SourceSpan.FromBounds(lines.End, place.End), kept) : (place, kept + text.SourceText[lines.Start..lines.End]);
+            }
         }
 
         if (edit.Quotation is { } quotation)
         {
-            return (null, new DocumentEdit.Replace(one.File, quotation, edit.Text, place));
-        }
-
-        var line = one.Text.GetPosition(place.Start).Line;
-        var comment = line;
-        while (deletes && comment > 0 && Code(one.Text, comment - 1).StartsWith("//", StringComparison.Ordinal))
-        {
-            comment--;
-        }
-
-        if (comment < line)
-        {
-            this.commentsLeft.Add((number, PlaceOf(one, SourceSpan.FromBounds(one.Text.LineStarts[comment], place.Start))));
+            return (null, new DocumentEdit.Replace(one.In.File, quotation, edit.Text, place));
         }
 
         // Whole lines stay whole: a text gets a line end where its place ends in one or stands behind one. At the end of a document without one it is put first.
-        var ended = place.End == 0 || one.Text.SourceText[place.End - 1] is '\r' or '\n';
-        var text = edit.Text is "" || (ended && edit.Text[^1] is '\r' or '\n') ? edit.Text : ended ? edit.Text + "\n" : place.Length == 0 ? "\n" + edit.Text : edit.Text;
-        return (null, new DocumentEdit.Splice(one.File, place, text, indent));
+        var ended = place.End == 0 || text.SourceText[place.End - 1] is '\r' or '\n';
+        var given = edit.Text is "" || (ended && edit.Text[^1] is '\r' or '\n') ? edit.Text : ended ? edit.Text + "\n" : place.Length == 0 ? "\n" + edit.Text : edit.Text;
+        return (null, new DocumentEdit.Splice(one.In.File, place, kept + given, indent));
     }
 
-    private static FoundPlace PlaceOf(Named one, SourceSpan span)
+    /// <summary>Adds to the edits of a document what goes with the declarations that they delete by name: the lines of each directive that is left with nothing to
+    /// control, since it would control the next item (SPEC 19.1); and tells which comments stay above all that.</summary>
+    /// <param name="file">The document.</param>
+    /// <param name="edits">Its edits, in the order of their places.</param>
+    /// <returns>The edits, in the order of their places.</returns>
+    public TextEdit[] Complete(SourceIdentity file, TextEdit[] edits)
     {
-        var range = one.Text.GetSourceRange(span);
-        return new(one.File, range, DiagnosticOwner.ExcerptLine(one.Text, range));
+        var gone = this.deleted.FindAll(x => x.In.File == file);
+        if (gone is not [var (_, listing, _), ..])
+        {
+            return edits;
+        }
+
+        // The inner ones first: an outer one may control nothing but them.
+        var text = listing.Text!;
+        foreach (var directive in listing.Written!.Directives.Reverse())
+        {
+            // What the edits leave below it, to the end of its last line; what they put behind that is below it only where it is indented more.
+            var (end, level) = (TextEdits.Start(text, LineOf(text, directive.End) + 1), Indent(text, LineOf(text, directive.Start)));
+            var below = edits.Where(x => directive.ConditionEnd <= x.Start && x.Start <= end)
+                .Select(x => new TextEdit(x.Start, Math.Min(x.Length, end - x.Start), (x.End > end || x.Start == end) && IndentOf(x.Text) <= level ? string.Empty : x.Text)).ToArray();
+            if (gone.FindLast(x => directive.ConditionEnd <= x.Start && x.Start < end) is { In: not null } last && !edits.Any(x => x.Start < directive.ConditionEnd && directive.Start < x.End) &&
+                Plain(TextEdits.Apply(text.SourceText[directive.ConditionEnd..end], below, directive.ConditionEnd)).Length == 0)
+            {
+                var lines = LinesOf(text, directive);
+                edits = [.. edits.Append(new(lines.Start, Math.Min(lines.End, below[0].Start) - lines.Start, string.Empty)).OrderBy(static x => x.Start).ThenBy(static x => x.Length != 0)];
+                gone.Add((last.Edit, listing, lines.Start));
+            }
+        }
+
+        foreach (var (edit, _, start) in gone)
+        {
+            var (line, comment) = (LineOf(text, start), LineOf(text, start));
+            while (comment > 0 && Code(text, comment - 1).StartsWith("//", StringComparison.Ordinal) && !edits.Any(x => x.Start < text.LineStarts[comment] && text.LineStarts[comment - 1] < x.End))
+            {
+                comment--;
+            }
+
+            if (comment < line)
+            {
+                this.commentsLeft.Add((edit, PlaceOf(listing, SourceSpan.FromBounds(text.LineStarts[comment], start))));
+            }
+        }
+
+        return edits;
     }
+
+    private static FoundPlace PlaceOf(Listing listing, SourceSpan span)
+    {
+        var range = listing.Text!.GetSourceRange(span);
+        return new(listing.File, range, DiagnosticOwner.ExcerptLine(listing.Text, range));
+    }
+
+    // The items of a document that could not be read and have a Name as a word, each at that word.
+    private static IEnumerable<FoundPlace> Unread(Listing listing, string name)
+        => from item in listing.Written?.Items ?? []
+           where item.Name.Length == 0
+           let word = Regex.Match(listing.Text!.SourceText[item.Header..item.End], $@"\b{Regex.Escape(name)}\b")
+           where word.Success
+           select PlaceOf(listing, new(item.Header + word.Index, word.Length));
 
     // Those that a name can mean: the one whose every list it writes, else each that has more.
     private static Named[] Meant(Named[] among, string name)
     {
         var fitting = Array.FindAll(among, x => Fits(x.Path, name));
-        return Array.FindAll(fitting, x => x.Path.Sum(static x => x.Length) == name.Length) is { Length: > 0 } whole ? whole : fitting;
+        return Array.FindAll(fitting, x => IsWhole(x, name)) is { Length: > 0 } whole ? whole : fitting;
     }
+
+    // Whether a name that fits writes every list, too.
+    private static bool IsWhole(Named one, string name) => one.Path.Sum(static x => x.Length) == name.Length;
 
     // Whether a name writes the Names of a path and, where it writes a list, that list.
     private static bool Fits(ReadOnlySpan<string> path, ReadOnlySpan<char> name)
@@ -111,10 +177,10 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
 
     private static bool IsList(string piece) => piece[0] is '<' or '(';
 
-    // The shortest name that means one declaration alone, by the choice of its lists; of more than a few the outer ones are always written.
-    private static string? Shortest(Named one, Named[] among)
+    // The shortest name that means one declaration alone, by the choice of its lists, or the whole one alone; of more than a few the outer ones are always written.
+    private static string? Shortest(Named one, Named[] among, bool whole)
     {
-        int[] lists = [.. Enumerable.Range(0, one.Path.Length).Where(x => IsList(one.Path[x])).TakeLast(MaximumChosen)];
+        int[] lists = [.. Enumerable.Range(0, one.Path.Length).Where(x => !whole && IsList(one.Path[x])).TakeLast(MaximumChosen)];
         return Enumerable.Range(0, 1 << lists.Length)
             .Select(choice => string.Concat(one.Path.Where((_, i) => Array.IndexOf(lists, i) is var list && (list < 0 || (choice & (1 << list)) != 0))))
             .OrderBy(static x => x.Length)
@@ -132,10 +198,26 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
     [GeneratedRegex(@"(?:\s|//[^\r\n]*|/\*.*?\*/)+", RegexOptions.Singleline)]
     private static partial Regex Blanks();
 
-    // A part as a place of the text, for an insertion with the indentation of what is to stand there; or why it is none, with the place that shows it.
-    private static (EditReason? Reason, SourceSpan Place, int Indent) PartOf(Named one, DeclarationPart part, bool deletes)
+    // What stands between a directive and its item, up to a documentation comment, which is the item's.
+    [GeneratedRegex(@"\G(?:\s|//(?!/(?!/))[^\r\n]*|/\*.*?\*/)*", RegexOptions.Singleline)]
+    private static partial Regex Below();
+
+    // The lines of a directive, and of the comments between it and what it controls.
+    private static SourceSpan LinesOf(SourceDocument text, WrittenDirective directive)
     {
-        var (text, written) = (one.Text, one.Written);
+        var next = directive.ConditionEnd + Below().Match(text.SourceText, directive.ConditionEnd).Length;
+        return SourceSpan.FromBounds(text.LineStarts[LineOf(text, directive.Start)], TextEdits.Start(text, Math.Max(LineOf(text, directive.ConditionEnd) + 1, LineOf(text, next))));
+    }
+
+    private static int LineOf(SourceDocument text, int offset) => text.GetPosition(offset).Line;
+
+    // That of the first line of a text with more than blanks and comments.
+    private static int IndentOf(string text) => new SourceDocument(string.Empty, text).GetPosition(Below().Match(text).Length).Character;
+
+    // A part as a place of the text, for an insertion with the indentation of what is to stand there; or why it is none, with the place that shows it.
+    private static (EditReason? Reason, SourceSpan Place, int Indent) PartOf(Named one, DeclarationPart part)
+    {
+        var (text, written) = (one.In.Text!, one.Written);
         var (first, header, last, body) = (Line(written.Start), Line(written.Header), Line(written.End), Line(written.Body.Start));
         var indented = body > Line(written.SignatureEnd);
         return part switch
@@ -143,7 +225,7 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
             DeclarationPart.Whole or DeclarationPart.Before when !Begins(written.Start) => (EditReason.StartShared, CodeOf(first), 0),
             DeclarationPart.Before => Lines(first, first),
             _ when Doubtful() is { } line => (EditReason.EndUnsure, CodeOf(line), 0),
-            DeclarationPart.Whole => Lines(deletes ? Above() : Below(), last + 1),
+            DeclarationPart.Whole => Lines(first, last + 1),
             DeclarationPart.After => Lines(last + 1, last + 1),
             _ when written.Guessed => (EditReason.PartGuessed, written.Name, 0),
             DeclarationPart.Signature => (null, SourceSpan.FromBounds(written.Header, written.SignatureEnd), 0),
@@ -152,7 +234,7 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
             _ => indented && Begins(written.Body.Start) ? Lines(body, last + 1) : (null, written.Body, 0),
         };
 
-        int Line(int offset) => text.GetPosition(offset).Line;
+        int Line(int offset) => LineOf(text, offset);
 
         bool Begins(int offset) => text.GetPosition(offset).Character == Indent(text, Line(offset));
 
@@ -160,12 +242,10 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
 
         // Whole lines, from one to in front of another; or the place between two, for what stands at the declaration's indentation.
         (EditReason? Reason, SourceSpan Place, int Indent) Lines(int from, int to)
-            => (null, SourceSpan.FromBounds(Start(from), Start(to)), from == to ? Indent(text, first) : 0);
-
-        int Start(int line) => line < text.LineCount ? text.LineStarts[line] : text.SourceText.Length;
+            => (null, SourceSpan.FromBounds(TextEdits.Start(text, from), TextEdits.Start(text, to)), from == to ? Indent(text, first) : 0);
 
         // A line of the declaration that may be another one's: its last one where more stands behind it; and, since a literal that is not closed takes the lines to the
-        // next quotation mark, in a text with an Error one below the header that stands no deeper.
+        // next quotation mark, in a text with an Error one below the header that stands less deep, or as deep and does not go on in the declaration.
         int? Doubtful()
         {
             if (Plain(text.SourceText[written.End..(text.LineStarts[last] + text.GetLineSpan(last).Length)]).Length != 0)
@@ -173,9 +253,9 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
                 return last;
             }
 
-            for (var line = header + 1; !one.Complete && line <= last; line++)
+            for (var line = header + 1; !one.In.Written!.Complete && line <= last; line++)
             {
-                if (Indent(text, line) <= Indent(text, header) && HasCode(text, line) && !GoesOn(Code(text, line) + ' '))
+                if (HasCode(text, line) && (Indent(text, line) < Indent(text, header) || (Indent(text, line) == Indent(text, header) && !GoesOn(Code(text, line) + ' '))))
                 {
                     return line;
                 }
@@ -183,47 +263,15 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
 
             return null;
         }
-
-        // The first line of the declaration itself, below the directives that control it, which a new text leaves.
-        int Below()
-        {
-            var line = first;
-            while (line < header && (IsDirective(text, line) || !HasCode(text, line)) && !Code(text, line).StartsWith("///", StringComparison.Ordinal))
-            {
-                line++;
-            }
-
-            return line;
-        }
-
-        // The first line that goes with the deleted declaration: that of the outermost directive which would otherwise control the next item, since this one is alone
-        // below it, at its level or in its block (SPEC 19.1).
-        int Above()
-        {
-            var (top, next) = (first, last + 1);
-            while (next < text.LineCount && !HasCode(text, next))
-            {
-                next++;
-            }
-
-            for (var line = first - 1; line >= 0 && (!HasCode(text, line) || (IsDirective(text, line) && Indent(text, line) <= Indent(text, top) && (Indent(text, line) == Indent(text, top) || Indent(text, next) < Indent(text, top)))); line--)
-            {
-                top = HasCode(text, line) ? line : top;
-            }
-
-            return top;
-        }
     }
 
-    // Whether a line that stands no deeper than a header goes on in its declaration all the same (SPEC F.4.2, F.4.3, F.4.5): it closes or goes on in a delimiter behind a
+    // Whether a line that stands as deep as a header goes on in its declaration all the same (SPEC F.4.2, F.4.3, F.4.5): it closes or goes on in a delimiter behind a
     // body, or is an else. That it may be the text of a literal of several lines is no answer: a literal that lacks its end looks so, too.
     private static bool GoesOn(string code) => code[0] is ')' or ']' or '}' or '>' or ',' or '!' || code.StartsWith("else ", StringComparison.Ordinal);
 
     private static string Code(SourceDocument text, int line) => text.GetLineSpan(line).Trim().ToString();
 
     private static bool HasCode(SourceDocument text, int line) => Plain(Code(text, line)).Length != 0;
-
-    private static bool IsDirective(SourceDocument text, int line) => Code(text, line).StartsWith("#if", StringComparison.Ordinal);
 
     // Behind the last line, and for a blank one, -1.
     private static int Indent(SourceDocument text, int line) => line < text.LineCount ? text.GetLineSpan(line).IndexOfAnyExcept(' ', '\t') : -1;
@@ -239,13 +287,12 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
         var content = snapshot.StateOf(file)?.Content;
         if (PathChange.TextOf(content) is not { } text)
         {
-            return this.listings[file] = new(file, [], null, false);
+            return this.listings[file] = new(file, null, null, []);
         }
 
-        var written = content!.Declarations(kimigayo);
-        var items = new List<Named>();
+        listing = this.listings[file] = new(file, text, content!.Declarations(kimigayo), []);
         var around = new Stack<(int End, string[] Path)>([(int.MaxValue, [])]);
-        foreach (var item in written.Items)
+        foreach (var item in listing.Written!.Items)
         {
             while (around.Peek().End <= item.Start)
             {
@@ -256,13 +303,13 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
             if (item.Name.Length != 0)
             {
                 path = [.. path, (path.Length == 0 ? string.Empty : ".") + Read(item.Name), .. Entries(item.Generics, "<", ">"), .. Entries(item.Parameters, "(", ")")];
-                items.Add(new(file, text, item, path, written.Complete));
+                listing.Items.Add(new(listing, item, path));
             }
 
             around.Push((item.End, path));
         }
 
-        return this.listings[file] = new(file, items, written.Items.Count - items.Count, written.Complete);
+        return listing;
 
         string Read(SourceSpan span) => Plain(text.SourceText.Substring(span.Start, span.Length));
 
@@ -270,8 +317,8 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
     }
 
     // A declaration with its path in pieces: a Name, with the dot before it, or a list, which a name may leave out.
-    private sealed record Named(SourceIdentity File, SourceDocument Text, WrittenDeclaration Written, string[] Path, bool Complete);
+    private sealed record Named(Listing In, WrittenDeclaration Written, string[] Path);
 
-    // What is known of a document: how many of its items have no Name that could be read, null where it is no text that was read; and whether these are all.
-    private sealed record Listing(SourceIdentity File, List<Named> Items, int? Unread, bool Complete);
+    // A document with what the parser says of it, and its named declarations; a document that is no text that was read has neither.
+    private sealed record Listing(SourceIdentity File, SourceDocument? Text, WrittenDeclarations? Written, List<Named> Items);
 }

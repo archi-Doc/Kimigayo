@@ -180,7 +180,7 @@ internal sealed record PathChange(SourceIdentity File, InputState Before, InputS
             }
 
             var start = document!.LineStarts[first];
-            var taken = document.SourceText[start..(last + 1 < document.LineCount ? document.LineStarts[last + 1] : document.SourceText.Length)];
+            var taken = TextEdits.Lines(document, first, last + 1 - first);
             var given = TextEdits.Apply(taken, this.Edits[begin..i], start);
             var at = document.GetSourceRange(SourceSpan.FromBounds(this.Edits[begin].Start, this.Edits[i - 1].End));
             parts.AddRange(taken == given ? [(DocumentChange.Unchanged, at, first, null, null)] : Pieces(DocumentChange.Edited, at, first, new(taken), new(given)));
@@ -314,7 +314,7 @@ internal sealed record ChangeSet(IReadOnlyList<PathChange> Changes, IReadOnlyLis
 
                 if (failures.Count == 0)
                 {
-                    var made = Array.ConvertAll(parts, static x => x.Part!.Value);
+                    var made = places.Complete(group.Key, Array.ConvertAll(parts, static x => x.Part!.Value));
                     changes.Add(new(group.Key, before!, Content(TextEdits.Apply(PathChange.TextOf(before!.Content)!.SourceText, made), before.Content!.Marked), made));
                 }
             }
