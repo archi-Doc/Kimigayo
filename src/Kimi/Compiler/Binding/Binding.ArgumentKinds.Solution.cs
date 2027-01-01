@@ -291,7 +291,7 @@ public sealed partial class Binding
         internal readonly BoundType? FrameType(BoundType pattern) => this.InView(this.FrameImage(pattern));
 
         // FrameType before the view forms it: an application of an associated Type stays one, at the callee's own Origins, which the call has not solved. A recursion's are the caller's
-        // too, so its view would answer by what the caller's premises say of the caller's Origins (CollectStated asks the premises itself).
+        // too, so its view would answer by what the caller's premises say of the caller's Origins (CollectProjections asks the premises itself).
         internal readonly BoundType? FrameImage(BoundType pattern)
             => this.Binding.DeclaredImage(
                 pattern,
@@ -551,34 +551,39 @@ public sealed partial class Binding
         // (SlotFrame.Targets). A result of another structure than the expected Type
         // (ResultMisfits), such as a Closure at a Function Type, has no place in it: as declared.
         internal readonly BoundType SkeletonResult(BoundType declared)
-        {
-            if (this.ResultMisfits || this.OriginInference is not { SlotVariableCount: > 0 } inference)
-            {
-                return declared;
-            }
+            => this.ResultMisfits || this.OriginInference is not { SlotVariableCount: > 0 } inference ? declared : this.InView(this.Erasing(declared, inference)) ?? declared;
 
+        // `declared` as the callee writes it (FrameImage), a slot's Type that names the callee's own Origins with `static` for each: in a recursive call they are the caller's there (CollectProjections).
+        internal readonly BoundType? CalleeImage(BoundType declared) => this.Erasing(declared, null);
+
+        // `declared` over the frame (FrameImage), a slot's Type with `static` for each Origin where it names no variable of `inference`, or, without one, where it names the callee's own Origins.
+        internal readonly BoundType? Erasing(BoundType declared, OriginInference? inference)
+        {
             var trial = this.Binding.infer.Snapshot();
             try
             {
                 for (var g = 0; g < CallOwnSlots(this.Binder).Count; g++)
                 {
-                    if (this.Types[g] is { CarriesOrigin: true } held && !this.Binding.NamesSlotVariable(held, inference))
+                    if (this.Types[g] is { CarriesOrigin: true } held && Erases(this.Binding, this.Binder, held, inference))
                     {
                         this.Frame.SetType(g, this.Binding.types.Erase(held));
                     }
 
-                    if (this.Frame.Targets[g] is { CarriesOrigin: true } target && !this.Binding.NamesSlotVariable(target, inference))
+                    if (this.Frame.Targets[g] is { CarriesOrigin: true } target && Erases(this.Binding, this.Binder, target, inference))
                     {
                         this.Frame.SetTarget(g, this.Binding.types.Erase(target));
                     }
                 }
 
-                return this.FrameType(declared) ?? declared;
+                return this.FrameImage(declared);
             }
             finally
             {
                 this.Binding.infer.Rollback(trial);
             }
+
+            static bool Erases(Binding binding, Koto binder, BoundType type, OriginInference? inference)
+                => inference is null ? binding.Quantifies(type, binder) : !binding.NamesSlotVariable(type, inference);
         }
 
         // G1128 (R1.3 (e) 3): after the call's solve, each skeleton takes its variables' values (SubstituteSlotVariables) and the

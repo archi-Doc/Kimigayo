@@ -766,7 +766,7 @@ public sealed partial class Binding
         }
     }
 
-    // An Origin resolved at the environment's use: I5 resolves the substitutions of equal Origins before proof (CollectOriginResolvers' declarations). It
+    // An Origin resolved at the environment's use: I5 resolves the substitutions of equal Origins before proof (CollectOriginResolvers' declarations; then as DeclaredAtUse). It
     // is a premise endpoint's first step (PremiseNode) and the whole reading of a row's stored end, which the row's producer read
     // (AddBodyRelations).
     private BoundOrigin ResolvedAtUse(OriginPremiseEnvironment environment, BoundOrigin origin)
@@ -776,7 +776,7 @@ public sealed partial class Binding
             origin = this.ResolveOrigin(origin, environment.Resolvers[i]);
         }
 
-        return origin;
+        return this.InitializerValue(origin, environment.Use!);
     }
 
     // A premise endpoint's node: the endpoint resolved at the use (ResolvedAtUse), once per endpoint; in a walk read under a held instance
@@ -1398,7 +1398,7 @@ public sealed partial class Binding
     // (Parents), and on into each that is an inner node, and into each Origin that a local Place reached stores (R5, a step of the way up: a
     // Borrow of a part of a local lies below each Origin the local stores, 15.6.5). Each as an edge in the cases of its Condition, both ends as
     // stored, which the row's producer read (SuppliedAtUse with the row; the owner's O-385 (a): one reading per stored Origin), receivers and
-    // substitutions resolved (ResolvedAtUse), never read as a value again, as a premise endpoint is (PremiseNode): a region may lie inside its
+    // substitutions resolved (ResolvedAtUse), no region read as its value again, as a premise endpoint is (PremiseNode): it may lie inside its
     // value (O-363). R5's own edges by AddLocalPlacePremises over the nodes, BeginRequest's included. A way ends at an Origin that is no inner
     // node, a fixed one among them, so an added edge leaves a fixed Origin only on a way up and enters one only on a way down, and no path
     // joins two fixed Origins but through the request's own Origins, where it proves the request itself. One set per request: the ways start

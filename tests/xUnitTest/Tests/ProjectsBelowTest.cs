@@ -1,6 +1,5 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Kimi;
 using Kimi.Checking;
@@ -32,16 +31,9 @@ public sealed class ProjectsBelowTest : IDisposable
         }
 
         List<string> expected = ["Root.kimiproj", "a/A.kimiproj", "b/B.kimiproj", "binary/N.kimiproj", "a/deep/D.kimiproj"];
-        if (OperatingSystem.IsWindows())
+        TestInputs.Link(Path.Combine(this.directory, "a", "loop"), this.directory);
+        if (!OperatingSystem.IsWindows())
         {
-            // A junction needs no right that a symbolic link does.
-            using var link = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{Path.Combine(this.directory, "a", "loop")}\" \"{this.directory}\"") { RedirectStandardOutput = true })!;
-            link.WaitForExit();
-            Assert.Equal(0, link.ExitCode);
-        }
-        else
-        {
-            Directory.CreateSymbolicLink(Path.Combine(this.directory, "a", "loop"), this.directory);
             expected.Insert(1, "OBJ/X.kimiproj");
         }
 

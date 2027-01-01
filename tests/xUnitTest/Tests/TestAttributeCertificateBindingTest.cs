@@ -143,11 +143,11 @@ public class TestAttributeCertificateBindingTest
                 else
                 {
                     Assert.Contains(c.Binding.DerivedIssues, x => ReferenceEquals(x.Node, target));
-                    Assert.Equal(target.KeyOf(DiagnosticRequirement.Binding(expectedFailure)), cause);
+                    Assert.Equal(target.KeyIn(c.StoreOf(target), DiagnosticRequirement.Binding(expectedFailure)), cause);
                 }
 
                 // A later phase using the public key must close through Binding's derived fact to the marker.
-                target.ReportDerived(DiagnosticRequirement.Startup, causes);
+                target.ReportDerivedIn(c.StoreOf(target), DiagnosticRequirement.Startup, causes);
             }
 
             var errors = CompilationTestHelper.BindingErrors(c);
@@ -215,10 +215,10 @@ public class TestAttributeCertificateBindingTest
             }
             else
             {
-                Assert.Equal(function.KeyOf(DiagnosticRequirement.Binding(BindingRequirement.Unsupported)), key);
+                Assert.Equal(function.KeyIn(c.StoreOf(function), DiagnosticRequirement.Binding(BindingRequirement.Unsupported)), key);
             }
 
-            function.ReportDerived(DiagnosticRequirement.Startup, [key]);
+            function.ReportDerivedIn(c.StoreOf(function), DiagnosticRequirement.Startup, [key]);
             (string Code, string? Text)[] records = marker.Length != 0 && expectedFailure != BindingRequirement.None ? [(code, text), ("Unsupported_Kd", "virtual")] : [(code, text)];
             Assert.Equal(records, CompilationTestHelper.BindingErrors(c).Select(x => (x.Code, x.Text)));
         }
@@ -251,7 +251,7 @@ public class TestAttributeCertificateBindingTest
             Assert.Equal(BindingState.Invalid, function.StateOf());
             Assert.Equal(Enum.Parse<BindingRequirement>(failure), function.FailureOf());
             Assert.DoesNotContain(c.Binding.DerivedIssues, x => ReferenceEquals(x.Node, function));
-            Assert.Equal(function.KeyOf(DiagnosticRequirement.Binding(function.FailureOf())), Assert.Single(c.Binding.FailureCauses(function)!));
+            Assert.Equal(function.KeyIn(c.StoreOf(function), DiagnosticRequirement.Binding(function.FailureOf())), Assert.Single(c.Binding.FailureCauses(function)!));
             var errors = CompilationTestHelper.BindingErrors(c);
             Assert.Equal(count + 1, errors.Length);
             Assert.Equal(count, errors.Count(x => x.Code == code));
@@ -275,8 +275,8 @@ public class TestAttributeCertificateBindingTest
             Assert.Equal(BindingRequirement.Unsupported, function.FailureOf());
             Assert.DoesNotContain(c.Binding.DerivedIssues, x => ReferenceEquals(x.Node, function)); // The limit reads no result Type.
             var key = Assert.Single(c.Binding.FailureCauses(function)!);
-            Assert.Equal(function.KeyOf(DiagnosticRequirement.Binding(BindingRequirement.Unsupported)), key);
-            function.ReportDerived(DiagnosticRequirement.Startup, [key]);
+            Assert.Equal(function.KeyIn(c.StoreOf(function), DiagnosticRequirement.Binding(BindingRequirement.Unsupported)), key);
+            function.ReportDerivedIn(c.StoreOf(function), DiagnosticRequirement.Startup, [key]);
             var errors = CompilationTestHelper.BindingErrors(c);
             Assert.Equal([("Unsupported_Kd", "virtual"), ("UnresolvedBinding_Kd", "Missing")], errors.Select(x => (x.Code, x.Text)));
             Assert.Equal(function.ReturnType!.Span, errors[1].Span);
@@ -304,8 +304,8 @@ public class TestAttributeCertificateBindingTest
             Assert.Equal(BindingRequirement.Unsupported, pending.FailureOf());
             Assert.Contains(c.Binding.DerivedIssues, x => ReferenceEquals(x.Node, pending));
             var key = Assert.Single(c.Binding.FailureCauses(pending)!);
-            Assert.Equal(pending.KeyOf(DiagnosticRequirement.Binding(BindingRequirement.Unsupported)), key);
-            pending.ReportDerived(DiagnosticRequirement.Startup, [key]);
+            Assert.Equal(pending.KeyIn(c.StoreOf(pending), DiagnosticRequirement.Binding(BindingRequirement.Unsupported)), key);
+            pending.ReportDerivedIn(c.StoreOf(pending), DiagnosticRequirement.Startup, [key]);
             var error = Assert.Single(CompilationTestHelper.BindingErrors(c));
             Assert.Equal("ParameterShapeMismatch_Kd", error.Code);
             Assert.Equal("i32", error.Text);

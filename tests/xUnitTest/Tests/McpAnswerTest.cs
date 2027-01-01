@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Kimi.Checking;
 using Kimi.Csp;
 using Kimi.Diagnostics;
@@ -32,6 +33,49 @@ public sealed class McpAnswerTest
         AssertForms(answer);
     }
 
+    // The text of a repair names it as its own unit counts, whatever the answer's own list does: the first unit that was checked to its end offers it, and one
+    // that was not has none, though what it found is shown (SPEC 23.5). That the two units count differently keeps no two records apart.
+    [Fact]
+    public void ARepairIsNamedByTheFirstUnitThatWasCheckedToItsEnd()
+    {
+        var mended = Record("B") with { Repairs = [Mend("x"), Mend("y")] };
+        Assert.Equal(["B Product Test Product:2:1 Product:2:2", "C Test Test:3:1"], Offered(Unit(CheckMode.Product, Record("A"), mended), Unit(CheckMode.Test, Record("A"), mended, Record("C") with { Repairs = [Mend("z")] })));
+        Assert.Equal(["B Product Test Test:1:1 Test:1:2"], Offered(Unit(CheckMode.Product, Record("A"), mended) with { Outcome = CheckOutcome.Faulted }, Unit(CheckMode.Test, mended)));
+        Assert.Equal(["B Product Product:2:1 Product:2:2", "B Product Product:3:1 Product:3:2"], Offered(Unit(CheckMode.Product, Record("A"), mended, mended)));
+        Assert.Equal(["B Product - -"], Offered(Unit(CheckMode.Product, mended) with { Outcome = CheckOutcome.Blocked }));
+
+        static RepairCandidate Mend(string text) => new("Repair.InsertToken", "Insert " + text, null, [new(0, new(0, 0), new(new(0, 0), new(0, 0)), text)], [], []);
+
+        static IEnumerable<string> Offered(params CheckUnitResult[] units)
+        {
+            var answer = Create(units);
+            AssertForms(answer);
+            return answer.Diagnostics.Items!.Where(static x => x.Repairs is not null).Select(static x => $"{x.Code} {string.Join(' ', x.Units)} {string.Join(' ', x.Repairs!.Select(static y => y.Repair?.Replace("0123456789ab:target:false:", string.Empty, StringComparison.Ordinal) ?? "-"))}");
+        }
+    }
+
+    // What a client may send is the text as an answer writes it, and no other spelling of it.
+    [Theory]
+    [InlineData("0123456789ab:t:false:Product:17:1", true)]
+    [InlineData("0123456789abcdef:x86_64-pc-windows-msvc:true:Test:1:20", true)]
+    [InlineData("0123456789a:t:false:Product:17:1", false)]
+    [InlineData("0123456789AB:t:false:Product:17:1", false)]
+    [InlineData("0123456789ab:t:False:Product:17:1", false)]
+    [InlineData("0123456789ab:t:false:product:17:1", false)]
+    [InlineData("0123456789ab:t:false:Product:017:1", false)]
+    [InlineData("0123456789ab:t:false:Product:0:1", false)]
+    [InlineData("0123456789ab:t:false:Product:1:0", false)]
+    [InlineData("0123456789ab:t:false:Product:-1:1", false)]
+    [InlineData("0123456789ab:t:false:Product:99999999999:1", false)]
+    [InlineData("0123456789ab:t:false:Product:17", false)]
+    [InlineData("0123456789ab:t:false:Product:17:1:1", false)]
+    [InlineData("", false)]
+    public void ARepairsNameIsReadAsItIsWritten(string text, bool name)
+    {
+        Assert.Equal(name ? text : null, RepairName.Read(text)?.ToString());
+        Assert.Equal(name || text.Contains("999", StringComparison.Ordinal), new JsonSchema(McpTestClient.Resource("input")).Errors($$"""{"base":"0123456789ab","edits":[[{"repair":"{{text}}"}]]}""").Count == 0); // The schema has no greatest number.
+    }
+
     // SPEC 23.2.2: a failure of the compiler says nothing about the code of the unit that failed, nor does a missing input, and the first line says that of the
     // unit alone: what the other one says of the program holds.
     [Fact]
@@ -59,7 +103,7 @@ public sealed class McpAnswerTest
     {
         var records = Enumerable.Range(0, 40).Select(static i => Record("E" + i) with { Note = new string('n', (i * 7) % 200) }).ToArray();
         var changed = Enumerable.Range(0, 30).Select(static i => (Path.Combine(Folder, $"changed{i:00}.kimi"), true, i % 2 == 0)).ToArray();
-        var whole = Create(Unit(CheckMode.Product, records)) with { Changed = TryAnswer.Create(Check(Unit(CheckMode.Product)), App, null, ("0123456789ab", changed)).Changed };
+        var whole = Create(Unit(CheckMode.Product, records)) with { Changed = TryAnswer.Create(Check(Unit(CheckMode.Product)), "0123456789ab", App, null, ("0123456789ab", changed)).Changed };
         List<string> codes = [], files = [];
         TryArguments? next = new(whole.Project, Base: "0123456789ab");
         for (var parts = 0; next is not null; parts++)
@@ -165,10 +209,16 @@ public sealed class McpAnswerTest
         var names = schema.GetProperty("properties").EnumerateObject().Select(static x => x.Name).ToArray();
         var every = new TryArguments("p", "t", true, CheckMode.Test, new string('a', 64), "changed:12");
         var json = JsonSerializer.Serialize(every, McpJsonContext.Plain.TryArguments);
-        Assert.Equal(names, JsonElement.Parse(json).EnumerateObject().Select(static x => x.Name));
+        Assert.Equal(names.Except(["edits"]), JsonElement.Parse(json).EnumerateObject().Select(static x => x.Name)); // No answer names a request with edits.
         Assert.Empty(new JsonSchema(schema.GetRawText()).Errors(json));
         Assert.Equal(every, TryArguments.Read(JsonElement.Parse(json)));
-        foreach (var list in (string[])["notChecked", "diagnostics", "changed", "files"])
+
+        const string edits = """{"base":"0123456789ab","edits":[[{"document":"a","quote":"b","new":"c"},{"document":"a","content":"b"},{"document":"a","create":"b"},{"document":"a","delete":true},{"document":"a","as":"0123456789ab"},{"repair":"0123456789ab:t:true:Test:17:1"}]]}""";
+        Assert.Empty(new JsonSchema(schema.GetRawText()).Errors(edits));
+        Assert.Equal([new("a", "b", "c"), new("a", Content: "b"), new("a", Create: "b"), new("a", Delete: true), new("a", As: "0123456789ab"), new(Repair: new("0123456789ab", "t", true, CheckMode.Test, 17, 1))], TryArguments.Read(JsonElement.Parse(edits)).Edits!);
+        Assert.Equal(["document", "quote", "new", "content", "create", "delete", "as", "repair"], schema.GetProperty("properties").GetProperty("edits").GetProperty("items").GetProperty("items").GetProperty("properties").EnumerateObject().Select(static x => x.Name));
+        Assert.Single(Regex.Matches(TryTool.Description, $"The {HeldStates.Maximum} states last asked for are kept, over all projects\\.")); // Said once, where a client reads first.
+        foreach (var list in (string[])["notChecked", "edited", "repaired", "diagnostics", "changed", "files"])
         {
             Assert.Equal(list + ":7", AnswerPlace.Read(list + ":7").ToString());
         }
@@ -184,7 +234,7 @@ public sealed class McpAnswerTest
 
     private static SnapshotCheck Check(params CheckUnitResult[] units) => new(CheckDocument.Create(units), ["target"], TestPresence.Yes, false);
 
-    private static TryAnswer Create(params CheckUnitResult[] units) => TryAnswer.Create(Check(units), App, null, null);
+    private static TryAnswer Create(params CheckUnitResult[] units) => TryAnswer.Create(Check(units), "0123456789ab", App, null, null);
 
     private static string AssertForms(TryAnswer answer)
     {
