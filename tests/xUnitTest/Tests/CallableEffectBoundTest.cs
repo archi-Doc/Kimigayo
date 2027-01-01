@@ -72,9 +72,9 @@ public class CallableEffectBoundTest
 
     // SPEC 8.11.4: the Reason names the cause and the Note the rule; `confined` appears at most once in one Constraint.
     [Theory]
-    [InlineData("Copy", "F is Copy", "effect confined", "single Callable", "separate clauses")]
-    [InlineData("Grouped", "F is (Callable<() -> i32>)", "effect confined", "single Callable", "separate clauses")]
-    [InlineData("Combined", "F is Callable<() -> i32> and Copy", "effect confined", "single Callable", "separate clauses")]
+    [InlineData("Copy", "F is Copy", "effect confined", "single Callable", "a Type slot's on the slot")]
+    [InlineData("Grouped", "F is (Callable<() -> i32>)", "effect confined", "single Callable", "a Type slot's on the slot")]
+    [InlineData("Combined", "F is Callable<() -> i32> and Copy", "effect confined", "single Callable", "a Type slot's on the slot")]
     [InlineData("Duplicate", "F is Callable<() -> i32>", "effect confined\n        effect confined", "already declares confined", "declares confined at most once")]
     public void InvalidDeclarationsExplainTheirCause(string name, string constraint, string bounds, string cause, string note)
     {
