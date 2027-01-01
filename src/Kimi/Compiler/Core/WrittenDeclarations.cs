@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Diagnostics;
+using Kimi.Checking;
 using Kimi.Compiler.Lexing;
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
@@ -36,7 +37,8 @@ internal sealed class WrittenDeclaration(int header, TokenKind introducer, Sourc
     /// <summary>Gets the documentation comment that stands directly above it, in excluded syntax too, which has no documentation (SPEC 2.3); empty without one.</summary>
     public SourceSpan Comment { get; init; }
 
-    /// <summary>Gets its Attributes, in the order of the text.</summary>
+    /// <summary>Gets its Attributes, in the order of the text, but for those by which the library tells the implementation which declaration it is, how it is defined and
+    /// what an Abort in it names: they are no part of its contract (SPEC 22.1).</summary>
     public SourceSpan[] Attributes { get; init; } = [];
 
     /// <summary>Gets the start of its header's line behind Attributes and directives: the first modifier, or else the introducer.</summary>
@@ -148,10 +150,10 @@ internal sealed class WrittenDeclarations
 
     /// <summary>Lists the declarations of one text, read alone and for no target.</summary>
     /// <param name="kimigayo">The compiler service.</param>
-    /// <param name="document">The text.</param>
+    /// <param name="document">The text; with a path of the library it is read as the library's, which alone may leave out a Body (SPEC 7.5, 22.1).</param>
     /// <returns>The declarations.</returns>
     public static WrittenDeclarations Of(Kimigayo kimigayo, SourceDocument document)
-        => Of(new Compilation(kimigayo, new Project(kimigayo)).Kotonoha, document);
+        => Of(ModuleOf(new(kimigayo, new Project(kimigayo)), document), document);
 
     /// <summary>Tells what the Conditions of a module exclude of one text, by a parse of its own.</summary>
     /// <param name="kimigayo">The compiler service.</param>
@@ -161,7 +163,7 @@ internal sealed class WrittenDeclarations
     public static ExcludedCode Excluded(Kimigayo kimigayo, SourceDocument document, IReadOnlyDictionary<string, BasicValue> conditions)
     {
         var compilation = new Compilation(kimigayo, new Project(kimigayo)) { Variables = conditions };
-        var written = Of(compilation.Kotonoha, document);
+        var written = Of(ModuleOf(compilation, document), document);
         return new(conditions, compilation.Diagnostics.ExcludedRangesOf(document), written.failed);
     }
 
@@ -198,7 +200,10 @@ internal sealed class WrittenDeclarations
         var written = new List<SourceSpan>();
         for (; attributes is not null; attributes = attributes.AttributeChain)
         {
-            written.Add(attributes.Span);
+            if (attributes.Kind is not (AttributeKind.Lang or AttributeKind.Intrinsic or AttributeKind.CallerLocation))
+            {
+                written.Add(attributes.Span);
+            }
         }
 
         this.open.Push((new(header, introducer, name, this.barred.Contains(header) ? null : modifier.ExtractAccessibilityModifiers())
@@ -304,6 +309,9 @@ internal sealed class WrittenDeclarations
     /// <param name="taken">The text, from the literal's start; of a comment, which is no part of an item, the empty place behind the token before it, or what
     /// that one took.</param>
     internal void Unclosed(SourceSpan opening, SourceSpan taken) => this.unclosed[opening.End] = this.unclosed.GetValueOrDefault(taken.End, taken);
+
+    private static Kotonoha ModuleOf(Compilation compilation, SourceDocument document)
+        => document.Path.StartsWith(SourceIdentity.BuiltInPrefix, StringComparison.Ordinal) ? Kotonoha.ForKimiLibrary(compilation, document.Path) : compilation.Kotonoha;
 
     private void Unread(SourceSpan first, int last)
     {

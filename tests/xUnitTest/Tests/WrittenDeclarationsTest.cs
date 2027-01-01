@@ -2,9 +2,11 @@
 
 using System.Runtime.CompilerServices;
 using Kimi;
+using Kimi.Checking;
 using Kimi.Compiler;
 using Kimi.Compiler.Lexing;
 using Kimi.Compiler.Parsing;
+using Kimi.Compiler.Target;
 using Kimi.Diagnostics;
 using Xunit;
 
@@ -80,6 +82,37 @@ public sealed class WrittenDeclarationsTest
             // A constructor takes no Attribute elsewhere, so a comment above one is not its own there (SPEC 2.3, 6.7).
             Assert.All(marked.Items.Zip(alone.Items).Where(static x => x.First.Start != x.Second.Start), x => Assert.StartsWith("#Lang", document.SourceText[x.Second.Start..]));
         }
+    }
+
+    // As the sources that the compiler holds: a declaration without a Body is whole there, its comment is its own, and what speaks to the implementation alone is no
+    // Attribute of it. `#Unsupported` is one.
+    [Fact]
+    public void TheLibraryIsReadAsTheLibrary()
+    {
+        var read = KimiLibrary.Texts.Select(static x => (x.Path, x.Text, Written: SourceContent.FromLibrary(x.Path, x.Text).Declarations(Service))).ToArray();
+        Assert.Equal(Directory.GetFiles(DiagnosticCorpus.RepositoryPath("src", "Kimi", "Library"), "*.kimi").Length, read.Length);
+        Assert.All(read, static x => Assert.True(x.Written.Complete && x.Written.Items.All(static y => y is { Guessed: false, Name.Length: > 0 }), x.Path));
+        Assert.Equal(["#Layout", "#LibraryImport", "#Unsupported"], read.SelectMany(static x => x.Written.Items.SelectMany(static y => y.Attributes, (_, y) => Text(x.Text, y).Split('(')[0])).Distinct().Order(StringComparer.Ordinal));
+        var array = read.Single(static x => x.Path.EndsWith("/Array.kimi", StringComparison.Ordinal));
+        var constructor = array.Written.Items.First(static x => x.Introducer == TokenKind.Init);
+        Assert.Equal("public init(! capacity: isize)", Text(array.Text, SourceSpan.FromBounds(constructor.Header, constructor.SignatureEnd)));
+        Assert.StartsWith("/// Creates an empty Array", Text(array.Text, constructor.Comment), StringComparison.Ordinal);
+    }
+
+    // Its Conditions have the values of its freeze, whatever the project's: a file is excluded for a target that another one selects it for.
+    [Fact]
+    public void TheLibraryExcludesWhatItsFreezeDoes()
+    {
+        foreach (var target in new[] { "x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "x86_64-unknown-none-elf" })
+        {
+            var conditions = Compilation.LibraryConditions(target)!;
+            Assert.Equal(KimiLibrary.Unfrozen(TargetTriple.Parse(target), Service, new Project(Service)).Variables.OrderBy(static x => x.Key), conditions.OrderBy(static x => x.Key));
+            Assert.Equal(
+                target == TargetProfile.Windows.Target ? [] : ["Time.kimi", "Windows.kimi"],
+                KimiLibrary.Texts.Where(x => SourceContent.FromLibrary(x.Path, x.Text).Excluded(Service, conditions).Parts.Any(y => Text(x.Text, y.Directive) == "windows")).Select(static x => x.Path.Split('/')[^1]).Order(StringComparer.Ordinal));
+        }
+
+        Assert.Null(Compilation.LibraryConditions("nowhere"));
     }
 
     [Theory]
