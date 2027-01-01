@@ -119,9 +119,9 @@ public sealed partial class Binding
     private static bool IsPlaceRegion(BoundOrigin origin) => IsCallRegion(origin) && origin.Slot is <= PlaceRegionKey and > PlaceRegionKey - MaxPartRegions;
 
     // G1128 R1.3 (e) 1: a slot variable's index in its solve's span, whose width is the count measured at the slot step; an index past
-    // it is a broken contract (Release check).
+    // it is a broken contract (Release check). The open Origins of a constructed Type stand last in the span, from its end (OriginInference.SlotValueCount).
     private static int SlotVariableIndex(BoundOrigin origin, ReadOnlySpan<BoundOrigin> slotValues)
-        => SlotVariableIndex(origin) is var index && (uint)index < (uint)slotValues.Length ? index
+        => (IsDeclaringSlot(origin) ? slotValues.Length - 1 - DeclaringSlotKey + origin.Slot : SlotVariableIndex(origin)) is var index && (uint)index < (uint)slotValues.Length ? index
             : throw new InvalidOperationException("A slot variable is read only within its solve's span of SlotVariableCount values (InternalInvariant).");
 
     // Whether `origin` is `part` or a meet holding it.
@@ -308,8 +308,8 @@ public sealed partial class Binding
     // input that the solve names and leaves unsolved (a Never argument's) is that one region.
     private BoundOrigin CallRegion(Koto call, BoundOrigin variable) => this.CallRegion(call, variable.Kind == OriginKind.Input ? -1 - variable.Slot : variable.Slot < 0 ? variable.Slot - (1 << 29) : variable.Slot);
 
-    // SPEC 10.8.1, 15.3.6, 15.6.4 step 1 (PLAN G1862): the region of `call` for its declaring Type's own slot `index` that no argument and
-    // no expected Type fixes (a construction's, ConstructorType), keyed by the call, so that the call is its binder as for every other
+    // SPEC 10.8.1, 15.3.6, 15.6.4 step 1 (PLAN G1862): the region of `call` for its declaring Type's own slot `index` that the call
+    // opens (a construction's, OpenConstruction; a receiver's, OpenOccurrence), keyed by the call, so that the call is its binder as for every other
     // region of the call (CallRegionComplete, FixCallRegions); apart from the callee's own Origin parameters'
     // keys (CallRegion). IsCallRegion holds; IsSlotVariable does not.
     private BoundOrigin DeclaringSlotRegion(Koto call, int index) => this.OpenOrigin(call, DeclaringSlotKey - (index & (MaxSlotVariables - 1)));

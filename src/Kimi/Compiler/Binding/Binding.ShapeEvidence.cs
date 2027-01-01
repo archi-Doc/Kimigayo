@@ -494,7 +494,7 @@ public sealed partial class Binding
                 var function = (FunctionKoto)candidates[c].Symbol!.Declaration;
                 var count = CallSlotCount(function);
                 // One per call, never a trial's construction: a constructor's is the one EV seeds from, ConstructorMember's published class form
-                // (C-i; ConstructorType).
+                // (C-i; WrittenConstruction).
                 var declaring = function.IsConstructor && call.Method is MemberAccessKoto member ? this.memberSelections[member].DeclaringType : this.CallDeclaringType(evaluation, candidates[c].Symbol!, c);
                 var candidateSlots = this.FixCallSlots(this.Solution(evaluation, c, function, declaring) with { Frame = bindings });
                 fixedSlots.AsSpan(c * slotStride, slotStride).Clear();

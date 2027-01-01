@@ -23,9 +23,6 @@ public sealed partial class Binding
     private readonly Dictionary<BoundType, (int Height, int Open, BoundType? Refused)> storageMarks = new(ReferenceEqualityComparer.Instance);
     private readonly List<BoundType> storageStack = new();
 
-    // JoinOwnerBounds' relations, `Longer outlives Shorter` in Cases (OriginInference.WellFormed's), with whether Longer is a Type argument's, a value of
-    // the caller's and no slot; collected once per construction, a nested construction's stack above them.
-    private readonly List<(BoundOrigin Longer, bool Value, BoundOrigin Shorter, RegionCases Cases)> ownerBounds = new();
     private BoundType? storageRefused; // The first instance whose HeightLimit refused the walk, which its refused marks keep (PLAN G651 U2b R3.5).
     private HelperCaptures? helperCaptures;
     private ulong storageVersion;
@@ -568,329 +565,33 @@ public sealed partial class Binding
         NoConstructor,
     }
 
-    // SPEC 6.3, 10.1: the constructed Type, its Origins formed from the arguments before the candidate's trial. Each argument is adapted
-    // as the trial adapts it, but at the parameter's Type as written, never at its form in the call's view (SlotSolution.InView): one that fits at the
-    // form alone proposes no Origin, whose slot is a region of the call then, bounded by the argument's row (PLAN G3450). A missing spelling is
-    // deferred, and the probe keeps no acquisition fact: the trial records its own, which names
-    // the spelling only when it is the candidate's one obstacle (SPEC 10.1 step 5; PLAN G453). A slot no argument fixes is no mismatch
-    // (SPEC 10.8; PLAN G463): the expected result fills it by direct match with an owner Type of this declaration (SPEC 10.8.1), and any
-    // other one (after a Never or waiting argument, or none) is a region of the call (SPEC 15.3.6, DECISIONS BU-104), which its uses bound.
-    // `inferred` holds the owner's Type slots that an inferred construction's selected candidate has solved, whose explicit form this is then
-    // (SPEC 10.8.1; PLAN G2143): none before its trial, so its Origins' bounds wait for them; those that no waiting part gives, before its
-    // waiting parts are completed at this Type; every one, where the construction's own Type is formed. A slot still open names no Origin and
-    // bounds none. Each time the arguments that the call did not complete at this Type are matched at the declared Type, so they give the
-    // same Origins: a slot of a layer that only the solved Type arguments form stays the call's region, which every argument's row bounds, a
-    // literal's temporary too.
-    private BoundType ConstructorType(in CallEvaluation evaluation, int candidate, FunctionKoto function, ReadOnlySpan<BoundType?> inferred)
+    // SPEC 6.3, 10.8.1: the Type that `call` constructs as it is written: the base Type of a base constructor call's structure, or its qualifier's (ConstructorMember's published
+    // declaring Type, C-i); an Origin that the qualifier leaves out is null or absent.
+    private BoundType WrittenConstruction(InvocationKoto call)
+        => call.Parent is FunctionKoto { IsConstructor: true } constructor && ReferenceEquals(constructor.BaseInitializer, call)
+            ? this.SelectionBase((StructKoto)HirTables.Symbol(constructor)!.Scope.Owner)!
+            : this.memberSelections[(MemberAccessKoto)call.Method!].DeclaringType!;
+
+    // SPEC 15.6.4 step 1, 10.8.1: `type`, the Type that `call` constructs, as a trial of its constructor reads it: each Origin that is not written is the call's region for that slot
+    // (DeclaringSlotRegion), a variable of the one solve (OriginInference.SolvesDeclaringSlot), which gives it its value there (SlotSolution.RestoreSlotValues).
+    private BoundType OpenConstruction(InvocationKoto call, BoundType type)
     {
-        var call = evaluation.Call;
-        var mapping = evaluation.MappingOf(candidate);
-        var owner = (StructKoto)HirTables.Symbol(function)!.Scope.Owner;
-        var baseInitializer = call.Parent is FunctionKoto { IsConstructor: true } constructor && ReferenceEquals(constructor.BaseInitializer, call);
-        var type = baseInitializer
-            ? this.SelectionBase((StructKoto)HirTables.Symbol((FunctionKoto)call.Parent!)!.Scope.Owner)!
-            : this.memberSelections[(MemberAccessKoto)call.Method!].DeclaringType!; // ConstructorMember's published declaring Type (C-i)
-        var count = HirTables.Symbol(owner)!.Schema!.Origins.Count;
+        var count = HirTables.Symbol(type.Symbol!.Declaration)!.Schema!.Origins.Count;
         if (count == 0)
         {
             return type;
         }
 
-        var acquisition = this.acquisitionFailure;
+        var written = this.WrittenConstruction(call).OriginArguments;
         var origins = this.originScratch.Rent(count);
-        var declared = this.WithoutOwnOrigins(type, origins.AsSpan(0, count));
-        Array.Clear(origins, 0, count);
-        try
+        for (var i = 0; i < count; i++)
         {
-            // SPEC 10.8.1, 10.2: each argument is adapted at the pattern as written under the slots its construction Type fixes,
-            // an own slot an inferred construction leaves open marked as the framed seeding marks it (OpenConstructionSlot).
-            Span<bool> open = stackalloc bool[type.Components.Count];
-            for (var i = 0; i < open.Length; i++)
-            {
-                open[i] = OpenConstructionSlot(owner, type, this.InfersConstruction(call), i);
-            }
-
-            var fixedSlots = ConstructionSlots(function, type) with { Open = open };
-            for (var i = 0; i < call.ArgumentNodes.Count; i++)
-            {
-                var slot = mapping[i];
-                if (!evaluation.CompletedWaiting[i] && HirTables.TypeOf(function.Parameters[slot].Type) is { } pattern && HirTables.TypeOf(call.ArgumentNodes[i]) is { } actual &&
-                    this.AdaptInput(call.ArgumentNodes[i], FixedPattern.Of(this, pattern, fixedSlots, default), actual, evaluation.Scope, null, null, out var adapted, out _, out _, deferAcquisition: true))
-                {
-                    this.MatchInputOrigins(this.StoredType(pattern, declared)!, adapted, owner, origins, []);
-                }
-            }
-
-            // SPEC 6.1, 15.3.1: a slot that the qualifier gives is no argument's to propose, also where it gives the declaration's own Origin (`Self`,
-            // `Cursor{self.at}`), which the pattern names like an open one.
-            for (var i = 0; i < type.OriginArguments.Count; i++)
-            {
-                origins[i] = type.OriginArguments[i] ?? origins[i];
-            }
-
-            type = this.SolvedConstruction(type, inferred);
-            var supplied = ExpectedConstructionOrigins(evaluation.Expected, type.Symbol);
-            if (!inferred.IsEmpty || !this.InfersConstruction(call))
-            {
-                this.JoinOwnerBounds(call, function, type, inferred, supplied, origins.AsSpan(0, count), evaluation.Scope);
-            }
-
-            for (var i = 0; i < count; i++)
-            {
-                origins[i] ??= i < supplied?.Count ? supplied[i] : this.DeclaringSlotRegion(call, i);
-            }
-
-            return this.WithOrigins(type, null, origins.AsSpan(0, count));
-        }
-        finally
-        {
-            this.originScratch.Return(origins, clearArray: true);
-            this.acquisitionFailure = acquisition;
-        }
-    }
-
-    // `type` with each Type slot that `inferred` solves; one still open stays its own parameter, which names no Origin.
-    private BoundType SolvedConstruction(BoundType type, ReadOnlySpan<BoundType?> inferred)
-    {
-        var components = this.RentTypes(type.Components.Count);
-        try
-        {
-            for (var i = 0; i < type.Components.Count; i++)
-            {
-                components[i] = (i < inferred.Length ? inferred[i] : null) ?? type.Components[i];
-            }
-
-            return this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), type.Origin, (BoundOrigin[])type.OriginArguments);
-        }
-        finally
-        {
-            this.typeScratch.Return(components, clearArray: true);
-        }
-    }
-
-    // SPEC 10.8.1, 15.6.4 step 3, 15.3.6 (PLAN G966, G2143; DECISIONS R7-M321): the upper bounds of the constructed Type `type`'s Origins
-    // `origins`, as a function's and an Enum's solve take them (CollectDeclaredRelations, CollectInputPremises): its Type's clauses
-    // (NextClause) and the well-formedness premises of each instantiated input of `function`, a default's too, the declared parameter Type
-    // beside its Type at the use (PartTypeIn), as a body reads a part: an Origin that the declared Type names is a slot, and one that a Type
-    // argument holds is the caller's value, in the owner's own body too, where both are one Origin (PLAN G2143). A longer end that names an
-    // Origin the constructor quantifies (its own Origins, a nested Function Type's, also as an operand of a meet) is in callee terms, which
-    // the trial solves, and no bound here (SPEC 10.8; QuantifiedBy, as CollectOriginInference reads it). Three readings make the one
-    // rule (o757 ruling 7, Q1 with F): (1) a declared end that a Type argument gives is that argument's image, and bounds no slot while the
-    // construction leaves the argument open (OwnerAtom, by `inferred`, as ConstructorType's); (2) an input premise bounds in the
-    // cases of its Condition (the per-case column below); (3) a formation row of some Semantics cases bounds no slot and fixes none (its
-    // use judges it, FormOwnClauses), an every-case row's owned atom read as the argument's image, each pair slot apart in its binder's
-    // borrow cases (OwnedImage). A slot
-    // that the arguments gave becomes the meet of all its upper bounds: a bound's longer end joins its shorter slot (a meet is none), read
-    // in turn through the other slots (`static`, the meet's identity, for one without a bound). A longer end that the premises at `call` prove to
-    // outlive the slot's bound is no operand (SPEC 15.2.2), so the bound keeps its spelling for an identity; an anchor, also a `let`
-    // region's value, outlives every Origin and always joins, as in Meet: no premise bounds what it holds. A premise of some Semantics
-    // cases is proven in them, or joins the one value every case reads, and an invariant slot joins as a covariant one. A slot that the
-    // written Type or the expected result (`supplied`) fixes, and one that nothing gives (null), keeps its value, and the bound is judged
-    // there (FormCallClauses, RequireInputPremises); a slot that the Type's clauses or the constructor's own relations put above `static` is
-    // `static` unless the written Type supplies it (CloseStatics; SPEC 15.3.6, the owner's O-835 (A)), a clause read in the written Type's
-    // terms (WrittenEnd), the clause that fixed it published on its call region for the construction's fits (LocalRegion.StaticClause).
-    // The bounds are collected once (one walk per input) and joined in passes. Removed with the
-    // match before it, once the owner's slots are variables of the constructor's own solve (PLAN G1957, C4), whose CollectInputPremises
-    // then bounds them.
-    private void JoinOwnerBounds(InvocationKoto call, FunctionKoto function, BoundType type, ReadOnlySpan<BoundType?> inferred, IReadOnlyList<BoundOrigin>? supplied, Span<BoundOrigin> origins, BindingScope scope)
-    {
-        var owner = type.Symbol!;
-        var self = this.SelfType(owner); // Its Origin arguments are the slots themselves, so a clause of it reads as it is stated.
-        var (start, clauses) = (this.ownerBounds.Count, this.staticClauses.Count);
-        var rented = this.originScratch.Rent(origins.Length);
-        try
-        {
-            // A formation row's owned atom is the constructed Type's argument's image, never the declaration's own atom: as a bound, each pair
-            // slot apart in its binder's borrow cases, the only cases that store it (OwnedImage, as NextClause states the row at a use; SPEC
-            // 8.1.1); as a static clause and an equality, the meet (OwnedMeet). A row of some Semantics cases is no bound and fixes no slot
-            // (bounds are optional; FormOwnClauses judges it).
-            // A conformance's condition bounds the slots as a well-formedness does, in the cases that the arguments select, and fixes none; one on a
-            // Type parameter's Origins bounds none (BoundingEvidence; SPEC 15.6.4 step 3, O-831 (B); PLAN G2242).
-            var occurrence = OccurrenceOf(type, [BoundOrigin.Static]);
-            var arguments = new CallSubstitution(owner.Declaration, (BoundType[])type.Components);
-            for (var (i, rows) = (0, this.BoundingEvidence(self, owner.Declaration, occurrence, call, default)); i < rows?.Count; i++)
-            {
-                if (!OwnerAtom(rows[i].Longer, owner.Declaration, inferred))
-                {
-                    this.ownerBounds.Add((this.Substitute(rows[i].Longer, arguments), rows[i].Longer.GivenByArgument, rows[i].Shorter, rows[i].Cases));
-                }
-            }
-
-            var cursor = ClausesOf(self);
-            while (this.NextClause(self, ref cursor, call, default, out var clause))
-            {
-                if (!clause.Cases.Fixed.IsNone)
-                {
-                    continue;
-                }
-
-                var stated = this.Substitute(clause.Longer, arguments); // A pair's `o` is its Type argument's, as at every use (RelationAt).
-                var (longer, shorter) = (this.OwnedMeet(stated, occurrence, call, default), this.OwnedMeet(this.Substitute(clause.Shorter, arguments), occurrence, call, default));
-                AddStaticClause(this.staticClauses, longer, shorter, clause.Equality, clause.Syntax);
-                var slots = (List<(BoundOrigin Slot, BorrowPattern Case)>?)null;
-                if (!OwnerAtom(clause.Longer, owner.Declaration, inferred) && (clause.Equality ? longer : this.RowImage(clause, stated, occurrence, call, default, ref slots)) is { } image)
-                {
-                    this.ownerBounds.Add((image, clause.Longer.GivenByArgument, shorter, default));
-                }
-
-                for (var i = 0; i < (slots?.Count ?? 0); i++)
-                {
-                    this.ownerBounds.Add((slots![i].Slot, false, shorter, new(slots[i].Case)));
-                }
-
-                if (clause.Equality && !OwnerAtom(clause.Shorter, owner.Declaration, inferred))
-                {
-                    this.ownerBounds.Add((shorter, false, longer, default));
-                }
-            }
-
-            // SPEC 15.3.6: the constructor's own relations are its call's, which fix the construction's slots as its Type's clauses do.
-            if (this.StatedClauses(function) is { } declared)
-            {
-                foreach (var relation in declared.Relations)
-                {
-                    if (relation.Rule != OriginPremiseRule.Evidence)
-                    {
-                        AddStaticClause(this.staticClauses, relation.Longer, relation.Shorter, relation.Equality, relation.Syntax);
-                    }
-                }
-            }
-
-            for (var i = 0; i < origins.Length; i++)
-            {
-                rented[i] = Written(i) ? type.OriginArguments[i] : this.DeclaringSlotRegion(call, i); // Apart from a Type argument's Origin of the slot's name.
-            }
-
-            var formed = this.WithOrigins(type, null, rented.AsSpan(0, origins.Length));
-            for (var p = 0; p < function.Parameters.Count; p++)
-            {
-                if (HirTables.TypeOf(function.Parameters[p].Type) is { } pattern && this.PartTypeIn(pattern, formed, scope) is { StoresOrigin: true } stored)
-                {
-                    foreach (var premise in new WellFormedPremises(this, pattern, arguments, stored, null, WellFormedSubject.Bounds, null, call, default))
-                    {
-                        // SPEC 10.8: an Origin the constructor quantifies is no bound for the construction's (as CollectOriginInference's).
-                        // A premise whose shorter end a Type argument gives (no Outer) bounds no slot.
-                        // A value that a Type argument holds is the caller's (Stored none), in the same constructor's own body too, where the
-                        // caller's and the constructor's own Origin are one object (PLAN G2271); an end that a projection of the input names is
-                        // the constructor's own, as in a call (CallBound; SPEC 8.2.3).
-                        var longer = premise.Stored;
-                        if (premise.Clause is not null && premise.Cases.Fixed.IsNone)
-                        {
-                            AddStaticClause(this.staticClauses, WrittenEnd(longer, premise.Value), WrittenEnd(premise.Outer, premise.Substituted), premise.Equality, premise.Clause);
-                        }
-
-                        // An own end is the use's, as at a call (CallBound); a condition's is put through the arguments, as the owner's own above.
-                        if (premise.Outer is { } outer && (longer is null || !QuantifiedBy(longer, function)) && !OwnerAtom(premise.Given.Longer ?? longer ?? premise.Value, owner.Declaration, inferred))
-                        {
-                            this.ownerBounds.Add((longer is null ? premise.Value : this.Substitute(longer, arguments), longer is null || longer.GivenByArgument, outer, premise.Cases));
-                        }
-
-                        if (premise.Equality && premise.Outer is { } equal && premise.Longer is { } slot && !QuantifiedBy(equal, function) && !OwnerAtom(equal, owner.Declaration, inferred))
-                        {
-                            this.ownerBounds.Add((equal, false, slot, premise.Cases));
-                        }
-                    }
-                }
-            }
-
-            var bounds = rented.AsSpan(0, origins.Length);
-            for (var i = 0; i < bounds.Length; i++)
-            {
-                bounds[i] = origins[i] ?? (i < supplied?.Count ? supplied[i] : null) ?? BoundOrigin.Static;
-            }
-
-            // A chain of n slots, each also bounded by an input, settles in n passes.
-            for (var pass = 0; pass < bounds.Length && this.ownerBounds.Count > start; pass++)
-            {
-                for (var r = start; r < this.ownerBounds.Count; r++)
-                {
-                    var (longer, value, shorter, cases) = this.ownerBounds[r];
-                    for (var i = 0; i < bounds.Length; i++)
-                    {
-                        // SPEC 15.3.6: a value without a candidate proves no bound, and the meet leaves it out where it takes no part (CandidateMeet)
-                        // beside a bound other than `static`: `bounds` holds `static` for a slot that nothing gives, standing for the slot's own region
-                        // (DeclaringSlotRegion), which no bound reaches (ruling 8.2), so nothing remains beside the value. Temporary (PLAN G2267):
-                        // it goes once `bounds` holds that region, or none, for such a slot and CandidateMeet and Giving decide.
-                        if (ReferenceEquals(owner.Schema!.Origins[i].Origin, shorter) && !Written(i) &&
-                            (value ? longer : this.SubstituteStoredOrigin(longer, owner.Declaration, bounds)) is var bound &&
-                            ((this.Giving(bounds[i], this.formingBody, null) is null && bound.Kind != OriginKind.Static) || !this.ProvesOriginOutlives(bound, bounds[i], call, this.formingBody, default(CallableInstance), cases)))
-                        {
-                            bounds[i] = this.CandidateMeet(bounds[i], bound);
-                        }
-                    }
-                }
-            }
-
-            // SPEC 15.3.6: a slot that the clauses put above `static` is `static`, as by a written equality, what the arguments gave judged
-            // at it (the owner's O-835 (A)).
-            CloseStatics(this.statics, this.staticClauses, clauses);
-            for (var i = 0; i < bounds.Length; i++)
-            {
-                var equal = this.statics.TryGetValue(owner.Schema!.Origins[i].Origin, out var clause);
-                if ((equal || origins[i] is not null) && !Written(i))
-                {
-                    origins[i] = equal ? BoundOrigin.Static : bounds[i];
-                    if (clause is not null)
-                    {
-                        this.WrittenRegion(this.DeclaringSlotRegion(call, i)).StaticClause = clause; // Its fits relate it.
-                    }
-                }
-            }
-        }
-        finally
-        {
-            this.originScratch.Return(rented, clearArray: true);
-            this.ownerBounds.RemoveRange(start, this.ownerBounds.Count - start);
-            this.staticClauses.RemoveRange(clauses, this.staticClauses.Count - clauses);
+            origins[i] = (i < written.Count ? written[i] : null) ?? this.DeclaringSlotRegion(call, i);
         }
 
-        // Whether an end, itself or a meet's operand, is what a Type argument that the construction left open gives: it has no image yet and is in the
-        // owner's terms, which the trial solves (as QuantifiedBy's). A clause's is asked before its image, which in the owner's own body can be the same.
-        static bool OwnerAtom(BoundOrigin origin, Koto owner, ReadOnlySpan<BoundType?> inferred)
-        {
-            if (origin.Occurrence is GenericParameterKoto parameter && ContainerSlot(owner, HirTables.Symbol(parameter)!) is >= 0 and var slot && slot < inferred.Length && inferred[slot] is null)
-            {
-                return true;
-            }
-
-            for (var i = 0; i < origin.Operands.Count; i++)
-            {
-                if (OwnerAtom(origin.Operands[i], owner, inferred))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        bool Written(int slot) => slot < type.OriginArguments.Count && type.OriginArguments[slot] is not null;
-
-        // A premise's end as the written Type states it (StoredType(pattern, type)): a written slot its value, one left open its own name,
-        // a Type argument's value (no pattern end) itself, as CloseStatics' clauses read the slots.
-        BoundOrigin WrittenEnd(BoundOrigin? end, BoundOrigin value) => end is null ? value : this.SubstituteStoredOrigin(end, owner.Declaration, (BoundOrigin[])type.OriginArguments);
-    }
-
-    // SPEC 6.3, 10.8.1 (PLAN G2143): `type` with each Origin of its own declaration that a Type argument holds replaced by `static`, which
-    // proposes no value: in the declaration's own body such an Origin is the caller's, and the constructed slot of that name is the one that
-    // the declared pattern names. `scratch` has one place per Origin of the declaration and is overwritten.
-    private BoundType WithoutOwnOrigins(BoundType type, Span<BoundOrigin> scratch)
-    {
-        scratch.Fill(BoundOrigin.Static);
-        var components = this.RentTypes(type.Components.Count);
-        try
-        {
-            for (var i = 0; i < type.Components.Count; i++)
-            {
-                components[i] = this.SubstituteStoredOrigins(type.Components[i], type.Symbol!.Declaration, scratch);
-            }
-
-            return this.types.Rebuild(type, components.AsSpan(0, type.Components.Count), type.Origin, (BoundOrigin[])type.OriginArguments);
-        }
-        finally
-        {
-            this.typeScratch.Return(components, clearArray: true);
-        }
+        var opened = this.WithOrigins(type, null, origins.AsSpan(0, count));
+        this.originScratch.Return(origins, clearArray: true);
+        return opened;
     }
 
     /// <summary>The `specialReceivers` family's one accessor (DECISIONS BU-220): a kept family, a constructor's or destructor's receiver

@@ -85,9 +85,9 @@ public sealed partial class Binding
         if (solution.OriginInference is { } collected)
         {
             this.CollectDeclaredRelations(collected, solution.DeclaringType, solution.Pairs);
-            if (solution.Binder is FunctionKoto function && CarriesResultPremises(function))
+            if (solution.Binder is FunctionKoto function && (solution.Constructor || CarriesResultPremises(function)))
             {
-                this.AddResultBounds(function, collected, solution.DeclaringType, solution.Pairs, solution.FrameType(HirTables.Symbol(function)!.Type!));
+                this.AddResultBounds(function, collected, solution.DeclaringType, solution.Pairs, solution.FrameType(this.ResultPattern(function)!));
             }
             else if (solution.Binder is EnumKoto && solution.Call is { } construction)
             {
@@ -100,7 +100,7 @@ public sealed partial class Binding
         solution.OpenWaited(); // J2: the Origin parameters' half, once every variable is discovered.
         // G1128 R1.3 (e) 2: the slot variables' values, a span of the width measured at the slot step, for this solve only (the common
         // path rents nothing).
-        var slotCount = solution.OriginInference?.SlotVariableCount ?? 0;
+        var slotCount = solution.OriginInference?.SlotValueCount ?? 0;
         var slotValues = this.originScratch.Rent(slotCount);
         try
         {
@@ -256,11 +256,12 @@ public sealed partial class Binding
 
         // SPEC 15.3.6, 15.6.4 step 3 (O-1048 (D′), O-1054 (L)): a binder that declares relations solves though no evidence began its solve,
         // a function's call and a Case construction alike: its relations are the solve's bounds, and a slot its clauses put above `static`
-        // is `static` (CollectDeclaredRelations, CloseStatics), as a constructor's owner's clauses fix its construction (JoinOwnerBounds). The
+        // is `static` (CollectDeclaredRelations, CloseStatics); so do those of the Type that a constructor constructs (AddResultBounds). The
         // conditions of the conformances that its Types use, which follow the others (StateConditions), bound none by themselves.
         internal void BeginDeclaredInference()
         {
-            if (this.OriginInference is null && this.Binding.StatedClauses(this.Binder) is { Relations: [{ Rule: not OriginPremiseRule.Evidence }, ..] })
+            if (this.OriginInference is null && (this.Binding.StatedClauses(this.Binder) is { Relations: [{ Rule: not OriginPremiseRule.Evidence }, ..] } ||
+                (this.Constructor && this.Binding.StatedClauses(this.SlotOwner) is { Relations: [{ Rule: not OriginPremiseRule.Evidence }, ..] })))
             {
                 this.BeginInference();
             }
@@ -586,14 +587,19 @@ public sealed partial class Binding
                 => inference is null ? binding.Quantifies(type, binder) : !binding.NamesSlotVariable(type, inference);
         }
 
-        // G1128 (R1.3 (e) 3): after the call's solve, each skeleton takes its variables' values (SubstituteSlotVariables) and the
+        // G1128 (R1.3 (e) 3): after the call's solve, each skeleton and the constructed Type take their variables' values (SubstituteSlotVariables) and the
         // inference keeps them in place of its variables (SettleSlotVariables). The root rows are not contributed again: no reader takes a root row's
         // Type after the solve (the judgment derives it from the operation's).
         internal void RestoreSlotValues(ReadOnlySpan<BoundOrigin> slotValues)
         {
-            if (this.OriginInference is not { SlotVariableCount: > 0 } inference)
+            if (this.OriginInference is not { SlotValueCount: > 0 } inference)
             {
                 return;
+            }
+
+            if (this.Constructor && this.DeclaringType is { } constructed)
+            {
+                this.DeclaringType = this.Binding.SubstituteSlotVariables(constructed, inference, slotValues);
             }
 
             for (var g = 0; g < Math.Min(CallSlotCount(this.Binder), this.Types.Length); g++)
@@ -628,7 +634,7 @@ public sealed partial class Binding
             for (var v = 0; this.OriginInference is { } solve && v < solve.Variables.Count; v++)
             {
                 var variable = solve.Variables[v];
-                if (solve.Openable(variable) && names.Opens(OriginNameIndex(this.Binder, variable.Origin)))
+                if (solve.Openable(variable) && names.Opens(OriginNameIndex(this, variable.Origin)))
                 {
                     solve.OpensRegion.Add(variable.Origin);
                 }

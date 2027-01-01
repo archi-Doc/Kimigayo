@@ -38,7 +38,7 @@ public partial class LocalOriginClauseTest
 
         // G2014: a nested Type owes its containers' clauses (NextClause), at its construction as at a call (d5-run, as the flat Type does on
         // dev), to a Closure's body that assumes them (inner-a) and through a method's result (r7-launder); c2-let: the construction's
-        // solve takes them as bounds too (JoinOwnerBounds), accepted on dev and lost without it. The owner's O-835 (A) (SPEC 15.3.6): Ct's
+        // solve takes them as bounds too (AddResultBounds), accepted on dev and lost without it. The owner's O-835 (A) (SPEC 15.3.6): Ct's
         // clause makes the construction's slot `static`, so d5-run-i's record is the argument's fit (UnprovenOriginRelation_Kd), no longer
         // the formation proof's UnprovenConstraint_Kd at the call, and it relates the clause (CallFitRow).
         { "d5-run-i", "struct Ct {origin a}\n    a outlives static\n    public struct In\n        public let y: ref{a}/i32\n        public init(y: ref{a}/i32) => self.y = y\n        public func conv(self: ref/Self, q: ref{a}/i32) -> ref{static}/i32 => q\nfunc f(x: ref/i32) -> ref{static}/i32 => Ct.In.init(y: x).conv(x)\nfunc g() -> ref{static}/i32\n    let n: i32 = 7\n    return f(n@ref)\n", "UnprovenOriginRelation_Kd: func f(x: ref/i32) -> ref{static}/i32 => Ct.In.init(y: x).conv(x)" },

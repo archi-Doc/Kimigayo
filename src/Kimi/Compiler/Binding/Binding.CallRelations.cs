@@ -215,9 +215,9 @@ public sealed partial class Binding
         foreach (var (variable, clause) in inference.Statics)
         {
             // A pair's outer Origin `o` too, no variable of the solve: a fit to it asks for its clause (CallFitRow's OuterOrigin).
-            if (clause is not null && ReferenceEquals(variable.Binder, inference.Binder))
+            if (clause is not null && (ReferenceEquals(variable.Binder, inference.Binder) || inference.SolvesDeclaringSlot(variable)))
             {
-                this.WrittenRegion(this.CallRegion(call, variable)).StaticClause = clause;
+                this.WrittenRegion(IsDeclaringSlot(variable) ? variable : this.CallRegion(call, variable)).StaticClause = clause;
             }
         }
     }

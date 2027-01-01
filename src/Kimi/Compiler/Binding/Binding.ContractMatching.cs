@@ -1183,12 +1183,12 @@ public sealed partial class Binding
         return one;
     }
 
-    // Whether a pattern names an Origin that MatchInputOrigin matches: one of the binder, which a declared Type's own match knows by its schema.
+    // Whether a pattern names an Origin that MatchInputOrigin matches: one of the binder.
     private bool GivesInputOrigin(BoundType pattern, Koto binder)
     {
         foreach (var origin in this.SummaryOf(pattern).Nodes)
         {
-            if (binder is DeclarationContainerKoto || IsOwnVariable(origin, binder))
+            if (IsOwnVariable(origin, binder))
             {
                 return true;
             }
@@ -1221,17 +1221,6 @@ public sealed partial class Binding
             {
                 one = target[pattern.Slot] is not { } previous || ReferenceEquals(previous, actual);
                 target[pattern.Slot] = one ? actual : this.Meet(target[pattern.Slot], actual);
-            }
-        }
-        else if (pattern.Kind == OriginKind.Parameter && binder is DeclarationContainerKoto && HirTables.Symbol(binder)?.Schema is { } schema)
-        {
-            for (var i = 0; i < schema.Origins.Count && i < origins.Length; i++)
-            {
-                if (ReferenceEquals(schema.Origins[i].Origin, pattern))
-                {
-                    origins[i] = origins[i] is { } previous ? this.Meet(previous, actual) : actual;
-                    break;
-                }
             }
         }
 

@@ -59,13 +59,19 @@ public sealed partial class Binding
         return slice.AsSpan(0, 2);
     }
 
-    // CollectPositionNames' index of `origin`, an Origin parameter or per-call input of the callee `binder`: CallSlotCount + its slot, an
-    // input after the Origin parameters.
-    private static int OriginNameIndex(Koto binder, BoundOrigin origin)
-        => CallSlotCount(binder) + (origin.Kind == OriginKind.Input ? CallOriginCount(binder) : 0) + origin.Slot;
+    // CollectPositionNames' index of `origin`, or -1 for no variable of the candidate: an Origin parameter or per-call input of the callee, CallSlotCount + its slot, an
+    // input after the Origin parameters, then an Origin of the constructed Type, by its declaration or as the call opens it (DeclaringSlotRegion).
+    private static int OriginNameIndex(in SlotSolution solution, BoundOrigin origin)
+        => IsOwnVariable(origin, solution.Binder) ? CallSlotCount(solution.Binder) + (origin.Kind == OriginKind.Input ? CallOriginCount(solution.Binder) : 0) + origin.Slot
+            : !solution.Constructor ? -1
+            : IsOwnVariable(origin, solution.SlotOwner) ? OriginNameCount(solution.Binder) - DeclaringSlotCount(solution.Binder) + origin.Slot
+            : IsDeclaringSlot(origin) && ReferenceEquals(origin.Binder, solution.Call) ? OriginNameCount(solution.Binder) - DeclaringSlotCount(solution.Binder) + DeclaringSlotKey - origin.Slot : -1;
 
     // The width of a set over those indices.
-    private static int OriginNameCount(Koto binder) => CallSlotCount(binder) + CallOriginCount(binder) + InputOriginCount(binder);
+    private static int OriginNameCount(Koto binder) => CallSlotCount(binder) + CallOriginCount(binder) + InputOriginCount(binder) + DeclaringSlotCount(binder);
+
+    // How many Origins the Type that the constructor `binder` constructs declares; none of any other callee's is a variable of its solve (OriginInference.SolvesDeclaringSlot).
+    private static int DeclaringSlotCount(Koto binder) => binder is FunctionKoto { IsConstructor: true } ? CallOriginCount(CallSlotOwner(binder)) : 0;
 
     // Whether retained row `j` of a slice ending at `end` has no child row: the next row is not its child (pre-order).
     private bool IsLeaf(int sliceStart, int j, int end)
@@ -291,13 +297,13 @@ public sealed partial class Binding
         // O-368 (a): a variable that a Constraint of the callee reads and a position without evidence names (J2's) is judged by its proof
         // from premises (SPEC 8.3, 10.1 step 5), which reads no bound its region takes after selection, so it keeps the evidence's binding
         // (`T is Owned`, `F is Callable<() -> T>`). The Constraints are the lists step five proves for the candidate (CandidateClauses): its
-        // own and, at a constructor, its owner Type's.
+        // own and, at a constructor, what its owner Type's formation judges of its clauses (RolePart): no conformance that the Type states.
         for (var list = 0; list < 2; list++)
         {
             var clauses = CandidateClauses(solution.Binder, solution.SlotOwner, list);
             for (var c = 0; clauses is not null && c < clauses.Count; c++)
             {
-                if (clauses[c] is IsKoto clause && HirTables.Constraint(clause) is { } constraint)
+                if (clauses[c] is IsKoto clause && HirTables.Constraint(clause) is { } stated && (list == 0 ? stated : this.RolePart(clause, stated, RoleColumn.Formed)) is { } constraint)
                 {
                     this.AddConstraintNames(constraint, solution, ref blocked);
                 }
@@ -402,9 +408,9 @@ public sealed partial class Binding
             return;
         }
 
-        if (IsOwnVariable(origin, solution.Binder))
+        if (OriginNameIndex(solution, origin) is >= 0 and var index)
         {
-            names.Add(OriginNameIndex(solution.Binder, origin));
+            names.Add(index);
         }
 
         for (var i = 0; i < origin.Operands.Count; i++)

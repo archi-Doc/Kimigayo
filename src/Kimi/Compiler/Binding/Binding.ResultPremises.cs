@@ -147,7 +147,7 @@ public sealed partial class Binding
     {
         foreach (var origin in this.SummaryOf(type).Nodes)
         {
-            if (origin.Kind == OriginKind.Parameter && IsOwnVariable(origin, inference.Binder))
+            if (origin.Kind == OriginKind.Parameter ? IsOwnVariable(origin, inference.Binder) : inference.SolvesDeclaringSlot(origin))
             {
                 inference.Discover(origin, 0);
             }
@@ -276,7 +276,7 @@ public sealed partial class Binding
     // fixes its ends whether or not the premise bounds the solve (OriginInference.StaticClauses, AddPremiseClause; SPEC 15.3.6).
     private void AddResultBounds(FunctionKoto function, OriginInference inference, BoundType? declaringType, in CallSubstitution pairs, BoundType? frame)
     {
-        var type = HirTables.Symbol(function)!.Type!;
+        var type = this.ResultPattern(function)!;
         foreach (var premise in new WellFormedPremises(this, type, frame is null ? default : pairs, frame ?? type, null, WellFormedSubject.Bounds, CalleeDefinition(function), inference.Use, inference.Comparison))
         {
             var bound = this.CallBound(premise, declaringType);

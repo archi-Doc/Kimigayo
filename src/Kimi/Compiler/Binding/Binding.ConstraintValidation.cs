@@ -856,7 +856,7 @@ public sealed partial class Binding
         if (result == ConstraintProof.Unknown && mode == BindingMode.Final && this.InfersConditionOrigin(read, container))
         {
             // PLAN G1418-B1 (SPEC 6.1.4, 15.3.4, 15.3.6): the final Unknown over a condition's Origin slot that the occurrence leaves to
-            // its body's inference is judged only after that Origin's solve (ConstructorType, A5): until then the located limit (as
+            // its body's inference is judged only after that Origin's solve (A5): until then the located limit (as
             // Calls' pending effects), not a Proof record. A Refuted or Error verdict keeps its record.
             this.EndSite(frame);
             this.RecordConstraint(written, BindingRequirement.Unsupported, [], BindingState.Invalid);

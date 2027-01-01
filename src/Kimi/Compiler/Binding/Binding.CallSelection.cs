@@ -449,8 +449,8 @@ public sealed partial class Binding
         if (row.Accessible)
         {
             var solution = this.TrialSolution(evaluation, index);
-            declaringType = solution.DeclaringType;
             this.TryCandidate(solution, evaluation.Expected, operations, ref row);
+            declaringType = row.DeclaringType; // A construction's with the Origins that its solve gave.
             row.State = this.OverDuplicate(function, row.State);
         }
 
