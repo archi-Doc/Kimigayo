@@ -213,13 +213,21 @@ internal sealed class ClientStates(string folder)
             return new(null, NoRequest.NotKept, number, []);
         }
 
-        var documents = ApplyPlan.Decide(from.Snapshot, candidate.Snapshot, standing is null ? known.StateOf : standing.StateOf, known.StateOf).Documents;
+        var documents = Decided(from);
         var others = id == candidate.Id ? (known.ChangedIn(candidate.Snapshot) ?? []).Select(static x => (x.File, AsFrom: default(bool?))) :
             documents.Where(static x => x.Decision == ApplyDecision.Conflict).Select(x => (File: x.File.Value, AsFrom: standing is null ? default(bool?) : x.Standing?.SameDocument(x.Before) == true));
         (string File, int Answer, bool? AsFrom)[] names = [.. others.Select(x => (TryAnswer.Name(x.File, folder), known.NumberOf(SourceIdentity.FromPath(x.File)), x.AsFrom))];
-        return names.Length != 0 ? new(null, NoRequest.Otherwise, number, names) :
-            Array.TrueForAll(documents, static x => x.Decision == ApplyDecision.Already) ? new(null, NoRequest.Nothing, number, []) :
-            new(new(SourceIdentity.Spelling(project.Input.Value), number!, held.Number(project, candidate.Id), ApplyDocuments.Of(documents, folder), answer), null, number, []);
+        return names.Length != 0 ? new(null, NoRequest.Otherwise, number, names, id == candidate.Id ? Despite() : null) :
+            Array.TrueForAll(documents, static x => x.Decision == ApplyDecision.Already) ? new(null, NoRequest.Nothing, number, []) : new(Ready(from, documents), null, number, []);
+
+        AppliedDocument[] Decided(HeldState before) => ApplyPlan.Decide(before.Snapshot, candidate.Snapshot, standing is null ? known.StateOf : standing.StateOf, known.StateOf).Documents;
+
+        ApplyArguments Ready(HeldState before, AppliedDocument[] differ) => new(SourceIdentity.Spelling(project.Input.Value), held.Number(project, before.Id), held.Number(project, candidate.Id), ApplyDocuments.Of(differ, folder), answer);
+
+        // The candidate stood and was taken back: from another state that led to it and stood, it can be written as the files are now.
+        ApplyArguments? Despite()
+            => held.States.Where(x => x.Project == project && project.Lineage.Stood(x.Id) && (x.Id == @base?.Id || project.Lineage.Leads(x.Id, candidate.Id)))
+                .Select(x => (State: x, Documents: Decided(x))).FirstOrDefault(static x => !Array.Exists(x.Documents, static y => y.Decision == ApplyDecision.Conflict)) is { State: { } before } found ? Ready(before, found.Documents) : null;
     }
 
     /// <summary>Remembers a request whose answer is sent, and what the answer told. A project is forgotten with its last state.</summary>

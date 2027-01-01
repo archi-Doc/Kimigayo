@@ -95,7 +95,7 @@ public sealed class McpApplyUsersTest : IDisposable
         Assert.Equal((a, b), (Text("A.kimi"), Text("B.kimi")));
         Assert.Equal("NeverStood", (await Apply(Number(s2), s3, ["A.kimi"])).GetProperty("reason").GetString());
         var first = s3.GetProperty("apply");
-        Assert.StartsWith($"APPLIED: 2 documents written. The files are candidate {Number(s3)} now, which was ACCEPTED.", Said(await Send(first)), StringComparison.Ordinal);
+        Assert.StartsWith($"APPLIED: 2 documents written. The files are candidate {Number(s3)} now, which was ACCEPTED as far as it was checked, Product.", Said(await Send(first)), StringComparison.Ordinal);
         Assert.StartsWith($"ALREADY APPLIED: nothing was written. The files are candidate {Number(s3)} now, ", Said(await Send(first)), StringComparison.Ordinal);
         Assert.Equal((a.Replace('1', '4'), b.Replace('6', '3')), (Text("A.kimi"), Text("B.kimi")));
 

@@ -81,6 +81,23 @@ internal sealed record ApplyDocuments(string[] Write, string[] Delete)
         return new([.. deleted[false]], [.. deleted[true]]);
     }
 
+    /// <summary>Says where these lists are wrong.</summary>
+    /// <param name="right">The right ones.</param>
+    /// <param name="folder">The project's folder.</param>
+    /// <returns>A sentence for each list and fault.</returns>
+    public string Against(ApplyDocuments right, string folder)
+    {
+        return string.Concat(Faults("write", this.Write, right.Write).Concat(Faults("delete", this.Delete, right.Delete)));
+
+        IEnumerable<string> Faults(string list, string[] own, string[] others)
+        {
+            var (left, wrong) = (Without(others, own), Without(own, others));
+            return [left is [] ? string.Empty : $" \"{list}\" leaves out {AnswerText.Few(left)}.", wrong is [] ? string.Empty : $" \"{list}\" names {AnswerText.Few(wrong)} wrongly."];
+        }
+
+        string[] Without(string[] names, string[] others) => [.. names.ExceptBy(others.Select(x => File(x, folder)), x => File(x, folder))];
+    }
+
     /// <summary>Tells whether two lists name the same documents, and the same of them as deleted, in any order and spelling.</summary>
     /// <param name="other">The other list.</param>
     /// <param name="folder">The project's folder.</param>
@@ -89,8 +106,10 @@ internal sealed record ApplyDocuments(string[] Write, string[] Delete)
     {
         return Files(this.Write).SetEquals(Files(other.Write)) && Files(this.Delete).SetEquals(Files(other.Delete));
 
-        HashSet<SourceIdentity?> Files(string[] names) => [.. names.Select(x => SourceIdentity.TryFromPath(Path.Combine(folder, x), out var file) ? file : default(SourceIdentity?))];
+        HashSet<SourceIdentity?> Files(string[] names) => [.. names.Select(x => File(x, folder))];
     }
+
+    private static SourceIdentity? File(string name, string folder) => SourceIdentity.TryFromPath(Path.Combine(folder, name), out var file) ? file : null;
 }
 
 /// <summary>Why no request is handed out for a candidate. Otherwise: a document that it changes, or one of a candidate that stood already, is otherwise than in the
@@ -108,10 +127,13 @@ internal enum NoRequest : byte
 /// <param name="From">The number of the state from which the candidate would be written; null where none of its states stood on the disk.</param>
 /// <param name="Documents">The documents that are otherwise, named as an answer names them, each with the answer that told it last, and with whether it stands as in that
 /// state now, so that only the client last knew it otherwise; null where the disk was not read for the answer, and the client last knew it otherwise.</param>
-internal sealed record ReadyRequest(ApplyArguments? Request, NoRequest? Why, string? From, (string File, int Answer, bool? AsFrom)[] Documents)
+/// <param name="Despite">Where the candidate itself stood and was taken back, the request that would pass: for a client that means to write it once more.</param>
+internal sealed record ReadyRequest(ApplyArguments? Request, NoRequest? Why, string? From, (string File, int Answer, bool? AsFrom)[] Documents, ApplyArguments? Despite = null)
 {
     /// <summary>The most UTF-16 units of a request that is handed out, so that one for each of several proposals leaves an answer its room.</summary>
     public const int MaximumLength = 2_000;
+
+    private const string Anew = "Make your edits again on the files as they are now.";
 
     /// <summary>Says how a candidate is written.</summary>
     /// <param name="candidate">The number of the candidate.</param>
@@ -119,16 +141,17 @@ internal sealed record ReadyRequest(ApplyArguments? Request, NoRequest? Why, str
     public (ApplyArguments? Request, string? None) For(string candidate) => (this.Request, this.Why) switch
     {
         ({ } request, _) when JsonSerializer.Serialize(request, McpJsonContext.Plain.ApplyArguments).Length <= MaximumLength => (request, null),
-        ({ Documents: { } documents } request, _) => (null, Invariant($"The request to write it names {documents.Write.Length + documents.Delete.Length} documents, which is too long for an answer. Write it yourself: call apply with \"from\":\"{request.From}\", \"candidate\":\"{candidate}\", \"answer\":{request.Answer} and all {documents.Write.Length + documents.Delete.Length} of them in \"documents\". Where these do not match, its answer shows which they are.")),
+        ({ Documents: { } documents } request, _) => (null, Invariant($"The request to write it names {documents.Write.Length + documents.Delete.Length} documents, which is too long for an answer. Write it yourself: call apply with \"from\":\"{request.From}\", \"candidate\":\"{candidate}\", \"answer\":{request.Answer} and all {documents.Write.Length + documents.Delete.Length} of them in \"documents\". Where these do not match, its answer says what is missing.")),
         (_, NoRequest.Nothing) => (null, "Nothing to write: when you were last told of the files, they had what this candidate has."),
         (_, NoRequest.NotKept) => (null, $"No request to write it: state {this.From}, from which it would be written, is no longer kept."),
-        _ when this.From == candidate => (null, $"No request to write it: it was on the disk before, and when you were last told, {this.Some(null, "was", "were")} otherwise."),
+        _ when this.From == candidate => (null, $"No request to write it: it was on the disk before, and when you were last told, {this.Some(null, "was", "were")} otherwise. " + (this.Despite is { } despite ?
+            Invariant($"To write it all the same, call apply with \"from\":\"{despite.From}\", \"candidate\":\"{candidate}\", \"answer\":{despite.Answer} and the documents that differ between the two.") : Anew)),
         _ => (null, $"No request to write it: {string.Join("; ", new[]
         {
             this.Some(null, "was", "were") is { Length: > 0 } told ? $"when you were last told, {told} otherwise than in state {this.From}, from which it would be written" : string.Empty,
             this.Some(false, "stands", "stand") is { Length: > 0 } some ? $"{some} otherwise than in state {this.From}, from which it would be written" : string.Empty,
             this.Some(true, "is", "are") is { Length: > 0 } back ? $"{back} as in state {this.From} again, which is not what you last knew" : string.Empty,
-        }.Where(static x => x.Length != 0))}."),
+        }.Where(static x => x.Length != 0))}.{(Array.TrueForAll(this.Documents, static x => x.AsFrom == true) ? string.Empty : " " + Anew)}"),
     };
 
     private string Some(bool? asFrom, string one, string more)

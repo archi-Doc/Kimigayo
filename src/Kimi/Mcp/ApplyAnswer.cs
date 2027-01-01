@@ -20,7 +20,8 @@ internal enum ApplyOutcome : byte
 }
 
 /// <summary>What became of a document. Done: written, made or deleted. Already: it had the candidate's state. InPlace: it has it, but the host reported a failure. NotReached:
-/// the writing did not come to it. Missing: no file has its name, and its text lies under another. Conflict: it stands otherwise than the request says.</summary>
+/// the writing did not come to it. Missing: no file has its name, and its text lies under another. Conflict: it stands otherwise than the request says. An answer lists its
+/// documents in the order of these members.</summary>
 internal enum DocumentOutcome : byte
 {
     Conflict,
@@ -101,6 +102,7 @@ internal sealed record ApplyAnswer
             done.Documents.All(static x => x.Decision == ApplyDecision.Already) ? ApplyOutcome.AlreadyApplied :
             done.Documents.Any(static x => x.Hinders) ? default(ApplyOutcome?) : ApplyOutcome.NothingWritten;
         DocumentItem[] documents = [.. done.Documents.Select(Item).OrderBy(static x => x.Outcome).ThenBy(static x => x.Why is null)];
+        DocumentItem[] conflicts = [.. documents.Where(static x => x.Outcome == DocumentOutcome.Conflict)];
         TryAnswer[] checks = [.. call.Candidate.Begun.Values];
         var standing = after?.Standing is { } state ? held.Number(project, state.Id) : null;
         var left = done.Standing is null || done.Whole ? [] : ApplyPlan.Decide(call.From.Snapshot, call.Candidate.Snapshot, done.Standing.StateOf, x => client.Known.StateOf(x, asked.Answer)).Documents;
@@ -112,7 +114,7 @@ internal sealed record ApplyAnswer
             Failure = outcome is null ? TryFailureKind.Conflict : null,
             Message = outcome switch
             {
-                null => $"CONFLICT, nothing was written: {Sentences([.. documents.Where(static x => x.Outcome == DocumentOutcome.Conflict)])}",
+                null => $"CONFLICT, nothing was written: {Sentences(conflicts)}{Others(documents.Length - conflicts.Length)}",
                 ApplyOutcome.Applied => $"APPLIED: {Counts()}. {Folder()}",
                 ApplyOutcome.AlreadyApplied => $"ALREADY APPLIED: nothing was written. {Folder()}",
                 ApplyOutcome.NothingWritten => $"NOTHING WRITTEN: {string.Join("; ", documents.Where(static x => x.Outcome == DocumentOutcome.NotDone).Select(static x => $"{x.File} could not be {AnswerText.Done(x.Change)}: {x.Why}"))}.{(done.Standing is null ? " " + Folder() : string.Empty)}",
@@ -123,13 +125,13 @@ internal sealed record ApplyAnswer
             Project = SourceIdentity.Spelling(project.Input.Value),
             Candidate = candidate,
             Released = after?.Released is { Length: > 0 } gone ? held.Names(gone) : null,
-            Documents = AnswerList<DocumentItem>.Of(documents),
+            Documents = AnswerList<DocumentItem>.Of(outcome is null ? conflicts : documents),
             Standing = stands is [] ? null : AnswerList<EditedItem>.Of(stands),
             Changed = after?.Changed is { } changed ? AnswerList<ChangedItem>.Of(ChangedItem.Of(changed, folder)) : null,
             Checked = after is null || outcome is null ? null : AnswerList<CheckedUnit>.Of(checks.SelectMany(static x => x.Units.Select(y => new CheckedUnit(x.Target, x.Debug == true, y))).Distinct()),
             NotChecked = after is null || outcome is null || checks.Length == 0 ? null : AnswerList<NotCheckedItem>.Of(checks.Select(static x => x.NotChecked!.Items!).Aggregate(static (x, y) => [.. x.Intersect(y)])),
             Candidates = after?.Next is { Length: > 0 } next ? AnswerList<CandidateItem>.Of(next.Select(x => (Number: held.Number(project, x.Candidate.Id), x.Ready)).Select(static x => (x.Number, Ready: x.Ready.For(x.Number))).Select(static x => new CandidateItem(x.Number, x.Ready.Request, x.Ready.None))) : null,
-            Again = Array.TrueForAll(left, static x => x.Decision == ApplyDecision.Already) ? null : passes ? "The same request, sent again, writes what is left." :
+            Again = Array.TrueForAll(left, static x => x.Decision == ApplyDecision.Already) ? null : passes ? $"The same request, sent again, writes {(outcome == ApplyOutcome.PartlyApplied ? "what is left" : "them")}." :
                 Array.TrueForAll(left, static x => x.Standing is { } y && (y.SameDocument(x.Before) || y.SameDocument(x.After))) ? Invariant($"To write candidate {candidate} all the same, over what you were just told, the request needs \"answer\":{number}.") : null,
             Try = standing is null || done.Standing!.Id == call.Candidate.Id || (outcome is null && passes) ? null : new(SourceIdentity.Spelling(project.Input.Value), Base: outcome is null ? standing : null),
         };
@@ -209,10 +211,17 @@ internal sealed record ApplyAnswer
         {
             var plain = documents.Where(static x => x is { Outcome: DocumentOutcome.Done, Why: null }).ToArray();
             var others = documents.Where(static x => x is not { Outcome: DocumentOutcome.Done, Why: null } and not { Outcome: DocumentOutcome.Missing or DocumentOutcome.Already }).ToArray();
-            string[] said = [.. plain.Length is 0 or > 3 ? plain is [] ? Array.Empty<string>() : [Counts()] : plain.Select(AnswerText.About), .. others.Length == 0 ? Array.Empty<string>() : [string.Join("; ", others.Take(AnswerText.MaximumNames).Select(AnswerText.About)) + (others.Length > AnswerText.MaximumNames ? Invariant($"; and {others.Length - AnswerText.MaximumNames} more") : string.Empty)]];
+            IEnumerable<string> said = plain.Length > AnswerText.MaximumNames ? [Counts()] : plain.Select(AnswerText.About);
+            if (others.Length != 0)
+            {
+                said = said.Append(string.Join("; ", others.Take(AnswerText.MaximumNames).Select(AnswerText.About)) + (others.Length > AnswerText.MaximumNames ? Invariant($"; and {others.Length - AnswerText.MaximumNames} more") : string.Empty));
+            }
+
             return string.Concat(documents.Where(static x => x.Outcome == DocumentOutcome.Missing).Select(static x => $"{x.File} is {AnswerText.Of(x)}. ")) +
                 (documents.Any(static x => x.Outcome is DocumentOutcome.Done or DocumentOutcome.InPlace or DocumentOutcome.NotKnown) ? $"PARTLY APPLIED: {string.Join(", ", said)}." : "Nothing else was written.");
         }
+
+        static string Others(int count) => count == 0 ? string.Empty : $" Nothing stands against the {(count == 1 ? "other one, which was" : Invariant($"{count} others, which were"))} not written either.";
 
         static string Sentences(DocumentItem[] items) => string.Join(". ", items.Take(AnswerText.MaximumNames).Select(AnswerText.About)) + "." + (items.Length > AnswerText.MaximumNames ? Invariant($" And {items.Length - AnswerText.MaximumNames} more.") : string.Empty);
 
@@ -250,8 +259,8 @@ internal sealed record ApplyAnswer
         static string Host(Exception failure) => DiagnosticText.Bound(failure.Message, DiagnosticLimits.NoteLength).Text.ReplaceLineEndings(" ").TrimEnd('.');
     }
 
-    // ACCEPTED only where every unit of every check is.
+    // ACCEPTED only where every unit of every check is, and as far as they go.
     private static string Verdict(TryAnswer[] checks)
         => checks.SelectMany(static x => x.Units).FirstOrDefault(static x => x.Outcome != CheckOutcome.Completed) is { Outcome: not CheckOutcome.Completed } unit ? $"whose {unit.Mode} unit was {unit.Outcome}" :
-            Array.Find(checks, static x => !x.Accepted) is { } rejected ? $"which was REJECTED: {AnswerText.Number(rejected.Errors, "error")}" : checks is [] ? "which was not checked" : "which was ACCEPTED";
+            Array.Find(checks, static x => !x.Accepted) is { } rejected ? $"which was REJECTED: {AnswerText.Number(rejected.Errors, "error")}" : checks is [] ? "which was not checked" : "which was " + AnswerText.Accepted(checks.SelectMany(static x => x.Units));
 }

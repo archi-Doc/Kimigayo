@@ -649,7 +649,7 @@ public sealed partial class McpApplyTest
             Assert.Equal(this.Stands(side) is { } stands && stands.AsSpan().SequenceEqual(to.Texts), after.Standing!.Id == call.Candidate.Id);
             string[] changed = [.. after.Changed!.Select(static x => Path.GetFileName(x.File))];
             Assert.Equal(this.Others(side), changed.Where(static x => x != Settings));
-            var made = this.states.Where(x => whole && this.Leads(to, x) && Array.Exists(after.Held.States, y => y.Id == x.Id)).ToArray();
+            var made = this.states.Where(x => whole && !x.Stood && this.Leads(to, x) && Array.Exists(after.Held.States, y => y.Id == x.Id)).ToArray();
             var coming = Array.FindAll(made, x => wrote || this.From(x) == to);
             Assert.Equal(coming.Select(static x => x.Id).Order(StringComparer.Ordinal), after.Next.Select(static x => x.Candidate.Id).Order(StringComparer.Ordinal));
             if (this.Loads(side))

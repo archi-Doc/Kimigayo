@@ -44,7 +44,7 @@ public sealed partial class McpApplyTest
         var asked = this.Ready(s3).Request!;
         var call = this.applies.Apply(asked, null, CancellationToken.None);
         var (text, json) = AnswerPage.Cut(ApplyAnswer.Create(asked, call, null, this.client), out _);
-        Assert.Equal($"APPLIED: 1 document written, 1 deleted. The files are candidate {s3} now, which was ACCEPTED.\nProject {asked.Project}. Files are named from {asked.Project[..^"/App.kimiproj".Length]}.\n\nDOCUMENTS (2) that candidate {s3} changes:\nA.kimi: written\nB.kimi: deleted\n", text);
+        Assert.Equal($"APPLIED: 1 document written, 1 deleted. The files are candidate {s3} now, which was ACCEPTED as far as it was checked, Product.\nProject {asked.Project}. Files are named from {asked.Project[..^"/App.kimiproj".Length]}.\n\nDOCUMENTS (2) that candidate {s3} changes:\nA.kimi: written\nB.kimi: deleted\n", text);
         McpTestClient.AssertForms(JsonElement.Parse(json), text, AnswerPage.Maximum, "apply");
         Assert.Equal((2, 3), (this.client.Answers, this.client.Known.NumberOf(this.In("A.kimi"))));
 
@@ -95,7 +95,7 @@ public sealed partial class McpApplyTest
 
         call = call with { Done = call.Done! with { Documents = [call.Done.Documents[0] with { Result = new(WriteOutcome.NotWritten, WriteProblem.Changed) }] } };
         var answer = ApplyAnswer.Create(asked, call, this.applies.Follow(call), this.client);
-        Assert.Equal(("CONFLICT, nothing was written: A.kimi changed for a moment and is as before: send the request again.", "The same request, sent again, writes what is left.", null), (answer.Message, answer.Again, answer.Try));
+        Assert.Equal(("CONFLICT, nothing was written: A.kimi changed for a moment and is as before: send the request again.", "The same request, sent again, writes them.", null), (answer.Message, answer.Again, answer.Try));
     }
 
     // The two facts behind "no request" (3a's review, F3), and the sentences of the other reasons.
@@ -106,15 +106,17 @@ public sealed partial class McpApplyTest
         Assert.Equal((request, null), new ReadyRequest(request, null, request.From, []).For(request.Candidate));
         Says("Nothing to write: when you were last told of the files, they had what this candidate has.", NoRequest.Nothing);
         Says("No request to write it: state 0123456789ab, from which it would be written, is no longer kept.", NoRequest.NotKept);
-        Says("No request to write it: when you were last told, A.kimi (answer 5) and B.kimi were otherwise than in state 0123456789ab, from which it would be written.", NoRequest.Otherwise, ("A.kimi", 5, null), ("B.kimi", 0, null));
-        Says("No request to write it: A.kimi and B.kimi stand otherwise than in state 0123456789ab, from which it would be written; C.kimi is as in state 0123456789ab again, which is not what you last knew.", NoRequest.Otherwise, ("A.kimi", 5, false), ("B.kimi", 5, false), ("C.kimi", 5, true));
-        Assert.Equal("No request to write it: it was on the disk before, and when you were last told, A.kimi (answer 5) was otherwise.", new ReadyRequest(null, NoRequest.Otherwise, request.Candidate, [("A.kimi", 5, null)]).For(request.Candidate).None);
+        Says("No request to write it: when you were last told, A.kimi (answer 5) and B.kimi were otherwise than in state 0123456789ab, from which it would be written. Make your edits again on the files as they are now.", NoRequest.Otherwise, ("A.kimi", 5, null), ("B.kimi", 0, null));
+        Says("No request to write it: A.kimi and B.kimi stand otherwise than in state 0123456789ab, from which it would be written; C.kimi is as in state 0123456789ab again, which is not what you last knew. Make your edits again on the files as they are now.", NoRequest.Otherwise, ("A.kimi", 5, false), ("B.kimi", 5, false), ("C.kimi", 5, true));
+        Assert.Equal("No request to write it: it was on the disk before, and when you were last told, A.kimi (answer 5) was otherwise. Make your edits again on the files as they are now.", new ReadyRequest(null, NoRequest.Otherwise, request.Candidate, [("A.kimi", 5, null)]).For(request.Candidate).None);
+
+        Says("No request to write it: C.kimi is as in state 0123456789ab again, which is not what you last knew.", NoRequest.Otherwise, ("C.kimi", 5, true));
 
         // One that is too long is written by the client itself: what it needs for it stands in the sentence.
         var all = Enumerable.Range(0, 240).Select(static i => $"file{i:000}.kimi").ToArray();
         var (none, sentence) = new ReadyRequest(request with { Documents = new(all[..200], all[200..]) }, null, request.From, []).For(request.Candidate);
         Assert.Null(none);
-        Assert.Equal("The request to write it names 240 documents, which is too long for an answer. Write it yourself: call apply with \"from\":\"0123456789ab\", \"candidate\":\"ba9876543210\", \"answer\":6 and all 240 of them in \"documents\". Where these do not match, its answer shows which they are.", sentence);
+        Assert.Equal("The request to write it names 240 documents, which is too long for an answer. Write it yourself: call apply with \"from\":\"0123456789ab\", \"candidate\":\"ba9876543210\", \"answer\":6 and all 240 of them in \"documents\". Where these do not match, its answer says what is missing.", sentence);
 
         void Says(string expected, NoRequest why, params (string, int, bool?)[] documents) => Assert.Equal((null, expected), new ReadyRequest(null, why, request.From, documents).For(request.Candidate));
     }

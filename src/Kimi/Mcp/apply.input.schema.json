@@ -11,12 +11,12 @@
       "type": "object",
       "required": ["write", "delete"],
       "additionalProperties": false,
-      "description": "Exactly the documents that differ between from and candidate, named as answers name them, so that a person who is asked to allow the call sees them. If one is wrong, nothing is written and the answer names the right ones.",
+      "description": "Exactly the documents that differ between from and candidate, named as answers name them, so that a person who is asked to allow the call sees them. If one is wrong, nothing is written and the answer says which.",
       "properties": {
         "write": { "type": "array", "items": { "type": "string" }, "description": "Those that are made or get another text." },
         "delete": { "type": "array", "items": { "type": "string" }, "description": "Those that are deleted." }
       }
     },
-    "answer": { "type": "integer", "minimum": 1, "description": "The number of the answer that hands the request out. A document of which a later answer told a change is not written: send a later number only when you know what changed and mean to write over it." }
+    "answer": { "type": "integer", "minimum": 1, "description": "The number of the answer that hands the request out. A document of which a later answer told a change is not written, or only where it is as in from again: then, and when you mean to write it all the same, send a later number. To write over another text, make a new candidate on the files as they are now." }
   }
 }

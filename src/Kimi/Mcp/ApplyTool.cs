@@ -37,7 +37,7 @@ internal sealed class ApplyTool(ClientStates client)
     /// <summary>Gets the JSON that describes the tool.</summary>
     public static string Description { get; } = $$"""
         {"name":"{{Name}}","title":"Write a tried candidate to the files","description":{{McpProtocol.Json(
-            "Writes a candidate that `try` made to the files: the documents that differ between the states `from` and `candidate` are written, made and deleted, all of them or none. " +
+            "Writes a candidate that `try` made to the files: the documents that differ between the states `from` and `candidate` are written, made and deleted, all of them or none; only where the system fails in the middle does the first line say PARTLY APPLIED, or that a file is MISSING, and what was written. " +
             "Send the request that stands at the end of an answer on the candidate as it is; `documents` tells the person who allows it what is written and deleted. " +
             "A document is written only if it still is as in `from` and nothing changed in it that you were not told. " +
             "Else the answer is CONFLICT, nothing was written, and shows what stands now: with try make your edits again on the state that it names. " +
@@ -133,7 +133,7 @@ internal sealed class ApplyTool(ClientStates client)
         var (candidate, done, project) = (call.Candidate, call.Done!, call.Candidate.Project);
         var standing = done.Standing is { } state ? client.StateOf(state, project) : null;
         var (held, released) = client.With([], candidate, standing is null ? [call.From] : [call.From, standing]);
-        var others = held.States.Where(x => x.Project == project && x != candidate && project.Lineage.From(x.Id, null) == candidate.Id);
+        var others = held.States.Where(x => x.Project == project && x != candidate && project.Lineage.From(x.Id, null) == candidate.Id && !project.Lineage.Stood(x.Id)); // What stood was taken back.
         return new(
             standing,
             held,
@@ -160,12 +160,13 @@ internal sealed class ApplyTool(ClientStates client)
         if (call.Refused is { } reason)
         {
             var usable = project.Lineage.From(call.Candidate.Id, null) is not { } id || id == call.From.Id ? string.Empty :
-                id == call.Candidate.Id ? $" Candidate {candidate} itself was on the disk before." : $" It is written from state {held.Number(project, id)}.";
+                id == call.Candidate.Id ? $" State {candidate} itself was on the disk before: to go back to it, give the documents their text of state {candidate} with try (\"as\") and apply that." :
+                $" It is written from state {held.Number(project, id)}.";
             return reason switch
             {
                 RefusalReason.NeverStood => TryException.Refuse(reason, "from", $"State {from} never stood in the folder, so what was changed before it would be left out.{usable}"),
-                RefusalReason.NotMadeFromIt => TryException.Refuse(reason, "candidate", $"Candidate {candidate} was not made from state {from} by your edits, so what others changed between the two would be undone.{usable}"),
-                RefusalReason.OtherDocuments => TryException.Refuse(reason, "documents", $"The documents that differ between state {from} and candidate {candidate} are others than \"documents\" names.", x => x with { Documents = call.Documents }),
+                RefusalReason.NotMadeFromIt => TryException.Refuse(reason, "candidate", $"Candidate {candidate} was not made from state {from} by your edits, so what others may have changed between the two would be undone.{usable}"),
+                RefusalReason.OtherDocuments => TryException.Refuse(reason, "documents", $"The documents that differ between state {from} and candidate {candidate} are others than \"documents\" names.{asked.Documents.Against(call.Documents, Path.GetDirectoryName(project.Input.Value)!)}", x => x with { Documents = call.Documents }),
                 _ => TryException.Refuse(reason, "answer", Invariant($"No answer had the number {asked.Answer}; the last one has the number {client.Answers}.")),
             };
         }

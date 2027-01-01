@@ -50,7 +50,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
         await this.Edit(s3, new { document = "main.kimi", quote = "=> 1", @new = "=> 2 - 1" });
         Assert.Equal(
             """
-            APPLIED: 1 document written, 1 made, 1 deleted. The files are candidate #1 now, which was ACCEPTED.
+            APPLIED: 1 document written, 1 made, 1 deleted. The files are candidate #1 now, which was ACCEPTED as far as it was checked, Product and Test.
             Answer 4. State #1: the files on the disk now, the same as the candidate of this number; they are not candidate #2, which was made last.
             Project C:/shop/App.kimiproj. Files are named from C:/shop.
 
@@ -74,7 +74,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
             this.Neutral((await this.Apply(s0, s3, ["Cart.kimi", "main.kimi"], ["Old.kimi"])).Text));
         Assert.Equal(
             """
-            ALREADY APPLIED: nothing was written. The files are candidate #1 now, which was ACCEPTED.
+            ALREADY APPLIED: nothing was written. The files are candidate #1 now, which was ACCEPTED as far as it was checked, Product and Test.
             Answer 5. State #1: the files on the disk now, the same as the candidate of this number; they are not candidate #2, which was made last.
             Project C:/shop/App.kimiproj. Files are named from C:/shop.
 
@@ -174,7 +174,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
         };
         Assert.Equal(
             """
-            Old.kimi is MISSING: its text is in Old.kimi.*.old. PARTLY APPLIED: main.kimi written. The files are candidate #1 now, which was ACCEPTED.
+            Old.kimi is MISSING: its text is in Old.kimi.*.old. PARTLY APPLIED: main.kimi written. The files are candidate #1 now, which was ACCEPTED as far as it was checked, Product and Test.
             Answer 3. State #1: the files on the disk now, the same as the candidate of this number.
             Project C:/shop/App.kimiproj. Files are named from C:/shop.
 
@@ -210,11 +210,11 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
             Answer 4. State #3: the files on the disk now.
             Project C:/shop/App.kimiproj. Files are named from C:/shop.
 
-            DOCUMENTS (2) that candidate #2 changes:
+            IN CONFLICT (2) that candidate #2 changes:
             Cart.kimi is neither what state #1 nor what candidate #2 has
             main.kimi has the text of state #1 again; you last knew it as in candidate #2
 
-            WHAT STANDS (2), - lines as you last knew them, + lines as they are now:
+            WHAT STANDS (2), - lines as you last knew them or as the entry says, + lines as they are now:
             Cart.kimi: edited, shown from line 2
             -     public func three() -> i32 => 3
             +     public func three() -> i32 => 3 // mine
@@ -245,10 +245,10 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
             Answer 4. State #1: the files on the disk now; they are not candidate #2, which was made last.
             Project C:/shop/App.kimiproj. Files are named from C:/shop.
 
-            DOCUMENTS (1) that candidate #2 changes:
+            IN CONFLICT (1) that candidate #2 changes:
             main.kimi changed, and answer 3 told it, after answer 2, from which this request comes
 
-            WHAT STANDS (1), - lines as you last knew them, + lines as they are now:
+            WHAT STANDS (1), - lines as you last knew them or as the entry says, + lines as they are now:
             main.kimi: edited, shown from line 4, - lines as state #3 has them
             + // mine
 
@@ -268,7 +268,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
         var s0 = await this.Take();
         this.writer = static (path, before, after) => new DiskWriterTest.MeddledWriter(path, before, after, false) { BeforeAway = () => File.AppendAllText(path, "// more\n"), BeforeIn = static _ => throw new UnauthorizedAccessException("Access is denied.") };
         var gone = await this.Edit(s0, new { document = "Old.kimi", delete = true });
-        Assert.Equal("Old.kimi is MISSING: its text is in Old.kimi.*.old. Nothing else was written. The files are candidate #1 now, which was ACCEPTED.", this.Line(await this.Apply(s0, gone, [], ["Old.kimi"])));
+        Assert.Equal("Old.kimi is MISSING: its text is in Old.kimi.*.old. Nothing else was written. The files are candidate #1 now, which was ACCEPTED as far as it was checked, Product and Test.", this.Line(await this.Apply(s0, gone, [], ["Old.kimi"])));
         foreach (var file in Directory.GetFiles(this.directory, "*.old"))
         {
             File.Delete(file);
@@ -281,7 +281,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
         this.writer = static (path, before, after) => new DiskWriterTest.MeddledWriter(path, before, after, true) { BeforeIn = static _ => throw new UnauthorizedAccessException("Access is denied.") };
         var (json, text) = await this.Apply(s0, s3, ["Cart.kimi", "main.kimi"], []);
         Assert.Equal("NOTHING WRITTEN: Cart.kimi could not be made: the system reported: Access is denied.", this.Line((json, text)));
-        Assert.Contains("\nThe same request, sent again, writes what is left.\n", text, StringComparison.Ordinal);
+        Assert.Contains("\nThe same request, sent again, writes them.\n", text, StringComparison.Ordinal);
         Assert.Equal(Main, this.Text("main.kimi"));
 
         // In place, though the system reported a failure: that is not called written.
@@ -290,7 +290,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
 
         // The rest of it: what is there already is counted.
         this.writer = null;
-        Assert.Equal("APPLIED: 1 document written, 1 had what the candidate has. The files are candidate #2 now, which was ACCEPTED.", this.Line(await this.Apply(s0, s3, ["Cart.kimi", "main.kimi"], [])));
+        Assert.Equal("APPLIED: 1 document written, 1 had what the candidate has. The files are candidate #2 now, which was ACCEPTED as far as it was checked, Product and Test.", this.Line(await this.Apply(s0, s3, ["Cart.kimi", "main.kimi"], [])));
 
         // The host fails half way and could not bring the old text back.
         var s4 = await this.Edit(s3, new { document = "main.kimi", quote = "=> 1", @new = "=> 2 - 1" });
@@ -298,17 +298,17 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
         Assert.Equal("PARTLY APPLIED: main.kimi is in a state that is NOT KNOWN: the system reported: The disk is full, and its old text lies in main.kimi.*.old. But the files are NOT candidate #3: main.kimi differs. This answer did not check them.", this.Line(await this.Apply(s3, s4, ["main.kimi"], [])));
     }
 
-    // One document stands against the writing, one would fit and one is the candidate's already: it is a conflict, and what hinders stands first.
+    // One document stands against the writing, one would fit and one is the candidate's already: it is a conflict, which names what hinders and counts the others.
     [Fact]
-    public async Task WhatHindersStandsFirst()
+    public async Task WhatHindersIsNamedAlone()
     {
         var s0 = await this.Take();
         var s3 = await this.Edit(s0, new { document = "main.kimi", quote = "=> 2", @new = "=> 4 - 2" }, new { document = "Cart.kimi", create = Cart }, new { document = "Old.kimi", delete = true });
         this.Write("main.kimi", Main + "// mine\n");
         this.Write("Cart.kimi", Cart);
-        var (json, _) = await this.Apply(s0, s3, ["Cart.kimi", "main.kimi"], ["Old.kimi"]);
-        Assert.Equal("Conflict", json.GetProperty("failure").GetString());
-        Assert.Equal(["main.kimi Conflict", "Old.kimi NotReached", "Cart.kimi Already"], json.GetProperty("documents").GetProperty("items").EnumerateArray().Select(static x => $"{x.GetProperty("file").GetString()} {x.GetProperty("outcome").GetString()}"));
+        var (json, text) = await this.Apply(s0, s3, ["Cart.kimi", "main.kimi"], ["Old.kimi"]);
+        Assert.Equal(("Conflict", "CONFLICT, nothing was written: main.kimi is neither what state #1 nor what candidate #2 has. Nothing stands against the 2 others, which were not written either."), (json.GetProperty("failure").GetString(), this.Line((json, text))));
+        Assert.Equal(["main.kimi Conflict"], json.GetProperty("documents").GetProperty("items").EnumerateArray().Select(static x => $"{x.GetProperty("file").GetString()} {x.GetProperty("outcome").GetString()}"));
     }
 
     // A source that cannot be read keeps the tests from being checked, and a candidate that leaves it so is not ACCEPTED.
@@ -361,7 +361,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
         this.writer = static (path, before, after) => new DiskWriterTest.MeddledWriter(path, before, after, false) { BeforeLink = static _ => throw new IOException("No links here.") };
         Assert.Equal("FAILED, unsupported capability: The volume of main.kimi, or the file, takes no hard link, without which it cannot be written safely here.\nNothing was written.\n", await this.Failed(s0, s3, "UnsupportedCapability"));
         this.writer = null;
-        Assert.Equal("APPLIED: 1 document written. The files are candidate #1 now, which was ACCEPTED.", this.Line(await this.Apply(s0, s3, ["main.kimi"], [])));
+        Assert.Equal("APPLIED: 1 document written. The files are candidate #1 now, which was ACCEPTED as far as it was checked, Product and Test.", this.Line(await this.Apply(s0, s3, ["main.kimi"], [])));
 
         // A file that is elsewhere by now is not written there.
         this.Write("App.kimiproj", "OutputKind=\"Library\" Targets={\"x86_64-pc-windows-msvc\"} TestSources={\"sub/t.kimi\"}");
@@ -391,7 +391,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
         {
             var (json, text) = await this.Apply(s0, s3, ["main.kimi"], []);
             Assert.Equal("CONFLICT, nothing was written: main.kimi is used by another program.", this.Line((json, text)));
-            Assert.Equal(("The same request, sent again, writes what is left.", false, false), (json.GetProperty("again").GetString(), json.TryGetProperty("standing", out _), json.TryGetProperty("try", out _)));
+            Assert.Equal(("The same request, sent again, writes them.", false, false), (json.GetProperty("again").GetString(), json.TryGetProperty("standing", out _), json.TryGetProperty("try", out _)));
         }
 
         // It cannot even be read.
@@ -505,7 +505,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
         var s0 = await this.Take();
         var s3 = await this.Edit(s0, [.. Enumerable.Range(0, 5).Select(static i => new { document = $"d{i}.kimi", content = $"// {i} {i}\n" })]);
         string[] write = [.. Enumerable.Range(0, 5).Select(static i => $"d{i}.kimi")];
-        Assert.Equal("APPLIED: 5 documents written. The files are candidate #1 now, which was ACCEPTED.", this.Line(await this.Apply(s0, s3, write, [])));
+        Assert.Equal("APPLIED: 5 documents written. The files are candidate #1 now, which was ACCEPTED as far as it was checked, Product and Test.", this.Line(await this.Apply(s0, s3, write, [])));
         for (var i = 0; i < 5; i++)
         {
             this.Write($"d{i}.kimi", $"// {i} mine\n");
@@ -627,8 +627,8 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
         this.Write("Cart.kimi", Cart + "// mine\n");
         await this.Take();
         var told = this.answers;
-        Assert.Equal($"No request to write it: when you were last told, Cart.kimi (answer {told}) was otherwise than in state {s3}, from which it would be written.", (await this.client.TryAsync(new { project = "App.kimiproj", @base = s4 })).Json.GetProperty("noApply").GetString());
-        Assert.Equal($"No request to write it: it was on the disk before, and when you were last told, Cart.kimi (answer {told}) was otherwise.", (await this.client.TryAsync(new { project = "App.kimiproj", @base = s3 })).Json.GetProperty("noApply").GetString());
+        Assert.Equal($"No request to write it: when you were last told, Cart.kimi (answer {told}) was otherwise than in state {s3}, from which it would be written. Make your edits again on the files as they are now.", (await this.client.TryAsync(new { project = "App.kimiproj", @base = s4 })).Json.GetProperty("noApply").GetString());
+        Assert.Equal($"No request to write it: it was on the disk before, and when you were last told, Cart.kimi (answer {told}) was otherwise. Make your edits again on the files as they are now.", (await this.client.TryAsync(new { project = "App.kimiproj", @base = s3 })).Json.GetProperty("noApply").GetString());
         this.answers += 2;
         Assert.Equal("Conflict", (await this.Send(next.GetProperty("apply"))).Json.GetProperty("failure").GetString());
 
@@ -648,7 +648,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
         var (first, text) = await this.client.TryAsync(new { project = "Bpp.kimiproj" });
         Assert.False(first.TryGetProperty("changed", out _));
         Assert.Contains("\nCHANGED on the disk: not known, since no earlier answer about this project is remembered to compare with.\n", text, StringComparison.Ordinal);
-        Assert.Equal($"No request to write it: when you were last told, Old.kimi (answer 1) was otherwise than in state {Number(first)}, from which it would be written.", (await Edit()).GetProperty("noApply").GetString());
+        Assert.Equal($"No request to write it: when you were last told, Old.kimi (answer 1) was otherwise than in state {Number(first)}, from which it would be written. Make your edits again on the files as they are now.", (await Edit()).GetProperty("noApply").GetString());
 
         // A state of the other project has no name here.
         var s3 = Number((await this.client.TryAsync(new { project = "App.kimiproj", @base = s0, edits = new[] { new[] { new { document = "Old.kimi", content = "// more\n" } } } })).Json);
@@ -806,9 +806,9 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
         var s1 = await this.Edit(s0, new { document = "main.kimi", quote = "=> 2", @new = "=> none" });
         var s2 = await this.Edit(s1, new { document = "main.kimi", quote = "=> none", @new = "=> 4 - 2" }, new { document = "Old.kimi", delete = true });
         Assert.Equal($"FAILED, invalid request (NeverStood, argument \"from\"): State {s1} never stood in the folder, so what was changed before it would be left out. It is written from state {s0}.\nNothing was written.\n", (await this.Apply(s1, s2, ["main.kimi"], ["Old.kimi"])).Text);
-        Assert.Equal($"FAILED, invalid request (NotMadeFromIt, argument \"candidate\"): Candidate {s0} was not made from state {s0} by your edits, so what others changed between the two would be undone.\nNothing was written.\n", (await this.Apply(s0, s0, [], [])).Text);
+        Assert.Equal($"FAILED, invalid request (NotMadeFromIt, argument \"candidate\"): Candidate {s0} was not made from state {s0} by your edits, so what others may have changed between the two would be undone.\nNothing was written.\n", (await this.Apply(s0, s0, [], [])).Text);
         var (json, text) = await this.Apply(s0, s2, ["main.kimi", "Old.kimi"], []);
-        Assert.Equal($"FAILED, invalid request (OtherDocuments, argument \"documents\"): The documents that differ between state {s0} and candidate {s2} are others than \"documents\" names.\nNothing was written.\nThey are {{\"write\":[\"main.kimi\"],\"delete\":[\"Old.kimi\"]}}\n", text);
+        Assert.Equal($"FAILED, invalid request (OtherDocuments, argument \"documents\"): The documents that differ between state {s0} and candidate {s2} are others than \"documents\" names. \"write\" names Old.kimi wrongly. \"delete\" leaves out Old.kimi.\nNothing was written.\nThey are {{\"write\":[\"main.kimi\"],\"delete\":[\"Old.kimi\"]}}\n", text);
         Assert.Equal("""{"write":["main.kimi"],"delete":["Old.kimi"]}""", json.GetProperty("documents").GetRawText());
         Assert.Equal("FAILED, invalid request (NoSuchAnswer, argument \"answer\"): No answer had the number 4; the last one has the number 3.\nNothing was written.\n", (await this.Apply(s0, s2, ["main.kimi"], ["Old.kimi"], 4)).Text);
         Assert.Contains("no longer kept (argument \"candidate\"): State 0123456789ab of ", (await this.Apply(s0, "0123456789ab", ["main.kimi"], [])).Text, StringComparison.Ordinal);
@@ -816,7 +816,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
 
         // What stood once and was taken back is not written from an older state unasked; the refusal says so.
         await this.Apply(s0, s2, ["main.kimi"], ["Old.kimi"]);
-        Assert.Contains($" Candidate {s2} itself was on the disk before.\n", (await this.Apply(s1, s2, ["main.kimi"], ["Old.kimi"])).Text, StringComparison.Ordinal);
+        Assert.Contains($" State {s2} itself was on the disk before: to go back to it, give the documents their text of state {s2} with try (\"as\") and apply that.\n", (await this.Apply(s1, s2, ["main.kimi"], ["Old.kimi"])).Text, StringComparison.Ordinal);
     }
 
     // However many documents there are, both forms keep the bound, the first line and what is not simply done stand, and what an answer does not name stays untold: the next one names it.
@@ -828,7 +828,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
         var s0 = await this.Take();
         var s3 = await this.Edit(s0, [.. files.Select(static x => new { document = x, content = "// 1\n" })]);
         var (json, text) = await this.Apply(s0, s3, files, []);
-        Assert.StartsWith("APPLIED: 300 documents written. The files are candidate #1 now, which was ACCEPTED.\n", this.Neutral(text), StringComparison.Ordinal);
+        Assert.StartsWith("APPLIED: 300 documents written. The files are candidate #1 now, which was ACCEPTED as far as it was checked, Product and Test.\n", this.Neutral(text), StringComparison.Ordinal);
         var shown = json.GetProperty("documents").GetProperty("items").GetArrayLength();
         Assert.InRange(shown, 80, 170);
         Assert.Contains($"\nDOCUMENTS (300, the first {shown}) that candidate {s3} changes:\n", text, StringComparison.Ordinal);
@@ -840,12 +840,78 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
         Array.ForEach(files, x => this.Write(x, "// mine\n"));
         (json, text) = await this.Apply(s0, s3, files, []);
         Assert.Contains(" And 297 more.\n", text, StringComparison.Ordinal);
-        Assert.Contains("\nCHANGED (300): none is listed, for lack of room.\nThe next answer of try on the files names the others.\n", text, StringComparison.Ordinal);
+        Assert.Contains("\nCHANGED (300): none is listed, for lack of room.\nThe next answer of try on the files names those that this one does not.\n", text, StringComparison.Ordinal);
         string[] told = [.. json.GetProperty("documents").GetProperty("items").EnumerateArray().Select(static x => x.GetProperty("file").GetString()!)];
         Assert.InRange(told.Length, 40, 100);
         var rest = (await this.client.TryAsync(new { project = "App.kimiproj", mode = "Product" })).Json.GetProperty("changed");
         Assert.Equal(files.Except(told).Take(5), rest.GetProperty("items").EnumerateArray().Select(static x => x.GetProperty("file").GetString()).Take(5));
         Assert.Equal(300 - told.Length, rest.GetProperty("count").GetInt32());
+    }
+
+    // Of many documents one is changed: the answer shows that one, whatever the others are; and a request by hand that is too long to be corrected whole is told what is wrong in it.
+    [Fact]
+    public async Task OneConflictAmongManyIsShown()
+    {
+        string[] files = [.. Enumerable.Range(0, 300).Select(static i => $"{i:000}{new string('n', 100)}.kimi")];
+        Array.ForEach(files, x => this.Write(x, "// 0\n"));
+        var s0 = await this.Take();
+        var (json, text) = await this.Try(s0, [.. files.Select(static x => new { document = x, content = "// 1\n" })]);
+        var s3 = Number(json);
+        Assert.Contains("its answer says what is missing.\n", text, StringComparison.Ordinal);
+        (json, text) = await this.Apply(s0, s3, files[..^1], ["main.kimi"]);
+        Assert.Contains($" are others than \"documents\" names. \"write\" leaves out {files[^1]}. \"delete\" names main.kimi wrongly.\n", text, StringComparison.Ordinal);
+        Assert.False(json.TryGetProperty("documents", out _));
+
+        this.Write(files[7], "// mine\n");
+        (json, text) = await this.Apply(s0, s3, files, []);
+        Assert.Equal($"CONFLICT, nothing was written: {files[7]} is neither what state #1 nor what candidate #2 has. Nothing stands against the 299 others, which were not written either.", this.Line((json, text)));
+        Assert.Contains($"\n\nWHAT STANDS (1), - lines as you last knew them or as the entry says, + lines as they are now:\n{files[7]}: edited\n- // 0\n+ // mine\n\nCHANGED (1) on the disk since you were last told of each:\n{files[7]}: changed\n\nTo go on", text, StringComparison.Ordinal);
+    }
+
+    // The checks of a candidate go as far as they were asked: what no check looked at is not called accepted.
+    [Fact]
+    public async Task ACandidateIsAcceptedAsFarAsItWasChecked()
+    {
+        var s0 = await this.Take();
+        this.answers++;
+        var s3 = Number((await this.client.TryAsync(new { project = "App.kimiproj", @base = s0, mode = "Product", edits = new[] { new[] { new { document = "main.kimi", quote = "one", @new = "first" } } } })).Json);
+        var (json, text) = await this.Apply(s0, s3, ["main.kimi"], []);
+        Assert.Equal("APPLIED: 1 document written. The files are candidate #1 now, which was ACCEPTED as far as it was checked, Product.", this.Line((json, text)));
+        Assert.Contains("\n- Test: no check of the candidate looked at it.\n", text, StringComparison.Ordinal);
+    }
+
+    // A file that a candidate makes is absent, first by the folder's listing, then, where the project names it meanwhile, by its own name. That is no change that anybody made.
+    [Fact]
+    public async Task AFileThatNeverWasThereIsNoConflict()
+    {
+        var s0 = await this.Take();
+        var (json, _) = await this.Try(s0, new { document = "More.kimi", create = Cart });
+        this.Write("App.kimiproj", "OutputKind=\"Library\" Targets={\"x86_64-pc-windows-msvc\"} TestSources={\"t.kimi\" \"More.kimi\"}");
+        await this.Take();
+        Assert.StartsWith("APPLIED: 1 document made.", (await this.Send(json.GetProperty("apply"))).Text, StringComparison.Ordinal);
+    }
+
+    // The user takes back what was applied, and wants it after all. It is not handed out unasked, but the sentence has what the client needs to write it; and behind another apply what stood and
+    // was taken back is not offered as the next step.
+    [Fact]
+    public async Task WhatWasTakenBackIsWrittenOnlyByHand()
+    {
+        var s0 = await this.Take();
+        var s3 = await this.Edit(s0, new { document = "main.kimi", quote = "=> 2", @new = "=> 4 - 2" });
+        await this.Apply(s0, s3, ["main.kimi"], []);
+        this.Write("main.kimi", Main);
+        Assert.Equal(s0, await this.Take());
+        var (json, _) = await this.Try(s0, new { document = "main.kimi", quote = "=> 2", @new = "=> 4 - 2" });
+        Assert.Equal((s3, $"No request to write it: it was on the disk before, and when you were last told, main.kimi (answer 4) was otherwise. To write it all the same, call apply with \"from\":\"{s0}\", \"candidate\":\"{s3}\", \"answer\":5 and the documents that differ between the two."), (Number(json), json.GetProperty("noApply").GetString()));
+
+        var s4 = await this.Edit(s0, new { document = "Old.kimi", delete = true });
+        await this.Apply(s0, s4, [], ["Old.kimi"]);
+        var back = await this.Edit(s4, new { document = "Old.kimi", @as = s0 });
+        Assert.Equal(s0, back);
+        (json, _) = await this.Apply(s4, s0, ["Old.kimi"], []);
+        Assert.Equal("Applied", json.GetProperty("applied").GetString());
+        Assert.False(json.TryGetProperty("candidates", out _));
+        Assert.Equal("Applied", (await this.Apply(s0, s3, ["main.kimi"], [])).Json.GetProperty("applied").GetString());
     }
 
     [Theory]

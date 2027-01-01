@@ -22,7 +22,7 @@
         "candidate": { "$ref": "#/$defs/number" },
         "released": { "$ref": "#/$defs/states", "description": "States that are not kept any more." },
         "documents": {
-          "description": "The documents that differ between from and candidate, those that are not simply done first.",
+          "description": "The documents that differ between from and candidate, those that are not simply done first; in a conflict those alone that stand against the writing.",
           "type": "object",
           "required": ["count"],
           "additionalProperties": false,

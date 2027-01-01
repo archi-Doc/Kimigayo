@@ -59,7 +59,7 @@ internal static class AnswerText
         {
             { Outcome: CheckOutcome.Faulted } => $"NOT ACCEPTED (Faulted): for a unit marked Faulted below, the compiler itself failed, which says nothing about its code. {counts}.",
             { Outcome: CheckOutcome.Blocked } => $"NOT ACCEPTED (Blocked): for a unit marked Blocked below, an input or the configuration could not be established, so that unit was not checked. {counts}.",
-            { Accepted: true } => $"ACCEPTED as far as it was checked, {string.Join(" and ", answer.Units.Select(static x => x.Mode))}: {counts}. What NOT CHECKED lists was not looked at.",
+            { Accepted: true } => $"{Accepted(answer.Units)}: {counts}. What NOT CHECKED lists was not looked at.",
             _ => $"REJECTED: {counts}.",
         });
         Line($"{Numbered(answer.Answer)}State {answer.State.Number}: {Of(answer.State)}.");
@@ -139,12 +139,12 @@ internal static class AnswerText
         var text = new StringBuilder(answer.Message).Append('\n');
         Line(answer.State is { } state ? $"{Numbered(answer.Answer)}State {state.Number}: {Of(state)}." : answer.Answer is null ? null : Numbered(answer.Answer).TrimEnd());
         text.Append(Named(answer.Project)).Append(Of(answer.Released));
-        Some("DOCUMENTS", answer.Documents, $" that candidate {answer.Candidate} changes", static x => $"{x.File}{(x.Outcome is DocumentOutcome.Missing or DocumentOutcome.NotDone or DocumentOutcome.NotReached or DocumentOutcome.Done ? ": " : " ")}{Of(x)}");
-        Some("WHAT STANDS", answer.Standing, ", - lines as you last knew them, + lines as they are now", Of);
+        Some(answer.Failure is null ? "DOCUMENTS" : "IN CONFLICT", answer.Documents, $" that candidate {answer.Candidate} changes", static x => $"{x.File}{(x.Outcome is DocumentOutcome.Missing or DocumentOutcome.NotDone or DocumentOutcome.NotReached or DocumentOutcome.Done ? ": " : " ")}{Of(x)}");
+        Some("WHAT STANDS", answer.Standing, ", - lines as you last knew them or as the entry says, + lines as they are now", Of);
         Some("CHANGED", answer.Changed, " on the disk since you were last told of each", Of, "CHANGED on the disk since you were last told: none.");
-        Line(answer.Changed is { } changed && changed.Count != changed.Items?.Length ? "The next answer of try on the files names the others." : null);
+        Line(answer.Changed is { } changed && changed.Count != changed.Items?.Length ? "The next answer of try on the files names those that this one does not." : null);
         Some("CHECKED", answer.Checked, $", what the checks of candidate {answer.Candidate} said", static x => $"{x.Target ?? "no target"}, Debug {(x.Debug ? "true" : "false")}, {Of(x.Unit)}");
-        Some("NOT CHECKED", answer.NotChecked, string.Empty, Of);
+        Some("NOT CHECKED", answer.NotChecked, string.Empty, static x => x is { What: UncheckedKind.Mode, Known: null } ? $"- {x.Name}: no check of the candidate looked at it." : Of(x));
         text.Append(answer is { Candidates: null, Again: null, Try: null } ? string.Empty : "\n");
         foreach (var x in answer.Candidates?.Items ?? [])
         {
@@ -194,6 +194,11 @@ internal static class AnswerText
     /// <param name="document">The document.</param>
     /// <returns>The words.</returns>
     public static string About(DocumentItem document) => $"{document.File} {Of(document)}";
+
+    /// <summary>Says that a state was accepted, and how far.</summary>
+    /// <param name="units">The units that were checked.</param>
+    /// <returns>The words.</returns>
+    public static string Accepted(IEnumerable<UnitVerdict> units) => $"ACCEPTED as far as it was checked, {string.Join(" and ", units.Select(static x => x.Mode).Distinct())}";
 
     /// <summary>Says what is done to a document.</summary>
     /// <param name="change">What becomes of it.</param>
