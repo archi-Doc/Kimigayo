@@ -161,7 +161,7 @@ public sealed class OutlineTest
         Assert.Equal(199, new Outline(place, OutlineDetail.Normal, null)[0].CommentLinesLeftOut);
     }
 
-    // Over every eighth stored program; the other ones by AllStoredPrograms.
+    // Over every eighth stored program, and one that has an entry of each kind whichever those are; the other ones by AllStoredPrograms.
     [Fact]
     public void StoredProgramsAreOutlined() => Sweep(8);
 
@@ -172,7 +172,8 @@ public sealed class OutlineTest
     // name of an entry means this declaration and no other, for a question and for an edit; an entry without one has a twin that is written alike.
     private static void Sweep(int step)
     {
-        var (programs, counts) = (WrittenDeclarationsTest.Programs().Where((_, i) => i % step == 0).ToArray(), new int[4]);
+        const string EachKind = "struct S<T>\n    Self is Stream when T is Copy\n        associate Item is T\n    Self is Show when T is Equatable\n        associate Item is i32\n#if linux\nfunc f() => 1\n";
+        var (programs, counts) = (WrittenDeclarationsTest.Programs().Where((_, i) => i % step == 0).Append((Name: "each kind", Source: EachKind)).ToArray(), new int[4]);
         var differences = programs.AsParallel().SelectMany(x => Differences(x.Source, counts).Select(y => $"{x.Name}: {y}")).Order(StringComparer.Ordinal).ToArray();
         TestContext.Current.SendDiagnosticMessage($"{programs.Length} programs: {string.Join(", ", new[] { "entries", "without a name", "excluded", "with a premise" }.Zip(counts))}");
         Assert.True(differences.Length == 0, $"{differences.Length}\n{string.Join('\n', differences.Take(40))}");

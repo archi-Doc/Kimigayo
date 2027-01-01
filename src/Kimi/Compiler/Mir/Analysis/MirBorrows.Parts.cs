@@ -9,19 +9,23 @@ namespace Kimi.Compiler.Mir;
 // Loan can stand in the part's Type, as in a raw pointer's. The own bit of a path stands for what no path below it names: of a Tuple the components
 // without a path, of a fixed array whose elements all have one nothing, and of every other Type all of its positions, for that carries its slots and
 // Type arguments itself: a raw layer shows none of them, and a private Field changes no verdict.
-// A destruction uses all of a part that runs a `drop` of its own, and of any other each component that it observes (SPEC 16.3.2).
+// A destruction uses all of a part that runs a `drop` of its own, and of any other each component that it observes (SPEC 16.3.2), a struct's too: there
+// the own bit stands for the components without a path, as a Tuple's does.
 // Input: the paths, the view, the maps of positions (Reaching's Compose), how a destruction accesses a Type (MirBorrows.Accesses' Destruction).
-// Output: by path, the positions of its local that its own bit stands for (Shown) and whether they are all of its Type's (IsWhole); by Drop, the
-// paths that it uses (dropUses).
+// Output: by path, the positions of its local that its own bit stands for (Shown), of a use and of a destruction, and whether those of a use are all of
+// its Type's (IsWhole); by Drop, the paths that it uses (dropUses), whose locals are told apart where their `drop`s are not given every position.
 // Invariants: each is formed once for a path and a view, where it is first asked; a warm view allocates nothing.
 // Must not: number a path, say where a part is initialized (MirInit), or read a state.
 internal sealed partial class MirBorrows
 {
     private readonly List<DropUse> dropUses = []; // What the view's Drops use, a run for each (droppings).
-    private readonly List<MirDropStep> levelSteps = []; // Rest's level.
     private readonly List<int> shownAt = []; // By path a run: each a Reading of a position of the local (Shown).
     private readonly HashSet<int> named = []; // The arguments of a path's components with a path of their own, a base's -1 (Named).
     private PathPart[] parts = []; // By path.
+
+    // Whether the components of a Type do not show what its destruction uses: a handle's, and those of a Type with a `drop`, which is given all of the value; a
+    // library Type's too, for it destroys what its arguments hold behind raw pointers (MirTypes.LibraryDrop).
+    private static bool DropsWhole(BoundType type) => type.Kind == BoundTypeKind.Semantics || AdtDef.DestructorSymbol(type) is not null;
 
     // The part of its root that a Place names, up to its first dereference or index other than a constant one.
     private MirPlace Inline(MirPlace place) => this.Until(place, static x => x != MirStepClass.Inline);
@@ -101,42 +105,49 @@ internal sealed partial class MirBorrows
         return this.named;
     }
 
-    // Whether a path's own bit stands for all the positions of its Type.
-    private bool IsWhole(int path)
-        => this.parts[path].Whole ??= moves.Paths[path].End == path + 1 || this.TypeAt(path) switch
+    // Whether a path's own bit stands for all the positions of its Type; `drops`: in a destruction.
+    private bool IsWhole(int path, bool drops)
+        => moves.Paths[path].End == path + 1 || this.TypeAt(path) switch
         {
             { Kind: BoundTypeKind.Tuple } => false,
-            { Kind: BoundTypeKind.FixedArray, LengthExpression: null } array => this.Named(path).Count < array.Length,
+            { Kind: BoundTypeKind.FixedArray } array => array.LengthExpression is not null || this.Named(path).Count < array.Length,
+            { } type when drops => DropsWhole(type),
             _ => true,
         };
 
-    // The positions of its local that a path's own bit stands for, each a Reading of the position as the part has it.
-    private ReadOnlySpan<int> Shown(int path)
+    // The positions of its local that a path's own bit stands for, each a Reading of the position as the part has it; `drops`: in a destruction, where a
+    // component that observes nothing has none.
+    private ReadOnlySpan<int> Shown(int path, bool drops)
     {
         ref var part = ref this.parts[path];
-        if (part.Shown is null)
+        var known = drops ? part.Dropped : part.Shown;
+        if (known is null)
         {
             var first = this.shownAt.Count;
-            if (this.IsWhole(path))
+            var type = this.TypeAt(path);
+            if (this.IsWhole(path, drops))
             {
-                this.ShowAt(path, this.TypeAt(path), this.MapAt(path));
+                this.ShowAt(path, type, this.MapAt(path));
             }
-            else if (this.TypeAt(path) is { Kind: BoundTypeKind.Tuple } tuple)
+            else
             {
                 var taken = this.Named(path);
-                for (var i = 0; i < tuple.Components.Count; i++)
+                for (var rank = 0L; rank < MirTypes.LevelCount(types, type!); rank++)
                 {
-                    if (!taken.Contains(i) && cases.KnownType(this.body.ProjectedType(types, tuple, MirProjectionKind.Field, i)) is { } component)
+                    var (step, arg) = MirTypes.LevelPart(types, type!, rank);
+                    if (!taken.Contains(step == MirProjectionKind.Base ? -1 : (int)arg) && cases.KnownType(this.body.ProjectedType(types, type!, step, (int)arg)) is { } component &&
+                        !(drops && this.Destruction(component) is AccessKind.Destroy))
                     {
-                        this.ShowAt(path, component, this.Compose(this.MapAt(path), this.flows.PartPositions(tuple, MirProjectionKind.Field, i, component)));
+                        this.ShowAt(path, component, this.Compose(this.MapAt(path), this.flows.PartPositions(type!, step, (int)arg, component)));
                     }
                 }
             }
 
-            part.Shown = new(first, this.shownAt.Count - first);
+            known = new(first, this.shownAt.Count - first);
+            part = drops ? part with { Dropped = known } : part with { Shown = known };
         }
 
-        return CollectionsMarshal.AsSpan(this.shownAt).Slice(part.Shown.Value.Start, part.Shown.Value.Count);
+        return CollectionsMarshal.AsSpan(this.shownAt).Slice(known.Value.Start, known.Value.Count);
     }
 
     // Lists the positions of a part of a path's local where a value has a Loan, by the part's map.
@@ -164,7 +175,7 @@ internal sealed partial class MirBorrows
         var path = this.program.Drops.RowsOf(this.body.Ordinal)[step.Row >= 0 ? step.Row : step.Parent].Path;
         if (path < 0)
         {
-            this.Observing(place, step.Type);
+            this.Observing(place);
         }
         else if (step.Row >= 0)
         {
@@ -172,7 +183,7 @@ internal sealed partial class MirBorrows
         }
         else if (this.Holds(step.Type))
         {
-            this.Use(path, path + 1, this.Destruction(step.Type));
+            this.Use(path, path + 1);
         }
 
         foreach (ref var use in CollectionsMarshal.AsSpan(this.dropUses)[first..])
@@ -182,17 +193,16 @@ internal sealed partial class MirBorrows
     }
 
     // Destroying a value at a Place without a row of its own.
-    private void Observing(MirPlace place, BoundType type)
+    private void Observing(MirPlace place)
     {
         if (place.Root >= 0)
         {
             var path = moves.Find(this.Inline(place), out _);
-            this.Use(path, moves.Paths[path].End, this.Destruction(type));
+            this.Use(path, moves.Paths[path].End);
         }
     }
 
-    // Destroying what is at a path: all of it where that runs a `drop` of its own or no path names a component; else each component that it observes, those
-    // without a path by the own bit.
+    // Destroying what is at a path: all of it where that runs a `drop` of its own; else each component that it observes, those without a path by the own bit.
     private void Observing(int path)
     {
         if (this.TypeAt(path) is not { } type || this.Destruction(type) is AccessKind.Destroy || !this.Holds(type))
@@ -201,59 +211,26 @@ internal sealed partial class MirBorrows
         }
 
         var end = moves.Paths[path].End;
-        if (end == path + 1 || type.Kind == BoundTypeKind.Semantics || AdtDef.DestructorSymbol(type) is not null)
-        {
-            this.Use(path, end, this.Destruction(type));
-            return;
-        }
-
-        this.Use(path, path + 1, this.Rest(path, type));
-        for (var part = path + 1; part < end; part = moves.Paths[part].End)
+        var whole = DropsWhole(type);
+        this.Use(path, whole ? end : path + 1);
+        for (var part = path + 1; !whole && part < end; part = moves.Paths[part].End)
         {
             this.Observing(part);
         }
     }
 
-    private void Use(int first, int end, AccessKind destruction)
+    private void Use(int first, int end)
     {
-        if (destruction != AccessKind.Destroy)
+        this.dropUses.Add(new(first, end, Asks: false));
+        if (this.producing && this.TypeAt(first) is { } type && this.DropBodies(types.Numbered(type)).Spares)
         {
-            this.dropUses.Add(new(first, end, destruction == AccessKind.Observe ? Uses : Unsure, Asks: false));
+            this.TellApart(moves.Paths[first].Local);
         }
     }
 
-    // How destroying a path's components without a path of their own accesses them: observing where one's does, else not classified where one's is not.
-    private AccessKind Rest(int path, BoundType type)
-    {
-        ref var part = ref this.parts[path];
-        if (part.Rest is null)
-        {
-            var taken = this.Named(path);
-            part.Rest = AccessKind.Destroy;
-            MirDropTable.Level(types, type, cases.View, this.levelSteps);
-            foreach (ref readonly var step in CollectionsMarshal.AsSpan(this.levelSteps))
-            {
-                var rests = step.Kind switch
-                {
-                    MirDropStepKind.Run => taken.Count <= step.Last,
-                    MirDropStepKind.Whole => !taken.Contains(step.Step == MirProjectionKind.Base ? -1 : (int)step.Arg),
-                    _ => false,
-                };
-                if (rests && part.Rest != AccessKind.Observe && this.Destruction(step.Type) is not AccessKind.Destroy and var destruction && this.Holds(step.Type))
-                {
-                    part.Rest = destruction;
-                }
-            }
+    /// <summary>What a Drop uses: the paths [First, End), and whether only where they may be initialized (<see cref="MirInit.Ask"/>).</summary>
+    private readonly record struct DropUse(int First, int End, bool Asks);
 
-            this.levelSteps.Clear();
-        }
-
-        return part.Rest.Value;
-    }
-
-    /// <summary>What a Drop uses: the paths [First, End) in a lane, and whether only where they may be initialized (<see cref="MirInit.Ask"/>).</summary>
-    private readonly record struct DropUse(int First, int End, byte Lane, bool Asks);
-
-    /// <summary>What is known of a path under the view, null where nobody asked: TypeAt, IsWhole, MapAt, Shown's run in shownAt and Rest.</summary>
-    private record struct PathPart(BoundType? Type, bool? Whole, int? Map, SlotRun? Shown, AccessKind? Rest);
+    /// <summary>What is known of a path under the view, null where nobody asked: TypeAt, IsWhole, MapAt, and Shown's runs in shownAt.</summary>
+    private record struct PathPart(BoundType? Type, bool? Whole, int? Map, SlotRun? Shown, SlotRun? Dropped);
 }

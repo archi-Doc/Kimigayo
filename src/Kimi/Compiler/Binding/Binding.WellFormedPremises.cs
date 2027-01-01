@@ -449,14 +449,14 @@ public sealed partial class Binding
         // that the callee states, or that a bound projection forms of its own Origin argument and its subject's Origin, is its operands, one premise each; a
         // shorter one is read whole. An end that a Type argument gives (GivenByArgument) has no end of the callee, only its image at the use. So each longer
         // end is the callee's or the use's, never of both. A meet of a signature holds outer Origins alone (SPEC 15.4.3), so the image of an operand is a
-        // pair's. A conformance's condition states the callee's ends alone (NextPart), and its reader maps them.
+        // pair's.
         private bool NextOperand()
         {
             var premise = this.formed.Premise;
             if (this.formed.Count > 1)
             {
                 var atom = AtomAt(premise.Stored!, this.formed.Next);
-                premise = premise.Longer is null ? premise with { Value = atom } : premise with { Longer = atom, Value = this.pairs.Binder is null ? atom : this.binding.Substitute(atom, this.pairs) };
+                premise = premise.Longer is null ? premise with { Value = atom } : premise with { Longer = atom, Value = this.AtUse(atom) };
             }
 
             this.formed.Next++;
@@ -465,17 +465,16 @@ public sealed partial class Binding
                 return false;
             }
 
-            if (premise.Rule is null)
-            {
-                var given = (Longer: ByArgument(premise.Longer), Outer: ByArgument(premise.Outer));
-                premise = premise with { Longer = given.Longer is null ? premise.Longer : null, Outer = given.Outer is null ? premise.Outer : null, Given = given };
-            }
-
-            this.Current = premise;
+            var given = (Longer: ByArgument(premise.Longer), Outer: ByArgument(premise.Outer));
+            this.Current = premise with { Longer = given.Longer is null ? premise.Longer : null, Outer = given.Outer is null ? premise.Outer : null, Given = given };
             return true;
 
             static BoundOrigin? ByArgument(BoundOrigin? end) => end is { GivenByArgument: true } ? end : null;
         }
+
+        // An end that the callee states, as the call's binding gives it. A condition's shorter end keeps the callee's terms: where a Type argument
+        // gives it, the condition bounds none of the call's Origins (SPEC 15.6.4 step 3), and a pair's own Origin of the callee is no variable of the solve.
+        private readonly BoundOrigin AtUse(BoundOrigin end) => this.pairs.Binder is null ? end : this.binding.Substitute(end, this.pairs);
 
         // One step of a part above a borrow layer: its Type's next clause, in the pattern part's terms (the same clause of the pattern
         // part; none inside a slot's solution) and the use's, unless a comparison's definition proves it without its result premise, then
@@ -501,7 +500,7 @@ public sealed partial class Binding
                 {
                     // No premise of the definition proves it for the use (SPEC 15.6.1); as a bound it is the callee's, as a layer's relation is.
                     this.Current = this.subject == WellFormedSubject.Bounds
-                        ? new(clause.Longer, clause.Shorter, clause.Longer, clause.Shorter, clause.Cases, frame.Type, null, clause.Equality) { Rule = clause.Rule, Layer = clause.Layer }
+                        ? new(clause.Longer, clause.Shorter, this.AtUse(clause.Longer), clause.Shorter, clause.Cases, frame.Type, null, clause.Equality) { Rule = clause.Rule, Layer = clause.Layer }
                         : new(null, null, clause.Longer, clause.Shorter, new(this.Case(clause.Cases.Fixed), clause.Cases.Absent), frame.Type, clause.Syntax, clause.Equality) { Rule = clause.Rule, OnOpenPath = clause.OnOpenPath, Layer = clause.Layer };
                     return true;
                 }
