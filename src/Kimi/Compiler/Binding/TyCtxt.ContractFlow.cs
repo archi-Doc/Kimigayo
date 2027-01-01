@@ -489,7 +489,7 @@ internal sealed partial class TyCtxt
             var result = binding.InView(signature.Components[1], key.View);
             this.retentionBounds.Clear();
             this.retentionSubjects.Clear();
-            flow = binding.FormContract(null, inputs, result, member, null, this.HandedBy(inputs, result, null, this.Unseen(inputs, result, signature.Binder, bounded is null ? signature : null), key.View), key.View);
+            flow = binding.FormContract(null, inputs, result, member, null, this.HandedBy(inputs, result, null, this.Unseen(inputs, result, signature.Binder, bounded is null ? signature : null), key.View), key.View, [.. Inputs(signature), signature.Components[1]]);
             this.contracts.Add(key, flow);
         }
 
@@ -534,6 +534,7 @@ internal sealed partial class TyCtxt
                 var view = this.InstanceView(declaration, declaration.IsDestructor ? [AdtDef.ReceiverType(binding, declaration)!] : this.Declared(callee), types, key.View);
                 if (stated && this.HandedInstances(types, view))
                 {
+                    BoundType[] written = [.. inputs, result];
                     (inputs, result) = (this.InputsInView(inputs, view), binding.InView(result, view));
                     if (declaration.IsRequirement && types is { Self.HasAbstractPart: false, Declaring: not null })
                     {
@@ -560,7 +561,7 @@ internal sealed partial class TyCtxt
                     }
 
                     var handed = this.HandedBy(inputs, result, this.IsNested(callee) ? null : types?.Declaring, itself, view, given);
-                    flow = binding.FormContract(declaration, inputs, result, types, held, handed, view, asker);
+                    flow = binding.FormContract(declaration, inputs, result, types, held, handed, view, written, asker);
                 }
             }
 
@@ -618,7 +619,7 @@ internal sealed partial class TyCtxt
                 if (this.HandedInstances(instance, view))
                 {
                     var (inputs, result) = (this.InputsInView([binding.ClosureReceiver(definition, receiver, environment), .. Inputs(signature)], view), binding.InView(signature.Components[1], view));
-                    flow = binding.FormContract(definition, inputs, result, instance, HeldType(closure), this.HandedBy(inputs, result, null, null, view), view);
+                    flow = binding.FormContract(definition, inputs, result, instance, HeldType(closure), this.HandedBy(inputs, result, null, null, view), view, [.. Inputs(signature), signature.Components[1]]);
                 }
             }
 

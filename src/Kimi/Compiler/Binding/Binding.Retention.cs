@@ -868,6 +868,7 @@ public sealed partial class Binding
         this.retentionReachedNodes.Clear();
         this.retentionRawSources.Clear();
         this.retentionStoredParts.Clear();
+        this.retentionAssumed.Clear();
         this.retentionErased = false;
         this.retentionPositions.Clear();
         this.retentionStored.Clear();

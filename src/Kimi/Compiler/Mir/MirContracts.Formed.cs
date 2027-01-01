@@ -508,7 +508,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
         {
             this.Around(longer);
             this.Around(shorter);
-            if (this.index.TryGetValue(longer, out var from) && this.index.TryGetValue(shorter, out var to))
+            if (this.index.TryGetValue(longer.Content, out var from) && this.index.TryGetValue(shorter.Content, out var to))
             {
                 this.relations.Add((from, to));
                 if (equality)
@@ -526,6 +526,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
                 return -1;
             }
 
+            origin = origin.Content;
             var own = this.Stays(origin, null) ? this.index : this.chosen;
             if (own.TryGetValue(origin, out var node))
             {

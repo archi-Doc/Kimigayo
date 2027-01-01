@@ -92,6 +92,7 @@ internal readonly record struct CallableFlow(short[] Nodes, List<(short[] Above,
 public sealed partial class Binding
 {
     private readonly List<PositionPair> placePairs = []; // PairPlaces' pairs.
+    private readonly List<(BoundOrigin From, BoundOrigin To)> retentionAssumed = []; // What the evidence for the Constraints of a graph's contract leaves to the asking body (AssumedRows).
     private readonly HashSet<(int Left, int Right, OriginVariance Variance)> metCallables = []; // The parts that Pair has walked to Function parts, by Id.
 
     // Whether a member's own clauses name Types, by which its contract may relate an Origin that it chooses per call to one that no input and no result names.
@@ -101,8 +102,9 @@ public sealed partial class Binding
     internal static bool IsSubject(IReadOnlyList<BoundType> clauses, int at) => at % 2 == 0 && at + 1 < clauses.Count && clauses[at + 1].Symbol?.Contract is not null;
 
     internal ContractFlow FormContract(
-        FunctionKoto? callee, ReadOnlySpan<BoundType> inputs, BoundType result, Subst? types, BoundType? held, ReadOnlySpan<HandedCallable> handed, RetentionView view, Subst? asker = null)
+        FunctionKoto? callee, ReadOnlySpan<BoundType> inputs, BoundType result, Subst? types, BoundType? held, ReadOnlySpan<HandedCallable> handed, RetentionView view, ReadOnlySpan<BoundType> written, Subst? asker = null)
     {
+        var atoms = new HashSet<BoundOrigin>(ReferenceEqualityComparer.Instance); // Each abstract Type's own that stands for a content that another one is the node of.
         var (index, origins, nodes, starts) = (new Dictionary<BoundOrigin, short>(ReferenceEqualityComparer.Instance), new List<BoundOrigin>(), new List<short>(), new int[inputs.Length + 2]);
         var (exclusive, exits, symbol) = (new List<(short Input, short Position, bool Many)>(), new List<bool>(), callee is null ? null : HirTables.Symbol(callee));
         var (meets, unread, unstated) = (new List<StoredMeet>(), false, false);
@@ -141,6 +143,7 @@ public sealed partial class Binding
         named.ForEach(x => Node(x, adds: true));
         var shown = origins.Count; // A clause is a part of the contract, so what it names is one of these.
         var callables = Array.ConvertAll(handed.ToArray(), callable => this.CallableNodes(callable, Node, shown, meets, ClausesOf(callable), copies, view));
+        var groups = this.AbstractNames(callee, types, written, view).ConvertAll(x => x.Select(y => Node(y, adds: true)).Distinct().ToArray());
         var related = origins.Count; // By these declarations: what those around a handed callable state of its names is no part of the contract (SPEC 15.6.4), so its own alone relates them.
         var names = Array.ConvertAll(handed.ToArray(), callable => Array.ConvertAll(this.NamesAround(callable.Row == HandedRow.Visible ? CallableCore(callable.Instance)!.Symbol : null), Name));
         var given = Array.ConvertAll(handed.ToArray(), callable => Array.ConvertAll(callable.Row == HandedRow.Visible ? this.NamesGiven(CallableCore(callable.Instance)!, view) : [], Name));
@@ -176,6 +179,7 @@ public sealed partial class Binding
             }
         }
 
+        groups.ForEach(flow.AddUnseen);
         flow.Unread = known.Count == 0 && !unseen.Exists(x => x.Places.Chosen.Count > 0) ? null : ([.. known], [.. unseen], view);
         var use = callee is null ? view.Premises!.Owner : OriginBinder(callee);
         OriginPremiseEnvironment? environment = null;
@@ -190,11 +194,13 @@ public sealed partial class Binding
                 this.CollectOriginResolvers(environment);
             }
 
-            var at = new int[related];
-            for (var i = 0; i < at.Length; i++)
+            var at = new List<(int Premise, short Node)>();
+            for (var i = 0; i < related; i++)
             {
-                at[i] = this.PremiseNode(environment, origins[i]);
+                at.Add((this.PremiseNode(environment, origins[i]), (short)i));
             }
+
+            at.AddRange(atoms.Select(x => (this.PremiseNode(environment, x), (short)flow.Node(x))));
 
             environment.Nested = symbol is null ? types is null : this.types.IsNested(symbol);
             this.AddStoredForms(environment, inputs, result);
@@ -211,6 +217,14 @@ public sealed partial class Binding
             if (callee is not null)
             {
                 this.ExtractHeldPremises(environment, use.Parent, held);
+            }
+
+            foreach (var (from, to) in this.retentionAssumed)
+            {
+                if (flow.Node(from) is >= 0 and var longer && flow.Node(to) is >= 0 and var shorter && longer != shorter)
+                {
+                    flow.AddUnseen([(short)longer, (short)shorter], [(short)shorter], [(short)shorter]);
+                }
             }
 
             this.AddFormPremises(environment);
@@ -316,6 +330,8 @@ public sealed partial class Binding
 
         short Node(BoundOrigin origin, bool adds)
         {
+            _ = !ReferenceEquals(origin, origin.Content) && atoms.Add(origin);
+            origin = origin.Content;
             if (!index.TryGetValue(origin, out var node))
             {
                 if (!adds)
@@ -996,29 +1012,107 @@ public sealed partial class Binding
     // The closure of the edges between the nodes `at`, into the graph's rows.
     // SPEC 15.6.4: what an identity proves of a Type that a call gives for a parameter (`called`), or 15.2.3 of what a reference stores, moves nothing there: a value goes
     // from the one to the other as the declared signature relates the two (ClausePlaces).
-    private void Relate(OriginPremiseClosure closure, int[] at, ContractFlow flow, bool[] called)
+    private void Relate(OriginPremiseClosure closure, List<(int Premise, short Node)> at, ContractFlow flow, bool[] called)
     {
         this.Close(closure, at, default, (from, to) => flow.Relate(from, called[from] || called[to] ? from : to));
+        flow.Close(); // One content is the node of several atoms.
         if (Array.IndexOf(called, true) >= 0)
         {
             this.Close(closure, at, OriginPremiseRules.Of(OriginPremiseRule.Identity).With(OriginPremiseRule.Associated), flow.Relate);
         }
     }
 
-    private void Close(OriginPremiseClosure closure, int[] at, OriginPremiseRules excluded, Action<int, int> relate)
+    private void Close(OriginPremiseClosure closure, List<(int Premise, short Node)> at, OriginPremiseRules excluded, Action<int, int> relate)
     {
-        for (var to = 0; to < at.Length; to++)
+        foreach (var (premise, to) in at)
         {
-            closure.Close(at[to], -1, new(BorrowPattern.All), excluded);
-            for (var from = 0; from < at.Length; from++)
+            closure.Close(premise, -1, new(BorrowPattern.All), excluded);
+            foreach (var (longer, from) in at)
             {
-                if (closure.Reached(at[from]))
+                if (closure.Reached(longer))
                 {
                     relate(from, to);
                 }
             }
         }
     }
+
+    // SPEC 15.6.4, what a call passes on (the third case): the names that may hold a borrow of one another where nothing shows what an abstract Type is: those of each one in the callee's Types as the
+    // call instantiates them (`written`), with those of the form that the premises of the asking body give it; and those of each Constraint of the callee that a premise of that body proves, for its
+    // subject is abstract at the call, a requirement's `Self is C<..>` among them. Which of them lead to which the asking body decides at each call (MirOrigins.Reaches).
+    private List<List<BoundOrigin>> AbstractNames(FunctionKoto? callee, Subst? types, ReadOnlySpan<BoundType> written, RetentionView view)
+    {
+        var groups = new List<List<BoundOrigin>>();
+        foreach (var type in written)
+        {
+            foreach (var place in this.Positions(type).ToArray())
+            {
+                if (place.Hidden is { } hidden)
+                {
+                    var every = this.AtEvery(hidden);
+                    Add(this.PremiseNames(ReferenceEquals(this.InView(every, view), every) ? hidden : every, this.InView(hidden, view), identity: true));
+                }
+            }
+        }
+
+        if (callee is { IsRequirement: true } && types is { Self: { IsAbstractType: true } self, Declaring: { } reference })
+        {
+            Add(this.PremiseNames(self, reference, identity: false));
+        }
+
+        var nested = callee is not null && this.types.IsNested(HirTables.Symbol(callee)!);
+        for (var scope = callee is null ? null : this.ConstraintScope(callee); scope is not null && (!nested || ReferenceEquals(scope.Owner, callee)); scope = scope.Parent)
+        {
+            foreach (var fact in scope.Constraints?.Facts ?? [])
+            {
+                if (fact.Kind is ConstraintKind.Contract or ConstraintKind.TypeIdentity && RequiredBy(fact) is { } required &&
+                    this.Instantiated(scope.Constraints!.StatedSubject(fact), types) is { } subject && this.Instantiated(scope.Constraints.Stated(required), types) is { } asked &&
+                    (subject.IsAbstractType || (fact.Kind == ConstraintKind.TypeIdentity && asked.IsAbstractType)))
+                {
+                    Add(this.PremiseNames(subject, asked, fact.Kind == ConstraintKind.TypeIdentity));
+                }
+            }
+        }
+
+        return groups;
+
+        void Add(List<BoundOrigin> names)
+        {
+            if (names.Count > 1)
+            {
+                groups.Add(names);
+            }
+        }
+    }
+
+    // The names of a premise, `one is other`. SPEC 8.2.1: an identity with a Type that has no Origin and no abstract part holds for every Origin argument of a projection, so it names none.
+    private List<BoundOrigin> PremiseNames(BoundType one, BoundType other, bool identity)
+    {
+        return [.. this.NamesOf(Stated(one, other)).Union(this.NamesOf(Stated(other, one)))];
+
+        BoundType Stated(BoundType side, BoundType with) => identity && with is { HasAbstractPart: false, CarriesOrigin: false } ? this.AtEvery(side) : side;
+    }
+
+    // A projection with each family in its chain at the family's own parameters, which a premise for every Origin gives a form (IsFamilyPattern).
+    private BoundType AtEvery(BoundType type)
+    {
+        var every = type;
+        for (var link = type; link.Kind == BoundTypeKind.AssociatedProjection; link = link.Components[0])
+        {
+            if (link.OriginArguments.Count > 0 && !this.IsFamily(link))
+            {
+                every = this.SubstituteStoredOrigins(every, link.Symbol!.Declaration, [], new PerCallImages([], null, null, (BoundOrigin[])link.OriginArguments, this.AssociatedParameters(link.Symbol.Declaration).ToArray()));
+            }
+        }
+
+        return every;
+    }
+
+    // SPEC 15.6.4, the names of a Type: the Origins that it writes, in the signatures of its Function parts and behind a raw layer too, and the content of each Type parameter in it; of an
+    // unresolved projection also those of its Contract reference. No name is what each use chooses, a family's parameter or `static`.
+    private IEnumerable<BoundOrigin> NamesOf(BoundType type)
+        => this.IdentityOrigins(type).SelectMany(x => x.Projection is { } projection ? [x.Content, .. this.NamesOf(projection.Components[1])] : (BoundOrigin[])[x.Content])
+            .Where(x => x is { IsPerCall: false, Kind: not OriginKind.Static } && !this.NamesFamilyParameter(x));
 
     // SPEC 15.2.3, 15.6.4 (PLAN G4178, G4259): the body that runs may be a requirement's implementation or a specialization, or call one, and that knows what a projection is: a Borrow that its
     // subject holds. So wherever the projection outlives an Origin, a Loan of its subject and of its arguments comes there (rule Held), by an identity that the contract states as by any
@@ -2019,12 +2113,12 @@ internal sealed class ContractFlow
     /// <summary>Gets an Origin's node.</summary>
     /// <param name="origin">The Origin.</param>
     /// <returns>The node, or -1.</returns>
-    internal int Node(BoundOrigin origin) => this.index.TryGetValue(origin, out var node) ? node : -1;
+    internal int Node(BoundOrigin origin) => this.index.TryGetValue(origin.Content, out var node) ? node : -1;
 
     /// <summary>Gets whether the contract's own Types show an Origin (<see cref="Shown"/>).</summary>
     /// <param name="origin">The Origin.</param>
     /// <returns>Whether one of them does.</returns>
-    internal bool Shows(BoundOrigin origin) => this.index.TryGetValue(origin, out var node) && node < this.Shown;
+    internal bool Shows(BoundOrigin origin) => this.Node(origin) is >= 0 and var node && node < this.Shown;
 
     /// <summary>Gets the node at each position of an input's Type or the result's, in <see cref="Binding.Positions"/>' order.</summary>
     /// <param name="input">The input, a Closure's or a bounded value's call receiver the first; <see cref="Result"/> for the result.</param>

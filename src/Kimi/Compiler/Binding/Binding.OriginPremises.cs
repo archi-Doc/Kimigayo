@@ -913,7 +913,9 @@ public sealed partial class Binding
             if (types is not null && reference is not null && this.Instantiated(subject, types) is { CarriesOrigin: true } self)
             {
                 var view = self.HasAbstractPart ? this.retentionViews.Instantiated.Premises! : this.EffectPremises(null);
-                this.AddDeclarationPremises(environment, CollectionsMarshal.AsSpan(this.GivenEvidence(self, reference, view, environment.Use, environment.Comparison)));
+                var given = this.GivenEvidence(self, reference, view, environment.Use, environment.Comparison) ?? [];
+                this.AddDeclarationPremises(environment, CollectionsMarshal.AsSpan(given.FindAll(static x => !x.Assumed)));
+                this.retentionAssumed.AddRange(given.FindAll(static x => x.Assumed).Select(static x => (x.Longer, x.Shorter)));
             }
 
             var bounds = shape.AssociatedTypes.Count != 0 && HasArguments(contract);

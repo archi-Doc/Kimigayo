@@ -510,6 +510,12 @@ public sealed class BoundOrigin
 
     internal bool IsOwned => this.OwnedType is not null;
 
+    // SPEC 15.6.4, the names of a Type: the owned atom that stands for the content of a Type parameter in the graph of a call (ContractFlow), this one's own but for
+    // that of an unresolved projection, or of the target made of a Type, which has the content of what it is rooted at (Rooted, written with OwnedType).
+    internal BoundOrigin Content => this.Rooted ?? this;
+
+    internal BoundOrigin? Rooted { get; init; }
+
     // SPEC 8.1.1, 15.2.3, 15.6.4 (PLAN G4060): whether, in the terms of its declaration, a use's Type arguments give the whole of this Origin: an
     // owned atom, a pair's outer Origin `o` (Binding.PairOuterOrigin), or a meet of which every operand is one. Asked of a declared end, never of
     // its image, which in a generic caller or in the declaration's own body is such an Origin too.
@@ -1069,6 +1075,9 @@ public sealed partial class Binding
 
         // Whether the row is one that a Callable condition leaves to the body (Binding.CallableRows; BindingObligation.Compared): what makes a way available, and none that the way leaves (AddWays).
         internal bool Compared { get; init; }
+
+        // Whether the body of the use decides the row (Binding.AssumedRows), of a reading that passes Loans alone.
+        internal bool Assumed { get; init; }
 
         // Such a row's BindingObligation.WellFormed.
         internal bool WellFormed { get; init; }

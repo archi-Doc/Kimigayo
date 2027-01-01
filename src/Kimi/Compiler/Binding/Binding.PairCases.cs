@@ -222,7 +222,7 @@ public sealed partial class Binding
         {
             this.originAtoms[key] = origin = new(OriginKind.Parameter, binder, key.Item3, $"OwnedOrigins({type})")
             {
-                Occurrence = binder, OwnedType = type, Declaration = binder is GenericParameterKoto ? root!.Symbol!.Scope.Owner : binder, // A Contract's Self and a closed projection: its Contract.
+                Occurrence = binder, OwnedType = type, Rooted = (type.Stands ?? (type.Kind == BoundTypeKind.AssociatedProjection ? type.Components[0] : null)) is { } carrying ? this.OwnedOrigin(carrying)?.Content : null, Declaration = binder is GenericParameterKoto ? root!.Symbol!.Scope.Owner : binder, // A Contract's Self and a closed projection: its Contract.
             };
         }
 

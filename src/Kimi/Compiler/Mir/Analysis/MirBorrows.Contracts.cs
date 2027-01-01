@@ -216,7 +216,7 @@ internal sealed partial class MirBorrows
             for (var p = 0; p < places.Length; p++)
             {
                 var node = named ? contract.Nodes(at)[p] : (short)-1;
-                this.graphNodes.Add(node >= 0 && this.Stays(contract.Origins[node]) ? node : (short)-1);
+                this.graphNodes.Add(node >= 0 && this.Stays(types.PlaceOrigin(places[p])!) ? node : (short)-1); // Of one content, a part that is Owned has no place.
                 this.graphBits.Add((named && !lent && contract.Exit(at, p), places[p].Many));
             }
 
