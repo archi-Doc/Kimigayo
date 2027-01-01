@@ -19,7 +19,7 @@ internal enum FileChange : byte
 }
 
 /// <summary>The answer of <c>try</c> to a request that was checked, whole or a part of it (<see cref="AnswerPage"/>); <c>try.output.schema.json</c>
-/// describes its members. A member that is null is left out.</summary>
+/// describes its members. A member that is null is left out: of one of several proposals also what <see cref="ProposalsAnswer"/> says once for all.</summary>
 internal sealed record TryAnswer
 {
     public AnswerPart? Part { get; init; }
@@ -34,11 +34,11 @@ internal sealed record TryAnswer
 
     public CheckedState State { get; init; }
 
-    public required string Project { get; init; }
+    public required string? Project { get; init; }
 
     public string? Target { get; init; }
 
-    public required bool Debug { get; init; }
+    public required bool? Debug { get; init; }
 
     public required UnitVerdict[] Units { get; init; }
 
@@ -46,7 +46,7 @@ internal sealed record TryAnswer
 
     public StateName[]? Released { get; init; }
 
-    public required AnswerList<NotCheckedItem> NotChecked { get; init; }
+    public required AnswerList<NotCheckedItem>? NotChecked { get; init; }
 
     public LookedBelow? LookedBelow { get; init; }
 
@@ -58,7 +58,10 @@ internal sealed record TryAnswer
 
     public AnswerList<ChangedItem>? Changed { get; init; }
 
-    public required AnswerList<FileItem> Files { get; init; }
+    public required AnswerList<FileItem>? Files { get; init; }
+
+    /// <summary>Gets, of one of several proposals, the request for its whole answer.</summary>
+    public TryArguments? Next { get; init; }
 
     /// <summary>Forms the whole answer of a check.</summary>
     /// <param name="check">The check.</param>
@@ -132,6 +135,31 @@ internal sealed record TryAnswer
     }
 }
 
+/// <summary>The answer to several proposals: what is the same for all, once, and each with its state, its verdict and its counts, and the first of its diagnostics
+/// (<see cref="AnswerPage"/>).</summary>
+/// <param name="From">The state on which each was made, by itself.</param>
+/// <param name="NotChecked">What no check looked at; what only some left out stands with them.</param>
+/// <param name="Proposals">The proposals in the order of the request.</param>
+internal sealed record ProposalsAnswer(string From, string Project, string? Target, bool Debug, StateName[]? Released, AnswerList<NotCheckedItem> NotChecked, LookedBelow? LookedBelow, TryAnswer[] Proposals)
+{
+    /// <summary>Gets a value indicating whether what the edits changed stands in each proposal's whole answer alone, so that its absence is not read as "nothing".</summary>
+    public bool EditedNotShown { get; } = true;
+
+    /// <summary>Forms the answer of whole answers on one state.</summary>
+    /// <param name="wholes">The whole answer of each proposal.</param>
+    /// <param name="asked">The request, naming the project.</param>
+    /// <returns>The answer, with every diagnostic.</returns>
+    public static ProposalsAnswer Of(TryAnswer[] wholes, TryArguments asked)
+    {
+        var (first, common) = (wholes[0], wholes.Select(static x => x.NotChecked!.Items!).Aggregate(static (x, y) => [.. x.Intersect(y)]));
+        return new(first.State.From!, first.Project!, first.Target, first.Debug == true, first.Released, AnswerList<NotCheckedItem>.Of(common), first.LookedBelow, Array.ConvertAll(wholes, x =>
+        {
+            var own = AnswerList<NotCheckedItem>.Of(x.NotChecked!.Items!.Except(common));
+            return x with { Project = null, Target = null, Debug = null, Released = null, NotChecked = own.Count == 0 ? null : own, LookedBelow = null, Edited = null, Repaired = null, Files = null, Next = asked with { Base = x.State.Number, Start = new AnswerPlace(0, 1).ToString() } };
+        }));
+    }
+}
+
 internal sealed record AnswerPart(string From, TryArguments? Next);
 
 /// <summary>The state that was checked: what the request makes of it, and what is known of it besides.</summary>
@@ -140,8 +168,8 @@ internal sealed record AnswerPart(string From, TryArguments? Next);
 /// <param name="Candidate">Whether it was made by edits, by this request or by an earlier one; null for no.</param>
 /// <param name="From">The state that this request edited; null without edits.</param>
 /// <param name="Seen">Of a candidate, whether an earlier answer showed it as the disk's; null for no.</param>
-/// <param name="NotCandidate">Of the disk's state, the candidate made last, which the files on the disk have not been since; null for none.</param>
-internal readonly record struct CheckedState(string Number, bool Now, bool? Candidate = null, string? From = null, bool? Seen = null, string? NotCandidate = null);
+/// <param name="NotCandidates">Of the disk's state, the candidates made last, of which no answer has shown one as the disk's since; null for none.</param>
+internal readonly record struct CheckedState(string Number, bool Now, bool? Candidate = null, string? From = null, bool? Seen = null, string[]? NotCandidates = null);
 
 internal readonly record struct StateName(string Project, string Number);
 

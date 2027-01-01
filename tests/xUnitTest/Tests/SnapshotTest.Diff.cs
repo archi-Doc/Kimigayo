@@ -23,6 +23,7 @@ public sealed partial class SnapshotTest
     [InlineData("1\n\n2\n\n3\n\n4", "\n1\n\n2\n\n3\n\n5", "0+0=\\n 9+1=5")]
     [InlineData("c\nd\nc\n", "c\nc\nd\n", "2+2= 6+0=d\\n")]
     [InlineData("x\nr\n", "r\ny\nr\n", "0+1=r\\ny")]
+    [InlineData("r\nr\ns\ns\n", "s\nr\nr\n", "0+0=s\\n 4+4=")]
     [InlineData("x\na\na\ny\n", "z\na\na\nw\n", "0+1=z 6+1=w")]
     [InlineData("x\na\ny\n", "z\na\nv\na\nw\n", "0+1=z 4+1=v\\na\\nw")]
     [InlineData("a\nb\nc\nd\n", "c\nd\na\nb\n", "0+4= 8+0=a\\nb\\n")]

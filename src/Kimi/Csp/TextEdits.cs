@@ -163,11 +163,11 @@ internal static class TextEdits
             for (; line < block.Line; line++, later++)
             {
                 var length = before.GetLineSpan(line).Length;
-                Add(before.LineStarts[line] + length, before.SourceText[(before.LineStarts[line] + length)..Start(before, line + 1)], after.SourceText[(after.LineStarts[later] + length)..Start(after, later + 1)]);
+                Add(before.LineStarts[line] + length, Lines(before, line, 1)[length..], Lines(after, later, 1)[length..]);
             }
 
             (line, later) = (block.Line + block.Count, block.Later + block.LaterCount);
-            Add(Start(before, block.Line), before.SourceText[Start(before, block.Line)..Start(before, line)], after.SourceText[Start(after, block.Later)..Start(after, later)]);
+            Add(Start(before, block.Line), Lines(before, block.Line, block.Count), Lines(after, block.Later, block.LaterCount));
         }
 
         return [.. edits];
@@ -193,29 +193,12 @@ internal static class TextEdits
             => DiagnosticText.HeadLength(text, offset) != offset || (offset > 0 && offset < text.Length && text[offset - 1] == '\r' && text[offset] == '\n');
     }
 
-    /// <summary>Leaves out the lines at both ends of two texts that are equal; of its end counts whether a line has one, and not of which kind it is.</summary>
-    /// <param name="before">The one text.</param>
-    /// <param name="after">The other text.</param>
-    /// <returns>How many lines are left out at the beginning, and what remains of each text.</returns>
-    public static (int Equal, string Before, string After) Differing(string before, string after)
-    {
-        SourceDocument one = new(string.Empty, before), other = new(string.Empty, after);
-        var (count, otherCount) = (Count(one), Count(other));
-        var (most, first, last) = (Math.Min(count, otherCount), 0, 0);
-        while (first < most && Same(first, first))
-        {
-            first++;
-        }
-
-        while (last < most - first && Same(count - 1 - last, otherCount - 1 - last))
-        {
-            last++;
-        }
-
-        return (first, before[Start(one, first)..Start(one, count - last)], after[Start(other, first)..Start(other, otherCount - last)]);
-
-        bool Same(int x, int y) => one.GetLineSpan(x).SequenceEqual(other.GetLineSpan(y)) && (x + 1 < one.LineCount) == (y + 1 < other.LineCount);
-    }
+    /// <summary>Gets lines of a text with their ends.</summary>
+    /// <param name="text">The text.</param>
+    /// <param name="first">The first line, counted from 0.</param>
+    /// <param name="count">How many lines.</param>
+    /// <returns>The lines.</returns>
+    public static string Lines(SourceDocument text, int first, int count) => text.SourceText[Start(text, first)..Start(text, first + count)];
 
     /// <summary>Gets the first lines of a text, as many as fit, each whole; of a first line that is too long by itself, the part around a place.</summary>
     /// <param name="text">The text.</param>

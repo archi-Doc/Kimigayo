@@ -161,7 +161,7 @@ public sealed partial class McpEditTest : IDisposable
     [Fact]
     public void EachReasonHasItsKindAndItsSentence()
     {
-        var failures = Array.ConvertAll(Enum.GetValues<EditReason>(), x => FailedEdit.Create(new(1, x, SourceIdentity.FromPath(this.At("App/main.kimi")), 2), this.At("App"), "0123456789ab"));
+        var failures = Array.ConvertAll(Enum.GetValues<EditReason>(), x => FailedEdit.Create(new(1, x, SourceIdentity.FromPath(this.At("App/main.kimi")), 2), this.At("App"), "0123456789ab", null));
         Assert.Equal(["NoPlace", "SeveralPlaces"], failures.Where(static x => x.Failure == TryFailureKind.PlaceNotDecided).Select(static x => x.Reason.ToString()));
         Assert.Equal(["AlreadyThere", "NotThere", "AnotherState", "NotRead"], failures.Where(static x => x.Failure == TryFailureKind.Conflict).Select(static x => x.Reason.ToString()));
         Assert.All(failures.Skip(6), static x => Assert.Equal(TryFailureKind.InvalidChangeSet, x.Failure));
@@ -170,11 +170,13 @@ public sealed partial class McpEditTest : IDisposable
 
     // The shape of the edits is refused before anything is looked at, by the number of the edit, with what it should be; an unknown member by its name.
     [Theory]
-    [InlineData("[]", "BadArgument", "needs one proposal")]
+    [InlineData("[]", "BadArgument", "needs 1 to 4 proposals")]
     [InlineData("[[]]", "BadArgument", "each a list of at least one edit")]
     [InlineData("{}", "BadArgument", "needs a list of proposals")]
     [InlineData("[{\"document\":\"a\",\"delete\":true}]", "BadArgument", "[[{\"document\":")]
-    [InlineData("[[{\"document\":\"a\",\"delete\":true}],[{\"document\":\"a\",\"content\":\"\"}]]", "BadArgument", "several in one call are not yet taken")]
+    [InlineData("[[{\"document\":\"a\",\"delete\":true}],[{\"document\":\"a\",\"content\":\"\"}],[{\"document\":\"a\",\"delete\":true}],[{\"document\":\"a\",\"delete\":true}],[{\"document\":\"a\",\"delete\":true}]]", "BadArgument", "needs 1 to 4 proposals. Edits that belong together stand in one list, [[a,b]]")]
+    [InlineData("[[{\"document\":\"a\",\"delete\":true}],[{\"document\":\"a\",\"delete\":true},{\"delete\":true}]]", "BadArgument", "Edit 2 of proposal 2 names no \"document\".")]
+    [InlineData("[[{\"document\":\"a\",\"delete\":true}],[]]", "BadArgument", "each a list of at least one edit")]
     [InlineData("[[1]]", "BadArgument", "Edit 1 must be an object.")]
     [InlineData("[[{\"document\":\"a\",\"delete\":true},{\"delete\":true}]]", "BadArgument", "Edit 2 names no \"document\".")]
     [InlineData("[[{\"document\":\"\",\"delete\":true}]]", "BadArgument", "Edit 1 names no \"document\".")]
@@ -298,25 +300,25 @@ public sealed partial class McpEditTest : IDisposable
         await using var client = this.Client();
         this.Write("App/main.kimi", main);
         var (first, _) = await client.TryAsync(new { project = "App" });
-        Assert.False(first.GetProperty("state").TryGetProperty("notCandidate", out _));
+        Assert.False(first.GetProperty("state").TryGetProperty("notCandidates", out _));
         var number = Number((await Edit(client, Number(first), new { document = "main.kimi", quote = "=> 2", @new = "=> 3" })).Json);
 
         // Written with LF into a document with CRLF.
         this.Write("App/main.kimi", Main.Replace("=> 2", "=> 3", StringComparison.Ordinal));
         var (json, text) = await client.TryAsync(new { project = "App" });
         Assert.Contains($"\nState {Number(json)}: the files on the disk now; they are not candidate {number}, which was made last.\n", text, StringComparison.Ordinal);
-        Assert.Equal(number, json.GetProperty("state").GetProperty("notCandidate").GetString());
-        Assert.False((await client.TryAsync(new { project = "App", @base = Number(json) })).Json.GetProperty("state").TryGetProperty("notCandidate", out _));
+        Assert.Equal(number, NotCandidate(json));
+        Assert.False((await client.TryAsync(new { project = "App", @base = Number(json) })).Json.GetProperty("state").TryGetProperty("notCandidates", out _));
 
         // The newest one is named; and one that was on the disk has been written, whatever comes after it.
         var newest = Number((await Edit(client, number, new { document = "Util.kimi", create = Util })).Json);
-        Assert.Equal(newest, (await client.TryAsync(new { project = "App" })).Json.GetProperty("state").GetProperty("notCandidate").GetString());
+        Assert.Equal(newest, NotCandidate((await client.TryAsync(new { project = "App" })).Json));
         this.Write("App/main.kimi", main.Replace("=> 2", "=> 3", StringComparison.Ordinal));
         Assert.Equal(number, Number((await client.TryAsync(new { project = "App" })).Json));
         this.Write("App/Util.kimi", Util);
         Assert.Equal(newest, Number((await client.TryAsync(new { project = "App" })).Json));
         this.Write("App/main.kimi", main);
-        Assert.False((await client.TryAsync(new { project = "App" })).Json.GetProperty("state").TryGetProperty("notCandidate", out _));
+        Assert.False((await client.TryAsync(new { project = "App" })).Json.GetProperty("state").TryGetProperty("notCandidates", out _));
     }
 
     // The disk is a candidate, too, but not the one made last: a client that forgot to write its last edit reads which it is not. It is said until the disk is that
@@ -333,7 +335,7 @@ public sealed partial class McpEditTest : IDisposable
         {
             var (json, text) = await client.TryAsync(new { project = "App" });
             Assert.Contains($"\nState {earlier}: the files on the disk now, the same as the candidate of this number; they are not candidate {last}, which was made last.\n", text, StringComparison.Ordinal);
-            Assert.Equal($$"""{"number":"{{earlier}}","now":true,"candidate":true,"notCandidate":"{{last}}"}""", json.GetProperty("state").GetRawText());
+            Assert.Equal($$"""{"number":"{{earlier}}","now":true,"candidate":true,"notCandidates":["{{last}}"]}""", json.GetProperty("state").GetRawText());
             Assert.Null(NotCandidate((await client.TryAsync(new { project = "App", @base = asked })).Json));
         }
 
@@ -567,7 +569,7 @@ public sealed partial class McpEditTest : IDisposable
 
     private static string Number(JsonElement json) => json.GetProperty("state").GetProperty("number").GetString()!;
 
-    private static string? NotCandidate(JsonElement json) => json.GetProperty("state").TryGetProperty("notCandidate", out var other) ? other.GetString() : null;
+    private static string? NotCandidate(JsonElement json) => json.GetProperty("state").TryGetProperty("notCandidates", out var others) ? Assert.Single(others.EnumerateArray()).GetString() : null;
 
     private static Task<(JsonElement Json, string Text)> Edit(McpTestClient client, string state, params object[] edits) => client.TryAsync(new { project = "App", @base = state, edits = new[] { edits } });
 

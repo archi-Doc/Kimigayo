@@ -138,6 +138,38 @@ public sealed class McpAnswerTest
         Assert.Contains("\"code\":\"C\"", AnswerPage.Cut(whole, failure.Next, 2_000).Json, StringComparison.Ordinal);
     }
 
+    // Of several proposals every one shows its verdict, its counts and its request, and as many diagnostics as its share holds: one that is too large leaves the
+    // others theirs. What they have in common takes no more than a share, and what only some left out stands with them.
+    [Theory]
+    [InlineData(2, 5_000, "0 7")]
+    [InlineData(2, 2_500, "0 3")]
+    [InlineData(2, 20_000, "2 34")]
+    [InlineData(4, 20_000, "0 20 20 0")]
+    [InlineData(4, 9_000, "0 8 8 0")]
+    public void ProposalsShareAnAnswer(int count, int maximum, string shown)
+    {
+        var large = Unit(CheckMode.Product, Record("L") with { Note = new string('n', 4_000) }, Record("M"));
+        var small = Unit(CheckMode.Product, [.. Enumerable.Range(0, 40).Select(static i => Record("E" + i))]);
+        var wholes = new[] { large, small, Unit(CheckMode.Product, [.. Enumerable.Range(0, 40).Select(static i => Record("E" + i))]), large }.Take(count).Select((x, i) => Create(x) with { State = new($"0123456789a{i}", false, true, "0123456789ab") }).ToArray();
+        var users = Enumerable.Range(0, 200).Select(static i => new NotCheckedItem(UncheckedKind.Project, $"C:/{i:000}.kimiproj", null)).ToArray();
+        wholes = Array.ConvertAll(wholes, x => x with { NotChecked = AnswerList<NotCheckedItem>.Of(x == wholes[1] ? [new(UncheckedKind.Debug, "true", null), .. users] : users) });
+        var (text, json) = AnswerPage.Cut(ProposalsAnswer.Of(wholes, new(wholes[0].Project)), maximum);
+        McpTestClient.AssertForms(JsonElement.Parse(json), text, maximum);
+        var (answer, proposals) = (JsonElement.Parse(json), JsonElement.Parse(json).GetProperty("proposals").EnumerateArray().ToArray());
+        Assert.Equal(shown, string.Join(' ', proposals.Select(static x => Items(x.GetProperty("diagnostics")))));
+        Assert.Equal(shown.Split(' ').Count(static x => x != "0"), Regex.Count(text, "\nDIAGNOSTICS \\(")); // A list of which none is shown has no heading.
+        Assert.Equal(wholes.Select(static x => $"{x.State.Number} {x.Errors} {x.Diagnostics.Count} {x.State.Number} notChecked:1"), proposals.Select(static x => $"{x.GetProperty("state").GetProperty("number")} {x.GetProperty("errors")} {x.GetProperty("diagnostics").GetProperty("count")} {x.GetProperty("next").GetProperty("base")} {x.GetProperty("next").GetProperty("start")}"));
+        Assert.Equal([false, true], proposals[..2].Select(static x => x.TryGetProperty("notChecked", out _)));
+        var told = Items(answer.GetProperty("notChecked"));
+        Assert.Equal(200, answer.GetProperty("notChecked").GetProperty("count").GetInt32());
+        Assert.InRange(told, 1, 199);
+        Assert.Contains($"\nNOT CHECKED: {200 - told} more, which the whole answer of each proposal lists.\n", text, StringComparison.Ordinal);
+        Assert.Equal(shown[0] == '0', text.Contains("\n2 more diagnostics. For the whole answer call try with {", StringComparison.Ordinal));
+        Assert.Throws<TryException>(() => AnswerPage.Cut(ProposalsAnswer.Of(wholes, new(wholes[0].Project)), 1_000));
+
+        static int Items(JsonElement list) => list.TryGetProperty("items", out var items) ? items.GetArrayLength() : 0;
+    }
+
     // The bound is each form's: where many projects use this one, the text is the longer form.
     [Fact]
     public void TheLongerFormDecides()
@@ -215,7 +247,8 @@ public sealed class McpAnswerTest
 
         const string edits = """{"base":"0123456789ab","edits":[[{"document":"a","quote":"b","new":"c"},{"document":"a","content":"b"},{"document":"a","create":"b"},{"document":"a","delete":true},{"document":"a","as":"0123456789ab"},{"repair":"0123456789ab:t:true:Test:17:1"}]]}""";
         Assert.Empty(new JsonSchema(schema.GetRawText()).Errors(edits));
-        Assert.Equal([new("a", "b", "c"), new("a", Content: "b"), new("a", Create: "b"), new("a", Delete: true), new("a", As: "0123456789ab"), new(Repair: new("0123456789ab", "t", true, CheckMode.Test, 17, 1))], TryArguments.Read(JsonElement.Parse(edits)).Edits!);
+        Assert.Equal([new("a", "b", "c"), new("a", Content: "b"), new("a", Create: "b"), new("a", Delete: true), new("a", As: "0123456789ab"), new(Repair: new("0123456789ab", "t", true, CheckMode.Test, 17, 1))], Assert.Single(TryArguments.Read(JsonElement.Parse(edits)).Edits!));
+        Assert.Equal(TryArguments.MaximumProposals, schema.GetProperty("properties").GetProperty("edits").GetProperty("maxItems").GetInt32());
         Assert.Equal(["document", "quote", "new", "content", "create", "delete", "as", "repair"], schema.GetProperty("properties").GetProperty("edits").GetProperty("items").GetProperty("items").GetProperty("properties").EnumerateObject().Select(static x => x.Name));
         Assert.Single(Regex.Matches(TryTool.Description, $"The {HeldStates.Maximum} states last asked for are kept, over all projects\\.")); // Said once, where a client reads first.
         foreach (var list in (string[])["notChecked", "edited", "repaired", "diagnostics", "changed", "files"])

@@ -106,6 +106,9 @@ internal sealed record ChangedLines(string? Text);
 /// <param name="Edits">The edits of the text that make it, in the order of their places; null for a change of the whole document.</param>
 internal sealed record PathChange(SourceIdentity File, InputState Before, InputState After, TextEdit[]? Edits)
 {
+    private const int MaximumPieces = 4;
+    private const int MaximumBetween = 3;
+
     /// <summary>Gets the text of a content.</summary>
     /// <param name="content">The content, or null.</param>
     /// <returns>The text, or null where there is no content or its bytes are not UTF-8.</returns>
@@ -120,8 +123,8 @@ internal sealed record PathChange(SourceIdentity File, InputState Before, InputS
         => TextOf(before.Content) is { } text && TextOf(after.Content) is { } later ? TextEdits.Between(text, later) : null;
 
     /// <summary>Tells the change in whole lines, as a difference of texts does: the document's, or that of the lines which edits touch, neighboring ones as one;
-    /// the equal lines at both ends are left out.</summary>
-    /// <returns>For each part, what became of it; its exact place in the base, null for the whole document; the base's line, counted from 0, at which the lines
+    /// equal lines are left out, but for a few between two changes.</summary>
+    /// <returns>For each piece, what became of its part; its exact place in the base, null for the whole document; the base's line, counted from 0, at which the lines
     /// told begin; and these lines, the base's and the later ones, null for none. An edited part without either differs in line ends or the mark alone.</returns>
     public List<(DocumentChange Change, SourceRange? At, int Line, ChangedLines? Taken, ChangedLines? Given)> Parts()
     {
@@ -130,11 +133,8 @@ internal sealed record PathChange(SourceIdentity File, InputState Before, InputS
         {
             var change = Same(this.Before, this.After) ? DocumentChange.Unchanged :
                 this.After.Absent ? DocumentChange.Deleted : this.Before.Absent ? DocumentChange.Created : DocumentChange.ReplacedWhole;
-            return
-            [
-                change == DocumentChange.Unchanged ? (change, null, 0, null, null) :
-                    Part(change, null, 0, this.Before.Absent ? null : new(document?.SourceText), this.After.Absent ? null : new(TextOf(this.After.Content)?.SourceText)),
-            ];
+            return change == DocumentChange.Unchanged ? [(change, null, 0, null, null)] :
+                Pieces(change, null, 0, this.Before.Absent ? null : new(document?.SourceText), this.After.Absent ? null : new(TextOf(this.After.Content)?.SourceText));
         }
 
         var parts = new List<(DocumentChange Change, SourceRange? At, int Line, ChangedLines? Taken, ChangedLines? Given)>();
@@ -151,7 +151,7 @@ internal sealed record PathChange(SourceIdentity File, InputState Before, InputS
             var taken = document.SourceText[start..(last + 1 < document.LineCount ? document.LineStarts[last + 1] : document.SourceText.Length)];
             var given = TextEdits.Apply(taken, this.Edits[begin..i], start);
             var at = document.GetSourceRange(SourceSpan.FromBounds(this.Edits[begin].Start, this.Edits[i - 1].End));
-            parts.Add(taken == given ? (DocumentChange.Unchanged, at, first, null, null) : Part(DocumentChange.Edited, at, first, new(taken), new(given)));
+            parts.AddRange(taken == given ? [(DocumentChange.Unchanged, at, first, null, null)] : Pieces(DocumentChange.Edited, at, first, new(taken), new(given)));
         }
 
         return parts;
@@ -163,18 +163,33 @@ internal sealed record PathChange(SourceIdentity File, InputState Before, InputS
     /// <returns><see langword="true"/> where they are.</returns>
     public static bool Same(InputState state, InputState other) => state.SameIdentity(other) || (state.Absent && other.Absent);
 
-    private static (DocumentChange Change, SourceRange? At, int Line, ChangedLines? Taken, ChangedLines? Given) Part(DocumentChange change, SourceRange? at, int line, ChangedLines? taken, ChangedLines? given)
+    // The lines of a part that differ, a piece for each change; those with few equal lines between them are one, and the last piece takes what follows, so a text
+    // that is written anew has an end.
+    private static List<(DocumentChange Change, SourceRange? At, int Line, ChangedLines? Taken, ChangedLines? Given)> Pieces(DocumentChange change, SourceRange? at, int line, ChangedLines? taken, ChangedLines? given)
     {
         if (taken?.Text is not { } before || given?.Text is not { } after)
         {
-            return (change, at, line, taken, given);
+            return [(change, at, line, taken, given)];
         }
 
-        // That a whole document was or is empty is told; a part without lines has none.
-        var (equal, removed, added) = TextEdits.Differing(before, after);
-        return (change, at, line + equal, Lines(before, removed, added), Lines(after, added, removed));
+        SourceDocument one = new(string.Empty, before), other = new(string.Empty, after);
+        var pieces = new List<LineBlock>();
+        foreach (var block in TextEdits.Blocks(one, other))
+        {
+            if (pieces is [.., var last] && (pieces.Count == MaximumPieces || block.Line - last.Line - last.Count <= MaximumBetween))
+            {
+                pieces[^1] = last with { Count = block.Line + block.Count - last.Line, LaterCount = block.Later + block.LaterCount - last.Later };
+            }
+            else
+            {
+                pieces.Add(block);
+            }
+        }
 
-        ChangedLines? Lines(string text, string own, string other) => own.Length != 0 || (change == DocumentChange.ReplacedWhole && text.Length == 0 && other.Length != 0) ? new(own) : null;
+        return pieces.Count == 0 ? [(change, at, line, null, null)] : pieces.ConvertAll(x => (change, at, line + x.Line, Lines(one, x.Line, x.Count), Lines(other, x.Later, x.LaterCount)));
+
+        // That a whole document was or is empty is told; a piece without lines has none.
+        ChangedLines? Lines(SourceDocument text, int first, int count) => count != 0 || (change == DocumentChange.ReplacedWhole && text.SourceText.Length == 0) ? new(TextEdits.Lines(text, first, count)) : null;
     }
 
     // The lines that an edit takes from or gives to. One that ends at the beginning of a line leaves this line alone where what it gives ends there, too.
