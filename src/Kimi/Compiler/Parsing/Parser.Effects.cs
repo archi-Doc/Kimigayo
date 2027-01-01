@@ -9,11 +9,12 @@ namespace Kimi.Compiler;
 public static partial class Parser
 {
     // Retain lists even on non-Callable clauses: Binding judges a list's Callable form and position (SPEC 8.11.4).
-    internal static void ParseCallableEffects(ref TokenReader reader, IsKoto constraint)
+    // Returns whether a list stands behind the clause, whatever it holds: such a clause stays in its Constraint region.
+    internal static bool ParseCallableEffects(ref TokenReader reader, IsKoto constraint)
     {
         if (!reader.TrySkipSeparatorsTo(TokenKind.StartBlock))
         {
-            return;
+            return false;
         }
 
         reader.Advance();
@@ -22,7 +23,7 @@ public static partial class Parser
             reader.SkipSeparators();
             if (reader.TryConsume(TokenKind.EndBlock))
             {
-                return;
+                break;
             }
 
             if (IsEffectStart(ref reader, specification: true))
@@ -45,6 +46,8 @@ public static partial class Parser
                 }
             }
         }
+
+        return true;
     }
 
     /// <summary>Determines whether the reader stands at an effect item (SPEC 8.11.1).</summary>

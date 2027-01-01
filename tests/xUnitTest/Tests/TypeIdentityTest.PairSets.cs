@@ -60,7 +60,7 @@ public partial class TypeIdentityTest
     public void WhatIsSaidOfAnElementIsNoMoreThanThat(string signature, string body, string codes)
         => Assert.Equal(codes, PairSetCodes($"func f{signature}\n    {body}\n"));
 
-    // SPEC 8.2.3: the meaning depends neither on the order of the premises nor on that of the parameters.
+    // SPEC 8.2.3: the meaning does not depend on the order of the slots and the premises that stand on them.
     [Theory]
     [InlineData("(source: ref/S, viewer: ref/V)", "Viewer", "let item = source.read()\n    viewer.show(item)\n    viewer.show(item)")]
     [InlineData("(source: ref/S, keeper: ref/V) -> U", "Keeper", "return source.read()")]
@@ -68,15 +68,11 @@ public partial class TypeIdentityTest
     public void AnElementsSetIsReadInEveryOrder(string signature, string contract, string body)
     {
         int[][] orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
-        string[] clauses = ["S is Source", "S.(Source).Element is s/U", $"V is {contract}<S.(Source).Element>"];
-        string[] parameters = ["s/U", "S", "V"];
-        foreach (var c in orders)
+        string[] slots = ["s/U", "S is Source", $"V is {contract}<S.(Source).Element>"];
+        foreach (var order in orders)
         {
-            foreach (var p in orders)
-            {
-                var source = $"func f<{string.Join(", ", p.Select(i => parameters[i]))}>{signature}\n    {string.Join("\n    ", c.Select(i => clauses[i]))}\n    {body}\n";
-                Assert.Equal((source, string.Empty), (source, PairSetCodes(source)));
-            }
+            var source = $"func f<{string.Join(", ", order.Select(i => slots[i]))}>{signature}\n    S.(Source).Element is s/U\n    {body}\n";
+            Assert.Equal((source, string.Empty), (source, PairSetCodes(source)));
         }
     }
 

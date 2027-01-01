@@ -69,24 +69,24 @@ public partial class TypeIdentityTest
     // (ContractSolver's row (5) missing; `UnprovenConstraint_Kd`): m2r, m2ro, m3r, mchr, the identities written with U last (with U
     // first the proof reads the projection itself). Each invalid twin reaches Inner0, not Inner.
     [Theory]
-    [InlineData("m1", "U", "T is Outer1\n    U is T.(Outer1).Next", "")]
-    [InlineData("m1r", "U", "T is Outer1\n    T.(Outer1).Next is U", "")]
-    [InlineData("m2", "U", "T is Outer3\n    U is T.(Outer3).Next.(Mid).Next", "")]
-    [InlineData("m2r", "U", "T is Outer3\n    T.(Outer3).Next.(Mid).Next is U", "")]
-    [InlineData("m2ro", "U", "T.(Outer3).Next.(Mid).Next is U\n    T is Outer3", "")]
-    [InlineData("m3r", "U", "T is Top\n    T.(Top).Next.(Outer3).Next.(Mid).Next is U", "")]
-    [InlineData("mchr", "U", "T is Outer3\n    T.(Outer3).Next is V\n    V.(Mid).Next is U", "")]
-    [InlineData("nkp", "T.(K).Next", "T is K\n    V is Outer3\n    T.(K).Next is V.(Outer3).Next.(Mid).Next", "")]
-    [InlineData("m0", "U", "T is Outer30\n    U is T.(Outer30).Next.(Mid0).Next", "UnprovenConstraint_Kd")]
-    [InlineData("m0r", "U", "T is Outer30\n    T.(Outer30).Next.(Mid0).Next is U", "UnprovenConstraint_Kd")]
-    [InlineData("mch0r", "U", "T is Outer30\n    T.(Outer30).Next is V\n    V.(Mid0).Next is U", "UnprovenConstraint_Kd")]
-    public void AProjectionsSupplyIsEvidenceForItsIdenticalTypes(string row, string subject, string premises, string codes)
+    [InlineData("m1", "U", "T is Outer1, V, U is T.(Outer1).Next", "", "")]
+    [InlineData("m1r", "U", "T is Outer1, V, U", "T.(Outer1).Next is U", "")]
+    [InlineData("m2", "U", "T is Outer3, V, U is T.(Outer3).Next.(Mid).Next", "", "")]
+    [InlineData("m2r", "U", "T is Outer3, V, U", "T.(Outer3).Next.(Mid).Next is U", "")]
+    [InlineData("m2ro", "U", "U, V, T is Outer3", "T.(Outer3).Next.(Mid).Next is U", "")]
+    [InlineData("m3r", "U", "T is Top, V, U", "T.(Top).Next.(Outer3).Next.(Mid).Next is U", "")]
+    [InlineData("mchr", "U", "T is Outer3, V, U", "T.(Outer3).Next is V\n    V.(Mid).Next is U", "")]
+    [InlineData("nkp", "T.(K).Next", "T is K, V is Outer3, U", "T.(K).Next is V.(Outer3).Next.(Mid).Next", "")]
+    [InlineData("m0", "U", "T is Outer30, V, U is T.(Outer30).Next.(Mid0).Next", "", "UnprovenConstraint_Kd")]
+    [InlineData("m0r", "U", "T is Outer30, V, U", "T.(Outer30).Next.(Mid0).Next is U", "UnprovenConstraint_Kd")]
+    [InlineData("mch0r", "U", "T is Outer30, V, U", "T.(Outer30).Next is V\n    V.(Mid0).Next is U", "UnprovenConstraint_Kd")]
+    public void AProjectionsSupplyIsEvidenceForItsIdenticalTypes(string row, string subject, string slots, string premises, string codes)
     {
         const string Chain = "contract Inner\n    associate F\ncontract Inner0\n    associate F\ncontract Mid\n    associate Next is Inner\n" +
             "contract Mid0\n    associate Next is Inner0\ncontract Outer1\n    associate Next is Inner\ncontract Outer3\n    associate Next is Mid\n" +
             "contract Outer30\n    associate Next is Mid0\ncontract Top\n    associate Next is Outer3\ncontract K\n    associate Next\n" +
-            "func need<X>(x: ref/X)\n    X is Inner\n    return\n";
-        var c = MinimalEmissionTest.Check(Chain + $"func f<T, V, U>(u: ref/{subject})\n    {premises}\n    need(u)\n()");
+            "func need<X is Inner>(x: ref/X)\n    return\n";
+        var c = MinimalEmissionTest.Check(Chain + $"func f<{slots}>(u: ref/{subject})\n{(premises.Length == 0 ? string.Empty : $"    {premises}\n")}    need(u)\n()");
         Assert.True(codes == string.Join(" ", TestDiagnostics.Of(c).Select(static x => x.Code)), row + ": " + MinimalEmissionTest.Describe(c));
     }
 

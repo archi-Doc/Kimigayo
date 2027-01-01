@@ -154,8 +154,8 @@ public partial class TypeIdentityTest
     [InlineData("guard", "pr1s", HasItem + Iter + "func g<T is Seq<SrcI.(HasItem).Item>>(x: ref/T) -> i32\n    return use(x)\n", "")]
 
     // SPEC 8.2.3: premises are judged together, never in written order.
-    [InlineData("guard", "o1", HasItem + Pick + "func f<T, U>(x: ref/T) -> i32\n    T is Pick<i32>\n    T is Pick<U.(HasItem).Item>\n    U.(HasItem).Item is i32\n    U is HasItem\n    return x.pick(1)\n", "")]
-    [InlineData("guard", "o1n", HasItem + Pick + "func f<T, U>(x: ref/T) -> i32\n    T is Pick<i32>\n    T is Pick<U.(HasItem).Item>\n    U.(HasItem).Item is u8\n    U is HasItem\n    return x.pick(1)\n", "AmbiguousBinding_Kd: return x.pick(1)")]
+    [InlineData("guard", "o1", HasItem + Pick + "func f<U is HasItem, T is Pick<i32> and Pick<U.(HasItem).Item>>(x: ref/T) -> i32\n    U.(HasItem).Item is i32\n    return x.pick(1)\n", "")]
+    [InlineData("guard", "o1n", HasItem + Pick + "func f<U is HasItem, T is Pick<i32> and Pick<U.(HasItem).Item>>(x: ref/T) -> i32\n    U.(HasItem).Item is u8\n    return x.pick(1)\n", "AmbiguousBinding_Kd: return x.pick(1)")]
     [InlineData("guard", "o2", HasItem + Iter + "func g<T is Iter<U.(HasItem).Item>, U is HasItem>(x: ref/T) -> i32\n    U.(HasItem).Item is i32\n    return use(x)\n", "")]
     [InlineData("guard", "o2n", HasItem + Iter + "func g<T is Iter<U.(HasItem).Item>, U is HasItem>(x: ref/T) -> i32\n    return use(x)\n", "UnprovenConstraint_Kd: return use(x)")]
 

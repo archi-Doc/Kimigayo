@@ -393,8 +393,8 @@ public class InheritedConformanceTest
     [InlineData("func up<T is (Bumps and Owned)>(x: uniq/T) -> ()\n    ()\nfunc outer<U>(x: uniq/GLeaf<U>) -> () => up(x)\n", nameof(DiagnosticCode.UnprovenConstraint_Kd), "=> |up(x)")]
     [InlineData("func up<T is (Owned and Bumps)>(x: uniq/T) -> ()\n    ()\nfunc outer<U>(x: uniq/GLeaf<U>) -> () => up(x)\n", nameof(DiagnosticCode.UnprovenConstraint_Kd), "=> |up(x)")]
     [InlineData("func up<T is Bumps and Owned>(x: uniq/T) -> ()\n    ()\nfunc outer<U>(x: uniq/GLeaf<U>) -> () => up(x)\n", nameof(DiagnosticCode.UnprovenConstraint_Kd), "=> |up(x)")]
-    [InlineData("func up<T>(x: uniq/T) -> ()\n    T is Bumps and Owned\n    ()\nfunc outer<U>(x: uniq/GLeaf<U>) -> ()\n    _ = up<GLeaf<U>>\n", nameof(DiagnosticCode.UnprovenConstraint_Kd), "_ = |up<GLeaf<U>>")]
-    [InlineData("func up<T>(x: uniq/T) -> ()\n    T is Bumps and Owned\n    ()\nfunc outer<U>(x: uniq/GLeaf<U>) -> ()\n    U is Owned\n    up(x)\n", nameof(DiagnosticCode.Unsupported_Kd), "struct GLeaf<U>: |Base")]
+    [InlineData("func up<T is Bumps and Owned>(x: uniq/T) -> ()\n    ()\nfunc outer<U>(x: uniq/GLeaf<U>) -> ()\n    _ = up<GLeaf<U>>\n", nameof(DiagnosticCode.UnprovenConstraint_Kd), "_ = |up<GLeaf<U>>")]
+    [InlineData("func up<T is Bumps and Owned>(x: uniq/T) -> ()\n    ()\nfunc outer<U is Owned>(x: uniq/GLeaf<U>) -> ()\n    up(x)\n", nameof(DiagnosticCode.Unsupported_Kd), "struct GLeaf<U>: |Base")]
     public void AClauseRestsOnTheLimitOnlyWhereNoOperandFailsOnItsOwn(string use, string code, string at)
     {
         var source = Bumps + "open struct Base\n    Self is Bumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct GLeaf<U>: Base\n    var item: U\n    public init(item: U) => self.item = item@move\n" + use + "()\n";

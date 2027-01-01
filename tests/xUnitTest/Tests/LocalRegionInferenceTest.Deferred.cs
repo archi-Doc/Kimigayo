@@ -86,7 +86,7 @@ public partial class LocalRegionInferenceTest
     [InlineData("twice-i", "func f(a: ref/i32, b: ref/i32) -> i32\n    let v: ref/i32\n    v = a\n    v = b\n    return 0\n", "ReassignedLet_Kd: v = b")]
     [InlineData("failed-one-i", "func f(c: bool, a: ref/i32, b: ref/i32) -> i32\n    let v: ref/i32\n    if c\n        v = b\n    else\n        v = nosuch(a)\n    let w: Option<ref{v}/i32> = .Some(a)\n    return 0\n", "UnresolvedBinding_Kd: v = nosuch(a)")]
     [InlineData("failed-other-i", "func f(c: bool, a: ref/i32, b: ref/i32) -> ref{a}/i32\n    let v: ref/i32\n    if c\n        v = b\n    else\n        v = nosuch(a)\n    return v\n", "UnresolvedBinding_Kd: v = nosuch(a) | UnprovenOriginRelation_Kd: return v")]
-    [InlineData("failed-call-i", "func each<F>(n: i32, on: uniq/F)\n    F is Callable<uniq, (i32) -> ()>\n    for i in 0..n => on(i)\nfunc f(a: ref/i32, list: uniq/Array<ref{origin k}/i32>)\n    a outlives k\n    let v: ref/i32\n    v = nosuch\n    var add = func [v, list@move] (i: i32) => list.append(v)\n    each(3, add@uniq)\n", "UnresolvedBinding_Kd: v = nosuch")]
+    [InlineData("failed-call-i", "func each<F is Callable<uniq, (i32) -> ()>>(n: i32, on: uniq/F)\n    for i in 0..n => on(i)\nfunc f(a: ref/i32, list: uniq/Array<ref{origin k}/i32>)\n    a outlives k\n    let v: ref/i32\n    v = nosuch\n    var add = func [v, list@move] (i: i32) => list.append(v)\n    each(3, add@uniq)\n", "UnresolvedBinding_Kd: v = nosuch")]
     public void AnAssignmentInitializesALocalWhereverItStands(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, GivenTypes + program + GivenMain, records);
 
