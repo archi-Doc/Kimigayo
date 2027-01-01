@@ -42,7 +42,7 @@ public class ArchitectureRulesTest
         "Binding.AdmittedForms.cs=2;" +
         "Binding.ArithmeticDiagnostics.cs=1;" +
         "Binding.ArithmeticOperators.cs=1;" +
-        "Binding.AssociatedTypes.cs=2;" +
+        "Binding.AssociatedTypes.cs=3;" +
         "Binding.Capabilities.cs=6;" +
         "Binding.ComparisonProofs.cs=1;" +
         "Binding.ComponentSummaries.cs=1;" +
@@ -267,6 +267,7 @@ public class ArchitectureRulesTest
         "Binding.AssociatedTypes.Specification.cs:Reads=1 key", // O-639 (e) A2: a read record found by its projection (re-entry, read once)
         "Binding.AssociatedTypes.Specification.cs:TypeHeadScope=2 key", // O-639 (e) A1b: a pair's Type head found by its two references
         "Binding.AssociatedTypes.cs:InheritedBindingSource=1 declared",
+        "Binding.AssociatedTypes.cs:KeepStanding=1 sufficient", // DECISIONS Q173: two names of one Type, by the search's classes where they are written apart
         "Binding.AssociatedTypes.cs:PrepareAssociatedBindings=1 declared",
         "Binding.AssociatedTypes.cs:SpecifiedForm=1 declared", // PLAN G2863: a conformance binding's one candidate as its clause wrote it (interned) against that clause's Type; no verdict: on a miss, a part of the Type included, OwedType forms it (StatedType), the same Type.
         "Binding.AssociatedTypes.cs:TakeHeldClause=1 key", // O-639 (e) A1b: a held clause's references kept distinct (interned)
@@ -695,8 +696,9 @@ public class ArchitectureRulesTest
     // table; a comment counts.
     [InlineData("Syntax's names of Binding", "src/Kimi/Compiler/Parsing", @"\b(?:HirTables|NodeColumns|BindingSymbol|BoundType|TyCtxt|SemanticQuery)\b", "Koto/Declarations/FunctionKoto.cs=1")]
     // R7-N2a (RP6): a struct has one base clause (SPEC 6.2.2), read through StructKoto.BaseClause. `.Bases` stays only where the container may
-    // be an enum, which keeps its whole list until PrepareStorage fails it, or a Contract, whose refinements are many (BuildContract).
-    [InlineData("A container's base clauses", "src/Kimi/Compiler/Binding", @"\.Bases\b|\{ Bases\b", "Binding.Contracts.cs=2;Binding.Expressions.cs=2;Binding.OriginProof.cs=2;Binding.Storage.cs=3")]
+    // be an enum, which keeps its whole list until PrepareStorage fails it, or a Contract, whose refinements are many (BuildContract) and are, for a short name in one of
+    // them, a list as its Constraints are (DECISIONS Q173: NameHolder, KeepStanding).
+    [InlineData("A container's base clauses", "src/Kimi/Compiler/Binding", @"\.Bases\b|\{ Bases\b", "Binding.AssociatedTypes.cs=2;Binding.Contracts.cs=2;Binding.Expressions.cs=2;Binding.OriginProof.cs=2;Binding.Storage.cs=3")]
     // R7-N1a (RP6): ResolvePath reads the Type namespace; the others are the alias and module walks (R7-N1 e) and their own tables. PublishPath
     // alone writes a use's imported environment. R7-N1 f: a scope's formal parameters (BindingScope.Parameters.Types) are Type-namespace
     // reads too: TypeStage's (the root path reads its root through it) and the library witness rows' own slots. Types' second is the
@@ -866,7 +868,7 @@ public class ArchitectureRulesTest
     // PLAN G949 Stage 2 (R8-L1 under O-381 (b)): a reader reaches its Binding's facts through its own Binding, never through a node's
     // compilation, so a compilation's MIR builder can read library nodes after the freeze's Binding is dropped. The route's sites, file
     // by file: the route units lowered them to CodeContext's and the parser's, which R7 owns.
-    [InlineData("Routes from a node to its compilation", "src/Kimi", @"CodeContext\.Compilation|Kotonoha\.Compilation", "Compiler/Core/CodeContext.cs=1;Compiler/Parsing/Koto/Declarations/DeclarationContainers/DeclarationContainerKoto.cs=2;Compiler/Parsing/Koto/Koto.Ownership.cs=3;Compiler/Parsing/Parser.Directives.cs=3;Compiler/Parsing/Parser.PrimaryExpressions.cs=3")]
+    [InlineData("Routes from a node to its compilation", "src/Kimi", @"CodeContext\.Compilation|Kotonoha\.Compilation", "Compiler/Core/CodeContext.cs=1;Compiler/Parsing/Koto/Declarations/DeclarationContainers/DeclarationContainerKoto.cs=2;Compiler/Parsing/Koto/Koto.Ownership.cs=3;Compiler/Parsing/Parser.Directives.cs=3;Compiler/Parsing/Parser.PrimaryExpressions.cs=2")]
     // R7-O1 c (RP6; DECISIONS R7-M66, R7-M120, R7-M123): Binding judges no body relation, so the relation judge, internal and so within
     // reach of every source (Benchmark sees Kimi's internals; OriginRecoveryTest reads its answer, no judge), is read only by OJ1, the
     // declaration frame (JudgeDeclarationPosition's two directions, JudgeOriginObligation's two), OJ3, Owned's static check
@@ -955,7 +957,8 @@ public class ArchitectureRulesTest
     [InlineData("A member's container by its declaration", "src/Kimi/Compiler/Binding", @"\bHirTables\.Symbol\((?:HirTables\.Symbol\([\w.!]+\)!?|[\w.!]+)\.Scope\.Owner\)", "AdtDef.cs=1;Binding.Access.cs=3;Binding.AssociatedTypes.Specification.cs=1;Binding.BuiltinTargets.cs=1;Binding.ConditionalMembers.cs=2;Binding.DiagnosticTypes.cs=1;Binding.Documentation.cs=1;Binding.EffectDeclarations.cs=1;Binding.ExecutableBodies.cs=1;Binding.FixedArrays.cs=1;Binding.FunctionItems.cs=2;Binding.FunctionReferences.cs=2;Binding.Functions.cs=1;Binding.Origins.Schemas.cs=1;Binding.Problems.Candidates.cs=1;Binding.Properties.cs=5;Binding.Qualification.cs=1;Binding.RequirementWitness.cs=1;Binding.Types.cs=1;Binding.VirtualOverrides.cs=1;TyCtxt.Effects.cs=1;VTableDef.cs=1")]
     // A Contract in a proposition, other than a library one: each is a written reference, a premise's or a supply's at its subject, the
     // search's or the projection's at the receiver (ReferenceAt), or the one its caller was asked with. Q-1666: who asks what the premises supply names the
-    // proposition (Supply), where a row's reader named the Contract alone (Capabilities 3 -> 6, ConformanceConditions, ContractSolver, Contracts, Sequences).
+    // proposition (Supply), where a row's reader named the Contract alone (Capabilities 3 -> 6, ConformanceConditions, ContractSolver, Contracts, Sequences). PLAN G3899: a clause's or a parent's name asks
+    // which of its candidates stand without it (KeepStanding), which reads a parent's at the Contract's Self (AssociatedTypes 3 -> 4).
     // Contracts' second (Q-1896): an inherited path's own, asked of the heir (JudgeHeirSpecifications).
     [InlineData("A Contract in a proposition", "src/Kimi/Compiler/Binding", PropositionContract, PropositionContractSites)]
     // R9-M37 (R9 G1733 (S)-op-1, op-2; R7-M214): the argument binder reads a call's positions only through PartAt and PartCount

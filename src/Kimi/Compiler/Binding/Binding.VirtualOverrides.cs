@@ -655,7 +655,7 @@ public sealed partial class Binding
                     return false;
                 }
             }
-            else if (this.MemberType(required, declaring) is not { } bound || !this.SameOverrideType(bound, actual, overridden.Binder, declared.Binder, implementation))
+            else if (this.MemberType(required, declaring) is not { } bound || !this.SameRestatedType(bound, actual, overridden.Binder, declared.Binder, implementation))
             {
                 return false;
             }
@@ -664,10 +664,11 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 8.2.3, 11.x (R7-C3 C-f2): a slot's Type and the override's are compared in the implementation's view, each in its form there
-    // (the judge's reader, CallableContractType), then by structure with each function's own parameters corresponding (SignatureEquals).
-    private bool SameOverrideType(BoundType slot, BoundType actual, Koto slotBinder, Koto actualBinder, FunctionKoto implementation)
-        => this.SignatureEquals(this.CallableContractType(slot, this.scopes[implementation]), this.CallableContractType(actual, this.scopes[implementation]), slotBinder, actualBinder);
+    // SPEC 8.2.3, 8.13.1, 11.x (R7-C3 C-f2): an original's Type and the one that an override or a specialization restates are compared in the
+    // implementation's view, each in its form there (the judge's reader, CallableContractType), then by structure with each function's own
+    // parameters corresponding (SignatureEquals).
+    private bool SameRestatedType(BoundType original, BoundType actual, Koto originalBinder, Koto actualBinder, FunctionKoto implementation)
+        => this.SignatureEquals(this.CallableContractType(original, this.scopes[implementation]), this.CallableContractType(actual, this.scopes[implementation]), originalBinder, actualBinder);
 
     // SPEC 6.4.1's table, 6.4.2 (3): the override's external names and result against its slot's, two requirements, each recorded beside
     // the other. True unless the result comparison failed, the verdict the Origin completion reads (SettleVirtualOverridePremises).
@@ -688,7 +689,7 @@ public sealed partial class Binding
         var overridden = new FnSig(original);
         var declared = new FnSig(implementation);
         if (overridden.Result is { } required && declared.Result is { } actual && this.MemberType(required, slot.DeclaringType) is { } bound &&
-            !this.SameOverrideType(bound, actual, overridden.Binder, declared.Binder, implementation))
+            !this.SameRestatedType(bound, actual, overridden.Binder, declared.Binder, implementation))
         {
             // SPEC 6.4.2 (3), 23.1.2 (rule W; R7-E5 c2-decl): the slot's result is formed through the override's inherited premises
             // (`T.(First).Element` under a refuted `Plain is First`, probe s4): over a failed premise the mismatch records nothing, a

@@ -33,13 +33,16 @@ public partial class TypeDagScalingTest
         Assert.True(steps[0] < steps[1] && MirBorrowsTest.Grows(steps[..3], 2.5) && MirBorrowsTest.Grows(steps[1..], 2.5), text);
     }
 
-    // SPEC 8.9.2, 15.6 (PLAN G4280): what a holder stores is another holder, or two, of a higher Type, by either of two paths of its subject. Whether the paths differ by a Type or by an
-    // Origin alone, it grows (Binding.Grows), and the walks end at the first step: two holders at each step were 2^127 Types.
+    // SPEC 8.9.2, 15.6 (PLAN G4280, G4307): what a holder stores is another holder, or two, of a higher Type, by either of two paths of its subject. Whether the paths differ by a Type or
+    // by an Origin alone, and whether they hold at each Type or wait for a premise, it grows (Binding.Grows), and the walks end at the first step: two holders at each step were 2^127 Types.
     [Theory]
-    [InlineData("Option<rc/Hold<Two<V, V, Box<T>>, V>>")]
-    [InlineData("(Option<rc/Hold<Two<V, V, Box<T>>, V>>, Option<rc/Hold<Two<V, V, Bag<T>>, V>>)")]
-    public void AStoredProjectionGrowsWhateverTellsItsPathsApart(string item)
+    [InlineData("Option<rc/Hold<Two<V, V, Box<T>>, V>>", "i32", "")]
+    [InlineData("Option<rc/Hold<Two<V, V, Box<T>>, V>>", "T", " when T is Copy")]
+    [InlineData("(Option<rc/Hold<Two<V, V, Box<T>>, V>>, Option<rc/Hold<Two<V, V, Bag<T>>, V>>)", "i32", "")]
+    [InlineData("(Option<rc/Hold<Two<V, V, Box<T>>, V>>, Option<rc/Hold<Two<V, V, Bag<T>>, V>>)", "T", " when T is Copy")]
+    public void AStoredProjectionGrowsWhateverTellsItsPathsApart(string item, string held, string when)
     {
+        var block = when.Length == 0 ? string.Empty : "    "; // SPEC 8.8.1: in its block an associated Type has the condition as a premise.
         long Work(string one, string other)
         {
             var c = MirBuildTest.Compile($$"""
@@ -49,20 +52,24 @@ public partial class TypeDagScalingTest
                 contract First<E>: Kind<E>
                 contract Second<E>: Kind<E>
                 struct Box<T>
+                    Self is Copy when T is Copy
                     let one: T
                 struct Bag<T>
+                    Self is Copy when T is Copy
                     let one: T
                 struct Two<V, W, T>
-                    Self is First<V>
-                    associate Kind<V>.Item is {{item}}
-                    Self is Second<W>
-                    associate Kind<W>.Item is {{item.Replace('V', 'W')}}
+                    Self is First<V>{{when}}
+                    {{block}}associate Kind<V>.Item is {{item}}
+                    Self is Second<W>{{when}}
+                    {{block}}associate Kind<W>.Item is {{item.Replace('V', 'W')}}
                 struct Hold<X, E>
                     X is Kind<E>
                     let item: X.(Kind<E>).Item
                     let count: i32
                     public func seen(self: ref/Self) -> i32 => self.count
-                func count(note: ref{origin a}/string, hold: ref/Hold<Two<{{one}}, {{other}}, i32>, {{one}}>) -> i32 => hold.seen()
+                func count<T>(note: ref{origin a}/string, hold: ref/Hold<Two<{{one}}, {{other}}, {{held}}>, {{one}}>) -> i32
+                    T is Copy
+                    return hold.seen()
                 """);
             Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
             c.Analyze();

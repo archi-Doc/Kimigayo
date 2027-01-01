@@ -21,7 +21,9 @@ public class ContainerFragmentBindingTest
     [InlineData("contract C\nrootgroup C")]
     [InlineData("struct G\nrootgroup G.Child")]
     [InlineData("rootgroup G.Child\nstruct G")]
-    [InlineData("public rootgroup G\nrootgroup G")]
+    [InlineData("group G\npublic rootgroup G")]
+    [InlineData("public rootgroup G\ngroup G")]
+    [InlineData("rootgroup G\npublic group G\ngroup G")]
     [InlineData("enum E\n    A\nenum E\n    B")]
     [InlineData("open struct B\nstruct S: B\nstruct S: B")]
     [InlineData("open struct B\nopen struct C\nstruct S: B\nstruct S: C")]
@@ -37,6 +39,8 @@ public class ContainerFragmentBindingTest
     [InlineData("private struct S\nstruct S")]
     [InlineData("public group G\npublic group G")]
     [InlineData("open struct S\nopen struct S")]
+    [InlineData("public rootgroup G\nrootgroup G")]
+    [InlineData("rootgroup G\nrootgroup G")]
     public void MatchingHeadersMerge(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -71,17 +75,39 @@ public class ContainerFragmentBindingTest
         Assert.True(c.Bind().IsComplete);
     }
 
+    // SPEC 6.1.1 (PLAN G3503): a group has the access that its fragments state, a `group` and a `rootgroup` with an access word; a `rootgroup`
+    // without one states none, for the last group of its path as for the others: in one document and in two, in either order.
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void ExplicitGroupControlsSynthesizedPathAccessibility(bool explicitFirst)
+    [InlineData("public group G\n", "public rootgroup G.Child\n    public struct Value\n")]
+    [InlineData("public group G\n    public group Child\n", "rootgroup G.Child\n    public struct Value\n")]
+    [InlineData("public group G\npublic rootgroup G.Child\n", "rootgroup G.Child\n    public struct Value\n")]
+    public void ExplicitGroupControlsSynthesizedPathAccessibility(string stated, string path)
     {
-        const string Explicit = "public group G\n";
-        const string Path = "public rootgroup G.Child\n    public struct Value\n";
-        var c = MinimalEmissionTest.Analyze((explicitFirst ? Explicit + Path : Path + Explicit) + "public group Api\n    public func use(x: G.Child.Value) => ()");
-        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        Assert.Equal(ModifierKind.Public, c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "G").Modifier);
+        const string Use = "public group Api\n    public func use(x: G.Child.Value) => ()\n";
+        string[][] programs = [[stated + path + Use], [path + stated + Use], [stated, path + Use], [path, stated + Use]];
+        foreach (var documents in programs)
+        {
+            var c = Compilation.CreateForTest();
+            Assert.True(c.Prepare(TargetProfile.Windows.Target));
+            for (var i = 0; i < documents.Length; i++)
+            {
+                c.Kotonoha.AddSource(new SourceDocument($"{i}.kimi", documents[i]));
+            }
+
+            Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
+            var group = c.Kotonoha.RootKoto.NestedContainers.Single(static x => x.Name == "G");
+            Assert.Equal(ModifierKind.Public, group.Modifier);
+            Assert.Equal(ModifierKind.Public, Assert.Single(group.NestedContainers).Modifier);
+        }
     }
+
+    // SPEC 6.1.1, 6.1.2: where no fragment states an access the group is private; a path without one still has its Attributes judged.
+    [Theory]
+    [InlineData("public group G\nrootgroup G.Child\n    public struct Value\npublic group Api\n    public func use(x: G.Child.Value) => ()", "InaccessibleBinding_Kd: public func use(x: G.Child.Value) => ()")]
+    [InlineData("public group G\n#Test\nrootgroup G", "InvalidTestDefinition_Kd: #Test")]
+    [InlineData("#Test\nrootgroup G\npublic group G", "InvalidTestDefinition_Kd: #Test")]
+    public void APathWithoutAnAccessWordStatesNone(string source, string records)
+        => CompilationTestHelper.AssertRecordsAtLines("path", source + "\n()", records);
 
     [Theory]
     [InlineData(true)]

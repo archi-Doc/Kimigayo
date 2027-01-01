@@ -79,6 +79,7 @@ internal sealed class SourceContent
     private static readonly UTF8Encoding Utf8 = new(false, false);
     private byte[]? bytes;
     private string? digest;
+    private WrittenDeclarations? declarations;
 
     private SourceContent(byte[]? bytes, string? text, bool hasBom)
     {
@@ -159,6 +160,12 @@ internal sealed class SourceContent
 
         return this.GetBytes().AsSpan().SequenceEqual(other.GetBytes()) && this.Encodable && other.Encodable;
     }
+
+    /// <summary>Lists where the declarations of the text are written, when this is first asked for (the compiler server's names of places).</summary>
+    /// <param name="kimigayo">The silent compiler service.</param>
+    /// <returns>The declarations.</returns>
+    /// <exception cref="DecoderFallbackException">The disk bytes are not valid UTF-8.</exception>
+    public WrittenDeclarations Declarations(Kimigayo kimigayo) => this.declarations ??= WrittenDeclarations.Of(kimigayo, this.CreateDocument(string.Empty));
 
     /// <summary>Creates the source document of this content.</summary>
     /// <param name="path">The document path.</param>

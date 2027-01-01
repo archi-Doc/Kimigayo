@@ -355,7 +355,7 @@ public sealed partial class Binding
     private readonly struct FormationEndImage(Binding binding, Koto declaration) : IOriginImage
     {
         public BoundOrigin? Of(BoundOrigin atom)
-            => atom.Projection is not null && binding.scopes[declaration] is var scope && HasTypeIdentity(scope) && binding.ClassesOf(scope, out _) is { } classes ? binding.KeyAtom(atom, classes) : atom;
+            => atom.Named is not null && binding.scopes[declaration] is var scope && HasTypeIdentity(scope) && binding.ClassesOf(scope, out _) is { } classes ? binding.KeyAtom(atom, classes) : atom;
     }
 
     // Moves each declaration row of a formation root (FormationOwner) whose ends are declaration atoms, neither Unbound, and that is its

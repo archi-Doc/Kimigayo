@@ -187,16 +187,13 @@ public sealed partial class Binding
     {
         var inference = solution.BeginInference();
         inference.Source = (0, inference.Use, false);
-        this.slotCollectMemo = this.slotCollectTable;
         try
         {
-            this.CollectOriginInference(pattern, read, inference, inference.Use, result: true);
+            this.CollectOnce(pattern, read, inference, inference.Use, result: true);
             this.CollectProjections(declared, type, read, ref solution, scope, result: true);
         }
         finally
         {
-            this.slotCollectMemo = null;
-            this.slotCollectTable.Clear();
             inference.Source = default;
         }
     }
@@ -739,7 +736,7 @@ public sealed partial class Binding
             if (defaults.Contains(i) && this.ParameterOf(solution.Signature, i) is { } pattern &&
                 solution.FrameType(pattern) is { } instantiated)
             {
-                DiscoverPremiseOrigins(inference, instantiated);
+                this.DiscoverPremiseOrigins(inference, instantiated);
                 this.CollectInputPremises(pattern, instantiated, null, inference, call, solution.Pairs, null); // Rule C: over the instantiated parameter Type (SPEC 15.6.4 step 3).
             }
         }

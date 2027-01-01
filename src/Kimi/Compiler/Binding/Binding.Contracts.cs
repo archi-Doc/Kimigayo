@@ -124,6 +124,17 @@ public sealed partial class Binding
         _ => false,
     };
 
+    // A parameter, a pair target or a projection of one, no identity making it another Type (ConformanceInput): what a premise does not say of it, no declaration will.
+    private static bool ByPremiseAlone(BoundType type)
+    {
+        while (type.Kind == BoundTypeKind.AssociatedProjection)
+        {
+            type = type.Components[0];
+        }
+
+        return type.IsProofDecided;
+    }
+
     /// <summary>
     /// SPEC 8.6.1, 8.4.3, 8.9 (R7-C3 b, PLAN G302, G2646): the one selection of a Type's conformance by a bound Contract reference
     /// (SPEC 8.6.1's pair), folding the conformances to its declaration (ConformancesTo) whose reference at `receiver` is `reference`
@@ -250,6 +261,7 @@ public sealed partial class Binding
         }
 
         this.contractShapes.Clear();
+        this.stepMembers.Clear(); // A run that a throw ended left its own.
         for (var n = 0; n < this.nodes.Count; n++)
         {
             if (this.nodes[n] is ContractKoto contract)
@@ -329,6 +341,9 @@ public sealed partial class Binding
         var spelling = TypeSpelling(name) ?? throw new InvalidOperationException($"`{declaration}` declares no Name (InternalInvariant; G683).");
         var symbol = this.Declare(declaration, spelling, BindingSymbolKind.AssociatedType, declaration, this.scopes[contract]);
         symbol.Type = this.types.Intern(BoundTypeKind.AssociatedProjection, symbol, SemanticsKind.Owner, [this.ContractSelfType(HirTables.Symbol(contract)!), HirTables.Symbol(contract)!.Type!], originArguments: this.AssociatedParameters(declaration));
+        var shape = HirTables.Symbol(contract)!.Contract!;
+        shape.SeenRequirements.Add(new(symbol, shape.Symbol));
+        shape.AssociatedStorage.Add(new(symbol, shape.Symbol)); // From the start: an argument of a parent names it too.
         HirTables.WriteSymbol(name, symbol);
         Complete(name, symbol.Type);
         if (head is OriginApplicationKoto)
@@ -354,10 +369,15 @@ public sealed partial class Binding
 
         var valid = HirTables.State(contract) != BindingState.Invalid;
         Koto? failed = null; // The first base, parent Contract or member that failed.
-        var parents = contract.Bases;
+        var own = shape.AssociatedStorage.Count; // Its own associated Types (DeclareAssociatedType): each inherited one goes before them.
+        var (parents, start) = (contract.Bases, this.stepMembers.Count);
         for (var i = 0; i < parents.Count; i++)
         {
-            var syntax = parents[i];
+            this.stepMembers.Add((parents[i], this.scopes[contract]));
+        }
+
+        for (var walk = new ListWalk(start, start, start, false); this.NextMember(ref walk) is { Member: var syntax };)
+        {
             if (!IsRefinementName(syntax))
             {
                 this.Record(syntax, BindingRequirement.InvalidConstraint, []);
@@ -458,9 +478,8 @@ public sealed partial class Binding
             {
                 AddRequirement(new(HirTables.Symbol(member)!, shape.Symbol));
             }
-            else if (member is SyntaxFormKoto { Akind: KotoKind.AssociatedType } && HirTables.Symbol(member) is { } associated)
+            else if (member is SyntaxFormKoto { Akind: KotoKind.AssociatedType } && HirTables.Symbol(member) is not null)
             {
-                AddAssociated(new(associated, shape.Symbol));
                 Complete(member, BoundType.Unit);
             }
             else if (member is IsKoto { IsAssociatedConstraint: true } specification)
@@ -480,12 +499,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < contract.ConstraintNodes.Count; i++)
         {
-            var clause = contract.ConstraintNodes[i];
-            shape.ClauseStorage.Add(clause);
-            if (clause.IsAssociatedConstraint && HirTables.Symbol(clause) is { Kind: BindingSymbolKind.AssociatedType } associated)
-            {
-                AddAssociated(new(associated, shape.Symbol));
-            }
+            shape.ClauseStorage.Add(contract.ConstraintNodes[i]);
         }
 
         // Every ancestor has fewer ancestors than any of its descendants. This gives
@@ -538,7 +552,7 @@ public sealed partial class Binding
         {
             if (shape.SeenRequirements.Add(requirement))
             {
-                shape.AssociatedStorage.Add(requirement);
+                shape.AssociatedStorage.Insert(shape.AssociatedStorage.Count - own, requirement);
             }
         }
 
