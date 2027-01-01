@@ -70,6 +70,17 @@ public sealed partial class SnapshotTest
         Assert.Equal((7, 2, 6), Numbers());
         Assert.Equal([(a.Value, true, true), (b.Value, true, true)], known.ChangedIn(Close(project))!);
 
+        // Where the project's settings are refused the listing names files that nobody reads: they keep what was known of them, with its number, also that one was not there.
+        var d = this.In("d.kimi");
+        Assert.Equal((true, 2), (known.StateOf(d)!.Absent, known.NumberOf(d)));
+        this.Write("App/d.kimi", "// 1");
+        this.Write("App/App.kimiproj", settings + " Alias={\"\"}");
+        var refused = Close(project);
+        Assert.Equal((null, null), (refused.StateOf(a), refused.StateOf(d)));
+        known.Tell(refused, true, [SourceIdentity.FromPath(project)], 8);
+        Assert.Equal((7, 2, 6), Numbers());
+        Assert.Equal((true, 2), (known.StateOf(d)!.Absent, known.NumberOf(d)));
+
         (int A, int B, int C) Numbers() => (known.NumberOf(a), known.NumberOf(b), known.NumberOf(c));
 
         string? Text(SourceIdentity file) => PathChange.TextOf(known.StateOf(file)!.Content)?.SourceText;

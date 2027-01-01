@@ -9,9 +9,12 @@ namespace XunitTest;
 // Settled design 2.4, 6.7: an answer on the disk's state tells every file that stands otherwise than the client was last told of it.
 public sealed partial class McpTryTest
 {
-    // While the project file is broken no state speaks of a source: what changes then is told once it is mended, however many answers came between.
-    [Fact]
-    public async Task AChangeWhileTheProjectFileIsBrokenIsTold()
+    // While the project file is broken no state speaks of a source: what changes then is told once it is mended, however many answers came between. One that loads and is
+    // refused, here by a test source that it names twice, has the folder listed and no file of it read: a file that is gone is told then.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AChangeWhileTheProjectFileIsBrokenIsTold(bool loads)
     {
         var project = this.Project("App", string.Empty, ("a.kimi", "// 1\n"), ("b.kimi", "// 1\n"), ("c.kimi", "// 1\n"));
         var settings = File.ReadAllText(project);
@@ -20,25 +23,29 @@ public sealed partial class McpTryTest
 
         this.Write("App/a.kimi", "// 2\n");
         File.Delete(this.At("App/b.kimi"));
-        this.Write("App/App.kimiproj", "Targets={");
-        Assert.Equal(["App.kimiproj Changed"], await Told(client));
+        this.Write("App/App.kimiproj", Refused(settings, loads));
+        string[] refused = loads ? ["App.kimiproj Changed", "b.kimi Removed"] : ["App.kimiproj Changed"];
+        Assert.Equal(refused, await Told(client));
         this.Write("App/c.kimi", "// 2\n");
         this.Write("App/new.kimi", "// 1\n");
         Assert.Empty(await Told(client));
 
         this.Write("App/c.kimi", "// 1\n"); // Taken back before anybody was told.
         this.Write("App/App.kimiproj", settings);
-        Assert.Equal(["App.kimiproj Changed", "a.kimi Changed", "b.kimi Removed", "new.kimi Added"], await Told(client));
+        string[] mended = loads ? ["App.kimiproj Changed", "a.kimi Changed", "new.kimi Added"] : ["App.kimiproj Changed", "a.kimi Changed", "b.kimi Removed", "new.kimi Added"];
+        Assert.Equal(mended, await Told(client));
         Assert.Empty(await Told(client));
     }
 
     // A file is known from the first answer that speaks of it, which has nothing to compare it with.
-    [Fact]
-    public async Task AFileIsKnownFromTheFirstAnswerThatSpeaksOfIt()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AFileIsKnownFromTheFirstAnswerThatSpeaksOfIt(bool loads)
     {
         var project = this.Project("App", string.Empty, ("a.kimi", "// 1\n"));
         var settings = File.ReadAllText(project);
-        this.Write("App/App.kimiproj", "Targets={");
+        this.Write("App/App.kimiproj", Refused(settings, loads));
         await using var client = new McpTestClient(this.directory);
         await Begin(client);
         this.Write("App/a.kimi", "// 2\n");
@@ -294,7 +301,7 @@ public sealed partial class McpTryTest
                         Array.ForEach(names, x => Set(x, text));
                         break;
                     case 6:
-                        Set("App.kimiproj", stands["App.kimiproj"] == settings ? "Targets={" : settings);
+                        Set("App.kimiproj", stands["App.kimiproj"] == settings ? Refused(settings, random.Next(2) == 0) : settings);
                         break;
                     case 7 or 8 or 9 or 10:
                         Ask("{\"project\":\"App\"}", random.Next(4) != 0);
@@ -332,7 +339,7 @@ public sealed partial class McpTryTest
                 var (number, now, changed) = (Number(json), json.GetProperty("state").GetProperty("now").GetBoolean(), Changed(json));
                 if (now)
                 {
-                    string[] spoken = stands["App.kimiproj"] == settings ? ["App.kimiproj", .. names] : ["App.kimiproj"];
+                    string[] spoken = ["App.kimiproj", .. stands["App.kimiproj"] == settings ? names : stands["App.kimiproj"].StartsWith(settings, StringComparison.Ordinal) ? names.Where(x => !stands.ContainsKey(x)) : []];
                     string[] other = [.. spoken.Where(x => told.TryGetValue(x, out var was) && was != stands.GetValueOrDefault(x)).Select(x => $"{x} {(told[x] is null ? "Added" : stands.ContainsKey(x) ? "Changed" : "Removed")}")];
                     Assert.Equal(told.Count == 0 ? null : other.Length, Count(json));
                     Assert.Equal(other[..changed.Length], changed);
@@ -379,6 +386,9 @@ public sealed partial class McpTryTest
             }
         }
     }
+
+    // A project file that does not load, or one that loads and is refused.
+    private static string Refused(string settings, bool loads) => loads ? settings + " TestSources={\"twice.kimi\", \"twice.kimi\"}" : "Targets={";
 
     // The first answer on a project, which compares with nothing.
     private static async Task Begin(McpTestClient client, string project = "App")
