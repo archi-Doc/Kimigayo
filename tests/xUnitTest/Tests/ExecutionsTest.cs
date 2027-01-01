@@ -69,7 +69,7 @@ public sealed class ExecutionsTest : IAsyncDisposable
             Assert.True(this.executions.Ask(execution, new(x, true, default), null));
             return execution;
         });
-        Array.ForEach(asked, x => this.executions.Close(x, new()));
+        Array.ForEach(asked, x => this.executions.Close(x, new(new Preparation(PreparationEnd.NoneChosen))));
         Assert.All(all.Zip(asked), x =>
         {
             var later = this.Open();
@@ -78,15 +78,16 @@ public sealed class ExecutionsTest : IAsyncDisposable
         });
     }
 
-    // An end that says nothing of the tests is no answer to the one who asks again: a refusal, a failure of the host, a check that faulted.
+    // An end that says nothing of the tests is no answer to the one who asks again: a refusal, a failure of the host, a check that faulted, a stop before a case had ended.
     [Theory]
-    [InlineData("stopped", true)]
+    [InlineData("stopped", false)]
     [InlineData("rejected", true)]
     [InlineData("none chosen", true)]
     [InlineData("not generated", true)]
     [InlineData("ran", true)]
     [InlineData("not built", true)]
-    [InlineData("stopped as it ran", true)]
+    [InlineData("stopped as it ran", false)]
+    [InlineData("stopped behind a case", true)]
     [InlineData("faulted", false)]
     [InlineData("refused", false)]
     [InlineData("no host", false)]
@@ -109,6 +110,8 @@ public sealed class ExecutionsTest : IAsyncDisposable
             "refused" => new(Fault: new InvalidOperationException()),
             _ => new(Result: new(end switch { "ran" => RunEnd.Ran, "not built" => RunEnd.NotBuilt, "the host failed" => RunEnd.Failed, _ => RunEnd.Stopped }, [], default, default)),
         };
+        string[] cases = end switch { "stopped as it ran" => ["cancelled"], "stopped behind a case" => ["normal", "cancelled"], _ => [] };
+        Array.ForEach(cases, x => first.Ended.Enqueue(new(null!, new()) { Termination = x }));
         this.executions.Close(first, how);
         var second = this.Turn("s");
         Assert.Equal(found ? first : second, this.executions.ActualOf(second));
@@ -263,6 +266,26 @@ public sealed class ExecutionsTest : IAsyncDisposable
         Assert.Null(this.executions.Find(refused.Number));
     }
 
+    // The one that ends is the last, also where sixteen others began behind it and ended before it: neither it nor its folders go, but the one that ended first.
+    [Fact]
+    public async Task TheLastToEndStaysHoweverEarlyItBegan()
+    {
+        this.executions = new(this.host) { MaximumBytes = 10 };
+        var early = this.Turn("0", bytes: 40);
+        var others = Enumerable.Range(1, 16).Select(x =>
+        {
+            var other = this.Open();
+            this.executions.Ask(other, new(this.Question($"{x}"), true, default), null);
+            this.executions.Close(other, new(new Preparation(PreparationEnd.Rejected)));
+            return other;
+        }).ToArray();
+        await this.host.Pass("building", "running");
+        await this.Ended(early);
+        Assert.Equal((early, null, others[1]), (this.executions.Find(early.Number), this.executions.Find(others[0].Number), this.executions.Find(others[1].Number)));
+        Assert.Equal((2, true), (early.Folders.Count(), early.Folders.All(Directory.Exists)));
+        Assert.Same(early, this.executions.ActualOf(this.Turn("0")));
+    }
+
     // Beyond the bytes of a project the older ones lose their folders and keep their answer, the newest never. A program that a newer one has stays; and a question whose program
     // is gone is prepared anew.
     [Fact]
@@ -318,6 +341,7 @@ public sealed class ExecutionsTest : IAsyncDisposable
         var end = await this.Ended(execution);
         Assert.Equal((phase == "ended" ? RunEnd.Ran : phase is "waiting" or "checking" ? null : RunEnd.Stopped, null), (end.Result?.End, end.Fault));
         Assert.Equal((first is null || server ? 0 : 1, server), (this.host.Inside, this.host.IsDisposed));
+        Assert.Equal(phase != "ended", execution.Stop.IsCancellationRequested); // One that has ended was not asked to stop.
         Assert.Equal(server, this.executions.Open(TestContext.Current.CancellationToken).End.IsCompleted);
     }
 

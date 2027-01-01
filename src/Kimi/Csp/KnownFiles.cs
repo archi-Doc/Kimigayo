@@ -89,14 +89,14 @@ internal sealed class KnownFiles
         (this.states[InputKey.File(file)], this.numbers[InputKey.File(file)]) = (state, number);
     }
 
-    /// <summary>Forgets a project, and every file of which neither another one speaks nor the state that took its place, by its inputs or by the listing of a folder.</summary>
+    /// <summary>Forgets a project, and every file of which neither another one speaks nor a state that is held, by its inputs or by the listing of a folder.</summary>
     /// <param name="project">The project file, or the lone <c>.kimi</c>.</param>
-    /// <param name="held">The state that took its place, or null. What is told of it may come later (<see cref="Tell"/>), and is compared with what was known.</param>
-    public void Forget(SourceIdentity project, Snapshot? held = null)
+    /// <param name="held">The states that are held. What is told of one may come later (<see cref="Tell"/>), and is compared with what was known.</param>
+    public void Forget(SourceIdentity project, params IEnumerable<Snapshot> held)
     {
         this.inputs.Remove(project);
         this.last = this.last?.Input == project ? null : this.last;
-        HashSet<InputKey>[] spoken = [.. this.inputs.Values, [.. held?.States.Keys ?? []]];
+        HashSet<InputKey>[] spoken = [.. this.inputs.Values, .. held.Select(static x => x.States.Keys.ToHashSet())];
         foreach (var key in this.states.Keys.Where(x => !Array.Exists(spoken, y => y.Contains(x) || (x.Kind == InputKind.File && InputKey.TryGetListing(x.Identity, out var listing) && y.Contains(listing)))))
         {
             this.states.Remove(key);

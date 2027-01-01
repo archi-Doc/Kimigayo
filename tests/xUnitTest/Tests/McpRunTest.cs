@@ -156,6 +156,57 @@ public sealed partial class McpRunTest : IDisposable
         Assert.Equal(["main.kimi"], await site.Told("Bpp.kimiproj"));
     }
 
+    // The state from which a candidate is to be written is held as long as its run, and goes with it among the eight, before it: so what was tested can be applied, by the request
+    // that the candidate's answer handed out.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(6)]
+    public async Task WhatWasTestedCanBeApplied(int behind)
+    {
+        Assert.SkipUnless(TargetProfile.Host == TargetProfile.Windows, NotHere);
+        await using var site = new Site(this.Folder("App"));
+        var (candidate, _) = await site.Client.TryAsync(new { project = site.Project, @base = await site.State(), edits = new[] { new[] { new { document = "main.kimi", content = Works + "// 1\n" } } } });
+        var run = await site.Run(new { site.Project, At = candidate.GetProperty("state").GetProperty("number").GetString() });
+        await site.Host.Pass("checking");
+        var step = await site.Host.At("building");
+        await Others(8);
+        step.Go();
+        await site.Host.Pass("running");
+        Assert.Equal((run.Id, "Ran", false), Says(await site.Client.ReceiveAsync()));
+        await Others(behind);
+        Assert.Equal("Applied", (await site.Client.ApplyAsync(candidate.GetProperty("apply"))).Json.GetProperty("applied").GetString());
+
+        async Task Others(int count)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                File.AppendAllText(Path.Combine(site.Folder, "other.kimi"), "// o\n");
+                await site.Told();
+            }
+        }
+    }
+
+    // The same with a third project between: what lets the one go is a request about that, while the run stands that will tell of the second one.
+    [Fact]
+    public async Task AFileOfAStateThatIsRunIsStillTold()
+    {
+        Assert.SkipUnless(TargetProfile.Host == TargetProfile.Windows, NotHere);
+        await using var site = new Site(this.Folder("App"));
+        File.Copy(site.Project, Path.Combine(site.Folder, "Bpp.kimiproj"));
+        var lone = this.Lone();
+        var @base = await site.State(lone);
+        await site.Told();
+        site.Write("// 1\n");
+        var run = await site.Run(new { Project = "Bpp.kimiproj" });
+        await site.Host.Pass("checking");
+        await site.Host.At("building");
+        await site.Candidates(lone, 7, @base);
+        Assert.DoesNotContain(site.Protocol.Client.Held.States, static x => x.Project.Input.Value.EndsWith("App.kimiproj", StringComparison.Ordinal));
+        site.Clock(run.Clock).SetResult();
+        Assert.Equal((run.Id, "Building", true), Says(await site.Client.ReceiveAsync()));
+        Assert.Equal(["main.kimi"], await site.Told("Bpp.kimiproj"));
+    }
+
     // While it goes on its state is held beside the eight, however many candidates are made; behind its end the next request puts it first of them, and the answer names what goes.
     [Fact]
     public async Task AStateIsHeldBesideTheEightWhileItRuns()
@@ -202,7 +253,9 @@ public sealed partial class McpRunTest : IDisposable
         AssertRun(await site.Client.ReceiveAsync(), 1, number, now: false);
         Assert.Equal("Applied", (await site.Client.ApplyAsync(candidate.GetProperty("apply"))).Json.GetProperty("applied").GetString());
         await site.Run(new { });
-        AssertRun(await site.Client.ReceiveAsync(), 1, number, now: true);
+        var files = await site.Client.ReceiveAsync();
+        AssertRun(files, 1, number, now: true);
+        Assert.True(files.GetProperty("result").GetProperty("at").GetDateTimeOffset() > site.Executions.Find(site.Number(1))!.Subject!.At); // When this request read them, and not the run.
         Assert.Equal((false, true), (site.Executions.Find(site.Number(1))!.Subject!.Files, site.Executions.Find(site.Number(1))!.IsAnswer));
 
         site.Host.Stands = static x => x == "checking"; // None comes.
@@ -478,9 +531,9 @@ public sealed partial class McpRunTest : IDisposable
 
         public async Task<string> State(string? project = null) => (await this.Client.TryAsync(new { project = project ?? this.Project })).Json.GetProperty("state").GetProperty("number").GetString()!;
 
-        public async Task Candidates(string project, int count)
+        public async Task Candidates(string project, int count, string? @base = null)
         {
-            var @base = await this.State(project);
+            @base ??= await this.State(project);
             for (var i = 0; i < count; i++)
             {
                 await this.Client.TryAsync(new { project, @base, edits = new[] { new[] { new { document = "new.kimi", create = $"// {i}\n" } } } });
@@ -491,7 +544,7 @@ public sealed partial class McpRunTest : IDisposable
         {
             string[] changed = answer is { TellsChanges: true, Head.Changed: { } all } ? [.. all.Select(static x => Path.GetFileName(x.File))] : [];
             var (run, head) = (answer.Run, answer.Head);
-            return (JsonSerializer.Serialize(new { run = run?.Number, said = Said(), tells = head is null ? default(bool?) : answer.TellsChanges, changed, state = head?.State.Number, now = head?.State.Now, released = head?.Released.Select(static x => x.Project) }), changed);
+            return (JsonSerializer.Serialize(new { run = run?.Number, said = Said(), tells = head is null ? default(bool?) : answer.TellsChanges, changed, state = head?.State.Number, at = head?.At, now = head?.State.Now, released = head?.Released.Select(static x => x.Project) }), changed);
 
             string Said() => run is null ? "unknown" : !run.End.IsCompleted ? run.Phase.ToString() : run.End.Result is var end && end.Fault is { } fault ? fault.GetType().Name :
                 end.Result?.End.ToString() ?? end.Preparation?.End.ToString() ?? "Stopped";

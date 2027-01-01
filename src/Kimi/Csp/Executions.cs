@@ -85,9 +85,11 @@ internal sealed class RunExecution(int count, string number, CancellationToken r
     /// <summary>Gets how it ended, or will.</summary>
     public Task<ExecutionEnd> End => this.end.Task;
 
-    /// <summary>Gets a value indicating whether it answers who asks the same: it goes on, or its end says something of the tests.</summary>
+    /// <summary>Gets a value indicating whether it answers who asks the same: it goes on, or its end says something of the tests. A stop says
+    /// something where a case had ended before it.</summary>
     public bool IsAnswer => !this.End.IsCompleted || (this.End.Result is var how && how.Fault is null && how.Result?.End != RunEnd.Failed &&
-        how.Preparation?.End is not (PreparationEnd.NoHost or PreparationEnd.Failed) && this.Check?.Document.Outcome != CheckOutcome.Faulted);
+        how.Preparation?.End is not (PreparationEnd.NoHost or PreparationEnd.Failed) && this.Check?.Document.Outcome != CheckOutcome.Faulted &&
+        !(how is { Preparation: null, Result: null or { End: RunEnd.Stopped } } && this.Ended.All(static x => x.Termination == "cancelled")));
 
     /// <summary>Gets or sets the one that answers in its place, asked under the gate (<see cref="Executions.ActualOf"/>).</summary>
     public RunExecution? Actual { get; set; }
@@ -293,6 +295,11 @@ internal sealed class Executions(ExecutionHost host) : IAsyncDisposable
         lock (this.gate)
         {
             execution = execution.Actual ?? execution;
+            if (execution.End.IsCompleted)
+            {
+                return;
+            }
+
             _ = execution.Stop.CancelAsync(); // What hears it does so elsewhere.
             if (execution.Phase == ExecutionPhase.Waiting)
             {
@@ -301,7 +308,7 @@ internal sealed class Executions(ExecutionHost host) : IAsyncDisposable
         }
     }
 
-    /// <summary>Ends an execution. What is then too much of its project goes: of the ended ones the oldest, and the folders of those behind which the newer ones fill the room.</summary>
+    /// <summary>Ends an execution. What is then too much of its project goes: of the ended ones the one that ended first, and the folders of those behind which the newer ones fill the room.</summary>
     /// <param name="execution">The execution.</param>
     /// <param name="end">How it ended.</param>
     public void Close(RunExecution execution, ExecutionEnd end)
@@ -324,11 +331,11 @@ internal sealed class Executions(ExecutionHost host) : IAsyncDisposable
         }
     }
 
-    // The folders that no execution names any more, once the one given has ended.
+    // The folders that no execution names any more, once the one given has ended. That one is the last: it may have begun before the others.
     private string[] LetGo(RunExecution execution)
     {
         var project = execution.Subject?.Question.Project; // Those without one never had a folder.
-        var ended = this.all.FindAll(x => x.Actual is null && (x == execution || x.End.IsCompleted) && x.Subject?.Question.Project == project);
+        RunExecution[] ended = [.. this.all.Where(x => x != execution && x.Actual is null && x.End.IsCompleted && x.Subject?.Question.Project == project).OrderBy(static x => x.End.Result.At), execution];
         string[] named = [.. ended.SelectMany(static x => x.Folders)];
         var (kept, gone) = (ended.TakeLast(MaximumEnded).Reverse(), ended.SkipLast(MaximumEnded).ToHashSet());
         this.all.RemoveAll(x => gone.Contains(x.Actual ?? x));

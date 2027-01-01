@@ -226,14 +226,16 @@ internal sealed class ClientStates(string folder)
     /// <param name="others">The other states that it asks for, held or new, in the order in which they are kept longest.</param>
     /// <returns>What is held once the answer is sent, and what no longer is.</returns>
     public (HeldStates Held, HeldState[] Released) With(HeldState[] made, HeldState @base, params HeldState[] others)
-    {
-        return this.Held.With([.. made.SelectMany(x => Behind(x, @base.Id)), .. others.Prepend(@base).SelectMany(x => Behind(x, null))]);
+        => this.Held.With([.. made.SelectMany(x => this.Behind(x, @base.Id)), .. others.Prepend(@base).SelectMany(x => this.Behind(x))]);
 
-        IEnumerable<HeldState> Behind(HeldState state, string? from)
-        {
-            var first = state.Project.Lineage.From(state.Id, from);
-            return this.Held.States.Where(x => x.Project == state.Project && x.Id == first).Append(state);
-        }
+    /// <summary>Gives a state behind the held one from which it is to be written. What holds the one holds both.</summary>
+    /// <param name="state">The state, held or new.</param>
+    /// <param name="base">The state on which the edits of this request make it, or null.</param>
+    /// <returns>The two; the state alone where there is no other.</returns>
+    public IEnumerable<HeldState> Behind(HeldState state, string? @base = null)
+    {
+        var first = state.Project.Lineage.From(state.Id, @base);
+        return this.Held.States.Where(x => x.Project == state.Project && x.Id == first).Append(state);
     }
 
     /// <summary>Forms the request by which a candidate is written, as far as the client knows the disk.</summary>
@@ -318,7 +320,7 @@ internal sealed class ClientStates(string folder)
                 this.opened.Remove(gone.Project.Input);
                 lock (this.Telling)
                 {
-                    this.Known.Forget(gone.Project.Input, about.Snapshot);
+                    this.Known.Forget(gone.Project.Input, kept.Held.States.Select(static x => x.Snapshot));
                 }
             }
         }

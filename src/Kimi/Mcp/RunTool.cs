@@ -20,9 +20,10 @@ internal sealed record RunArguments(string? Project = null, string? At = null, s
 
 /// <summary>What a turn found of the state that its request is about. It is the request's own, also where an earlier run answers.</summary>
 /// <param name="State">The state.</param>
+/// <param name="At">When it was taken: of the files, when they were read. An earlier run that answers has a time of its own.</param>
 /// <param name="Changed">The files that stand otherwise than the client last knew them; null where the state is not the disk's, and of a project that was not told yet.</param>
 /// <param name="Released">What is held no longer.</param>
-internal sealed record RunHead(CheckedState State, (string File, bool Was, bool Is)[]? Changed, StateName[] Released);
+internal sealed record RunHead(CheckedState State, DateTimeOffset At, (string File, bool Was, bool Is)[]? Changed, StateName[] Released);
 
 /// <summary>What an answer on a run is made of. It shows no number of its own: an answer that came out before it may be still on its way, and who has read this one has not
 /// read that.</summary>
@@ -111,9 +112,9 @@ internal sealed class RunTool(ClientStates client, Executions executions, Func<T
         var project = client.Select(asked.Project, asked.At, stop);
         var state = now ? client.StateOf(client.Read(project), project) : client.Find(asked.At!, "at", project);
         var target = ClientStates.Target(asked.Target, project, state.Snapshot);
-        state.Runs.Add(execution);
+        Array.ForEach([.. client.Behind(state)], x => x.Runs.Add(execution));
         var kept = client.With([], state);
-        var head = new RunHead(ClientStates.Describe(state, kept.Held, now, null), now ? client.Known.ChangedIn(state.Snapshot) : null, kept.Held.Names(kept.Released));
+        var head = new RunHead(ClientStates.Describe(state, kept.Held, now, null), at, now ? client.Known.ChangedIn(state.Snapshot) : null, kept.Held.Names(kept.Released));
         client.Hold(kept, state, now);
         tell(new(head, state, now ? client.Readings : null));
         if (!executions.Ask(execution, new(new(project.Input, state.Id, target, asked.Debug, asked.Choice), now, at), again))
