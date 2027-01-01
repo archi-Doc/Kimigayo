@@ -451,7 +451,7 @@ public sealed partial class Binding
         }
 
         // A constructed subject's projection that BindingGrounds joined with no binding: of no class for a form (FormClass), which enters its parts.
-        internal bool Unjoined(BoundType type) => this.OfConstructed(type) && !(this.node.TryGetValue(type, out var n) && this.selected.Contains(n));
+        internal bool Unjoined(BoundType type) => this.OfConstructed(type) && !(this.node.TryGetValue(type, out var n) && this.selected.ContainsKey(n));
 
         internal BoundType? FormOf(BoundType type) => this.forms.GetValueOrDefault(type);
 
