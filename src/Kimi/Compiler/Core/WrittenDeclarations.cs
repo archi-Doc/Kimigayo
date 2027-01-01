@@ -41,8 +41,8 @@ internal sealed class WrittenDeclaration(int header, SourceSpan name, ModifierKi
     /// <summary>Gets the start of its header's line behind Attributes and directives: the first modifier, or else the introducer.</summary>
     public int Header => header;
 
-    /// <summary>Gets the access word that it writes, <see cref="ModifierKind.NoModifier"/> where it writes none and so has the default (SPEC 9.4.1); null where its
-    /// production takes none, such as a Case, a requirement, an override or a local function.</summary>
+    /// <summary>Gets the access word that it writes, <see cref="ModifierKind.NoModifier"/> where it writes none and so has the default (SPEC 9.4.1),
+    /// of which a <c>rootgroup</c> has none (SPEC 6.1.1); null where its production takes none, such as a Case, a requirement, an override or a local function.</summary>
     public ModifierKind? Access => access;
 
     /// <summary>Gets its Name as written, a path whole; empty for an item that could not be read as a declaration.</summary>
@@ -101,9 +101,10 @@ internal sealed class ExcludedCode(IReadOnlyDictionary<string, BasicValue> condi
     public IEnumerable<ExcludedPart> Parts => ranges.Select(this.PartOf);
 
     /// <summary>Gets the smallest part that holds a place.</summary>
-    /// <param name="place">The place, of a declaration its header and never what stands before that, where the directive itself may be.</param>
+    /// <param name="start">The place, of a declaration the start of its header: before that may stand the directive itself, and a literal that is not closed ends
+    /// further on in a record than in a part.</param>
     /// <returns>The part, or null where the place is selected.</returns>
-    public ExcludedPart? At(SourceSpan place) => DiagnosticOwner.Innermost(ranges, place) is { } range ? this.PartOf(range) : null;
+    public ExcludedPart? At(int start) => DiagnosticOwner.Innermost(ranges, new(start, 0)) is { } range ? this.PartOf(range) : null;
 
     private ExcludedPart PartOf(DiagnosticOwner.ExcludedRange range) => new(range.Range, range.Directive, failed.Contains(range.Directive.Start));
 }

@@ -311,7 +311,7 @@ internal sealed class WrittenProject(Kimigayo kimigayo, Snapshot snapshot, Edita
             Premise = one.Premise is { } premise ? new(DiagnosticText.Bound(Written(SourceSpan.FromBounds(premise.Start, premise.End)), MaximumClause).Text) : null,
             Inside = closed && one.Inside != 0 ? one.Inside : null,
             NoInit = one.Introducer == "struct" && (!closed || one.Inside == 0) && !one.In.Items.Exists(x => x.Outer == one && x.Name == "init") ? true : null,
-            Excluded = this.ExcludedOf(one.In)?.At(SourceSpan.FromBounds(written.Header, written.SignatureEnd)) is { } part ? Of(text, part) : null,
+            Excluded = this.ExcludedOf(one.In)?.At(written.Header) is { } part ? Of(text, part) : null,
             Guessed = written.Guessed ? true : null,
             Comment = shown,
             CommentLinesLeftOut = left == 0 ? null : left,

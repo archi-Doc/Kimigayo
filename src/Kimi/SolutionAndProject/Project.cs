@@ -423,7 +423,7 @@ public partial class Project
     /// <param name="source">What reads the project's inputs.</param>
     /// <param name="cancellationToken">Cancels the resolution of the graph.</param>
     /// <returns>The values; or null where the project's own configuration, language version, target or setting is refused, so that the check, which ends before it
-    /// parses a source, says why. A fault of a dependency leaves the root its values.</returns>
+    /// parses a source, says why. What the check refuses besides, such as <c>TestSources</c>, leaves them. A fault of a dependency leaves the root its values.</returns>
     internal IReadOnlyDictionary<string, BasicValue>? Conditions(CheckInputSource source, CancellationToken cancellationToken)
     {
         var target = this.ProjectFile.SelectTarget(this.KimiOptions.Target).Target;
@@ -466,12 +466,12 @@ public partial class Project
         return false;
     }
 
-    // Retain the Task exception/cancellation contract at the public boundary. Each target
-    // is synchronous; do not build another async state machine around every compilation.
-    // paths requests build artifacts, including a Library's record even when emit is false.
     private static bool Prepare(Compilation compilation, string target, ProjectInputs inputs)
         => inputs.Graph is { } graph ? compilation.Prepare(target, graph) : compilation.Prepare(target);
 
+    // Retain the Task exception/cancellation contract at the public boundary. Each target
+    // is synchronous; do not build another async state machine around every compilation.
+    // paths requests build artifacts, including a Library's record even when emit is false.
     private async Task<bool> BuildCore(bool emit, CancellationToken cancellationToken = default, ArtifactPaths? paths = null)
         => this.OwnResult((emit, cancellationToken, paths), null, cancellationToken, static (project, s, diagnostics) => project.BuildSelectedTarget(s.emit, s.cancellationToken, s.paths, null, diagnostics));
 
