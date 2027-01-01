@@ -4004,5 +4004,5 @@ public func main()
 ## UC323 A signature of 128 borrow layers takes long to check
 
 - **Program:** `artifacts/units/f-repairs/hod/p/t-head-128`.
-- **Today:** 47 s of processor time; it ends with the right answer.
+- **Today:** 47 s of processor time (measured by Front).
 - **Why it is not fixed:** nested very deep, nobody writes it; no harm. (Q-1881, 2027-01-02)
