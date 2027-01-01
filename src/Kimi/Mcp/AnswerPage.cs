@@ -110,7 +110,7 @@ internal static class AnswerPage
                 Diagnostics = lists.From(AnswerPlace.Diagnostics, whole.Diagnostics),
                 Outline = lists.From(AnswerPlace.Outline, whole.Outline),
                 Text = text,
-                Line = text?.Items is null ? null : first,
+                Line = text?.Items is { Length: > 0 } ? first : null,
                 Excluded = whole.Excluded?.Where(x => text?.Items is { } lines && x.Line < first + lines.Length && x.EndLine >= first).ToArray() is { Length: > 0 } excluded ? excluded : null,
             };
             var next = lists.Next is { } place ? asked with { Start = place.ToString() } : null;

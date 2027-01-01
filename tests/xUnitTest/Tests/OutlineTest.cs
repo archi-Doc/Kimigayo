@@ -37,6 +37,8 @@ public sealed class OutlineTest
     [InlineData("struct S\n    public var x: i32\n        get\n        private set", "1-4 S private no-init | struct S", "2-4 S.x | public var x: i32 {get; private set}")]
     [InlineData("struct S\n    #Test private func f(\n        self,\n        x: i32\n    ) -> i32 => 1\n    #Test\n    func g() => ()", "1-7 S private no-init | struct S", "2-5 S.f | #Test | private func f(/    self,/    x: i32/) -> i32", "6-7 S.g private | #Test | func g()")]
     [InlineData("struct S\n    private #Test func f() => ()", "1-2 S private no-init | struct S", "2 S.f private | func f()")] // An Error, and its word all the same.
+    [InlineData("struct S<T>\n    Self is Show when T is Equatable\n        func show(self)\n            func inner() => 1\n            g()", "1-5 S private no-init | struct S<T> {Self is Show when T is Equatable}", "3-5 S.show private under Self is Show when T is Equatable +1 | func show(self)")]
+    [InlineData("pubic func total(x: i32) => 1\nfunc total(x: i64) => 2\nfunc g(x: i32) => 1", "2 total(i64) document-local | func total(x: i64)", "3 g document-local | func g(x: i32)")] // The unread one may be a total.
     [InlineData("contract C\n    property x: i32 has get\n    func f<T>(self, x: T)\n        T is Copy\n        effect confined", "1-5 C private | contract C", "2 C.x | property x: i32 has get", "3-5 C.f | func f<T>(self, x: T) {T is Copy; effect confined}")]
     [InlineData("group G\n    func Total() => 1\n    func total() => 2\n    func f(a: i32) => ()\n    func f(a: i64) => ()", "1-5 G private | group G", "2 G.Total private | func Total()", "3 G.total private | func total()", "4 G.f(i32) private | func f(a: i32)", "5 G.f(i64) private | func f(a: i64)")]
     [InlineData("group G\n    struct S\n        let a: i32\n        func f() => ()\n    group H\n        func g() => ()", "1-6 G private | group G", "2-4 G.S private +2 | struct S", "5-6 G.H private +1 | group H")]
@@ -59,6 +61,14 @@ public sealed class OutlineTest
         Assert.Equal(["1-7 G private | group G", "5-7 G.S private +1 | struct S"], Rows(new(project, place, OutlineDetail.Minimal, null)));
         Assert.Equal(["1-7 G private | One.+2 | group G", "5-7 G.S private +1 | S's. | struct S"], Rows(new(project, place, OutlineDetail.Normal, null)));
         Assert.Equal(["1-7 G private | One.//  Two. | group G", "5-7 G.S private no-init | S's. | struct S", "7 G.S.a private | let a: i32 = 0"], Rows(new(project, place, OutlineDetail.Full, null)));
+    }
+
+    // A local function has an entry at the level on which it stands, under the premise of what is around it.
+    [Fact]
+    public void ALocalFunctionStandsUnderItsPremise()
+    {
+        var (project, place) = Of("struct S<T>\n    Self is Show when T is Equatable\n        func show(self)\n            func inner() => 1\n            g()");
+        Assert.Equal("4 S.show.inner under Self is Show when T is Equatable | func inner()", Rows(new(project, place, OutlineDetail.Full, null)).Last());
     }
 
     // Every source of the project with its outermost declarations, those of the tests marked, and what could not be read; a container in three documents is three entries, each
@@ -99,15 +109,16 @@ public sealed class OutlineTest
 
     // The lines of a place are whole, and what of them is excluded is said with its directive.
     [Theory]
-    [InlineData("p.kimi", null, "Whole", null, 1, "A|B|#if linux|func f()|    g()|", "4-5 by #if linux 3")]
+    [InlineData("p.kimi", null, "Whole", null, 1, "A|B|#if linux|func f()|    g()||func h()", "4-5 by #if linux 3")]
     [InlineData("p.kimi", "f", "Whole", null, 3, "#if linux|func f()|    g()", "4-5 by #if linux 3")]
     [InlineData("p.kimi", "f", "Signature", null, 4, "func f()", "4-5 by #if linux 3")]
     [InlineData("p.kimi", "f", "Body", null, 5, "    g()", "4-5 by #if linux 3")]
     [InlineData("p.kimi", null, "Whole", "B\n#if", 2, "B|#if linux", "")]
     [InlineData("p.kimi", "f", "Body", "g", 5, "    g()", "4-5 by #if linux 3")]
+    [InlineData("p.kimi", "h", "Whole", null, 7, "func h()", "")]
     public void TheTextOfAPlaceIsItsWholeLines(string document, string? declaration, string part, string? quotation, int line, string lines, string excluded)
     {
-        var (project, _) = Of("A\nB\n#if linux\nfunc f()\n    g()\n\n");
+        var (project, _) = Of("A\nB\n#if linux\nfunc f()\n    g()\n\nfunc h()\n");
         var (failure, place) = project.Find(At(document), declaration);
         Assert.Null(failure);
         (failure, var text) = project.Text(place!, Enum.Parse<DeclarationPart>(part), quotation);

@@ -183,6 +183,19 @@ public sealed class McpLookTest : IDisposable
         16 |         self.value = value
 
         """)]
+    [InlineData(
+        """{"name":"readsIt"}""",
+        """
+        OUTLINE, Names that contain readsIt (2): 1 of the 8 declarations that could be read in the 4 sources of the project, excluded ones included. Capital and small letters are different. Local variables and parameters have no entry; the library and the dependencies were not searched.
+        tests/BoxTest.kimi:1-3 "declaration":"readsItsValue", for tests alone, document-local
+          #Test
+          func readsItsValue()
+        Old.kimi: not read: it is no UTF-8 text
+
+        """)]
+    [InlineData(
+        """{"name":"value","place":{"declaration":"Box.reset"}}""",
+        "OUTLINE, Names that contain value (0): none of the 1 declaration that could be read in Box.reset in Box.kimi, excluded ones included. Capital and small letters are different. Local variables and parameters have no entry; nothing else was searched.\n")]
     [InlineData("""{"place":{"document":"Notes.kimi"}}""", "OUTLINE of Notes.kimi: no declaration stands there.\n")]
     [InlineData("""{"place":{"document":"Empty.kimi"},"want":"text"}""", "TEXT of Empty.kimi: it is empty.\n")]
     public async Task AQuestionIsAnsweredSo(string asked, string expected)
@@ -238,7 +251,7 @@ public sealed class McpLookTest : IDisposable
     [Fact]
     public async Task ACutTextGoesOnInTheSameState()
     {
-        string[] lines = [.. Enumerable.Range(1, 1260).Select(static i => i is 29 ? "#if debug" : i is 30 ? "func hidden()" : i is > 30 and < 42 ? $"    step({i})" : $"// The accounts of shop number {i}, \"written\" by hand.")];
+        string[] lines = [.. Enumerable.Range(1, 1260).Select(static i => i is 29 ? "#if debug" : i is 30 ? "func hidden()" : i is > 30 and < 42 ? $"    step({i})" : i is 1250 ? "#if debug" : i is 1251 ? "func late() => ()" : $"// The accounts of shop number {i}, \"written\" by hand.")];
         this.Write("Shop/Big.kimi", string.Join('\n', lines));
         await using var client = new McpTestClient(this.directory);
         var (json, text) = await client.LookAsync(new { project = "Shop", place = new { document = "Big.kimi" }, want = "text" });
@@ -262,7 +275,7 @@ public sealed class McpLookTest : IDisposable
         var parts = await Parts(client, json);
         Assert.Equal(lines, parts.SelectMany(static x => x.GetProperty("text").GetProperty("items").EnumerateArray().Select(static y => y.GetString()!)));
         Assert.Equal([1, .. parts.Skip(1).Select(static x => x.GetProperty("text").GetProperty("first").GetInt32())], parts.Select(static x => x.GetProperty("line").GetInt32()));
-        Assert.Single(parts, static x => x.TryGetProperty("excluded", out _));
+        Assert.Equal(["0:30", $"{parts.Count - 1}:1251"], parts.SelectMany(static (x, i) => x.TryGetProperty("excluded", out var excluded) ? excluded.EnumerateArray().Select(y => $"{i}:{y.GetProperty("line")}") : []));
         Assert.False(parts[^1].GetProperty("state").GetProperty("now").GetBoolean());
     }
 
@@ -401,11 +414,12 @@ public sealed class McpLookTest : IDisposable
     [Fact]
     public async Task ANameOfAModuleIsNotSaidToBeMissing()
     {
-        this.Write("Shop/Shop.kimiproj", "OutputKind=\"Library\" Targets={\"x86_64-pc-windows-msvc\"} Dependencies={Lib={PackageId=\"lib\" PackageVersion=\"1\" Project=\"../Lib/Lib.kimiproj\"}}");
+        this.Write("Shop/Shop.kimiproj", "OutputKind=\"Library\" Targets={\"x86_64-pc-windows-msvc\"} Dependencies={Lib={PackageId=\"lib\" PackageVersion=\"1\" Project=\"../Lib/Lib.kimiproj\"}} TestDependencies={Aid={PackageId=\"aid\" PackageVersion=\"1\" Project=\"../Aid/Aid.kimiproj\"}}");
         this.Write("Shop/Lib.kimi", "group Lib\n    func own() => 1\n");
         await using var client = new McpTestClient(this.At("Shop"));
         Assert.Equal(1, (await client.LookAsync(new { place = new { declaration = "Lib.own" } })).Json.GetProperty("text").GetProperty("count").GetInt32());
         Assert.Equal("NotToldYet", (await client.LookAsync(new { place = new { declaration = "Lib.far" } })).Json.GetProperty("reason").GetString());
+        Assert.Equal("NotToldYet", (await client.LookAsync(new { place = new { declaration = "Aid.far" } })).Json.GetProperty("reason").GetString());
         Assert.Equal("PlaceNotDecided", (await client.LookAsync(new { place = new { declaration = "Libs.far" } })).Json.GetProperty("failure").GetString());
     }
 
