@@ -37,6 +37,7 @@ Put 'Directory.Build.props' "<Project />`n"
 Put 'AGENTS.md' "Rules`n"
 Put 'docs/SPEC.md' "Chapters`n"
 Put 'docs/spec/01-rules.md' "Required behavior`n"
+Put 'docs/GUIDE.md' "Advice`n"
 Put 'docs/examples/Hello/Hello.kimi' "Example`n"
 Put 'docs/dev/DIAGNOSTICS.md' "Facts`n"
 Put 'docs/dev/PLAN.md' "Current position`n"
@@ -50,8 +51,8 @@ $null = Invoke-KimiVerificationGit $work @('add', '--all')
 $null = Invoke-KimiVerificationGit $work @('commit', '--quiet', '-m', 'Baseline')
 $baseline = Get-KimiVerificationInputs $work
 Expect ($baseline.files.path -contains 'src/space 日.cs') 'Unicode/spaced paths must be represented.'
-foreach ($read in @('docs/spec/01-rules.md', 'docs/examples/Hello/Hello.kimi', 'docs/dev/DIAGNOSTICS.md')) {
-    Expect ($baseline.files.path -ccontains $read) "A document tests read must be an input: $read."
+foreach ($read in @('docs/spec/01-rules.md', 'docs/GUIDE.md', 'docs/examples/Hello/Hello.kimi', 'docs/dev/DIAGNOSTICS.md')) {
+    Expect ($baseline.files.path -ccontains $read) "A document that the build or a test reads must be an input: $read."
 }
 Expect ($baseline.files.path -notcontains 'docs/SPEC.md' -and $baseline.files.path -notcontains 'AGENTS.md') 'Other documents must be excluded.'
 Expect ($baseline.files.path -notcontains 'docs/dev/PLAN.md') 'Post-verification bookkeeping must be excluded.'
