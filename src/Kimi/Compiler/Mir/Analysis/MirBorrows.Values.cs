@@ -7,8 +7,7 @@ namespace Kimi.Compiler.Mir;
 internal sealed partial class MirBorrows
 {
     // The leading operands whose values an rvalue's value is (val, A3 5), the one statement of that rule: its first where it keeps it
-    // (Keeps), all of an aggregate's (a Closure's environment included), none of another's. Value unions them on a state and
-    // MirBorrows.Holders' Flowing follows them.
+    // (Keeps), all of an aggregate's (a Closure's environment included), none of another's.
     private int ValueOperands(in MirRvalue rvalue) => rvalue.Kind switch
     {
         _ when this.Keeps(rvalue) => 1,

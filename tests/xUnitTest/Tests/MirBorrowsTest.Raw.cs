@@ -1524,9 +1524,9 @@ public sealed partial class MirBorrowsTest
     // entry (enclosingCopy, enclosingOnly, arrayCopy, nestedCopy); a Borrow of a layer's Place or of an enclosing one issues its Loan, and a read through it is placed by its exact lent position (layerRef, enclosingRef; arrayRef
     // reads none), carrying its parents whole (SPEC 15.6 Holders): layerRef's read carries y's Loan, which b holds, into the generic
     // call; under the owner's O-529 (a) that Loan is b's own and ends with b, which ends first, so y's end
-    // conflicts only where b outlives y and is used after it (layerOutlived; the Middle's ruling on G415-N3 b2's stop, 11-28, which
-    // supersedes Z5-R1's layerRef label; I by SPEC 15.6 Liveness: r, a borrow of b's raw part b.data, carries a Loan on a Place overlapping
-    // b, so using r uses b, raw-c ruling 88), not where b outlives y unused after it (layerEnded, the dropless twin of the Front's
+    // conflicts only where b outlives y and is used after it by a part that can have the Loan. layerOutlived uses b.data alone, a raw pointer, which
+    // carries none (V by SPEC 5 and 15.6, a Field is used alone; PLAN G3048; before, r's Loan on that part counted as a use of the whole b: the
+    // Middle's ruling on G415-N3 b2's stop, 11-28), and layerEnded does not use b (the dropless twin of the Front's
     // dropAfterEndBad: Buf declares no `drop`, so its end observes no Loan, SPEC 15.6.6; V, a family-1 acceptance move under O-529 (a));
     // a Borrow of the holder, a read of the layer through it, a read of an element and of a scalar beside the layer are precise.
     [Fact]
@@ -1599,7 +1599,7 @@ public sealed partial class MirBorrowsTest
                 return s.nest.1
             """);
         Assert.Equal(
-            "layerOutlived: var y: i32 = 1",
+            string.Empty,
             string.Join(" | ", Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd])));
     }
 
