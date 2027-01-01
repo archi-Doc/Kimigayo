@@ -912,6 +912,11 @@
     Category="Language"
     Message="This argument creates an owning string before writing"
 
+  + Name="StaticNotDestroyed_Kd"
+    Severity="Warning"
+    Category="Language"
+    Message="The end of the program does not destroy this static, so the drop of its last value does not run"
+
   + Name="InvalidTryReturn_Kd"
     Category="Language"
     Message="The failure path of try cannot return to the enclosing result"
