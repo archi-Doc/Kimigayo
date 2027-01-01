@@ -409,7 +409,7 @@ public sealed partial class Binding
         {
             if (i == start || !ReferenceEquals(rows[i].Proposition, rows[i - 1].Proposition))
             {
-                this.keptPropositions.Add(this.KeepOccurrence(rows[i].Proposition, this.keptOrigins));
+                this.keptPropositions.Add(this.RewriteConstraint(rows[i].Proposition, this.keptOrigins, static (binding, kept, type) => binding.KeepOccurrence(type, kept)));
             }
         }
 
@@ -470,19 +470,6 @@ public sealed partial class Binding
             this.partForms.End(query);
         }
     }
-
-    private BoundConstraint KeepOccurrence(BoundConstraint proposition, Dictionary<BoundOrigin, BoundOrigin> kept) => proposition switch
-    {
-        { Kind: ConstraintKind.Not, Left: { } negated } => this.NegateConstraint(this.KeepOccurrence(negated, kept)),
-        { Kind: ConstraintKind.And or ConstraintKind.Or, Left: { } left, Right: { } right } => this.InternConstraint(new(proposition.Kind, left: this.KeepOccurrence(left, kept), right: this.KeepOccurrence(right, kept))),
-        { Subject: { } subject } => this.InternConstraint(new(
-            proposition.Kind,
-            this.KeepOccurrence(subject, kept),
-            proposition.RequiredType is { } required ? this.KeepOccurrence(required, kept) : null,
-            proposition.Contract is { } contract && IsBoundContractReference(contract) ? this.BoundContractReference(this.KeepOccurrence(contract.Type!, kept)) : proposition.Contract,
-            proposition.Mask)),
-        _ => proposition,
-    };
 
     // Whether a call of `member` can shorten an Origin of its receiver's Type: a parameter beside the receiver, or a clause, names a slot of the
     // declaring Type, or the callee states a relation, or assumes one of its result (SPEC 15.6.1), which may bound one slot by another. Any other occurrence keeps the receiver's Origins, which the receiver's fit alone gives.
@@ -662,7 +649,7 @@ public sealed partial class Binding
         var result = region.Binder is { } binder ? HirTables.TypeOf(binder) : null;
         return IsCallRegion(region) && result is not null && row is not { FixedBy: RegionFixing.Call } && this.OccurrenceVariance(result, region, null) switch
         {
-            OriginVariance.Covariant => !this.HasRecordedBound(region),
+            OriginVariance.Covariant => !this.HasBoundAbove(region),
             OriginVariance.Contravariant => row is not { BelowCount: not 0 },
             _ => false,
         };

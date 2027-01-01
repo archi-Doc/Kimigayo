@@ -327,7 +327,7 @@ Patterns occur only in `match` arms.
 
 A nested Case Pattern takes its expected Type from its position; a qualified Case Pattern's qualifier is a plain Container path without Origin braces: its own and inherited Origin slots are bound from the matched Type, and its omitted enum arguments follow the Pattern rule of [§6.5.2](06-declarations-and-containers.md#652-case-references). Names, constants, Properties, calls and other expressions are not Patterns; compare with a value through a guard. Pattern testing calls no constructor, getter, conversion or user operator.
 
-**Structural Patterns** (Case, Tuple, Unit, Literal) on a safe value reference (`ref/T`, `uniq/T` or a qualifying pair layer, [§13.5.5](13-operators-and-assignment.md#1355-follow)) without the needed structure select its referent, repeatedly ([§3.4.3](03-types-and-values.md#343-reference-path-selection)); Wildcard and grouping never do, a Binding does only as stated below, and Object Semantics and raw pointers are never selected. Each position selects independently: below `ref` everything is shared, below `uniq` access is exclusive only if the Subject mode and every enclosing layer allow it, and a pair layer gives the weakest access over its cases. A Binding reached with by-value access at a qualifying pair layer, which offers no Take ([§13.5.5](13-operators-and-assignment.md#1355-follow)), binds a reference to the layer's selected Place in the mode past it: `ref/T` when `ref` is admitted, else `uniq/T` ([§15.1.6](15-ownership-and-lifetime-analysis.md#1516-match-and-for-subjects)); elsewhere a Binding selects nothing.
+**Structural Patterns** (Case, Tuple, Unit, Literal) on a safe value reference (`ref/T`, `uniq/T` or a qualifying pair layer, [§13.5.5](13-operators-and-assignment.md#1355-follow)) without the needed structure select its referent, repeatedly ([§3.4.3](03-types-and-values.md#343-reference-path-selection)); Wildcard, Binding and grouping never do, and Object Semantics and raw pointers are never selected. Each position selects independently: below `ref` everything is shared, below `uniq` access is exclusive only if the Subject mode and every enclosing layer allow it, and a pair layer gives the weakest access over its cases.
 
 Arity and payload count must match exactly. `(P)` groups and `(P,)` is a one-element Tuple: `.Some((let x, let y))` matches one Tuple payload, `.Pair(let x, let y)` two. Testing goes outside in, left to right, stops at the first mismatch and Copies or Moves nothing.
 
@@ -399,18 +399,22 @@ A **whole-position Pattern** is a Wildcard, a Binding, `()` at a Unit position, 
 | --- | --- |
 | Any | one arm has a whole-position Pattern |
 | `bool` / Unit | `true` and `false` / `()` appear |
-| Enum | every Case has an arm whose payload elements are all whole-position |
+| Enum | each Case is covered: a Case with one payload element when the Patterns that its arms write at that element cover it by this table, any other Case when one of its arms has a whole-position Pattern at every payload element |
 | Tuple, integer, `char`, `string`, other | a whole-position Pattern; partial Patterns are not combined |
 
-Literals compare by fitted value (`0`, `-0` and `0x00` coincide). The `bool` rule applies only to a `bool` Subject, not to `.Some(true)` with `.Some(false)`.
+Literals compare by fitted value (`0`, `-0` and `0x00` coincide). The domain matched at a position is its Type past the reference layers that a structural Pattern selects there ([§14.8.1](#1481-patterns)). The payload element of a Case that has only one is judged like a Subject, at any depth: `.Some(true)` with `.Some(false)` covers `.Some` of an `Option<bool>` and of an `Option<ref/bool>`. What arms write at the elements of a Case with several payload elements, or of a Tuple, is never combined.
 
 A warning is required when one earlier unguarded Pattern contains a later Pattern: a Wildcard or Binding contains anything at its position; equal fitted Literals and Unit contain themselves; same-Case or equal-arity Tuple Patterns contain another when each child does. Binding names, `let`/`var` and grouping are ignored, the later arm may be guarded, and earlier arms are not combined. The warning never removes an arm from checking or result collection, and optional lints never change acceptance.
 
 ```kimi
-match flagOption          // Error: Some needs a whole-payload arm.
+match flagOption              // Valid: `true` and `false` cover the one element of Some.
     .Some(true) => 1
     .Some(false) => 0
     .None => -1
+match step                    // Error: `Move(bool, i32)` has two payload elements, so its arms are not combined.
+    .Move(true, _) => 1
+    .Move(false, _) => 0
+    .Stay => -1
 match r                       // r: Result<i32, Never>
     .Ok(let v) => use(v)
     .Err(_) => ()             // Still required.

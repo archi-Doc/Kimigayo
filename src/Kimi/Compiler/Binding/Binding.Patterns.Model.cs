@@ -65,19 +65,19 @@ public readonly record struct PatternLiteral(PatternLiteralKind Kind, Int128 Bit
 
 /// <summary>A preorder position; direct children are walked by advancing to each child's End. A position selects the referent of
 /// <see cref="ImplicitFollows"/> safe value-reference layers of its matched Type (SPEC 14.8.1, 13.5.5: a structural position every
-/// layer that lacks its structure, a Binding reached with owned access the qualifying pair layer it would otherwise take by value),
+/// layer that lacks its structure, any other none),
 /// <see cref="AccessMode"/> is the access its path grants to the selected value, and <see cref="OwnedPart"/> whether that value may
 /// lie in the owned Subject or iteration item: its path passed only pair layers admitting owner, whose owner case selects the
-/// Place itself (SPEC 15.1.6 "a part of an owned Subject or iteration item", 13.5.5). <see cref="SelectedType"/> is the Type past those
-/// layers, the part a Binding position's local stores, and <see cref="Dependency"/> the dependency its path reached (13.5.5's p; null
+/// Place itself (SPEC 15.1.6 "a part of an owned Subject or iteration item", 13.5.5).
+/// <see cref="Dependency"/> is the dependency its path reached (13.5.5's p; null
 /// where no layer gave one): with AccessMode and OwnedPart, the reach of the layer step. <see cref="MatchedType"/> is the Type the
-/// position matched, null exactly at a resting leaf: the Invalid position of an arm whose Pattern rests on the failed Subject or on the
+/// position matched, the part a Binding position's local stores, null exactly at a resting leaf: the Invalid position of an arm whose Pattern rests on the failed Subject or on the
 /// Subject Type BindMatch refuted, which matched no Type (SPEC 23.1.2).</summary>
 public readonly record struct BoundPattern(Koto Source, BoundType? MatchedType, BoundPatternKind Kind, int Parent, int Element, int End,
     BoundEnumCase? Case = null, BindingSymbol? BodySymbol = null, PatternAcquisition Acquisition = PatternAcquisition.None,
     bool WholePosition = false, PatternLiteral Literal = default,
     PatternAccessMode AccessMode = PatternAccessMode.Owned, int ImplicitFollows = 0,
-    BindingSymbol? CandidateSymbol = null, bool OwnedPart = false, BoundType? SelectedType = null, BoundOrigin? Dependency = null);
+    BindingSymbol? CandidateSymbol = null, bool OwnedPart = false, BoundOrigin? Dependency = null);
 
 public readonly record struct PatternPlanArm(MatchArmKoto Syntax, int Pattern);
 
@@ -103,7 +103,8 @@ public sealed class PatternPlan
 
     internal List<PatternPlanArm> ArmStorage { get; } = new();
 
-    internal List<byte> CaseCoverage { get; } = new();
+    /// <summary>Gets the root positions of the unguarded arms, the rows that the coverage proof sorts.</summary>
+    internal List<long> UnguardedPatterns { get; } = new();
 
     /// <summary>Gets or sets a value indicating whether a Pattern position or a guard of the match has a located failure, or its Subject
     /// Type is refuted or unproven (recorded at that Type's formation site, PLAN G1278): the match's coverage is not computed
@@ -154,6 +155,6 @@ public sealed class PatternPlan
         this.Mode = SubjectMode.Shared;
         this.PositionStorage.Clear();
         this.ArmStorage.Clear();
-        this.CaseCoverage.Clear();
+        this.UnguardedPatterns.Clear();
     }
 }

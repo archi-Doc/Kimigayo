@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
 
@@ -49,6 +50,70 @@ public sealed partial class Binding
                 return subject;
             }
         }
+    }
+
+    // SPEC 14.8.4: the one table of covered domains, for the Patterns that unguarded arms write at one position: the Subject, or the one payload
+    // element of a Case, at any depth, whose Case Pattern is `within`. `type` is the position's Type past the layers that a structural Pattern
+    // selects there; `patterns` are the Patterns' indexes, sorted here by Case. What arms write at the elements of a Tuple, or of a Case with
+    // several, is never combined. The answer names the first lack in declaration order.
+    private static MatchCoverage Cover(ReadOnlySpan<BoundPattern> positions, BoundType type, Span<long> patterns, Koto? within)
+    {
+        var values = 0; // The bool values that appear, a bit each.
+        foreach (ref var pattern in patterns)
+        {
+            ref readonly var position = ref positions[(int)pattern];
+            if (position.WholePosition)
+            {
+                return new(MatchCoverageState.Exhaustive);
+            }
+
+            values |= position.Literal.Kind == PatternLiteralKind.Boolean ? 1 << (int)position.Literal.Bits : 0;
+            pattern |= (long)(position.Case?.Ordinal ?? 0) << 32;
+        }
+
+        if (type.Symbol?.Declaration is not EnumKoto enumeration || HirTables.Symbol(enumeration) is not { Adt.Cases: { Length: > 0 } cases })
+        {
+            return values == 3 ? new(MatchCoverageState.Exhaustive) :
+                new(MatchCoverageState.NonExhaustive, ReferenceEquals(type, BoundType.Boolean) ? MatchCoverageReason.BooleanValuesRequired : MatchCoverageReason.CatchAllRequired, Within: within);
+        }
+
+        patterns.Sort();
+        for (var i = 0; i < cases.Length; i++)
+        {
+            var count = 0;
+            var whole = false; // An arm has a whole-position Pattern at every payload element.
+            for (; count < patterns.Length && patterns[count] >> 32 == i; count++)
+            {
+                var element = (int)patterns[count] + 1;
+                var end = positions[element - 1].End;
+                patterns[count] = element; // The first element's Pattern, which is judged below where it is the only one.
+                while (element < end && positions[element].WholePosition)
+                {
+                    element = positions[element].End;
+                }
+
+                whole |= element == end;
+            }
+
+            if (count == 0)
+            {
+                return new(MatchCoverageState.NonExhaustive, MatchCoverageReason.MissingCase, i, within);
+            }
+
+            if (!whole)
+            {
+                var first = (int)patterns[0];
+                var lack = cases[i]!.Payload.Length == 1 ? Cover(positions, BelowSubjectLayers(positions[first].MatchedType!), patterns[..count], positions[first - 1].Source) : new(MatchCoverageState.NonExhaustive);
+                if (lack.State != MatchCoverageState.Exhaustive)
+                {
+                    return lack.Requirement == MatchCoverageReason.CatchAllRequired ? new(MatchCoverageState.NonExhaustive, MatchCoverageReason.WholePayloadRequired, i, within) : lack;
+                }
+            }
+
+            patterns = patterns[count..];
+        }
+
+        return new(MatchCoverageState.Exhaustive);
     }
 
     private void ResetMatches()
@@ -276,21 +341,21 @@ public sealed partial class Binding
         }
 
         var reach = new PatternReach(PatternAccessMode.Owned, null, OwnedPart: mode == SubjectMode.ByValue);
-        var option = this.SelectLayers(plan, subject, structural: true, scope, ref reach, out var layers);
+        var option = this.SelectLayers(plan, subject, scope, ref reach, out var layers);
         if (!ReferenceEquals(option.Symbol, this.Library.Option))
         {
             this.RecordTypeMismatch(term, expression, bound!, new(null, MismatchForm.Option), ComparisonFailure.Shape);
             return false;
         }
 
-        this.AddTest(plan, subject, option, reach, layers, AdtDef.Case(option, this.Library.OptionSome), end: 2);
+        this.AddTest(plan, subject, reach, layers, AdtDef.Case(option, this.Library.OptionSome), end: 2);
         this.BindPattern(name, option.Components[0], scope, plan, 0, 0, reach);
         return true;
     }
 
     // A position that a named term tests: the Some of an Option, or the handle of a checked cast. The test of a Place that the term moves from
     // reads it where the Move does, so a failure of both is one record.
-    private void AddTest(PatternPlan plan, BoundType matched, BoundType selected, in PatternReach reach, int layers, BoundEnumCase? some, int end)
+    private void AddTest(PatternPlan plan, BoundType matched, in PatternReach reach, int layers, BoundEnumCase? some, int end)
         => plan.PositionStorage.Add(new(
             plan.MovedPlace ?? plan.Owner,
             matched,
@@ -302,7 +367,6 @@ public sealed partial class Binding
             AccessMode: reach.Access,
             ImplicitFollows: layers,
             OwnedPart: reach.OwnedPart,
-            SelectedType: selected,
             Dependency: reach.Origin));
 
     // SPEC 15.1.6 subject rule: the Subject mode is the access that the Subject Place grants to its first layer that
@@ -415,11 +479,11 @@ public sealed partial class Binding
             plan.Invalid = true;
         }
 
-        // SPEC 14.8.1: a Wildcard (and a grouping, bound as its operand) selects nothing.
+        // SPEC 14.8.1: a Binding and a Wildcard (and a grouping, bound as its operand) select nothing.
         var wildcard = syntax is IdentifierNameKoto { IdentifierName: "_" };
         var structural = !wildcard && syntax is not SyntaxFormKoto { Akind: KotoKind.BindingPattern };
         var layers = 0;
-        var type = wildcard ? matched : this.SelectLayers(plan, matched, structural, outer, ref reach, out layers);
+        var type = structural ? this.SelectLayers(plan, matched, outer, ref reach, out layers) : matched;
 
         if (structural && type.Semantics != SemanticsKind.Owner)
         {
@@ -535,7 +599,6 @@ public sealed partial class Binding
             AccessMode = reach.Access,
             ImplicitFollows = layers,
             OwnedPart = reach.OwnedPart,
-            SelectedType = type,
             Dependency = reach.Origin,
         };
         plan.PositionStorage[index] = position;
@@ -688,9 +751,11 @@ public sealed partial class Binding
             if (plan.Coverage.State == MatchCoverageState.NonExhaustive)
             {
                 // SPEC 14.8.4: the reason a match lacks as a Reason, its Case's declaration index plus one packed above its byte (0 for
-                // none; R7-E3 E3c-2). B1 none: this runs once, after the positions' checks, which fail positions, never the match.
+                // none; R7-E3 E3c-2), and the Case Pattern whose payload element lacks it as a Related fact, none at the Subject. B1 none:
+                // this runs once, after the positions' checks, which fail positions, never the match.
                 var coverage = plan.Coverage;
-                this.Record(plan.Owner, BindingRequirement.NonExhaustiveMatch, [new(ProblemFactKind.Reason, SourceRef.Of(plan.Owner), (long)coverage.Requirement | ((long)(coverage.CaseIndex + 1) << 8))]);
+                var reason = new ProblemFact(ProblemFactKind.Reason, SourceRef.Of(plan.Owner), (long)coverage.Requirement | ((long)(coverage.CaseIndex + 1) << 8));
+                this.Record(plan.Owner, BindingRequirement.NonExhaustiveMatch, coverage.Within is { } within ? [reason, new(ProblemFactKind.Related, SourceRef.Of(within), 0)] : [reason]);
             }
 
             // Publish coverage warnings only after all Pattern Type checks have completed.
@@ -728,8 +793,8 @@ public sealed partial class Binding
     }
 
     // SPEC 14.8.2, 14.8.3, 15.1.6: the one step that forms a construct's Pattern binding Types, run once its Patterns are bound (BindMatch,
-    // BindIteration): each standing Binding position's local takes BindingTypeOf of the part its layer step selected and the reach it
-    // published (SelectedType, AccessMode, Dependency), and its guard candidate a shared reference to the Place the binding takes during
+    // BindIteration): each standing Binding position's local takes BindingTypeOf of the part it matched and the reach its parent
+    // published (MatchedType, AccessMode, Dependency), and its guard candidate a shared reference to the Place the binding takes during
     // the guard alone, whatever the mode, the Copy capability and the Subject's own Origin, both read through the held value's opening.
     // A binding a Case leaf rested has no standing position (RestOnFailure), so it takes no Type and stores nothing.
     // The opening, SPEC 15.1.6, 14.8.3, 15.3.6 (O-735 (A): "A variable of that declaration, the local's or one that its initializer or
@@ -762,7 +827,7 @@ public sealed partial class Binding
                     {
                         declares = true;
                         opening.Store(position.Dependency);
-                        opening.Store(position.SelectedType!, visit);
+                        opening.Store(position.MatchedType!, visit);
                     }
                 }
             }
@@ -788,7 +853,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var selected = opening.Part(position.SelectedType!, OriginVariance.Covariant);
+                var selected = opening.Part(position.MatchedType!, OriginVariance.Covariant);
                 var dependency = position.Dependency is { } reached ? opening.Origin(reached, OriginVariance.Covariant) : null;
                 var shared = position.AccessMode == PatternAccessMode.Shared;
                 var borrow = position.Parent >= 0 && plan.PositionStorage[position.Parent].Kind == BoundPatternKind.Cast
@@ -832,66 +897,15 @@ public sealed partial class Binding
             return;
         }
 
-        subject = BelowSubjectLayers(subject);
-
-        var caseCount = subject.Symbol?.Declaration is EnumKoto enumeration && HirTables.Symbol(enumeration) is { Adt: { } shape } ? shape.Cases.Length : 0;
-        for (var i = 0; i < caseCount; i++)
+        foreach (var arm in plan.ArmStorage)
         {
-            plan.CaseCoverage.Add(0);
-        }
-
-        var hasTrue = false;
-        var hasFalse = false;
-        for (var i = 0; i < plan.Arms.Count; i++)
-        {
-            if (plan.Arms[i].Syntax.Guard is not null)
+            if (arm.Syntax.Guard is null)
             {
-                continue;
-            }
-
-            var root = plan.PositionStorage[plan.Arms[i].Pattern];
-            if (root.WholePosition)
-            {
-                plan.Coverage = new(MatchCoverageState.Exhaustive);
-                return;
-            }
-
-            if (root.Kind == BoundPatternKind.Case)
-            {
-                var whole = true;
-                for (var child = plan.Arms[i].Pattern + 1; child < root.End; child = plan.PositionStorage[child].End)
-                {
-                    whole &= plan.PositionStorage[child].WholePosition;
-                }
-
-                var ordinal = root.Case!.Ordinal;
-                plan.CaseCoverage[ordinal] = Math.Max(plan.CaseCoverage[ordinal], whole ? (byte)2 : (byte)1);
-            }
-            else if (root.Literal.Kind == PatternLiteralKind.Boolean)
-            {
-                hasTrue |= root.Literal.Bits != 0;
-                hasFalse |= root.Literal.Bits == 0;
+                plan.UnguardedPatterns.Add(arm.Pattern);
             }
         }
 
-        if (caseCount != 0)
-        {
-            for (var i = 0; i < caseCount; i++)
-            {
-                if (plan.CaseCoverage[i] != 2)
-                {
-                    plan.Coverage = new(MatchCoverageState.NonExhaustive, plan.CaseCoverage[i] == 0 ? MatchCoverageReason.MissingCase : MatchCoverageReason.WholePayloadRequired, i);
-                    return;
-                }
-            }
-
-            plan.Coverage = new(MatchCoverageState.Exhaustive);
-        }
-        else
-        {
-            plan.Coverage = hasTrue && hasFalse ? new(MatchCoverageState.Exhaustive) :
-                new(MatchCoverageState.NonExhaustive, ReferenceEquals(subject, BoundType.Boolean) ? MatchCoverageReason.BooleanValuesRequired : MatchCoverageReason.CatchAllRequired);
-        }
+        plan.Coverage = Cover(CollectionsMarshal.AsSpan(plan.PositionStorage), BelowSubjectLayers(subject), CollectionsMarshal.AsSpan(plan.UnguardedPatterns), null);
     }
 
     // Completes what BindPattern left unvisited: Unit, or resting on the nearest failure above it, a failed position or the failure it

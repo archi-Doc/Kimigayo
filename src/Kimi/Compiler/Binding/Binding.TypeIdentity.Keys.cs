@@ -7,7 +7,7 @@ using Kimi.Compiler.Parsing;
 namespace Kimi.Compiler;
 
 // Binding.TypeIdentity's class keys and forms (the entry file states the component's contract; R7-C2c2 c2-1, c2-4b): ClassKey, a
-// Type's key in a view's identity table, which ContractSolver's premise supply and the premise graph (AddKeyPremises) alone read; Order, the total structural order whose
+// Type's key in a view's identity table, which ContractSolver's premise supply, the premise graph (AddKeyPremises) and a declaration's formation (FormationEndImage) alone read; Order, the total structural order whose
 // least parameter or projection is a class's key (IdentityClasses.Representative); MemberOf, an atom judge's subject; and ClassForm,
 // a Type's one form in a view (its contract below). The table keeps each key and form until its next Open.
 public sealed partial class Binding
@@ -69,7 +69,7 @@ public sealed partial class Binding
     // premise rows are the class's, SPEC 8.2.3 "a Contract fact about a Type is evidence for an identical one, also where that Type is
     // constructed"), else the Type over its components' keys (congruence), whose class is asked again. A lent row meeting the member's
     // closed world is contradictory evidence (ProveConformance's polarity join, SPEC 8.3.2), never a Proven over a Refuted. A
-    // key names the class to the premise supply and the premise graph alone; no reader sees it as a Type. Each
+    // key names the class to the premise supply, the premise graph and the rows of a declaration's formation alone; no reader sees it as a Type. Each
     // Type is keyed once per table (the table keeps it), so a request's keys cost the distinct Types it compares; a warm pass finds
     // the rebuilt Types interned and the table's capacity kept, and allocates nothing.
     private BoundType ClassKey(BoundType type, IdentityClasses classes)
@@ -83,6 +83,10 @@ public sealed partial class Binding
 
         return key;
     }
+
+    // SPEC 8.2.3, 15.2.3 (Q-1767): the atom of an unresolved projection by the key of its class, one for all that the view identifies; any other Origin is itself.
+    private BoundOrigin KeyAtom(BoundOrigin atom, IdentityClasses classes)
+        => atom.Projection is { } projection ? this.OwnedOrigin(this.ClassKey(projection, classes)) ?? atom : atom;
 
     // R7-C2c2 c2-4 (design R1.1): the subject an atom judge takes: the Type's identity class's Member in a view with an identity
     // premise, else the Type, with the table's Completion (Complete without an identity premise; a re-entered build, which answers no
@@ -386,6 +390,34 @@ public sealed partial class Binding
             }
         }
 
+        // SPEC 8.2.3 Equivalents (PLAN G4100): what a Contract says that `open` is at every Origin, at the Origins of `open`, whatever they are: a call's own names in a recursion are the
+        // caller's too, so the family answers and never the class of `open`. Null where no Contract says it.
+        internal BoundType? Equivalent(BoundType open)
+            => this.FamilyNode(open) is >= 0 and var family && this.AtFamily(family, open) is var form && !ReferenceEquals(form, open) ? form : null;
+
+        // SPEC 8.2.3 (PLAN G4100): the one application of `open`'s family that the table lists, at Origins that a declaration gives, that `own` fits at a position of `variance`, by what a
+        // premise makes the application one Type with; null for none and for several, of which none is preferred. A family's applications differ in their own Origins alone (SameFamily).
+        internal BoundType? StatedApplication(BoundType open, BoundType own, OriginVariance variance, Koto use)
+        {
+            BoundType? found = null;
+            for (var i = 0; open.OriginArguments.Count != 0 && i < this.types.Count; i++)
+            {
+                var stated = this.types[i];
+                if (stated.Kind == BoundTypeKind.AssociatedProjection && this.SameFamily(stated, open) && !stated.OriginArguments.Any(binding.NamesFamilyParameter) &&
+                    new RelationWalk(binding, binding, use, OriginPart.Judged).Fits(own, stated, variance))
+                {
+                    if (found is not null)
+                    {
+                        return null;
+                    }
+
+                    found = stated;
+                }
+            }
+
+            return found;
+        }
+
         // R7-C2c2: the table's key of a Type ClassKey formed from it, or null. Keys are a function of the closed table (no class joins
         // after Close), so each Type is keyed once per table; they go with the table at its next Open.
         internal BoundType? KeyOf(BoundType type) => this.keys.GetValueOrDefault(type);
@@ -419,7 +451,7 @@ public sealed partial class Binding
         }
 
         // A constructed subject's projection that BindingGrounds joined with no binding: of no class for a form (FormClass), which enters its parts.
-        internal bool Unjoined(BoundType type) => this.OfConstructed(type) && !(this.node.TryGetValue(type, out var n) && this.selected.Contains(n));
+        internal bool Unjoined(BoundType type) => this.OfConstructed(type) && !(this.node.TryGetValue(type, out var n) && this.selected.ContainsKey(n));
 
         internal BoundType? FormOf(BoundType type) => this.forms.GetValueOrDefault(type);
 

@@ -267,7 +267,7 @@ public sealed partial class Binding
                 this.ReportArrayInference(node, store, index, problem);
                 break;
             case BindingRequirement.NonExhaustiveMatch when this.FactOf(index, ProblemFactKind.Reason) is { } coverage:
-                ReportMatchCoverage(node, store, problem, coverage.Value);
+                this.ReportMatchCoverage(node, store, index, problem, coverage.Value);
                 break;
             case BindingRequirement.Cycle when this.report.Facts(index) is [{ Kind: ProblemFactKind.Related }, ..]:
                 this.ReportRecursiveContract(node, store, index, problem);
@@ -298,6 +298,10 @@ public sealed partial class Binding
                     problem.Code,
                     note: "Loan<T> keeps the dependency of a borrow value, so T must be a complete ref, uniq, objref or objuniq borrow Type",
                     condition: problem.Condition);
+                break;
+            case BindingRequirement.InvalidTypeFormation when this.report.Facts(index) is [{ Kind: ProblemFactKind.Related, Value: 3 }]:
+                // The Type of a named term that is no `s/D` (JudgeTestTarget): role 3, "target", read here and not shown.
+                node.ReportIn(store, problem.Requirement, problem.Code, note: "a Type is written here only to cast an object", condition: problem.Condition);
                 break;
             case BindingRequirement.Capture or BindingRequirement.TransferRequired or BindingRequirement.InvalidAssignment or BindingRequirement.Duplicate
                 when this.FactOf(index, ProblemFactKind.Span) is not null && this.FactOf(index, ProblemFactKind.Reason) is not null:
@@ -343,7 +347,15 @@ public sealed partial class Binding
             case BindingRequirement.MissingImplementation or BindingRequirement.IncompatibleImplementation or BindingRequirement.Ambiguous or BindingRequirement.InvalidAssociatedType
                 when this.report.Facts(index) is [{ Kind: ProblemFactKind.Related, Value: 1 } requirement]:
                 // Role 1, "requirement": the requirement a conformance's own check failed (VerifyConformance's Rel, R7-N6).
-                node.ReportIn(store, problem.Requirement, problem.Code, related: [("requirement", this.compilation.SyntaxOf(requirement.Site), null)], condition: problem.Condition);
+                var unmet = this.compilation.SyntaxOf(requirement.Site);
+                var unmetText = RequirementText(unmet);
+                node.ReportIn(
+                    store,
+                    problem.Requirement,
+                    problem.Code,
+                    evidence: problem.Code == DiagnosticCode.IncompatibleContractImplementation_Kd ? [unmetText + " is not implemented as its Contract requires", unmetText] : [unmetText],
+                    related: [("requirement", unmet, null)],
+                    condition: problem.Condition);
                 break;
             case BindingRequirement.InvalidAssociatedType
                 when this.report.Facts(index) is [{ Kind: ProblemFactKind.Related, Value: 1 } requirement, { Kind: ProblemFactKind.Related, Value: 0 } specification]:
@@ -353,6 +365,7 @@ public sealed partial class Binding
                     store,
                     problem.Requirement,
                     problem.Code,
+                    evidence: [RequirementText(this.compilation.SyntaxOf(requirement.Site))],
                     related: [("requirement", this.compilation.SyntaxOf(requirement.Site), null), ("specification", this.compilation.SyntaxOf(specification.Site), null)],
                     condition: problem.Condition);
                 break;
@@ -462,8 +475,8 @@ public sealed partial class Binding
             case BindingRequirement.MissingOrigin when this.FactOf(index, ProblemFactKind.Related) is { Value: 2 } original: // Role 2: the restated declaration.
                 node.ReportIn(store, problem.Requirement, problem.Code, evidence: ["the original's contract has no Origin at this place"], related: [("declaration", this.compilation.SyntaxOf(original.Site), "the original")], condition: problem.Condition);
                 break;
-            case BindingRequirement.MissingOrigin when this.FactOf(index, ProblemFactKind.Related) is { Value: 3 } signature: // Role 3: the function that must write its result's Origin.
-                ReportUnwrittenOrigin(node, store, problem, (FunctionKoto)this.compilation.SyntaxOf(signature.Site), this.report.Facts(index)[1..]);
+            case BindingRequirement.MissingOrigin when this.FactOf(index, ProblemFactKind.Related) is { Value: 3 } signature: // Role 3: the signature that must write its result's Origin.
+                ReportUnwrittenOrigin(node, store, problem, this.compilation.SyntaxOf(signature.Site), this.report.Facts(index)[1..]);
                 break;
             case BindingRequirement.MissingOrigin when this.FactOf(index, ProblemFactKind.Related) is null && this.FactOf(index, ProblemFactKind.Reason) is { } formation:
                 ReportFormationCause(node, store, problem, formation.Value); // SPEC 8.1.2: FailTypeRole's Language cause, at the occurrence.

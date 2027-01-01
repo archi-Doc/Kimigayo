@@ -64,8 +64,8 @@
     {"Uncomment": "normalize(node)", "Expected": [{"Code": "ExclusiveBorrowRequired_Kd", "Line": "// Error: no implicit exclusive borrow."}]}]},
   {"Name": "10.2.1-literal-defaults", "Section": "10.2.1", "Anchor": "g(identity(1))", "Family": "Binding", "Prelude": "", "Variants": [
     {"Uncomment": null, "Expected": [{"Code": "AmbiguousBinding_Kd", "Line": "choose(1) "}, {"Code": "AmbiguousBinding_Kd", "Line": "f(1) "}]}]},
-  {"Name": "10.2.2-returned-borrow", "Section": "10.2.2", "Anchor": "let h: (ref/i32, ref/i32) -> ref/i32", "Family": "F1", "Prelude": "func g<T>(a: ref/i32, b: ref/i32) -> T => $abort(\"none\")\n", "Variants": [
-    {"Uncomment": null, "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "let h: (ref/i32"}, {"Code": "UnsatisfiedOriginRelation_Kd", "Line": "let h: (ref/i32"}]}]},
+  {"Name": "10.2.2-returned-borrow", "Section": "10.2.2", "Anchor": "let h: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32", "Family": "F1", "Prelude": "func g<T>(a: ref/i32, b: ref/i32) -> T => $abort(\"none\")\n", "Variants": [
+    {"Uncomment": null, "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "let h: (a: ref/i32"}, {"Code": "UnsatisfiedOriginRelation_Kd", "Line": "let h: (a: ref/i32"}]}]},
   {"Name": "10.4-best-candidate", "Section": "10.4", "Anchor": "measure(if ready => (1, 2)", "Family": "Binding", "Prelude": "struct Node\n    public init() => ()\nfunc identity<T>(value: T) -> T => value@move\nlet ready = true\n", "Variants": [
     {"Uncomment": null, "Expected": []}]},
   {"Name": "10.5.1-nested-overload", "Section": "10.5.1", "Anchor": "return ko2(b@ref, pick(1))", "Family": "Binding", "Prelude": "()\n", "Variants": [
@@ -125,6 +125,8 @@
     {"Uncomment": null, "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": ".Data(let d) if keep(saved@uniq, d)"}]}]},
   {"Name": "14.8.3-guard-subject", "Section": "14.8.3", "Anchor": "match state", "Family": "F8", "Prelude": "enum State\n    Idle\n    Busy\nfunc restart(state: uniq/State) -> bool => true\nfunc bump(value: uniq/i32) -> bool => true\nvar state = State.Idle\nvar pair: (Option<i32>, i32) = (.Some(1), 2)\n", "Variants": [
     {"Uncomment": null, "Expected": [{"Code": "CallActivationConflict_Kd", "Line": ".Idle if restart(state@uniq)"}, {"Code": "CallActivationConflict_Kd", "Line": "(.Some(let a), _) if bump(pair.1@uniq)"}]}]},
+  {"Name": "14.8.4-coverage", "Section": "14.8.4", "Anchor": "match flagOption", "Family": "Binding", "Prelude": "enum Step\n    Move(bool, i32)\n    Stay\nfunc use<T>(value: ref/T) => ()\nlet flagOption: Option<bool> = .Some(true)\nlet step: Step = .Stay\nlet r: Result<i32, Never> = .Ok(1)\nlet value: Option<i32> = .None\n", "Variants": [
+    {"Uncomment": null, "Expected": [{"Code": "NonExhaustiveMatch_Kd", "Line": "match step"}]}]},
   {"Name": "14.9.2-joined-result", "Section": "14.9.2", "Anchor": "let r = if ready => x@ref else => y@ref", "Family": "F1", "Prelude": "func use<T>(value: ref/T) => ()\nlet ready = true\n", "Variants": [
     {"Uncomment": null, "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "x = 3"}]}]},
   {"Name": "14.9.2-part-by-part", "Section": "14.9.2", "Anchor": "let both = if ready", "Family": "Binding", "Prelude": "()\n", "Variants": [
@@ -150,8 +152,8 @@
   {"Name": "14.10.3-abandoned-comparison", "Section": "14.10.3", "Anchor": "func compareAbandoned() -> i32", "Family": "F10", "Prelude": "()\nfunc fail() -> Never => $abort(\"fail\")\nfunc pick(first: string, second: string) -> string => second@move\nfunc poke(text: uniq/string) -> string => \"p\"\n", "Variants": [
     {"Uncomment": null, "Expected": []},
     {"Uncomment": "_ = s == pick(fail(), poke(s@uniq))", "Expected": [{"Code": "CallActivationConflict_Kd", "Line": "_ = s == pick(fail(), poke(s@uniq))"}]}]},
-  {"Name": "15.1.6-subject-modes", "Section": "15.1.6", "Anchor": "match counter@uniq", "Family": "F8", "Indent": 4, "Prelude": "()\nenum Message\n    Write(string)\n    Quit\nenum Counter\n    Count(i32)\n    Zero\nstruct Holder<E>\n    public computed p: (E, i32)\n        get(self: ref/Self)\n            $abort(\"p\")\nfunc inspect<T>(value: ref/T) => ()\nfunc use<T>(value: ref/T) => ()\nfunc check<s/T>(holder: ref/Holder<s/T>, message: Message)\n    s is owner or uniq\n    var counter = Counter.Count(1)\n", "Variants": [
-    {"Uncomment": null, "Family": "Binding", "Expected": [{"Code": "InvalidAssignment_Kd", "Line": "(let x, _) => use(x)", "Basis": "Binding's record for the getter-result restriction (SPEC 11.5), as for an exclusive borrow of a getter result; no entry names a binding of a Subject."}]}]},
+  {"Name": "15.1.6-subject-modes", "Section": "15.1.6", "Anchor": "match counter@uniq", "Family": "F8", "Indent": 4, "Prelude": "()\nenum Message\n    Write(string)\n    Quit\nenum Counter\n    Count(i32)\n    Zero\nstruct Holder<s/T> {origin a}\n    s is owner or uniq\n    public let anchor: ref{a}/i32\n    public computed o: s{a}/Option<i32>\n        get(self: ref/Self)\n            $abort(\"o\")\nfunc inspect<T>(value: ref/T) => ()\nfunc use<T>(value: ref/T) => ()\nfunc check<s/T>(holder: ref/Holder<s/T>, message: Message)\n    s is owner or uniq\n    var counter = Counter.Count(1)\n", "Variants": [
+    {"Uncomment": null, "Family": "Binding", "Expected": [{"Code": "InvalidAssignment_Kd", "Line": ".Some(let x) => use(x)", "Basis": "Binding's record for the getter-result restriction (SPEC 11.5), as for an exclusive borrow of a getter result; no entry names a binding of a Subject."}]}]},
   {"Name": "15.3.1-qualifier", "Section": "15.3.1", "Anchor": "associate Item is Cursor{w}.Item", "Family": "Binding", "Prelude": "()\n", "Variants": [
     {"Uncomment": null, "Expected": []},
     {"Uncomment": "T.(Source).Item is Pair{y}.Item", "Expected": [{"Code": "InvalidOriginBinding_Kd", "Line": "Pair{y}", "Basis": "The record a single-slot binding on a Type without exactly one slot gets (SPEC 15.3.1)."}]},
@@ -240,6 +242,8 @@
     {"Uncomment": null, "Expected": []},
     {"Uncomment": "Events.onTick = func [] () => ()", "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "Events.onTick = func [] () => ()"}]},
     {"Uncomment": "Events.onTick()", "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "Events.onTick()"}]}]},
+  {"Name": "17.2-nested-cases", "Section": "17.2", "Anchor": "match lookup(id)", "Family": "F8", "Prelude": "struct User\nstruct LookupError\nfunc lookup(id: i32) -> Result<Option<User>, LookupError> => .Ok(.None)\nfunc greet(user: User) => ()\nfunc greetGuest() => ()\nfunc report(error: LookupError) => ()\nlet id = 1\n", "Variants": [
+    {"Uncomment": null, "Expected": []}]},
   {"Name": "22.4.3-shutdown-order", "Section": "22.4.3", "Anchor": "group Registry", "Family": "Binding", "Prelude": "()\nstruct Names\n    public var count: i32 = 0\n    public init() => ()\n    drop => Console.writeLine(\"names\")\nstruct Probe\n    public init() => ()\n    drop => _ = Registry.names.count\n", "Variants": [
     {"Uncomment": null, "Expected": []}]},
   {"Name": "22.5.1-static-cycle", "Section": "22.5.1", "Anchor": "group Values", "Family": "Binding", "Prelude": "", "Variants": [

@@ -146,6 +146,31 @@ public sealed class ParameterShapeTest(ITestOutputHelper output)
         Assert.Equal("ref/Node", error.Text);
     }
 
+    // SPEC 8.4.3, 8.6.3 (PLAN G1083): a Contract that inherits one Name from a program's Contract and a library's, or twice from a library's, in either
+    // order of its parents; one implementation serves every requirement (c20).
+    [Theory]
+    [InlineData("contract Shape\n    func equals(self: ref/Self, other: ref/Self) -> bool\ncontract Figure: Shape, Equatable")]
+    [InlineData("contract Shape\n    func equals(self: ref/Self, other: ref/Self) -> bool\ncontract Figure: Equatable, Shape")]
+    [InlineData("contract Scalable: Multipliable<i32>, Multipliable<f64>")]
+    [InlineData("contract Equatable\n    func equals(self: ref/Self, other: ref/Self) -> bool\ncontract Ranked: Equatable, Comparable")]
+    [InlineData("contract Equatable\n    func equals(self: ref/Self, other: ref/Self) -> bool\ncontract Same: Equatable, Kimi.Equatable\nstruct Point\n    Self is Same\n    let x: i32\n    public init(x: i32)\n        self.x = x\n    public func equals(self: ref/Self, other: ref/Self) -> bool => self.x == other.x")]
+    [InlineData("contract Equatable\n    func equals(self: ref/Self, other: ref/Self) -> bool\ncontract Same: Equatable, Kimi.Equatable\nstruct Point\n    Self is Same\n    let x: i32", "MissingContractImplementation_Kd", "MissingContractImplementation_Kd")]
+    public void AContractJoinsARequirementOfTheLibrarysName(string source, params string[] codes)
+        => Assert.Equal(codes, Errors(Analyze(source)).Select(static x => x.Code));
+
+    // As above, where the two conflict: the library's requirement is the earlier one, so the record stands at the program's parameter.
+    [Theory]
+    [InlineData("Shape, Equatable")]
+    [InlineData("Equatable, Shape")]
+    public void AConflictWithALibraryRequirementStandsAtTheProgramsParameter(string parents)
+    {
+        var c = Analyze("contract Shape\n    func equals(self: ref/Self, other: Self) -> bool\ncontract Figure: " + parents);
+        var error = Assert.Single(Errors(c));
+        Assert.Equal((nameof(DiagnosticCode.ParameterShapeMismatch_Kd), "Self"), (error.Code, error.Text));
+        var result = c.Diagnostics.Finalize();
+        Assert.Contains("compiler://", result.Sources[Assert.Single(Assert.Single(result.Diagnostics).Related!).Source].Path, StringComparison.Ordinal);
+    }
+
     // SPEC 7.4: the declarations stay in their group; a call that selects one of them is checked normally.
     [Theory]
     [InlineData("let a = f(Node.init())", "ParameterShapeMismatch_Kd")]

@@ -93,6 +93,18 @@ public sealed partial class Binding
         return current;
     }
 
+    // The root of the written Type that holds `node`, outside every nested signature.
+    private static Koto WrittenRoot(Koto node)
+    {
+        var end = FormationEnd(node);
+        while (end.Parent is FunctionTypeKoto signature)
+        {
+            end = FormationEnd(signature);
+        }
+
+        return end;
+    }
+
     // Whether the projection whose subject `node` is holds it: a clause keeps each projection that it names as written, so the walk of the Type
     // around it forms the subject too. One that names nothing holds none.
     private static bool HoldsSubject(Koto node)
@@ -288,10 +300,11 @@ public sealed partial class Binding
     // (JudgeDeclarationRows). Run after the
     // declaration headers and before every body (BindDeclarations; PLAN G2426); the walk repeats while a formation grew, since a holder's
     // rows read its stored Types' formations. Rule W (O-774 (A)): while the walk builds them no formation is a premise (FormationPublished),
-    // so every remaining condition is computed from the declarations' public premises, whatever the Field order; the walk ends because a
-    // formation is a set up to SPEC 15.2.3's implication (Holds: a pass that adds no new row to any set grew nothing) and a declaration's
-    // atoms are finite up to it, but for a projection family that a nested occurrence grows and no held row implies (PLAN G2421 (C),
-    // pending). Then every declaration of the pass publishes its formation at once, the one write of FormationPublished, with one
+    // so every remaining condition is computed from the declarations' public premises, whatever the Field order; a
+    // formation is a set up to SPEC 15.2.3's implication (Holds: a pass that adds no new row to any set grew nothing) and to the declaration's identities (FormationEndImage). The
+    // projections with evidence are of finitely many classes (HasEvidence), and an occurrence that fails for certain gives none without it (GivesNone; PLAN G2421), so the walk ends but for
+    // an occurrence that gives one without evidence and does not fail so: no Constraint of it names the projection, or the one that fails has a declared Type as its subject (PLAN G4270).
+    // Then every declaration of the pass publishes its formation at once, the one write of FormationPublished, with one
     // originStateVersion bump, so no premise environment built before is reused after; a frozen library declaration's stays published.
     private void PublishFormations()
     {
@@ -338,6 +351,13 @@ public sealed partial class Binding
         return declaration;
     }
 
+    // An end of a row as `declaration`'s formation holds it (PLAN G2421): a projection's atom by the key of its class there (KeyAtom; SPEC 8.2.3), so a Type that comes back under an identity adds no row.
+    private readonly struct FormationEndImage(Binding binding, Koto declaration) : IOriginImage
+    {
+        public BoundOrigin? Of(BoundOrigin atom)
+            => atom.Projection is not null && binding.scopes[declaration] is var scope && HasTypeIdentity(scope) && binding.ClassesOf(scope, out _) is { } classes ? binding.KeyAtom(atom, classes) : atom;
+    }
+
     // Moves each declaration row of a formation root (FormationOwner) whose ends are declaration atoms, neither Unbound, and that is its
     // owner's formation row (FormationRow) from the obligations into the owner's formation, unless the premises at its use entail it (the
     // owner's public premises, R1: its clauses and its containers', never a formation not yet published, rule W). Its Syntax is the clause
@@ -368,7 +388,8 @@ public sealed partial class Binding
                     continue; // SPEC 8.6.1 (O-820 (B')): a conformance's own row is its column's, owed at each use, never a formation's or judged here.
                 }
 
-                grew |= Publish(owner.Declaration, row, longer, shorter);
+                var image = new FormationEndImage(this, owner.Declaration);
+                grew |= Publish(owner.Declaration, row, this.MeetImage(longer, ref image, out _), this.MeetImage(shorter, ref image, out _));
             }
 
             // SPEC 22.1, 15.3.5, 15.3.2 (DECISIONS R7-M460): the own rule of a representation the compiler manages

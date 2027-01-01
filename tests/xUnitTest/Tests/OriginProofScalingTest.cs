@@ -2308,6 +2308,27 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         AssertGrowsIn(rows, 4.2, static x => x.CandidateSteps, static x => x.Requests);
     }
 
+    // SPEC 15.3.4, 7.5: a clause names the last of n inputs, whose layers name the ones before: two each (valid), or the one before beside `a`, where the first names no Origin. A written Origin is
+    // bound once for its node, so the declared Origins read do not grow with n; where it failed, the Type of each input asks the ones before it again, so they grow quadratically. A chain that is read
+    // again at each input would double them.
+    [Theory]
+    [InlineData("v#", "a", null, 1)]
+    [InlineData("a", "nosuch", "MissingOriginBinding_Kd", 4.2)]
+    public void TheLayersThatAClauseReachesAreBoundOnce(string second, string first, string? record, double factor)
+    {
+        int[] sizes = [4, 8, 16];
+        var work = sizes.Select(n =>
+        {
+            var inputs = string.Concat(Enumerable.Range(2, n).Select(i => $", v{i}: ref{{v{i - 1} and {second.Replace("#", $"{i - 2}")}}}/i32"));
+            var c = CompilationTestHelper.ParseSuccess($"func h<F, U>(f: F, a: ref/i32, v0: ref/i32, v1: ref{{{first}}}/i32{inputs}) -> U\n    F is Callable<(ref{{v{n + 1}}}/i32) -> U>\n    return $abort(\"x\")\n");
+            _ = c.Bind();
+            Assert.Equal(record is null ? [] : [record], c.Binding.Issues.Select(static x => x.Code.ToString()));
+            return c.Binding.OriginRowWork;
+        }).ToArray();
+        output.WriteLine(string.Join(' ', work));
+        Assert.True(work[0] > 0 && MirBorrowsTest.Grows(work, factor), string.Join(' ', work));
+    }
+
     // A chain of n calls through locals, `var l_i = z_i`, `var t_i = g(.Some(t_(i-1)), l_i)`, from the parameter p. By form: `let`, each t_i a
     // `let` local; `one`, the arguments' one Semantics case; `two`, two arguments per call; `held`, each t_i also held at a fixed Origin w_i;
     // and invalid, `unheld`, `held` without the last `p outlives w_n`, and `short`, from a borrow of a local and t_n held at a fixed Origin w1.
@@ -3847,6 +3868,26 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             var bytes = AllocationMeasurement.MeasureSeries(sizes.Length, i =>
             {
                 var c = compilations[i] = CompilationTestHelper.Parse($"func f({string.Join(", ", Enumerable.Range(0, sizes[i]).Select(static x => $"x{x}: ref{{origin a{x}}}/i32, y{x}: ref{{a{x}}}/i32"))}) -> i32 => 0\n");
+                return () => c.Bind();
+            });
+            Assert.All(compilations, static c => Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c)));
+            Assert.True(MirBorrowsTest.Grows(bytes, 2.5), string.Join(", ", bytes));
+            Assert.Equal(0, AllocationMeasurement.Measure(() => compilations[0].Binding.Bind(BindingMode.Final)));
+        }
+
+        // SPEC 15.3.4: a header of 3n Names that the signature needs: n named by two inputs, n by an input's Type argument and the body, n by the result
+        // alone. Whether it needs them is read in one walk of each part, so a first Bind's allocation grows linearly in n, and a warm rebind allocates nothing.
+        [Fact]
+        public void TheNamesOfOneHeaderGrowLinearly()
+        {
+            int[] sizes = [250, 500, 1_000];
+            var compilations = new Compilation[sizes.Length];
+            var bytes = AllocationMeasurement.MeasureSeries(sizes.Length, i =>
+            {
+                string Each(string separator, Func<int, string> text) => string.Join(separator, Enumerable.Range(0, sizes[i]).Select(text));
+                var c = compilations[i] = CompilationTestHelper.Parse($"func f {{{Each(", ", static x => $"origin a{x}, origin b{x}, origin c{x}")}}} (" +
+                    $"{Each(", ", static x => $"x{x}: ref{{a{x}}}/i32, y{x}: ref{{a{x}}}/i32, z{x}: Option<ref{{b{x}}}/i32>")}) -> ({Each(", ", static x => $"Option<ref{{c{x}}}/i32>")})\n" +
+                    $"{Each(string.Empty, static x => $"    let w{x}: Option<ref{{b{x}}}/i32> = .None\n")}    return $abort(\"no\")\n");
                 return () => c.Bind();
             });
             Assert.All(compilations, static c => Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c)));

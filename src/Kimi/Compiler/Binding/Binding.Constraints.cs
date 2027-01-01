@@ -1070,7 +1070,7 @@ public sealed partial class Binding
                 : this.JudgeConstraintAtom(normalized, scope),
         };
         if (structural != ConstraintProof.Error && normalized.Kind is ConstraintKind.And or ConstraintKind.Or or ConstraintKind.Not &&
-            ClauseSubject(normalized) is { } whole && SemanticsPremise(normalized, whole))
+            SemanticsSubject(normalized) is { } whole)
         {
             // Universal case evidence must judge the whole set: neither disjunct alone need cover every case.
             structural = this.JudgeConstraintAtom(this.InternConstraint(new(ConstraintKind.Semantics, whole, mask: SemanticsSet(normalized))), scope);
@@ -1202,12 +1202,12 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 8.5.4, 15.3.4: where a part of a declaration writes the Name `name` of one of its Origins, in Origin braces and in clauses. By the text
+    // SPEC 8.5.4, 15.3.4: where a part of a declaration writes the Name `name` of an Origin, null for any, in Origin braces and in clauses. By the text
     // (OriginParts): what each such Name finds is the caller's question.
     private sealed class OriginUseWalk : KotoVisitor
     {
         private readonly List<Koto> uses = [];
-        private string name = string.Empty;
+        private string? name;
         private bool refused;
 
         public override void Visit(Koto node)
@@ -1242,7 +1242,7 @@ public sealed partial class Binding
         }
 
         // The places, or null where the parser refused some of the part, which may hold any. The next question empties the list.
-        internal List<Koto>? Find(string name, Koto part)
+        internal List<Koto>? Find(string? name, Koto part)
         {
             this.uses.Clear();
             (this.name, this.refused) = (name, false);
@@ -1252,7 +1252,7 @@ public sealed partial class Binding
 
         private void Read(Koto expression)
         {
-            if (OriginParts(expression, out var first, out var second, out _) == this.name)
+            if (OriginParts(expression, out var first, out var second, out _) is { } written && (this.name is null || written == this.name))
             {
                 this.uses.Add(expression);
                 return;

@@ -1,14 +1,23 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Kimi.Checking;
 using Kimi.Diagnostics;
+using static System.FormattableString;
+
+#pragma warning disable SA1402 // The arguments and the edits among them are one unit.
 
 namespace Kimi.Mcp;
 
 /// <summary>The arguments of <c>try</c>, which are also how an answer names the request that goes on; <c>try.input.schema.json</c> describes them.</summary>
 internal sealed record TryArguments(string? Project = null, string? Target = null, bool? Debug = null, CheckMode? Mode = null, string? Base = null, string? Start = null)
 {
+    /// <summary>Gets the edits of the one proposal; null for none. A request that goes on names the candidate instead.</summary>
+    [JsonIgnore]
+    public WrittenEdit[]? Edits { get; init; }
+
     /// <summary>Reads the arguments of a call.</summary>
     /// <param name="arguments">The object, or nothing.</param>
     /// <returns>The arguments.</returns>
@@ -25,16 +34,108 @@ internal sealed record TryArguments(string? Project = null, string? Target = nul
                 "target" => read with { Target = Text() },
                 "debug" => read with { Debug = value.ValueKind switch { JsonValueKind.True => true, JsonValueKind.False => false, _ => throw Bad("true or false") } },
                 "mode" => read with { Mode = Text() switch { "Product" => CheckMode.Product, "Test" => CheckMode.Test, _ => throw Bad("Product or Test") } },
-                "base" => read with { Base = Text() is { Length: >= HeldStates.Digits and <= 64 } digits && !digits.AsSpan().ContainsAnyExcept("0123456789abcdef") ? digits : throw Bad("a number that an answer showed") },
+                "base" => read with { Base = IsNumber(Text()) ? value.GetString() : throw Bad("a number that an answer showed") },
                 "start" => read with { Start = AnswerPlace.Read(Text()) is { } place ? place.ToString() : throw Bad("a place that an answer showed, such as diagnostics:41") },
-                _ => throw TryException.Refuse(RefusalReason.UnknownArgument, name, $"try has no argument \"{DiagnosticText.Bound(name).Text}\"; it has project, target, debug, mode, base and start."),
+                "edits" => read with { Edits = Proposal() },
+                _ => throw TryException.Refuse(RefusalReason.UnknownArgument, name, $"try has no argument \"{DiagnosticText.Bound(name).Text}\"; it has project, target, debug, mode, base, edits and start."),
             };
 
             string Text() => value.ValueKind == JsonValueKind.String ? value.GetString()! : throw Bad("a text");
 
+            WrittenEdit[] Proposal()
+            {
+                if (value.ValueKind != JsonValueKind.Array || value.EnumerateArray().Any(static x => x.ValueKind != JsonValueKind.Array || x.GetArrayLength() == 0))
+                {
+                    throw Bad("a list of proposals, each a list of at least one edit: [[{\"document\":\"main.kimi\",\"quote\":\"…\",\"new\":\"…\"}]]");
+                }
+
+                return value.GetArrayLength() == 1 ? [.. value[0].EnumerateArray().Select(static (x, i) => WrittenEdit.Read(x, i + 1))] :
+                    throw Bad("one proposal: several in one call are not yet taken. Edits that belong together stand in one list, [[a,b]]; alternatives are sent one call after another");
+            }
+
             TryException Bad(string wanted) => TryException.Refuse(RefusalReason.BadArgument, name, $"The argument \"{name}\" needs {wanted}.");
         }
 
-        return read is { Start: not null, Base: null } ? throw TryException.Refuse(RefusalReason.StartWithoutBase, "start", "\"start\" goes on in an earlier answer, so it needs that answer's \"base\".") : read;
+        return read switch
+        {
+            { Edits: not null, Base: null } => throw TryException.Refuse(RefusalReason.EditsWithoutBase, "edits", "\"edits\" needs \"base\", the number of the state that you have seen and edit: without it a change that somebody made since would be edited unseen."),
+            { Edits: not null, Start: not null } => throw TryException.Refuse(RefusalReason.EditsWithStart, "start", "\"start\" goes on in an earlier answer and never stands with \"edits\": ask for the rest of an answer about edits with the candidate's number as \"base\"."),
+            { Start: not null, Base: null } => throw TryException.Refuse(RefusalReason.StartWithoutBase, "start", "\"start\" goes on in an earlier answer, so it needs that answer's \"base\"."),
+            _ => read,
+        };
+    }
+
+    /// <summary>Tells whether a text can be a state's number.</summary>
+    /// <param name="text">The text.</param>
+    /// <returns><see langword="true"/> for 12 to 64 digits of a state's identity.</returns>
+    public static bool IsNumber(string text) => text.Length is >= HeldStates.Digits and <= 64 && !text.AsSpan().ContainsAnyExcept("0123456789abcdef");
+}
+
+/// <summary>A repair that an answer offers, as a client asks for it: with all that it rests on, in one text such as
+/// <c>0570a0227154:x86_64-pc-windows-msvc:false:Product:17:1</c>.</summary>
+/// <param name="State">The number of the state.</param>
+/// <param name="Target">The target.</param>
+/// <param name="Debug">The <c>Debug</c> setting.</param>
+/// <param name="Unit">The unit whose result offers it.</param>
+/// <param name="Record">The record's number in that result, whatever the answer shows of it, counted from 1.</param>
+/// <param name="Repair">The repair's number in the record, counted from 1.</param>
+internal sealed record RepairName(string State, string Target, bool Debug, CheckMode Unit, int Record, int Repair)
+{
+    /// <summary>Reads a repair's name.</summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The name, or null where the text is not written as an answer writes one.</returns>
+    public static RepairName? Read(string text)
+        => text.Split(':') is [var state, var target, var debug, var unit, var record, var repair] && TryArguments.IsNumber(state) && Counted(record) is { } x && Counted(repair) is { } y &&
+            new RepairName(state, target, debug == "true", unit == "Test" ? CheckMode.Test : CheckMode.Product, x, y) is var read && read.ToString() == text ? read : null;
+
+    /// <inheritdoc/>
+    public override string ToString() => Invariant($"{this.State}:{this.Target}:{(this.Debug ? "true" : "false")}:{this.Unit}:{this.Record}:{this.Repair}");
+
+    private static int? Counted(string text) => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 0 ? number : null;
+}
+
+/// <summary>An edit as a client writes it: a document, named from the project's folder, and the one thing that becomes of it; or a repair.</summary>
+internal sealed record WrittenEdit(string? Document = null, string? Quote = null, string? New = null, string? Content = null, string? Create = null, bool Delete = false, string? As = null, RepairName? Repair = null)
+{
+    /// <summary>Reads an edit.</summary>
+    /// <param name="edit">The object.</param>
+    /// <param name="number">Its number in the list, counted from 1.</param>
+    /// <returns>The edit with its document and the one thing, or with a repair alone.</returns>
+    /// <exception cref="TryException">It has a member or a combination of members that no edit has.</exception>
+    public static WrittenEdit Read(JsonElement edit, int number)
+    {
+        var read = new WrittenEdit();
+        foreach (var member in edit.ValueKind == JsonValueKind.Object ? edit.EnumerateObject() : throw Bad("must be an object"))
+        {
+            var (name, value) = (member.Name, member.Value);
+            read = name switch
+            {
+                "document" => read with { Document = Text() },
+                "quote" => read with { Quote = Text() },
+                "new" => read with { New = Text() },
+                "content" => read with { Content = Text() },
+                "create" => read with { Create = Text() },
+                "delete" => value.ValueKind == JsonValueKind.True ? read with { Delete = true } : throw Bad($"has \"delete\":{DiagnosticText.Bound(value.GetRawText()).Text}: send \"delete\":true, or leave it out"),
+                "as" => read with { As = TryArguments.IsNumber(Text()) ? value.GetString() : throw Bad("needs in \"as\" the number of a state that an answer showed") },
+                "repair" => read with { Repair = RepairName.Read(Text()) ?? throw Bad("needs in \"repair\" the text that an answer gives with a repair, such as 0570a0227154:x86_64-pc-windows-msvc:false:Product:17:1") },
+                _ => throw TryException.Refuse(RefusalReason.UnknownArgument, "edits", Invariant($"Edit {number} has a member \"{DiagnosticText.Bound(name).Text}\", which try does not know; an edit has document with quote and new, content, create, delete or as, or it has repair alone.")),
+            };
+
+            string Text() => value.ValueKind == JsonValueKind.String ? value.GetString()! : throw Bad($"needs a text in \"{name}\"");
+        }
+
+        var whole = (read.Content is null ? 0 : 1) + (read.Create is null ? 0 : 1) + (read.Delete ? 1 : 0) + (read.As is null ? 0 : 1);
+        return read switch
+        {
+            { Repair: not null } => read == new WrittenEdit(Repair: read.Repair) ? read : throw Bad("has \"repair\" with another member: a repair holds its document, its places and its texts"),
+            { Document: null or "" } => throw Bad("names no \"document\""),
+            { Quote: null, New: not null } when whole == 0 => throw Bad("has \"new\" without \"quote\": \"new\" takes the place of a quotation. To replace the whole document send \"content\""),
+            { Quote: not null, New: null } when whole == 0 => throw Bad("has \"quote\" without \"new\": say what takes its place, an empty text to delete it"),
+            { Quote: "" } => throw Bad("has an empty \"quote\", which stands everywhere: quote some text"),
+            _ when whole + (read.Quote is null && read.New is null ? 0 : 1) != 1 => throw Bad("must do exactly one thing: \"quote\" with \"new\", \"content\", \"create\", \"delete\" or \"as\""),
+            _ => read,
+        };
+
+        TryException Bad(string wrong) => TryException.Refuse(RefusalReason.BadArgument, "edits", Invariant($"Edit {number} {wrong}."));
     }
 }

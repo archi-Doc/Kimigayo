@@ -146,7 +146,8 @@ public sealed partial class Binding
 
         if (associated || target is null || !IsRuntimeStructCore(target))
         {
-            this.Record(site, BindingRequirement.InvalidTypeFormation, []);
+            // Without a target, a cast's Type is no `s/D` (BindCastTarget, SPEC 13.6.5): role 3, "target".
+            this.Record(site, BindingRequirement.InvalidTypeFormation, target is null ? [new(ProblemFactKind.Related, this.FactSite(site), 3)] : []);
             return false;
         }
 
@@ -206,15 +207,15 @@ public sealed partial class Binding
         plan.Mode = inPlace ? SubjectMode.Shared : SubjectMode.ByValue;
         var reach = new PatternReach(PatternAccessMode.Owned, null, OwnedPart: true);
         var matched = bound.HasAbstractPart ? this.CallableContractType(bound, this.ConstraintScope(expression)) : bound;
-        var handle = this.SelectLayers(plan, matched, structural: true, scope, ref reach, out var layers);
+        var handle = this.SelectLayers(plan, matched, scope, ref reach, out var layers);
         if (ReferenceEquals(handle.Symbol, this.Library.Option))
         {
-            this.AddTest(plan, matched, handle, reach, layers, AdtDef.Case(handle, this.Library.OptionSome), end: 3);
+            this.AddTest(plan, matched, reach, layers, AdtDef.Case(handle, this.Library.OptionSome), end: 3);
             matched = handle.Components[0];
-            handle = this.SelectLayers(plan, matched, structural: true, scope, ref reach, out layers);
+            handle = this.SelectLayers(plan, matched, scope, ref reach, out layers);
         }
 
-        this.AddTest(plan, matched, handle, reach, layers, null, plan.PositionStorage.Count + 2);
+        this.AddTest(plan, matched, reach, layers, null, plan.PositionStorage.Count + 2);
         var cast = plan.PositionStorage.Count - 1;
         if (NeverFits(bound))
         {

@@ -6,7 +6,7 @@
 //   storage Origin name (ReportUndeclaredStorageOrigin over Binding.Storage's StorageType, TypeNameSpan), a result that must write its
 //   Origin (ReportUnwrittenOrigin), an absent slot (ReportAbsentSlot), a name barred to a named nested function (ReportBarredOrigin) and a
 //   Name of a callable's header (ReportHeaderName, with its repair, WithoutHeaderName), each a ReportProblem row; the omitted-result Note
-//   (OmittedResultNote); an Origin relation record's end displays (OriginDisplay, SlotProjection, OriginIncludes), the atom that
+//   (OmittedResultNote); an Origin relation record's end displays (OriginDisplay, OriginWords, PlaceName, SlotProjection, OriginIncludes), the atom that
 //   supplied a row's record's end (RowSupplier) and the Borrow that supplies an end (BorrowSource, LocalBorrow), which the records of
 //   Binding.Diagnostics.cs and A5's through the publication's Relation row show and relate.
 // - Inputs: the failing node and the facts its check recorded in BindingReport (R7-E4 E4c: Related by role, Instance, Reasons and
@@ -83,12 +83,16 @@ public sealed partial class Binding
     private static Koto? SubjectOf(BoundOrigin origin)
         => origin is { Kind: OriginKind.Inference, Binder: MatchKoto or ForKoto or SyntaxFormKoto { Akind: KotoKind.NamedTerm } } ? KotoHelper.UnwrapParentheses(DeclaringPart(origin.Binder)!) : null;
 
-    // SPEC 23.1: an Origin by its display kind and string, one row per kind of Origin a record names and no default (PLAN G239): an
-    // Origin expression for static, a parameter or receiver, a slot (a parameter's projection, SlotProjection) or a meet; the source
-    // text of a Borrow, or of its Place, for a body-local finite Origin; the Type occurrence of an omitted slot, the local of a region
-    // and the node of an Open stand-in, the one its fact names where the check failed (`node`: an evidence variable's occurrence; PLAN
-    // G2342), else its Binder. Any other Origin is a broken contract.
+    // An Origin that a relation record names: its row; one without a row is a broken contract (PLAN G239).
     private static DiagnosticOrigin OriginDisplay(BoundOrigin origin, Koto? value, bool typeLevel = false, Koto? node = null)
+        => OriginWords(origin, value, typeLevel, node) ?? throw new InvalidOperationException($"A record names an Origin of kind {origin.Kind} that no display row shows (InternalInvariant; PLAN G239).");
+
+    // SPEC 23.1: an Origin by its display kind and string, one row per kind of Origin a record names, null for any other (PLAN G239): an
+    // Origin expression for static, a parameter or receiver, a slot (a parameter's projection, SlotProjection) or a meet; the source
+    // text of a Borrow, or its Place (PlaceName), for a body-local finite Origin; the Type occurrence of an omitted slot, the local of a
+    // region and the node of an Open stand-in, the one its fact names where the check failed (`node`: an evidence variable's occurrence;
+    // PLAN G2342), else its Binder. A declaration is shown by its Name and any other syntax by its first line (Words): no line break.
+    private static DiagnosticOrigin? OriginWords(BoundOrigin origin, Koto? value, bool typeLevel, Koto? node)
     {
         switch (origin.Kind)
         {
@@ -107,7 +111,7 @@ public sealed partial class Binding
 
                 return new("expression", "(" + string.Join(" and ", parts) + ")");
             case OriginKind.Parameter when origin.Occurrence is GenericParameterKoto declaration:
-                return new("omitted", declaration.ToString()); // SPEC 8.1.1, 23.1: the outer Origin `o` of a pair binder.
+                return Words("omitted", declaration); // SPEC 8.1.1, 23.1: the outer Origin `o` of a pair binder.
             case OriginKind.Parameter:
                 return new("expression", origin.Binder is DeclarationContainerKoto && !typeLevel ? "self." + origin.Name : origin.Name);
             case OriginKind.ConstraintSet when FixedByResult(origin):
@@ -117,32 +121,52 @@ public sealed partial class Binding
             case OriginKind.Inference when origin.Occurrence is null && SubjectOf(origin) is { } subject:
                 // SPEC 15.1.6: a Subject Place's region (slot -1) by the Borrow of its Subject; a variable its held Subject forms (FormBindingTypes)
                 // as the Subject's omitted Origin.
-                return new(origin.Slot == -1 ? "borrow" : "omitted", subject.ToString());
+                return Words(origin.Slot == -1 ? "borrow" : "omitted", subject);
             case OriginKind.Inference when origin is { Occurrence: null, Binder: { } local } && IsRegionOwner(local):
-                // A local's region (LocalRegionSlot) by the local's name, as a Closure body names it. A VariableKoto's name is its
-                // NameKoto's: its symbol, keyed by the declaration, keeps its first name when an edit replaces the NameKoto (Indexing
-                // redeclares only a renamed Pattern binding, and a for slot's name is its own key).
-                return new("omitted", local is VariableKoto declared ? declared.NameKoto.IdentifierName : HirTables.Symbol(local)!.Name);
+                return new("omitted", LocalName(local)); // A local's region (LocalRegionSlot), as a Closure body names it.
             case OriginKind.Input when NameOf(origin) is { } name:
                 return new("expression", name);
             case OriginKind.Input or OriginKind.Inference when OmittedAt(origin, node) is { } occurrence:
                 return SlotProjection(occurrence, origin.Kind == OriginKind.Input ? origin.TargetSlot : origin.Slot) is { } projection
-                    ? new("expression", projection) : new("omitted", occurrence.ToString());
+                    ? new("expression", projection) : Words("omitted", occurrence);
             case OriginKind.Projection when origin is { Binder: FunctionKoto { IsAnonymous: true }, Slot: ClosureValueSlot } && value is null: // ρ, unless a Borrow supplies it.
                 return new("closure", "call receiver");
             case OriginKind.Projection or OriginKind.Anchor:
-                // The Borrow that supplies it by its text, explicit or an implicit Borrow's argument; without one, the Place: a local or a
-                // parameter by name, a constructor's or destructor's receiver (and its helper borrow) as self, and a temporary by its text.
-                var text = value is not null ? KotoHelper.UnwrapParentheses(value).ToString()
-                    : origin.Slot is HelperSlot or ReceiverSlot ? "self"
-                    : origin.Binder is VariableKoto variable ? variable.NameKoto.IdentifierName
-                    : origin.Binder is FunctionKoto function && origin.Slot >= 0 && origin.Slot < function.Parameters.Count ? function.Parameters[origin.Slot].InternalName
-                    : origin.Binder!.ToString(); // OriginAtom gives every Projection and Anchor its binder.
-                return new("borrow", text);
+                // The Borrow that supplies it by its text, explicit or an implicit Borrow's argument; without one, the Place: by its Name, and a
+                // temporary by its text. OriginAtom gives every Projection and Anchor its binder.
+                return value is not null ? Words("borrow", KotoHelper.UnwrapParentheses(value))
+                    : PlaceName(origin) is { } place ? new("borrow", place) : Words("borrow", origin.Binder!);
             default:
-                throw new InvalidOperationException($"A record names an Origin of kind {origin.Kind} that no display row shows (InternalInvariant; PLAN G239).");
+                return null;
+        }
+
+        // A line that ends with an opening parenthesis, as the unparser writes one around a body, says nothing alone: the next one is joined to it.
+        static DiagnosticOrigin Words(string kind, Koto syntax)
+        {
+            var lines = syntax.ToString()!.ReplaceLineEndings("\n").Split('\n'); // A literal keeps the source's own line ends.
+            var (text, next) = (lines[0], 1);
+            for (; next < lines.Length && text.EndsWith('('); next++)
+            {
+                text += lines[next].TrimStart();
+            }
+
+            return new(kind, next < lines.Length ? text + DiagnosticText.Elision : text);
         }
     }
+
+    // SPEC 23.1, 15.6.5: the Name of the Place that a Projection's binder declares, by the slot's role (RoleOf): a constructor's or destructor's
+    // receiver (and its helper borrow), an input, an environment binding, or a local or a Property; null for a temporary.
+    private static string? PlaceName(BoundOrigin origin) => RoleOf(origin) switch
+    {
+        ProjectionRole.Receiver or ProjectionRole.Helper => "self",
+        ProjectionRole.Parameter => InputName(origin.Binder!, origin.Slot),
+        ProjectionRole.Environment => HirTables.ClosureStorage((FunctionKoto)origin.Binder!)!.Storage[EnvironmentSlot(origin.Slot)].Source.Name, // EnvironmentSlot is its own inverse.
+        _ => ReferenceEquals(DeclaringPart(origin.Binder!), origin.Binder) ? LocalName(origin.Binder!) : null,
+    };
+
+    // The Name of a local, a Pattern binding or a for slot. A VariableKoto's is its NameKoto's: its symbol, keyed by the declaration, keeps its
+    // first name when an edit replaces the NameKoto (Indexing redeclares only a renamed Pattern binding, and a for slot's name is its own key).
+    private static string LocalName(Koto local) => local is VariableKoto declared ? declared.NameKoto.IdentifierName : HirTables.Symbol(local)!.Name;
 
     // Whether `atom` is `whole` or one of the operands of its meet, at any depth.
     private static bool OriginIncludes(BoundOrigin whole, BoundOrigin atom)
@@ -211,8 +235,9 @@ public sealed partial class Binding
 
     // SPEC 15.4.3 rule 2, 23.1.3: a result that omits its Origin where `signature`'s inputs lend several (LendsOneOrigin's record, its facts for each lender), at the
     // omitted layer or Type name. A candidate writes each lent Origin that has a name and, where all have one and none is it already, their meet; a Type of
-    // several slots gets none. Each ends this record: what the body gives is a requirement of its own. The Note says what a choice promises, and how a pair takes a name.
-    private static void ReportUnwrittenOrigin(Koto slot, DiagnosticCollection? store, in BindingProblem problem, FunctionKoto signature, ReadOnlySpan<ProblemFact> facts)
+    // several slots gets none. Each ends this record: what the body gives is a requirement of its own. The Note says what a choice promises, and how an input
+    // without a name takes one.
+    private static void ReportUnwrittenOrigin(Koto slot, DiagnosticCollection? store, in BindingProblem problem, Koto signature, ReadOnlySpan<ProblemFact> facts)
     {
         if (store is null)
         {
@@ -220,31 +245,37 @@ public sealed partial class Binding
         }
 
         var (lenders, related) = (new string[facts.Length], new (string Role, Koto In, SourceSpan Span, string? Label)[facts.Length]);
-        var (origins, unnamed, notes) = (new List<string>(), new List<FunctionParameterKoto>(), new List<string>());
+        var (origins, unnamed, notes) = (new List<string>(), new List<(string Input, Koto Type, string Way)>(), new List<string>());
         var (every, least) = (true, false);
         for (var i = 0; i < facts.Length; i++)
         {
-            var parameter = signature.Parameters[(int)(facts[i].Value >> 3)];
-            lenders[i] = parameter.InternalName;
-            related[i] = ("parameter", signature, SourceSpan.FromBounds(parameter.InternalNameSpan.Start, Math.Max(parameter.InternalNameSpan.End, parameter.Type.Span.End)), null);
+            var input = (int)(facts[i].Value >> 3);
+            var (name, type) = (InputName(signature, input), InputType(signature, input)!);
+            var start = signature is FunctionKoto function ? function.Parameters[input].InternalNameSpan : name.Length == 0 ? type.Span : ((FunctionTypeKoto)signature).InputNames![input].Span;
+            lenders[i] = name.Length == 0 ? $"input {input + 1}" : name;
+            related[i] = ("parameter", signature, SourceSpan.FromBounds(start.Start, Math.Max(start.End, type.Span.End)), null);
             least |= (facts[i].Value & 2) != 0;
 
-            // What the input's own braces write, else the parameter's name (SPEC 15.2.1); an input `s/T` without braces has none (8.1.1).
-            if ((UseNode(parameter.Type) is TypeSemanticsKoto { Type: not null, OriginExpression: { } written } ? written.ToString()
-                : (facts[i].Value & 4) != 0 ? null : parameter.InternalName) is { } origin)
+            // What the input's own braces write, else its Name (SPEC 15.2.1), which a Function Type's may lack (15.3.4); an input `s/T` without braces has none (8.1.1).
+            var pair = (facts[i].Value & 4) != 0;
+            if ((UseNode(type) is TypeSemanticsKoto { Type: not null, OriginExpression: { } written } ? written.ToString() : pair ? string.Empty : name) is { Length: > 0 } origin)
             {
                 origins.Add(origin);
                 if (notes.Count == 0 && origin != "static")
                 {
-                    notes.Add($"{{{origin}}} promises a value that lives as long as {parameter.InternalName}");
+                    notes.Add($"{{{origin}}} promises a value that lives as long as {lenders[i]}");
                 }
             }
             else
             {
                 every = false;
-                if ((facts[i].Value & 1) != 0)
+                if (!pair)
                 {
-                    unnamed.Add(parameter);
+                    unnamed.Add((lenders[i], type, $"a Name, as in name: {type},"));
+                }
+                else if ((facts[i].Value & 1) != 0 && type is TypeSemanticsKoto { SemanticsParameter: { } semantics })
+                {
+                    unnamed.Add((lenders[i], type, type.ToString().Insert(semantics.Length, "{q}") + " with {origin q} in the header"));
                 }
             }
         }
@@ -255,10 +286,10 @@ public sealed partial class Binding
             notes.Add($"{meet} promises the {(facts.Length == 2 ? "shorter of the two" : "shortest of them")}");
         }
 
-        if (unnamed is [{ Type: TypeSemanticsKoto { SemanticsParameter: { } semantics } pair } first, ..])
+        if (unnamed is [var first, ..])
         {
             var several = unnamed.Count > 1;
-            notes.Add($"{string.Join(" and ", unnamed.Select(static x => $"{x.InternalName}: {x.Type}"))} name{(several ? string.Empty : "s")} no Origin; {pair.ToString().Insert(semantics.Length, "{origin q}")} gives {(several ? first.InternalName : "it")} one");
+            notes.Add($"{string.Join(" and ", unnamed.Select(static x => $"{x.Input}: {x.Type}"))} name{(several ? string.Empty : "s")} no Origin; {first.Way} gives {(several ? first.Input : "it")} one");
         }
 
         DiagnosticRepairFact[]? repairs = null;
@@ -343,7 +374,7 @@ public sealed partial class Binding
     {
         var (signature, entries) = (name.Parent!, place.OriginEntries!);
         if (name.CodeContext.SourceDocument is not { SourceText: var source } document || signature is FunctionKoto { IsVirtual: true } ||
-            (HirTables.Symbol(signature) is { } symbol && this.Specializations(symbol) is not null) || this.UsesOf(name, signature) is not { } uses)
+            (HirTables.Symbol(signature) is { } symbol && this.Specializations(symbol) is not null) || (this.originUseWalk ??= new()).Find(name.IdentifierName, signature) is not { } uses)
         {
             return null;
         }
@@ -359,7 +390,7 @@ public sealed partial class Binding
         List<DiagnosticEditFact> edits = [store.Edit(header, string.Empty, document), store.Edit(braces, string.Empty, document)];
         foreach (var use in uses)
         {
-            if (ReferenceEquals(use, KotoHelper.UnwrapParentheses(entries.Items[EntryOf(entries, name)].Value)))
+            if (ReferenceEquals(use, KotoHelper.UnwrapParentheses(entries.Items[EntryOf(entries, name)].Value)) || !this.FindsHeader(name.IdentifierName, use, signature))
             {
                 continue;
             }

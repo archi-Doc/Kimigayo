@@ -14,10 +14,10 @@ namespace Kimi.Mcp;
 internal readonly record struct AnswerPlace(int List, int Item)
 {
     /// <summary>The position of the files read, which an answer shows only where it begins at them.</summary>
-    public const int Files = 3;
+    public const int Files = 5;
 
     /// <summary>The lists in an answer's order, named as in its JSON.</summary>
-    private static readonly string[] Lists = ["notChecked", "diagnostics", "changed", "files"];
+    private static readonly string[] Lists = ["notChecked", "edited", "repaired", "diagnostics", "changed", "files"];
 
     /// <summary>Reads a place.</summary>
     /// <param name="text">The text.</param>
@@ -44,7 +44,7 @@ internal static class AnswerPage
     public static (string Text, string Json) Cut(TryAnswer whole, TryArguments asked, int maximum = Maximum)
     {
         var start = asked.Start is { } text ? AnswerPlace.Read(text)!.Value : new(0, 1);
-        int[] counts = [whole.NotChecked.Count, whole.Diagnostics.Count, whole.Changed?.Count ?? 0, whole.Files.Count];
+        int[] counts = [whole.NotChecked.Count, whole.Edited?.Count ?? 0, whole.Repaired?.Count ?? 0, whole.Diagnostics.Count, whole.Changed?.Count ?? 0, whole.Files.Count];
         if (start.Item > counts[start.List])
         {
             throw TryException.Refuse(RefusalReason.StartPastTheEnd, "start", Invariant($"The answer has no place {start}: that list has {counts[start.List]} entries."));
@@ -65,8 +65,10 @@ internal static class AnswerPage
             {
                 NotChecked = Slice(0, whole.NotChecked)!,
                 LookedBelow = start.List == 0 ? whole.LookedBelow : null,
-                Diagnostics = Slice(1, whole.Diagnostics)!,
-                Changed = Slice(2, whole.Changed),
+                Edited = Slice(1, whole.Edited),
+                Repaired = Slice(2, whole.Repaired),
+                Diagnostics = Slice(3, whole.Diagnostics)!,
+                Changed = Slice(4, whole.Changed),
                 Files = start.List == AnswerPlace.Files ? Slice(AnswerPlace.Files, whole.Files)! : whole.Files with { Items = null, Next = asked with { Start = new AnswerPlace(AnswerPlace.Files, 1).ToString() } },
             };
             return (next is null && asked.Start is null ? page : page with { Part = new(start.ToString(), next) }, next);
@@ -92,15 +94,24 @@ internal static class AnswerPage
         }
     }
 
-    /// <summary>Forms a failure, with as many of the projects that it lists as fit.</summary>
+    /// <summary>Forms a failure, with as many of the projects that it lists as fit, or of the places that it lists for each edit; where the edits do not fit with
+    /// one place each, with as many edits as do.</summary>
     /// <param name="failure">The failure.</param>
     /// <returns>Both forms.</returns>
     public static (string Text, string Json) Cut(TryFailure failure)
-        => Fill(failure.Projects?.Count ?? 0, Maximum, taken =>
-        {
-            var part = failure.Projects is { Items: { } items } projects ? failure with { Projects = projects with { Items = items[..taken] } } : failure;
-            return (AnswerText.Of(part), JsonSerializer.Serialize(part, McpJsonContext.Plain.TryFailure));
-        }) ?? Cut(new TryFailure(failure.Failure, failure.Message, failure.Reason, failure.Argument));
+    {
+        var edits = failure.Edits?.Items ?? [];
+        var most = Math.Max(failure.Projects?.Items!.Length ?? 0, edits.Max(static x => x.Places?.Items!.Length) ?? 0);
+        return Fill(most, Maximum, taken => Form(failure with { Projects = First(failure.Projects, taken), Edits = Shown(edits.Length, taken) })) ??
+            Fill(edits.Length, Maximum, taken => Form(failure with { Projects = null, Edits = Shown(taken, 1) })) ??
+            Form(new(failure.Failure, failure.Message, failure.Reason, failure.Argument));
+
+        AnswerList<FailedEdit>? Shown(int count, int places) => failure.Edits is null ? null : failure.Edits with { Items = Array.ConvertAll(edits[..count], x => x with { Places = First(x.Places, places) }) };
+
+        static AnswerList<T>? First<T>(AnswerList<T>? list, int taken) => list is null ? null : list with { Items = list.Items![..Math.Min(taken, list.Items!.Length)] };
+
+        static (string Text, string Json) Form(TryFailure part) => (AnswerText.Of(part), JsonSerializer.Serialize(part, McpJsonContext.Plain.TryFailure));
+    }
 
     // The form with the most entries that fits, or null where not even one does. Whole forms are measured: what is behind a cut decides how the
     // cut is told, so no sum of the entries' sizes is the size of the answer.

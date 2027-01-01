@@ -1128,6 +1128,24 @@ public partial class ContractBindingTest
     [InlineData("contract C: Copy\n    func f(self: ref/Self) -> i32\nstruct S\n    Self is Copy\n    Self is C\n    var x: i32", "MissingContractImplementation_Kd")] // c1-k-m-copy
     public void ARefutedPartKeepsItsRecordBesideTheChecksOwnRecords(string source, string codes) => AssertBindingCodes(source, codes);
 
+    // SPEC 8.6.3, 9.1, 23.1.2: each requirement that a Type fails is a record at the one clause, and its last fact names the requirement: the Contract, the
+    // Name and a function's Type parameters and input Types, which tell overloads apart. So does one that fails an Origin condition or a Callable premise.
+    [Theory]
+    [InlineData("contract C\n    func put(self: ref/Self, x: i32) -> i32\n    func put(self, x: string) -> i32\nstruct S\n    Self is C", "Missing C.put(ref/Self, i32) | Missing C.put(ref/Self, string)")]
+    [InlineData("contract C\n    func one() -> i32\n    func take<T, s/U>(x: T, y: Option<s/U>)\nstruct S\n    Self is C", "Missing C.one() | Missing C.take<T, s/U>(T, Option<s/U>)")]
+    [InlineData("contract P\n    func f(self: ref/Self) -> i32\ncontract C: P\n    func f(self: ref/Self) -> i32\nstruct S\n    Self is C", "Missing P.f(ref/Self) | Missing C.f(ref/Self)")]
+    [InlineData("contract C\n    func one(self: ref/Self) -> i32\n    func two(self: ref/Self) -> i32\nstruct S\n    Self is C\n    public func one(self: ref/Self) -> bool => true\n    public func two(self: ref/Self) -> bool => true", "Incompatible C.one(ref/Self) | Incompatible C.two(ref/Self)")]
+    [InlineData("contract C\n    property width: i32 has get\n    property height: i32 has get\nstruct S\n    Self is C", "Incompatible C.width | Incompatible C.height")]
+    [InlineData("contract C\n    func one(self: ref/Self, x: i32) -> i32\n    func two(self: ref/Self, x: i32) -> i32\nstruct S<T>\n    Self is C when T is i32\n    public func one(self: ref/Self, x: i32) -> i32 => 1\n    public func one(self: ref/Self, x: T) -> i32 => 2\n    public func two(self: ref/Self, x: i32) -> i32 => 1\n    public func two(self: ref/Self, x: T) -> i32 => 2", "Ambiguous C.one(ref/Self, i32) | Ambiguous C.two(ref/Self, i32)")]
+    [InlineData("contract C\n    associate X\nstruct S\n    internal alias Mine = Self.X\n    Self is C\n    associate X is Mine", "InvalidAssociatedType C.X")]
+    [InlineData("group A\n    public contract C\n        func f(self: ref/Self) -> i32\ngroup B\n    public contract C\n        func f(self: ref/Self) -> i32\ncontract D: A.C, B.C\nstruct S\n    Self is D", "Missing A.C.f(ref/Self) | Missing B.C.f(ref/Self)")]
+    [InlineData("contract Codec\n    func read(self: ref/Self) -> i32\n    func read<T>(self: ref/Self) -> Option<T>\nstruct Buffer\n    Self is Codec\n    let size: i32", "Missing Codec.read(ref/Self) | Missing Codec.read<T>(ref/Self)")]
+    [InlineData("contract Desk\n    associate Finder{origin o}\n    func show {origin u} (self: ref/Self, find: ref/Self.Finder{u}) -> ref{u}/string\n    func show {origin u} (self: ref/Self, find: ref/Self.Finder{u}, times: i32) -> ref{u}/string\nstruct Find {origin x, origin o}\n    public let first: (ref{x}/Array<string>) -> ref{o}/string\nstruct Names {origin x}\n    Self is Desk\n    associate Finder{origin o} is Find{x: x, o: o}\n    let all: ref{x}/Array<string>\n    public func show(self: ref/Self, find: ref/Find{x: x}) -> ref{find.o}/string => find.first(self.all)\n    public func show(self: ref/Self, find: ref/Find{x: x}, times: i32) -> ref{find.o}/string => find.first(self.all)", "Incompatible Desk.show(ref/Self, ref/Self.Finder{u}) | Incompatible Desk.show(ref/Self, ref/Self.Finder{u}, i32)")]
+    [InlineData("contract Mapper\n    func map<F>(self: ref/Self, f: ref/F) -> i32\n        F is Callable<(i32) -> i32>\n    func map<F>(self: ref/Self, f: ref/F, from: i32) -> i32\n        F is Callable<(i32) -> i32>\nstruct Table\n    Self is Mapper\n    let size: i32\n    public func map<F>(self: ref/Self, f: ref/F) -> i32\n        F is Callable<(i32) -> i32>\n            effect confined\n        return f(1)\n    public func map<F>(self: ref/Self, f: ref/F, from: i32) -> i32\n        F is Callable<(i32) -> i32>\n            effect confined\n        return f(from)", "Incompatible Mapper.map<F>(ref/Self, ref/F) | Incompatible Mapper.map<F>(ref/Self, ref/F, i32)")]
+    public void AConformancesRecordNamesItsRequirement(string source, string records)
+        => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.Check(source + "\n").Diagnostics.Where(static x => x.Related?.Any(static related => related.Role == "requirement") == true).Select(static x =>
+            $"{x.Code.Replace("ContractImplementation_Kd", null, StringComparison.Ordinal).Replace("Binding_Kd", null, StringComparison.Ordinal).Replace("_Kd", null, StringComparison.Ordinal)} {(x.Reason is [.., { Name: "requirement" } fact] ? fact.Value : "no fact")}")));
+
     // SPEC 8.3.1, 8.6.3, 23.1.2 (Q-1830; PLAN G893, G1352): a conformance whose comparison with a requirement is an Error rests on what failed, and has
     // no record beside it: an attribute that is not read, on the declaration, on a parameter or on a Property; a misspelled Type or Contract name in the
     // implementation, in the requirement or in the condition; a Type that is less accessible; a failed Field. A Signature that does not fit is a failure of its own, whatever
@@ -1429,7 +1447,7 @@ public partial class ContractBindingTest
     [Theory]
     [InlineData("", "(ref/i32) -> i32", "(ref{static}/i32) -> i32", true)]
     [InlineData(" {origin a}", "(ref/i32) -> i32", "(ref{a}/i32) -> i32", true)]
-    [InlineData("", "(ref/i32, ref/i32) -> ref/i32", "(ref/i32, ref{static}/i32) -> ref/i32", true)]
+    [InlineData("", "(a: ref/i32, b: ref/i32) -> ref{a and b}/i32", "(a: ref/i32, ref{static}/i32) -> ref{a}/i32", true)]
     [InlineData("", "(ref/i32, ref{static}/i32) -> i32", "(ref{static}/i32, ref/i32) -> i32", true)]
     [InlineData("", "(ref/i32) -> ref/i32", "(ref/i32) -> ref{static}/i32", true)]
     [InlineData("", "((ref/i32) -> i32) -> i32", "((ref{static}/i32) -> i32) -> i32", true)]

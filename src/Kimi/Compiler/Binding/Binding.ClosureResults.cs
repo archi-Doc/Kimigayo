@@ -195,8 +195,8 @@ public sealed partial class Binding
     // over regions with no upper bound, invariant ones alone over regions with no source, each with no lower bound that leads to a fixed or finite
     // Origin). It stands for every caller where a fixed Origin leads to a region it stands for at a contravariant position (15.8.2: only
     // `static` outlives it). Temporary in any other result, each remainder with one owner: PLAN G2769 (its chain read and fits-only source) for a
-    // contravariant region whose upper bounds lead from no fixed Origin and an invariant region whose only source is a well-formedness
-    // bound; PLAN G1982 (1) for positions of several variances, where each call solves the region too (15.8.2), and an invariant region with a fixed
+    // contravariant region whose upper bounds lead from no fixed Origin (an invariant region whose only source is a well-formedness
+    // bound is published as that source, HeldValue); PLAN G1982 (1) for positions of several variances, where each call solves the region too (15.8.2), and an invariant region with a fixed
     // lower end, which it is (15.3.6). What a callee writes through a Closure that such a result gives is
     // lost at its caller, so no argument but one at `static` may reach it (removal: PLAN G1982, once both PLAN G2433, a Closure's own storage,
     // and PLAN G2664 have landed).
@@ -247,15 +247,18 @@ public sealed partial class Binding
             : kept is null ? valueless : this.Meet(kept, valueless);
     }
 
-    // SPEC 15.8.2, 15.4.4, 15.3.4, 8.10 (PLAN G2269): what `bound`, the longer end of a fit that `body`, a literal's inside a local's
-    // initializer, made to `omitted`, an Origin that the initializer omits, gives that Origin: the admissible sources of `bound` in each
+    // SPEC 15.8.2, 15.4.4, 15.3.4, 8.10 (PLAN G2269): what `row`, a fit that a literal's body inside a local's initializer made to its shorter
+    // end `omitted`, an Origin that the initializer omits, gives that Origin: the admissible sources of its longer end `bound` in each
     // literal from `body` outward, and of them those that the body of `omitted` classes; null with none (an Origin with no bound has no
-    // candidate, never an invented `static`, SPEC 15.4.4). `omitted` is no bound of itself. The receiver Origin of a Closure is one only
+    // candidate, never an invented `static`, SPEC 15.4.4). What the body proves to outlive `omitted` by its own premises, whatever value that takes, is no
+    // bound: `omitted` itself, what the well-formedness of the literal's inputs relates to it, and `static`, as a callee's relation that holds
+    // unconditionally gives none (SPEC 15.3.6, 7.7.1; PLAN G4210). The receiver Origin of a Closure is one only
     // where that Closure's body is the body of `omitted` or encloses it: a literal's own ρ reaches that body through its Type (RootOf), but
     // no result that leaves its call depends on it. What is left out stays in the fit's row, which `body` judges. The regions of a body are
     // read at a position of a Type (ResolveLocalResultOrigins), so the bound is read as the Origin of `ref/()`, a covariant one.
-    private BoundOrigin? PublishedBound(BoundOrigin bound, ExecutableBody body, BoundOrigin omitted)
+    private BoundOrigin? PublishedBound(in BindingObligation row)
     {
+        var (bound, body, omitted) = (row.Longer!, row.Body, row.Shorter!);
         for (; body != omitted.Body && body.Definition?.Declaration is FunctionKoto { IsAnonymous: true } literal; body = EvaluatingBody(body))
         {
             var resolved = this.ResolveLocalResultOrigins(this.types.Reference(SemanticsKind.Ref, BoundType.Unit, bound), body, null);
@@ -271,7 +274,7 @@ public sealed partial class Binding
         for (var i = 0; i < Math.Max(bound.Operands.Count, 1); i++)
         {
             var operand = bound.Kind == OriginKind.Intersection ? bound.Operands[i] : bound;
-            if (!ReferenceEquals(operand, omitted) && this.OneIn(operand, omitted.Body))
+            if (this.OneIn(operand, omitted.Body) && !this.ProvesOriginOutlives(operand, omitted, row.Use, row.Body, row.Cases))
             {
                 named = named is null ? operand : this.Meet(named, operand);
             }

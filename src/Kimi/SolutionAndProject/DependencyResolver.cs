@@ -444,14 +444,11 @@ internal sealed class DependencyResolver
         }
 
         var sources = new List<DependencySource>(listed.Length);
-        foreach (var source in listed)
+        foreach (var (source, _) in DependencyConfiguration.OwnSources(listed, tests, false))
         {
             this.cancellationToken.ThrowIfCancellationRequested();
-            if (tests?.Contains(source) != true)
-            {
-                var (content, failure) = this.source.ReadSourceOrFailure(source);
-                sources.Add(new(Path.GetFileName(source), content, failure));
-            }
+            var (content, failure) = this.source.ReadSourceOrFailure(source);
+            sources.Add(new(Path.GetFileName(source), content, failure));
         }
 
         input = new(path, file, sources.ToArray());
