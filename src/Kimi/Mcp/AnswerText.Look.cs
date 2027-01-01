@@ -115,7 +115,7 @@ internal static partial class AnswerText
         if (answer.Name is { } name)
         {
             var (found, searched) = (answer.Found == 0 ? "none" : Invariant($"{answer.Found}"), place is null ? $"the {Number(answer.Sources!.Value, "source")} of the project" : place.Declaration is null ? place.Document : $"{place.Declaration} in {place.Document}");
-            var title = Invariant($"OUTLINE, Names that contain {name} ({count}): {found} of the {Number(answer.Searched!.Value, "declaration")} that could be read in {searched}{tests}, excluded ones included.{told} Capital and small letters are different. Local variables and parameters have no entry; {(place is null ? "the library and the dependencies were not searched" : "nothing else was searched")}.");
+            var title = Invariant($"OUTLINE, Names that contain {DiagnosticText.Bound(name).Text} ({count}): {found} of the {Number(answer.Searched!.Value, "declaration")} that could be read in {searched}{tests}, excluded ones included.{told} Capital and small letters are different. Local variables and parameters have no entry; {(place is null ? "the library and the dependencies were not searched" : "nothing else was searched")}.");
             return (title, title);
         }
 

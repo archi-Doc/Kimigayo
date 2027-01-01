@@ -595,7 +595,7 @@ public sealed class McpLookTest : IDisposable
             Assert.Equal(sections.Length == 0 ? [] : section.Inside.Select(static x => (x.Name, x.Heading, x.Inside.Count)), sections.Select(static x => (x.GetProperty("name").GetString()!, x.GetProperty("heading").GetString()!, x.TryGetProperty("inside", out var inside) ? inside.GetInt32() : 0)));
         }
 
-        Assert.True(cut >= 3 && named > 15, $"{cut} in parts, {named} without what is inside");
+        Assert.True(cut is >= 3 and < 10 && named is > 15 and < 40, $"{cut} in parts, {named} without what is inside");
 
         var near = await Parts(client, (await client.LookAsync(new { section = "PEC" })).Json);
         Assert.InRange(near.Count, 2, 9);

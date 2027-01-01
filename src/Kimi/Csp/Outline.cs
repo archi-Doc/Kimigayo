@@ -45,31 +45,25 @@ internal sealed record ExcludedLines(int Line, int EndLine, Exclusion By);
 /// <param name="Text">The head as written.</param>
 internal sealed record Premise(string Text);
 
-/// <summary>An entry of an outline: a source, or one of its declarations with all that a text says of its contract. What is null is not there, or is not told.</summary>
+/// <summary>An entry of an outline: a source, or one of its declarations with all that a text says of its contract, each member as
+/// <c>look.output.schema.json</c> describes it. What is null is not there, or is not told.</summary>
 /// <param name="File">The source.</param>
 internal sealed record OutlineEntry(string File)
 {
-    /// <summary>Gets of a source how many outermost declarations it has; null where that is not told, or where nothing could be read.</summary>
     public int? Declarations { get; init; }
 
-    /// <summary>Gets why nothing is told of the source.</summary>
     public UnreadReason? Unread { get; init; }
 
-    /// <summary>Gets a value indicating whether the source has a syntax Error, so that a declaration of it may be missing; null for no.</summary>
     public bool? SyntaxErrors { get; init; }
 
-    /// <summary>Gets a value indicating whether the source is one of <c>TestSources</c>; null for no.</summary>
     public bool? ForTests { get; init; }
 
-    /// <summary>Gets the first line of the declaration, its comment and Attributes included, counted from 1; null for a source.</summary>
     public int? Line { get; init; }
 
     public int? EndLine { get; init; }
 
-    /// <summary>Gets the source, where <see cref="Declaration"/> means the declaration alone only together with it.</summary>
     public string? Document { get; init; }
 
-    /// <summary>Gets the shortest name that means the declaration alone; null where none does, and then its name as far as it goes is <see cref="Path"/>.</summary>
     public string? Declaration { get; init; }
 
     public string? Path { get; init; }
@@ -81,28 +75,22 @@ internal sealed record OutlineEntry(string File)
 
     public Premise? Premise { get; init; }
 
-    /// <summary>Gets how many declarations stand inside it that the outline does not show; null for none.</summary>
     public int? Inside { get; init; }
 
-    /// <summary>Gets a value indicating whether it is a struct that writes no <c>init</c>, so that it may have an implicit one (SPEC 6.3.6); null for no.</summary>
     public bool? NoInit { get; init; }
 
     public Exclusion? Excluded { get; init; }
 
-    /// <summary>Gets a value indicating whether its header has a syntax Error, so that its parts are a guess; null for no.</summary>
     public bool? Guessed { get; init; }
 
-    /// <summary>Gets the documentation comment without its marks.</summary>
     public string? Comment { get; init; }
 
-    /// <summary>Gets how many lines of the comment are left out; null for none.</summary>
     public int? CommentLinesLeftOut { get; init; }
 
     public string[]? Attributes { get; init; }
 
     public string? Signature { get; init; }
 
-    /// <summary>Gets how many lines of the signature are left out; null for none.</summary>
     public int? SignatureLinesLeftOut { get; init; }
 
     /// <summary>Gets the lines of its body that say what its use may rely on, in the order of the text: Constraints, Origin clauses, effect bounds, conditional conformances,
