@@ -15,7 +15,7 @@ namespace Kimi.Compiler;
 //   Type, giving the local's other omitted slots regions (LocalRegionSlot, each row its slot's variance in the Type). The regions of both,
 //   `let` or `var` alike, take the bounds the declaration records; once both declarations are resolved, HandOmittedBounds hands every
 //   omitted Origin's own bounds to its region, the one hand-over, before FixDeclaredRegions fixes a `let` local's regions in one close
-//   (Binding.LocalRegions.cs).
+//   (Binding.LocalRegions.cs). What an Origin that a Type in the declaration omits is once they have closed: OmittedRegion.
 // - Inputs: the local's declared and initializer Types, the bounds its initializer's fits recorded, and its declaration's rows (a nested
 //   body's published bounds; those over an Origin that the declaration replaced, which the one row writer records again on both ends).
 // - Outputs: the replacements of the local's two Origin declarations, the local's rewritten Types and annotation nodes, the discharged
@@ -68,6 +68,76 @@ public sealed partial class Binding
         }
 
         return origin;
+    }
+
+    // SPEC 15.4.4, 15.6.5: what a use after the declaration reads where it names such an Origin, itself or a meet's operand: that region as every use of the local reads it, its value
+    // where it has one (RegionValueAtUse), in a Callable comparison too: a literal's body was judged with the region equal to its candidate, so its contract is that of the value.
+    private BoundOrigin InitializerValue(BoundOrigin origin, Koto use)
+    {
+        if (origin.Kind == OriginKind.Intersection)
+        {
+            var image = new InitializerValueImage(this, use);
+            return this.MeetImage(origin, ref image, out _);
+        }
+
+        var slot = this.InitializerSlot(origin);
+        return ReferenceEquals(slot, origin) ? origin : this.RegionValueAtUse(slot, use, RegionCases.Every);
+    }
+
+    private readonly struct InitializerValueImage(Binding binding, Koto use) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => binding.InitializerValue(atom, use);
+    }
+
+    // SPEC 15.4.4: what `origin` is where a Type written in a local's declaration omits it: a region of the local where it is an Origin of the local's own Type. One of the annotation or of a Type
+    // argument is resolved with the declaration (DeclaredAtUse). One of the Type that a construction names (DeclaringSlotRegion; a Case has no Origin of its own) or that the expected Type alone gives
+    // (IsSlotVariable; SPEC 15.3.6) is a region of that call, which outlives the local's region alone, beside a join's meet that names itself.
+    private BoundOrigin OmittedRegion(BoundOrigin origin)
+    {
+        if (origin.Kind == OriginKind.Intersection)
+        {
+            var image = new OmittedRegionImage(this);
+            return this.MeetImage(origin, ref image, out _);
+        }
+
+        if (origin is not { Kind: OriginKind.Inference, Binder: { } written })
+        {
+            return origin;
+        }
+
+        if (!IsLocalRegion(origin))
+        {
+            return this.DeclaredAtUse(origin, written);
+        }
+
+        if (!IsDeclaringSlot(origin) && !IsSlotVariable(origin) && !(IsCallRegion(origin) && this.enumConstructions.TryGetValue(written, out _)))
+        {
+            return origin;
+        }
+
+        BoundOrigin? slot = null;
+        for (var i = 0; this.Region(origin) is { } row && i < row.BelowCount; i++)
+        {
+            var end = row.Below(i).Origin;
+            if (end.Operands.Contains(origin))
+            {
+                continue;
+            }
+
+            if (!SlotRegion(end) || (slot is not null && !ReferenceEquals(slot, end)))
+            {
+                return origin;
+            }
+
+            slot = end;
+        }
+
+        return slot ?? origin;
+    }
+
+    private readonly struct OmittedRegionImage(Binding binding) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => binding.OmittedRegion(atom);
     }
 
     // Whether `origin` is an Origin that `local`'s open initializer infers (OpenInitializer) at `use`, a variable no call opened.
@@ -123,8 +193,8 @@ public sealed partial class Binding
     {
         for (var i = begin; i < this.obligations.Count; i++)
         {
-            if (this.obligations[i] is { Kind: BindingObligationKind.OriginOutlives, OnlyChecks: false, Longer: { } longer, Shorter: { } shorter, Body.IsBody: true } row &&
-                row.Body != shorter.Body && this.InitializerInfers(shorter, row.Use, local) && this.PublishedBound(longer, row.Body, shorter) is { } published)
+            if (this.obligations[i] is { Kind: BindingObligationKind.OriginOutlives, OnlyChecks: false, Longer: not null, Shorter: { } shorter, Body.IsBody: true } row &&
+                row.Body != shorter.Body && this.InitializerInfers(shorter, row.Use, local) && this.PublishedBound(row) is { } published)
             {
                 this.RecordInitializerBound(shorter, published, row.Use, row.Cases.Fixed, row.Own);
             }

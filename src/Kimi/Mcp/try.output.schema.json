@@ -99,6 +99,13 @@
             }
           }
         },
+        "repaired": {
+          "description": "The repairs among the edits, each as the state that was edited offers it. What it requires was open there, and the check of this answer is its only proof. Absent without repairs.",
+          "type": "object",
+          "required": ["count"],
+          "additionalProperties": false,
+          "properties": { "count": { "$ref": "#/$defs/count" }, "since": { "$ref": "#/$defs/number", "description": "The state that was edited; it stands with items." }, "first": { "$ref": "#/$defs/first" }, "items": { "type": "array", "items": { "$ref": "#/$defs/repair" } } }
+        },
         "diagnostics": {
           "type": "object",
           "required": ["count"],
@@ -152,7 +159,7 @@
       "additionalProperties": false,
       "properties": {
         "failure": { "$ref": "#/$defs/failureKind" },
-        "reason": { "enum": ["UnknownArgument", "BadArgument", "NoProject", "SeveralProjects", "UnknownTarget", "TargetNeeded", "AmbiguousBase", "StartWithoutBase", "StartPastTheEnd", "EditsWithoutBase", "EditsWithStart"] },
+        "reason": { "enum": ["UnknownArgument", "BadArgument", "NoProject", "SeveralProjects", "UnknownTarget", "TargetNeeded", "AmbiguousBase", "StartWithoutBase", "StartPastTheEnd", "EditsWithoutBase", "EditsWithStart", "RepairOfAnotherCheck", "NoSuchRepair"] },
         "argument": { "type": "string" },
         "message": { "type": "string" },
         "targets": { "type": "array", "items": { "type": "string" } },
@@ -275,6 +282,33 @@
         }
       }
     },
+    "repair": {
+      "description": "A change that a diagnostic proposes. required: what the check did not decide. Only a check of the edited files tells whether it is right.",
+      "type": "object",
+      "required": ["kind", "title", "edits", "verified", "required"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "type": "string" },
+        "title": { "type": "string" },
+        "facts": { "$ref": "#/$defs/facts" },
+        "edits": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["at", "text"],
+            "additionalProperties": false,
+            "properties": { "at": { "$ref": "#/$defs/place" }, "text": { "type": "string" }, "replaced": { "type": "string", "description": "What the edit takes, shortened; absent for an insertion." } }
+          }
+        },
+        "verified": { "type": "array", "items": { "type": "string" } },
+        "required": {
+          "type": "array",
+          "items": { "type": "object", "required": ["condition", "phrase"], "additionalProperties": false, "properties": { "condition": { "type": "string" }, "phrase": { "type": "string" } } }
+        },
+        "repair": { "type": "string", "description": "The text that asks for it as an edit: {\"repair\":\"...\"}. Absent where its unit was not checked to its end." }
+      }
+    },
     "diagnostic": {
       "type": "object",
       "required": ["code", "severity", "category", "units", "message"],
@@ -305,31 +339,7 @@
         "note": { "type": "string" },
         "repairs": {
           "type": "array",
-          "items": {
-            "type": "object",
-            "required": ["kind", "title", "edits", "verified", "required"],
-            "additionalProperties": false,
-            "properties": {
-              "kind": { "type": "string" },
-              "title": { "type": "string" },
-              "facts": { "$ref": "#/$defs/facts" },
-              "edits": {
-                "type": "array",
-                "minItems": 1,
-                "items": {
-                  "type": "object",
-                  "required": ["at", "text"],
-                  "additionalProperties": false,
-                  "properties": { "at": { "$ref": "#/$defs/place" }, "text": { "type": "string" }, "replaced": { "type": "string", "description": "What stands there now, shortened; absent for an insertion." } }
-                }
-              },
-              "verified": { "type": "array", "items": { "type": "string" } },
-              "required": {
-                "type": "array",
-                "items": { "type": "object", "required": ["condition", "phrase"], "additionalProperties": false, "properties": { "condition": { "type": "string" }, "phrase": { "type": "string" } } }
-              }
-            }
-          }
+          "items": { "$ref": "#/$defs/repair" }
         }
       }
     }

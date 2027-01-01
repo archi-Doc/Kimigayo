@@ -14,10 +14,10 @@ namespace Kimi.Mcp;
 internal readonly record struct AnswerPlace(int List, int Item)
 {
     /// <summary>The position of the files read, which an answer shows only where it begins at them.</summary>
-    public const int Files = 4;
+    public const int Files = 5;
 
     /// <summary>The lists in an answer's order, named as in its JSON.</summary>
-    private static readonly string[] Lists = ["notChecked", "edited", "diagnostics", "changed", "files"];
+    private static readonly string[] Lists = ["notChecked", "edited", "repaired", "diagnostics", "changed", "files"];
 
     /// <summary>Reads a place.</summary>
     /// <param name="text">The text.</param>
@@ -44,7 +44,7 @@ internal static class AnswerPage
     public static (string Text, string Json) Cut(TryAnswer whole, TryArguments asked, int maximum = Maximum)
     {
         var start = asked.Start is { } text ? AnswerPlace.Read(text)!.Value : new(0, 1);
-        int[] counts = [whole.NotChecked.Count, whole.Edited?.Count ?? 0, whole.Diagnostics.Count, whole.Changed?.Count ?? 0, whole.Files.Count];
+        int[] counts = [whole.NotChecked.Count, whole.Edited?.Count ?? 0, whole.Repaired?.Count ?? 0, whole.Diagnostics.Count, whole.Changed?.Count ?? 0, whole.Files.Count];
         if (start.Item > counts[start.List])
         {
             throw TryException.Refuse(RefusalReason.StartPastTheEnd, "start", Invariant($"The answer has no place {start}: that list has {counts[start.List]} entries."));
@@ -66,8 +66,9 @@ internal static class AnswerPage
                 NotChecked = Slice(0, whole.NotChecked)!,
                 LookedBelow = start.List == 0 ? whole.LookedBelow : null,
                 Edited = Slice(1, whole.Edited),
-                Diagnostics = Slice(2, whole.Diagnostics)!,
-                Changed = Slice(3, whole.Changed),
+                Repaired = Slice(2, whole.Repaired),
+                Diagnostics = Slice(3, whole.Diagnostics)!,
+                Changed = Slice(4, whole.Changed),
                 Files = start.List == AnswerPlace.Files ? Slice(AnswerPlace.Files, whole.Files)! : whole.Files with { Items = null, Next = asked with { Start = new AnswerPlace(AnswerPlace.Files, 1).ToString() } },
             };
             return (next is null && asked.Start is null ? page : page with { Part = new(start.ToString(), next) }, next);

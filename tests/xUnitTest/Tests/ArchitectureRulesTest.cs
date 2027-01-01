@@ -69,13 +69,12 @@ public class ArchitectureRulesTest
         "Binding.AssociatedTypes.cs=2;" +
         "Binding.Capabilities.Facts.cs=1;" +
         "Binding.Capabilities.cs=6;" +
-        "Binding.Check.cs=1;" +
+        "Binding.Check.cs=3;" +
         "Binding.ComparisonProofs.cs=1;" +
         "Binding.ComponentSummaries.cs=1;" +
         "Binding.ConditionalConformances.cs=1;" +
         "Binding.ConformanceConditions.cs=5;" +
         "Binding.ConstraintValidation.cs=10;" +
-        "Binding.Constraints.Substitution.cs=1;" +
         "Binding.Constraints.cs=9;" +
         "Binding.ContractAgreement.cs=1;" +
         "Binding.ContractMatching.cs=3;" +
@@ -300,6 +299,7 @@ public class ArchitectureRulesTest
         "Binding.CallableSelection.cs:SelectValueCall=1 declared",
         "Binding.CandidateEvaluation.cs:BetterCandidate=1 declared",
         "Binding.Capabilities.cs:TryLeafCapability=2 kind",
+        "Binding.Check.cs:ProduceFailures=1 record", // which of a construction and its name, one Type, records its clause
         "Binding.ClosureInstances.cs:ClosePartCore=1 unchanged",
         "Binding.ClosureResults.cs:FittedPart=1 unchanged",
         "Binding.ClosureResults.cs:PublishedParts=1 unchanged",
