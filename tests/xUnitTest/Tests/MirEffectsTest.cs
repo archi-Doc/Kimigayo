@@ -1236,7 +1236,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
         }
     }
 
-    // SPEC 4.9.6, 8.3.2, 8.15 (PLAN G4316): a published row asks its requirement at the Type that the body states, whose premise proves it, and not in its
+    // SPEC 4.9.6, 8.3.2, 8.15 (PLAN G4389): a published row asks its requirement at the Type that the body states, whose premise proves it, and not in its
     // case: `rc/Key` has no comparison, `ref/Key` no format. Under `U is Equatable` alone the callee is open, so a static that Key's own code may
     // replace conflicts while its content is lent; without a live Loan each is accepted. Fail-before: an internal error (CheckFaulted_Kd) in both.
     [Theory]
@@ -1263,7 +1263,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
         }
     }
 
-    // SPEC 4.9.6, 8.11.3, 8.11.4, 8.11.2 (PLAN G4316): a published row's input has the layer that the operation declares, whatever layers its argument's Type
+    // SPEC 4.9.6, 8.11.3, 8.11.4, 8.11.2 (PLAN G4389): a published row's input has the layer that the operation declares, whatever layers its argument's Type
     // has, and what stands below it is read as the body states it: a key given by value is asked at `U`, not at a handle's payload; a borrowed
     // key is destroyed without what it borrows; a test given by value has the bound that a premise states at `U`; and the proof that a static's
     // Type is Transferable reads the premise at `U`. Fail-before: the key at `U` accepted without a bound, the others refused with one.
