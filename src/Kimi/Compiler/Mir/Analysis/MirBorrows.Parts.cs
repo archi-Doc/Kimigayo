@@ -63,18 +63,8 @@ internal sealed partial class MirBorrows
 
     // A path's case Type; null where its slot failed, or the view makes what is above it a reference.
     private BoundType? TypeAt(int path)
-    {
-        ref var part = ref this.parts[path];
-        if (!part.Typed)
-        {
-            var at = moves.Paths[path];
-            part.Type = at.Parent < 0 ? cases.KnownTypeOf(new MirPlace(at.Local))
-                : cases.KnownType(this.body.ProjectedType(types, this.TypeAt(at.Parent), at.Kind, at.Arg));
-            part.Typed = true;
-        }
-
-        return part.Type;
-    }
+        => this.parts[path].Type ??= moves.Paths[path] is { Parent: >= 0 } at ? cases.KnownType(this.body.ProjectedType(types, this.TypeAt(at.Parent), at.Kind, at.Arg))
+            : cases.KnownTypeOf(new MirPlace(moves.Paths[path].Local));
 
     // The map of a path's positions to its local's (Roots).
     private int MapAt(int path)
@@ -250,25 +240,6 @@ internal sealed partial class MirBorrows
     /// <summary>What a Drop uses: the paths [First, End) in a lane, and whether only where they may be initialized (<see cref="MirInit.Ask"/>).</summary>
     private readonly record struct DropUse(int First, int End, byte Lane, bool Asks);
 
-    /// <summary>What is known of a path under the view; null where nobody asked.</summary>
-    private struct PathPart
-    {
-        /// <summary>Gets or sets its case Type (TypeAt), once Typed.</summary>
-        internal BoundType? Type { get; set; }
-
-        /// <summary>Gets or sets a value indicating whether Type is known.</summary>
-        internal bool Typed { get; set; }
-
-        /// <summary>Gets or sets whether its own bit stands for its whole Type (IsWhole).</summary>
-        internal bool? Whole { get; set; }
-
-        /// <summary>Gets or sets the map of its positions to its local's (MapAt).</summary>
-        internal int? Map { get; set; }
-
-        /// <summary>Gets or sets its run in shownAt (Shown).</summary>
-        internal SlotRun? Shown { get; set; }
-
-        /// <summary>Gets or sets how destroying its components without a path accesses them (Rest).</summary>
-        internal AccessKind? Rest { get; set; }
-    }
+    /// <summary>What is known of a path under the view, null where nobody asked: TypeAt, IsWhole, MapAt, Shown's run in shownAt and Rest.</summary>
+    private record struct PathPart(BoundType? Type, bool? Whole, int? Map, SlotRun? Shown, AccessKind? Rest);
 }

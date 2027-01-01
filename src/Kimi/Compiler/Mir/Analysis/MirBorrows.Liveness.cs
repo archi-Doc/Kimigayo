@@ -33,7 +33,7 @@ internal sealed partial class MirBorrows
     // The words of a state: the lanes of every path, and what a head stores of them.
     private int LiveWords => this.lanes * ((moves.Paths.Length + 63) >> 6);
 
-    private int FlowWords => this.lanes * ((moves.FlowCount + 63) >> 6);
+    private int FlowWords => this.lanes * ((moves.CarrierCount + 63) >> 6);
 
     // Each location's touches (A3 5).
     private void Touches()
