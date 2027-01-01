@@ -12,6 +12,9 @@ public sealed partial class MirBorrowsTest
 
     private const string Made = "Desk<Fill{a: a, w: w, d: d}>.init(Fill{a: a, w: w, d: d}.init(lines), item)";
 
+    private const string Columns = "contract Column<T>\n    associate Cursor\ncontract Left<T>: Column<T>\ncontract Right<T>: Column<T>\n" +
+        "struct Table<L, R>\n    Self is Left<L>\n    associate Column<L>.Cursor is Option<L>\n    Self is Right<R>\n    associate Column<R>.Cursor is Option<R>\n";
+
     private const string Kinds = "    self.kind = kind@move\n        ";
 
     // `Fill` shows `w` behind a Slice alone, and `Desk` stores an exclusive reference to a `ref{w}`, in a Field of its own, in a nested declaration, in an Option or
@@ -668,6 +671,86 @@ public sealed partial class MirBorrowsTest
                 held = other@move
                 return pass(held@move, line)
             """));
+    }
+
+    // SPEC 8.2.3, 8.9.2, 15.6 (PLAN G4280): a table of two columns is a `Column` of each, at references that differ by an Origin alone, and a scan of the left one holds its cursor.
+    // While the Origins of a local are open either column may give the cursor, so the value and the local that takes it have it in two forms: they are one Type all the same, and the
+    // name is lent for as long as the scan is used (9:9).
+    [Theory]
+    [InlineData("()", "names + 1")]
+    [InlineData("let held = names@ref", "held + 1")]
+    [InlineData("let held = (names@move, 1)", "held.0 + 1")]
+    [InlineData("let held = [names@move]", "held[0] + 1")]
+    [InlineData("let held = Option.Some(names@move)", "match held\n        .Some(let it) => it + 1\n        .None => 0")]
+    [InlineData("let held = Shelf.init(names@move)", "held.one + 1")]
+    [InlineData("let held: Scan<Table<ref/string, ref/string>> = names@move", "held + 1")]
+    public void AStoredProjectionThatOriginsAloneDecideIsLentWhereverItsValueGoes(string held, string used)
+    {
+        string Program(string before, string after) => $$"""
+            public func main()
+                var name = "ann \(1)"
+                var note = "late \(2)"
+                if note == "none"
+                    note = "early"
+                let names = scan(name@ref, note@ref)
+                {{held}}
+                do
+                    {{before}}
+                let seen = {{used}}
+                {{after}}
+                Console.writeLine("\(seen)")
+            func scan(name: ref/string, note: ref/string) -> Scan<Table<ref{name}/string, ref{note}/string>>{name}
+                return Scan<Table<ref{name}/string, ref{note}/string>>{name}.init(.Some(name))
+            {{Columns}}struct Shelf<T>
+                public let one: T
+                public init(one: T) => self.one = one@move
+            struct Scan<X> {origin n}
+                X is Left<ref{n}/string>
+                Self is Addable<i32>
+                associate Addable<i32>.Output is i32
+                let cursor: X.(Column<ref{n}/string>).Cursor
+                public init(cursor: X.(Column<ref{n}/string>).Cursor) => self.cursor = cursor@move
+                public func added(self: ref/Self, right: ref/i32) -> i32 => right@follow
+            """;
+        Assert.Equal("9:9", Cells(Program("name = \"bo \\(3)\"", "()")));
+        Assert.Equal(string.Empty, Cells(Program("()", "name = \"bo \\(3)\"")));
+    }
+
+    // SPEC 8.2.3, 15.6.1 (PLAN G4280): the scan is made in the body that uses it, from a name that lives for the whole program, at either side of the table. One of a name that does not
+    // has the record of the relation that it lacks, at the argument. It is so where the scan makes another one of its own Type, too.
+    [Theory]
+    [InlineData("Left", "ref{static}/string, ref{a}/string", "scan + 1", "3:74")]
+    [InlineData("Right", "ref{a}/string, ref{static}/string", "scan + 1", "3:74")]
+    [InlineData("Left", "ref{static}/string, ref{a}/string", "-scan", "3:74")]
+    [InlineData("Left", "ref{static}/string, ref{a}/string", "if scan == OTHER => 1 else => 0", "3:74")]
+    [InlineData("Left", "ref{static}/string, ref{static}/string", "scan + 1", "3:79")]
+    public void AScanMadeInTheBodyHoldsWhatItsSideGives(string side, string columns, string used, string at)
+    {
+        string Made(string given) => $"Scan<Table<{columns}>>.init(.Some({given}))";
+        string Program(string given) => $$"""
+            public func main() => ()
+            func count(name: ref{static}/string, note: ref{origin a}/string) -> i32
+                let scan = {{Made(given)}}
+                return {{used.Replace("OTHER", Made("name"), StringComparison.Ordinal)}}
+            {{Columns}}struct Scan<X>
+                X is {{side}}<ref{static}/string>
+                X.(Column<ref{static}/string>).Cursor is Copy
+                Self is Addable<i32>
+                associate Addable<i32>.Output is i32
+                Self is Negatable
+                associate Negatable.Output is i32
+                Self is Equatable
+                let cursor: X.(Column<ref{static}/string>).Cursor
+                public init(cursor: X.(Column<ref{static}/string>).Cursor) => self.cursor = cursor@move
+                public func added(self: ref/Self, right: ref/i32) -> i32
+                    if right@follow > 3 => return right@follow
+                    let next = Scan<X>.init(self.cursor)
+                    return next + (right@follow + 1)
+                public func negated(self: ref/Self) -> i32 => 0 - 1
+                public func equals(self: ref/Self, other: ref/Self) -> bool => true
+            """;
+        Assert.Equal(string.Empty, Cells(Program("name")));
+        Assert.Equal($"{at} UnprovenOriginRelation_Kd", Cells(Program("note")));
     }
 
     // What `start` opens is written with a line that ends at the end of the block; `shown` is read inside it or after it.

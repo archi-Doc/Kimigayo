@@ -19,6 +19,7 @@ namespace Kimi.Compiler;
 //   and it is asked once: asking it again reads that it waits, so nested operations bind in linear time.
 // - A range asks its written boundaries, and `^x` its operand, alike, and waits where one does (WaitsAtPosition, Binding.Ranges;
 //   IsOperation); boundaries are independent of each other (SPEC 4.6.2), so their own rules give each its Type (BindPositionOperand).
+// - A written borrow `n@ref` or `n@uniq` waits where its operand is literals alone (BindBorrowed; SPEC 10.8); its value is a borrow value.
 // - Prohibitions: no second classification of an operand by its form, no trial binding and no record of its own here.
 public sealed partial class Binding
 {
@@ -26,12 +27,14 @@ public sealed partial class Binding
     private bool AsksOperands => this.collectingElements is BinaryKoto or UnaryKoto or RangeKoto;
 
     // SPEC 10.5.1, 12.3.1: whether the node is an expression formed from operands that an expected Type reaches, so that it waits for a
-    // Type where they do, as a nested call: an operation of the built-in route (BindOperands), a range or `^x` (WaitsAtPosition).
-    private static bool IsOperation(Koto node) => node is RangeKoto or FromEndIndexKoto || IsNumericOperation(node);
+    // Type where they do, as a nested call: an operation of the built-in route (BindOperands), a range or `^x` (WaitsAtPosition), or a
+    // written borrow (BindBorrowed).
+    private static bool IsOperation(Koto node) => node is RangeKoto or FromEndIndexKoto || IsNumericOperation(node) || BareBorrow(node) is not null;
 
     // The written operands of an operation (IsOperation): null for a unary one's second and for an omitted boundary.
     private static (Koto? First, Koto? Second) OperandsOf(Koto operation) => operation switch
     {
+        ConversionKoto borrow => (borrow.Left, null), // A written borrow.
         BinaryKoto binary => (binary.Left, binary.Right),
         RangeKoto range => (range.Start, range.End),
         _ => (((UnaryKoto)operation).Operand, null),
@@ -153,8 +156,48 @@ public sealed partial class Binding
     private BoundType? NumericExpectation(BoundType? expected, BindingScope scope, QuerySite site)
         => expected is not null && this.ExpectedTypeOf(expected) is { } type && this.BuiltinNumeric(type, scope, site) ? type : null;
 
-    // SPEC 12.3.1, 13.3.1, 4.6.1, 4.6.2: the Type that `type` gives each operand of an operation (IsOperation), null for one it does not
-    // reach: a shift's count, an omitted boundary. False where the operation has no value of that Type, so none is reached.
+    // SPEC 10.8 Semantics, 10.5.1: binds the operand of a written borrow `n@s`. One that is literal-only, or a selection, `do` or `loop` whose
+    // sources other than Never are, has no Type of its own: it takes the T of an expected `s/T`; without an expected Type at a classified
+    // position the borrow waits for its position's Type, as a nested call does; else the operand takes the Type it has alone. Any other
+    // operand keeps its own Type. A literal shows by its form, control flow once it is asked (BindOperand). Null where the borrow waits
+    // or the operand failed.
+    private BoundType? BindBorrowed(ConversionKoto conversion, SemanticsKind borrow, BindingScope scope, BoundType? expected)
+    {
+        var operand = conversion.Left;
+        var flow = ControlFlowExpression(operand) is not null;
+        var type = flow ? this.BindOperand(conversion, operand, scope) : null;
+        if (flow && (type is not null || !this.Deferred(operand)))
+        {
+            return type;
+        }
+
+        var start = this.positionParts.Count;
+        this.AddResultPart(operand);
+        var literal = this.LiteralsAlone(start);
+        if (literal && expected is null && this.AtClassifiedPosition(conversion))
+        {
+            this.DeferNestedCall(conversion, null, this.AloneType(operand, null, scope) is { } alone ? this.types.Reference(borrow, alone, this.SlotOrigin(operand)) : null);
+            return null;
+        }
+
+        var referent = literal ? this.BorrowedAt(borrow, expected) : null;
+        type = flow ? this.BindAside(operand, scope, referent ?? this.OperandsType(conversion, operand, null)) : this.BindNode(operand, scope, referent);
+        if (type is null && this.AwaitsCall(conversion))
+        {
+            this.EndAwait(conversion); // As BindOperands: it gets no Type, so it rests on the operand that failed (PartFailed).
+        }
+
+        return type;
+    }
+
+    // SPEC 10.8 Semantics: the T that an expected `s/T` gives the literal operand of a written borrow of the same `s`; null at any other Type,
+    // and where T has a borrow value's outer Semantics, which no literal fits (ExpectedTypeOf).
+    private BoundType? BorrowedAt(SemanticsKind borrow, BoundType? type)
+        => type is { Kind: BoundTypeKind.Semantics, Components: [var referent] } && type.Semantics == borrow && !this.HasBorrowSemantics(referent) ? referent : null;
+
+    // SPEC 12.3.1, 13.3.1, 4.6.1, 4.6.2, 10.8: the Type that `type` gives each operand of an operation (IsOperation), null for one it does not
+    // reach: a shift's count, an omitted boundary, a borrow's operand at a Type that takes the borrow it is alone. False where the
+    // operation has no value of that Type, so none is reached.
     private bool OperandTypesAt(Koto operation, BoundType type, BindingScope scope, out BoundType? first, out BoundType? second)
     {
         if (operation is RangeKoto range)
@@ -162,6 +205,12 @@ public sealed partial class Binding
             var shaped = this.IsRangeShape(range, type);
             (first, second) = (range.Start is null ? null : ExpectedChild(range, 0, type), range.End is null ? null : ExpectedChild(range, 1, type));
             return shaped && (first is not null || Omitted(type.Components[0], this.StartType)) && (second is not null || Omitted(type.Components[1], this.EndType));
+        }
+
+        if (BareBorrow(operation) is { } borrow)
+        {
+            (first, second) = (this.BorrowedAt(borrow, type), null);
+            return first is not null || (this.RecordedPart(operation).Alone is { } alone && this.AdmitsAt(alone, type, operation, scope));
         }
 
         if (operation is FromEndIndexKoto)

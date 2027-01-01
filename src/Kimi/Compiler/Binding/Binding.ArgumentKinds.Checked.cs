@@ -114,11 +114,12 @@ public sealed partial class Binding
 
     // SPEC 12.3.1, 13.3.1, 4.6.2, 10.5.1: whether a waiting operation (IsOperation) checks at an expected Type, as a query that writes
     // nothing: at a bare atom it holds and binds nothing; at a Type it has a value of, each operand checks at the Type that gives it
-    // (OperandTypesAt). Its result is an owner value.
+    // (OperandTypesAt). Its result is an owner value, a written borrow's a borrow value.
     private CheckedVerdict FitOperationAt(Koto operation, BoundType expected, BindingScope scope)
     {
-        var type = this.ExpectedTypeOf(expected);
-        var verdict = new CheckedVerdict(null, OwnsResult: true);
+        var borrows = operation is ConversionKoto;
+        var type = borrows ? expected : this.ExpectedTypeOf(expected);
+        var verdict = new CheckedVerdict(null, OwnsResult: !borrows);
         if (IsOpenAtom(type))
         {
             return verdict;
