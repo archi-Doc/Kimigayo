@@ -29,7 +29,7 @@ internal sealed class McpProtocol(string folder)
 
     private static readonly string Server = $$"""{"name":"kimi","version":{{Json(Workspace.Version)}}}""";
 
-    private readonly TryTool tool = new(folder);
+    private readonly TryTool tool = new(new(folder));
     private bool initialized;
 
     /// <summary>Writes a text as JSON.</summary>

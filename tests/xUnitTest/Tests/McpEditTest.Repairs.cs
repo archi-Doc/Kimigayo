@@ -366,7 +366,7 @@ public sealed partial class McpEditTest
         var (kinds, made) = (new HashSet<string>(), 0);
         Directory.CreateDirectory(this.At("there"));
         this.Write("other.kimi", string.Empty);
-        var (here, there) = (new TryTool(this.directory), new TryTool(this.At("there")));
+        var (here, there) = (new TryTool(new(this.directory)), new TryTool(new(this.At("there"))));
         for (var i = 0; i < programs.Length; i++)
         {
             var name = $"p{i}.kimi";

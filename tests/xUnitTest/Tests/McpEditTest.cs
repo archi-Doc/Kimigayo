@@ -527,7 +527,7 @@ public sealed partial class McpEditTest : IDisposable
     public void ACancelledRequestLeavesNoCandidate()
     {
         this.WriteApp();
-        var tool = new TryTool(this.directory);
+        var tool = new TryTool(new(this.directory));
         var (_, first, _, sent) = tool.Call(JsonElement.Parse("{\"project\":\"App\"}"), CancellationToken.None);
         sent!();
         var state = Number(JsonElement.Parse(first));
