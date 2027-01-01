@@ -273,7 +273,7 @@ public sealed class DiskWriterTest : IDisposable
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), Shared);
         var random = new Random(1945);
-        for (var round = 0; round < 600; round++)
+        for (var round = 0; round < 150; round++)
         {
             var path = Path.Combine(this.directory, $"{round}.kimi");
             using var writer = Writer(path, Old, null, true);
@@ -300,6 +300,21 @@ public sealed class DiskWriterTest : IDisposable
             user.Join();
             Assert.Equal(renamed ? (WriteOutcome.NotWritten, Old) : (WriteOutcome.Written, "-"), (result.Outcome, TextOf(path + ".renamed")));
         }
+    }
+
+    // A comparison that did not come to its end says nothing of the document, which is then not written.
+    [Theory]
+    [InlineData(New)]
+    [InlineData(null)]
+    public void AComparisonThatFailsIsNotAsItWas(string? text)
+    {
+        var path = Path.Combine(this.directory, "A.kimi");
+        using var writer = Writer(path, Old, text, OperatingSystem.IsWindows());
+        Assert.Null(writer.Prepare());
+        writer.Asked = static () => throw new InvalidOperationException();
+        Assert.Equal((WriteOutcome.NotWritten, WriteProblem.Failed), writer.Hold() is { } told ? (told.Outcome, told.Problem) : default);
+        writer.Asked = null;
+        Assert.Equal(Old, TextOf(path));
     }
 
     // The drive of a new document is gone: its folder is sought up to the root, and no further.

@@ -47,8 +47,9 @@ internal sealed record WriteResult(WriteOutcome Outcome, WriteProblem Problem = 
 /// that it opened, also where another program has given that a new name meanwhile.
 /// </summary>
 /// <remarks>What stays open. In place: a program that reads just then is refused, and a process that is ended just then may leave half a text, with the old one in
-/// <c>.old</c> beside it. By moves, a replacement and a deletion on Unix: before the old file is compared no file has the name, so a program that looks just then, such as a git
-/// command, may take the document for deleted and overwrite what is not committed; a process that is ended just then leaves the old text in <c>.old</c> and the new one in <c>.new.tmp</c>; and what
+/// <c>.old</c> beside it; a document that was deleted is still listed, and cannot be read, as long as a program has it open just to ask its attributes. By moves, a
+/// replacement and a deletion on Unix: before the old file is compared no file has the name, so a program that looks just then, such as a git command, may take the document
+/// for deleted and overwrite what is not committed; a process that is ended just then leaves the old text in <c>.old</c> and the new one in <c>.new.tmp</c>; and what
 /// a program still writes into the old file, which it had open before, is removed with it.</remarks>
 /// <param name="path">The full path, as the disk spells it.</param>
 /// <param name="before">The state from which the change was made: a content or an absence, established.</param>
