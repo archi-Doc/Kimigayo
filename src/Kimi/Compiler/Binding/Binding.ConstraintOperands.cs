@@ -196,26 +196,6 @@ public sealed partial class Binding
         (constraint.Left is { } left && this.InvalidConstraintRequirement(left)) ||
         (constraint.Right is { } right && this.InvalidConstraintRequirement(right));
 
-    // Whether a part of a Type is an associated projection (BoundConstraint.HasAssociatedProjection), each distinct part visited once; a
-    // projection is abstract, so a part without an abstract part has none.
-    private bool ContainsAssociatedProjection(BoundType? type)
-    {
-        if (type is not { HasAbstractPart: true })
-        {
-            return false;
-        }
-
-        var query = this.visitedParts.Begin(this.storageVersion);
-        try
-        {
-            return this.ProjectionPart(type, query);
-        }
-        finally
-        {
-            this.visitedParts.End(query);
-        }
-    }
-
     // The contexts in a part's subtree (InvalidContext, UnresolvedContext): a leaf decided at each meet, a constructed part once per query
     // (its answer kept beside the visit bit in visitedParts) and, inside a capability request, a clear one once per request (clearParts).
     private int OperandContexts(BoundType type, uint query, uint clear)
@@ -292,25 +272,6 @@ public sealed partial class Binding
         }
 
         return null;
-    }
-
-    private bool ProjectionPart(BoundType type, uint query)
-    {
-        if (type.Kind == BoundTypeKind.AssociatedProjection)
-        {
-            return true;
-        }
-
-        for (var i = 0; i < type.Components.Count; i++)
-        {
-            var part = type.Components[i];
-            if (part.HasAbstractPart && this.FirstVisit(part, query) && this.ProjectionPart(part, query))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     // Whether an existence walk's query of visitedParts meets a part for the first time.

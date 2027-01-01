@@ -133,6 +133,7 @@ public enum DiagnosticCode
     ExclusivePathTake_Kd,
     ReceiverShapeMismatch_Kd,
     AccessorReceiverShape_Kd,
+    WholeReceiverUse_Kd,
     ParameterShapeMismatch_Kd,
     BareOwningShorthand_Kd,
     NonCopyOperand_Kd,
