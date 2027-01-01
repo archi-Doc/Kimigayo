@@ -78,6 +78,7 @@ public sealed class WrittenModuleTest
     [InlineData(null, "Kimi . Dictionary<K,V> . capacity", "GivenByTheLanguage of Kimi capacity: isize")]
     [InlineData(null, "Kimi.Slice.capacity", "NoDeclaration of Kimi")]
     [InlineData(null, "Nix.far", "NoDeclaration")]
+    [InlineData(null, "Array.push", "NoDeclaration of Kimi")]
     [InlineData(null, "Dep.G.one", "Dep dep.kimi:2")]
     [InlineData(null, "Dep.Option", "NoDeclaration of Dep")]
     [InlineData("../Dep/dep.kimi", "G.one", "Dep dep.kimi:2")]

@@ -118,15 +118,20 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, string? modul
     /// <returns>The name, null where none decides; and whether it needs the document.</returns>
     public (string? Name, bool InDocument) NameOf(Named one, SourceIdentity[] files)
     {
-        this.alike ??= files.SelectMany(x => this.List(x).Items).ToLookup(static x => x.Bare);
         var last = LastOf(one);
         if (!this.doubted.TryGetValue(last, out var doubt))
         {
             this.doubted[last] = doubt = files.Any(x => Unread(this.List(x), last).Any());
         }
 
-        return Shortest(one, [.. this.alike[one.Bare]], doubt);
+        return Shortest(one, [.. this.Alike(files)[one.Bare]], doubt);
     }
+
+    /// <summary>Gives the parts of a container, which may stand in several places with the same Names and lists (SPEC 6.1.2).</summary>
+    /// <param name="one">One of them.</param>
+    /// <param name="files">The documents of the module.</param>
+    /// <returns>All of them.</returns>
+    public IEnumerable<Named> PartsOf(Named one, SourceIdentity[] files) => this.Alike(files)[one.Bare].Where(x => x.Called == one.Called);
 
     /// <summary>Lists the declarations of a document, each with its path: the Names and lists of those around it and its own. An item whose Name could not be read has none.</summary>
     /// <param name="file">The document.</param>
@@ -416,6 +421,8 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, string? modul
     private static int Indent(SourceDocument text, int line) => line < text.LineCount ? text.GetLineSpan(line).IndexOfAnyExcept(' ', '\t') : -1;
 
     private static string Shown(string name) => name.Replace(",", ", ", StringComparison.Ordinal);
+
+    private ILookup<string, Named> Alike(SourceIdentity[] files) => this.alike ??= files.SelectMany(x => this.List(x).Items).ToLookup(static x => x.Bare);
 
     /// <summary>A document with what the parser says of it, and its named declarations; a document that is no text that was read has neither.</summary>
     /// <param name="File">The document.</param>

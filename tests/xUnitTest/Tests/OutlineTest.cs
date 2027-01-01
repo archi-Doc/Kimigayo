@@ -32,6 +32,8 @@ public sealed class OutlineTest
     [InlineData("")]
     [InlineData("\uFEFFfunc f() => ()", "1 f document-local | func f()")]
     [InlineData("struct S\n    let a: i32 = 1\nstruct T\n    init() => ()\nstruct U\nenum E\n    R", "1-2 S private no-init | struct S", "2 S.a private | let a: i32 = 1", "3-4 T private | struct T", "4 T.init private | init()", "5 U private no-init | struct U", "6-7 E private | enum E", "7 E.R | R")] // SPEC 6.3.6.
+    [InlineData("struct S\n    let a: i32 = 1\nstruct S\n    init() => ()", "1-2 ? S private | struct S", "2 S.a private | let a: i32 = 1", "3-4 ? S private | struct S", "4 S.init private | init()")] // The other part has it (SPEC 6.1.2).
+    [InlineData("struct S<T>\n    let a: i32 = 1\nstruct S<A, B>\n    init() => ()", "1-2 S<T> private no-init | struct S<T>", "2 S.a private | let a: i32 = 1", "3-4 S<A, B> private | struct S<A, B>", "4 S.init private | init()")] // Two Types.
     [InlineData("enum E\n    /// r's\n    Red\n    Green(i32, string)\n    public func f(self) => ()", "1-5 E private | enum E", "2-3 E.Red | r's | Red", "4 E.Green | Green(i32, string)", "5 E.f | public func f(self)")]
     [InlineData("struct S<T>\n    Self is Stream when T is Copy\n        associate Item is T\n    Self is Show when T is Equatable\n        associate Item is i32", "1-5 S private no-init | struct S<T> {Self is Stream when T is Copy; Self is Show when T is Equatable}", "3 ? S<T>.Item under Self is Stream when T is Copy | associate Item is T", "5 ? S<T>.Item under Self is Show when T is Equatable | associate Item is i32")] // SPEC 8.8.1.
     [InlineData("struct S\n    public var x: i32\n        get\n        private set", "1-4 S private no-init | struct S", "2-4 S.x | public var x: i32 {get; private set}")]

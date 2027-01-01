@@ -175,6 +175,10 @@ public sealed class McpLookTest : IDisposable
             "OUTLINE, Names that contain value: none of the 1 declaration that could be read in Box.reset in Box.kimi, excluded ones included. Capital and small letters are different. Local variables and parameters have no entry; nothing else was searched.\n"
         },
         {
+            """{"name":"Box.reset","place":{"document":"Box.kimi"}}""",
+            "OUTLINE, Names that contain Box.reset: none of the 7 declarations that could be read in Box.kimi, excluded ones included. Capital and small letters are different. A Name is looked for alone: send the whole as declaration in \"place\". Local variables and parameters have no entry; nothing else was searched.\n"
+        },
+        {
             """{"place":{"declaration":"Box.describe"},"want":"outline"}""",
             """
             OUTLINE (1) of Box.describe: itself and what is declared in it. What a type has from its Contracts and its base is not listed.
@@ -442,6 +446,8 @@ public sealed class McpLookTest : IDisposable
     [InlineData("""{"document":"readme.md"}""", "NoSource", "readme.md")]
     [InlineData("""{"document":"../Other/a.kimi"}""", "OutsideTheProject", "/Other/a.kimi is no source of the project or of a module that it can name, and only these are shown.")]
     [InlineData("""{"declaration":"Array.length"}""", "GivenByTheLanguage", "No text declares Kimi.Array.length: the language gives it, as length: isize.")]
+    [InlineData("""{"declaration":"Array.push"}""", "NoDeclaration", "No declaration Kimi.Array.push stands in the 24 sources of Kimi.")]
+    [InlineData("""{"declaration":"Kimi"}""", "NoDeclaration", "Kimi is a module: call look with {\"place\":{\"module\":\"Kimi\"}} for what it declares.")]
     [InlineData("""{"declaration":"Kimi.Array.nix"}""", "NoDeclaration", " in the 24 sources of Kimi. A name begins at the outermost declaration, as in Group.Type.member. Similar names were not searched: call look with {\"name\":\"nix\",\"place\":{\"module\":\"Kimi\"}} to find Names in Kimi.")]
     [InlineData("""{"document":"compiler://Kimi/0.0.1/Array.kimi"}""", "NotThere", "compiler://Kimi/0.0.1/Array.kimi is not there.")]
     public async Task APlaceThatIsNoneSaysWhy(string place, string reason, string said)
@@ -505,7 +511,7 @@ public sealed class McpLookTest : IDisposable
         this.Write("Shop/Shop.kimiproj", library + "Dependencies={Lib={PackageId=\"lib\" PackageVersion=\"1\" Project=\"../Lib/Lib.kimiproj\"}} TestDependencies={Aid={PackageId=\"aid\" PackageVersion=\"1\" Project=\"../Aid/Aid.kimiproj\"}}");
         this.Write("Shop/Lib.kimi", "group Lib\n    func own() => 1\n");
         this.Write("Lib/Lib.kimiproj", library + "PackageId=\"lib\" PackageVersion=\"1\"");
-        this.Write("Lib/lib.kimi", "func far() => 1\npublic struct Pair\n    let swapRemoved: i32 = 1\n    public init() => ()\n");
+        this.Write("Lib/lib.kimi", "func far() => 1\npublic struct Pair\n    let swapRemoved: i32 = 1\n    public init() => ()\ngroup Inner\n    public func helper() => 1\n");
         await using var client = new McpTestClient(this.At("Shop"));
         Assert.Equal(1, (await client.LookAsync(new { place = new { declaration = "Lib.own" } })).Json.GetProperty("text").GetProperty("count").GetInt32());
         Assert.Equal("ModuleNotRead", (await client.LookAsync(new { place = new { declaration = "Aid.far" } })).Json.GetProperty("place").GetProperty("reason").GetString());
@@ -525,9 +531,28 @@ public sealed class McpLookTest : IDisposable
         }
 
         text = (await client.LookAsync(new { place = new { module = "Lib" } })).Text;
-        Assert.Contains("OUTLINE (1) of Lib, a dependency: its outermost declarations that your code can use. Not listed: 2 declarations that only the code of this module can use.\n", text, StringComparison.Ordinal);
+        Assert.Contains("OUTLINE (1) of Lib, a dependency: its outermost declarations that your code can use. Not listed: 4 declarations that only the code of this module can use.\n", text, StringComparison.Ordinal);
         Assert.Contains("/Lib/lib.kimi:2-4 \"declaration\":\"Lib.Pair\", 1 declaration inside\n", text, StringComparison.Ordinal);
-        Assert.Contains(" of Aid, a dependency, for tests alone: ", (await client.LookAsync(new { place = new { module = "Aid" } })).Text, StringComparison.Ordinal);
+        text = (await client.LookAsync(new { place = new { module = "Aid" } })).Text;
+        Assert.Contains(" of Aid, a dependency, for tests alone: ", text, StringComparison.Ordinal);
+        Assert.Contains(" 1 source could not be read whole, so a declaration may be missing. ", text, StringComparison.Ordinal);
+
+        // A public member of what is not public is shown by its name, and is not for the project.
+        Assert.Contains("/Lib/lib.kimi, by lines. Only the code of its module can use it.\n", (await client.LookAsync(new { place = new { declaration = "Lib.Inner.helper" } })).Text, StringComparison.Ordinal);
+        Assert.Contains("OUTLINE (1) of Lib.Inner: itself and what is declared in it. What a type has from its Contracts and its base is not listed. Not listed: 1 declaration that only the code of this module can use. Only the code of its module can use it.\n", (await client.LookAsync(new { place = new { declaration = "Lib.Inner" } })).Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Only the code of its module", (await client.LookAsync(new { place = new { declaration = "Lib.Pair" } })).Text, StringComparison.Ordinal);
+
+        // How a Dictionary is made, which has no init: by a literal.
+        Assert.Contains("\n  /// A literal makes one: `[\"id\": 5]`; `[:]` needs its Type.\n  public struct Dictionary<", (await client.LookAsync(new { place = new { declaration = "Dictionary" } })).Text, StringComparison.Ordinal);
+
+        // An edit of a module's declaration is refused as one, by its name as by its document.
+        foreach (var name in new[] { "Kimi.Array.append", "Lib.Pair" })
+        {
+            (json, text) = await client.TryAsync(new { @base = json.GetProperty("state").GetProperty("number").GetString(), edits = new[] { new[] { new { declaration = name, @new = string.Empty } } } });
+            Assert.Equal("DependencyFile", json.GetProperty("edits").GetProperty("items")[0].GetProperty("reason").GetString());
+            Assert.Contains($"(DependencyFile): {name} is of a dependency or of the library, not of Shop.kimiproj, so it is only read here.\n", text, StringComparison.Ordinal);
+            (json, _) = await client.LookAsync();
+        }
 
         // The library is asked for without its name, and what the language gives stands at its Type.
         (json, text) = await client.LookAsync(new { place = new { declaration = "Array.append" } });
@@ -735,7 +760,7 @@ public sealed class McpLookTest : IDisposable
             $$$"""
             GUIDE AND SPEC of kimi {{{Workspace.Version}}}. GUIDE is an introduction and holds no rule; where it and SPEC differ, SPEC holds.
             For a section call look with {"want":"guide","section":"7.5"}, SPEC's by its number, or {"want":"guide","section":"GUIDE 4"}.
-            This compiler does not hold the other documents that they name: IMPL, which has chapters 20 and 21 and Appendix A, LIBRARY, STATUS and STYLE. What the library offers look shows with {"place":{"module":"Kimi"}}.
+            This compiler does not hold the other documents that they name: IMPL, which has chapters 20 and 21 and Appendix A, LIBRARY, STATUS and STYLE. What the library offers look shows, for a project, with {"place":{"module":"Kimi"}}.
 
             SECTIONS (36):
             GUIDE Kimigayo Coding Guide (10 inside)
@@ -748,7 +773,7 @@ public sealed class McpLookTest : IDisposable
         (_, text) = await client.LookAsync(new { want = "guide", section = "GUIDE 4" });
         Assert.Matches($"^GUIDE 4 Functions and control flow, of kimi {Regex.Escape(Workspace.Version)}\\. Where GUIDE and SPEC differ, SPEC holds\\.\nThis compiler does not hold .*\n\n\\d+ lines:\n## 4\\. Functions and control flow\n", text);
         (json, text) = await client.LookAsync(new { section = "20.2.1" });
-        Assert.StartsWith($"\"20.2.1\" means no single section of GUIDE and SPEC, of kimi {Workspace.Version}.\nThis compiler does not hold the other documents that they name: IMPL, which has chapters 20 and 21 and Appendix A, LIBRARY, STATUS and STYLE. What the library offers look shows with {{\"place\":{{\"module\":\"Kimi\"}}}}.\n\nSECTIONS that may be meant (", text, StringComparison.Ordinal);
+        Assert.StartsWith($"\"20.2.1\" means no single section of GUIDE and SPEC, of kimi {Workspace.Version}.\nThis compiler does not hold the other documents that they name: IMPL, which has chapters 20 and 21 and Appendix A, LIBRARY, STATUS and STYLE. What the library offers look shows, for a project, with {{\"place\":{{\"module\":\"Kimi\"}}}}.\n\nSECTIONS that may be meant (", text, StringComparison.Ordinal);
         Assert.False(json.TryGetProperty("section", out _));
         (_, text) = await client.LookAsync(new { section = "## 19.4. Excluded syntax" });
         Assert.StartsWith("SPEC 19.4 Excluded syntax, ", text, StringComparison.Ordinal);

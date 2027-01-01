@@ -67,6 +67,9 @@ internal sealed record LookAnswer
     /// <summary>Gets the name that was asked for, where the place is the library's (<see cref="WrittenPlace.Asked"/>).</summary>
     public string? Asked { get; init; }
 
+    /// <summary>Gets a value indicating whether the project's code cannot use the declaration that the place is (<see cref="WrittenModule.Reaches"/>); null where it can.</summary>
+    public bool? Unusable { get; init; }
+
     /// <summary>Gets the sources of the place, or those searched for a Name, that could not be read whole: how many, and the first ones.</summary>
     public AnswerList<GapItem>? Gaps { get; init; }
 

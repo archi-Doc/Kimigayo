@@ -24,8 +24,9 @@
         "diagnostics": { "$ref": "#/$defs/diagnostics", "description": "Present where sourcesNotKnown or excludedNotKnown is: what a check says that ends for the same reason before it reads a source." },
         "place": { "$ref": "#/$defs/asked", "description": "What is shown, with its document. Absent for the project." },
         "asked": { "type": "string", "description": "The name that was asked for, where the project has no such declaration that could be read: place is the library's then." },
+        "unusable": { "const": true, "description": "Only the code of its module can use the declaration that place is." },
         "forTests": { "$ref": "#/$defs/forTests" },
-        "gaps": { "$ref": "#/$defs/gaps", "description": "The document of the place, or with name those of the searched ones, that could not be read whole, so a declaration may be missing: how many, and the first ones. In the outline of the project each source says it." },
+        "gaps": { "$ref": "#/$defs/gaps", "description": "The document of the place, those of a module, or with name those of the searched ones, that could not be read whole, so a declaration may be missing: how many, and the first ones. In the outline of the project each source says it." },
         "name": { "type": "string", "description": "The text that each declaration listed has in its Name." },
         "detail": { "$ref": "#/$defs/detail" },
         "searched": { "$ref": "#/$defs/count", "description": "With name: how many declarations could be read, excluded ones included, without local variables and parameters." },
@@ -74,7 +75,7 @@
       "properties": {
         "part": { "$ref": "#/$defs/part" },
         "kimi": { "type": "string", "description": "The version of the compiler, whose own guide and specification (SPEC) these are. Where GUIDE and SPEC differ, SPEC holds." },
-        "asked": { "type": "string", "description": "What was asked for, where it means no single section; sections are those that may be meant. IMPL, which has chapters 20 and 21 and Appendix A, LIBRARY, STATUS and STYLE are not in the compiler; what the library offers look shows with {\"place\":{\"module\":\"Kimi\"}}." },
+        "asked": { "type": "string", "description": "What was asked for, where it means no single section; sections are those that may be meant. IMPL, which has chapters 20 and 21 and Appendix A, LIBRARY, STATUS and STYLE are not in the compiler; what the library offers look shows, for a project, with {\"place\":{\"module\":\"Kimi\"}}." },
         "section": { "$ref": "#/$defs/section" },
         "text": {
           "description": "The lines of the section, Markdown, its heading first; those of the sections inside it, too, where all of it fits one answer.",

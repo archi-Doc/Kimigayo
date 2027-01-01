@@ -42,9 +42,9 @@ internal sealed class EditableSources
     /// <returns><see langword="true"/> for one of <c>TestSources</c>.</returns>
     public bool IsForTests(SourceIdentity file) => this.testSources?.Contains(file.Value) == true;
 
-    /// <summary>Gets the reference names of the dependencies (SPEC 18.4.1), each with whether the sources of the tests alone can name it.</summary>
-    public IEnumerable<(string Name, bool ForTests)> Dependencies
-        => this.project?.ProjectFile is not { } file ? [] : [.. file.Dependencies.Keys.Select(static x => (x, false)), .. file.TestDependencies.Keys.Except(file.Dependencies.Keys).Select(static x => (x, true))];
+    /// <summary>Gets the names of the other modules that the project's sources can name: the library and the dependencies (SPEC 18.4.1), each with whether the tests alone can.</summary>
+    public IEnumerable<(string Name, bool ForTests)> Modules
+        => this.project?.ProjectFile is not { } file ? [(WrittenProject.Library, false)] : [(WrittenProject.Library, false), .. file.Dependencies.Keys.Select(static x => (x, false)), .. file.TestDependencies.Keys.Except(file.Dependencies.Keys).Select(static x => (x, true))];
 
     /// <summary>Tells why a file may not be edited.</summary>
     /// <param name="file">The file.</param>

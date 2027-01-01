@@ -288,6 +288,7 @@ internal sealed record ChangeSet(IReadOnlyList<PathChange> Changes, IReadOnlyLis
             {
                 // Where it stands says which document is edited.
                 (failure, var found) = places.Decide(i + 1, named with { File = file }, reason is null ? [file] : sources.All());
+                failure = failure is { Reason: EditReason.NoDeclaration } && sources.Modules.Any(x => x.Name == WrittenModule.FirstOf(named.Name)) ? failure with { Reason = EditReason.DependencyFile } : failure;
                 edit = found ?? edit;
                 reason = found is null ? null : Refused(out file);
             }

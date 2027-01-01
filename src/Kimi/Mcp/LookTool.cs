@@ -29,12 +29,12 @@ internal sealed class LookTool(ClientStates client)
         {"name":"{{Name}}","title":"See what a Kimigayo project declares, and its text","description":{{McpProtocol.Json(
             "Shows what the sources of a Kimigayo project declare, and their text, in code with errors too: on the files as they are on the disk now, or with \"at\" in a state that an answer of look or try showed. Reads only and checks nothing: whether the code is valid, try says.\n" +
             "Without \"place\" it lists the sources, each with its outermost declarations. With one it lists what a document, a group, a struct, an enum or a contract declares, and shows the text of any other declaration. \"want\":\"outline\" gives the comment, the signature and the Constraints of that one alone, and \"want\":\"text\" the text of any place. \"name\" finds the declarations whose Name contains a text, at every level, and counts those of the library and the dependencies: so ask where something is.\n" +
-            "{\"place\":{\"module\":\"Kimi\"}} lists what the library offers, and a dependency's name in it what that does, as far as your code can use it. Array.append as declaration finds the library's.\n" +
+            "{\"place\":{\"module\":\"Kimi\"}} lists what the library offers your code; a dependency's name in place of Kimi lists what that does. Array.append as declaration finds the library's.\n" +
             "A declaration is shown as it is written: its lines, its comment, its signature and, deeper below, the lines of its body that belong to its contract, such as Constraints. Before that stand: " +
             "private, where it writes no access word; document-local, a function at the root, which only the root functions and statements of its own document can call; under ..., the condition without which it is not there; EXCLUDED, where #if or #switch leaves it out for this target and Debug setting.\n" +
-            "The name behind \"declaration\" means this declaration alone. Send it as place, {\"place\":{\"declaration\":\"Shop.Order.total\"}}, or as the place of an edit of try. Where no name does, quote its text.\n" +
+            "The name behind \"declaration\" means this declaration alone. Send it as place, {\"place\":{\"declaration\":\"Shop.Order.total\"}}, or, of the project's own, as the place of an edit of try. Where no name does, quote its text.\n" +
             "How Kimigayo itself is written: {\"want\":\"guide\"} lists the sections of its guide and of its specification, SPEC; {\"want\":\"guide\",\"section\":\"7.5\"} gives one. That needs no project.\n" +
-            "Not told yet: what a type has from its Contracts and its base, and who uses a declaration.\n" +
+            "Not told yet: what a fixed array [N of T] has, what a type has from its Contracts and its base, and who uses a declaration.\n" +
             "An answer has at most 20,000 characters; one that is cut gives the request for its rest, which is of the same state whatever has changed since. look and try have the same states: each takes a number that the other showed.")}},"inputSchema":{{TryTool.Schema("input", Name)}},"outputSchema":{{TryTool.Schema("output", Name)}},"annotations":{"readOnlyHint":true,"openWorldHint":false} }
         """;
 
@@ -124,7 +124,7 @@ internal sealed class LookTool(ClientStates client)
         var want = asked.Want ?? (place.IsOutlined ? LookArguments.Outline : LookArguments.Text);
         var source = place.Document is { } document ? TryAnswer.Name(document.Value, folder) : null;
         asked = asked with { Want = want, Place = asked.Place is null ? null : asked.Place with { Document = source, Declaration = place.Asked is null ? asked.Place.Declaration : $"{WrittenProject.Library}.{place.Asked}" } };
-        answer = answer with { Place = asked.Place, ForTests = asked.Place is not null && place.Module.IsForTests(place.Document ?? default) ? true : null, Asked = place.Asked };
+        answer = answer with { Place = asked.Place, ForTests = asked.Place is not null && place.Module.IsForTests(place.Document ?? default) ? true : null, Asked = place.Asked, Unusable = place.Declaration is { } declared && !place.Module.Reaches(declared) ? true : null };
         if (want == LookArguments.Text)
         {
             (failure, var text) = place.Module.Text(place, asked.Place!.PartOf, asked.Place.Quote);
@@ -133,7 +133,7 @@ internal sealed class LookTool(ClientStates client)
 
         // As many entries from the first one on as can have room.
         var outline = new Outline(place, asked.DetailOf, asked.Name);
-        var gaps = place.Document is null && asked.Name is null ? [] : DeclarationPlaces.GapsOf(place.In); // In the outline of the project each source says it.
+        var gaps = place.Document is null && asked.Name is null && place.Module.Name is null ? [] : DeclarationPlaces.GapsOf(place.In); // In the outline of the project each source says it.
         var first = asked.Start is { } start && AnswerPlace.Read(start) is { List: AnswerPlace.Outline } from ? from.Item : 1;
         var entries = Enumerable.Range(first - 1, Math.Clamp(outline.Count - first + 1, 0, MostEntries)).Select(x => outline[x]);
         answer = answer with

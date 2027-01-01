@@ -266,6 +266,7 @@ internal sealed class McpTestClient : IAsyncDisposable
                         ("excludedNotKnown", _) => "What #if and #switch exclude is not known for this target",
                         ("detail", var x) => x switch { "minimal" => "Comments are not shown.", "full" when !json.TryGetProperty("name", out _) => "Every level is listed.", _ => string.Empty },
                         ("forTests", _) => ", for tests alone",
+                        ("unusable", _) => "Only the code of its module can use it.",
                         ("syntaxErrors", _) => " has syntax errors, so a declaration may be missing",
                         ("unread", var x) => x == "NotUtf8" ? ": not read: it is no UTF-8 text" : ": not read: it could not be read",
                         ("noInit", _) => ", without a written init: it may have an implicit one",
