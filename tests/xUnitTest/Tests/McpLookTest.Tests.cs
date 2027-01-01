@@ -114,6 +114,14 @@ public sealed partial class McpLookTest
         Assert.Contains("\nNOT CHECKED, where other tests may stand (1):\n- Debug true. The code asks for `debug` or `release`, so other code is selected there.\n", text, StringComparison.Ordinal);
         Assert.Equal(["always"], Names(json));
         Assert.Equal(["always", "onlyInDebug"], Names((await client.LookAsync(new { want = "tests", debug = true })).Json));
+
+        // Under another target of the project, too, whether the code asks for one or not.
+        this.Write("Two/Two.kimiproj", "OutputKind=\"Library\" Targets={\"x86_64-pc-windows-msvc\" \"x86_64-unknown-linux-musl\"}");
+        this.Write("Two/main.kimi", "#if linux\n    #Test\n    func root() => $expect(true)\n\n#Test\nfunc always() => $expect(true)\n");
+        (json, text) = await client.LookAsync(new { project = "../Two/Two.kimiproj", want = "tests", target = "x86_64-pc-windows-msvc" });
+        Assert.Contains("\nNOT CHECKED, where other tests may stand (1):\n- Target x86_64-unknown-linux-musl.\n", text, StringComparison.Ordinal);
+        Assert.Equal(["always"], Names(json));
+        Assert.Equal(["always", "root"], Names((await client.LookAsync(new { project = "../Two/Two.kimiproj", want = "tests", target = "x86_64-unknown-linux-musl" })).Json));
     }
 
     // A dependency's tests are its own; a source of the tests may lie elsewhere, and is named as every file of an answer is.
@@ -122,15 +130,15 @@ public sealed partial class McpLookTest
     {
         this.Write("Lib/Lib.kimiproj", "OutputKind=\"Library\" PackageId=\"lib\" PackageVersion=\"1\" Targets={\"x86_64-pc-windows-msvc\"}");
         this.Write("Lib/lib.kimi", "public group Of\n    public func three() -> i32 => 3\n\n#Test\nfunc ofTheLibrary() => $expect(Of.three() == 3)\n");
-        this.Write("Shared/shared.kimi", "#Test\nfunc shared() => $expect(Lib.Of.three() == 3)\n");
-        this.Write("App/App.kimiproj", "OutputKind=\"Library\" Targets={\"x86_64-pc-windows-msvc\"} Dependencies={Lib={PackageId=\"lib\" PackageVersion=\"1\" Project=\"../Lib/Lib.kimiproj\"}} TestSources={\"../Shared/shared.kimi\"}");
+        this.Write("App/Shared/shared.kimi", "#Test\nfunc shared() => $expect(Lib.Of.three() == 3)\n");
+        this.Write("App/App.kimiproj", "OutputKind=\"Library\" Targets={\"x86_64-pc-windows-msvc\"} Dependencies={Lib={PackageId=\"lib\" PackageVersion=\"1\" Project=\"../Lib/Lib.kimiproj\"}} TestSources={\"Shared/shared.kimi\"}");
         this.Write("App/main.kimi", "#Test\nfunc own() => $expect(true)\n");
         var project = this.At("App/App.kimiproj");
         DependencyLock.Update(DependencyLock.PathForProject(project), DependencyResolver.Resolve(project, TestInputs.Disk(), TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
         await using var client = new McpTestClient(this.At("App"));
         var (json, text) = await client.LookAsync(new { want = "tests" });
         Assert.Equal(["own", "shared"], Names(json));
-        Assert.Equal($"own, main.kimi:2\nshared, {this.At("Shared/shared.kimi").Replace('\\', '/')}:2\n", text.Split(" of its func:\n")[1]);
+        Assert.Equal("own, main.kimi:2\nshared, Shared/shared.kimi:2\n", text.Split(" of its func:\n")[1]);
     }
 
     // The list of a candidate while the files have another one.

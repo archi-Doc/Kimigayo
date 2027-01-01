@@ -111,7 +111,7 @@ internal sealed class LookTool(ClientStates client)
 
         var all = session.Check(state.Snapshot, target, CheckMode.Test, answer.Debug, stop).Output.Tests!; // The result that stands.
         var (caseId, part) = TestRun.ChoiceOf(asked.Name);
-        var (taken, first, others) = (Array.FindAll(all, x => TestRun.Takes(x, caseId, part)), FirstOf(asked, AnswerPlace.Tests), check.NotChecked!.Items!.Where(static x => x.What == UncheckedKind.Debug).ToArray());
+        var (taken, first, others) = (Array.FindAll(all, x => TestRun.Takes(x, caseId, part)), FirstOf(asked, AnswerPlace.Tests), check.NotChecked!.Items!.Where(static x => x.What is UncheckedKind.Target or UncheckedKind.Debug).ToArray());
         return answer with
         {
             NotChecked = others is [] ? null : AnswerList<NotCheckedItem>.Of(others),

@@ -22,7 +22,7 @@
           "description": "How the check of the tests ended. Where it is not accepted, which tests there are is not known: tests is absent, and diagnostics says why.",
           "$ref": "#/$defs/verdict"
         },
-        "notChecked": { "$ref": "#/$defs/notChecked", "description": "With tests: the other Debug setting, where it selects other code, so that other tests may stand there." },
+        "notChecked": { "$ref": "#/$defs/notChecked", "description": "With tests: where other tests may stand: the project's other targets, and the other Debug setting where it selects other code." },
         "sourcesNotKnown": { "enum": ["ProjectNotLoaded", "ConfigurationRefused"], "description": "The project does not load, or its configuration is refused, so its sources are not known, and diagnostics is the whole answer." },
         "excludedNotKnown": { "const": true, "description": "What directives exclude is not known for this target, so nothing is marked as excluded; diagnostics says why." },
         "changed": { "$ref": "#/$defs/changed", "description": "The files that stand otherwise on the disk than you were last told, each since the answer that told it: one that no answer named yet stays in the list. What this answer leaves out of it the next answer on the files names. Absent where there is nothing to compare with, and where at was named." },

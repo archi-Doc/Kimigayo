@@ -64,7 +64,7 @@ internal sealed record LookAnswer
     /// <summary>Gets what the check of the tests gave; null for an answer that is read from the text alone.</summary>
     public UnitVerdict? Unit { get; init; }
 
-    /// <summary>Gets the other <c>Debug</c> setting, where other tests may stand.</summary>
+    /// <summary>Gets the other targets and the other <c>Debug</c> setting, where other tests may stand.</summary>
     public AnswerList<NotCheckedItem>? NotChecked { get; init; }
 
     public EditReason? SourcesNotKnown { get; init; }
