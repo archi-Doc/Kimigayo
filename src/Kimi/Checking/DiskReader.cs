@@ -62,6 +62,39 @@ internal static class DiskReader
     public static InputState Read(InputKey key)
         => key.Kind == InputKind.File ? ReadFile(key.Identity.Value) : ReadListing(key.Identity.Value, key.Pattern);
 
+    /// <summary>Observes a file and leaves it open. The state of a file is formed here alone.</summary>
+    /// <param name="path">The path.</param>
+    /// <param name="open">Opens the file, to read at least.</param>
+    /// <param name="file">The open file, which the caller closes; null where it could not be opened or read.</param>
+    /// <returns>The state.</returns>
+    public static InputState Open(string path, Func<string, FileStream> open, out FileStream? file)
+    {
+        file = null;
+        FileStream? opened = null;
+        try
+        {
+            // One open file gives the stamp and the bytes: asking the path for its stamp is a second question to the disk for each source.
+            opened = open(path);
+            var stamp = File.GetLastWriteTimeUtc(opened.SafeFileHandle).Ticks;
+            var bytes = opened.Length <= Array.MaxLength ? new byte[opened.Length] : throw new IOException("The file is too long.");
+            opened.ReadExactly(bytes);
+            (file, opened) = (opened, null);
+            return new() { Content = SourceContent.FromBytes(bytes), Stamp = stamp, Length = bytes.Length };
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return new() { Absent = true, Failure = new(ex) };
+        }
+        catch (Exception ex) when (CheckInputSource.IsReadFailure(ex))
+        {
+            return new() { Established = false, Failure = new(ex), Absent = !File.Exists(path) };
+        }
+        finally
+        {
+            opened?.Dispose();
+        }
+    }
+
     /// <summary>Forms the absence that a read finds once a file is deleted, with the host's words; the disk is not asked.</summary>
     /// <param name="path">The path of the file, whose folder stays.</param>
     /// <returns>The state.</returns>
@@ -118,23 +151,9 @@ internal static class DiskReader
 
     private static InputState ReadFile(string path)
     {
-        try
-        {
-            // One open file gives the stamp and the bytes: asking the path for its stamp is a second question to the disk for each source.
-            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.SequentialScan);
-            var stamp = File.GetLastWriteTimeUtc(file.SafeFileHandle).Ticks;
-            var bytes = file.Length <= Array.MaxLength ? new byte[file.Length] : throw new IOException("The file is too long.");
-            file.ReadExactly(bytes);
-            return new() { Content = SourceContent.FromBytes(bytes), Stamp = stamp, Length = bytes.Length };
-        }
-        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
-        {
-            return new() { Absent = true, Failure = new(ex) };
-        }
-        catch (Exception ex) when (CheckInputSource.IsReadFailure(ex))
-        {
-            return new() { Established = false, Failure = new(ex), Absent = !File.Exists(path) };
-        }
+        var state = Open(path, static x => new FileStream(x, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.SequentialScan), out var file);
+        file?.Dispose();
+        return state;
     }
 
     private static InputState ReadListing(string directory, string pattern)
