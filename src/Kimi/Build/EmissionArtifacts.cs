@@ -257,7 +257,7 @@ public static class EmissionArtifacts
 
     // The libraries in Ordinal name order (SPEC 20.3.2): the row's compiler supplies, each its row's entry (LinkManifest), every one but
     // the row's C runtime always and the C runtime when the module requires it (IMPL 21.5.2; the generation result's decision), and the
-    // foreign supplies around them, an input with a directory relative to the output directory.
+    // foreign supplies around them, an input relative to the output directory.
     private static void WriteLibraries(
         Utf8JsonWriter json,
         List<(string Name, string Kind, string Input, string? Sha256)>? foreign,
