@@ -141,11 +141,11 @@ public sealed class McpAnswerTest
     // Of several proposals every one shows its verdict, its counts and its request, and as many diagnostics as its share holds: one that is too large leaves the
     // others theirs. What they have in common takes no more than a share, and what only some left out stands with them.
     [Theory]
-    [InlineData(2, 5_000, "0 7")]
-    [InlineData(2, 2_500, "0 3")]
-    [InlineData(2, 20_000, "2 34")]
-    [InlineData(4, 20_000, "0 20 20 0")]
-    [InlineData(4, 9_000, "0 8 8 0")]
+    [InlineData(2, 5_000, "0 6")]
+    [InlineData(2, 2_500, "0 2")]
+    [InlineData(2, 20_000, "2 30")]
+    [InlineData(4, 20_000, "0 16 16 0")]
+    [InlineData(4, 9_000, "0 6 6 0")]
     public void ProposalsShareAnAnswer(int count, int maximum, string shown)
     {
         var large = Unit(CheckMode.Product, Record("L") with { Note = new string('n', 4_000) }, Record("M"));

@@ -43,7 +43,8 @@ internal sealed record UnitDifference(CheckMode Mode, NotCompared? Reason, bool[
         {
             if (earlier is not { Outcome: CheckOutcome.Completed } || later is not { Outcome: CheckOutcome.Completed })
             {
-                return new(mode, earlier is null ? NotCompared.NoUnitBefore : later is null ? NotCompared.NoUnitNow : earlier.Outcome != CheckOutcome.Completed ? NotCompared.NotCompletedBefore : NotCompared.NotCompletedNow);
+                // What is so now is said first: where nothing was checked now, no target says which unit of the earlier state was meant.
+                return new(mode, later is null ? NotCompared.NoUnitNow : later.Outcome != CheckOutcome.Completed ? NotCompared.NotCompletedNow : earlier is null ? NotCompared.NoUnitBefore : NotCompared.NotCompletedBefore);
             }
 
             var (was, now) = (Array.ConvertAll(earlier.Diagnostics, x => Said(x, earlier, true)), Array.ConvertAll(later.Diagnostics, x => Said(x, later, false)));

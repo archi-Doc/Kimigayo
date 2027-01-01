@@ -54,7 +54,7 @@ public sealed partial class McpEditTest
             3 |     public func one() -> i32 => none
               |                                 ^^^^
 
-            NO LONGER REPORTED (1), as state #1 has them, at their places there:
+            NO LONGER REPORTED (1), as state #1 has them, at their places there, without repairs, notes and related places:
             1. error UnresolvedBinding_Kd, Language, in Product and Test
             main.kimi:3:33 to 3:37
             Required Name or Type information remains unresolved after final Binding
@@ -90,7 +90,7 @@ public sealed partial class McpEditTest
         (json, text) = await Edit(client, Number(json), new { document = "main.kimi", @as = state });
         Assert.Contains("\nProduct: 0 stayed, 0 new, 1 no longer reported.\nTest: 1 stayed, 0 new, 0 no longer reported.\n", text, StringComparison.Ordinal);
         Assert.Contains("\n1. error UnresolvedBinding_Kd, Language, in Test, stayed\nmain.kimi:3:", text, StringComparison.Ordinal);
-        Assert.Contains($"\nNO LONGER REPORTED (1), as state {json.GetProperty("difference").GetProperty("since").GetString()} has them, at their places there:\n1. error UnresolvedBinding_Kd, Language, in Product\nmain.kimi:2:", text, StringComparison.Ordinal);
+        Assert.Contains($"\nNO LONGER REPORTED (1), as state {json.GetProperty("difference").GetProperty("since").GetString()} has them, at their places there, without repairs, notes and related places:\n1. error UnresolvedBinding_Kd, Language, in Product\nmain.kimi:2:", text, StringComparison.Ordinal);
     }
 
     // A quotation has lines around what it changes, so that it stands there once: an error in them, or in the line that changes behind it, stayed; so it is with the whole
@@ -183,6 +183,28 @@ public sealed partial class McpEditTest
         this.Write("App/App.kimiproj", $"OutputKind=\"Library\" Targets={{\"{Linux}\"}} TestSources={{\"t.kimi\"}}");
         var (_, text) = await client.TryAsync(new { project = "App", @from = state });
         Assert.Contains($"\nProduct: not compared: state {state} has no Product unit for this target.\nTest: not compared: state {state} has no Test unit for this target.\n", text, StringComparison.Ordinal);
+
+        // Where the project file does not load now, that is the reason, and not that the earlier state had no unit.
+        this.Write("App/App.kimiproj", "OutputKind=\"Library\" Targets={");
+        (_, text) = await client.TryAsync(new { project = "App", @from = state });
+        Assert.Contains("\nProduct: not compared: it was not checked to its end now.\n", text, StringComparison.Ordinal);
+    }
+
+    // What is new stands first, in an answer and in a proposal's share of one, which may hold few of many; the others keep their order.
+    [Fact]
+    public async Task WhatIsNewStandsFirst()
+    {
+        await using var client = this.Client();
+        this.Write("App/main.kimi", string.Concat(Enumerable.Range(0, 60).Select(static i => $"func f{i:00}() -> i32 => none\n")) + "func last() -> i32 => 1\n");
+        this.Write("App/t.kimi", string.Empty);
+        var state = await this.Take(client);
+        object[] wrong = [new { document = "main.kimi", quote = "last() -> i32 => 1", @new = "last() -> i32 => none" }], right = [new { document = "main.kimi", quote = "last() -> i32 => 1", @new = "last() -> i32 => 2" }];
+        var (json, _) = await client.TryAsync(new { project = "App", @base = state, edits = new[] { wrong } });
+        Assert.Equal("61 new, 1 stayed, 2 stayed", First(json));
+        (json, _) = await client.TryAsync(new { project = "App", @base = state, edits = new[] { right, wrong, wrong, right } });
+        Assert.Equal(["1 stayed, 2 stayed, 3 stayed", "61 new, 1 stayed, 2 stayed", "61 new, 1 stayed, 2 stayed", "1 stayed, 2 stayed, 3 stayed"], json.GetProperty("proposals").EnumerateArray().Select(First));
+
+        static string First(JsonElement json) => string.Join(", ", json.GetProperty("diagnostics").GetProperty("items").EnumerateArray().Take(3).Select(static x => $"{x.GetProperty("at").GetProperty("line")} {(x.TryGetProperty("new", out _) ? "new" : "stayed")}"));
     }
 
     // The state compared with is kept as the base is, next behind it; and "from" stands in the requests that go on.

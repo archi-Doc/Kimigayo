@@ -92,7 +92,7 @@ internal static class AnswerText
         List(text, found, Invariant($"DIAGNOSTICS ({found.Count}){(answer.Units.Length == 1 ? string.Empty : ", each once, with the units that gave it")}:"), "DIAGNOSTICS: none.", (x, i) => Invariant($"{(i == (found.First ?? 1) ? string.Empty : "\n")}{i}. {Of(x)}"));
         if (answer.Gone is { } gone)
         {
-            List(text, gone, Invariant($"NO LONGER REPORTED ({gone.Count}), as state {gone.Since} has them, at their places there:"), string.Empty, (x, i) => Invariant($"{(i == (gone.First ?? 1) ? string.Empty : "\n")}{i}. {Of(x)}"));
+            List(text, gone, Invariant($"NO LONGER REPORTED ({gone.Count}), as state {gone.Since} has them, at their places there, without repairs, notes and related places:"), string.Empty, (x, i) => Invariant($"{(i == (gone.First ?? 1) ? string.Empty : "\n")}{i}. {Of(x)}"));
         }
 
         if (answer.Repaired is { } repaired)

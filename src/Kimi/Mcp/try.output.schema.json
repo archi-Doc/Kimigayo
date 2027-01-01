@@ -119,7 +119,7 @@
       }
     },
     "proposals": {
-      "description": "The answer to several proposals: what is the same for all once, then each with its verdict, its counts and the first of its diagnostics.",
+      "description": "The answer to several proposals: what is the same for all once, then each with its verdict, its counts and its diagnostics, the new ones first.",
       "required": ["from", "project", "debug", "notChecked", "proposals", "editedNotShown"],
       "additionalProperties": false,
       "properties": {
