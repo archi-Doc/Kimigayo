@@ -130,7 +130,7 @@ The [UTF-8 formatting example](docs/examples/Utf8Formatting/README.md) covers ow
 ### Let an AI agent check your project
 
 `kimi csp --Mcp` serves AI agents over the Model Context Protocol (revisions 2026-07-28 and 2025-11-25) on standard input and output. It has one tool, `try`, which checks a project
-as `kimi check` does, with its tests, on the files as they are on the disk at that moment, or with edits that the agent sends along and has not written yet. It only reads: it changes, builds and runs nothing.
+as `kimi check` does, with its tests, on the files as they are on the disk at that moment, or with edits that the agent sends along and has not written yet. It only reads: it changes, builds and runs nothing. What the agent is told of `try` ends with some lines of Kimigayo that are often written wrongly, each beside its wrong form.
 
 Tell the agent's program to start the command in your project's folder. For Claude Code, run there once:
 

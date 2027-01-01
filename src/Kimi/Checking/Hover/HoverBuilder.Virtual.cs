@@ -34,10 +34,9 @@ internal sealed partial class HoverBuilder
             text.AppendLine().Append("Implementation: ").Append(this.TypeName(implementing)).Append('.').Append(implementation.Name);
         }
 
-        if (call.ReceiverOperation is { SourceType: { } source, ParameterType: { } target } receiver)
+        if (call.ReceiverOperation is { SourceType: { } source, ParameterType: { } target })
         {
             text.AppendLine().Append("Receiver: ").Append(this.TypeName(source)).Append(" -> ").Append(this.TypeName(target));
-            text.AppendLine().Append("Receiver compatibility: ").Append(receiver.ObjectCompatibility);
         }
 
         if (query.TryGetObjectErasure(syntax, out var erasure))
