@@ -32,7 +32,7 @@ internal sealed record TryAnswer
 
     public required int Warnings { get; init; }
 
-    /// <summary>Gets the number of the answer among those that are sent and remembered (<see cref="ClientStates.Answers"/>).</summary>
+    /// <summary>Gets the number of the answer (<see cref="ClientStates.Number"/>).</summary>
     public int? Answer { get; init; }
 
     public CheckedState State { get; init; }

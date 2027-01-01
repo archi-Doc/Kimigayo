@@ -3,6 +3,7 @@
 using System.Text.RegularExpressions;
 using Kimi.Checking;
 using Kimi.Compiler;
+using Kimi.Compiler.Lexing;
 using Kimi.Diagnostics;
 
 #pragma warning disable SA1402 // The part of a declaration and its place are one unit.
@@ -24,8 +25,9 @@ internal enum DeclarationPart : byte
 /// a range, for an edit and for a question. It reads where the parser says that the declarations of a text are written (<see cref="WrittenDeclarations"/>), and the text;
 /// no syntax tree, and no kind of declaration.</summary>
 /// <param name="kimigayo">The silent compiler service.</param>
-/// <param name="snapshot">The state.</param>
-internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snapshot)
+/// <param name="module">The reference name of the module, with which the name of each of its declarations begins; null for the project's own.</param>
+/// <param name="stateOf">Gives the state of each document.</param>
+internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, string? module, Func<SourceIdentity, InputState?> stateOf)
 {
     private const int MaximumChosen = 6;
     private readonly Dictionary<SourceIdentity, Listing> listings = [];
@@ -116,15 +118,20 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
     /// <returns>The name, null where none decides; and whether it needs the document.</returns>
     public (string? Name, bool InDocument) NameOf(Named one, SourceIdentity[] files)
     {
-        this.alike ??= files.SelectMany(x => this.List(x).Items).ToLookup(static x => x.Bare);
         var last = LastOf(one);
         if (!this.doubted.TryGetValue(last, out var doubt))
         {
             this.doubted[last] = doubt = files.Any(x => Unread(this.List(x), last).Any());
         }
 
-        return Shortest(one, [.. this.alike[one.Bare]], doubt);
+        return Shortest(one, [.. this.Alike(files)[one.Bare]], doubt);
     }
+
+    /// <summary>Gives the parts of a container, which may stand in several places with the same Names and lists (SPEC 6.1.2).</summary>
+    /// <param name="one">One of them.</param>
+    /// <param name="files">The documents of the module.</param>
+    /// <returns>All of them.</returns>
+    public IEnumerable<Named> PartsOf(Named one, SourceIdentity[] files) => this.Alike(files)[one.Bare].Where(x => x.Called == one.Called);
 
     /// <summary>Lists the declarations of a document, each with its path: the Names and lists of those around it and its own. An item whose Name could not be read has none.</summary>
     /// <param name="file">The document.</param>
@@ -136,7 +143,7 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
             return listing;
         }
 
-        var content = snapshot.StateOf(file)?.Content;
+        var content = stateOf(file)?.Content;
         if (PathChange.TextOf(content) is not { } text)
         {
             return this.listings[file] = new(file, null, null, []);
@@ -152,7 +159,7 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
             }
 
             var outer = around.TryPeek(out var inner) ? inner : null;
-            var path = outer?.Path ?? [];
+            string[] path = outer?.Path ?? (module is null ? [] : [module]);
             var one = new Named(listing, item, outer, Read(item.Name), [.. path, (path.Length == 0 ? string.Empty : ".") + Read(item.Name), .. Entries(item.Generics, "<", ">"), .. Entries(item.Parameters, "(", ")")]);
             listing.Items.Add(one);
             around.Push(one);
@@ -415,6 +422,8 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
 
     private static string Shown(string name) => name.Replace(",", ", ", StringComparison.Ordinal);
 
+    private ILookup<string, Named> Alike(SourceIdentity[] files) => this.alike ??= files.SelectMany(x => this.List(x).Items).ToLookup(static x => x.Bare);
+
     /// <summary>A document with what the parser says of it, and its named declarations; a document that is no text that was read has neither.</summary>
     /// <param name="File">The document.</param>
     /// <param name="Text">Its text.</param>
@@ -440,6 +449,12 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
 
         public string[] Path => path;
 
+        /// <summary>Gets a value indicating whether it holds declarations that are its members.</summary>
+        public bool IsContainer => this.IsGroup || written.Introducer is TokenKind.Struct or TokenKind.Enum or TokenKind.Contract;
+
+        /// <summary>Gets a value indicating whether it is a group, which may be written in several parts, each with an access word or, as a <c>rootgroup</c>, without one (SPEC 6.1.2).</summary>
+        public bool IsGroup => written.Introducer is TokenKind.Group or TokenKind.RootGroup;
+
         /// <summary>Gets how many declarations stand around it.</summary>
         public int Depth { get; } = outer is null ? 0 : outer.Depth + 1;
 
@@ -452,8 +467,10 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
         /// <summary>Gets the whole path as an answer writes it.</summary>
         public string Called => Shown(string.Concat(path));
 
-        /// <summary>Gets the word before its Name, which says what it is, such as <c>struct</c> or <c>func</c>; empty where its Name stands first, as that of a Case.</summary>
-        public string Introducer => Plain(list.Text!.SourceText[written.Header..written.Name.Start]).Split(' ')[^1];
+        /// <summary>Tells whether a declaration of the same document is this one or stands inside it.</summary>
+        /// <param name="one">The declaration.</param>
+        /// <returns><see langword="true"/> when it does.</returns>
+        public bool Holds(Named one) => written.Start <= one.Written.Start && one.Written.End <= written.End;
 
         /// <summary>Gets the head of the block in which it stands, if it holds under that premise alone (SPEC 8.8.1).</summary>
         public WrittenClause? Premise

@@ -43,11 +43,12 @@ internal sealed class KnownFiles
     /// answer, on any project: it gives the rest of what changed. Later the newer answer has said more, by its silence too.</param>
     /// <param name="named">The changed files that the answer names.</param>
     /// <param name="number">The answer's number. A file that stands as it was known keeps its own.</param>
-    public void Tell(Snapshot state, bool now, IEnumerable<SourceIdentity> named, int number)
+    /// <returns>Whether it told of a changed file.</returns>
+    public bool Tell(Snapshot state, bool now, IEnumerable<SourceIdentity> named, int number)
     {
         if (!now && state != this.last)
         {
-            return;
+            return false;
         }
 
         this.last = state;
@@ -74,25 +75,29 @@ internal sealed class KnownFiles
             var key = InputKey.File(x.File);
             (this.states[key], this.numbers[key]) = told.Contains(x.File) && !PathChange.Same(x.Before, x.After) ? (x.After, number) : (x.Before, before); // An absence of another cause is no change.
         }
+
+        return told.Count != 0;
     }
 
     /// <summary>Records what the client's own apply wrote, whether or not its answer is sent. The rest of an answer that was formed before has not the last word any more.</summary>
     /// <param name="file">The file.</param>
     /// <param name="state">The state that it was given.</param>
-    /// <param name="number">The number of the apply's answer, or of the next one that is sent.</param>
+    /// <param name="number">The number of the apply's answer.</param>
     public void Write(SourceIdentity file, InputState state, int number)
     {
         this.last = null;
         (this.states[InputKey.File(file)], this.numbers[InputKey.File(file)]) = (state, number);
     }
 
-    /// <summary>Forgets a project, and every file of which no other one speaks, by its inputs or by the listing of a folder.</summary>
+    /// <summary>Forgets a project, and every file of which neither another one speaks nor a state that is held, by its inputs or by the listing of a folder.</summary>
     /// <param name="project">The project file, or the lone <c>.kimi</c>.</param>
-    public void Forget(SourceIdentity project)
+    /// <param name="held">The states that are held. What is told of one may come later (<see cref="Tell"/>), and is compared with what was known.</param>
+    public void Forget(SourceIdentity project, params IEnumerable<Snapshot> held)
     {
         this.inputs.Remove(project);
         this.last = this.last?.Input == project ? null : this.last;
-        foreach (var key in this.states.Keys.Where(x => !this.inputs.Values.Any(y => y.Contains(x) || (x.Kind == InputKind.File && InputKey.TryGetListing(x.Identity, out var listing) && y.Contains(listing)))))
+        HashSet<InputKey>[] spoken = [.. this.inputs.Values, .. held.Select(static x => x.States.Keys.ToHashSet())];
+        foreach (var key in this.states.Keys.Where(x => !Array.Exists(spoken, y => y.Contains(x) || (x.Kind == InputKind.File && InputKey.TryGetListing(x.Identity, out var listing) && y.Contains(listing)))))
         {
             this.states.Remove(key);
             this.numbers.Remove(key);

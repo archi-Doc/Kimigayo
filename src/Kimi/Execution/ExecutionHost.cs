@@ -92,9 +92,10 @@ internal sealed record RunResult(RunEnd End, TestOutcome[] Cases, DateTimeOffset
     internal string? Folder { get; init; }
 }
 
-/// <summary>Prepares and runs tests for one server. One thread at a time prepares; a program is run by one at a time.</summary>
+/// <summary>Prepares and runs tests for one server. One thread at a time prepares; a program is run by one at a time. What it does is virtual for tests alone, whose host builds
+/// and runs nothing.</summary>
 /// <param name="root">The directory of all servers' folders, as a full path.</param>
-internal sealed class ExecutionHost(string root) : IDisposable
+internal class ExecutionHost(string root) : IDisposable
 {
     private ServerFolder? folder;
 
@@ -105,7 +106,7 @@ internal sealed class ExecutionHost(string root) : IDisposable
     }
 
     /// <summary>Deletes the server's folder. Every run has ended.</summary>
-    public void Dispose() => Interlocked.Exchange(ref this.folder, null)?.Dispose();
+    public virtual void Dispose() => Interlocked.Exchange(ref this.folder, null)?.Dispose();
 
     /// <summary>Tells whether this host runs a target's executables, before the unit is checked.</summary>
     /// <param name="project">The loaded project, whose target is then the given one.</param>
@@ -123,7 +124,7 @@ internal sealed class ExecutionHost(string root) : IDisposable
     /// <param name="cancellationToken">Cancels it before or behind generation.</param>
     /// <returns>The program, or why there is none.</returns>
     /// <exception cref="OperationCanceledException">It was cancelled; no folder of the program stays.</exception>
-    internal Preparation Prepare(CheckContext accepted, TestChoice choice, CancellationToken cancellationToken)
+    internal virtual Preparation Prepare(CheckContext accepted, TestChoice choice, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var compilation = accepted.Compilation!;
@@ -169,7 +170,7 @@ internal sealed class ExecutionHost(string root) : IDisposable
     /// <param name="ended">Takes each case as it ends (<see cref="TestRun.Run"/>).</param>
     /// <param name="stop">Stops the run with every process that it started.</param>
     /// <returns>The result.</returns>
-    internal async Task<RunResult> Run(PreparedProgram program, TestChoice choice, Action<RunPhase> began, Action<TestOutcome> ended, CancellationToken stop)
+    internal virtual async Task<RunResult> Run(PreparedProgram program, TestChoice choice, Action<RunPhase> began, Action<TestOutcome> ended, CancellationToken stop)
     {
         var begun = DateTimeOffset.UtcNow;
         var start = Stopwatch.GetTimestamp();
@@ -181,6 +182,7 @@ internal sealed class ExecutionHost(string root) : IDisposable
 
         try
         {
+            stop.ThrowIfCancellationRequested(); // One that was stopped while it waited starts nothing.
             var standing = program.Standing();
             if (standing is null)
             {

@@ -108,6 +108,19 @@ internal static class CheckService
         return project.Conditions(inputs, cancellationToken);
     }
 
+    /// <summary>Gives the dependencies that a unit's own sources can name, each with its sources and the values of its Conditions, without a check.</summary>
+    /// <param name="project">The loaded project.</param>
+    /// <param name="target">The unit's target.</param>
+    /// <param name="debug">The unit's <c>Debug</c> setting.</param>
+    /// <param name="inputs">The input source.</param>
+    /// <param name="cancellationToken">Cancels it.</param>
+    /// <returns>The dependencies (<see cref="Project.Dependencies"/>).</returns>
+    public static DirectDependency[] Dependencies(Project project, string target, bool debug, CheckInputSource inputs, CancellationToken cancellationToken = default)
+    {
+        project.KimiOptions = new KimiOptions { Target = target, Debug = debug };
+        return project.Dependencies(inputs, cancellationToken);
+    }
+
     // SPEC 23.2.1, 23.3: a syntax-level scan of the project's own sources; semantic failures never hide a marker. No is an answer only
     // when every such source parsed without source errors, so a compilation that parsed none (AnalyzesNoModule) is Unknown.
     internal static TestPresence ScanTestPresence(Compilation compilation)

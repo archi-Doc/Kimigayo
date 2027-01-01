@@ -32,6 +32,9 @@ public sealed class OutlineTest
     [InlineData("")]
     [InlineData("\uFEFFfunc f() => ()", "1 f document-local | func f()")]
     [InlineData("struct S\n    let a: i32 = 1\nstruct T\n    init() => ()\nstruct U\nenum E\n    R", "1-2 S private no-init | struct S", "2 S.a private | let a: i32 = 1", "3-4 T private | struct T", "4 T.init private | init()", "5 U private no-init | struct U", "6-7 E private | enum E", "7 E.R | R")] // SPEC 6.3.6.
+    [InlineData("struct S\n    let a: i32 = 1\nstruct S\n    init() => ()", "1-2 ? S private | struct S", "2 S.a private | let a: i32 = 1", "3-4 ? S private | struct S", "4 S.init private | init()")] // The other part has it (SPEC 6.1.2).
+    [InlineData("#if not linux\nstruct S\n    let a: i32 = 1\n#if linux\nstruct S\n    init() => ()", "1-3 ? S private no-init | struct S", "3 S.a private | let a: i32 = 1", "4-6 ? S private excluded by #if linux 4 | struct S", "6 S.init private excluded by #if linux 4 | init()")] // An excluded one is no part.
+    [InlineData("struct S<T>\n    let a: i32 = 1\nstruct S<A, B>\n    init() => ()", "1-2 S<T> private no-init | struct S<T>", "2 S.a private | let a: i32 = 1", "3-4 S<A, B> private | struct S<A, B>", "4 S.init private | init()")] // Two Types.
     [InlineData("enum E\n    /// r's\n    Red\n    Green(i32, string)\n    public func f(self) => ()", "1-5 E private | enum E", "2-3 E.Red | r's | Red", "4 E.Green | Green(i32, string)", "5 E.f | public func f(self)")]
     [InlineData("struct S<T>\n    Self is Stream when T is Copy\n        associate Item is T\n    Self is Show when T is Equatable\n        associate Item is i32", "1-5 S private no-init | struct S<T> {Self is Stream when T is Copy; Self is Show when T is Equatable}", "3 ? S<T>.Item under Self is Stream when T is Copy | associate Item is T", "5 ? S<T>.Item under Self is Show when T is Equatable | associate Item is i32")] // SPEC 8.8.1.
     [InlineData("struct S\n    public var x: i32\n        get\n        private set", "1-4 S private no-init | struct S", "2-4 S.x | public var x: i32 {get; private set}")]
@@ -51,8 +54,8 @@ public sealed class OutlineTest
     [InlineData("open struct S\n    protected internal func f() => ()", "1-2 S private no-init | open struct S", "2 S.f | protected internal func f()")]
     public void AnEntrySaysWhatItsTextSays(string text, params string[] expected)
     {
-        var (project, place) = Of(text);
-        Assert.Equal(expected, Rows(new(project, place, OutlineDetail.Normal, null)));
+        var (_, place) = Of(text);
+        Assert.Equal(expected, Rows(new(place, OutlineDetail.Normal, null)));
     }
 
     // How much is told: minimal has no comment, normal the first line of each and one level less than full, which has all of them.
@@ -60,18 +63,18 @@ public sealed class OutlineTest
     public void DetailSaysHowMuchIsTold()
     {
         const string text = "/// One.\n///\n///   Two.\ngroup G\n    /// S's.\n    struct S\n        let a: i32 = 0";
-        var (project, place) = Of(text);
-        Assert.Equal(["1-7 G private | group G", "5-7 G.S private +1 | struct S"], Rows(new(project, place, OutlineDetail.Minimal, null)));
-        Assert.Equal(["1-7 G private | One.+2 | group G", "5-7 G.S private +1 | S's. | struct S"], Rows(new(project, place, OutlineDetail.Normal, null)));
-        Assert.Equal(["1-7 G private | One.//  Two. | group G", "5-7 G.S private no-init | S's. | struct S", "7 G.S.a private | let a: i32 = 0"], Rows(new(project, place, OutlineDetail.Full, null)));
+        var (_, place) = Of(text);
+        Assert.Equal(["1-7 G private | group G", "5-7 G.S private +1 | struct S"], Rows(new(place, OutlineDetail.Minimal, null)));
+        Assert.Equal(["1-7 G private | One.+2 | group G", "5-7 G.S private +1 | S's. | struct S"], Rows(new(place, OutlineDetail.Normal, null)));
+        Assert.Equal(["1-7 G private | One.//  Two. | group G", "5-7 G.S private no-init | S's. | struct S", "7 G.S.a private | let a: i32 = 0"], Rows(new(place, OutlineDetail.Full, null)));
     }
 
     // A local function has an entry at the level on which it stands, under the premise of what is around it.
     [Fact]
     public void ALocalFunctionStandsUnderItsPremise()
     {
-        var (project, place) = Of("struct S<T>\n    Self is Show when T is Equatable\n        func show(self)\n            func inner() => 1\n            g()");
-        Assert.Equal("4 S.show.inner under Self is Show when T is Equatable | func inner()", Rows(new(project, place, OutlineDetail.Full, null)).Last());
+        var (_, place) = Of("struct S<T>\n    Self is Show when T is Equatable\n        func show(self)\n            func inner() => 1\n            g()");
+        Assert.Equal("4 S.show.inner under Self is Show when T is Equatable | func inner()", Rows(new(place, OutlineDetail.Full, null)).Last());
     }
 
     // Every source of the project with its outermost declarations, those of the tests marked, and what could not be read; a container in three documents is three entries, each
@@ -87,7 +90,7 @@ public sealed class OutlineTest
                 "a.kimi: 1", "1-3 @Box private +1 | struct Box<T> {T is Copy}", "b.kimi: 1", "1-2 @Box private +1 | struct Box<T>", "c.kimi: 1 errors", "1-2 @Box private +1 | struct Box<T>", "d.kimi: NotUtf8", "e.kimi: NotRead",
                 "t.kimi: 1 tests", "1 works document-local | func works()", "far.kimi: 1 tests", "1 far document-local | func far()",
             ],
-            Rows(new(project, place!, OutlineDetail.Normal, null)));
+            Rows(new(place!, OutlineDetail.Normal, null)));
         (failure, _) = project.Find(null, "Box");
         Assert.Equal((EditReason.SeveralDeclarations, 3), (failure!.Reason, failure.Places!.Length));
         Assert.Equal("2 Box.b private | let b: T", Assert.Single(Rows(Outline(project, "b.kimi", "Box", null)).Skip(1)));
@@ -124,7 +127,7 @@ public sealed class OutlineTest
         var (project, _) = Of("A\nB\n#if linux\nfunc f()\n    g()\n\nfunc h()\n");
         var (failure, place) = project.Find(At(document), declaration);
         Assert.Null(failure);
-        (failure, var text) = project.Text(place!, Enum.Parse<DeclarationPart>(part), quotation);
+        (failure, var text) = place!.Module.Text(place, Enum.Parse<DeclarationPart>(part), quotation);
         Assert.Null(failure);
         Assert.Equal((line, lines), (text!.Line, string.Join('|', text.Lines)));
         Assert.Equal(excluded, string.Join("; ", text.Excluded.Select(static x => $"{x.Line}-{x.EndLine} by {x.By.Directive} {x.By.Line}")));
@@ -135,7 +138,7 @@ public sealed class OutlineTest
     public void WithoutATargetNothingIsSaidToBeExcluded()
     {
         var project = Project("Targets={}", ("a.kimi", "#if linux\nfunc f() => 1\n"));
-        Assert.False(project.KnowsConditions);
+        Assert.False(project.Own.KnowsConditions);
         Assert.Equal(["1-2 f document-local | func f()"], Rows(Outline(project, "a.kimi", null, null)));
         Assert.Equal(EditReason.ProjectNotLoaded, Project("Targets={", ("a.kimi", string.Empty)).Unknown);
         Assert.Equal(EditReason.ConfigurationRefused, Project("TestSources={\"t.kimi\" \"t.kimi\"}", ("a.kimi", string.Empty)).Unknown);
@@ -146,16 +149,16 @@ public sealed class OutlineTest
     public void WhatIsTooLongIsCounted()
     {
         var comment = string.Concat(Enumerable.Range(0, 200).Select(static i => $"/// Line {i:000} of a comment that says a lot of a function.\n"));
-        var (project, place) = Of($"{comment}func f(\n{string.Concat(Enumerable.Range(0, 8).Select(static i => $"    a{i}: i32,\n"))}) => ()\ngroup G\n    let table: [900 of i32] = [\n{string.Concat(Enumerable.Repeat("        1, 2, 3, 4, 5, 6, 7, 8, 9,\n", 300))}    ]\n    let text: string = \"{new string('t', 3_000)}\"\n");
-        var (f, table) = (new Outline(project, place, OutlineDetail.Full, null)[0], new Outline(project, place, OutlineDetail.Full, null)[2]);
+        var (_, place) = Of($"{comment}func f(\n{string.Concat(Enumerable.Range(0, 8).Select(static i => $"    a{i}: i32,\n"))}) => ()\ngroup G\n    let table: [900 of i32] = [\n{string.Concat(Enumerable.Repeat("        1, 2, 3, 4, 5, 6, 7, 8, 9,\n", 300))}    ]\n    let text: string = \"{new string('t', 3_000)}\"\n");
+        var (f, table) = (new Outline(place, OutlineDetail.Full, null)[0], new Outline(place, OutlineDetail.Full, null)[2]);
         Assert.Equal(10, f.Signature!.Split('\n').Length);
         Assert.Null(f.SignatureLinesLeftOut);
         Assert.Equal(200, f.Comment!.Split('\n').Length + f.CommentLinesLeftOut);
         Assert.InRange(f.Comment.Length, 5_900, 6_000);
         Assert.Equal(302, table.Signature!.Split('\n').Length + table.SignatureLinesLeftOut);
         Assert.Equal("let table: [900 of i32] = [", table.Signature);
-        Assert.InRange(new Outline(project, place, OutlineDetail.Full, null)[3].Signature!.Length, 900, 1_000);
-        Assert.Equal(199, new Outline(project, place, OutlineDetail.Normal, null)[0].CommentLinesLeftOut);
+        Assert.InRange(new Outline(place, OutlineDetail.Full, null)[3].Signature!.Length, 900, 1_000);
+        Assert.Equal(199, new Outline(place, OutlineDetail.Normal, null)[0].CommentLinesLeftOut);
     }
 
     // Over every eighth stored program; the other ones by AllStoredPrograms.
@@ -181,7 +184,7 @@ public sealed class OutlineTest
         var differences = new List<string>();
         var (session, state) = Close(At("p.kimi"), new() { [At("p.kimi")] = source });
         var project = session.Written(state, TargetProfile.Windows.Target, false, CancellationToken.None);
-        var outline = new Outline(project, project.Find(null, null).Place!, OutlineDetail.Full, null);
+        var outline = new Outline(project.Find(null, null).Place!, OutlineDetail.Full, null);
         var text = state.StateOf(state.Input)!.Content!.Text!;
         var written = WrittenDeclarations.Of(Kimigayo.CreateSilent(), new(string.Empty, text)).Items.Where(static x => x.Name.Length != 0).ToArray();
         Check(outline.Count == written.Length + 1 && outline[0].Declarations == written.Count(x => !written.Any(y => y != x && y.Start <= x.Start && x.End <= y.End)), $"{outline.Count - 1} entries for {written.Length} declarations");
@@ -274,7 +277,7 @@ public sealed class OutlineTest
     {
         var (failure, place) = project.Find(document is null ? null : At(document), declaration);
         Assert.Null(failure);
-        return new(project, place!, OutlineDetail.Normal, name);
+        return new(place!, OutlineDetail.Normal, name);
     }
 
     private static SourceIdentity At(string file) => SourceIdentity.FromPath(Path.GetFullPath(Path.Combine(Folder, file)));
