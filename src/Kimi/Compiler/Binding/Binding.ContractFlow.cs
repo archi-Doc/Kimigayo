@@ -85,7 +85,7 @@ internal readonly record struct CallableFlow(short[] Nodes, List<(short[] Above,
 // Invariants: a node is an Origin at a position; the premises are the ones the callee's body may assume (of a nested body, those of its own
 // signature and environment alone, SPEC 15.6.4, and so of a value whose body no one sees), formed by the members that call retention forms them by, in their order (Binding.Retains);
 // each region that numbering leaves among the nodes is read at its value or its sources (AddRegionMeet). An Origin that only a handed callable
-// names has a node besides: two of them may relate the contract's through it. So has each name of the calling body that a given callable's own Type
+// names has a node besides: two of them may relate the contract's through it, and so may two of a Type argument that no input and no result has. So has each name of the calling body that a given callable's own Type
 // writes, a node of that callable alone (NamesGiven): what it is given there may stand at another Origin that the signature asked for has. So has a
 // hidden part that names an Origin which the callable chooses, at some choice of it (ChoiceOf): what the part outlives there is told by its node alone.
 // A name that a nested callable has of the bodies around it has none: the callable's own row says by number what is asked at it (HandedCall.Names).
@@ -138,6 +138,15 @@ public sealed partial class Binding
         var shown = origins.Count;
         var callables = Array.ConvertAll(handed.ToArray(), callable => this.CallableNodes(callable, Node, shown, meets, copies, view));
         var groups = this.AbstractNames(callee, types, written, view).ConvertAll(x => x.Select(y => Node(y, adds: true)).Distinct().ToArray());
+
+        foreach (var type in written)
+        {
+            foreach (var name in this.NamesOf(type))
+            {
+                Node(name, adds: true); // In a Type argument alone too: the proof of `T is Fresh<X>` relates what T has to what `x: X` has.
+            }
+        }
+
         var related = origins.Count; // By these declarations: what those around a handed callable state of its names is no part of the contract (SPEC 15.6.4), so its own alone relates them.
         var given = Array.ConvertAll(handed.ToArray(), callable => Array.ConvertAll(callable.Row == HandedRow.Visible ? this.NamesGiven(CallableCore(callable.Instance)!, view) : [], Name));
         if (origins.Count > TyCtxt.FlowBound)
@@ -507,7 +516,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.4, what a call passes on (the third case): the names that may hold a borrow of one another where nothing shows what an abstract Type is: those of each one in the callee's Types as the
-    // call instantiates them (`written`, and what its Constraints name), with those of the form that the premises of the asking body give it; and those of each Constraint of the callee that a premise of that body proves, for its
+    // call instantiates them (`written`: its inputs, its result and each Type argument; and what its Constraints name), with those of the form that the premises of the asking body give it; and those of each Constraint of the callee that a premise of that body proves, for its
     // subject is abstract at the call, `Self is C<..>` of a requirement whose body the call does not see among them. Which of them lead to which the asking body decides at each call (MirOrigins.Reaches).
     internal List<List<BoundOrigin>> AbstractNames(FunctionKoto? callee, Subst? types, ReadOnlySpan<BoundType> written, RetentionView view)
     {

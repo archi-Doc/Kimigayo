@@ -1187,7 +1187,7 @@ internal sealed partial class TyCtxt
     }
 
     // Whether a declared Type has a `drop` that someone wrote: the library's destroys values of its arguments alone (SPEC 15.6.6), which are parts of their own.
-    private static bool Drops(BoundType type) => AdtDef.Destructor(type) is { Kotonoha.Syntax.IsLibrary: false };
+    private static bool Drops(BoundType type) => AdtDef.Destructor(type) is not null && !Mir.MirTypes.LibraryDrop(type);
 
     // Whether a declared Type's Constraints, or those of what it is nested in, state a callable of its arguments (AddStated).
     private bool States(BindingSymbol symbol)

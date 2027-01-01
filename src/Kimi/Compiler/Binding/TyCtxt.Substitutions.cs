@@ -535,6 +535,9 @@ internal sealed class Subst(BindingSymbol target, BoundType? self, BoundType? de
     // Binds nothing: the binder's own body.
     internal bool IsIdentity => self is null && declaring is null && types.Length + origins.Length + inputs.Length == 0;
 
+    // The Types that it binds: each Type argument, those of the Type or the Contract reference around with it.
+    internal IEnumerable<BoundType> BoundTypes => ((BoundType?[])[self, declaring, .. types]).OfType<BoundType>();
+
     // Whether a Type it binds has the property.
     internal bool Any(Predicate<BoundType> property)
         => (self is not null && property(self)) || (declaring is not null && property(declaring)) || Array.Exists(types, x => x is not null && property(x));

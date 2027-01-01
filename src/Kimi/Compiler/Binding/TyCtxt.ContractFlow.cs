@@ -541,7 +541,7 @@ internal sealed partial class TyCtxt
                 var view = this.InstanceView(declaration, declaration.IsDestructor ? [AdtDef.ReceiverType(binding, declaration)!] : this.Declared(callee), types, key.View);
                 if (stated && this.HandedInstances(types, view))
                 {
-                    BoundType[] written = [.. inputs, result];
+                    BoundType[] written = [.. inputs, result, .. types?.BoundTypes ?? []];
                     (inputs, result) = (this.InputsInView(inputs, view), binding.InView(result, view));
                     if (declaration.IsRequirement && types is { Self.HasAbstractPart: false, Declaring: not null })
                     {
@@ -742,7 +742,7 @@ internal sealed partial class TyCtxt
     }
 
     // A Subst whose values are numbered one after another, its Types, its Self and its declaring Type, without its Origins: those stay the
-    // callee's own. Two values that a premise relates are related by it, not by a number, and so are two places of a Type argument or of Self, which are
+    // callee's own. Two values that a premise relates are related by it, not by a number, and so are two places of one of these Types, which are
     // numbered apart also where the call has one Origin for both (Binding.Apart; 15.6.4; PLAN G3471). The Type instance that holds a nested definition stays,
     // as a Closure's does (NumberContext): it is of the frames around the definition, whose regions relate its Origins. False past FlowBound.
     private bool NumberedInstance(Subst? subst, out (Subst? Numbered, List<BoundOrigin?>? Behind) result)
@@ -760,18 +760,7 @@ internal sealed partial class TyCtxt
             types[i] = Apart(subst.Types[i])!;
         }
 
-        var (self, declaring) = (Apart(subst.Self), subst.Declaring);
-        if (declaring is not null && this.EnclosingDeclaration(subst.Target) is null)
-        {
-            var first = behind.Count;
-            foreach (var place in this.Positions(declaring))
-            {
-                behind.Add(place.Origin);
-            }
-
-            declaring = this.Numbered(declaring, first);
-        }
-
+        var (self, declaring) = (Apart(subst.Self), this.EnclosingDeclaration(subst.Target) is null ? Apart(subst.Declaring) : subst.Declaring);
         result = (behind.Count > FlowBound ? null : this.Intern(subst.Target, self, declaring, types, subst.Lengths, [], []), behind);
         this.numberedInstances.Add(subst, result);
         return result.Numbered is not null;
