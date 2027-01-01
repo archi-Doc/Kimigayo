@@ -188,6 +188,7 @@ public sealed partial class Binding
             }
 
             at.AddRange(atoms.Select(x => (this.PremiseNode(environment, x), (short)flow.Node(x))));
+            var end = this.PremiseNode(environment, BoundOrigin.Static);
 
             environment.Nested = symbol is null || this.types.IsNested(symbol);
             this.AddStoredForms(environment, inputs, result);
@@ -235,6 +236,8 @@ public sealed partial class Binding
             var keeps = exits.Contains(true);
             var deep = keeps && (this.AnyCarries(this.retentionPast) || this.retentionLimit);
             flow.State = unread || (keeps && this.retentionUnsupported) ? FlowState.Limited : deep ? FlowState.Deep : FlowState.Whole;
+            environment.Closure.Close(end, -1, new(BorrowPattern.All), default);
+            at.RemoveAll(x => environment.Closure.Origin(x.Premise) is { } atom && atoms.Contains(atom) && environment.Closure.Reached(x.Premise)); // What is Owned has no content (SPEC 15.6.4): it gives that of its root nothing.
             this.Relate(environment.Closure, at, flow);
             return flow;
         }
