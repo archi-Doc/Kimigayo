@@ -138,7 +138,10 @@ internal sealed class WorkspaceCheck
             return failed;
         }
 
-        return CheckService.Run(project!, plan.Key.Target, plan.Mode, debug, source, cancellationToken, collectHover: true);
+        // The index is the one question of an editor's unit, whose analysis is not kept.
+        var context = new CheckContext(source, collectHover: true);
+        var output = CheckService.Run(project!, plan.Key.Target, plan.Mode, debug, context, cancellationToken);
+        return KeptAnalysis.Of(context, output)?.Index() is (var index, var fault) ? output with { Hover = index, HoverFault = fault } : output;
     }
 
     /// <summary>Runs the check to completion; every product goes to the state owner's queue. The run's cancellation (its token, which

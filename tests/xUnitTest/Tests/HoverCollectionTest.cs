@@ -107,7 +107,7 @@ public sealed class HoverCollectionTest : IDisposable
         File.WriteAllText(Path.Combine(this.directory, "main.kimi"), Callable + "func broken() -> i32 => true\n");
         var checkedOutput = Run(path, false);
         var original = JsonSerializer.Serialize(checkedOutput);
-        var data = CheckService.TryCreateHover(
+        var data = KeptAnalysis.TryCreateHover(
             checkedOutput,
             static output =>
             {
@@ -127,9 +127,9 @@ public sealed class HoverCollectionTest : IDisposable
     public void AProjectionsOperationCanceledExceptionIsItsFailure()
     {
         var exception = new OperationCanceledException();
-        Assert.Null(CheckService.TryCreateHover(exception, static x => throw x, out var fault));
+        Assert.Null(KeptAnalysis.TryCreateHover(exception, static x => throw x, out var fault));
         Assert.Equal(exception.Message, fault);
-        Assert.Throws<PendingInputException>(() => CheckService.TryCreateHover(0, static _ => throw new PendingInputException("changed.kimi"), out _));
+        Assert.Throws<PendingInputException>(() => KeptAnalysis.TryCreateHover(0, static _ => throw new PendingInputException("changed.kimi"), out _));
         Assert.True(HoverLimits.OptionalHoverFailure(exception));
         Assert.False(HoverLimits.OptionalHoverFailure(new PendingInputException("changed.kimi")));
     }
@@ -264,7 +264,9 @@ public sealed class HoverCollectionTest : IDisposable
     {
         inputs ??= TestInputs.Disk();
         Assert.True(Project.TryCreate(Kimigayo.CreateSilent(), null, path, inputs, out var project, out _));
-        return CheckService.Run(project, TargetProfile.Windows.Target, CheckMode.Product, false, inputs, TestContext.Current.CancellationToken, collectHover: collect);
+        var context = new CheckContext(inputs, collect);
+        var output = CheckService.Run(project, TargetProfile.Windows.Target, CheckMode.Product, false, context, TestContext.Current.CancellationToken);
+        return collect && KeptAnalysis.Of(context, output)?.Index() is (var index, var fault) ? output with { Hover = index, HoverFault = fault } : output;
     }
 
     private static Compilation Create(bool collect)
