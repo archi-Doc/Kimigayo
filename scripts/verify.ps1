@@ -149,6 +149,13 @@ function Test-LspDiscoveryAccess {
     return $ok
 }
 
+# Runs the built test assembly. Its arguments reach it by a file, one in a line: a selection can be longer than a command line of Windows.
+function Invoke-Runner([string] $dll, [string] $name, [string[]] $arguments) {
+    $file = Join-Path $evidence "$name.arguments.txt"
+    [IO.File]::WriteAllLines($file, $arguments)
+    & dotnet $dll '@@' $file
+}
+
 function Invoke-Tests([string] $configuration, [string[]] $filters, [string] $tag) {
     $timer = Start-Step "tests $configuration $tag (up to $TestParallel collections)"
     $log = Join-Path $evidence "tests-$configuration-$tag.log"
@@ -161,7 +168,7 @@ function Invoke-Tests([string] $configuration, [string[]] $filters, [string] $ta
     try {
         $env:KIMI_FIXTURE_DIRECTORY = $fixtureDirectory
         $parallelMode = if ($TestParallel -eq 1) { 'none' } else { 'collections' }
-        & dotnet $dll -parallelMode $parallelMode -maxThreads $TestParallel -result-xml $xml @filters *> $log
+        Invoke-Runner $dll "tests-$configuration-$tag" (@('-parallelMode', $parallelMode, '-maxThreads', "$TestParallel", '-result-xml', $xml) + $filters) *> $log
         $code = $LASTEXITCODE
     }
     finally { $env:KIMI_FIXTURE_DIRECTORY = $previousDirectory }
@@ -195,7 +202,7 @@ function Test-Selection([string] $configuration) {
         Assert-KimiTestSelections $Class $Method $methods 'in the freshly built assembly'
         $script:filters += @(Get-KimiTestFilters $Class $Method $methods)
         # The runner applies the actual class/method intersection and trait rules.
-        & dotnet $dll -noLogo -list methods/json @filters > $selected
+        Invoke-Runner $dll 'selected-methods' (@('-noLogo', '-list', 'methods/json') + $script:filters) > $selected
         if ($LASTEXITCODE -ne 0) { throw "Selected test discovery failed; see $selected" }
         $count = @(Get-KimiListedTests $selected).Count
         if ($count -eq 0) { throw 'No test methods match the combined class, method and purpose filters.' }
