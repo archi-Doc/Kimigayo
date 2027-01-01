@@ -65,6 +65,25 @@ public sealed partial class Binding
         return this.MeetImage(origin, ref image, out _);
     }
 
+    // For a reader after the pass (SemanticQuery): the Name that declares what a written Origin's Name finds, with the syntax whose text has it: what its own lookup finds
+    // (OriginTargetOf), and behind a dot the slot in the Type of what stands before it (ProjectedSlot). Null for a parameter's and a local's Name outside a
+    // Function Type, whose symbol the node keeps, and where the lookup finds none.
+    internal (Koto At, SourceSpan Name)? OriginNameOf(IdentifierNameKoto name)
+    {
+        var scope = this.ConstraintScope(name);
+        if (name.Parent is MemberAccessKoto { Left: IdentifierNameKoto input, Right: var right } && ReferenceEquals(right, name))
+        {
+            var type = HirTables.Symbol(input)?.Type ??
+                (this.OriginTargetOf(input.IdentifierName, input, scope) is { Kind: OriginTargetKind.Input, Signature: { } around, Input: var at } ? this.BoundInputType(around, at) : null);
+            return this.ProjectedSlot(ref type, name.IdentifierName, scope) is >= 0 and var slot ? (type!.Symbol!.Declaration, type.Symbol.Schema!.Origins[slot].Span) : null;
+        }
+
+        var target = this.OriginTargetOf(name.IdentifierName, name, scope);
+        return target.Declared is { } declared ? (declared, declared.Span)
+            : target is { Kind: OriginTargetKind.Input, Signature: FunctionTypeKoto { InputNames: { } inputs } signature } ? (signature, inputs[target.Input].Span)
+            : target.Kind == OriginTargetKind.Scalar ? this.DeclaredOriginName(target.Signature ?? target.Scope!.Owner, name.IdentifierName) : null;
+    }
+
     private readonly struct CompletedImage(Binding binding) : IOriginImage
     {
         public BoundOrigin Of(BoundOrigin atom) => binding.CompletedOrigin(atom);
@@ -872,25 +891,6 @@ public sealed partial class Binding
         // SPEC 15.3.4, 9.3: whether the use sees what the annotation of `local` declares: in its Type and the following scope, not in its
         // initializer. Every other owner's names are visible throughout it.
         bool Sees(Koto local) => !ReferenceEquals(local, owner) ? local.Span.End <= use.Span.Start : local is not VariableKoto { InitializerKoto: { } initializer } || !IsWithin(use, initializer);
-    }
-
-    // For a reader after the pass (SemanticQuery): the Name that declares what a written Origin's Name finds, with the syntax whose text has it: what its own lookup finds
-    // (OriginTargetOf), and behind a dot the slot in the Type of what stands before it (ProjectedSlot). Null for a parameter's and a local's Name outside a
-    // Function Type, whose symbol the node keeps, and where the lookup finds none.
-    internal (Koto At, SourceSpan Name)? OriginNameOf(IdentifierNameKoto name)
-    {
-        var scope = this.ConstraintScope(name);
-        if (name.Parent is MemberAccessKoto { Left: IdentifierNameKoto input, Right: var right } && ReferenceEquals(right, name))
-        {
-            var type = HirTables.Symbol(input)?.Type ??
-                (this.OriginTargetOf(input.IdentifierName, input, scope) is { Kind: OriginTargetKind.Input, Signature: { } around, Input: var at } ? this.BoundInputType(around, at) : null);
-            return this.ProjectedSlot(ref type, name.IdentifierName, scope) is >= 0 and var slot ? (type!.Symbol!.Declaration, type.Symbol.Schema!.Origins[slot].Span) : null;
-        }
-
-        var target = this.OriginTargetOf(name.IdentifierName, name, scope);
-        return target.Declared is { } declared ? (declared, declared.Span)
-            : target is { Kind: OriginTargetKind.Input, Signature: FunctionTypeKoto { InputNames: { } inputs } signature } ? (signature, inputs[target.Input].Span)
-            : target.Kind == OriginTargetKind.Scalar ? this.DeclaredOriginName(target.Signature ?? target.Scope!.Owner, name.IdentifierName) : null;
     }
 
     // The Name of an Origin that `owner` declares as `name`: a slot of its schema, a header's of a nested signature, an associated Type's parameter; what a

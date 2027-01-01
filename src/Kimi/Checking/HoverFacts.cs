@@ -32,6 +32,15 @@ internal sealed record HoverDocumentation(
     internal string Text() => DocumentationComment.Extract(this.Source, this.Span, this.Indent).Text;
 }
 
+// What a declaration is to others: a Contract's requirement, a virtual function's slot, or what fills one.
+internal enum HoverRole : byte
+{
+    None,
+    Requirement,
+    Virtual,
+    Override,
+}
+
 internal sealed record HoverDeclaration(
     string Kind,
     string Owner,
@@ -42,7 +51,8 @@ internal sealed record HoverDeclaration(
     string? Parameter = null,
     HoverDetails? Facts = null,
     bool ImplementationNote = false,
-    HoverKey? Identity = null)
+    HoverKey? Identity = null,
+    HoverRole Role = HoverRole.None)
 {
     internal string? Details => this.Facts?.Text;
 }

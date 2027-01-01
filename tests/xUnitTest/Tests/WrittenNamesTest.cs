@@ -8,6 +8,7 @@ using Kimi.Checking;
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
+using Kimi.Lsp;
 using Xunit;
 
 namespace XunitTest;
@@ -106,7 +107,7 @@ public sealed partial class WrittenNamesTest
             func ⟦3 show⟧(⟦4 x⟧: string) -> i32 => 1
             func ⟦5 show⟧<⟦6 T⟧>(⟦7 x⟧: ref/⟨* Array⟩<⟨6 T⟩>) -> i32 => 2
             public func ⟦8 main⟧()
-                let ⟦9 xs⟧ = [1, 2]
+                let ⟦9 xs⟧ = [1, 300@wrap<u8>@i32]
                 let ⟦10 f⟧: (string) -> i32 = ⟨3 show⟩
                 _ = ⟨1 show⟩(1) + ⟨3 show⟩("a") + ⟨5 show⟩(⟨9 xs⟩@ref) + ⟨10 f⟩("z") + (⟨3 show⟩)("b")
             """));
@@ -342,6 +343,7 @@ public sealed partial class WrittenNamesTest
                 ⟨10 S⟩ is ⟨1 Source⟩
                 return ⟨11 s⟩.⟨3 take⟩()
             func ⟦12 sum⟧<length ⟦13 N⟧>(⟦14 xs⟧: ref/[⟨13 N⟩ of i32]) -> isize => ⟨13 N⟩
+            func ⟦21 hold⟧<⟦22 T⟧ is ⟨* Copy⟩>(⟦23 x⟧: ⟨22 T⟩) -> ⟨22 T⟩ => ⟨23 x⟩
             func ⟦15 keep⟧<⟦16 s⟧/⟦17 U⟧>(⟦18 x⟧: ⟨16 s⟩/⟨17 U⟩) -> ⟨16 s⟩/⟨17 U⟩
                 ⟨16 s⟩ is owner or ref
                 return ⟨18 x⟩@move
@@ -404,6 +406,98 @@ public sealed partial class WrittenNamesTest
         static string Reference(string name, string id) => $"{name}={{PackageId=\"{id}\" PackageVersion=\"1\" Project=\"../{id}/{id}.kimiproj\"}}";
     }
 
+    // Where Hover is silent a question is answered: the kind, the Name or header, and the Type where there is one. The list is Hover's line of silence, each kind once.
+    [Fact]
+    public void AQuestionIsAnsweredWhereHoverIsSilent()
+    {
+        const string text = """
+            public rootgroup App.Tools
+                public func half(n: i32) -> i32 => n / 2
+            enum Shape
+                Dot
+                Line(i32, string)
+            struct Gauge
+                public var level: i32 = 0
+                    get
+                    set(self: uniq/Self, value: i32)
+                        storage = value
+                public init() => self.level = 1
+            open struct Animal
+                public init() => ()
+                public virtual func legs(self: objref/Self) -> i32 => 4
+            struct Dog : Animal
+                public init() => ()
+                override func legs(self: objref/Self) -> i32 => base.legs()
+            func sized<length N>(xs: ref/[N of i32]) -> isize => N
+            func pair<s/T>(x: s/T) -> i32
+                s is owner
+                return 1
+            func pass {origin a}(x: ref{a}/i32, y: ref{a}/i32) -> ref{a}/i32 => x
+            func judge(o: Option<i32>) -> i32 => match o
+                .Some(let v) if v > 0 => v
+                _ => App.Tools.half(n: 2)
+            func run<F>(f: ref/F) -> i32
+                F is Callable<() -> i32>
+                return f()
+            func lines(k: i32) -> i32
+                label rows: for i in 0..3 => exit to rows
+                let shape = Shape.Line(1, "a")
+                let held = Gauge.init()
+                let f = func [k, held@ref] () -> i32 => k + held.level
+                return run(f@ref)
+
+            """;
+        var c = Create(false, text.Replace("\r\n", "\n", StringComparison.Ordinal));
+        Assert.Empty(c.Binding.Issues);
+        var document = c.Kotonoha.SourceDocuments.First();
+        var shown = HoverBuilder.Create(c).Documents[SourceIdentity.FromPath(document.Path)].Entries.ToArray().Select(static x => x.Span).ToHashSet();
+        var builder = HoverBuilder.Open(c);
+        var silent = builder.Written.Names.Where(x => !shown.Contains(x.Place.Name)).Select(x => (Name: x, Answer: builder.Ask(x))).Select(x =>
+            document.SourceText.Substring(x.Name.Place.Name.Start, x.Name.Place.Name.Length) + ": " +
+            (x.Answer.Info is not { } info ? x.Answer.State.ToString() : info.Variable is { } variable ? "Variable " + variable.Declaration.Header : $"{info.Declarations[0].Kind} {info.Declarations[0].Header.Split('\n').First(static x => x[0] != '#')}"));
+        Assert.Equal(
+            [
+                "App: Group group App", "Callable: Contract public contract Callable", "Dot: Case Dot", "Line: Case Line(i32, string)", "N: LengthParameter length N",
+                "Some: Case Some(T)", "Tools: Group public group Tools", "a: Origin origin a", "base: Variable self: objref{self}/Dog", "held: Variable held: Gauge",
+                "held: Variable held: ref{<projection origin at 32:5>}/Gauge", "k: Variable k: i32", "n: Variable n: i32", "rows: Label label rows", "s: SemanticsParameter s/T",
+                "self: Parameter self: Gauge", "self: Parameter self: uniq{self}/Gauge", "storage: Property public var level: i32", "v: Variable v: ref{<projection origin at 24:15>}/i32",
+                "value: Parameter value: i32",
+            ],
+            silent.Distinct().Order(StringComparer.Ordinal));
+    }
+
+    // SPEC 6.4, 8.5: what a declaration is to others, beside its own header; an accessor has its word's place for who asks from the symbol.
+    [Fact]
+    public void ADeclarationTellsItsRoleAndAnAccessorItsPlace()
+    {
+        const string text = "contract Source\n    property size: i32 has get\n    func take(self: uniq/Self) -> i32\nopen struct Base\n    public init() => ()\n    public virtual func legs(self: objref/Self) -> i32 => 4\n" +
+            "    public computed wide: i32\n        get() => 1\nstruct Leaf : Base\n    public init() => ()\n    override func legs(self: objref/Self) -> i32 => 2\n    func own(self: ref/Self) -> i32 => 1\n";
+        var c = Create(false, text);
+        Assert.Empty(c.Binding.Issues);
+        var builder = HoverBuilder.Open(c);
+        var roles = builder.Written.Names.Where(static x => x.State == NameState.Declares).Select(x => (Name: text.Substring(x.Place.Name.Start, x.Place.Name.Length), Info: builder.Ask(x).Info!))
+            .Where(static x => x.Name is "size" or "take" or "legs" or "own" or "Source").Select(static x => x.Name + " " + x.Info.Declarations[0].Role);
+        Assert.Equal(["Source None", "size Requirement", "take Requirement", "legs Virtual", "legs Override", "own None"], roles);
+        var place = builder.Written.DeclarationOf(c.Semantics.SymbolOf(c.Semantics.BoundNodes.OfType<PropertyAccessorKoto>().Single(static x => x.Parent is PropertyKoto { NameKoto.IdentifierName: "wide" }))!);
+        Assert.Equal((text.IndexOf("get()", StringComparison.Ordinal), 3, "get"), (place.Places[0].Name.Start, place.Places[0].Name.Length, place.Word));
+    }
+
+    // SPEC 23.4: a Type past the depth that the facts show takes the answer at its own place alone; Hover's index is not formed then.
+    [Fact]
+    public void ALimitTakesTheAnswerAtItsPlaceAlone()
+    {
+        var deep = string.Concat(Enumerable.Repeat("Option<", 70)) + "i32" + new string('>', 70);
+        var text = $"alias Deep = {deep}\nfunc far(x: ref/Deep) => ()\nfunc near(n: i32) -> i32 => n\n";
+        var c = Create(false, text);
+        Assert.Empty(c.Binding.Issues);
+        Assert.ThrowsAny<HoverLimitException>(() => HoverBuilder.Create(c));
+        var builder = HoverBuilder.Open(c);
+        var answers = builder.Written.Names.ToLookup(x => text.Substring(x.Place.Name.Start, x.Place.Name.Length), x => builder.Ask(x));
+        Assert.Equal((NameState.Limit, null), answers["x"].Single());
+        Assert.All(answers["n"], static x => Assert.Equal("n: i32", x.Info!.Variable!.Declaration.Header));
+        Assert.Equal("func far(x: ref/Deep)", answers["far"].Single().Info!.Declarations[0].Header);
+    }
+
     // The rule beside Hover, and by itself, over whole texts: where Hover names a declaration with a place, one of its places is the rule's; a Name stands at one place of the
     // list but for the functions of a failed selection; a use and the place that it names are spelled alike, but for words, aliases and specializations' originals.
     [Fact]
@@ -418,12 +512,15 @@ public sealed partial class WrittenNamesTest
             var c = Create(false, source.Replace("\r\n", "\n", StringComparison.Ordinal));
             var document = c.Kotonoha.SourceDocuments.First();
             var text = document.SourceText;
-            var written = new WrittenNames(c.Semantics);
+            var builder = HoverBuilder.Open(c);
+            var written = builder.Written;
+            var answers = written.Names.Select(x => (x.Place, x.Names, builder.Ask(x).Info)).ToLookup(static x => x.Place);
             var identity = SourceIdentity.FromPath(document.Path);
             var declared = written.Names.Where(static x => x.State == NameState.Declares).Select(static x => x.Place).ToHashSet();
             var at = written.Names.ToLookup(static x => x.Place);
             foreach (var place in at)
             {
+                Check(answers[place.Key].All(static x => x.Names < 0 || x.Info is not null), "no answer", place.Key);
                 var states = place.Select(static x => x.State).Distinct().ToArray();
                 Check(place.Count() == 1 || states is [NameState.OneOf], "several answers", place.Key);
                 foreach (var entry in place.Where(static x => x.Names >= 0))
@@ -442,6 +539,7 @@ public sealed partial class WrittenNamesTest
 
             foreach (var entry in HoverBuilder.Create(c).Documents[identity].Entries)
             {
+                Check(answers[new(identity, entry.Span)].All(x => x.Info is { } info && new HoverAgreement().Equal(entry, new(entry.Span, info))), "another answer than Hover's", new(identity, entry.Span));
                 var places = entry.Info.Declarations.SelectMany(static x => x.Origins).Concat(entry.Info.Variable?.Declaration.Origins ?? [])
                     .Select(static x => new NamePlace(SourceIdentity.FromPath(x.Source), x.Name)).ToHashSet();
                 var rows = at[new(identity, entry.Span)].SelectMany(static x => new[] { x.Names, x.Through }).Where(static x => x >= 0).Select(x => written.Declarations[x]).ToArray();

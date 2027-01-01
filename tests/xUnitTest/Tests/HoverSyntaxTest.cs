@@ -35,7 +35,8 @@ public sealed class HoverSyntaxTest
     [Fact]
     public void CollectionIsOptInAndExcludedSyntaxAddsNoTargets()
     {
-        var source = "#if false\n    struct Hidden\nstruct Visible\n";
+        // Nobody asks: no place is kept, of those that have no node of their own neither (a label, a capture, a transfer's target, a path's part).
+        var source = "#if false\n    struct Hidden\nrootgroup A.B\nstruct Visible\nfunc f(n: i32)\n    label l: for i in 0..n => exit to l\n    let g = func [n] () => f(n: n)\n";
         Assert.Empty(Create(source, false).HoverAnchors);
         var collected = Create(source).HoverAnchors;
         Assert.DoesNotContain(collected, static a => a.Syntax is StructKoto { Name: "Hidden" });

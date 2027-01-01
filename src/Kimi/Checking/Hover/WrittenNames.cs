@@ -83,6 +83,7 @@ internal sealed class WrittenNames
     private readonly Dictionary<BindingSymbol, int> numbers = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<(string Module, NamePlace First, string? Word), int> rows = [];
     private readonly List<NameDeclaration> declarations = [];
+    private readonly List<(Koto Declaration, BindingSymbol? Symbol)> sources = [];
     private readonly List<WrittenName> walked = [];
 
     // The Names that no node of their own holds, where the parser anchored them: by the place of the syntax, an argument for its label; in a later header by
@@ -203,6 +204,9 @@ internal sealed class WrittenNames
         _ => null,
     };
 
+    // What a row stands for, as long as the analysis is there.
+    internal (Koto Declaration, BindingSymbol? Symbol) SourceOf(int number) => this.sources[number];
+
     // The anchors of a declaration's Name, one for each of its parts, which have one symbol.
     internal IReadOnlyList<Compilation.HoverAnchor> Fragments(BindingSymbol? symbol) => symbol is null ? [] : this.fragments.GetValueOrDefault(symbol) ?? [];
 
@@ -244,17 +248,19 @@ internal sealed class WrittenNames
         _ => throw new InvalidOperationException($"No kind of Name for a symbol of kind {symbol.Kind} (InternalInvariant)."),
     };
 
+    private static OriginEntries? EntriesOf(Koto node) => node switch
+    {
+        TypeSemanticsKoto type => type.OriginEntries,
+        OriginApplicationKoto application => application.OriginEntries,
+        FunctionKoto function => function.OriginHeader,
+        FunctionTypeKoto function => function.OriginHeader,
+        PropertyAccessorKoto accessor => accessor.OriginHeader,
+        _ => null,
+    };
+
     private void Walk(Koto node)
     {
-        foreach (var entry in node switch
-            {
-                TypeSemanticsKoto type => type.OriginEntries,
-                OriginApplicationKoto application => application.OriginEntries,
-                FunctionKoto function => function.OriginHeader,
-                FunctionTypeKoto function => function.OriginHeader,
-                PropertyAccessorKoto accessor => accessor.OriginHeader,
-                _ => null,
-            } is { } entries ? entries.Items : [])
+        foreach (var entry in EntriesOf(node)?.Items ?? [])
         {
             if (entry is { Kind: OriginEntryKind.Declaration, Value: IdentifierNameKoto { IdentifierName: not "_" } declared })
             {
@@ -296,13 +302,13 @@ internal sealed class WrittenNames
                 this.Row(labeled, NameKind.Label, this.Written(labeled, [(token, labeled.Label)]));
                 break;
             case JumpKoto jump when this.TokenOf(jump) is { } token:
-                this.Use(jump, token, this.query.JumpTargetOf(jump)?.Parent is LabeledKoto target && this.TokenOf(target) is { } place
-                    ? this.Row(target, NameKind.Label, this.Written(target, [(place, target.Label)])) : -1);
+                var construct = this.query.JumpTargetOf(jump)?.Parent as LabeledKoto;
+                this.Use(jump, token, construct is not null && this.TokenOf(construct) is { } place ? this.Row(construct, NameKind.Label, this.Written(construct, [(place, construct.Label)])) : -1);
                 break;
             case IdentifierNameKoto { IdentifierName: not "_", Parent: not AttributeKoto } name:
                 this.Name(name, name.Span, name.IdentifierName, this.query.SymbolOf(name));
                 break;
-            case TypeSemanticsKoto { Type: null, IsNamedType: true, BareOperation: null } type:
+            case TypeSemanticsKoto { Type: null, IsNamedType: true, BareOperation: null, Parent: not GenericsKoto { Parent: TypeSemanticsKoto { ConversionOperation: not null } } } type:
                 this.Name(type, new(type.Span.Start, type.Identifier.Length), type.Identifier, this.query.SymbolOf(type));
                 break;
             case TypeSemanticsKoto { Type: not null, IsTransparentWrapper: false, SemanticsKind: SemanticsKind.Parameter, SemanticsParameter: { } binder } pair:
@@ -313,9 +319,21 @@ internal sealed class WrittenNames
                 this.Name(constructor, constructor.Span, constructor.Word, this.query.SymbolOf(constructor));
                 break;
             case PropertyAccessorKoto accessor:
-                this.Row(accessor, NameKind.Parameter, this.Written(accessor, [(accessor.ParameterNames.Receiver, "self")]));
-                this.Row(accessor, NameKind.Parameter, this.Written(accessor, [(accessor.ParameterNames.Value, "value")]));
+                var property = accessor.Parent is { } parent ? this.query.SymbolOf(parent)?.Property : null;
+                var bound = accessor.AccessorKind == PropertyAccessorKind.Get ? property?.Getter : property?.Setter;
+                this.Head(accessor, accessor.ParameterNames.Receiver, "self", bound?.SelfSymbol);
+                this.Head(accessor, accessor.ParameterNames.Value, "value", bound?.ValueSymbol);
                 break;
+        }
+    }
+
+    // A parameter that the head of an accessor writes.
+    private void Head(PropertyAccessorKoto accessor, SourceSpan name, string word, BindingSymbol? symbol)
+    {
+        var number = this.Row(accessor, NameKind.Parameter, this.Written(accessor, [(name, word)]));
+        if (number >= 0)
+        {
+            this.sources[number] = (accessor, symbol);
         }
     }
 
@@ -510,10 +528,11 @@ internal sealed class WrittenNames
             return number;
         }
 
-        // `Self` names its declaration, in a Contract the Contract.
-        var declared = symbol.SelfOf ?? symbol;
+        // `Self` names its declaration, in a Contract the Contract; a guard's candidate is the pattern's variable.
+        var declared = symbol.SelfOf ?? (symbol.Kind == BindingSymbolKind.PatternCandidate ? this.query.SymbolOf(symbol.Declaration) : null) ?? symbol;
         var (places, word) = this.PlacesOf(declared);
         number = this.Row(declared.Declaration, KindOf(declared), places, word);
+        this.sources[number] = (declared.Declaration, declared);
         this.numbers.Add(symbol, number);
         return number;
     }
@@ -530,6 +549,7 @@ internal sealed class WrittenNames
         {
             number = this.declarations.Count;
             this.declarations.Add(new(module, kind, places, word));
+            this.sources.Add((declaration, null));
             this.rows[key] = number;
         }
 
@@ -548,7 +568,9 @@ internal sealed class WrittenNames
             case PropertyAccessorKoto accessor when symbol.Kind == BindingSymbolKind.Parameter:
                 // Without a head it is made at the accessor's own word.
                 return this.Written(accessor, [(symbol.Name == "self" ? accessor.ParameterNames.Receiver : accessor.ParameterNames.Value, symbol.Name)]) is { Length: > 0 } head ? (head, null)
-                    : (this.Written(accessor, [(new(accessor.CodeContext.SourceDocument?.SourceText.IndexOf(accessor.AccessorText, accessor.Span.Start, StringComparison.Ordinal) ?? 0, accessor.AccessorText.Length), accessor.AccessorText)]), symbol.Name);
+                    : (this.Written(accessor), symbol.Name);
+            case PropertyAccessorKoto accessor:
+                return (this.Written(accessor), accessor.AccessorText);
             case GenericParameterKoto { SemanticsParameter: { } binder } generic when symbol.Kind == BindingSymbolKind.SemanticsParameter:
                 return (this.AndLater(this.Written(generic, [(new(generic.Span.Start, binder.Length), binder)]), generic, binder), null);
             case GenericParameterKoto generic:
@@ -586,6 +608,10 @@ internal sealed class WrittenNames
     // SPEC 6.1.2: with the places of the later headers of a container in parts.
     private NamePlace[] AndLater(NamePlace[] places, Koto of, string name)
         => this.query.SymbolOf(of) is { } symbol && this.later.TryGetValue((symbol, name), out var more) ? [.. places, .. more] : places;
+
+    // An accessor has no Name: its word stands for it.
+    private NamePlace[] Written(PropertyAccessorKoto accessor)
+        => this.Written(accessor, [(new(accessor.CodeContext.SourceDocument?.SourceText.IndexOf(accessor.AccessorText, accessor.Span.Start, StringComparison.Ordinal) ?? 0, accessor.AccessorText.Length), accessor.AccessorText)]);
 
     private NamePlace[] Written(BindingSymbol? symbol)
         => [.. this.Fragments(symbol).Where(x => this.DocumentOf(x.Source) is not null).Select(x => new NamePlace(this.DocumentOf(x.Source)!.Value, x.Token))];
