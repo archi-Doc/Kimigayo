@@ -187,6 +187,14 @@ public partial class TypeIdentityTest
         CompilationTestHelper.AssertRecordsAtLines(does, Labelled(body, string.Empty, pairs), string.Empty);
     }
 
+    // SPEC 15.6: a function that has the slot past a shared layer keeps nothing there, so the names may be replaced after it, though its clause was proven at the title's candidate.
+    [Fact]
+    public void AClauseOfASlotThatIsOnlyReadPassesNoLoan()
+        => CompilationTestHelper.AssertRecordsAtLines(
+            "only read",
+            Labelled(Title + "    size(slot@follow@ref, title)\n", "    names@follow = [\"second\"]\n", false) + "func size<Y>(s: ref/Y, t: ref{origin o}/string)\n    Y is Slot<ref{o}/string>\n    Console.writeLine(t)\n",
+            string.Empty);
+
     // The same where the clause is the condition of a path: `last` keeps what `held` lends.
     [Theory]
     [InlineData("    names@follow = [\"second\"]\n", "ComparisonLoanConflict_Kd: names@follow = [\"second\"]")]
