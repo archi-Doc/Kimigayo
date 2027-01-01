@@ -744,7 +744,7 @@ public sealed partial class McpLookTest : IDisposable
         var tools = (await client.AskAsync("tools/list")).GetProperty("result").GetProperty("tools").EnumerateArray().ToDictionary(static x => x.GetProperty("name").GetString()!);
         var told = tools.ToDictionary(static x => x.Key, static x => x.Value.GetProperty("description").GetString()!);
         Assert.All(told, static x => Assert.InRange(x.Value.Length, 400, 4_000));
-        Assert.InRange(told.Sum(static x => x.Value.Length), 0, 6_500);
+        Assert.InRange(told.Sum(static x => x.Value.Length), 0, 8_000);
         var sent = tools["look"].GetProperty("inputSchema").GetProperty("properties");
         Assert.Equal(["project", "target", "debug", "at", "place", "want", "name", "detail", "section", "start"], sent.EnumerateObject().Select(static x => x.Name));
         Assert.Equal(LookArguments.Wants, sent.GetProperty("want").GetProperty("enum").EnumerateArray().Select(static x => x.GetString()));

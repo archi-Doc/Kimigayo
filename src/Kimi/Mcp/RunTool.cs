@@ -5,6 +5,7 @@ using Kimi.Checking;
 using Kimi.Csp;
 using Kimi.Diagnostics;
 using Kimi.Execution;
+using static System.FormattableString;
 
 #pragma warning disable SA1402 // The tool and what its answer is made of are one unit.
 
@@ -36,6 +37,17 @@ internal sealed class RunTool(ClientStates client, Executions executions, Func<T
 
     private static readonly TimeSpan Longest = TimeSpan.FromSeconds(30);
 
+    /// <summary>Gets the JSON that describes the tool.</summary>
+    public static string Description { get; } = $$"""
+        {"name":"{{Name}}","title":"Build and run the tests of a Kimigayo project","description":{{McpProtocol.Json(
+            "Builds and runs the tests of a Kimigayo project, on the files as they are on the disk now or, with \"at\", on a candidate of try that is in no file yet. " +
+            "This starts the project's code with the user's own rights and without a sandbox; one permission covers building and running, and files that the code writes are not managed.\n" +
+            "For a candidate send the request that the answer of try on it hands out: \"documents\" tells the person who allows it what the candidate changes. \"filter\" takes the tests whose full name contains a text; look with {\"want\":\"tests\"} lists them.\n" +
+            "The first line gives the verdict and four counts: tests in all, selected, ended by themselves, passed. Each one that did not pass follows with its place, source line, message, the end of its output and, where two numbers, bool or char are compared, both values. Other values are not shown: write them into the message, as in message: \"\\(name)\".\n" +
+            "An answer comes after 30 seconds at the latest. RUNNING means that the run goes on: ask by its number in \"execution\" until it has ended, or end it with \"stop\". Cancelling a call does not stop a run that has begun.\n" +
+            Invariant($"A request that was answered before is not run again as long as its result is kept, the last {Executions.MaximumEnded} of a project: the earlier result is given and says so. Where something besides the sources has changed, such as a data file, run anew with \"again\". Runs in one project folder go one after another. A test has 30 seconds unless the project file says otherwise: Test={{Timeout=\"2m\"}}."))}},"inputSchema":{{TryTool.Schema("input", Name)}},"outputSchema":{{TryTool.Schema("output", Name)}},"annotations":{"readOnlyHint":false,"destructiveHint":true,"idempotentHint":false,"openWorldHint":true} }
+        """;
+
     private static readonly FailureWords Refused = new("Nothing was run.", "Send a state's \"project\" with its number as \"at\", or leave out \"at\" and \"documents\" to run the files as they are now.", "NOT RUN, ");
 
     private static readonly FailureWords NotShown = new("The run is not touched by it.", string.Empty, "NOT SHOWN, ");
@@ -44,13 +56,14 @@ internal sealed class RunTool(ClientStates client, Executions executions, Func<T
     /// <param name="arguments">The arguments, an object or nothing.</param>
     /// <param name="request">Is cancelled with the call (<see cref="Read"/>).</param>
     /// <param name="envelope">Gives the JSON of a result, from both forms of the answer and whether it is a failure.</param>
+    /// <param name="admit">Is asked at the beginning of the turn, and throws the protocol's refusal; null for none.</param>
     /// <returns>The late answer.</returns>
-    public LateAnswer Call(JsonElement arguments, CancellationToken request, Func<string, string, bool, string> envelope)
+    public LateAnswer Call(JsonElement arguments, CancellationToken request, Func<string, string, bool, string> envelope, Action? admit = null)
     {
         try
         {
             var asked = RunArguments.Read(arguments);
-            return this.Read(asked, request, x => Words(x, asked));
+            return this.Read(asked, request, x => Words(x, asked), admit);
         }
         catch (TryException ex)
         {
@@ -60,6 +73,11 @@ internal sealed class RunTool(ClientStates client, Executions executions, Func<T
         // A failure tells of no file that changed.
         (string Json, IEnumerable<string>? Named) Words(RunStanding answer, RunArguments asked)
         {
+            if (answer.Run is { End: { IsCompleted: true, Result.Fault: McpException refusal } })
+            {
+                throw refusal;
+            }
+
             try
             {
                 var whole = RunAnswer.Of(answer.Run is null ? throw this.Unknown(asked) : answer, asked);
@@ -83,8 +101,9 @@ internal sealed class RunTool(ClientStates client, Executions executions, Func<T
     /// <param name="asked">What it asks.</param>
     /// <param name="request">Is cancelled with it: a run that has not had its turn then never begins, and any other goes on.</param>
     /// <param name="words">Gives the JSON of an answer and the changed files that it names, as it names them; null where it says nothing of them.</param>
+    /// <param name="admit">Is asked at the beginning of the turn: what it throws ends the run; null for none.</param>
     /// <returns>The late answer.</returns>
-    public LateAnswer Read(RunArguments asked, CancellationToken request, Func<RunStanding, (string Json, IEnumerable<string>? Named)> words)
+    public LateAnswer Read(RunArguments asked, CancellationToken request, Func<RunStanding, (string Json, IEnumerable<string>? Named)> words, Action? admit = null)
     {
         var again = asked.Again is null ? null : executions.CountOf(asked.Again);
         var execution = asked.Execution is not null ? executions.Find(asked.Execution) : asked.Again is null || again is not null ? executions.Open(request) : null;
@@ -111,6 +130,7 @@ internal sealed class RunTool(ClientStates client, Executions executions, Func<T
 
             try
             {
+                admit?.Invoke();
                 this.Begin(asked, again, execution, x => Volatile.Write(ref found, x));
             }
             catch (OperationCanceledException) when (execution.Stop.IsCancellationRequested)

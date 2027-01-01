@@ -30,7 +30,15 @@ internal sealed class McpTestClient : IAsyncDisposable
     /// <param name="folder">The folder in which the server is started.</param>
     /// <param name="older">Whether its requests name no revision; the test begins with <c>initialize</c>.</param>
     public McpTestClient(string folder, bool older = false)
-        : this(new McpProtocol(folder).Answer, older)
+        : this(new McpProtocol(folder), older)
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="McpTestClient"/> class with a server whose parts the test knows.</summary>
+    /// <param name="protocol">The protocol.</param>
+    /// <param name="older">Whether its requests name no revision.</param>
+    public McpTestClient(McpProtocol protocol, bool older = false)
+        : this(protocol.Answer, older, protocol.Beside)
     {
     }
 

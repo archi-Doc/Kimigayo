@@ -224,6 +224,136 @@ public sealed partial class McpProcessTest : IDisposable
         }
     }
 
+    // SPEC 23.5 with the real toolchain: the files and a candidate that is in no file, with each value as the program itself writes it; one test alone, and all anew, by the program that is there; a
+    // library that is missing.
+    [Fact]
+    public async Task TheProcessRunsTheTests()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "The programs of this machine's target are built and run.");
+        const string cart = "public group Cart\n    public func total(a: i32, b: i32) -> i32 => a - b\n";
+        const string tests = """
+            group CartTests
+                #Test
+                func adds() => $expect(Cart.total(1, 2) == 3)
+
+                #Test
+                func keeps() => $expect(true)
+
+                #Test
+                func values()
+                    let sum: f64 = 0.1 + 0.2
+                    let small: f32 = 0.00001234
+                    let large: f64 = 1e300
+                    let count: u64 = 18446744073709551615
+                    let least: i8 = -128
+                    Console.writeLine("\(sum) \(small) \(large) \(count) \(least) \(false)")
+                    $expect(sum == 0.3)
+                    $expect(small == 1.0)
+                    $expect(large == 1.0)
+                    $expect(count == 1)
+                    $expect(least == 1)
+                    $expect(false == true)
+            """;
+        this.WriteApp(cart, tests);
+        using var server = this.Start("csp", "--Mcp");
+        var files = await Call(server, 1, "run", "{\"project\":\"App\",\"kind\":\"test\"}");
+        Assert.Equal("Failed 3 3 3 1", Counted(files));
+        var cases = files.GetProperty("cases").GetProperty("items");
+        Assert.Equal(["CartTests.adds", "CartTests.values"], cases.EnumerateArray().Select(static x => x.GetProperty("name").GetString()));
+        Assert.Equal(("-1", "3"), (Failures(cases[0])[0].GetProperty("left").GetString(), Failures(cases[0])[0].GetProperty("right").GetString()));
+        Assert.Equal(cases[1].GetProperty("stdout").GetProperty("text").GetString(), string.Join(' ', Failures(cases[1]).Select(static x => x.GetProperty("left").GetString())) + "\n");
+
+        var edits = new[] { new[] { new { document = "main.kimi", quote = "a - b", @new = "a + b" } } };
+        var tried = await Try(server, 2, JsonSerializer.Serialize(new { project = "App", @base = files.GetProperty("state").GetProperty("number").GetString(), edits }));
+        var candidate = await Call(server, 3, "run", tried.GetProperty("run").GetRawText());
+        Assert.Equal("Failed 3 3 3 2", Counted(candidate));
+        Assert.Equal(cart, File.ReadAllText(Path.Combine(this.directory, "App", "main.kimi")));
+        Assert.Equal(["App.kimiproj", "main.kimi", "tests.kimi"], Directory.GetFileSystemEntries(Path.Combine(this.directory, "App")).Select(static x => Path.GetFileName(x)).Order(StringComparer.Ordinal)); // Nothing of a build is in the project.
+        var number = candidate.GetProperty("execution").GetString();
+
+        // Neither needs a check or a build.
+        var one = await Call(server, 4, "run", tried.GetProperty("run").GetRawText()[..^1] + ",\"filter\":\"CartTests.adds\"}");
+        var anew = await Call(server, 5, "run", tried.GetProperty("run").GetRawText()[..^1] + $",\"again\":\"{number}\"}}");
+        Assert.Equal(("Passed 3 1 1 1", "Failed 3 3 3 2"), (Counted(one), Counted(anew)));
+        Assert.All(new[] { one, anew }, x => Assert.Equal((number, false), (x.GetProperty("evidence").GetProperty("builtFor").GetString(), x.TryGetProperty("tookWith", out _))));
+        Assert.Equal(3, new[] { candidate, one, anew }.Select(static x => x.GetProperty("execution").GetString()).Distinct().Count());
+
+        this.WriteApp("group Native\n    #LibraryImport(\"observer\", \"observer_notify\")\n    public unsafe func notify(size: u32) -> u32\n", "#Test\nfunc asks()\n    unsafe => $expect(Native.notify(1) == 1)\n", " NativeLibraries={\"x86_64-pc-windows-msvc\"={observer={Kind=\"import\" Input=\"observer.lib\"}}}");
+        var missing = await Call(server, 6, "run", "{\"project\":\"App\",\"kind\":\"test\"}");
+        Assert.Equal("NotBuilt", missing.GetProperty("outcome").GetString());
+        Assert.Contains("observer.lib", missing.GetProperty("reason").GetString(), StringComparison.Ordinal);
+        server.StandardInput.Close();
+        await server.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken);
+        Assert.Equal(0, server.ExitCode);
+
+        static string Counted(JsonElement x) => x.GetProperty("counts") is var counts ? $"{x.GetProperty("outcome")} {counts.GetProperty("all")} {counts.GetProperty("selected")} {counts.GetProperty("endedThemselves")} {counts.GetProperty("passed")}" : string.Empty;
+
+        static JsonElement[] Failures(JsonElement x) => [.. x.GetProperty("failures").GetProperty("items").EnumerateArray()];
+    }
+
+    // A test without an end goes on until somebody stops it, and its process with it. Where the server itself is killed the system ends what it ran, and the next server knows nothing of the run; where its input ends it ends what it runs itself, and then with 0.
+    [Fact]
+    public async Task ATestWithoutAnEndIsStopped()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "The programs of this machine's target are built and run.");
+        this.WriteApp(string.Empty, "#Test\nfunc quick() => $expect(true)\n\n#Test\nfunc turns()\n    loop => ()\n");
+        string number;
+        using (var server = this.Start("csp", "--Mcp"))
+        {
+            var quick = await Call(server, 1, "run", "{\"project\":\"App\",\"kind\":\"test\",\"filter\":\"quick\"}");
+            Assert.Equal("Passed", quick.GetProperty("outcome").GetString());
+            var (first, name) = (quick.GetProperty("execution").GetString()!, quick.GetProperty("evidence").GetProperty("executable").GetString()!);
+            number = first[..^1] + "2";
+            await Send(server, 2, "run", "{\"project\":\"App\",\"kind\":\"test\",\"filter\":\"turns\"}");
+            using (var program = await Runs(name))
+            {
+                await Send(server, 3, "run", $"{{\"execution\":\"{number}\",\"stop\":true}}");
+                for (var i = 0; i < 2; i++)
+                {
+                    var stopped = McpTestClient.Read(JsonElement.Parse((await server.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken))!), "run").Json;
+                    Assert.Equal(("Stopped", "Stopped"), (stopped.GetProperty("outcome").GetString(), stopped.GetProperty("cases").GetProperty("items")[0].GetProperty("end").GetString()));
+                }
+
+                await program.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken);
+            }
+
+            number = first[..^1] + "3";
+            await Send(server, 4, "run", $"{{\"project\":\"App\",\"kind\":\"test\",\"filter\":\"turns\",\"again\":\"{first[..^1]}2\"}}");
+            using (var program = await Runs(name))
+            {
+                server.Kill();
+                await program.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken);
+            }
+
+            await server.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken);
+        }
+
+        using var next = this.Start("csp", "--Mcp");
+        var unknown = await Call(next, 1, "run", $"{{\"execution\":\"{number}\"}}");
+        Assert.Equal("OutcomeUnknown", unknown.GetProperty("failure").GetString());
+        var built = await Call(next, 2, "run", "{\"project\":\"App\",\"kind\":\"test\",\"filter\":\"quick\"}");
+        await Send(next, 3, "run", "{\"project\":\"App\",\"kind\":\"test\",\"filter\":\"turns\"}");
+        using var last = await Runs(built.GetProperty("evidence").GetProperty("executable").GetString()!);
+        next.StandardInput.Close();
+        await last.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken);
+        await next.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken);
+        Assert.Equal(0, next.ExitCode);
+
+        // The program stands in the server's folder by its hash, which is its process's name.
+        static async Task<Process> Runs(string name)
+        {
+            for (var until = Stopwatch.StartNew(); until.Elapsed < LspTestClient.Patience; await Task.Delay(1, TestContext.Current.CancellationToken))
+            {
+                if (Process.GetProcessesByName(name) is [var one, ..])
+                {
+                    return one;
+                }
+            }
+
+            throw new TimeoutException(name);
+        }
+    }
+
     // The option takes no value and no input stands beside it: a wrong word ends the command before anything is served.
     [Theory]
     [InlineData("--Mcp", "true")]
@@ -255,6 +385,14 @@ public sealed partial class McpProcessTest : IDisposable
         var response = JsonElement.Parse((await server.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken))!);
         Assert.Equal(id, response.GetProperty("id").GetInt32());
         return McpTestClient.Read(response, tool).Json;
+    }
+
+    private void WriteApp(string main, string tests, string settings = "")
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(this.directory, "App")).FullName;
+        File.WriteAllText(Path.Combine(folder, "App.kimiproj"), "OutputKind=\"Library\" Targets={\"x86_64-pc-windows-msvc\"} TestSources={\"tests.kimi\"} Test={RecoveryGrace=\"60s\" Timeout=\"10m\"}" + settings); // A full machine has time to read all that a case told.
+        File.WriteAllText(Path.Combine(folder, "main.kimi"), main);
+        File.WriteAllText(Path.Combine(folder, "tests.kimi"), tests);
     }
 
     private async Task<(int Exit, string Output, string Error)> Run(params string[] arguments)

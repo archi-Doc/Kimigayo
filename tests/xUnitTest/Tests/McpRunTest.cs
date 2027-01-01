@@ -342,8 +342,8 @@ public sealed partial class McpRunTest : IDisposable
         var (client, standing) = (site.Client, new List<StepHost.Step>());
         if (phase is "Waiting" or "Behind")
         {
-            // Another run stands before it. Its request is cancelled, so nobody is answered by it.
-            var other = await site.Run(new { Filter = "w" });
+            // Another run stands before it, with a program of its own. Its request is cancelled, so nobody is answered by it.
+            var other = await site.Run(new { Debug = true });
             standing.Add(await site.Host.At("checking"));
             await site.Cancel(other.Id);
             if (phase == "Behind")

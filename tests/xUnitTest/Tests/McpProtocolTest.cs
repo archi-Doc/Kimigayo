@@ -364,6 +364,39 @@ public sealed class McpProtocolTest : IDisposable
         Assert.False(response.RootElement.TryGetProperty("id", out _));
     }
 
+    // A run answers beside the worker, in the form of its request's revision. Who began with the handshake has it asked where it can be known: of a run that is begun in its turn,
+    // behind the requests before it, and of one that is named at once, since its number came behind it.
+    [Fact]
+    public async Task ARunIsAnsweredInTheFormOfItsRevision()
+    {
+        const string begin = "\"name\":\"run\",\"arguments\":{\"kind\":\"test\",\"project\":\"No.kimiproj\"}", named = "\"name\":\"run\",\"arguments\":{\"execution\":\"0000-1\"}";
+        const string initialize = "\"protocolVersion\":\"2025-11-25\",\"capabilities\":{},\"clientInfo\":{\"name\":\"test\",\"version\":\"1\"}";
+        await using (var client = new McpTestClient(this.directory))
+        {
+            var newer = await client.AskAsync("tools/call", named);
+            Assert.Equal(("complete", "OutcomeUnknown"), (newer.GetProperty("result").GetProperty("resultType").GetString(), McpTestClient.Read(newer, "run").Json.GetProperty("failure").GetString()));
+            Assert.Equal("NoProject", McpTestClient.Read(await client.AskAsync("tools/call", begin), "run").Json.GetProperty("reason").GetString());
+            await client.SendAsync(client.Request("tools/call", begin).Replace("2026-07-28", "2024-11-05", StringComparison.Ordinal));
+            Assert.Equal(-32022, Error(await client.ReceiveAsync()).GetProperty("code").GetInt32());
+            Assert.Equal(-32602, Error(await client.AskAsync("tools/call", "\"name\":\"run\",\"arguments\":[]")).GetProperty("code").GetInt32());
+        }
+
+        await using (var client = new McpTestClient(this.directory, older: true))
+        {
+            foreach (var members in new[] { begin, named })
+            {
+                Assert.Contains("or begin with initialize (2025-11-25)", Error(await client.AskAsync("tools/call", members)).GetProperty("message").GetString(), StringComparison.Ordinal);
+            }
+
+            // Sent together: the run's turn is behind the handshake.
+            await client.SendAsync(client.Request("initialize", initialize), client.Request("tools/call", begin));
+            Assert.Equal("2025-11-25", (await client.ReceiveAsync()).GetProperty("result").GetProperty("protocolVersion").GetString());
+            var older = await client.ReceiveAsync();
+            Assert.Equal((false, "NoProject"), (older.GetProperty("result").TryGetProperty("resultType", out _), McpTestClient.Read(older, "run").Json.GetProperty("reason").GetString()));
+            Assert.Equal("OutcomeUnknown", McpTestClient.Read(await client.AskAsync("tools/call", named), "run").Json.GetProperty("failure").GetString());
+        }
+    }
+
     private static JsonElement Error(JsonElement response)
     {
         Assert.False(response.TryGetProperty("result", out _));
@@ -372,18 +405,18 @@ public sealed class McpProtocolTest : IDisposable
 
     private static async Task AssertGoesOn(McpTestClient client) => Assert.True((await client.AskAsync("tools/list", McpTestClient.Meta)).TryGetProperty("result", out _));
 
-    // The tools, of which apply alone writes, each with its two published schemas: of try and apply the files as they are, of look with the definitions that it has from try's.
+    // The tools, of which apply alone writes, each with its two published schemas: of try and apply the files as they are, of look and run with the definitions that they have from try's.
     private static void AssertTools(JsonElement listed)
     {
         var tools = listed.GetProperty("tools").EnumerateArray().ToArray();
-        Assert.Equal(["look", "try", "apply"], tools.Select(static x => x.GetProperty("name").GetString()));
-        Assert.Equal(["{\"readOnlyHint\":true,\"openWorldHint\":false}", "{\"readOnlyHint\":true,\"openWorldHint\":false}", "{\"readOnlyHint\":false,\"destructiveHint\":true,\"openWorldHint\":false}"], tools.Select(static x => x.GetProperty("annotations").GetRawText()));
-        Assert.InRange(tools[2].GetProperty("description").GetString()!.Length, 1, 1_500);
+        Assert.Equal(["look", "try", "apply", "run"], tools.Select(static x => x.GetProperty("name").GetString()));
+        Assert.Equal(["{\"readOnlyHint\":true,\"openWorldHint\":false}", "{\"readOnlyHint\":true,\"openWorldHint\":false}", "{\"readOnlyHint\":false,\"destructiveHint\":true,\"openWorldHint\":false}", "{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true}"], tools.Select(static x => x.GetProperty("annotations").GetRawText()));
+        Assert.All(tools[2..], static x => Assert.InRange(x.GetProperty("description").GetString()!.Length, 1, 2_000));
         foreach (var (tool, form) in tools.SelectMany(static x => new[] { (x, "input"), (x, "output") }))
         {
             var (name, schema) = (tool.GetProperty("name").GetString()!, tool.GetProperty(form + "Schema"));
             Assert.Equal("object", schema.GetProperty("type").GetString());
-            Assert.True(name == "look" || JsonElement.DeepEquals(JsonElement.Parse(McpTestClient.Resource(form, name)), schema));
+            Assert.True(name is "look" or "run" || JsonElement.DeepEquals(JsonElement.Parse(McpTestClient.Resource(form, name)), schema));
             Assert.All(Regex.Matches(schema.GetRawText(), "#/\\$defs/(\\w+)"), x => Assert.Equal(JsonValueKind.Object, schema.GetProperty("$defs").GetProperty(x.Groups[1].Value).ValueKind));
         }
     }

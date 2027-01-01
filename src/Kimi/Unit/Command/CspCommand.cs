@@ -33,6 +33,13 @@ public class CspCommand : ISimpleCommand
         // Standard output carries only protocol frames (SPEC 23.4); every report goes to the console, standard error (R9-M25).
         using var input = Console.OpenStandardInput();
         using var output = Console.OpenStandardOutput();
-        Environment.ExitCode = await (values.Contains(Mcp) ? new McpServer(output, new McpProtocol(Directory.GetCurrentDirectory()).Answer).Run(input, cancellationToken) : this.lspServer.Run(input, output, cancellationToken)).ConfigureAwait(false);
+        if (!values.Contains(Mcp))
+        {
+            Environment.ExitCode = await this.lspServer.Run(input, output, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        await using var protocol = new McpProtocol(Directory.GetCurrentDirectory()); // Behind the client nothing that it began goes on.
+        Environment.ExitCode = await new McpServer(output, protocol.Answer, protocol.Beside).Run(input, cancellationToken).ConfigureAwait(false);
     }
 }

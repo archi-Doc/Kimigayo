@@ -248,7 +248,7 @@ internal sealed class Executions(ExecutionHost host) : IAsyncDisposable
     /// <param name="execution">The execution, in its turn.</param>
     /// <param name="subject">What it is about.</param>
     /// <param name="again">The count of the result that is not wanted any more, or null: one that came behind it is the answer, so that a repeated request runs once.</param>
-    /// <returns>Whether it runs itself. Behind an earlier one it has that one's program and check then, if the program is still kept.</returns>
+    /// <returns>Whether it runs itself. It has the program and the check of an earlier one on the same state then, if the program is still kept.</returns>
     /// <exception cref="OperationCanceledException">It was stopped meanwhile.</exception>
     public bool Ask(RunExecution execution, RunSubject subject, int? again)
     {
@@ -259,6 +259,12 @@ internal sealed class Executions(ExecutionHost host) : IAsyncDisposable
             execution.Subject = subject;
             if (this.all.FindLast(x => x != execution && x.Actual is null && x.Subject?.Question == subject.Question && x.IsAnswer) is not { } last)
             {
+                // Other cases of the same state: the program that was made for some has them all.
+                if (this.all.FindLast(x => x != execution && x.Program is not null && x.Subject!.Question with { Choice = subject.Question.Choice } == subject.Question) is { } other)
+                {
+                    (execution.Program, execution.Check, execution.MadeFor) = (other.Program, other.Check, other.MadeFor ?? other.Number);
+                }
+
                 return true;
             }
 
