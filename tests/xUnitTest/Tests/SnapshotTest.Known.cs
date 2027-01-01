@@ -58,7 +58,8 @@ public sealed partial class SnapshotTest
         known.Tell(changed, false, [c], 5); // The rest of it.
         Assert.Equal((4, 2, 5), Numbers());
         File.Delete(c.Value);
-        known.Tell(Close(project), true, [c], 6);
+        var later = Close(project);
+        known.Tell(later, true, [c], 6);
         Assert.Equal((4, 2, 6), Numbers());
 
         // An own write is known without an answer. It is no answer itself, so what the older one left out is still to be told; only the rest of that one tells it no more.
@@ -66,7 +67,7 @@ public sealed partial class SnapshotTest
         known.Write(a, written, 7);
         Assert.Equal((7, 2, 6), Numbers());
         Assert.Same(written, known.StateOf(a));
-        known.Tell(changed, false, [a, b], 7);
+        known.Tell(later, false, [a, b], 7);
         Assert.Equal((7, 2, 6), Numbers());
         Assert.Equal([(a.Value, true, true), (b.Value, true, true)], known.ChangedIn(Close(project))!);
 
@@ -74,9 +75,9 @@ public sealed partial class SnapshotTest
         var d = this.In("d.kimi");
         Assert.Equal((true, 2), (known.StateOf(d)!.Absent, known.NumberOf(d)));
         this.Write("App/d.kimi", "// 1");
-        this.Write("App/App.kimiproj", settings + " Alias={\"\"}");
+        this.Write("App/App.kimiproj", settings + " TestSources={\"twice.kimi\", \"twice.kimi\"}");
         var refused = Close(project);
-        Assert.Equal((null, null), (refused.StateOf(a), refused.StateOf(d)));
+        Assert.Equal((null, null, true), (refused.StateOf(a), refused.StateOf(d), refused.StateOf(c)?.Absent));
         known.Tell(refused, true, [SourceIdentity.FromPath(project)], 8);
         Assert.Equal((7, 2, 6), Numbers());
         Assert.Equal((true, 2), (known.StateOf(d)!.Absent, known.NumberOf(d)));

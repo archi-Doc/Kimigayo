@@ -177,6 +177,36 @@ public sealed partial class McpApplyTest : IDisposable
         }
     }
 
+    // Settled design 6.4: a failure of the host is no success, also where the document has the candidate's text afterwards; that another program changed it once it was written
+    // is none. So the one counts as written whole, and the other does not.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AFailureIsNoSuccess(bool written)
+    {
+        var s0 = this.Take();
+        var s3 = this.Edit(s0, ("C.kimi", "// C"));
+        var call = this.applies.Apply(this.Ready(s3).Request!, (path, before, next) => new DiskWriterTest.MeddledWriter(path, before, next, false)
+        {
+            BeforeIn = _ => Come(!written, "// C"),
+            AfterIn = () => Come(written, "// user"),
+        }, CancellationToken.None);
+        Assert.Equal(("C.kimi Written", written), (Told(call), call.Done!.Whole));
+        Assert.Equal(written, call.Candidate.Project.Lineage.Stood(call.Candidate.Id));
+        var after = this.applies.Follow(call);
+        Send(after, call);
+        Assert.Equal(written ? "C.kimi" : string.Empty, Names(after.Changed));
+        Assert.Equal((s3, written ? NoRequest.Otherwise : NoRequest.Nothing), (this.Ready(s3).From, this.Ready(s3).Why)); // By the answer the disk was S3.
+
+        void Come(bool comes, string text)
+        {
+            if (comes)
+            {
+                this.Write("C.kimi", text);
+            }
+        }
+    }
+
     // Chapter 12: S3 to S4 after another document changed; back to what S3 has; S0 to S3 once more where S4 stands.
     [Fact]
     public void ACandidateIsWrittenFromTheOneWrittenLast()
@@ -204,6 +234,23 @@ public sealed partial class McpApplyTest : IDisposable
         Assert.Equal("A.kimi Written", Told(this.Apply(back)));
         Assert.Equal("A.kimi=// A3, B.kimi=// B4, Other.kimi=// 1", this.Sources());
         Assert.Equal("A.kimi Already", Told(this.Apply(first)));
+    }
+
+    // Settled design 2.4: a disk that is not the candidate made last says so until this one was written, also where another document keeps the disk from being it.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WhatWasWrittenIsNotMadeLastAnyMore(bool send)
+    {
+        var s0 = this.Take();
+        var s3 = this.Edit(s0, ("A.kimi", "// A3"));
+        var asked = this.Ready(s3).Request!;
+        this.Write("B.kimi", "// user");
+        Assert.Equal([s3], NotCandidates());
+        Assert.True(this.Apply(asked, send).Done!.Whole);
+        Assert.Equal(send ? [] : [s3], NotCandidates()); // Who was not told that it is written reads that the disk is another.
+
+        string[] NotCandidates() => this.Call("{\"project\":\"App.kimiproj\"}").GetProperty("state").TryGetProperty("notCandidates", out var others) ? [.. others.EnumerateArray().Select(static x => x.GetString()!)] : [];
     }
 
     // What an apply may not ask for is refused before the disk is asked, and nothing is remembered of it.

@@ -50,6 +50,8 @@ internal sealed class ApplyTool(ClientStates client)
     {
         var project = client.Select(asked.Project, asked.From, stop);
         var (from, candidate, folder) = (client.Find(asked.From, "from", project), client.Find(asked.Candidate, "candidate", project), Path.GetDirectoryName(project.Input.Value)!);
+
+        // Here only which documents differ is asked, and nothing of the disk.
         var documents = ApplyDocuments.Of(ApplyPlan.Decide(from.Snapshot, candidate.Snapshot, static _ => null, static _ => null).Documents, folder);
         ApplyRefusal? refused = !project.Lineage.Stood(from.Id) ? ApplyRefusal.NeverStood :
             !project.Lineage.Leads(from.Id, candidate.Id) ? ApplyRefusal.NotMadeFromIt :
@@ -60,7 +62,7 @@ internal sealed class ApplyTool(ClientStates client)
             return new(from, candidate, documents, refused, null);
         }
 
-        // What a later answer told of a document the request was formed without, so that it knows nothing of the document.
+        // The request was formed without what a later answer told: of such a document it knows nothing.
         var known = project.Known;
         var done = project.Session.Apply(from.Snapshot, candidate.Snapshot, x => known.NumberOf(x) > asked.Answer ? null : known.StateOf(x), writer, stop);
         foreach (var document in done.Documents.Where(static x => x.Result?.Outcome == WriteOutcome.Written))
