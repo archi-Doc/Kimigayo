@@ -286,14 +286,15 @@ public sealed partial class Binding
                 (self, reference) = this.OpenedConformance(core, conformance, reference, requirement, call, VarianceSet.Of(OriginVariance.Covariant), scope, source);
             }
 
-            var (member, declaringType, basePath, _, _, _, _) = this.ConformanceMember(conformance, requirement, self, scope, source, out var path);
+            var (member, declaringType, _, _, _, _, _) = this.ConformanceMember(conformance, requirement, self, scope, source, out var path);
             if (member is null)
             {
                 this.CompleteDependent(source, path.Use); // The conformance's own record (SPEC 23.1.2).
                 return null;
             }
 
-            plan.Pin = new(member, declaringType, source.Left, Unrestricted: true, [], null) { BasePath = basePath, Rests = (self, reference) };
+            // An heir presents the base of its own Type, whose fit bounds the regions that the call opened (JudgeSelectedCall).
+            plan.Pin = new(member, declaringType, source.Left, Unrestricted: true, [], null) { BasePath = this.InheritedWitnessSelection(core, member).Path, Rests = (self, reference) };
         }
 
         // SPEC 10.2: a literal key is an unfitted literal that each call fits to ref/Key once; the second synthesized call

@@ -122,6 +122,10 @@ public class IndexableContractTest
         "    public init(first: ref{a}/i32) => self.first = first\n" +
         "    public func index(self: ref/Self, key: ref/ref{a}/ref{a}/i32) -> ref{a}/ref{a}/i32 => key@follow\n";
 
+    private const string Heirs = "open struct Base {origin a}\n    Self is Indexable<ref{a}/i32>\n    associate Element is ref{a}/i32\n    public let first: ref{a}/i32\n" +
+        "    public init(first: ref{a}/i32) => self.first = first\n    public func index(self: ref/Self, key: ref/ref{a}/i32) -> ref{self}/ref{a}/i32 => self.first@ref\n" +
+        "struct Heir {origin b}: Base{b}\n    public init(first: ref{b}/i32): base(first) => ()\n";
+
     private const string CopyCache = "struct Cache<K, V>\n    public var key: K\n    public var value: V\n    public init(key: K, value: V)\n        self.key = key@move\n        self.value = value@move\n" +
         "    Self is UniqIndexable<K> when V is Copy, K is Copy\n        associate Element is V\n" +
         "        public func index(self: ref/Self, key: ref/K) -> ref{self}/V => self.value@ref\n        public func indexUniq(self: uniq/Self, key: ref/K) -> uniq{self}/V\n" +
@@ -756,6 +760,7 @@ public class IndexableContractTest
     [InlineData("the element has the Origin that the key shortens", WordTable, "func use(s: ref/Words, k: ref/string) -> ref{s.a and k}/string => s[k@ref]", "func use(s: ref/Words, k: ref/string) -> ref{s.a}/string => s[k@ref]", "UnprovenOriginRelation_Kd")]
     [InlineData("a value, written by a key that the writer takes wider", WordTable, "func use(s: uniq/Words, k: ref{s.a}/string, v: ref{s.a}/string) => s[k@ref] = v", "func use(s: uniq/Words, k: ref/string) => s[k@ref] = k", "UnprovenOriginRelation_Kd")]
     [InlineData("an index that gives its key back", EchoTable, "func use(s: ref/Echo, k: ref/ref/i32) -> ref{s.a and k}/i32 => s[k@ref]", "func use(s: ref/Echo, k: ref/ref/i32) -> ref{s.a}/i32 => s[k@ref]", "UnprovenOriginRelation_Kd")]
+    [InlineData("an index that an heir inherits", Heirs, "func use(s: ref/Heir, k: ref/i32) -> ref{s.b and k}/i32 => s[k@ref]", "func use(s: ref/Heir, k: ref{static}/i32) -> ref{static}/i32 => s[k@ref]", "UnprovenOriginRelation_Kd")]
     [InlineData("a Dictionary", "", "func use(d: uniq/Dictionary<ref/string, i32>, k: ref/string) -> i32 => d[k@ref]", "func use(d: uniq/Dictionary<ref/string, i32>, k: ref/string) => d[k@ref] = 5", "UnprovenOriginRelation_Kd")]
     [InlineData("a Dictionary's own value", "", "func use {origin a} (d: ref/Dictionary<ref{a}/string, ref{a}/string>, k: ref/string) -> ref{a}/string => d[k@ref]", "func use {origin a} (d: uniq/Dictionary<ref{a}/string, ref{a}/string>, k: ref{a}/string, v: ref/string) => d[k@ref] = v", "UnprovenOriginRelation_Kd")]
     [InlineData("a conformance in a `when` block", CopyCache, "func use(s: ref/Cache<ref/string, i32>, k: ref/string) -> i32 => s[k@ref]", "func use(s: uniq/Cache<ref/string, i32>, k: ref/string) => s[k@ref] = 5", "UnprovenOriginRelation_Kd")]
