@@ -86,20 +86,22 @@ internal sealed class ApplyTool(ClientStates client)
         var (candidate, done, project) = (call.Candidate, call.Done!, call.Candidate.Project);
         var standing = done.Standing is { } state ? client.StateOf(state, project) : null;
         var (held, released) = client.With([], candidate, standing is null ? [call.From] : [call.From, standing]);
+        var others = held.States.Where(x => x.Project == project && x != candidate && project.Lineage.From(x.Id, null) == candidate.Id);
         return new(
             standing,
             held,
             released,
             standing is null ? null : project.Known.ChangedIn(standing.Snapshot),
-            !done.Whole || standing is null ? [] :
-                [.. held.States.Where(x => x.Project == project && x != candidate && project.Lineage.From(x.Id, null) == candidate.Id).Select(x => (x, client.Request(x, held, client.Answers + 1, null, standing.Snapshot)))],
-            named =>
+            !done.Whole || standing is null ? [] : [.. others.Select(x => (x, client.Request(x, held, client.Answers + 1, null, standing.Snapshot)))],
+            Sent);
+
+        void Sent(IEnumerable<string> named)
+        {
+            client.Keep((held, released), standing ?? candidate, standing is not null, named);
+            if (done.Whole && project.Made.Contains(candidate.Id))
             {
-                client.Keep((held, released), standing ?? candidate, standing is not null, named);
-                if (done.Whole && project.Made.Contains(candidate.Id))
-                {
-                    project.Made = []; // It was written, whatever stands beside it.
-                }
-            });
+                project.Made = []; // It was written, whatever stands beside it.
+            }
+        }
     }
 }

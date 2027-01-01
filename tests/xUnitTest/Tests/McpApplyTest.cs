@@ -186,11 +186,13 @@ public sealed partial class McpApplyTest : IDisposable
     {
         var s0 = this.Take();
         var s3 = this.Edit(s0, ("C.kimi", "// C"));
-        var call = this.applies.Apply(this.Ready(s3).Request!, (path, before, next) => new DiskWriterTest.MeddledWriter(path, before, next, false)
+        DiskWriter Meddled(string path, InputState before, InputState next) => new DiskWriterTest.MeddledWriter(path, before, next, false)
         {
             BeforeIn = _ => Come(!written, "// C"),
             AfterIn = () => Come(written, "// user"),
-        }, CancellationToken.None);
+        };
+
+        var call = this.applies.Apply(this.Ready(s3).Request!, Meddled, CancellationToken.None);
         Assert.Equal(("C.kimi Written", written), (Told(call), call.Done!.Whole));
         Assert.Equal(written, call.Candidate.Project.Lineage.Stood(call.Candidate.Id));
         var after = this.applies.Follow(call);
@@ -379,6 +381,13 @@ public sealed partial class McpApplyTest : IDisposable
 
     private static string Number(JsonElement json) => json.GetProperty("state").GetProperty("number").GetString()!;
 
+    // The answer names every file that changed.
+    private static void Send(ApplySequel after, ApplyCall call)
+    {
+        Assert.Null(call.Refused);
+        after.Sent((after.Changed ?? []).Select(static x => Path.GetFileName(x.File)));
+    }
+
     private SourceIdentity In(string file) => SourceIdentity.FromPath(Path.Combine(this.directory, file));
 
     private string Sources() => string.Join(", ", Directory.GetFiles(this.directory, "*.kimi*").Where(static x => !x.EndsWith(".kimiproj", StringComparison.Ordinal)).Order(StringComparer.Ordinal).Select(static x => $"{Path.GetFileName(x)}={File.ReadAllText(x)}"));
@@ -434,13 +443,6 @@ public sealed partial class McpApplyTest : IDisposable
         after = this.applies.Follow(call);
         Send(after, call);
         return call;
-    }
-
-    // The answer names every file that changed.
-    private static void Send(ApplySequel after, ApplyCall call)
-    {
-        Assert.Null(call.Refused);
-        after.Sent((after.Changed ?? []).Select(static x => Path.GetFileName(x.File)));
     }
 
     private void Write(string file, string text)

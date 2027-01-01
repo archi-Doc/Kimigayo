@@ -99,18 +99,18 @@ public sealed partial class McpApplyTest
         private readonly TryTool tries;
         private readonly ApplyTool applies;
 
-        // What is: the texts on the disk, null for no file, and whether the project loads.
+        // What is: the texts on the disk, null for no file. What the client was told of each document, or wrote, with the number of the answer.
         private readonly string?[] disk = ["// A0", "// B0"];
-        private bool loads = true;
-
-        // What the client was told of each document, or wrote, with the number of the answer; and of the project file.
         private readonly List<(int Answer, string? Text, bool Own)>[] told = [[], []];
-        private bool toldLoads = true;
 
         // The states that it was shown, and which of them it made from which, the last time last.
         private readonly List<State> states = [];
         private readonly List<(State From, State To)> made = [];
         private readonly List<ApplyArguments> handed = [];
+
+        // Whether the project loads, and whether the client was told that it does.
+        private bool loads = true;
+        private bool toldLoads = true;
         private int answers;
         private int writes;
         private int texts;
