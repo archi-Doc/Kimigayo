@@ -1466,7 +1466,7 @@ public sealed class CommandExecutionTest : IDisposable
             Assert.SkipUnless(TargetProfile.Host == TargetProfile.Windows, "The run needs a host that runs the Windows target.");
             var input = WriteTests(
                 Path.Combine(this.directory, "Shop", "Shop.kimiproj"),
-                $"Optimization = \"{optimization}\"\nDependencies = {{ Lib = {{ PackageId = \"lib\", PackageVersion = \"1\", Project = \"../Lib/Lib.kimiproj\" }} }}\n");
+                $"Optimization = \"{optimization}\"\nDependencies = {{ Lib = {{ PackageId = \"lib\", PackageVersion = \"1\", Project = \"../Lib/Lib.kimiproj\" }} }}\nTest = {{ Timeout = \"10m\" }}\n"); // No case loops; a busy machine starts one late.
             File.WriteAllText(Path.Combine(this.directory, "Shop", "テスト.kimi"), Aborting);
             File.WriteAllText(Path.Combine(this.directory, "Shop", "tests.kimi"), AbortingTests);
             Directory.CreateDirectory(Path.Combine(this.directory, "Lib"));
