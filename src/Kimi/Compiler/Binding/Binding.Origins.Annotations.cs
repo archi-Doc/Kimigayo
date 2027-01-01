@@ -971,14 +971,14 @@ public sealed partial class Binding
             return this.InnerInput(context.Owner, context.Slot, use, aggregateSlot);
         }
 
-        if (context.Position == TypePosition.Local && context.Owner is VariableKoto { InitializerKoto: { } initializer } local)
+        if (context.Position == TypePosition.Local && context.Owner is VariableKoto local)
         {
             var origin = this.OriginAtom(use, OriginKind.Inference, aggregateSlot);
             this.AddObligation(new(BindingObligationKind.OriginInference, use, BindingDeadline.BodyOrigins, Longer: origin));
 
             // The declaration that resolves the Origin (DECISIONS R4-M112): the initializer's when the initializer is bound
             // (ResolveInitializerOrigins), the local's when its Type is fixed (InferLocalOrigins).
-            _ = IsWithin(use, initializer) ? this.InitializerDeclaration(local) : this.OriginDeclarationFor(local);
+            _ = local.InitializerKoto is { } initializer && IsWithin(use, initializer) ? this.InitializerDeclaration(local) : this.OriginDeclarationFor(local);
             return origin;
         }
 
@@ -1066,9 +1066,8 @@ public sealed partial class Binding
         }
 
         // Explicit, and Expression until PLAN G2771 c2 gives a body expression's Type the Origins its expression infers. A slot beside written braces has
-        // its rule in an expression, inferred (SPEC 15.4.4; temporary: PLAN G2771); so has one that a local without an initializer declares, whose
-        // first assignments infer it (temporary: PLAN G2976).
-        var unread = (context.InExpression && BracedName(use) is not null) || (AnnotatedLocal(use) is not null && this.Declares(use));
+        // its rule in an expression, inferred (SPEC 15.4.4; temporary: PLAN G2771).
+        var unread = context.InExpression && BracedName(use) is not null;
         this.Record(use, unread ? BindingRequirement.Unsupported : BindingRequirement.MissingOrigin, []);
         return unread ? null : this.OriginOverFailure(use, scope);
 
