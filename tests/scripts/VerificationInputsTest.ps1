@@ -162,6 +162,9 @@ Build '20270101-000002-000-unit'
 Remove-Item -LiteralPath (Join-Path $work 'artifacts/verify/20270101-000002-000-unit/summary.json')
 Build '20270101-000003-000-unit' 'passed' 'Debug'
 Expect ((Found).builtBy -ceq '20270101-000000-000-unit') 'A later run that was stopped, had changing inputs or another configuration must not hide it.'
+Put 'artifacts/verify/20270101-000004-000-unit/build.json' '{"of":"tests'
+Expect ((Found) -clike '20270101-000004-000-unit: *') 'A record that was cut off must be told, not end the run.'
+Remove-Item -Recurse -LiteralPath (Join-Path $work 'artifacts/verify/20270101-000004-000-unit')
 Remove-Item -Recurse -LiteralPath (Join-Path $work 'artifacts/verify/20270101-000000-000-unit')
 Expect ((Found) -ceq "no earlier build of $project, Release") 'A run that was stopped or had changing inputs must not serve.'
 # The public association entry needs only successful evidence and exact inputs, without retired analyzer files.

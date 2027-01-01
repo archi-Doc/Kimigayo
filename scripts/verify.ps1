@@ -253,7 +253,8 @@ if (-not $failed) {
             if ($file.path -clike 'tests/xUnitTest/*.cs') { $sources[$file.path] = [IO.File]::ReadAllText((Join-Path $repo $file.path)) }
         }
         Assert-KimiTestSources $Class $Method $Fixtures $sources
-        Assert-KimiTestSources @() $leftOut @() $sources # A renamed test takes its line of dearest-tests.txt with it.
+        try { Assert-KimiTestSources @() @(Get-KimiDearestTests @() @()) @() $sources }
+        catch { throw "scripts/dearest-tests.txt: $($_.Exception.Message) A renamed or removed test takes its line with it." }
         Add-Step 'test sources' $true 'The selected classes, methods and fixtures stand in the test sources' $timer.Elapsed.TotalSeconds
     }
     catch { Add-Step 'test sources' $false $_.Exception.Message $timer.Elapsed.TotalSeconds }

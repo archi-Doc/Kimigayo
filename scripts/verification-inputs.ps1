@@ -113,10 +113,10 @@ function Get-KimiBuildOutputs([string] $Root, [string] $Configuration) {
 # and the SDK, which must be equal too.
 function Find-KimiBuild([string] $Root, [string] $Of, [string] $Configuration, $Inputs) {
     foreach ($file in @(Get-ChildItem -Path (Join-Path $Root 'artifacts/verify/*/build.json') -ErrorAction Ignore | Sort-Object { $_.Directory.Name } -Descending)) {
-        $build = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json
-        $summary = Join-Path $file.DirectoryName 'summary.json'
-        if ($build.of -cne $Of -or -not (Test-Path -LiteralPath $summary) -or (Get-Content -LiteralPath $summary -Raw | ConvertFrom-Json).inputStability -cne 'passed') { continue }
         try {
+            $build = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json
+            $summary = Join-Path $file.DirectoryName 'summary.json'
+            if ($build.of -cne $Of -or -not (Test-Path -LiteralPath $summary) -or (Get-Content -LiteralPath $summary -Raw | ConvertFrom-Json).inputStability -cne 'passed') { continue }
             Assert-KimiVerificationInputsStable (Get-Content -LiteralPath (Join-Path $file.DirectoryName 'inputs-before.json') -Raw | ConvertFrom-Json) $Inputs
             $outputs = @(Get-KimiBuildOutputs $Root $Configuration)
             if ($outputs.Count -ne $build.outputs.Count) { throw 'the files of the build differ in number.' }
