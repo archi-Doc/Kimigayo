@@ -223,6 +223,13 @@ public sealed partial class Binding
         _ => origin.Text,
     };
 
+    // SPEC 8.6.3, 9.1, 23.1.2: a requirement as its conformance's record names it: its full name and a function's Type parameters and input Types,
+    // since several requirements fail at one clause, overloads and those of two Contracts of one Name among them.
+    private static string RequirementText(Koto requirement)
+        => FullName(requirement) + (requirement is not FunctionKoto function ? null
+            : (function.GenericArguments.Count == 0 ? null : "<" + string.Join(", ", function.GenericArguments) + ">") +
+                "(" + string.Join(", ", function.Parameters.Select(static x => HirTables.TypeOf(x.Type) is { } type ? DiagnosticTypeName(type) : x.InternalName)) + ")");
+
     // SPEC 15.6.1, 23.1: an Origin relation record at the value that supplies the longer end, with both ends as Origin
     // displays, the relation's source and the destination Type, in which only the Origin at the failed position is shown; a
     // borrow end is related at its syntax; the SPEC 15.4.3 elision Note follows an omitted result Origin.
@@ -915,7 +922,7 @@ public sealed partial class Binding
             store,
             problem.Requirement,
             problem.Code,
-            evidence: [$"{MemberText(node, contract.Member)} requires {Phrase(longer)} {(contract.Equality ? "==" : "outlives")} {Phrase(shorter)}, which {HirTables.Symbol(requirement)!.Name} does not state"],
+            evidence: [$"{MemberText(node, contract.Member)} requires {Phrase(longer)} {(contract.Equality ? "==" : "outlives")} {Phrase(shorter)}, which {HirTables.Symbol(requirement)!.Name} does not state", RequirementText(requirement)],
             related: [("requirement", requirement, null)],
             condition: problem.Condition);
     }
