@@ -27,7 +27,10 @@ public sealed partial class ExecutionHostTest
     private const string Length = "group Native\n    #LibraryImport(\"observer\", \"GetCurrentDirectoryW\")\n    public unsafe func length(size: u32, buffer: i64) -> u32\n" +
         "#Test\nfunc here()\n    var length: u32 = 0\n    unsafe => length = Native.length(0, 0)\n    $expect(length == {0})\n#Test\nfunc other() => $expect(true)\n";
 
-    private static readonly string Supply = $"Targets={{\"{Target}\"}} NativeLibraries={{\"{Target}\"={{observer={{Kind=\"import\" Input=\"native/observer.lib\"}}}}}}";
+    // Where a case's whole record is asked for: on a full machine what is still to be read at its end may wait for a thread longer than the 5 seconds of the default.
+    private const string Patient = "Test={RecoveryGrace=\"60s\"}";
+
+    private static readonly string Supply = $"Targets={{\"{Target}\"}} NativeLibraries={{\"{Target}\"={{observer={{Kind=\"import\" Input=\"native/observer.lib\"}}}}}} {Patient}";
 
     // A test that passes, one that fails and one that aborts end as `kimi test` says, each told once as it ends; the output of each is kept, and nothing is
     // written into the project's folder. A run that the host itself cannot make, or whose reader throws, is an end too.
@@ -35,7 +38,7 @@ public sealed partial class ExecutionHostTest
     public async Task TheCasesEndAsUnderKimiTest()
     {
         Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
-        var session = this.Open("#Test\nfunc a_passes()\n    Console.writeLine(\"heard\")\n    $expect(true)\n#Test\nfunc b_fails() => $expect(1 + 1 == 3, message: \"no\")\n#Test\nfunc c_aborts() => $abort(\"ended\")\n");
+        var session = this.Open("#Test\nfunc a_passes()\n    Console.writeLine(\"heard\")\n    $expect(true)\n#Test\nfunc b_fails() => $expect(1 + 1 == 3, message: \"no\")\n#Test\nfunc c_aborts() => $abort(\"ended\")\n", $"Targets={{\"{Target}\"}} {Patient}");
         var before = this.Files();
         using var host = new ExecutionHost(this.Root);
         var program = session.PrepareRun(session.Take(), Target, false, default, host, TestContext.Current.CancellationToken).Preparation.Program!;
@@ -52,7 +55,7 @@ public sealed partial class ExecutionHostTest
         using (var command = Process.Start(new ProcessStartInfo(NativeToolchain.CompilerPath, ["test", this.ProjectFile(), "--Format", "json"]) { RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true })!)
         {
             var said = JsonNode.Parse(await command.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken))!["cases"]!.AsArray();
-            Assert.Equal(said.Select(static x => Facts(x!)), result.Cases.Select(static x =>
+            JsonNode[] own = [.. result.Cases.Select(static x =>
             {
                 using var stream = new MemoryStream();
                 using (var writer = new Utf8JsonWriter(stream))
@@ -60,8 +63,10 @@ public sealed partial class ExecutionHostTest
                     x.Write(writer);
                 }
 
-                return Facts(JsonNode.Parse(stream.ToArray())!);
-            }));
+                return JsonNode.Parse(stream.ToArray())!;
+            })];
+            Assert.Equal(said.Select(static x => End(x!)), own.Select(End)); // First, since it says why the rest differs.
+            Assert.Equal(said.Select(static x => Facts(x!)), own.Select(Facts));
         }
 
         var thrown = new InvalidOperationException("The reader failed.");
@@ -80,6 +85,8 @@ public sealed partial class ExecutionHostTest
                 Assert.Throws<IOException>(() => File.Delete(Directory.GetFiles(program.Folder, "*.exe").Single(static x => Path.GetFileNameWithoutExtension(x).Length == 64)));
             }
         }
+
+        static string End(JsonNode outcome) => $"{outcome["termination"]} {outcome["managementErrors"]!.ToJsonString()}";
 
         // All but the times, and the places of the logs, which the command drops for a passing case.
         static string Facts(JsonNode outcome)
