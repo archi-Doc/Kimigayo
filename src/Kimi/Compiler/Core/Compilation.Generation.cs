@@ -154,7 +154,7 @@ public partial class Compilation
 
             foreach (var test in this.Tests.Cases)
             {
-                roots.Add(set.Find(new(Backend.MonoKind.Body, new(new(test.Symbol, Mir.MirBodyKind.Test), null), null, null, 0, null)));
+                roots.Add(set.Find(new(Backend.MonoKind.Body, new(new(HirTables.Symbol(this.SyntaxOf(test.Function))!, Mir.MirBodyKind.Test), null), null, null, 0, null)));
             }
         }
         else if (startup.OutputKind == OutputKind.Library)
