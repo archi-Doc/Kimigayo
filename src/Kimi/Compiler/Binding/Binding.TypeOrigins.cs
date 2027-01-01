@@ -850,7 +850,7 @@ public sealed partial class Binding
         AddLayers(type, schema, above, ref changed);
         if (type.Kind == BoundTypeKind.AssociatedProjection)
         {
-            var stored = (above & Signed) == 0;
+            var stored = OriginPlace.Holds(above);
             if (this.KeptSlot(schema, type, stored, ref changed) is >= 0 and var own)
             {
                 var entry = schema.Kept[own];
