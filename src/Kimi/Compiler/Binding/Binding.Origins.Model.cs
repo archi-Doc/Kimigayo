@@ -568,12 +568,6 @@ public sealed class BoundOrigin
         => input < RigidLevel ? checked((level * RigidLevel) + input)
             : throw new InvalidOperationException($"A compared signature has {RigidLevel} inputs or more (InternalInvariant; PLAN G2248).");
 
-    // SPEC 15.4.4: whether this is a local input, the region slot of a local (Binding.DeclaredRegion) that its annotation declares in an input of the
-    // innermost Function Type around it, a `var` local's region for a `let` too: a level below the local's other slots, so none of them is its atom.
-    internal bool IsLocalInput => this is { Kind: OriginKind.Inference, Open: false } && this.Slot < -RigidLevel;
-
-    internal static int LocalInputSlot(int slot) => slot - RigidLevel;
-
     // The level of a slot that InputSlot made.
     internal static int InputLevel(int slot) => slot / RigidLevel;
 }

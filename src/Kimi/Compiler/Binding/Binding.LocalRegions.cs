@@ -280,7 +280,7 @@ public sealed partial class Binding
     private bool valuesByCase; // whether some `let` region of the pass has a value per case
     private BorrowPattern? cycleConditions; // the partition's followed Conditions in the running close (above).
     private int waitingStart; // the closing reading-cycle set's first index in waitingSet (CycleConditions)
-    private int closeStart = -1; // the first entry of pendingCloses the running close fixes (Closing, DeclaredInput; not reentrant); -1: none
+    private int closeStart = -1; // the first entry of pendingCloses the running close fixes (Closing; not reentrant); -1: none
     private ExecutableBody completedBody; // the body whose relations are complete while CompletePendingCloses closes it, SettleSignatureRows judges its rows or FitResultSources fits its result (RegionBounded)
 
     // The deferral fact (R7-O2 A1+A2; the owner's O-471 (a)): whether a ValueIn reading since its reader cleared it met a region with no
@@ -1078,7 +1078,7 @@ public sealed partial class Binding
         return one is { Cases.Absent.IsNone: true };
     }
 
-    // Whether `origin` is a region slot of a region owner's Type (LocalRegionSlot), a local input among them, not a call's open region: the one test of the owner
+    // Whether `origin` is a region slot of a region owner's Type (LocalRegionSlot), not a call's open region: the one test of the owner
     // role (FixDeclaredRegions, MarkMerged, MergedElsewhere) and of the candidate role (OwnVarRegion, CandidateRegion, LocalRegions.Types' Resolve, OuterRegion).
     private static bool SlotRegion(BoundOrigin origin)
         => origin is { Kind: OriginKind.Inference, Open: false, Binder: { } binder, Slot: < 0 } && IsRegionOwner(binder);
@@ -1148,8 +1148,8 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6, 15.4.4: whether a region variable takes RegionValue's `var` path, its candidate over all its recorded bounds, rather than
-    // FixDeclaredRegions' `let` one: a reassignable region owner's region (O-422 (a)), and a local input (BoundOrigin.IsLocalInput).
-    private static bool VarRegion(BoundOrigin origin) => origin.IsLocalInput || IsMutableDeclaration(origin.Binder!);
+    // FixDeclaredRegions' `let` one: a reassignable region owner's region (O-422 (a)).
+    private static bool VarRegion(BoundOrigin origin) => IsMutableDeclaration(origin.Binder!);
 
     // SPEC 15.3.6, 15.4.4, 8.15.2: whether `region`, a row, publishes a value that differs by Semantics case: entries, none of which stands in
     // every case (LocalRegion.Value null). Its own body reads it at each case (LocalRegion.ByCase, ReadValueIn, EntryIn, OrderedByBody, the
@@ -3509,7 +3509,7 @@ public sealed partial class Binding
             foreach (var bound in this.Region(this.caseSets[k].Member)!.Parents)
             {
                 if (equal is null && bound.Cases.In(borrows) && this.ReadTarget(bound.Origin, body, borrows) is var read &&
-                    this.OwnVarRegion(read, body) && !this.DeclaredInput(read) && (!bound.Own || this.OwnEdge(read, this.caseSets[k].Member, borrows)) && Outlived(read))
+                    this.OwnVarRegion(read, body) && (!bound.Own || this.OwnEdge(read, this.caseSets[k].Member, borrows)) && Outlived(read))
                 {
                     equal = read;
                 }
@@ -3543,11 +3543,11 @@ public sealed partial class Binding
     // `region` over what each region the close reads through (ReadThrough) is recorded to outlive, by an own relation where it is an edge (OwnEdge). A waiting `let` slot holds its own
     // declaration's bounds, a `var` region every one of the body, and so does a slot on a `var`'s ring (Waited, followed once each before the
     // set would close): no other bound past a slot's declaration makes a ring. Returns the low link and, of an open set, its `var` region so
-    // far, the first that is no local input of the close (DeclaredInput).
+    // far, the first.
     private (int Low, BoundOrigin? Var) VisitRing(BoundOrigin region, Koto? body, BorrowPattern borrows)
     {
         var (stack, own, at, record) = (this.caseStack, this.ringWalk.Count, this.caseStack.Count, this.Region(region));
-        var link = (Low: own, Var: this.OwnVarRegion(region, body) && !this.DeclaredInput(region) ? region : null);
+        var link = (Low: own, Var: this.OwnVarRegion(region, body) ? region : null);
         this.OriginProofMetrics?.CandidateStep();
         this.ringWalk[(region, borrows)] = (~own, null);
         stack.Add(region);
@@ -4293,7 +4293,7 @@ public sealed partial class Binding
         for (var i = start; i < end; i++)
         {
             // An admitted atom that is no key is unvisited: in a `var` run, an own `var` region with an answer; in a close, whose forming
-            // body is an own `var` region's Body (so RegionBounded is false), a local input of the declaration alone, as each waiting `let`
+            // body is an own `var` region's Body (so RegionBounded is false), none, as each waiting `let`
             // region of it is a key.
             var atom = atoms[i].Origin;
             leaves |= !atoms[i].Cases.Absent.IsNone;
@@ -4345,7 +4345,7 @@ public sealed partial class Binding
             lowers = (!up.Zero && (down.Zero || !down.Binders.Less(up.Binders).IsNone)) || (both && !always);
         }
 
-        // The variables a close's own visits form hold its waiting `let` regions and local inputs (ReadThrough) and, at the body's end, its
+        // The variables a close's own visits form hold its waiting `let` regions (ReadThrough) and, at the body's end, its
         // own `var` regions with an answer: each that waits for FixWaiting (WaitsInClose) is born waiting (Waiting).
         var waits = this.VisitsInClose && this.WaitsInClose(first, stack.Count - own);
         this.outlivesVariables.Add(new OutlivesVariable(first, stack.Count - own, uppers, lowers, split, absent, leaves, waits ? -1 : int.MaxValue));
@@ -4390,25 +4390,10 @@ public sealed partial class Binding
 
     // OutlivesCycles' admission: whether a region its visit meets is read through its bounds, one variable with the regions of its cycle
     // (SPEC 15.3.6, chapter 15 :445: every member of a cycle, at whatever position): a waiting `let` region, or a `var` region of `body`
-    // with an answer (RegionBounded; a cycle of definitions, which share one solved value) or, in a close, a local input of the local being
-    // fixed, whose recorded bounds fix the slots it is one variable with (DeclaredInput). Any other is read as itself, an upper bound
+    // with an answer (RegionBounded; a cycle of definitions, which share one solved value). Any other is read as itself, an upper bound
     // outside the cycle: in a close a `var` region of the body (R7-O2 A4-L, F's B1; the owner's O-725 (a)).
     private bool ReadThrough(BoundOrigin origin, Koto? body)
-        => this.Waiting(origin) || (this.OwnVarRegion(origin, body) && (this.RegionBounded(origin) || this.DeclaredInput(origin)));
-
-    // Whether `origin` is a local input (BoundOrigin.IsLocalInput) of a local the running close fixes (ClosePending).
-    private bool DeclaredInput(BoundOrigin origin)
-    {
-        for (var i = this.closeStart; origin.IsLocalInput && i >= 0 && i < this.pendingCloses.Count; i++)
-        {
-            if (ReferenceEquals(origin.Binder, this.pendingCloses[i].Region.Binder))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+        => this.Waiting(origin) || (this.OwnVarRegion(origin, body) && this.RegionBounded(origin));
 
     // Whether a `let` close runs (ClosePending): at a declaration, or at its body's end (CompletePendingCloses).
     private bool Closing => this.closeStart >= 0;
@@ -4483,8 +4468,7 @@ public sealed partial class Binding
         return false;
     }
 
-    // Whether `variable` has a `let` slot, which its close publishes (FixDeclaredRegions); a local input joined with it stays inferred
-    // (SPEC 15.3.4), so a close stores nothing for it.
+    // Whether `variable` has a `let` slot, which its close publishes (FixDeclaredRegions).
     private bool LetVariable(int variable)
     {
         var run = this.outlivesVariables[variable];
@@ -4501,7 +4485,7 @@ public sealed partial class Binding
 
     // Whether `variable` waits in a close (FixWaiting): it has a `let` slot (LetVariable), which the close publishes, or a member that is an
     // own `var`-path region with an answer (RegionBounded: at its body's end, CompletePendingCloses), which the close reads in turn and
-    // never publishes (SPEC 15.3.6, O-799 (P)). A local input joined with neither stays inferred, as at a declaration.
+    // never publishes (SPEC 15.3.6, O-799 (P)).
     private bool WaitsInClose(int start, int count)
     {
         for (var m = start; m < start + count; m++)
@@ -5456,7 +5440,7 @@ public sealed partial class Binding
     }
 
     // The close of the `let` declarations pendingCloses holds from `start` on (SPEC 15.3.6, 15.4.4; O-758 (B): one candidate rule, two
-    // completion times; O-799 (P)): one reading-cycle pass over their waiting regions and local inputs. At a declaration it is that
+    // completion times; O-799 (P)): one reading-cycle pass over their waiting regions. At a declaration it is that
     // declaration's alone; at its body's end (CompletePendingCloses) every waiting one of the body's, so a reading cycle through a `var`
     // region and a later declaration is read in no order. A reading set whose values need an answer that has not formed (Unanswered) waits
     // (HoldWaiting) and stays in pendingCloses; any other is published (FixWaiting) and leaves it. It writes nothing into a call's value: an entry that
@@ -5697,7 +5681,7 @@ public sealed partial class Binding
     // followed, or a fellow off the member's cycle in the case its value was read at (CaseValue). Two members of the set whose
     // values name each other, each read in a case where the other's bound is absent, have no one value, fellows or not: the located limit (RegionLimit;
     // PLAN G3180). A `var` region named has none to wait for: a `let` member of its variable may name this one in another case. With no value the member
-    // is fixed with none. A local input joined with a `let` slot (DeclaredInput) stays inferred. Every set's values are read
+    // is fixed with none. Every set's values are read
     // before any of its members is published, so this order changes none.
     private void PublishWaiting(int variable)
     {
