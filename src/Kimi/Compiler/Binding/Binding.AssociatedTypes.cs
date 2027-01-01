@@ -341,20 +341,29 @@ public sealed partial class Binding
             return;
         }
 
-        for (var i = 0; i < this.projectionUses.Count; i++)
-        {
-            if (TypeSpelling((this.projectionUses[i].Use as MemberAccessKoto)?.Right ?? this.projectionUses[i].Use) == name && this.ProjectionUse(i) is var use && OneType(use.Type, type) &&
-                NameHolder(use.Use) is { } other)
-            {
-                this.nameHolders.Add((other.Part, other.Clause, ShortName(use.Use) is not null));
-            }
-        }
-
         var (scope, standing) = (this.ConstraintScope(holder.Part), this.standingPremises);
         var parents = (scope.Owner as ContractKoto)?.Bases;
         var own = parents is null ? null : HirTables.Symbol(scope.Owner);
-        for (var found = -1; found != standing.Count;)
+        var clauses = ClauseList(scope.Owner);
+        for (var i = 0; i < clauses.Count; i++)
         {
+            // One that writes no projection stands whatever the name is: most names need no more, and no look at the uses of the whole program.
+            if (clauses[i] is IsKoto clause && HirTables.Constraint(clause) is { Kind: ConstraintKind.Contract } plain && (this.DeferredConstraint(clause, scope) & ClauseOrder.AfterConformances) == 0)
+            {
+                standing.Add(plain);
+            }
+        }
+
+        for (var found = -1; Fallen() >= 0 && found != standing.Count;)
+        {
+            for (var i = found < 0 ? 0 : this.projectionUses.Count; i < this.projectionUses.Count; i++)
+            {
+                if (this.ProjectionUse(i) is var use && OneType(use.Type, type) && TypeSpelling((use.Use as MemberAccessKoto)?.Right ?? use.Use) == name && NameHolder(use.Use) is { } other)
+                {
+                    this.nameHolders.Add((other.Part, other.Clause, ShortName(use.Use) is not null));
+                }
+            }
+
             found = standing.Count;
             for (var i = 0; i < parents?.Count; i++)
             {
@@ -386,16 +395,25 @@ public sealed partial class Binding
             }
         }
 
-        for (var i = this.associatedCandidates.Count - 1; i >= start; i--)
+        for (var fallen = Fallen(); fallen >= 0; fallen = Fallen())
         {
-            if (!Stands(type, this.associatedCandidates[i].Contract))
-            {
-                this.associatedCandidates.RemoveAt(i);
-            }
+            this.associatedCandidates.RemoveAt(fallen);
         }
 
         this.nameHolders.Clear();
         standing.Clear();
+
+        // The last candidate that does not stand, or -1.
+        int Fallen()
+        {
+            var last = this.associatedCandidates.Count - 1;
+            while (last >= start && Stands(type, this.associatedCandidates[last].Contract))
+            {
+                last--;
+            }
+
+            return last >= start ? last : -1;
+        }
 
         bool OneType(BoundType left, BoundType right) => ReferenceEquals(left, right) || identities?.OneClass(left, right) == true;
 
