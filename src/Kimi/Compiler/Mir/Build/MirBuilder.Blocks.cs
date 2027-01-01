@@ -162,7 +162,8 @@ internal sealed partial class MirBuilder
     }
 
     // SPEC 6.3.5: a constructor's exit request, its body's completion or a return, reads its object whole before the Scope Exit that
-    // follows, so the analyses find its base and every own Field placed there: a defer cannot place one.
+    // follows, so A1 finds its base and every own Field placed there: a defer cannot place one. It is no access to A5 (MirBorrows.KindOf):
+    // a Field's Loan may end in that Scope Exit (SPEC 6.3.4).
     private void RequestExit(int block, in SourceInfo info) => this.body.Push(block, MirStatement.Of(MirStatementKind.Deliver, new(0), info));
 
     // A block a route reaches as a value (Result, Into): the body its innermost target ends is that target's (TargetBlock, EndingTarget),

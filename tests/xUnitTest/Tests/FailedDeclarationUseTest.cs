@@ -247,7 +247,6 @@ public sealed class FailedDeclarationUseTest
     // Contract's child rest. Without a contradiction (alone), or where it would need what the failed Contract states (needed), the
     // declaration rests on that Contract's record.
     [Theory]
-    [InlineData("last", "func g<T>(x: ref/T) -> ()\n    T is Copy\n    T is not Copy\n    T is P1\n", " | InvalidConstraint_Kd@6:6")]
     [InlineData("first", "func g<T is P1 and Copy and not Copy>(x: ref/T) -> () => ()\n", " | InvalidConstraint_Kd@6:6")]
     [InlineData("around", "func g<T is Copy and P1 and not Copy>(x: ref/T) -> () => ()\n", " | InvalidConstraint_Kd@6:6")]
     [InlineData("child", "func g<T is Copy and not Copy and D>(x: ref/T) -> () => ()\n", " | InvalidConstraint_Kd@6:6")]

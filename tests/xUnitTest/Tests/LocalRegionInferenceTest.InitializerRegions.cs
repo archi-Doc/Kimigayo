@@ -33,13 +33,18 @@ public partial class LocalRegionInferenceTest
     private const string HeldD = "    var v0: D{origin v} = D.init(hb)\n";
     private const string Store = "    match w0[0]@uniq\n        .Some(let u) => u@follow@follow = D.init(y)\n        .None => ()\n    let g = func [v0@move] () -> ref{hb}/i32 => v0.v\n    return g()\n";
 
+    // What o, p and xs lend is `{q}`, and each is read through a layer of its own.
+    private const string Lends = "func f {origin q} (o: Option<ref{q}/i32>, p: ref/ref{q}/i32, xs: ref/Array<ref{q}/i32>, b: ref/i32, c: bool) -> ";
+    private const string Arms = "        .Some(let v) => v\n        .None => b\n";
+
     // SPEC 15.3.6, 15.4.4 (PLAN G2813, init-regions): every Origin that a local's initializer infers is a region of the local, whose bounds its
     // declaration's one close solves with the annotation's: the relations of its Types among them, an Origin without a bound none of them, and
     // no region a bound of itself. Its row holds each position that the declaration places it at, in the local's Type and in every Type
     // written in the initializer, in the Semantics cases that have it. A `-v` row is valid and an `-i` row is refused at the line the SPEC
     // names.
     // Fail first (refused before): every `-v` row but tw2-cyc-v and tw2-cycr-v (PLAN G2654's), rk1-v, rk3-v, rr-name-v and ra-loan-v;
-    // and it-qce-i, r13-inv-i, rk3-i, rr-name-i, letfelval-i and pc-same-i, whose records move or go; the wt-fail rows guard the close. Labels:
+    // and it-qce-i, r13-inv-i, rk3-i, rr-name-i, letfelval-i and pc-same-i, whose records move or go; the wt-fail rows guard the close. Of the ad rows
+    // all but ad-exclusive-v, ad-exclusive-i and ad-name-v: ad-name-i was accepted, and the other `-i` ones had a second record. Labels:
     // `artifacts/units/g2813/`, `g2780/`, `rg-crash/`, `init-regions/` (design.md 5.3, 5.4; review/), `rs-7/c2/land/letclose.md`.
     public static TheoryData<string, string, string> InitializerRegionRows => new()
     {
@@ -178,12 +183,49 @@ public partial class LocalRegionInferenceTest
         { "hole-two-v", "func sm<T>(t: T) -> T => t@move\nfunc k(y: ref/i32, hb: ref/i32) -> ref{hb}/i32\n    y outlives hb\n    var v0 = hb\n    var v1 = hb\n    let w: [_ of _] = [sm<uniq/(ref/i32)>(v0@uniq), sm<uniq/(ref/i32)>(v1@uniq)]\n    w[0]@follow = y\n    return v0\n", string.Empty },
         { "hole-do-i", Held + HeldD + "    var w0: [_ of _] = label b: do\n        var t: Option<uniq/D{origin m}> = Option<uniq/D>.Some(v0@uniq)\n        exit to b [t@move]\n" + Store, "UnprovenOriginRelation_Kd: let g = func [v0@move] () -> ref{hb}/i32 => v0.v" },
         { "hole-do-v", Held + "    y outlives hb\n" + HeldD + "    var w0: [_ of _] = label b: do\n        var t: Option<uniq/D{origin m}> = Option<uniq/D>.Some(v0@uniq)\n        exit to b [t@move]\n" + Store, string.Empty },
+
+        // a fit whose structure fails bounds nothing (SPEC 15.6.1, 10.2 One shared reference through layers; PLAN G1344): a source that then adapts gives the local what it
+        // copies, never the layer around it, and one that does not gives a Type mismatch alone. ad-exclusive's layers meet (10.2), so the layer around is a bound of its own.
+        // Labels: `artifacts/units/matchlocal/labels.txt`, `labels-b.txt`.
+        { "ad-match-v", Lends + "ref{q and b}/i32\n    let t: ref/i32 = match o\n" + Arms + "    return t\n", string.Empty },
+        { "ad-match-i", Lends + "ref{q}/i32\n    let t: ref/i32 = match o\n" + Arms + "    return t\n", "UnprovenOriginRelation_Kd: return t" },
+        { "ad-alone-v", Lends + "ref{q}/i32\n    let t: ref/i32 = match o\n        .Some(let v) => v\n        .None => $abort(\"none\")\n    return t\n", string.Empty },
+        { "ad-alone-i", Lends + "ref{b}/i32\n    let t: ref/i32 = match o\n        .Some(let v) => v\n        .None => $abort(\"none\")\n    return t\n", "UnprovenOriginRelation_Kd: return t" },
+        { "ad-if-v", Lends + "ref{q and b}/i32\n    let t: ref/i32 = if c => p else => b\n    return t\n", string.Empty },
+        { "ad-if-i", Lends + "ref{q}/i32\n    let t: ref/i32 = if c => p else => b\n    return t\n", "UnprovenOriginRelation_Kd: return t" },
+        { "ad-yield-v", Lends + "ref{q and b}/i32\n    let t: ref/i32 = if c\n        yield p\n    else => b\n    return t\n", string.Empty },
+        { "ad-yield-i", Lends + "ref{q}/i32\n    let t: ref/i32 = if c\n        yield p\n    else => b\n    return t\n", "UnprovenOriginRelation_Kd: return t" },
+        { "ad-loop-v", Lends + "ref{q and b}/i32\n    for x in xs\n        let t: ref/i32 = if x > 0 => x else => b\n        return t\n    return $abort(\"none\")\n", string.Empty },
+        { "ad-loop-i", Lends + "ref{q}/i32\n    for x in xs\n        let t: ref/i32 = if x > 0 => x else => b\n        return t\n    return $abort(\"none\")\n", "UnprovenOriginRelation_Kd: return t" },
+        { "ad-payload-v", Lends + "Option<ref{q and b}/i32>\n    let t: Option<ref/i32> = .Some(if c => p else => b)\n    return t\n", string.Empty },
+        { "ad-payload-i", Lends + "Option<ref{q}/i32>\n    let t: Option<ref/i32> = .Some(if c => p else => b)\n    return t\n", "UnprovenOriginRelation_Kd: return t" },
+        { "ad-closure-v", Lends + "ref{q and b}/i32\n    let t: ref/i32 = match o\n" + Arms + "    let g = func [t] () -> ref{q and b}/i32 => t\n    return g()\n", string.Empty },
+        { "ad-closure-i", Lends + "ref{q}/i32\n    let t: ref/i32 = match o\n" + Arms + "    let g = func [t] () -> ref{q}/i32 => t\n    return g()\n", "UnprovenOriginRelation_Kd: let g = func [t] () -> ref{q}/i32 => t" },
+        { "ad-pair-v", "func f<s/T> {origin q} (o: Option<s{q}/T>, k: ref{q}/T, b: ref/T) -> ref{q and b}/T\n    s is ref\n    let t: ref/T = match o\n" + Arms + "    return t\n", string.Empty },
+        { "ad-pair-i", "func f<s/T> {origin q} (o: Option<s{q}/T>, k: ref{q}/T, b: ref/T) -> ref{q}/T\n    s is ref\n    let t: ref/T = match o\n" + Arms + "    return t\n", "UnprovenOriginRelation_Kd: return t" },
+        { "ad-exclusive-v", "func f {origin q} (u: ref/uniq{q}/i32, k: ref{q}/i32, c: bool) -> ref{u}/i32\n    let t: ref/i32 = if c => u else => k\n    return t\n", string.Empty },
+        { "ad-exclusive-i", "func f {origin q} (u: ref/uniq{q}/i32, k: ref{q}/i32, c: bool) -> ref{q}/i32\n    let t: ref/i32 = if c => u else => k\n    return t\n", "UnprovenOriginRelation_Kd: return t" },
+        { "ad-name-v", "func f {origin q} (o: Option<ref{q}/i32>, b: ref{q}/i32) -> i32\n    let near: i32 = 3\n    let t: ref/i32 = match o\n" + Arms + "    let e: ref{t}/i32 = b\n    return e@follow + t@follow\n", string.Empty },
+        { "ad-name-i", "func f {origin q} (o: Option<ref{q}/i32>, b: ref{q}/i32) -> i32\n    let near: i32 = 3\n    let t: ref/i32 = match o\n" + Arms + "    let e: ref{t}/i32 = near@ref\n    return e@follow + t@follow\n", "UnsatisfiedOriginRelation_Kd: let e: ref{t}/i32 = near@ref" },
+        { "ad-mismatch-i", "func f(s: ref/string, b: ref/i32, c: bool) -> ref{b}/i32\n    let t: ref/i32 = if c => s else => b\n    return t\n", "TypeMismatch_Kd: let t: ref/i32 = if c => s else => b" },
+        { "ad-part-i", "func f(s: (ref/i32, i32), b: ref/i32) -> ref{b}/i32\n    let t: (ref/i32, i64) = s\n    return t.0\n", "TypeMismatch_Kd: let t: (ref/i32, i64) = s" },
     };
 
     [Theory]
     [MemberData(nameof(InitializerRegionRows))]
     public void AnInitializersOriginIsARegionOfItsLocal(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + MainDeclaration, records);
+
+    // The ad rows' locals with a living main: what they hand out is read after the option and the array that lent it have gone.
+    [Fact]
+    public void ALocalOfAdaptedSourcesHandsOutWhatTheyLend()
+    {
+        var source = "func near {origin q} (o: Option<ref{q}/i32>, b: ref/i32) -> ref{q and b}/i32\n    let t: ref/i32 = match o\n" + Arms + "    return t\n" +
+            "func first {origin q} (xs: ref/Array<ref{q}/i32>, b: ref/i32) -> ref{q and b}/i32\n    for x in xs\n        let t: ref/i32 = if x > 5 => x else => b\n        return t\n    return b\n" +
+            "func use() -> i32\n    let x: i32 = 7\n    let y: i32 = 20\n    var sum: i32 = 0\n    var kept: ref/i32 = y@ref\n    if true\n        let o: Option<ref/i32> = .Some(x@ref)\n        kept = near(o, y)\n    sum += kept@follow\n" +
+            "    if true\n        let xs: Array<ref/i32> = [x@ref]\n        kept = first(xs, y)\n    sum += kept@follow\n    return sum * 100 + near(.None, y)@follow\nConsole.writeLine(\"\\(use())\")\n";
+        ScalarEmissionTest.EmitFixture("LocalRegionAdaptedSources", source, "1420\n");
+    }
 
     // A warm rebind of unannotated `let`s whose initializers infer Origins with relations in their Types, bounded by each other and named by several
     // written Types, allocates nothing: the regions, their rows and the close's members are reused.

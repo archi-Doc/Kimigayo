@@ -83,23 +83,23 @@ public partial class TypeIdentityTest
     public void PremiseErrorsFollowTheIdentityTable(string source, string records)
         => Assert.Equal(records, PremiseRecords(source + "    return 0\n"));
 
-    // Order-free: the classes are a function of the premise set, so each order gives one record, at the last premise clause with a Type
-    // in the erroneous class (SPEC 8.2.3's site, R7-C3 C3d: `reaching` names those premises), and no other.
+    // Order-free: the classes are a function of the premise set, so each order of the slots and of a slot's parts gives one record, at the last premise clause
+    // with a Type in the erroneous class (SPEC 8.2.3's site, R7-C3 C3d): the one in the body (`inBody`), or the header's line, and no other.
     [Theory]
-    [InlineData("    T is (ref/U) -> i32\n", "    T is (ref/i32) -> i32\n", "    V is ref{a}/W\n", "    V is ref{b}/i32\n", "cd")]
-    [InlineData("    T is ref{b}/i32\n", "    T is X.(K).A\n", "    X.(K).A is ref{a}/U\n", "    X is K\n", "abc")]
-    public void APremiseErrorIsOneRecordInEveryOrder(string a, string b, string c, string d, string reaching)
+    [InlineData("T is (ref/U) -> i32", "T is (ref/i32) -> i32", "V is ref{a}/W", "V is ref{b}/i32", false)]
+    [InlineData("T is ref{b}/i32", "T is X.(K).A", "X.(K).A is ref{a}/U", "X is K", true)]
+    public void APremiseErrorIsOneRecordInEveryOrder(string a, string b, string c, string d, bool inBody)
     {
         string[] premises = [a, b, c, d];
-        var header = premises.Any(static x => x.Contains("X.(K)", StringComparison.Ordinal)) ?
-            "contract K\n    associate A\nfunc f<T, X, U>(a: ref/U, b: ref/i32, value: T, x: X.(K).A) -> ref{a}/U\n" :
-            "func f<T, U, V, W>(a: ref/W, b: ref/i32, value: T, u: U, v: V) -> i32\n";
-        var body = header.StartsWith("contract", StringComparison.Ordinal) ? "    return x\n" : "    return 0\n";
-        var line = header.Count(static x => x == '\n');
+        string[] names = inBody ? ["T", "X", "U"] : ["T", "U", "V", "W"];
         foreach (var order in new[] { premises, [d, c, b, a], [b, d, a, c] })
         {
-            var site = order.Select((x, i) => reaching.Contains((char)('a' + Array.IndexOf(premises, x)), StringComparison.Ordinal) ? i : -1).Max();
-            Assert.Equal($"UnprovenConstraint_Kd@{line + 1 + site}", PremiseRecords(header + string.Concat(order) + body));
+            var slots = string.Join(", ", order.Select(static x => x[..1]).Concat(names).Distinct().Select(x =>
+                order.Where(y => y.StartsWith(x + " is ", StringComparison.Ordinal)).Select(static y => y[5..]).ToArray() is { Length: > 0 } parts ? $"{x} is {string.Join(" and ", parts)}" : x));
+            var source = inBody ?
+                $"contract K\n    associate A\nfunc f<{slots}>(a: ref/U, b: ref/i32, value: T, x: X.(K).A) -> ref{{a}}/U\n    {c}\n    return x\n" :
+                $"func f<{slots}>(a: ref/W, b: ref/i32, value: T, u: U, v: V) -> i32\n    return 0\n";
+            Assert.Equal($"UnprovenConstraint_Kd@{(inBody ? 4 : 1)}", PremiseRecords(source));
         }
     }
 
@@ -551,7 +551,7 @@ public partial class TypeIdentityTest
     [InlineData("w-cyc-fn", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc f<s/A, T is (s/A) -> i32>(x: ref/T)\n    s is ref\n    A is Option<T>\n    ()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "InvalidConstraint_Kd: A is Option<T>")]
     [InlineData("w-cyc-np", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc f<T is ref{y}/U, U is Option<T>>(x: ref/T, y: ref/U)\n    ()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "InvalidConstraint_Kd: func f<T is ref{y}/U, U is Option<T>>(x: ref/T, y: ref/U)")]
     [InlineData("w-cyc-own", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc f<s/A, T is s/A>(x: ref/T)\n    s is owner or ref\n    A is Option<T>\n    ()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "InvalidConstraint_Kd: A is Option<T>")]
-    [InlineData("w-cyc-rev", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc f<s/A, T>(x: ref/T)\n    s is ref\n    A is Option<T>\n    T is s/A\n    ()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "InvalidConstraint_Kd: T is s/A")]
+    [InlineData("w-cyc-rev", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc f<T is s/A, s/A>(x: ref/T)\n    s is ref\n    A is Option<T>\n    ()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "InvalidConstraint_Kd: A is Option<T>")]
     [InlineData("w-cyc-self", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc f<s/A, T is s/A>(x: ref/T)\n    s is ref\n    A is T\n    ()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "InvalidConstraint_Kd: A is T")]
     [InlineData("w-cyc-selfown", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc f<s/A, T is s/A>(x: ref/T)\n    s is owner or ref\n    A is T\n    ()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "UnprovenConstraint_Kd: A is T")]
     [InlineData("w-cyc-selfowner", "struct Leaf\n    public var v: i32\n    public init(v: i32) => self.v = v\nstruct Leaf2\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc f<s/A, T is s/A>(x: ref/T)\n    s is owner\n    A is T\n    ()\npublic func main() -> ()\n    Console.writeLine(\"ok\")\n", "")]

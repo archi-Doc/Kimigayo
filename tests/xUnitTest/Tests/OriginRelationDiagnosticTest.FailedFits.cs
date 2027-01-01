@@ -40,17 +40,17 @@ public partial class OriginRelationDiagnosticTest
 
     private const string GPairWholes = "func g<s/T>(x: s/T, y: Option<i64>) -> i32 => 0\nfunc g<r/U>(x: r/U, y: Option<bool>) -> i32 => 1\n";
 
-    private const string GEquatables = "func g<T>(x: T, y: Option<i64>) -> i32\n    T is Equatable\n    return 0\nfunc g<U>(x: U, y: Option<bool>) -> i32\n    U is Equatable\n    return 1\n";
+    private const string GEquatables = "func g<T is Equatable>(x: T, y: Option<i64>) -> i32\n    return 0\nfunc g<U is Equatable>(x: U, y: Option<bool>) -> i32\n    return 1\n";
 
-    private const string GAddables = "func g<T>(x: T, y: Option<i64>) -> i32\n    T is Addable<T>\n    return 0\nfunc g<U>(x: U, y: Option<bool>) -> i32\n    U is Addable<U>\n    return 1\n";
+    private const string GAddables = "func g<T is Addable<T>>(x: T, y: Option<i64>) -> i32\n    return 0\nfunc g<U is Addable<U>>(x: U, y: Option<bool>) -> i32\n    return 1\n";
 
-    private const string GEquatableAddable = "func g<T>(x: T, y: Option<i64>) -> i32\n    T is Equatable\n    T is Addable<T>\n    return 0\n";
+    private const string GEquatableAddable = "func g<T is Equatable and Addable<T>>(x: T, y: Option<i64>) -> i32\n    return 0\n";
 
-    private const string GClauseSlots = "func g<T, X>(x: T, y: Option<X>, z: Option<i64>) -> i32\n    T is Addable<X>\n    return 0\nfunc g<U, W>(x: U, y: Option<W>, z: Option<bool>) -> i32\n    U is Addable<W>\n    return 1\n";
+    private const string GClauseSlots = "func g<T is Addable<X>, X>(x: T, y: Option<X>, z: Option<i64>) -> i32\n    return 0\nfunc g<U is Addable<W>, W>(x: U, y: Option<W>, z: Option<bool>) -> i32\n    return 1\n";
 
-    private const string GDuplicateHeads = "func g<T, X, Y>(x: T, y: Option<i64>) -> i32\n    T is Addable<X>\n    T is Addable<Y>\n    return 0\nfunc g<U, W, Z>(x: U, y: Option<bool>) -> i32\n    U is Addable<W>\n    U is Addable<Z>\n    return 1\n";
+    private const string GDuplicateHeads = "func g<T is Addable<X> and Addable<Y>, X, Y>(x: T, y: Option<i64>) -> i32\n    return 0\nfunc g<U is Addable<W> and Addable<Z>, W, Z>(x: U, y: Option<bool>) -> i32\n    return 1\n";
 
-    private const string GDifferentClauses = "func g<T>(x: T, y: Option<i64>) -> i32\n    T is Equatable\n    return 0\nfunc g<U>(x: U, y: Option<bool>) -> i32\n    U is Addable<U>\n    return 1\n";
+    private const string GDifferentClauses = "func g<T is Equatable>(x: T, y: Option<i64>) -> i32\n    return 0\nfunc g<U is Addable<U>>(x: U, y: Option<bool>) -> i32\n    return 1\n";
 
     private const string GPermuted = "func g<T, U>(x: U, y: T) -> i32 => 0\nfunc g<V>(x: V, y: bool) -> i32 => 1\n";
 
@@ -76,11 +76,11 @@ public partial class OriginRelationDiagnosticTest
 
     private const string GTwinExplicitAmbiguous = "AmbiguousBinding_Kd g<i64>(if c => identity(4) else => identity(3), .None)";
 
-    private const string GChain = "func g<T, X>(x: T, y: Option<X>, z: Option<i64>) -> i32\n    T is Addable<X>\n    X is Equatable\n    return 0\n";
+    private const string GChain = "func g<T is Addable<X>, X is Equatable>(x: T, y: Option<X>, z: Option<i64>) -> i32\n    return 0\n";
 
-    private const string GChainB = "func g<U, W>(x: U, y: Option<W>, z: Option<bool>) -> i32\n    U is Addable<W>\n    W is Equatable\n    return 1\n";
+    private const string GChainB = "func g<U is Addable<W>, W is Equatable>(x: U, y: Option<W>, z: Option<bool>) -> i32\n    return 1\n";
 
-    private const string GMixed = "func g<T, X>(x: T, y: Option<X>, z: Option<i64>) -> i32\n    T is Equatable\n    T is Addable<X>\n    X is Copy\n    return 0\nfunc g<U, W>(x: U, y: Option<W>, z: Option<bool>) -> i32\n    U is Addable<W>\n    U is Equatable\n    return 1\n";
+    private const string GMixed = "func g<T is Equatable and Addable<X>, X is Copy>(x: T, y: Option<X>, z: Option<i64>) -> i32\n    return 0\nfunc g<U is Addable<W> and Equatable, W>(x: U, y: Option<W>, z: Option<bool>) -> i32\n    return 1\n";
 
     private const string GSlotsNameCall = KHead + "    return g(if c => undefinedName else => identity(3), .Some(identity(5)), .None)\n";
 
@@ -202,18 +202,18 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("U1.6 cert", "c2", IdentityT + GAddables + GNameCall, GNameAmbiguous)]
     [InlineData("U1.6 cert", "c2_t", IdentityT + GAddables + GTwinCall, GTwinUnproven)]
     [InlineData("U1.6 cert", "c2_x", IdentityT + GAddables + GTwinExplicitCall, GTwinExplicitAmbiguous)]
-    [InlineData("U1.6 cert", "c3_order", IdentityT + GEquatableAddable + "func g<U>(x: U, y: Option<bool>) -> i32\n    U is Addable<U>\n    U is Equatable\n    return 1\n" + GNameCall, GNameAmbiguous)]
-    [InlineData("U1.6 cert", "c3_t", IdentityT + GEquatableAddable + "func g<U>(x: U, y: Option<bool>) -> i32\n    U is Addable<U>\n    U is Equatable\n    return 1\n" + GTwinCall, GTwinUnproven)]
-    [InlineData("U1.6 cert", "c3_x", IdentityT + GEquatableAddable + "func g<U>(x: U, y: Option<bool>) -> i32\n    U is Addable<U>\n    U is Equatable\n    return 1\n" + GTwinExplicitCall, GTwinExplicitAmbiguous)]
-    [InlineData("U1.6 cert", "c3_same", IdentityT + GEquatableAddable + "func g<U>(x: U, y: Option<bool>) -> i32\n    U is Equatable\n    U is Addable<U>\n    return 1\n" + GNameCall, GNameAmbiguous)]
+    [InlineData("U1.6 cert", "c3_order", IdentityT + GEquatableAddable + "func g<U is Addable<U> and Equatable>(x: U, y: Option<bool>) -> i32\n    return 1\n" + GNameCall, GNameAmbiguous)]
+    [InlineData("U1.6 cert", "c3_t", IdentityT + GEquatableAddable + "func g<U is Addable<U> and Equatable>(x: U, y: Option<bool>) -> i32\n    return 1\n" + GTwinCall, GTwinUnproven)]
+    [InlineData("U1.6 cert", "c3_x", IdentityT + GEquatableAddable + "func g<U is Addable<U> and Equatable>(x: U, y: Option<bool>) -> i32\n    return 1\n" + GTwinExplicitCall, GTwinExplicitAmbiguous)]
+    [InlineData("U1.6 cert", "c3_same", IdentityT + GEquatableAddable + "func g<U is Equatable and Addable<U>>(x: U, y: Option<bool>) -> i32\n    return 1\n" + GNameCall, GNameAmbiguous)]
     [InlineData("U1.6 cert", "c4", IdentityT + GClauseSlots + GSlotsNameCall, GSlotsNameAmbiguous)]
     [InlineData("U1.6 cert", "c4_t", IdentityT + GClauseSlots + GSlotsTwinCall, GSlotsTwinUnproven)]
     [InlineData("U1.6 cert", "c4_x", IdentityT + GClauseSlots + GSlotsTwinExplicitCall, GSlotsTwinExplicitAmbiguous)]
-    [InlineData("U1.6 cert", "c7_chain", IdentityT + GChain + "func g<U, W>(x: U, y: Option<W>, z: Option<bool>) -> i32\n    U is Addable<W>\n    return 1\n" + GSlotsNameCall, GSlotsNameAmbiguous)]
-    [InlineData("U1.6 cert", "c7_t", IdentityT + GChain + "func g<U, W>(x: U, y: Option<W>, z: Option<bool>) -> i32\n    U is Addable<W>\n    return 1\n" + GSlotsTwinCall, GSlotsTwinUnproven)]
-    [InlineData("U1.6 cert", "c7_x", IdentityT + GChain + "func g<U, W>(x: U, y: Option<W>, z: Option<bool>) -> i32\n    U is Addable<W>\n    return 1\n" + GSlotsTwinExplicitCall, GSlotsTwinExplicitAmbiguous)]
+    [InlineData("U1.6 cert", "c7_chain", IdentityT + GChain + "func g<U is Addable<W>, W>(x: U, y: Option<W>, z: Option<bool>) -> i32\n    return 1\n" + GSlotsNameCall, GSlotsNameAmbiguous)]
+    [InlineData("U1.6 cert", "c7_t", IdentityT + GChain + "func g<U is Addable<W>, W>(x: U, y: Option<W>, z: Option<bool>) -> i32\n    return 1\n" + GSlotsTwinCall, GSlotsTwinUnproven)]
+    [InlineData("U1.6 cert", "c7_x", IdentityT + GChain + "func g<U is Addable<W>, W>(x: U, y: Option<W>, z: Option<bool>) -> i32\n    return 1\n" + GSlotsTwinExplicitCall, GSlotsTwinExplicitAmbiguous)]
     [InlineData("U1.6 cert", "c7_same", IdentityT + GChain + GChainB + GSlotsNameCall, GSlotsNameAmbiguous)]
-    [InlineData("U1.6 cert", "c8_order_chain", IdentityT + "func g<T, X>(x: T, y: Option<X>, z: Option<i64>) -> i32\n    X is Equatable\n    T is Addable<X>\n    return 0\n" + GChainB + GSlotsNameCall, GSlotsNameAmbiguous)]
+    [InlineData("U1.6 cert", "c8_order_chain", IdentityT + "func g<T is Addable<X>, X is Equatable>(x: T, y: Option<X>, z: Option<i64>) -> i32\n    return 0\n" + GChainB + GSlotsNameCall, GSlotsNameAmbiguous)]
     [InlineData("U1.6 cert", "c9_mixed", IdentityT + GMixed + GSlotsNameCall, GSlotsNameAmbiguous)]
     [InlineData("U1.6 cert", "c9_t", IdentityT + GMixed + GSlotsTwinCall, GSlotsTwinUnproven)]
     [InlineData("U1.6 cert", "c9_x", IdentityT + GMixed + GSlotsTwinExplicitCall, GSlotsTwinExplicitAmbiguous)]
