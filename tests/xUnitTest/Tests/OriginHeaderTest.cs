@@ -42,7 +42,7 @@ public class OriginHeaderTest
     }
 
     [Theory]
-    [InlineData("contract Chooser\n    func choose {origin e} (self: ref/Self, all: ref/Array<ref{e}/i32>) -> ref{e}/i32\nstruct Last\n    Self is Chooser\n    public init() => ()\n    public func choose {origin z} (self: ref/Self, all: ref/Array<ref{z}/i32>) -> ref{z}/i32 => all[0]@follow\nfunc run<C> {origin q} (c: ref/C, all: ref/Array<ref{q}/i32>) -> ref{q}/i32\n    C is Chooser\n    return c.choose(all)")]
+    [InlineData("contract Chooser\n    func choose {origin e} (self: ref/Self, all: ref/Array<ref{e}/i32>) -> ref{e}/i32\nstruct Last\n    Self is Chooser\n    public init() => ()\n    public func choose {origin z} (self: ref/Self, all: ref/Array<ref{z}/i32>) -> ref{z}/i32 => all[0]@follow\nfunc run<C is Chooser> {origin q} (c: ref/C, all: ref/Array<ref{q}/i32>) -> ref{q}/i32\n    return c.choose(all)")]
     [InlineData("struct Bag {origin s}\n    public let first: ref{s}/i32\n    public init {origin o} (list: ref/Array<ref{o}/i32>)\n        o outlives s\n        self.first = list[0]@follow")]
     [InlineData(Two + "struct Pair {origin s}\n    var two: Option<Two{left: s, right: s}>\n    public init() => self.two = .None\n    public computed both: Option<Two{left: s, right: s}>\n        get(self: ref/Self) => .None\n        set {origin v} (self: uniq/Self, value: Option<Two{left: v, right: v}>) => ()")]
     [InlineData("struct Slot {origin s}\n    public var at: ref{s}/i32\n        get\n        set {origin v} (self: uniq/Self, value: ref{v}/i32)\n            v outlives s\n            s outlives v\n            storage = value\n    public init(at: ref{s}/i32) => self.at = at")]
@@ -124,8 +124,8 @@ public class OriginHeaderTest
     [InlineData("func f<s/T> {origin a} (x: Option<s{a}/T>) -> i32\n    s is ref or uniq\n    return 0")]
     [InlineData("func f<s/T> {origin a} (x: s{a}/i32, y: s/T, z: ref{static}/i32) -> ref{a}/i32\n    s is ref or uniq\n    return z")]
     [InlineData("struct S {origin s}\n    let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n    public func f {origin o} (self: ref/Self, x: Self{o}) -> i32 => x.v@follow")]
-    [InlineData(Lens + "func f<L> {origin a} (x: L.(Lens).Out{a}, n: i32) -> i32\n    L is Lens\n    return n")]
-    [InlineData("contract Source\n    associate Item\n" + Lens + "func f<T> {origin k} (x: ref/T, y: Option<ref{k}/i32>) -> i32\n    T is Source\n    T.(Source).Item is Cursor{k}\n    return 0")]
+    [InlineData(Lens + "func f<L is Lens> {origin a} (x: L.(Lens).Out{a}, n: i32) -> i32\n    return n")]
+    [InlineData("contract Source\n    associate Item\n" + Lens + "func f<T is Source> {origin k} (x: ref/T, y: Option<ref{k}/i32>) -> i32\n    T.(Source).Item is Cursor{k}\n    return 0")]
     [InlineData("func f<T is ref{a}/i32> {origin a} (x: T, y: Option<ref{a}/i32>) -> i32 => 0")]
     [InlineData("func f {origin a} (x: (ref/Array<ref{a}/i32>) -> i32, y: () -> Option<ref{a}/i32>) -> i32 => 0")]
     [InlineData("func f {origin a} (x: ref/Array<(Array<ref{a}/i32>) -> i32>) -> i32 => 0")]

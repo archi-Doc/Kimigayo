@@ -53,7 +53,7 @@ public class Utf8FormatBindingTest
     [InlineData("_ = Text.utf8(\"a\").format(writer@uniq)", "Text.utf8(\"a\").format")]
     [InlineData("func put(r: ref/Text.Utf8Slice, w: uniq/Utf8Writer) -> Result<(), BufferFull> => r.format(w)", "r.format")]
     [InlineData("let show = Text.Utf8Slice.format", "Text.Utf8Slice.format")]
-    [InlineData("func put<T>(w: ref/Wrapping<T>, writer: uniq/Utf8Writer) -> Result<(), BufferFull>\n    T is PrimitiveInteger\n    return w.format(writer)", "w.format")]
+    [InlineData("func put<T is PrimitiveInteger>(w: ref/Wrapping<T>, writer: uniq/Utf8Writer) -> Result<(), BufferFull>\n    return w.format(writer)", "w.format")]
     public void ABuiltinFormattingConformanceAddsNoMember(string source, string at)
     {
         var c = MinimalEmissionTest.Analyze(Prefix + source);
@@ -127,13 +127,13 @@ public class Utf8FormatBindingTest
     // written occurrence) and one at each use, all UnprovenConstraint_Kd, none added; each use's read of `w` carries the parameter's Type,
     // so its restating record (two at each use before) goes (PLAN G1278; G1278-A, Q13; F's G1278-3).
     [Theory]
-    [InlineData("    T is PrimitiveInteger\n", 0)]
-    [InlineData("", 5)]
-    public void AnAbstractWrappingIntegerIsTheTablesUtf8Format(string premise, int unproven)
+    [InlineData("T is PrimitiveInteger", 0)]
+    [InlineData("T", 5)]
+    public void AnAbstractWrappingIntegerIsTheTablesUtf8Format(string slot, int unproven)
     {
         var c = MinimalEmissionTest.Analyze(
-            "func shown<U>(value: ref/U, writer: uniq/Utf8Writer) -> Result<(), BufferFull>\n    U is Utf8Format\n    return value.format(writer)\n" +
-            "func emit<T>(writer: uniq/Utf8Writer, w: Wrapping<T>) -> Result<(), BufferFull>\n" + premise +
+            "func shown<U is Utf8Format>(value: ref/U, writer: uniq/Utf8Writer) -> Result<(), BufferFull>\n    return value.format(writer)\n" +
+            "func emit<" + slot + ">(writer: uniq/Utf8Writer, w: Wrapping<T>) -> Result<(), BufferFull>\n" +
             "    _ = Text.toString(w)\n    _ = \"\\(w)\"\n    try shown(w, writer)\n    return writer.write(w)\n");
         Assert.Equal(Enumerable.Repeat("UnprovenConstraint_Kd", unproven), c.Binding.Issues.Select(static x => x.Code.ToString()));
     }
@@ -146,7 +146,7 @@ public class Utf8FormatBindingTest
     public void AHolderOverAnIllFormedWrappingReportsOnlyItsFormation()
     {
         var c = MinimalEmissionTest.Analyze(
-            "struct Holder<E>\n    E is Utf8Format\n    public var items: Array<E> = []\n    public init() => ()\n" +
+            "struct Holder<E is Utf8Format>\n    public var items: Array<E> = []\n    public init() => ()\n" +
             "func take<T>(h: ref/Holder<Wrapping<T>>) -> isize\n    return h.items.length\n");
         Assert.Equal(["UnprovenConstraint_Kd"], c.Binding.Issues.Select(static x => x.Code.ToString()));
     }
@@ -175,7 +175,7 @@ public class Utf8FormatBindingTest
     [Fact]
     public void EveryBuiltinFormattableTypeIsProvenUtf8Format()
     {
-        var c = CompilationTestHelper.ParseSuccess("func use<T>(value: T)\n    T is Utf8Format\n    ()");
+        var c = CompilationTestHelper.ParseSuccess("func use<T is Utf8Format>(value: T)\n    ()");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var use = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "use");
         var formattable = ((IsKoto)use.TypeConstraints[0]).ConstraintOf()!;

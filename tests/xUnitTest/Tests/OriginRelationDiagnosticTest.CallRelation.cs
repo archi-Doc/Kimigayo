@@ -107,7 +107,7 @@ public partial class OriginRelationDiagnosticTest
 
     private const string ProjectionH = "contract H\n    associate Y\n    func pick(v: Self.Y) -> Self.Y\n";
 
-    private const string CarryH = "func carry<C>(t: ref/C, o: ref{origin b}/i32, w: ref/i32) -> ref{b}/i32\n    C is H\n    C.(H).Y is ref{b}/i32\n";
+    private const string CarryH = "func carry<C is H>(t: ref/C, o: ref/i32, w: ref/i32) -> ref{o}/i32\n    C.(H).Y is ref{o}/i32\n";
 
     // PLAN G2258's sweep (SPEC 8.2.3, 15.6.4 step 3): a parameter spelled through a projection that an identity premise makes an
     // Origin-carrying Type is that Type at the call's fit, so the argument's Origin is related to the premise's Origin: at a requirement
@@ -116,9 +116,9 @@ public partial class OriginRelationDiagnosticTest
     [Theory]
     [InlineData("req", ProjectionH + CarryH + "    return C.pick(w)\n", "UnprovenOriginRelation_Kd w")]
     [InlineData("req-v", ProjectionH + CarryH + "    return C.pick(o)\n", "")]
-    [InlineData("gen", ProjectionH + "func use<D>(d: ref/D, v: D.(H).Y) -> D.(H).Y\n    D is H\n    return v@move\n" + CarryH + "    return use(t, w)\n", "UnprovenOriginRelation_Kd w")]
+    [InlineData("gen", ProjectionH + "func use<D is H>(d: ref/D, v: D.(H).Y) -> D.(H).Y\n    return v@move\n" + CarryH + "    return use(t, w)\n", "UnprovenOriginRelation_Kd w")]
     [InlineData("nest", ProjectionH + CarryH + "    func id2(v: C.(H).Y) -> C.(H).Y => v@move\n    return id2(w)\n", "UnprovenOriginRelation_Kd w")]
-    [InlineData("opt", ProjectionH + "func use2<D>(d: ref/D, v: Option<D.(H).Y>, f: D.(H).Y) -> D.(H).Y\n    D is H\n    return match v@move\n        .Some(let x) => x@move\n        .None => f@move\n" + CarryH + "    let ow: Option<ref/i32> = .Some(w)\n    return use2(t, ow, o)\n", "UnprovenOriginRelation_Kd ow")]
+    [InlineData("opt", ProjectionH + "func use2<D is H>(d: ref/D, v: Option<D.(H).Y>, f: D.(H).Y) -> D.(H).Y\n    return match v@move\n        .Some(let x) => x@move\n        .None => f@move\n" + CarryH + "    let ow: Option<ref/i32> = .Some(w)\n    return use2(t, ow, o)\n", "UnprovenOriginRelation_Kd ow")]
     public void AProjectionParameterUnderAnIdentityPremiseBoundsItsArgument(string form, string body, string records)
         => AssertRecords(form, body, records, null);
 }

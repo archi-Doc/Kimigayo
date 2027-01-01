@@ -69,8 +69,8 @@ public class SignatureInputFormationBindingTest
     }
 
     [Theory]
-    [InlineData("struct S<U>\n    U is i32\n    var value: Source<U>.(Origin).Item")]
-    [InlineData("group G\n    func take<U>(x: Source<U>.(Origin).Item) -> i32\n        U is i32\n        return x\n    func call() -> i32 => take<i32>(1)")]
+    [InlineData("struct S<U is i32>\n    var value: Source<U>.(Origin).Item")]
+    [InlineData("group G\n    func take<U is i32>(x: Source<U>.(Origin).Item) -> i32\n        return x\n    func call() -> i32 => take<i32>(1)")]
     public void DependentInputsUseTheDefiningScope(string declaration)
     {
         var c = MinimalEmissionTest.Analyze(Prefix + declaration);
@@ -112,7 +112,7 @@ public class SignatureInputFormationBindingTest
         }));
     }
 
-    private const string Prefix = "contract Origin\n    associate Item\nstruct Source<T>\n    T is i32\n    Self is Origin\n    associate Origin.Item is i32\n";
+    private const string Prefix = "contract Origin\n    associate Item\nstruct Source<T is i32>\n    Self is Origin\n    associate Origin.Item is i32\n";
 
     private static InvocationKoto Call(Compilation c)
         => Assert.IsType<InvocationKoto>(c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "G").Members.OfType<FunctionKoto>().Single(x => x.Name == "call").ExpressionBody);

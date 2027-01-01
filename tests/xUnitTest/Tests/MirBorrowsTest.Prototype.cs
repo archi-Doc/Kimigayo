@@ -32,7 +32,7 @@ public sealed partial class MirBorrowsTest
             Problems("""
                 func consume(d: Data) => ()
                 func pass(v: uniq/i32) -> uniq{v}/i32 => v
-                func steal(slot: uniq/uniq{origin a}/i32, value: uniq{a}/i32) -> uniq{a}/i32 => slot@follow@exchange(value)
+                func steal {origin a} (slot: uniq/uniq{a}/i32, value: uniq{a}/i32) -> uniq{a}/i32 => slot@follow@exchange(value)
                 func take(v: uniq/i32) => ()
                 struct LR {origin a}
                     Self is Copy
@@ -575,7 +575,7 @@ public sealed partial class MirBorrowsTest
                 "c90: slot@follow = 5", "c91: t = TTD.init(r: slot2@uniq, c: t.r@follow@follow@uniq)", "c94: slot@follow@uniq"
             ],
             Problems("""
-                func stashU(v: uniq/uniq{origin a}/i32) => ()
+                func stashU(v: uniq/uniq/i32) => ()
                 struct UV {origin a}
                     public var p: uniq{a}/i32
                     public init(p: uniq{a}/i32) => self.p = p
@@ -618,13 +618,13 @@ public sealed partial class MirBorrowsTest
                     public var v: i32 = 0
                     public init() => ()
                     public func keepWith(self: uniq/Self, f: i32) -> uniq{self}/KI => self
-                func c23b(q: uniq/uniq{origin a}/i32, s2: uniq/uniq{a}/i32)
+                func c23b {origin a} (q: uniq/uniq{a}/i32, s2: uniq/uniq{a}/i32)
                     var q2 = q
                     let c = q2@follow@follow@uniq
                     q2 = s2
                     q@follow@follow = 5
                     inspect(c)
-                func c34b(i: isize, s1: uniq{origin a}/i32, s2: uniq{a}/i32, s3: uniq{a}/i32)
+                func c34b {origin a} (i: isize, s1: uniq{a}/i32, s2: uniq{a}/i32, s3: uniq{a}/i32)
                     var t1: uniq{a}/i32 = s1
                     var t2: uniq{a}/i32 = s2
                     var t3: uniq{a}/i32 = s3
@@ -842,7 +842,7 @@ public sealed partial class MirBorrowsTest
                     rr@follow = z@uniq
                     rr@follow@follow = 7
                     c@follow = 1
-                func c67(s1: uniq{origin a}/i32, s2: uniq{a}/i32, s3: uniq{a}/i32)
+                func c67 {origin a} (s1: uniq{a}/i32, s2: uniq{a}/i32, s3: uniq{a}/i32)
                     var t1: uniq{a}/i32 = s1
                     var t2: uniq{a}/i32 = s2
                     var t3: uniq{a}/i32 = s3
@@ -851,7 +851,7 @@ public sealed partial class MirBorrowsTest
                     arr[0] = t3@uniq
                     arr[0]@follow@follow = 7
                     c@follow = 1
-                func c68(s1: uniq{origin a}/i32, s2: uniq{a}/i32, s3: uniq{a}/i32)
+                func c68 {origin a} (s1: uniq{a}/i32, s2: uniq{a}/i32, s3: uniq{a}/i32)
                     var t1: uniq{a}/i32 = s1
                     var t2: uniq{a}/i32 = s2
                     var t3: uniq{a}/i32 = s3
@@ -860,7 +860,7 @@ public sealed partial class MirBorrowsTest
                     arr[1] = t3@uniq
                     arr[0]@follow@follow = 7
                     c@follow = 1
-                func c69(j: isize, s1: uniq{origin a}/i32, s2: uniq{a}/i32, s3: uniq{a}/i32)
+                func c69 {origin a} (j: isize, s1: uniq{a}/i32, s2: uniq{a}/i32, s3: uniq{a}/i32)
                     var t1: uniq{a}/i32 = s1
                     var t2: uniq{a}/i32 = s2
                     var t3: uniq{a}/i32 = s3
@@ -869,7 +869,7 @@ public sealed partial class MirBorrowsTest
                     arr[j] = t3@uniq
                     arr[0]@follow@follow = 7
                     c@follow = 1
-                func c70(i: isize, j: isize, s1: uniq{origin a}/i32, s2: uniq{a}/i32, s3: uniq{a}/i32)
+                func c70 {origin a} (i: isize, j: isize, s1: uniq{a}/i32, s2: uniq{a}/i32, s3: uniq{a}/i32)
                     var t1: uniq{a}/i32 = s1
                     var t2: uniq{a}/i32 = s2
                     var t3: uniq{a}/i32 = s3
@@ -878,7 +878,7 @@ public sealed partial class MirBorrowsTest
                     arr[j] = t3@uniq
                     arr[i]@follow@follow = 7
                     c@follow = 1
-                func c71(i: isize, s1: uniq{origin a}/i32, s2: uniq{a}/i32, s3: uniq{a}/i32, s4: uniq{a}/i32, s5: uniq{a}/i32, s6: uniq{a}/i32)
+                func c71 {origin a} (i: isize, s1: uniq{a}/i32, s2: uniq{a}/i32, s3: uniq{a}/i32, s4: uniq{a}/i32, s5: uniq{a}/i32, s6: uniq{a}/i32)
                     var t1: uniq{a}/i32 = s1
                     var t2: uniq{a}/i32 = s2
                     var t3: uniq{a}/i32 = s3
@@ -890,7 +890,7 @@ public sealed partial class MirBorrowsTest
                     m[0] = [t5@uniq, t6@uniq]
                     m[0][i]@follow@follow = 7
                     c@follow = 1
-                func c72(i: isize, s1: uniq{origin a}/i32, s2: uniq{a}/i32, s3: uniq{a}/i32, s4: uniq{a}/i32, s5: uniq{a}/i32, s6: uniq{a}/i32)
+                func c72 {origin a} (i: isize, s1: uniq{a}/i32, s2: uniq{a}/i32, s3: uniq{a}/i32, s4: uniq{a}/i32, s5: uniq{a}/i32, s6: uniq{a}/i32)
                     var t1: uniq{a}/i32 = s1
                     var t2: uniq{a}/i32 = s2
                     var t3: uniq{a}/i32 = s3
@@ -902,7 +902,7 @@ public sealed partial class MirBorrowsTest
                     m[0] = [t5@uniq, t6@uniq]
                     m[i][0]@follow@follow = 7
                     c@follow = 1
-                func c73(s1: uniq{origin a}/i32, s2: uniq{a}/i32, s3: uniq{a}/i32)
+                func c73 {origin a} (s1: uniq{a}/i32, s2: uniq{a}/i32, s3: uniq{a}/i32)
                     var t1: uniq{a}/i32 = s1
                     var t2: uniq{a}/i32 = s2
                     var t3: uniq{a}/i32 = s3
@@ -911,7 +911,7 @@ public sealed partial class MirBorrowsTest
                     p.pa = t3@uniq
                     p.pa@follow@follow = 7
                     c@follow = 1
-                func c74(s1: uniq{origin a}/i32, s2: uniq{a}/i32, s3: uniq{a}/i32)
+                func c74 {origin a} (s1: uniq{a}/i32, s2: uniq{a}/i32, s3: uniq{a}/i32)
                     var t1: uniq{a}/i32 = s1
                     var t2: uniq{a}/i32 = s2
                     var t3: uniq{a}/i32 = s3
@@ -981,7 +981,7 @@ public sealed partial class MirBorrowsTest
                     let c = h@follow.r@follow@follow@ref
                     h = HRD.init(r: slot2@uniq)@rc
                     inspect(c)
-                func c81(q: uniq/uniq{origin a}/i32, out: uniq/uniq{a}/i32, s2: uniq/uniq{a}/i32)
+                func c81 {origin a} (q: uniq/uniq{a}/i32, out: uniq/uniq{a}/i32, s2: uniq/uniq{a}/i32)
                     var q2 = q
                     let c = q2@follow@follow@uniq
                     out@follow = c@move
@@ -1121,7 +1121,7 @@ public sealed partial class MirBorrowsTest
                     public var a: i32 = 0
                     public var saved: ref{a}/Data
                     public init(saved: ref{a}/Data) => self.saved = saved
-                func stashT<T>(into: uniq/uniq{origin a}/T, item: uniq{a}/T) => into@follow = item
+                func stashT<T> {origin a} (into: uniq/uniq{a}/T, item: uniq{a}/T) => into@follow = item
                 func c38j(a: uniq/H, b: uniq/H) -> i32
                     var cur = a
                     let pc = cur@uniq
@@ -1130,7 +1130,7 @@ public sealed partial class MirBorrowsTest
                         exit to w 0
                     )
                     return first
-                func c38k(s1: uniq{origin a}/Inner, s2: uniq{a}/Inner) -> i32
+                func c38k {origin a} (s1: uniq{a}/Inner, s2: uniq{a}/Inner) -> i32
                     var hh = H.init(inner: s1)
                     var rr = hh@uniq
                     let first = rr.inner.takeWith(label w: do
@@ -1188,13 +1188,13 @@ public sealed partial class MirBorrowsTest
                     var node = head
                     node = node.next()
                     node.value = 1
-                func c40g(i: isize, j: isize, s1: uniq{origin a}/Inner, s2: uniq{a}/Inner, s3: uniq{a}/Inner) -> i32
+                func c40g {origin a} (i: isize, j: isize, s1: uniq{a}/Inner, s2: uniq{a}/Inner, s3: uniq{a}/Inner) -> i32
                     var refs: [2 of uniq{a}/Inner] = [s1, s2]
                     return refs[i]@follow.takeWith(label w: do
                         refs[j] = s3
                         exit to w 0
                     )
-                func c40h(s1: uniq{origin a}/Inner, s2: uniq{a}/Inner, s3: uniq{a}/Inner) -> i32
+                func c40h {origin a} (s1: uniq{a}/Inner, s2: uniq{a}/Inner, s3: uniq{a}/Inner) -> i32
                     var refs: [2 of uniq{a}/Inner] = [s1, s2]
                     return refs[0]@follow.takeWith(label w: do
                         refs[1] = s3

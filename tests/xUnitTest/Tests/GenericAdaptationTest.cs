@@ -35,7 +35,7 @@ public class GenericAdaptationTest
     [Fact]
     public void TypeIdentityPremiseSelectsTheSameObjectAdaptation()
     {
-        const string Source = "func box<s/T, U>(value: T) -> U\n    s is object\n    T is ObjectPayload\n    U is s/T\n    return value@move@U\n" +
+        const string Source = "func box<s/T, U is s/T>(value: T) -> U\n    s is object\n    T is ObjectPayload\n    return value@move@U\n" +
             "let first = box<obj/i32, obj/i32>(7)\nlet second = box<rc/i32, rc/i32>(8)\nlet third = box<arc/i32, arc/i32>(9)\n" +
             "require first@follow == 7 and second@follow == 8 and third@follow == 9 else => $abort(\"identity premise\")";
         NativeAllocationAudit.WriteFixture("GenericAdaptationTypeIdentity", Source, 3, 3, 60);
@@ -188,7 +188,7 @@ public class GenericAdaptationTest
     [InlineData("<s/T, t/U>(q: t/Node)", "s is objref or objuniq\n    t is objuniq", "let y = q@s", null, null)]
     [InlineData("<s/T>(q: objuniq/Derived)", "s is objuniq", "let y = q@s/Base", null, null)]
     [InlineData("<s/T>(q: objuniq/Node)", "s is objuniq or uniq", "let y = q@s", nameof(DiagnosticCode.InvalidAssignment_Kd), "q")]
-    [InlineData("<s/T>(r: ref/objuniq{origin a}/Node)", "s is objuniq", "let y = r@follow@s", nameof(DiagnosticCode.SharedPathAccess_Kd), "r@follow")]
+    [InlineData("<s/T>(r: ref/objuniq/Node)", "s is objuniq", "let y = r@follow@s", nameof(DiagnosticCode.SharedPathAccess_Kd), "r@follow")]
     [InlineData("<s/T, t/U>(q: t/Node)", "s is objuniq\n    t is objuniq", "let y = q@s\n    let z = q@s\n    y.n = 1", nameof(DiagnosticCode.ComparisonLoanConflict_Kd), "q@s")]
     [InlineData("<s/T>(q: objuniq/Derived) -> i32", "s is objuniq", "let z = q@objref/Base\n    let y = q@s/Base\n    return z.n", nameof(DiagnosticCode.ComparisonLoanConflict_Kd), "q")] // `s/Base` is `objuniq/Base` (13.5.5): as at its twin
     [InlineData("<s/T>(k: ref/i32, r: ref/H{k}) -> s{k}/Node", "s is objref", "let y = r.o@s/Node\n    return y", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "y")]

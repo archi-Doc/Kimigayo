@@ -132,10 +132,10 @@ public class FrontEndSyntaxTest
     [InlineData("let a = match value\n    .Some(let x) if x > 0 => x\n    .None => 0\n    _ => -1")]
     [InlineData("let a = match value\n    Option<i32>.Some(var x) => x\n    (let a, (var b, _)) => b\n    (1,) => 1\n    () => 0")]
     [InlineData("open struct Base\nstruct Derived : Base\n    init(value: i32) : base(value)\n        return\n    drop\n        return")]
-    [InlineData("contract Sequence : Base, Other\n    associate Element\n    func next(self: ref/Self) -> Element\n    func use<T>(value: T)\n        T is Comparable\n    property size: i32 has get")]
+    [InlineData("contract Sequence : Base, Other\n    associate Element\n    func next(self: ref/Self) -> Element\n    func use<T is Comparable>(value: T)\n    property size: i32 has get")]
     [InlineData("struct S\n    Self is Sequence\n    associate Sequence.Element is i32")]
     [InlineData("func f<T>(x: T)\n    T.Element is Comparable\n    return")]
-    [InlineData("func f<F>(x: F)\n    F is Callable<ref, (i32) -> bool>\n    return")]
+    [InlineData("func f<F is Callable<ref, (i32) -> bool>>(x: F)\n    return")]
     [InlineData("specialize func f<i32>(x: i32) -> i32 => x")]
     [InlineData("struct O\n    protected internal struct S\n        private protected func f() => ()")]
     [InlineData("group G\n    func f(! other as self: i32) => ()")]
@@ -597,26 +597,26 @@ public class FrontEndSyntaxTest
     [InlineData("func f(v: Y{a}.(K).Item) -> i32 => 0")]
     [InlineData("func f(v: Missing{a}.Item) -> i32 => 0")]
     [InlineData("struct A\n    associate Y{a}.Item is i32")]
-    [InlineData("func f<T>(v: T) -> i32\n    T is Y{a}.Item\n    return 0")]
-    [InlineData("func f<T>(v: T) -> i32\n    T is K.Item{a}.Z\n    return 0")]
+    [InlineData("func f<T is Y{a}.Item>(v: T) -> i32\n    return 0")]
+    [InlineData("func f<T is K.Item{a}.Z>(v: T) -> i32\n    return 0")]
     [InlineData("struct T<V>\n    Self is Y{a}.Item when V is Copy")]
     [InlineData("open struct D: Y{a}.Item")]
     [InlineData("func f(v: Y{a}) -> i32 => 0")]
     [InlineData("func f(v: S{a}) -> i32 => 0")]
     [InlineData("contract D\n    associate Item{origin a} is K")]
     [InlineData("func f<U>(v: U) -> i32\n    U.Item{a} is K\n    return 0")]
-    [InlineData("func f<T, U>(v: T) -> i32\n    T is U.Item{a}\n    return 0")]
-    [InlineData("func f<T, U>(v: T) -> i32\n    T is U.(K).Item{a}\n    return 0")]
-    [InlineData("func f<T, U>(v: T) -> i32\n    T is U.Item{a}?\n    return 0")]
-    [InlineData("func f<T>(v: T) -> i32\n    T is Y{a}\n    return 0")]
-    [InlineData("func f<T>(v: T) -> i32\n    T is Array<i32>\n    return 0")]
-    [InlineData("func f<T>(v: T) -> i32\n    T is Option<i32>?\n    return 0")]
-    [InlineData("func f<T>(v: T) -> i32\n    T is G<i32>.Item\n    return 0")]
-    [InlineData("func f<T>(v: T) -> i32\n    T is Callable<(i32) -> i32>\n    return 0")]
-    [InlineData("func f<T>(v: T) -> i32\n    T is value\n    return 0")]
-    [InlineData("func f<T>(v: T) -> i32\n    T is ref\n    return 0")]
-    [InlineData("func f<T>(v: T) -> i32\n    T is K and Y\n    return 0")]
-    [InlineData("func f<T>(v: T) -> i32\n    T is not K\n    return 0")]
+    [InlineData("func f<T is U.Item{a}, U>(v: T) -> i32\n    return 0")]
+    [InlineData("func f<T is U.(K).Item{a}, U>(v: T) -> i32\n    return 0")]
+    [InlineData("func f<T is U.Item{a}?, U>(v: T) -> i32\n    return 0")]
+    [InlineData("func f<T is Y{a}>(v: T) -> i32\n    return 0")]
+    [InlineData("func f<T is Array<i32>>(v: T) -> i32\n    return 0")]
+    [InlineData("func f<T is Option<i32>?>(v: T) -> i32\n    return 0")]
+    [InlineData("func f<T is G<i32>.Item>(v: T) -> i32\n    return 0")]
+    [InlineData("func f<T is Callable<(i32) -> i32>>(v: T) -> i32\n    return 0")]
+    [InlineData("func f<T is value>(v: T) -> i32\n    return 0")]
+    [InlineData("func f<T is ref>(v: T) -> i32\n    return 0")]
+    [InlineData("func f<T is K and Y>(v: T) -> i32\n    return 0")]
+    [InlineData("func f<T is not K>(v: T) -> i32\n    return 0")]
     public void AnOriginApplicationClosingANamedTypeHasNoRecordInEverySelection(string declaration)
     {
         ParseSuccess(declaration + "\n");
@@ -652,7 +652,7 @@ public class FrontEndSyntaxTest
     [Theory]
     [InlineData("func f<T>(v: T.(K).Item) -> i32 => 0")]
     [InlineData("func f<U>(u: U) -> i32\n    U.(K).Item is Copy\n    return 0")]
-    [InlineData("func f<T, U>(v: T) -> i32\n    T is U.(K).Item\n    return 0")]
+    [InlineData("func f<T is U.(K).Item, U>(v: T) -> i32\n    return 0")]
     [InlineData("struct A\n    associate X.(Y).Item.Z is i32")]
     [InlineData("contract E\n    func h(self: ref/Self)\n    effect K.(Y).Item.h confined")]
     [InlineData("func f(v: Api.N) -> i32\n    let r = v.(Y).m\n    return 0")]
@@ -668,7 +668,7 @@ public class FrontEndSyntaxTest
     [
         "func f(v: Api.N.(R).Item) -> i32 => 0",
         "func f<U>(u: U) -> i32\n    U.(R).Item is K\n    return 0",
-        "func f<U>(u: U) -> i32\n    U is Api.N.(R).Item\n    return 0",
+        "func f<U is Api.N.(R).Item>(u: U) -> i32\n    return 0",
         "func f(v: Api.N) -> i32\n    let r = v.(R).m\n    return 0",
         "func f(z: i32) -> i32\n    let r = Api.N{z}.(R).m\n    return 0",
         "struct S\n    associate (R).Item is i32",

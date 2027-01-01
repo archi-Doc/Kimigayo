@@ -18,7 +18,7 @@ public sealed partial class InstanceCollectorTest
     private const string Hold = "public group Api\n    public func hold<T>(value: T) -> () => ()\n"; // Lib's generic function the rows erase.
 
     // X3 with a layout limit and an operation's gap in an instance: labels as AStoppedRunCommitsNothingAndTheNextResumes states.
-    private const string LimitAction = "func a(x: [2147483648 of u8]) -> i32 => 1\nfunc half<T>(value: T) -> T\n    T is PrimitiveInteger\n    return value / 2\nlet result = half(10@i128)\n" + MirBuildTest.StopwatchAction;
+    private const string LimitAction = "func a(x: [2147483648 of u8]) -> i32 => 1\nfunc half<T is PrimitiveInteger>(value: T) -> T\n    return value / 2\nlet result = half(10@i128)\n" + MirBuildTest.StopwatchAction;
 
     // C-col and X3 (R9-M14). Labels (SPEC): X3 valid (10.5.3, an erasure at a declared Function Type; 7.7.4); Hello valid (22.7);
     // Utf8Formatting and Milestone31 valid; Generic 1 and 32 valid (CompilerPipelineBenchmark's Generic shape: Array, Dictionary, Option, a
@@ -316,8 +316,8 @@ public sealed partial class InstanceCollectorTest
     private static string Generic(int types)
         => "contract Weighted\n    func weight(self: ref/Self) -> i64\n\nstruct Pair<A, B>\n    public let first: A\n    public let second: B\n" +
             "    public init(first: A, second: B)\n        self.first = first@move\n        self.second = second@move\n\n" +
-            "func total<T>(items: ref/Array<T>) -> i64\n    T is Weighted\n    var sum: i64 = 0\n    for item in items\n        sum += item.weight()\n" +
-            "    return sum\n\nfunc pairWeight<A, B>(pair: ref/Pair<A, B>) -> i64\n    A is Weighted\n    B is Weighted\n" +
+            "func total<T is Weighted>(items: ref/Array<T>) -> i64\n    var sum: i64 = 0\n    for item in items\n        sum += item.weight()\n" +
+            "    return sum\n\nfunc pairWeight<A is Weighted, B is Weighted>(pair: ref/Pair<A, B>) -> i64\n" +
             "    return pair.first.weight() + pair.second.weight()\n\n" +
             string.Concat(Enumerable.Range(0, types).Select(i => $"struct Item{i}\n    Self is Weighted\n    public let value: i64\n" +
                 $"    public init(value: i64) => self.value = value\n    public func weight(self: ref/Self) -> i64 => self.value + {i}\n\n" +

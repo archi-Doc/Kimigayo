@@ -122,14 +122,13 @@ internal static class CompilationTestHelper
         return [.. TestDiagnostics.Of(c).Where(static x => x.Severity == Kimi.Diagnostics.DiagnosticSeverity.Error)];
     }
 
-    // What `type is Transferable` (SPEC 15.2.4) answers under `premises`, U a Type parameter where they name it, as a call that requires it
+    // What `type is Transferable` (SPEC 15.2.4) answers under `premises`, with the Type slot `slot` where the Type names one, as a call that requires it
     // publishes it: no Error, a refuted or an unproven Constraint, or the one located limit the proof rests on. An argument of Type Never
     // binds no Type parameter, so that Type is written.
-    internal static ConstraintProof Transferable(string declarations, string type, string premises = "")
+    internal static ConstraintProof Transferable(string declarations, string type, string slot = "", string premises = "")
     {
-        var generic = premises.Contains('U', StringComparison.Ordinal) ? "<U>" : string.Empty;
-        var c = ParseSuccess(ContractChain.Expand($"{declarations}func needTransferable<T>(x: T)\n    T is Transferable\n    ()\n" +
-            $"func ask{generic}(x: {type})\n    {(premises.Length == 0 ? string.Empty : premises + "\n    ")}needTransferable{(type == "Never" ? "<Never>" : string.Empty)}(x@move)\n"));
+        var c = ParseSuccess(ContractChain.Expand($"{declarations}func needTransferable<T is Transferable>(x: T)\n    ()\n" +
+            $"func ask{(slot.Length == 0 ? string.Empty : $"<{slot}>")}(x: {type})\n    {(premises.Length == 0 ? string.Empty : premises + "\n    ")}needTransferable{(type == "Never" ? "<Never>" : string.Empty)}(x@move)\n"));
         var complete = c.Bind().IsComplete;
         var records = BindingErrors(c);
         Assert.Equal(complete, records.Length == 0);

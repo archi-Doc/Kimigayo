@@ -7,7 +7,7 @@ namespace XunitTest;
 // What a whole-contract comparison's required result gives its requests: its published clauses, in the requirement's own terms.
 public partial class CallOriginRelationTest
 {
-    private const string RequiredRf = "contract Lend\n    func lend(self: ref/Self, w: Option<ref{origin x}/Self>) -> ref{x}/i32\nstruct Rf<T> {origin z}\n    public let d: ref{z}/T\n";
+    private const string RequiredRf = "contract Lend\n    func lend {origin x} (self: ref/Self, w: Option<ref{x}/Self>) -> ref{x}/i32\nstruct Rf<T> {origin z}\n    public let d: ref{z}/T\n";
 
     private const string RequiredD = "struct D {origin a, origin b}\n    a outlives b\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n    public init(x: ref{a}/i32, y: ref{b}/i32)\n        self.x = x\n        self.y = y\n";
 
@@ -42,22 +42,22 @@ public partial class CallOriginRelationTest
     [Theory]
     [MemberData(nameof(RequiredResultClauses))]
     public void ARequiredResultsClausesArePremisesOfItsComparison(string form, string program, string records)
-        => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
+        => CompilationTestHelper.AssertRecordsAtLines(form, Headed(program) + Main, records);
 
     private static string RequiredPick(string required, string implemented)
-        => RequiredRf + "contract K<T>\n    T is Lend\n    func pick(v: T, p: uniq/ref{origin z}/i32) " + required + "\nstruct M<T>\n    T is Lend\n    Self is K<T>\n    public init() => ()\n" +
-            "    public func pick(v: T, p: uniq/ref{origin z}/i32) " + implemented + "\n        p@follow = v.lend(.None)\n        return .None\n";
+        => RequiredRf + "contract K<T is Lend>\n    func pick {origin z} (v: T, p: uniq/ref{z}/i32) " + required + "\nstruct M<T is Lend>\n    Self is K<T>\n    public init() => ()\n" +
+            "    public func pick {origin z} (v: T, p: uniq/ref{z}/i32) " + implemented + "\n        p@follow = v.lend(.None)\n        return .None\n";
 
     private static string RequiredOwn(string origin)
-        => RequiredRf + "contract K\n    func pick<U>(v: U, p: uniq/ref{origin z}/i32) -> Option<Rf<U>{z}>\n        U is Lend\nstruct M\n    Self is K\n    public init() => ()\n" +
-            "    public func pick<U>(v: U, p: uniq/ref{origin z}/i32) -> Option<Rf<U>{" + origin + "}>\n        U is Lend\n        p@follow = v.lend(.None)\n        return .None\n";
+        => RequiredRf + "contract K\n    func pick<U is Lend> {origin z} (v: U, p: uniq/ref{z}/i32) -> Option<Rf<U>{z}>\nstruct M\n    Self is K\n    public init() => ()\n" +
+            "    public func pick<U is Lend> {origin z} (v: U, p: uniq/ref{z}/i32) -> Option<Rf<U>{" + origin + "}>\n        p@follow = v.lend(.None)\n        return .None\n";
 
     private static string RequiredBase(string origin)
-        => RequiredRf + "contract K<T>\n    T is Lend\n    func pick(v: T, p: uniq/ref{origin z}/i32) -> Option<Rf<T>{z}>\nopen struct B0<T>\n    T is Lend\n    public init() => ()\n" +
-            "    public func pick(v: T, p: uniq/ref{origin z}/i32) -> Option<Rf<T>{" + origin + "}>\n        p@follow = v.lend(.None)\n        return .None\nstruct D0<T> : B0<T>\n    T is Lend\n    Self is K<T>\n    public init() : base() => ()\n";
+        => RequiredRf + "contract K<T is Lend>\n    func pick {origin z} (v: T, p: uniq/ref{z}/i32) -> Option<Rf<T>{z}>\nopen struct B0<T is Lend>\n    public init() => ()\n" +
+            "    public func pick {origin z} (v: T, p: uniq/ref{z}/i32) -> Option<Rf<T>{" + origin + "}>\n        p@follow = v.lend(.None)\n        return .None\nstruct D0<T is Lend> : B0<T>\n    Self is K<T>\n    public init() : base() => ()\n";
 
     private static string RequiredGetter(string requirement, string origin)
-        => RequiredRf + "contract K<T>\n    T is Lend\n" + requirement + "struct M<T>\n    T is Lend\n    Self is K<T>\n    public init() => ()\n" +
+        => RequiredRf + "contract K<T is Lend>\n" + requirement + "struct M<T is Lend>\n    Self is K<T>\n    public init() => ()\n" +
             "    public computed value: Option<Rf<T>{" + origin + "}>\n        get()\n            return .None\n";
 
     // The implementation's layer `ref{b}/ref{a}/i32` needs a outlives b, which the Item binding's condition gives (`D{a: a, b: b}`)

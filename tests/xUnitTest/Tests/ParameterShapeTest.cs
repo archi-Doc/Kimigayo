@@ -116,7 +116,7 @@ public sealed class ParameterShapeTest(ITestOutputHelper output)
     [Fact]
     public void RequirementsGatheredFromConstraintsAreCheckedAtTheUse()
     {
-        var c = Analyze(Types + "contract Reader\n    func read(self, value: Node) -> i32\ncontract Consumer\n    func read(self, value: ref/Node) -> i32\nfunc use<T>(value: ref/T, node: ref/Node) -> i32\n    T is Reader\n    T is Consumer\n    return value.read(node)");
+        var c = Analyze(Types + "contract Reader\n    func read(self, value: Node) -> i32\ncontract Consumer\n    func read(self, value: ref/Node) -> i32\nfunc use<T is Reader and Consumer>(value: ref/T, node: ref/Node) -> i32\n    return value.read(node)");
         var error = Assert.Single(Errors(c));
         Assert.Equal(nameof(DiagnosticCode.ParameterShapeMismatch_Kd), error.Code);
         Assert.Equal("read", error.Text);

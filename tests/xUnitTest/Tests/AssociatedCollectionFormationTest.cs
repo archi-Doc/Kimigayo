@@ -9,12 +9,12 @@ public class AssociatedCollectionFormationTest
     // SPEC 15.3.7: the published element domain of the result S.Item{a, b} is a premise of f and an obligation of its calls
     // (AssociatedFormationTest.ACallProvesThePublishedFormationCondition), so f is valid with or without a clause.
     [Theory]
-    [InlineData("a outlives b")]
+    [InlineData("x outlives y")]
     [InlineData("")]
-    [InlineData("b outlives a")]
+    [InlineData("y outlives x")]
     public void SliceFamilyPublishesElementFormationDomain(string relation)
     {
-        var source = "contract C\n    associate Item{origin a, origin b} is Slice<ref{a}/i32>{b}\nstruct S\n    Self is C\nfunc f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> S.Item{a, b}\n    " + relation + "\n    $abort(\"unused\")";
+        var source = "contract C\n    associate Item{origin a, origin b} is Slice<ref{a}/i32>{b}\nstruct S\n    Self is C\nfunc f(x: ref/i32, y: ref/i32) -> S.Item{x, y}\n    " + relation + "\n    $abort(\"unused\")";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
@@ -23,7 +23,7 @@ public class AssociatedCollectionFormationTest
     [Fact]
     public void SliceInputProvesItsElementFormationDomain()
     {
-        const string source = "contract C\n    associate Item{origin a, origin b} is Slice<ref{a}/i32>{b}\nstruct S\n    Self is C\nfunc f(value: Slice<ref{origin a}/i32>{origin b}) -> S.Item{a, b} => value\nlet value = 7\nlet refs: [1 of ref/i32] = [value@ref]\nlet result = f(refs[..])\nrequire result[0] == 7 else => $abort(\"slice refs\")\nConsole.writeLine(\"slice refs\")";
+        const string source = "contract C\n    associate Item{origin a, origin b} is Slice<ref{a}/i32>{b}\nstruct S\n    Self is C\nfunc f {origin a} (value: Slice<ref{a}/i32>) -> S.Item{a, value.source} => value\nlet value = 7\nlet refs: [1 of ref/i32] = [value@ref]\nlet result = f(refs[..])\nrequire result[0] == 7 else => $abort(\"slice refs\")\nConsole.writeLine(\"slice refs\")";
         ScalarEmissionTest.EmitFixture("AssociatedCollectionSliceReferences", source, "slice refs\n");
     }
 
@@ -32,7 +32,7 @@ public class AssociatedCollectionFormationTest
     [InlineData(true)]
     public void SliceFamilyKeepsBackingLoan(bool conflict)
     {
-        var source = "contract C\n    associate Item{origin a} is Slice<i32>{a}\nstruct S\n    Self is C\nfunc f(value: Slice<i32>{origin a}) -> S.Item{a} => value\nvar values: [2 of i32] = [7, 9]\nlet result = f(values[..])\n" + (conflict ? "values[0] = 11\n" : string.Empty) + "require result[1] == 9 else => $abort(\"slice\")\nConsole.writeLine(\"slice\")";
+        var source = "contract C\n    associate Item{origin a} is Slice<i32>{a}\nstruct S\n    Self is C\nfunc f(value: Slice<i32>) -> S.Item{value.source} => value\nvar values: [2 of i32] = [7, 9]\nlet result = f(values[..])\n" + (conflict ? "values[0] = 11\n" : string.Empty) + "require result[1] == 9 else => $abort(\"slice\")\nConsole.writeLine(\"slice\")";
         Check("AssociatedCollectionSlice", source, "slice\n", conflict);
     }
 
@@ -41,7 +41,7 @@ public class AssociatedCollectionFormationTest
     [InlineData(true)]
     public void ArrayFamilyKeepsElementLoan(bool conflict)
     {
-        var source = "contract C\n    associate Item{origin a} is Array<ref{a}/i32>\nstruct S\n    Self is C\nfunc f(value: ref{origin a}/i32) -> S.Item{a}\n    var result: Array<ref{a}/i32> = []\n    result.append(value)\n    return result@move\nvar value = 7\nlet result = f(value@ref)\n" + (conflict ? "value = 9\n" : string.Empty) + "require result[0] == 7 else => $abort(\"array\")\nConsole.writeLine(\"array\")";
+        var source = "contract C\n    associate Item{origin a} is Array<ref{a}/i32>\nstruct S\n    Self is C\nfunc f(value: ref/i32) -> S.Item{value}\n    var result: Array<ref{value}/i32> = []\n    result.append(value)\n    return result@move\nvar value = 7\nlet result = f(value@ref)\n" + (conflict ? "value = 9\n" : string.Empty) + "require result[0] == 7 else => $abort(\"array\")\nConsole.writeLine(\"array\")";
         Check("AssociatedCollectionArray", source, "array\n", conflict);
     }
 
@@ -50,7 +50,7 @@ public class AssociatedCollectionFormationTest
     [InlineData(true)]
     public void DictionaryFamilyKeepsValueLoan(bool conflict)
     {
-        var source = "contract C\n    associate Item{origin a} is Dictionary<i32, ref{a}/i32>\nstruct S\n    Self is C\nfunc f(value: ref{origin a}/i32) -> S.Item{a}\n    var result: Dictionary<i32, ref{a}/i32> = [:]\n    _ = result.tryInsert(1, value)\n    return result@move\nvar value = 7\nlet result = f(value@ref)\n" + (conflict ? "value = 9\n" : string.Empty) + "require result[1] == 7 else => $abort(\"dictionary\")\nConsole.writeLine(\"dictionary\")";
+        var source = "contract C\n    associate Item{origin a} is Dictionary<i32, ref{a}/i32>\nstruct S\n    Self is C\nfunc f(value: ref/i32) -> S.Item{value}\n    var result: Dictionary<i32, ref{value}/i32> = [:]\n    _ = result.tryInsert(1, value)\n    return result@move\nvar value = 7\nlet result = f(value@ref)\n" + (conflict ? "value = 9\n" : string.Empty) + "require result[1] == 7 else => $abort(\"dictionary\")\nConsole.writeLine(\"dictionary\")";
         Check("AssociatedCollectionDictionary", source, "dictionary\n", conflict);
     }
 
@@ -62,7 +62,7 @@ public class AssociatedCollectionFormationTest
     {
         foreach (var valid in new[] { false, true })
         {
-            var source = "contract C\n    associate Item{origin a, origin b} for ref{b}/(" + type + ")\nstruct S\n    Self is C\n    associate Item{_, _} is i32\nfunc f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> S.Item{a, b}\n" + (valid ? "    a outlives b\n" : string.Empty) + "    return 42";
+            var source = "contract C\n    associate Item{origin a, origin b} for ref{b}/(" + type + ")\nstruct S\n    Self is C\n    associate Item{_, _} is i32\nfunc f(x: ref/i32, y: ref/i32) -> S.Item{x, y}\n" + (valid ? "    x outlives y\n" : string.Empty) + "    return 42";
             var c = MinimalEmissionTest.Analyze(source);
             Assert.True(valid == c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         }

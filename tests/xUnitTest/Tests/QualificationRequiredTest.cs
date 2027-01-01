@@ -228,8 +228,8 @@ public class QualificationRequiredTest
     [InlineData("struct T\n    public let n: i32\n    public init() => self.n = 1\n    public func zero() -> i32 => 0\nstruct H\n    public init() => ()\nfunc a() -> i32 => T.n\n", "QualificationRequired_Kd T.n")]
     [InlineData("struct T\n    public let n: i32\n    public init() => self.n = 1\n    public func zero() -> i32 => 0\nstruct H\n    public init() => ()\nfunc b(T: ref/H) -> i32 => T.n\n", "QualificationRequired_Kd T.n")]
     [InlineData("struct T\n    var a: i32 = T.b\n    static var b: i32 = 1\n", "MisplacedSyntax_Kd static; QualificationRequired_Kd T.b")]
-    [InlineData(ContainerNestingTest.ReaderPlain + "func f<T>(T: ref/Plain) -> i32\n    T is Reader\n    return T.size\n", "QualificationRequired_Kd T.size")]
-    [InlineData(ContainerNestingTest.ReaderPlain + "func f<T>() -> i32\n    T is Reader\n    T is Sized\n    return T.size\n", "QualificationRequired_Kd T.size")]
+    [InlineData(ContainerNestingTest.ReaderPlain + "func f<T is Reader>(T: ref/Plain) -> i32\n    return T.size\n", "QualificationRequired_Kd T.size")]
+    [InlineData(ContainerNestingTest.ReaderPlain + "func f<T is Reader and Sized>() -> i32\n    return T.size\n", "QualificationRequired_Kd T.size")]
     public void AnInstanceMemberReachedByATypePathRequiresAReceiver(string source, string records)
     {
         var diagnostics = DiagnosticCorpus.Check(source, "Library", string.Empty).Diagnostics;
@@ -274,13 +274,13 @@ public class QualificationRequiredTest
     [InlineData("struct V\n    public func B(x: i32) -> i32 => x\n    public func B(x: i32, y: i32) -> i32 => x\nstruct W\n    public var v: V = V.init()\nfunc f(w: W) -> i32 => w.v.B(1)\n", "QualificationRequired_Kd w.v.B", "V")] // T1
     [InlineData("struct V\n    public func B<T>(x: T) -> i32 => 0\nfunc f(v: V) -> i32 => v.B<i32>(1)\n", "QualificationRequired_Kd v.B", "V")] // T2a
     [InlineData("struct V<T>\n    public func B(x: T) -> i32 => 0\nfunc f(v: V<i32>) -> i32 => v.B(1)\n", "QualificationRequired_Kd v.B", "V")] // T2b
-    [InlineData("contract Empty\n    func empty() -> Self\nfunc f<T>(t: T) -> T\n    T is Empty\n    return t.empty()\n", "QualificationRequired_Kd t.empty", "Empty")] // T6
+    [InlineData("contract Empty\n    func empty() -> Self\nfunc f<T is Empty>(t: T) -> T\n    return t.empty()\n", "QualificationRequired_Kd t.empty", "Empty")] // T6
     [InlineData("open struct Base\n    public init() => ()\n    public func B(x: i32) -> i32 => x\nstruct D : Base\n    public init() : base() => ()\nfunc f(d: D) -> i32 => d.B(1)\n", "QualificationRequired_Kd d.B", "Base")] // T8
     [InlineData("struct V\n    public func B(x: i32) -> i32 => x\nfunc f(v: V) -> i32 => (v.B)(1)\n", "QualificationRequired_Kd v.B", "V")] // T10
     [InlineData("contract C\nstruct S<T>\n    Self is C when T is Copy\n        public func f() -> i32 => 1\nfunc use(x: ref/S<string>) => x.f\n", "QualificationRequired_Kd x.f", "S")] // R2
     [InlineData("struct V\n    public func B(self, x: i32) -> i32 => x\n    public func B(x: i32, y: i32) -> i32 => x\nfunc f(v: V) -> i32 => v.B(1, 2)\n", "NoApplicableOverload_Kd v.B(1, 2)", "")] // p9
     [InlineData("struct V\n    public func B(x: i32, y: i32) -> i32 => x\n    public func B(self, x: i32) -> i32 => x\nfunc f(v: V) -> i32 => v.B(1, 2)\n", "NoApplicableOverload_Kd v.B(1, 2)", "")] // T11
-    [InlineData("contract C1\n    func B(x: i32) -> i32\ncontract C2\n    func B(self, x: i32, y: i32) -> i32\nfunc f<T>(t: T) -> i32\n    T is C1\n    T is C2\n    return t.B(1, 2)\n", "ParameterShapeMismatch_Kd B", "")] // T7
+    [InlineData("contract C1\n    func B(x: i32) -> i32\ncontract C2\n    func B(self, x: i32, y: i32) -> i32\nfunc f<T is C1 and C2>(t: T) -> i32\n    return t.B(1, 2)\n", "ParameterShapeMismatch_Kd B", "")] // T7
     [InlineData("struct A\n    public func B(x: i32) -> i32 => x\n    public func B(self, x: i32, y: i32) -> i32 => x\nfunc f(A: A) -> i32 => A.B(1)\n", "AmbiguousBinding_Kd A.B", "")] // T9a
     [InlineData("struct A\n    public func B(self, x: i32, y: i32) -> i32 => x\n    public func B(x: i32) -> i32 => x\nfunc f(A: A) -> i32 => A.B(1)\n", "AmbiguousBinding_Kd A.B", "")] // T9b
     [InlineData("struct T\n    public let n: i32\n    public init() => self.n = 1\n    public func zero() -> i32 => 0\nstruct H\n    public init() => ()\n    public func zero(self) -> i32 => 0\nfunc d(T: ref/H) -> i32 => T.zero()\n", "AmbiguousBinding_Kd T.zero", "")] // T4's control
@@ -325,7 +325,7 @@ public class QualificationRequiredTest
     // instance Field `T`, whose record is QualificationRequired_Kd at `T.size`. The row pins head's Unsupported_Kd, the open issue:
     // MissingFailure (Binding.Diagnostics.cs) reads the requirementGroups row the Type reading's evaluation filled, which the
     // selected reading did not gather. Its fix moves the row to QualificationRequired_Kd T.size, a counted class 4 move (Q13).
-    [InlineData(ContainerNestingTest.ReaderPlain + "struct Box\n    public let T: i32\n    public init() => self.T = 1\n    public func g<T>(self) -> i32\n        T is Reader\n        return T.size\n", "Unsupported_Kd T.size")]
+    [InlineData(ContainerNestingTest.ReaderPlain + "struct Box\n    public let T: i32\n    public init() => self.T = 1\n    public func g<T is Reader>(self) -> i32\n        return T.size\n", "Unsupported_Kd T.size")]
     public void AFailedLeftKeepsItsOwnStagesRecord(string source, string records)
     {
         var c = CompilationTestHelper.Parse(source);
@@ -476,16 +476,16 @@ public class QualificationRequiredTest
     [InlineData("func f() -> i32\n    return ([])(1)\n", "", "UnresolvedBinding_Kd []", "")] // c46
     [InlineData("func f() -> i32\n    let x: Missing = .Some(1)\n    return 0\n", "", "UnresolvedBinding_Kd Missing", "")] // icr (SPEC 9.5: the inferred Case reads its failed expected Type)
     [InlineData("alias G1\nalias G2\ngroup G1\n    public struct A\n        public struct W<T>\n            public init() => ()\ngroup G2\n    public struct A\n        public struct W<T>\n            public init() => ()\nfunc f(v: A.W<i32>) -> () => ()\n", "", "AmbiguousBinding_Kd A", "")] // par-aw (R7-E5 b2-sel's dependents, SPEC 23.1.2 rule W: a site, its clause, its owner and a call add no record of their own: par-aw to copy-arg)
-    [InlineData("alias G1\nalias G2\ngroup G1\n    public struct A\n        public struct B\n            public init() => ()\ngroup G2\n    public struct A\n        public struct B\n            public init() => ()\nfunc f<T>(v: T) -> i32\n    T is A.B\n    return 0\n", "", "AmbiguousBinding_Kd A", "")] // con-ab (the function's record is dev's, as over a missing name)
+    [InlineData("alias G1\nalias G2\ngroup G1\n    public struct A\n        public struct B\n            public init() => ()\ngroup G2\n    public struct A\n        public struct B\n            public init() => ()\nfunc f<T is A.B>(v: T) -> i32\n    return 0\n", "", "AmbiguousBinding_Kd A", "")] // con-ab (the function's record is dev's, as over a missing name)
     [InlineData("alias G1\nalias G2\ngroup G1\n    public struct A\n        public struct B\n            public init() => ()\ngroup G2\n    public struct A\n        public struct B\n            public init() => ()\nstruct F<T>\n    Self is A.B\n    public init() => ()\n", "", "AmbiguousBinding_Kd A", "")] // self-ab
-    [InlineData("alias G1\nalias G2\ngroup G1\n    public struct A\n        public struct B\n            public init() => ()\ngroup G2\n    public struct A\n        public struct B\n            public init() => ()\nfunc f<F>(v: F) -> i32\n    F is Callable<ref, (A.B) -> i32>\n    return v(1)\n", "", "AmbiguousBinding_Kd A", "")] // call-ab
-    [InlineData("alias G1\nalias G2\ngroup G1\n    public struct A\n        public init() => ()\ngroup G2\n    public struct A\n        public init() => ()\nfunc f<F>(v: F) -> i32\n    F is Callable<ref, (A) -> i32>\n    return v(1)\n", "", "AmbiguousBinding_Kd A", "")] // call-amb (a Callable whose part fails itself)
+    [InlineData("alias G1\nalias G2\ngroup G1\n    public struct A\n        public struct B\n            public init() => ()\ngroup G2\n    public struct A\n        public struct B\n            public init() => ()\nfunc f<F is Callable<ref, (A.B) -> i32>>(v: F) -> i32\n    return v(1)\n", "", "AmbiguousBinding_Kd A", "")] // call-ab
+    [InlineData("alias G1\nalias G2\ngroup G1\n    public struct A\n        public init() => ()\ngroup G2\n    public struct A\n        public init() => ()\nfunc f<F is Callable<ref, (A) -> i32>>(v: F) -> i32\n    return v(1)\n", "", "AmbiguousBinding_Kd A", "")] // call-amb (a Callable whose part fails itself)
     [InlineData("struct F<T>\n    Self is T.(Nope).X\n    public init() => ()\n", "", "UnresolvedBinding_Kd T.(Nope)", "")] // self-pq
     [InlineData("contract K\n    associate X\nstruct F<T>\n    Self is K\n    associate X is T.(Nope).X\n    public init() => ()\n", "", "UnresolvedBinding_Kd T.(Nope)", "")] // assoc-pq
     [InlineData("struct S<T>\n    public init() => ()\nstruct F<T>\n    Self is S<Missing>\n    public init() => ()\n", "", "UnresolvedBinding_Kd Missing", "")] // self-ctl-arg (`S<Missing>` only rests)
     [InlineData("struct S<T>\n    public init() => ()\nstruct F<T>\n    Self is ((S<Missing>))\n    public init() => ()\n", "", "UnresolvedBinding_Kd Missing", "")] // self-sm-gg (a group records what its operand records: self-sm-gg to ass-sm-g)
-    [InlineData("contract Mark\ncontract Box<T>\n    T is Mark\nstruct F<T>\n    Self is (Box<Missing>)\n    public init() => ()\n", "", "UnresolvedBinding_Kd Missing", "")] // self-boxmiss-g (a Contract Reference that formed nothing)
-    [InlineData("func f<T>(x: ref/T) -> i32\n    T is (Callable<ref, (Missing) -> i32>)\n    return 0\n", "", "UnresolvedBinding_Kd Missing", "")] // req-call-g
+    [InlineData("contract Mark\ncontract Box<T is Mark>\nstruct F<T>\n    Self is (Box<Missing>)\n    public init() => ()\n", "", "UnresolvedBinding_Kd Missing", "")] // self-boxmiss-g (a Contract Reference that formed nothing)
+    [InlineData("func f<T is (Callable<ref, (Missing) -> i32>)>(x: ref/T) -> i32\n    return 0\n", "", "UnresolvedBinding_Kd Missing", "")] // req-call-g
     [InlineData("contract K\n    associate X\nstruct S<T>\n    public init() => ()\nstruct F<T>\n    Self is K\n    associate X is (S<Missing>)\n    public init() => ()\n", "", "UnresolvedBinding_Kd Missing", "")] // ass-sm-g (the conformance reads the group, which rests)
     [InlineData("func f<T>(v: T) -> i32 => T.(Nope).X.mk()\n", "", "UnresolvedBinding_Kd T.(Nope)", "")] // tpx
     [InlineData("func f<T>(v: T) -> i32\n    let x = T.(Nope).X.mk()\n    return 0\n", "", "UnresolvedBinding_Kd T.(Nope)", "")] // tpx-let

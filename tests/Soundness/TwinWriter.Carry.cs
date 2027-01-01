@@ -28,7 +28,7 @@ internal sealed partial class TwinWriter
         var route = this.rows.Route;
         this.arguments["v"] = this.isAbstract ? "o@move" : this.LentValue.Replace("$(ov)", this.ShortBorrow);
         this.arguments["x5"] = ".None";
-        this.arguments["p"] = "p";
+        this.arguments[this.LongInput] = "p";
         this.arguments["q0"] = "q0";
         this.arguments["q9"] = route.LongValue;
         this.arguments["k0"] = route.HelperUse;
@@ -98,7 +98,7 @@ internal sealed partial class TwinWriter
         maker.Generics.AddRange(contract.Generics);
         maker.Constraints.AddRange(contract.Constraints);
         maker.Inputs.Add(new("x8", $"ref{{{DefinitionOrigins.Short}}}/i32", this.MakerBorrow));
-        maker.Inputs.Add(contract.Inputs.Find(static x => x.Name == "p") with { Name = "x9", Argument = "p" });
+        maker.Inputs.Add(contract.Inputs.Find(x => x.Name == this.LongInput) with { Name = "x9", Argument = "p" });
         maker.Inputs.AddRange(contract.Inputs.Where(static x => x.Name == "x5").Select(static x => x with { Argument = ".None" }));
         if (this.lenderStates)
         {
@@ -112,10 +112,8 @@ internal sealed partial class TwinWriter
     // A value whose Type slot only a signature binds: that signature holds the layered Type.
     private void ComposeSlot(EvidenceRow slot)
     {
-        var at = slot.FunctionOrigins ?? DefinitionOrigins;
-        var layered = at.Write(this.Layered(concrete: true));
         this.declarations.Add(slot.Declarations);
-        this.declarations.Add(Template.Fill(slot.Function, new() { ["w"] = Origins.Declare(layered, [Origins.Static, .. slot.FunctionOrigins is null ? [] : new[] { at.Short, at.Long }]) }));
+        this.declarations.Add(Template.Fill(slot.Function, new() { ["w"] = (slot.FunctionOrigins ?? DefinitionOrigins).Write(this.Layered(concrete: true)) }));
         this.holes["w"] = CarryOrigins.Write(this.Layered(!this.keepsT, namesSlots: false));
         this.holes["o8"] = this.MakerBorrow;
         this.holes["q9"] = this.rows.Route.LongValue;

@@ -46,8 +46,7 @@ public class ComparisonCompositionTest
                 public func equals(self: ref/Self, other: ref/Self) -> bool => true
                 public func compare(self: ref/Self, other: ref/Self) -> i32 => 0
             func before<U>(left: ({{elements}}), right: ({{elements}})) -> bool => left < right
-            func ask<T>(value: T)
-                T is Comparable
+            func ask<T is Comparable>(value: T)
                 ()
             public func main() => ()
             """;
@@ -109,11 +108,9 @@ public class ComparisonCompositionTest
 
     // G308 N3: a generic equality and inequality over (T, f64) and the written (f64, f64), with a NaN at either leaf.
     private const string GenericFloatingSource = """
-        func same<T>(a: (T, f64), b: (T, f64)) -> bool
-            T is Equatable
+        func same<T is Equatable>(a: (T, f64), b: (T, f64)) -> bool
             return a == b
-        func differ<T>(a: (T, f64), b: (T, f64)) -> bool
-            T is Equatable
+        func differ<T is Equatable>(a: (T, f64), b: (T, f64)) -> bool
             return a != b
         let nan: f64 = 0.0 / 0.0
         say(same((nan, 1.0), (nan, 1.0)))
@@ -130,17 +127,13 @@ public class ComparisonCompositionTest
 
     // G308 N4: the four generic orderings over (T, f64), and a written ordering of a signed zero.
     private const string GenericOrderingSource = """
-        func lt<T>(a: (T, f64), b: (T, f64)) -> bool
-            T is Comparable
+        func lt<T is Comparable>(a: (T, f64), b: (T, f64)) -> bool
             return a < b
-        func le<T>(a: (T, f64), b: (T, f64)) -> bool
-            T is Comparable
+        func le<T is Comparable>(a: (T, f64), b: (T, f64)) -> bool
             return a <= b
-        func gt<T>(a: (T, f64), b: (T, f64)) -> bool
-            T is Comparable
+        func gt<T is Comparable>(a: (T, f64), b: (T, f64)) -> bool
             return a > b
-        func ge<T>(a: (T, f64), b: (T, f64)) -> bool
-            T is Comparable
+        func ge<T is Comparable>(a: (T, f64), b: (T, f64)) -> bool
             return a >= b
         let nan: f64 = 0.0 / 0.0
         say(lt((1, nan), (1, 2.0)))
@@ -152,9 +145,8 @@ public class ComparisonCompositionTest
 
     // A generic struct whose witness compares a tuple of its own borrowed instances.
     private const string RecursiveSource = """
-        struct Key<T>
+        struct Key<T is Copy>
             Self is Equatable
-            T is Copy
             public let value: T
             public let remaining: i32
             public init(value: T, remaining: i32)
@@ -187,8 +179,7 @@ public class ComparisonCompositionTest
             public let number: i32
             public init(number: i32) => self.number = number
             public func equals(self: ref/Self, other: ref/Self) -> bool => self.number == other.number
-        func equal<T>(left: T, right: T) -> bool
-            T is Copy and Equatable
+        func equal<T is Copy and Equatable>(left: T, right: T) -> bool
             return left == right
         let first = Key.init(1)
         let last = Key.init(1)
@@ -219,11 +210,9 @@ public class ComparisonCompositionTest
             public init(value: T) => self.value = value@move
             public func equals(self: ref/Self, other: ref/Self) -> bool => true
             public func compare(self: ref/Self, other: ref/Self) -> i32 => 0
-        func same<T>(left: T, right: T) -> bool
-            T is Copy and Equatable
+        func same<T is Copy and Equatable>(left: T, right: T) -> bool
             return (left, 1.0) == (right, 1.0)
-        func before<T>(left: T, right: T) -> bool
-            T is Copy and Comparable
+        func before<T is Copy and Comparable>(left: T, right: T) -> bool
             return (left, 1.0) < (right, 2.0)
         let a = Key.init(1)
         let b = Key.init(2)
@@ -251,14 +240,11 @@ public class ComparisonCompositionTest
             public func equals(self: ref/Self, other: ref/Self) -> bool
                 require self.number >= 0 else => $abort("a decided comparison called a later witness")
                 return self.number == other.number
-        func equal<T>(left: ref/T, right: ref/T) -> bool
-            T is Equatable
+        func equal<T is Equatable>(left: ref/T, right: ref/T) -> bool
             return left == right
-        func same<T>(left: ref/T, right: ref/T) -> bool
-            T is Equatable
+        func same<T is Equatable>(left: ref/T, right: ref/T) -> bool
             return left.equals(right)
-        func order<T>(left: ref/T, right: ref/T) -> i32
-            T is Comparable
+        func order<T is Comparable>(left: ref/T, right: ref/T) -> i32
             return left.compare(right)
         let nan: f64 = 0.0 / 0.0
         let other: f64 = -nan
@@ -337,7 +323,7 @@ public class ComparisonCompositionTest
     [Theory]
     [InlineData("let x = (1, true) < (1, false)")]
     [InlineData("let x = (1, 2) == (true, 2)")]
-    [InlineData("func order<T>(left: ref/T, right: ref/T) -> i32\n    T is Comparable\n    return left.compare(right)\nlet a = (0.0, 1)\nlet b = (1.0, 2)\nlet invalid = order(a@ref, b@ref)")]
+    [InlineData("func order<T is Comparable>(left: ref/T, right: ref/T) -> i32\n    return left.compare(right)\nlet a = (0.0, 1)\nlet b = (1.0, 2)\nlet invalid = order(a@ref, b@ref)")]
     public void CompositionDoesNotInventMissingCapabilitiesOrCoreConversions(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -358,12 +344,12 @@ public class ComparisonCompositionTest
     [InlineData("func f(u: uniq/i64)\n    let j = [u: 1]", "")]
     [InlineData("func f()\n    let d: Dictionary<uniq/i64, i32> = [:]", "")]
     [InlineData("func f(u: uniq/i64)\n    let j = [(u, 1): 2]", "")]
-    [InlineData("func f(u: uniq/uniq{origin q}/i64)\n    let j = [u: 1]", "")]
-    [InlineData("func need<K>(k: K) -> i32\n    K is Equatable\n    return 1\nfunc f(u: uniq{origin p}/i64) -> i32 => need<uniq{p}/i64>(u)", "")]
-    [InlineData("func same<K>(a: ref/K, b: ref/K) -> bool\n    K is Equatable\n    return a == b\nfunc f(u: uniq{origin p}/i64, v: uniq{p}/i64) -> bool => same<uniq{p}/i64>(u@ref, v@ref)", "")]
-    [InlineData("func f(a: (uniq{origin p}/i64, i32), b: (uniq{p}/i64, i32)) -> bool => a < b", "")]
+    [InlineData("func f(u: uniq/uniq/i64)\n    let j = [u: 1]", "")]
+    [InlineData("func need<K is Equatable>(k: K) -> i32\n    return 1\nfunc f(u: uniq/i64) -> i32 => need<uniq{u}/i64>(u)", "")]
+    [InlineData("func same<K is Equatable>(a: ref/K, b: ref/K) -> bool\n    return a == b\nfunc f {origin p} (u: uniq{p}/i64, v: uniq{p}/i64) -> bool => same<uniq{p}/i64>(u@ref, v@ref)", "")]
+    [InlineData("func f {origin p} (a: (uniq{p}/i64, i32), b: (uniq{p}/i64, i32)) -> bool => a < b", "")]
     [InlineData("func f(u: uniq/i64)\n    let j = [u: u@follow@copy]", "ComparisonLoanConflict_Kd 2:17")]
-    [InlineData("func f(a: (uniq{origin p}/bool, i32), b: (uniq{p}/bool, i32)) -> bool => a < b", "UnsatisfiedConstraint_Kd 1:74")]
+    [InlineData("func f {origin p} (a: (uniq{p}/bool, i32), b: (uniq{p}/bool, i32)) -> bool => a < b", "UnsatisfiedConstraint_Kd 1:79")]
     [InlineData("func f(a: (bool, i32), b: (bool, i32)) -> bool => a < b", "UnsatisfiedConstraint_Kd 1:51")]
     [InlineData("func f(o: objuniq/i64)\n    let j = [o: 1]", "UnsatisfiedConstraint_Kd 2:13")]
     [InlineData("struct S {origin a}\n    public let r: ref{a}/i64\n    public init(r: ref{a}/i64) => self.r = r\nfunc f(r: ref/i64)\n    let j = [S.init(r): 1]", "UnsatisfiedConstraint_Kd 5:13")]

@@ -14,9 +14,9 @@ public sealed class HirColumnsTest
 {
     // Virtual bodies over a generic base whose applicability has premises, and over a closed base.
     internal const string VirtualSource =
-        "contract Marker\nstruct NonCopy\n    public init() => ()\n    drop => ()\nopen struct Base<T>\n    T is Owned\n    public init() => ()\n" +
+        "contract Marker\nstruct NonCopy\n    public init() => ()\n    drop => ()\nopen struct Base<T is Owned>\n    public init() => ()\n" +
         "    public virtual func first(self: objref/Self) -> i32 => 1\n    public virtual func copy(self: objref/Self, value: ref/T) -> T\n        T is Copy\n        return value@follow\n" +
-        "    public virtual func last(self: objref/Self) -> i32 => 3\nstruct Leaf<T> : Base<T>\n    T is Owned\n    public init() => ()\n" +
+        "    public virtual func last(self: objref/Self) -> i32 => 3\nstruct Leaf<T is Owned> : Base<T>\n    public init() => ()\n" +
         "    override func copy(self: objref/Self, value: ref/T) -> T => value@follow\n    override func last(self: objref/Self) -> i32 => 30\n" +
         "open struct Plain\n    public init() => ()\n    public virtual func size(self: objref/Self) -> i32 => 1\nstruct Sub : Plain\n    public init() => ()\n" +
         "    override func size(self: objref/Self) -> i32 => 2\nlet a = Leaf<i32>.init()@obj\nlet b = Leaf<NonCopy>.init()@obj\nlet p = Sub.init()@obj\n" +
@@ -141,9 +141,9 @@ public sealed class HirColumnsTest
                         public var both: i32 = 0
             struct Derived: Cache<string>
                 public init(): base() => ()
-            func body<U>(x: ref/U, y: ref{origin a}/i32) -> ()
+            func body<U>(x: ref/U, y: ref/i32) -> ()
                 Cache<U>.S.hits = 1
-                Cache<ref{a}/i32>.S.R.deep = 1
+                Cache<ref{y}/i32>.S.R.deep = 1
             public func main()
                 CS.hits = 1
                 hits = 1
@@ -223,7 +223,7 @@ public sealed class HirColumnsTest
     [InlineData("Option<(T, Option<i32>)>")]
     public void WarmPublishOfAKeptOperandAllocatesNothing(string type)
     {
-        var c = MinimalEmissionTest.Analyze($"func f<T>(x: {type})\n    T is Copy\n    missing(x)\n");
+        var c = MinimalEmissionTest.Analyze($"func f<T is Copy>(x: {type})\n    missing(x)\n");
         HirTables.Publish(c);
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {

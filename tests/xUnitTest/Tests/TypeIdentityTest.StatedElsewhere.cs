@@ -16,15 +16,14 @@ public partial class TypeIdentityTest
             public var kept: ref{static}/i32 = Store.zero@ref
         contract Kind
             associate Part{origin s}
-            func give(y: ref{origin s}/i32) -> Self.Part{s}
+            func give(y: ref/i32) -> Self.Part{y}
             func keep(x: Self.Part{static}) -> ()
         struct Word
             Self is Kind
             associate Part{origin s} is ref{s}/i32
-            public func give(y: ref{origin s}/i32) -> ref{s}/i32 => y
+            public func give(y: ref/i32) -> ref{y}/i32 => y
             public func keep(x: ref{static}/i32) -> () => Store.kept = x
-        struct Sign<P> {origin a}
-            P is Kind
+        struct Sign<P is Kind> {origin a}
             P.(Kind).Part{a} is ref{static}/i32
             public var text: ref{a}/i32
             public init(text: ref{a}/i32) => self.text = text
@@ -33,9 +32,8 @@ public partial class TypeIdentityTest
                 v.text = other
             drop
                 Store.kept = P.give(self.text)
-        func make<P>(t: ref{origin b}/i32) -> Sign<P>{b}
-            P is Kind
-            P.(Kind).Part{b} is ref{static}/i32
+        func make<P is Kind>(t: ref/i32) -> Sign<P>{t}
+            P.(Kind).Part{t} is ref{static}/i32
             return Sign<P>.init(t)
 
         """;
@@ -45,24 +43,23 @@ public partial class TypeIdentityTest
         """
         contract K
             associate X{origin s}
-            func eat(x: Self.X{s}, y: ref{origin s}/i32) -> ref{static}/i32
-            func look(x: ref/Self.X{s}, y: ref{origin s}/i32) -> ref{static}/i32
+            func eat {origin s} (x: Self.X{s}, y: ref{s}/i32) -> ref{static}/i32
+            func look {origin s} (x: ref/Self.X{s}, y: ref{s}/i32) -> ref{static}/i32
         struct Snk {origin c}
             public let f: (ref{c}/i32) -> ref{static}/i32
             public init(f: (ref{c}/i32) -> ref{static}/i32) => self.f = f@move
         struct S
             Self is K
             associate X{origin s} is Snk{s}
-            public func eat(x: Snk{origin s}, y: ref{s}/i32) -> ref{static}/i32 => x.f(y)
-            public func look(x: ref/Snk{origin s}, y: ref{s}/i32) -> ref{static}/i32 => x.f(y)
+            public func eat {origin s} (x: Snk{s}, y: ref{s}/i32) -> ref{static}/i32 => x.f(y)
+            public func look {origin s} (x: ref/Snk{s}, y: ref{s}/i32) -> ref{static}/i32 => x.f(y)
         open struct Box<T>
             public let x: T
             public init(x: T) => self.x = x@move
             public func out(self: ref/Self) -> ref{self}/T => self.x@ref
         open struct Outer<U>: Box<U>
             public init(x: U) : base(x@move) => ()
-        enum E<P> {origin a}
-            P is K
+        enum E<P is K> {origin a}
             P.(K).X{a} is Snk{static}
             One(P.(K).X{a})
             Two(ref{a}/i32)
@@ -83,21 +80,19 @@ public partial class TypeIdentityTest
             public func get(self: ref/Self) -> ref{s}/i32 => self.n
         contract Kind
             associate Part{origin s} is Mark
-            func tag(y: ref{origin s}/i32) -> Self.Part{s}
+            func tag(y: ref/i32) -> Self.Part{y}
         struct Word
             Self is Kind
             associate Part{origin s} is Tag{s}
-            public func tag(y: ref{origin s}/i32) -> Tag{s} => Tag.init(y)
-        struct Sign<P> {origin a}
-            P is Kind
+            public func tag(y: ref/i32) -> Tag{y} => Tag.init(y)
+        struct Sign<P is Kind> {origin a}
             P.(Kind).Part{a}.(Mark).Kept is ref{static}/i32
             public var text: ref{a}/i32
             public init(text: ref{a}/i32) => self.text = text
             drop
                 let t = P.tag(self.text)
                 Store.kept = t.get()
-        func use<P>(short: ref/i32, e: ref{static}/i32, h: Sign<P>{static}) -> ()
-            P is Kind
+        func use<P is Kind>(short: ref/i32, e: ref{static}/i32, h: Sign<P>{static}) -> ()
             P.(Kind).Part{static}.(Mark).Kept is ref{static}/i32
             var v = h@move
             v.text = NUMBER
@@ -110,27 +105,25 @@ public partial class TypeIdentityTest
         contract Kind
             associate Part{origin s}
             associate Item{origin s}
-            func item(y: ref{origin s}/i32) -> Self.Item{s}
-            func keep(x: Self.Part{origin s}, y: ref{s}/i32) -> ()
+            func item(y: ref/i32) -> Self.Item{y}
+            func keep {origin s} (x: Self.Part{s}, y: ref{s}/i32) -> ()
         struct Word
             Self is Kind
             associate Part{_} is Option<ref{static}/i32>
             associate Item{origin s} is ref{s}/i32
-            public func item(y: ref{origin s}/i32) -> ref{s}/i32 => y
+            public func item(y: ref/i32) -> ref{y}/i32 => y
             public func keep(x: Option<ref{static}/i32>, y: ref/i32) -> ()
                 match x
                     .Some(let r) => Store.kept = r
                     .None => ()
-        struct Sign<P> {origin a}
-            P is Kind
+        struct Sign<P is Kind> {origin a}
             P.(Kind).Part{a} is Option<P.(Kind).Item{a}>
             public var text: ref{a}/i32
             public init(text: ref{a}/i32) => self.text = text
             drop
                 let o: P.(Kind).Part{a} = .Some(P.item(self.text))
                 P.keep(o@move, self.text)
-        func use<P>(short: ref/i32, e: ref{static}/i32, h: Sign<P>{static}) -> ()
-            P is Kind
+        func use<P is Kind>(short: ref/i32, e: ref{static}/i32, h: Sign<P>{static}) -> ()
             P.(Kind).Part{static} is Option<P.(Kind).Item{static}>
             var v = h@move
             v.text = NUMBER
@@ -163,18 +156,16 @@ public partial class TypeIdentityTest
             public let n: i32
             public init(n: i32) => self.n = n
             public func start(self: ref/Self) -> Down{self} => Down.init(self.n@ref)
-        struct Walk<C> {origin a}
-            C is Source
+        struct Walk<C is Source> {origin a}
             C.(Source).Walker{a}.(Steps).Item is i32
             public var it: C.(Source).Walker{a}
             public var last: i32
             public init(it: C.(Source).Walker{a})
                 self.it = it@move
                 self.last = 0
-        func use<C>(x: ref{origin b}/C, y: ref{origin c}/C, on: bool) -> i32
-            C is Source
-            C.(Source).Walker{b}.(Steps).Item is i32
-            C.(Source).Walker{c}.(Steps).Item is i32
+        func use<C is Source>(x: ref/C, y: ref/C, on: bool) -> i32
+            C.(Source).Walker{x}.(Steps).Item is i32
+            C.(Source).Walker{y}.(Steps).Item is i32
             var v = Walk<C>.init(x.start())
             var w = Walk<C>.init(y.start())
             w.last = 3
@@ -191,21 +182,19 @@ public partial class TypeIdentityTest
         contract Reader
             associate View{origin s}
             associate Item{origin s}
-            func item(y: ref{origin s}/i32) -> Self.Item{s}
+            func item(y: ref/i32) -> Self.Item{y}
         struct Plain
             Self is Reader
             associate View{origin s} is Option<ref{s}/i32>
             associate Item{origin s} is ref{s}/i32
-            public func item(y: ref{origin s}/i32) -> ref{s}/i32 => y
-        struct Cursor<P> {origin a}
-            P is Reader
+            public func item(y: ref/i32) -> ref{y}/i32 => y
+        struct Cursor<P is Reader> {origin a}
             P.(Reader).View{a} is Option<P.(Reader).Item{a}>
             public var text: ref{a}/i32
             public init(text: ref{a}/i32) => self.text = text
-        func use<P>(x: ref{origin b}/i32, y: ref{origin c}/i32, on: bool) -> i32
-            P is Reader
-            P.(Reader).View{b} is Option<P.(Reader).Item{b}>
-            P.(Reader).View{c} is Option<P.(Reader).Item{c}>
+        func use<P is Reader>(x: ref/i32, y: ref/i32, on: bool) -> i32
+            P.(Reader).View{x} is Option<P.(Reader).Item{x}>
+            P.(Reader).View{y} is Option<P.(Reader).Item{y}>
             var v = Cursor<P>.init(x)
             var w = Cursor<P>.init(y)
             return v.text@follow + w.text@follow
@@ -240,7 +229,7 @@ public partial class TypeIdentityTest
     {
         foreach (var number in new[] { "y", "short" })
         {
-            var errors = CompilationTestHelper.PublishedErrors(MinimalEmissionTest.Analyze(Shown("origin b", premises + "    var v = h@move\n    v.text = NUMBER\n", number)));
+            var errors = CompilationTestHelper.PublishedErrors(MinimalEmissionTest.Analyze(Shown("b", premises + "    var v = h@move\n    v.text = NUMBER\n", number)));
             Assert.Equal(number == "short", errors.Length != 0);
             Assert.All(errors, x => Assert.Equal("UnprovenConstraint_Kd", x.Code));
         }
@@ -253,7 +242,7 @@ public partial class TypeIdentityTest
     public void APartIsThePartForEver(string number, string record)
     {
         const string Part = "P.(Kind).Part";
-        var program = Shown("origin b", $"    {Part}{{b}} is {Part}{{static}}\n    var v = h@move\n    v.text = NUMBER\n", number).Replace("} is ref{static}/i32", "} is " + Part + "{static}")
+        var program = Shown("b", $"    {Part}{{b}} is {Part}{{static}}\n    var v = h@move\n    v.text = NUMBER\n", number).Replace("} is ref{static}/i32", "} is " + Part + "{static}")
             .Replace("Store.kept = P.give(self.text)", "P.keep(P.give(self.text))");
         CompilationTestHelper.AssertRecordsAtLines(number, program, record);
     }
@@ -286,11 +275,11 @@ public partial class TypeIdentityTest
 
     // The part stands in a Field of a base, of a base's base, comes from the base's own method, in a Case and in the holder's own Case.
     [Theory]
-    [InlineData("a Field of the base", "struct H<P> {origin a}: Box<P.(K).X{a}>\n    P is K\n    P.(K).X{a} is Snk{static}\n    public let v: Option<ref{a}/i32>\n    public init(x: P.(K).X{a}) : base(x@move)\n        self.v = .None\n", "init(x@move)", "P.eat(g.x@move, NUMBER)")]
-    [InlineData("a Field of the base's base", "struct H<P> {origin a}: Outer<P.(K).X{a}>\n    P is K\n    P.(K).X{a} is Snk{static}\n    public let v: Option<ref{a}/i32>\n    public init(x: P.(K).X{a}) : base(x@move)\n        self.v = .None\n", "init(x@move)", "P.eat(g.x@move, NUMBER)")]
-    [InlineData("the base's method", "struct H<P> {origin a}: Box<P.(K).X{a}>\n    P is K\n    P.(K).X{a} is Snk{static}\n    public let v: Option<ref{a}/i32>\n    public init(x: P.(K).X{a}) : base(x@move)\n        self.v = .None\n", "init(x@move)", "P.look(g.out(), NUMBER)")]
-    [InlineData("a Case that a Field holds", "struct H<P> {origin a}\n    P is K\n    P.(K).X{a} is Snk{static}\n    public let x: E<P>{a}\n    public let v: Option<ref{a}/i32>\n    public init(x: P.(K).X{a})\n        self.v = .None\n        self.x = .One(x@move)\n", "init(x@move)", "match g.x@move\n        .One(let w) => P.eat(w@move, NUMBER)\n        .Two(let r) => e")]
-    [InlineData("the holder's Case", "enum H<P> {origin a}\n    P is K\n    P.(K).X{a} is Snk{static}\n    Full(P.(K).X{a}, Option<ref{a}/i32>)\n", "Full(x@move, .None)", "match g@move\n        .Full(let x, let v) => P.eat(x@move, NUMBER)")]
+    [InlineData("a Field of the base", "struct H<P is K> {origin a}: Box<P.(K).X{a}>\n    P.(K).X{a} is Snk{static}\n    public let v: Option<ref{a}/i32>\n    public init(x: P.(K).X{a}) : base(x@move)\n        self.v = .None\n", "init(x@move)", "P.eat(g.x@move, NUMBER)")]
+    [InlineData("a Field of the base's base", "struct H<P is K> {origin a}: Outer<P.(K).X{a}>\n    P.(K).X{a} is Snk{static}\n    public let v: Option<ref{a}/i32>\n    public init(x: P.(K).X{a}) : base(x@move)\n        self.v = .None\n", "init(x@move)", "P.eat(g.x@move, NUMBER)")]
+    [InlineData("the base's method", "struct H<P is K> {origin a}: Box<P.(K).X{a}>\n    P.(K).X{a} is Snk{static}\n    public let v: Option<ref{a}/i32>\n    public init(x: P.(K).X{a}) : base(x@move)\n        self.v = .None\n", "init(x@move)", "P.look(g.out(), NUMBER)")]
+    [InlineData("a Case that a Field holds", "struct H<P is K> {origin a}\n    P.(K).X{a} is Snk{static}\n    public let x: E<P>{a}\n    public let v: Option<ref{a}/i32>\n    public init(x: P.(K).X{a})\n        self.v = .None\n        self.x = .One(x@move)\n", "init(x@move)", "match g.x@move\n        .One(let w) => P.eat(w@move, NUMBER)\n        .Two(let r) => e")]
+    [InlineData("the holder's Case", "enum H<P is K> {origin a}\n    P.(K).X{a} is Snk{static}\n    Full(P.(K).X{a}, Option<ref{a}/i32>)\n", "Full(x@move, .None)", "match g@move\n        .Full(let x, let v) => P.eat(x@move, NUMBER)")]
     public void ASinkIsShownNoNumberThatEnds(string holds, string holder, string made, string take)
     {
         CompilationTestHelper.AssertRecordsAtLines(holds, Fed(holder, made, $"var g = h@move\n    return {take}", "y"), "UnprovenConstraint_Kd: var g = h@move");
@@ -304,7 +293,7 @@ public partial class TypeIdentityTest
     public void ARowOfHoldersIsShownNoNumberThatEnds(string number, string record)
         => CompilationTestHelper.AssertRecordsAtLines(
             number,
-            Fed("struct H<P> {origin a}\n    P is K\n    P.(K).X{a} is Snk{static}\n    public let x: P.(K).X{a}\n    public let v: Option<ref{a}/i32>\n    public init(x: P.(K).X{a})\n        self.v = .None\n        self.x = x@move\n", "init(x@move)", "var l: Array<H<P>> = [h@move]\n    return P.look(l[0].x@ref, NUMBER)", number),
+            Fed("struct H<P is K> {origin a}\n    P.(K).X{a} is Snk{static}\n    public let x: P.(K).X{a}\n    public let v: Option<ref{a}/i32>\n    public init(x: P.(K).X{a})\n        self.v = .None\n        self.x = x@move\n", "init(x@move)", "var l: Array<H<P>> = [h@move]\n    return P.look(l[0].x@ref, NUMBER)", number),
             record);
 
     [Fact]
@@ -312,10 +301,10 @@ public partial class TypeIdentityTest
         => ScalarEmissionTest.EmitFixture("TypeIdentityStatedElsewhere", Shown("static", Stated + "    var v = Sign<P>.init(long)\n    v.text = NUMBER\n", "long"), "5\n");
 
     private static string Shown(string held, string body, string number, string other = "ref{a}")
-        => Signs.Replace("OTHER", other) + $"func use<P>(short: ref/i32, long: ref{{static}}/i32, h: Sign<P>{{{held}}}, y: ref{{{held.Split(' ')[^1]}}}/i32) -> ()\n    P is Kind\n" + body.Replace("NUMBER", number) + "public func main()\n    let n: i32 = 7\n    use<Word>(n@ref, Store.zero@ref, Sign<Word>.init(Store.zero@ref), Store.zero@ref)\n    Console.writeLine(\"\\(Store.kept@follow)\")\n";
+        => Signs.Replace("OTHER", other) + $"func use<P is Kind>{(held == "static" ? string.Empty : " {origin b} ")}(short: ref/i32, long: ref{{static}}/i32, h: Sign<P>{{{held}}}, y: ref{{{held}}}/i32) -> ()\n" + body.Replace("NUMBER", number) + "public func main()\n    let n: i32 = 7\n    use<Word>(n@ref, Store.zero@ref, Sign<Word>.init(Store.zero@ref), Store.zero@ref)\n    Console.writeLine(\"\\(Store.kept@follow)\")\n";
 
     private static string Fed(string holder, string made, string body, string number)
-        => Sinks + holder + $"func mk<P>(x: P.(K).X{{static}}) -> H<P>{{static}}\n    P is K\n    P.(K).X{{static}} is Snk{{static}}\n    return H<P>.{made}\n" +
-            $"func gen<P>(h: H<P>{{static}}, y: ref{{origin q}}/i32, e: ref{{static}}/i32) -> ref{{static}}/i32\n    P is K\n    P.(K).X{{static}} is Snk{{static}}\n    {body.Replace("NUMBER", number)}\n" +
+        => Sinks + holder + $"func mk<P is K>(x: P.(K).X{{static}}) -> H<P>{{static}}\n    P.(K).X{{static}} is Snk{{static}}\n    return H<P>.{made}\n" +
+            $"func gen<P is K>(h: H<P>{{static}}, y: ref/i32, e: ref{{static}}/i32) -> ref{{static}}/i32\n    P.(K).X{{static}} is Snk{{static}}\n    {body.Replace("NUMBER", number)}\n" +
             "group Store\n    public let zero: i32 = 5\nfunc same(r: ref{static}/i32) -> ref{static}/i32 => r\npublic func main()\n    let n: i32 = 7\n    Console.writeLine(\"\\(gen<S>(mk<S>(Snk.init(same)), n@ref, Store.zero@ref)@follow)\")\n";
 }

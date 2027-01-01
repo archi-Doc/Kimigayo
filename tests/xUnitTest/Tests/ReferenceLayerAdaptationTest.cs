@@ -27,22 +27,22 @@ public class ReferenceLayerAdaptationTest
     private const string Viewed = "struct Viewed\n    public var n: i32 = 0\n    public init() => ()\n    public func peek(self: ref/Self) -> i32 => self.n\n    public func poke(self: objuniq/Self) => ()\n    public func look(self: objref/Self) -> i32 => self.n\n";
     private const string Bump = "contract Bump\n    func bump(self: uniq/Self)\n";
     private const string Bumped = Bump + "struct Meter\n    Self is Bump\n    public var n: i32 = 0\n    public init() => ()\n    public func bump(self: uniq/Self) => self.n += 1\n";
-    private const string PairBump = Bumped + "func f<s/T, U>(g: uniq/s{origin b}/U, m: s/T) -> ()\n    s is owner or uniq\n    U is Bump\n    g.bump()\n";
-    private const string Bound = "func f(values: uniq/Array<uniq{origin b}/uniq{origin a}/Meter>)";
-    private const string LentBound = Lent + "func f(values: uniq/Array<uniq{origin b}/uniq{origin a}/Lent>)";
-    private const string LentOne = Lent + "func f(values: uniq/Array<uniq{origin a}/Lent>)";
+    private const string PairBump = Bumped + "func f<s/T, U is Bump>(g: uniq/s/U, m: s/T) -> ()\n    s is owner or uniq\n    g.bump()\n";
+    private const string Bound = "func f(values: uniq/Array<uniq/uniq/Meter>)";
+    private const string LentBound = Lent + "func f(values: uniq/Array<uniq/uniq/Lent>)";
+    private const string LentOne = Lent + "func f(values: uniq/Array<uniq/Lent>)";
 
     // The declarations of the transferred references' rows, ending in the body of `f`.
     private const string Transferred = "struct Node\n    public var id: i64\n    public init(id: i64) => self.id = id\n" +
         "func pass<T>(v: T) -> T => v@move\nfunc use(v: i64) -> () => ()\nfunc read(v: ref/i64) -> () => ()\nfunc write(v: uniq/i64) -> () => ()\nfunc own(v: Node) -> () => ()\n" +
-        "func refer<T>(v: ref/T) -> i32 => 1\nfunc twice<T>(v: T) -> T\n    T is PrimitiveInteger\n    return v + v\n" +
-        "func over(v: uniq/uniq{origin a}/i64) -> bool => true\nfunc over(v: ref/i64) -> i64 => 1\n" +
-        "func f(c: bool, d: i32, n: ref/i64, u: uniq/i64, u2: uniq/i64, uu: uniq{origin b}/uniq{origin a}/i64, o: objuniq/Node, no: uniq/Node, nv: (Never, i32)) -> ()\n    ";
+        "func refer<T>(v: ref/T) -> i32 => 1\nfunc twice<T is PrimitiveInteger>(v: T) -> T\n    return v + v\n" +
+        "func over(v: uniq/uniq/i64) -> bool => true\nfunc over(v: ref/i64) -> i64 => 1\n" +
+        "func f(c: bool, d: i32, n: ref/i64, u: uniq/i64, u2: uniq/i64, uu: uniq/uniq/i64, o: objuniq/Node, no: uniq/Node, nv: (Never, i32)) -> ()\n    ";
 
     private const string SequenceBelow =
-        "func bump(uu: uniq{origin b}/uniq{origin a}/Array<i32>)\n    uu[0] = uu[1] + 40\n" +
-        "func last(rr: ref{origin b}/ref{origin a}/[3 of i32]) -> i32 => rr[2]\n" +
-        "func count(rr: ref{origin b}/ref{origin a}/[3 of i32]) -> isize => rr.length\n" +
+        "func bump(uu: uniq/uniq/Array<i32>)\n    uu[0] = uu[1] + 40\n" +
+        "func last(rr: ref/ref/[3 of i32]) -> i32 => rr[2]\n" +
+        "func count(rr: ref/ref/[3 of i32]) -> isize => rr.length\n" +
         "func first<s/T>(x: s/Array<i32>, m: s/T) -> i32\n    s is owner or uniq\n    return x[0]\n" +
         "func size<s/T>(x: s/Array<i32>, m: s/T) -> isize\n    s is owner or uniq\n    return x.length\n" +
         "var values: Array<i32> = [1, 2]\nvar r = values@uniq\nbump(r@uniq)\nrequire values[0] == 42 and values[1] == 2 else => $abort(\"write\")\n" +
@@ -57,10 +57,10 @@ public class ReferenceLayerAdaptationTest
     [InlineData("SharedThroughExclusive", Node + "var first = Node.init(1)\nvar second = Node.init(2)\nlet nodes: [2 of uniq/Node] = [first@uniq, second@uniq]\nvar total: i32 = 0\nfor node in nodes\n    total += validate(node)\nrequire total == 3 else => $abort(\"total\")\nConsole.writeLine(\"ok\")", "ok\n")]
     [InlineData("InnerSharedCopied", "let x = \"a\"\nlet y = \"b\"\nlet names: [2 of ref/string] = [x@ref, y@ref]\nfor name in names\n    let view: ref/string = name\n    Console.writeLine(view)", "a\nb\n")]
     [InlineData("SharedBelowExclusive", "var n = 7\nlet r = n@ref\nvar holder: [1 of ref/i32] = [r]\nfor h in holder@uniq\n    let inner: ref/i32 = h\n    require inner == 7 else => $abort(\"inner\")\nConsole.writeLine(\"ok\")", "ok\n")]
-    [InlineData("OptionPayload", Node + "func report(found: ref{origin a}/Node?) -> i32\n    return match found\n        .Some(let hit) => validate(hit)\n        .None => 0\nvar total: i32 = 0\nlet third = Node.init(3)\nrequire validate(third@ref) == 3 else => $abort(\"direct\")\nConsole.writeLine(\"ok\")", "ok\n")]
+    [InlineData("OptionPayload", Node + "func report(found: ref/Node?) -> i32\n    return match found\n        .Some(let hit) => validate(hit)\n        .None => 0\nvar total: i32 = 0\nlet third = Node.init(3)\nrequire validate(third@ref) == 3 else => $abort(\"direct\")\nConsole.writeLine(\"ok\")", "ok\n")]
     [InlineData("UniqTemporary", Node + "func pass(n: uniq/Node) -> uniq/Node => n\nvar a = Node.init(4)\nrequire validate(pass(a@uniq)) == 4 else => $abort(\"temporary\")\nConsole.writeLine(\"ok\")", "ok\n")]
     [InlineData("DictionaryIndex", "func get(m: ref/Dictionary<i32, i32>) -> i32 => m[1]\nlet m = [1: 42]\nrequire get(m) == 42 else => $abort(\"value\")", "")]
-    [InlineData("DictionaryNestedIndex", "func get(m: ref/ref{origin b}/Dictionary<i32, i32>) -> i32 => m[1]\nlet m = [1: 42]\nlet inner = m@ref\nlet outer = inner@ref\nrequire get(outer) == 42 else => $abort(\"value\")", "")]
+    [InlineData("DictionaryNestedIndex", "func get(m: ref/ref/Dictionary<i32, i32>) -> i32 => m[1]\nlet m = [1: 42]\nlet inner = m@ref\nlet outer = inner@ref\nrequire get(outer) == 42 else => $abort(\"value\")", "")]
     public void OneSharedReferenceThroughLayers(string name, string source, string stdout)
         => ScalarEmissionTest.EmitFixture("ReferenceLayer" + name, source, stdout);
 
@@ -72,17 +72,17 @@ public class ReferenceLayerAdaptationTest
     // a call result is followed from its temporary (3.4.1); an Exclusive `for` Subject is its entry's receiver through them, and the
     // loop writes every element (14.6.2, 15.1.6).
     [Theory]
-    [InlineData("Array", Meter + "func f(values: uniq/Array<uniq{origin b}/uniq{origin a}/Meter>) => values[0].bump()\nvar m = Meter.init()\nvar r = m@uniq\nvar rr = r@uniq\nvar vals = [rr@move]\nf(vals@uniq)\nrequire m.n == 1 else => $abort(\"lost\")\nConsole.writeLine(\"ok\")")]
-    [InlineData("UserIndex", Meter + Two + "func f(values: uniq/Two<uniq{origin b}/uniq{origin a}/Meter>) => values[0].bump()\nvar m = Meter.init()\nvar r = m@uniq\nvar rr = r@uniq\nvar two = Two.init(rr@move)\nf(two@uniq)\nrequire two.uniqCalls == 1 else => $abort(\"no indexUniq\")\nrequire m.n == 1 else => $abort(\"lost\")\nConsole.writeLine(\"ok\")")]
-    [InlineData("Dictionary", Meter + "func f(values: uniq/Dictionary<i32, uniq{origin b}/uniq{origin a}/Meter>) => values[1].bump()\nvar m = Meter.init()\nvar r = m@uniq\nvar rr = r@uniq\nvar d = [1: rr@move]\nf(d@uniq)\nrequire m.n == 1 else => $abort(\"lost\")\nConsole.writeLine(\"ok\")")]
+    [InlineData("Array", Meter + "func f(values: uniq/Array<uniq/uniq/Meter>) => values[0].bump()\nvar m = Meter.init()\nvar r = m@uniq\nvar rr = r@uniq\nvar vals = [rr@move]\nf(vals@uniq)\nrequire m.n == 1 else => $abort(\"lost\")\nConsole.writeLine(\"ok\")")]
+    [InlineData("UserIndex", Meter + Two + "func f(values: uniq/Two<uniq/uniq/Meter>) => values[0].bump()\nvar m = Meter.init()\nvar r = m@uniq\nvar rr = r@uniq\nvar two = Two.init(rr@move)\nf(two@uniq)\nrequire two.uniqCalls == 1 else => $abort(\"no indexUniq\")\nrequire m.n == 1 else => $abort(\"lost\")\nConsole.writeLine(\"ok\")")]
+    [InlineData("Dictionary", Meter + "func f(values: uniq/Dictionary<i32, uniq/uniq/Meter>) => values[1].bump()\nvar m = Meter.init()\nvar r = m@uniq\nvar rr = r@uniq\nvar d = [1: rr@move]\nf(d@uniq)\nrequire m.n == 1 else => $abort(\"lost\")\nConsole.writeLine(\"ok\")")]
     [InlineData("VarRoot", Meter + "var m = Meter.init()\nvar r = m@uniq\nvar rr = r@uniq\nvar vals = [rr@move]\nvals[0].bump()\nrequire m.n == 1 else => $abort(\"lost\")\nConsole.writeLine(\"ok\")")]
-    [InlineData("TypeParameter", Bumped + "func f<U>(g: uniq/uniq{origin b}/U) -> ()\n    U is Bump\n    g.bump()\nvar m = Meter.init()\nvar r = m@uniq\nf(r@uniq)\nrequire m.n == 1 else => $abort(\"lost\")\nConsole.writeLine(\"ok\")")]
+    [InlineData("TypeParameter", Bumped + "func f<U is Bump>(g: uniq/uniq/U) -> ()\n    g.bump()\nvar m = Meter.init()\nvar r = m@uniq\nf(r@uniq)\nrequire m.n == 1 else => $abort(\"lost\")\nConsole.writeLine(\"ok\")")]
     [InlineData("TwoCalls", Meter + Bound + "\n    values[0].bump()\n    values[0].bump()\nvar m = Meter.init()\nvar r = m@uniq\nvar rr = r@uniq\nvar vals = [rr@move]\nf(vals@uniq)\nrequire m.n == 2 else => $abort(\"lost\")\nConsole.writeLine(\"ok\")")]
-    [InlineData("SetterCompound", Gauge + "func f(values: uniq/Array<uniq{origin b}/uniq{origin a}/Gauge>)\n    values[0].level = 5\n    values[0].level += 1\nvar g = Gauge.init()\nvar r = g@uniq\nvar rr = r@uniq\nvar vals = [rr@move]\nf(vals@uniq)\nrequire g.hits == 6 else => $abort(\"lost\")\nConsole.writeLine(\"ok\")")]
+    [InlineData("SetterCompound", Gauge + "func f(values: uniq/Array<uniq/uniq/Gauge>)\n    values[0].level = 5\n    values[0].level += 1\nvar g = Gauge.init()\nvar r = g@uniq\nvar rr = r@uniq\nvar vals = [rr@move]\nf(vals@uniq)\nrequire g.hits == 6 else => $abort(\"lost\")\nConsole.writeLine(\"ok\")")]
     [InlineData("PairOwnerInstance", PairBump + "var m1 = Meter.init()\nlet one: i32 = 1\nf<i32, Meter>(m1@uniq, one)\nrequire m1.n == 1 else => $abort(\"owner\")\nConsole.writeLine(\"ok\")")]
-    [InlineData("PairUniqInstance", PairBump + "func run(x: uniq{origin q}/i32) -> i32\n    var m2 = Meter.init()\n    var r2 = m2@uniq\n    f<uniq{q}/i32, Meter>(r2@uniq, x)\n    return m2.n\nvar n: i32 = 5\nrequire run(n@uniq) == 1 else => $abort(\"uniq\")\nConsole.writeLine(\"ok\")")]
-    [InlineData("CallResult", Bumped + "func pass<U>(r: uniq{origin b}/uniq{origin a}/U) -> uniq{b}/uniq{a}/U => r\nfunc f<U>(r: uniq{origin b}/uniq{origin a}/U) -> ()\n    U is Bump\n    pass(r).bump()\nvar m = Meter.init()\nvar r1 = m@uniq\nf(r1@uniq)\nrequire m.n == 1 else => $abort(\"lost\")\nConsole.writeLine(\"ok\")")]
-    [InlineData("ForArray", "func f(values: uniq{origin b}/uniq{origin a}/Array<i32>)\n    for v in values\n        v@follow += 1\nvar arr: Array<i32> = [1, 2]\nvar r = arr@uniq\nf(r@uniq)\nrequire arr[0] == 2 and arr[1] == 3 else => $abort(\"lost\")\nConsole.writeLine(\"ok\")")]
+    [InlineData("PairUniqInstance", PairBump + "func run(x: uniq/i32) -> i32\n    var m2 = Meter.init()\n    var r2 = m2@uniq\n    f<uniq{x}/i32, Meter>(r2@uniq, x)\n    return m2.n\nvar n: i32 = 5\nrequire run(n@uniq) == 1 else => $abort(\"uniq\")\nConsole.writeLine(\"ok\")")]
+    [InlineData("CallResult", Bumped + "func pass<U> {origin a} (r: uniq/uniq{a}/U) -> uniq{r}/uniq{a}/U => r\nfunc f<U is Bump>(r: uniq/uniq/U) -> ()\n    pass(r).bump()\nvar m = Meter.init()\nvar r1 = m@uniq\nf(r1@uniq)\nrequire m.n == 1 else => $abort(\"lost\")\nConsole.writeLine(\"ok\")")]
+    [InlineData("ForArray", "func f(values: uniq/uniq/Array<i32>)\n    for v in values\n        v@follow += 1\nvar arr: Array<i32> = [1, 2]\nvar r = arr@uniq\nf(r@uniq)\nrequire arr[0] == 2 and arr[1] == 3 else => $abort(\"lost\")\nConsole.writeLine(\"ok\")")]
     public void AnExclusiveReceiverIsOneReferenceThroughLayers(string name, string source)
         => ScalarEmissionTest.EmitFixture("ReferenceLayerExclusiveReceiver" + name, source, "ok\n");
 
@@ -94,53 +94,53 @@ public class ReferenceLayerAdaptationTest
     // (15.6.2, 15.6.7), an index without indexUniq (4.7.1 step 3). The reference carries 10.2's dependency and its Loan (15.6.3): a result
     // reached through it is contained in `values`, not in `a` alone, and access through the parent waits for the child's last use.
     [Theory]
-    [InlineData("func f(values: uniq/Array<uniq{origin c}/uniq{origin b}/uniq{origin a}/Meter>) => values[0].bump()", null)]
-    [InlineData("func f(values: uniq/Array<uniq{origin b}/uniq{origin a}/Array<i32>>) => values[0].append(1)", null)]
-    [InlineData("enum Mode\n    A\n    B\n    public func flip(self: uniq/Self) => self@follow = Mode.B\nfunc f(values: uniq/Array<uniq{origin b}/uniq{origin a}/Mode>) => values[0].flip()", null)]
+    [InlineData("func f(values: uniq/Array<uniq/uniq/uniq/Meter>) => values[0].bump()", null)]
+    [InlineData("func f(values: uniq/Array<uniq/uniq/Array<i32>>) => values[0].append(1)", null)]
+    [InlineData("enum Mode\n    A\n    B\n    public func flip(self: uniq/Self) => self@follow = Mode.B\nfunc f(values: uniq/Array<uniq/uniq/Mode>) => values[0].flip()", null)]
     [InlineData("func take(m: uniq/Meter) => m.bump()\n" + Bound + " => take(values[0])", nameof(Kimi.DiagnosticCode.NoApplicableOverload_Kd))]
     [InlineData(Bound + " => Meter.bump(values[0])", nameof(Kimi.DiagnosticCode.NoApplicableOverload_Kd))]
-    [InlineData("func f(values: uniq/Array<ref{origin b}/uniq{origin a}/Meter>) => values[0].bump()", nameof(Kimi.DiagnosticCode.SharedPathAccess_Kd))]
-    [InlineData("func f(values: ref/Array<uniq{origin b}/uniq{origin a}/Meter>) => values[0].bump()", nameof(Kimi.DiagnosticCode.SharedPathAccess_Kd))]
-    [InlineData("func f(values: uniq/Array<uniq{origin c}/ref{origin b}/uniq{origin a}/Meter>) => values[0].bump()", nameof(Kimi.DiagnosticCode.SharedPathAccess_Kd))]
-    [InlineData("func f(values: ref/Dictionary<i32, uniq{origin b}/uniq{origin a}/Meter>) => values[1].bump()", nameof(Kimi.DiagnosticCode.SharedPathAccess_Kd))]
-    [InlineData(Gauge + "func f(values: ref/Array<uniq{origin b}/uniq{origin a}/Gauge>) => values[0].level = 5", nameof(Kimi.DiagnosticCode.SharedPathAccess_Kd))] // R7-M171, Q13 (recode): was InvalidAssignment_Kd
-    [InlineData("func g(rr: uniq{origin b}/uniq{origin a}/Meter)\n    let vals = [rr@move]\n    vals[0].bump()", nameof(Kimi.DiagnosticCode.InvalidAssignment_Kd))]
-    [InlineData("func g(r: uniq{origin a}/Meter)\n    let vals = [r@move]\n    vals[0].bump()", nameof(Kimi.DiagnosticCode.InvalidAssignment_Kd))]
-    [InlineData(Bound + "\n    let view: ref/(Array<uniq{b}/uniq{a}/Meter>) = values\n    values[0].bump()\n    _ = view", nameof(Kimi.DiagnosticCode.CallActivationConflict_Kd))]
-    [InlineData(Pot + "func f(values: uniq/Array<uniq{origin b}/uniq{origin a}/Pot>) => values[0].absorb(values[1])", nameof(Kimi.DiagnosticCode.CallActivationConflict_Kd))]
-    [InlineData(Pot + "func f(values: uniq/Array<uniq{origin a}/Pot>) => values[0].absorb(values[1])", nameof(Kimi.DiagnosticCode.CallActivationConflict_Kd))]
-    [InlineData(One + "func f(values: uniq/One<uniq{origin b}/uniq{origin a}/Meter>) => values[0].bump()", nameof(Kimi.DiagnosticCode.SharedPathAccess_Kd))]
-    [InlineData(One + "func f(values: uniq/One<uniq{origin a}/Meter>) => values[0].bump()", nameof(Kimi.DiagnosticCode.SharedPathAccess_Kd))]
-    [InlineData(Bump + "func f<U>(g: uniq{origin b}/uniq{origin a}/U) -> ()\n    U is Bump\n    let h = g\n    h.bump()", null)]
-    [InlineData(Bump + "func f<U>(t: uniq{origin c}/(uniq{origin b}/uniq{origin a}/U, i32)) -> ()\n    U is Bump\n    t.0.bump()", null)]
-    [InlineData(Bump + "func f<U>(t: ref{origin c}/(uniq{origin b}/uniq{origin a}/U, i32)) -> ()\n    U is Bump\n    t.0.bump()", nameof(Kimi.DiagnosticCode.SharedPathAccess_Kd))]
+    [InlineData("func f(values: uniq/Array<ref/uniq/Meter>) => values[0].bump()", nameof(Kimi.DiagnosticCode.SharedPathAccess_Kd))]
+    [InlineData("func f(values: ref/Array<uniq/uniq/Meter>) => values[0].bump()", nameof(Kimi.DiagnosticCode.SharedPathAccess_Kd))]
+    [InlineData("func f(values: uniq/Array<uniq/ref/uniq/Meter>) => values[0].bump()", nameof(Kimi.DiagnosticCode.SharedPathAccess_Kd))]
+    [InlineData("func f(values: ref/Dictionary<i32, uniq/uniq/Meter>) => values[1].bump()", nameof(Kimi.DiagnosticCode.SharedPathAccess_Kd))]
+    [InlineData(Gauge + "func f(values: ref/Array<uniq/uniq/Gauge>) => values[0].level = 5", nameof(Kimi.DiagnosticCode.SharedPathAccess_Kd))] // R7-M171, Q13 (recode): was InvalidAssignment_Kd
+    [InlineData("func g(rr: uniq/uniq/Meter)\n    let vals = [rr@move]\n    vals[0].bump()", nameof(Kimi.DiagnosticCode.InvalidAssignment_Kd))]
+    [InlineData("func g(r: uniq/Meter)\n    let vals = [r@move]\n    vals[0].bump()", nameof(Kimi.DiagnosticCode.InvalidAssignment_Kd))]
+    [InlineData("func f {origin b, origin a} (values: uniq/Array<uniq{b}/uniq{a}/Meter>)\n    let view: ref/(Array<uniq{b}/uniq{a}/Meter>) = values\n    values[0].bump()\n    _ = view", nameof(Kimi.DiagnosticCode.CallActivationConflict_Kd))]
+    [InlineData(Pot + "func f(values: uniq/Array<uniq/uniq/Pot>) => values[0].absorb(values[1])", nameof(Kimi.DiagnosticCode.CallActivationConflict_Kd))]
+    [InlineData(Pot + "func f(values: uniq/Array<uniq/Pot>) => values[0].absorb(values[1])", nameof(Kimi.DiagnosticCode.CallActivationConflict_Kd))]
+    [InlineData(One + "func f(values: uniq/One<uniq/uniq/Meter>) => values[0].bump()", nameof(Kimi.DiagnosticCode.SharedPathAccess_Kd))]
+    [InlineData(One + "func f(values: uniq/One<uniq/Meter>) => values[0].bump()", nameof(Kimi.DiagnosticCode.SharedPathAccess_Kd))]
+    [InlineData(Bump + "func f<U is Bump>(g: uniq/uniq/U) -> ()\n    let h = g\n    h.bump()", null)]
+    [InlineData(Bump + "func f<U is Bump>(t: uniq/(uniq/uniq/U, i32)) -> ()\n    t.0.bump()", null)]
+    [InlineData(Bump + "func f<U is Bump>(t: ref/(uniq/uniq/U, i32)) -> ()\n    t.0.bump()", nameof(Kimi.DiagnosticCode.SharedPathAccess_Kd))]
     [InlineData(LentBound + " -> uniq{values}/Lent\n    return values[0].me()", null)]
-    [InlineData(LentBound + " -> uniq{a}/Lent\n    return values[0].me()", nameof(Kimi.DiagnosticCode.UnprovenOriginRelation_Kd))]
-    [InlineData(LentOne + " -> uniq{a}/Lent\n    return values[0].me()", nameof(Kimi.DiagnosticCode.UnprovenOriginRelation_Kd))]
+    [InlineData(Lent + "func f {origin a} (values: uniq/Array<uniq/uniq{a}/Lent>) -> uniq{a}/Lent\n    return values[0].me()", nameof(Kimi.DiagnosticCode.UnprovenOriginRelation_Kd))]
+    [InlineData(Lent + "func f {origin a} (values: uniq/Array<uniq{a}/Lent>) -> uniq{a}/Lent\n    return values[0].me()", nameof(Kimi.DiagnosticCode.UnprovenOriginRelation_Kd))]
     [InlineData(LentBound + " -> i32\n    let k = values[0].me()\n    let n = values[1].peek()\n    k.bump()\n    return n", nameof(Kimi.DiagnosticCode.ComparisonLoanConflict_Kd))]
     [InlineData(LentOne + " -> i32\n    let k = values[0].me()\n    let n = values[1].peek()\n    k.bump()\n    return n", nameof(Kimi.DiagnosticCode.ComparisonLoanConflict_Kd))]
     [InlineData(LentBound + " -> i32\n    let k = values[0].me()\n    k.bump()\n    return values[1].peek()", null)]
-    [InlineData("func f(values: uniq{origin b}/uniq{origin a}/Array<i32>)\n    for v in values\n        v@follow += 1", null)]
-    [InlineData("func f(values: uniq{origin b}/uniq{origin a}/Dictionary<i32, i32>)\n    for (k, v) in values\n        v@follow += k@follow", null)]
-    [InlineData("func f(values: uniq{origin c}/uniq{origin b}/uniq{origin a}/Array<i32>)\n    for _ in values\n        values.append(1)", nameof(Kimi.DiagnosticCode.ComparisonLoanConflict_Kd))]
+    [InlineData("func f(values: uniq/uniq/Array<i32>)\n    for v in values\n        v@follow += 1", null)]
+    [InlineData("func f(values: uniq/uniq/Dictionary<i32, i32>)\n    for (k, v) in values\n        v@follow += k@follow", null)]
+    [InlineData("func f(values: uniq/uniq/uniq/Array<i32>)\n    for _ in values\n        values.append(1)", nameof(Kimi.DiagnosticCode.ComparisonLoanConflict_Kd))]
     // SPEC 7.3.3, 3.4.3, 13.5.5 (PLAN G1137, G179 (5)): a receiver whose terminal below the layers is an object kind takes the
     // object-kind row there: an objuniq view or an owning obj handle grants uniq/Self and objuniq/Self, an rc handle ref/Self, and a
     // shared layer the shared receivers; a shared layer on the path or an rc or arc payload denies exclusive access (15.6.2); a
     // computed property's getter reads through them, its setter and update are a located limit, as at obj/Gauge (11.3.1, 13.7.2).
-    [InlineData("func f(values: uniq/Array<uniq{origin c}/uniq{origin b}/objuniq{origin a}/Meter>) => values[0].bump()", null)]
-    [InlineData("func f(r: uniq/uniq{origin b}/objuniq{origin a}/Meter) => r.bump()", null)]
-    [InlineData("func f(r: uniq/objuniq{origin a}/Meter) => r.bump()", null)]
-    [InlineData(Viewed + "func f(values: uniq/Array<uniq{origin c}/uniq{origin b}/objuniq{origin a}/Viewed>) -> i32 => values[0].peek()", null)]
+    [InlineData("func f(values: uniq/Array<uniq/uniq/objuniq/Meter>) => values[0].bump()", null)]
+    [InlineData("func f(r: uniq/uniq/objuniq/Meter) => r.bump()", null)]
+    [InlineData("func f(r: uniq/objuniq/Meter) => r.bump()", null)]
+    [InlineData(Viewed + "func f(values: uniq/Array<uniq/uniq/objuniq/Viewed>) -> i32 => values[0].peek()", null)]
     [InlineData(Viewed + "func f(slot: uniq/(rc/Viewed))\n    let n = slot.peek()", null)]
-    [InlineData(Viewed + "func f(slot: ref/uniq{origin a}/(rc/Viewed)) -> i32 => slot.peek()", null)]
-    [InlineData(Viewed + "func f(slot: uniq/uniq{origin a}/(obj/Viewed)) -> i32 => slot.peek()", null)]
+    [InlineData(Viewed + "func f(slot: ref/uniq/(rc/Viewed)) -> i32 => slot.peek()", null)]
+    [InlineData(Viewed + "func f(slot: uniq/uniq/(obj/Viewed)) -> i32 => slot.peek()", null)]
     [InlineData("func f(slot: uniq/(obj/Meter)) => slot.bump()", null)]
-    [InlineData(Viewed + "func f(slot: uniq/uniq{origin a}/(obj/Viewed)) => slot.poke()", null)]
-    [InlineData(Viewed + "func f(r: uniq/objuniq{origin a}/Viewed) => r.poke()", null)]
-    [InlineData(Viewed + "func f(r: ref/objuniq{origin a}/Viewed) -> i32 => r.peek()", null)]
-    [InlineData("func f(values: uniq/Array<uniq{origin c}/ref{origin b}/objuniq{origin a}/Meter>) => values[0].bump()", nameof(Kimi.DiagnosticCode.SharedPathAccess_Kd))]
-    [InlineData("func f(r: ref/objuniq{origin a}/Meter) => r.bump()", nameof(Kimi.DiagnosticCode.SharedPathAccess_Kd))]
-    [InlineData("func f(slot: ref/uniq{origin a}/(obj/Meter)) => slot.bump()", nameof(Kimi.DiagnosticCode.SharedPathAccess_Kd))]
+    [InlineData(Viewed + "func f(slot: uniq/uniq/(obj/Viewed)) => slot.poke()", null)]
+    [InlineData(Viewed + "func f(r: uniq/objuniq/Viewed) => r.poke()", null)]
+    [InlineData(Viewed + "func f(r: ref/objuniq/Viewed) -> i32 => r.peek()", null)]
+    [InlineData("func f(values: uniq/Array<uniq/ref/objuniq/Meter>) => values[0].bump()", nameof(Kimi.DiagnosticCode.SharedPathAccess_Kd))]
+    [InlineData("func f(r: ref/objuniq/Meter) => r.bump()", nameof(Kimi.DiagnosticCode.SharedPathAccess_Kd))]
+    [InlineData("func f(slot: ref/uniq/(obj/Meter)) => slot.bump()", nameof(Kimi.DiagnosticCode.SharedPathAccess_Kd))]
     [InlineData("func f(slot: uniq/(arc/Meter)) => slot.bump()", nameof(Kimi.DiagnosticCode.SharedPathAccess_Kd))]
     [InlineData(Viewed + "func f(slot: uniq/(rc/Viewed)) => slot.poke()", nameof(Kimi.DiagnosticCode.SharedPathAccess_Kd))] // R7-M209, Q13 (recode): was NoApplicableOverload_Kd
     [InlineData(Gauge + "func f(slot: uniq/(rc/Gauge))\n    let n = slot.level", null)]
@@ -149,13 +149,13 @@ public class ReferenceLayerAdaptationTest
     [InlineData(Gauge + "func f(slot: uniq/(obj/Gauge))\n    slot.level += 1", null)]
     // SPEC 7.3.3, 15.6.3: the valid twins of OriginRelationDiagnosticTest's object-kind receivers through layers, each result used within
     // b, which the met Origin satisfies; and an objref terminal, whose meet stops at the objref (its Origin a alone).
-    [InlineData(ObjectNode + "func f(r: ref{origin b}/objuniq{origin a}/Node) -> ref{b}/i32 => r.view()", null)]
-    [InlineData(ObjectNode + KeptView + "func f(r: ref{origin b}/objuniq{origin a}/Node, dst: uniq{origin c}/Keep{b}) => dst.v = r.view()", null)]
-    [InlineData(ObjectBase + "func f(r: ref{origin b}/objuniq{origin a}/Leaf) -> ref{b}/i32 => r.view()", null)]
-    [InlineData(ObjectNode + "func f(r: uniq{origin b}/objuniq{origin a}/Node) -> uniq{b}/i32 => r.slot()", null)]
-    [InlineData(ObjectNode + "func f(r: uniq{origin b}/uniq{origin a}/(obj/Node)) -> ref{b}/i32 => r.view()", null)]
-    [InlineData(ObjectNode + "func f(r: uniq{origin c}/ref{origin b}/objuniq{origin a}/Node) -> ref{b}/i32 => r.view()", null)]
-    [InlineData(ObjectNode + "func f(r: ref{origin b}/objref{origin a}/Node) -> ref{a}/i32 => r.view()", null)]
+    [InlineData(ObjectNode + "func f(r: ref/objuniq/Node) -> ref{r}/i32 => r.view()", null)]
+    [InlineData(ObjectNode + KeptView + "func f {origin b} (r: ref{b}/objuniq/Node, dst: uniq/Keep{b}) => dst.v = r.view()", null)]
+    [InlineData(ObjectBase + "func f(r: ref/objuniq/Leaf) -> ref{r}/i32 => r.view()", null)]
+    [InlineData(ObjectNode + "func f(r: uniq/objuniq/Node) -> uniq{r}/i32 => r.slot()", null)]
+    [InlineData(ObjectNode + "func f(r: uniq/uniq/(obj/Node)) -> ref{r}/i32 => r.view()", null)]
+    [InlineData(ObjectNode + "func f {origin b} (r: uniq/ref{b}/objuniq/Node) -> ref{b}/i32 => r.view()", null)]
+    [InlineData(ObjectNode + "func f {origin a} (r: ref/objref{a}/Node) -> ref{a}/i32 => r.view()", null)]
     public void AnExclusiveReceiverThroughLayersHasItsOneLayerVerdict(string body, string? code)
         => Assert.Equal(code is null ? Array.Empty<string>() : [code], DiagnosticCorpus.Check(Meter + body + "\npublic func main() => ()\n").Diagnostics.Select(static x => x.Code).Distinct());
 
@@ -267,7 +267,7 @@ public class ReferenceLayerAdaptationTest
     public void DictionaryIndexingCannotRecoverWriteThroughASharedLayer()
     {
         // SPEC 3.4.3, 4.7.1: Indexable follows reference layers but never recovers exclusive access through ref.
-        var c = MinimalEmissionTest.Analyze("func set(m: ref/uniq{origin b}/Dictionary<i32, i32>) => m[1] = 42\npublic func main() => ()");
+        var c = MinimalEmissionTest.Analyze("func set(m: ref/uniq/Dictionary<i32, i32>) => m[1] = 42\npublic func main() => ()");
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Contains(c.Binding.Issues, static x => x.Code == Kimi.DiagnosticCode.SharedPathAccess_Kd);
         Assert.DoesNotContain(c.Binding.Issues, static x => x.Code == Kimi.DiagnosticCode.Unsupported_Kd);
@@ -280,31 +280,31 @@ public class ReferenceLayerAdaptationTest
     // Unsupported_Kd before R7-P9 U6, or a missing Name for metadata through a pair layer: class 3). An element below a stored
     // reference is written through it (unchanged).
     [Theory]
-    [InlineData("func at(a: ref/ref{origin b}/[2 of i32]) -> i32 => a[1]")]
-    [InlineData("func count(a: ref/ref{origin b}/Array<i32>) -> isize => a.length")]
+    [InlineData("func at(a: ref/ref/[2 of i32]) -> i32 => a[1]")]
+    [InlineData("func count(a: ref/ref/Array<i32>) -> isize => a.length")]
     [InlineData("func at<s/T>(xs: s/Array<i32>) -> i32\n    s is owner or ref\n    return xs[0]")]
     [InlineData("func at<s/T>(xs: s/[2 of i32]) -> i32\n    s is owner or ref\n    return xs[0]")]
     [InlineData("func g<s/T>(value: s/T, x: s/Array<i32>)\n    s is owner or uniq\n    let a = x[0]")]
     [InlineData("func g<s/T>(value: s/T, x: s/Array<i32>)\n    s is owner or uniq\n    let n = x.length")]
     [InlineData("func g<s/T>(value: s/T, x: s/Array<i32>)\n    s is uniq\n    x[0] = 5")]
     [InlineData("func g<s/T>(value: s/T, x: s/Array<i32>)\n    s is owner or uniq\n    var y = x@move\n    y[0] = 5")]
-    [InlineData("func len(rr: ref/ref{origin c}/[3 of i32]) -> isize\n    return rr.length")]
-    [InlineData("func f(uu: uniq/uniq{origin c}/[3 of i32])\n    uu[0] = 5")]
-    [InlineData("func f(uu: uniq/uniq{origin c}/Array<i32>)\n    let e = uu[0]@uniq\n    e@follow = 1")]
-    [InlineData("func f(ru: ref/uniq{origin c}/[3 of i32]) -> isize\n    return ru.length")]
-    [InlineData("func f(rr: ref/ref{origin c}/Array<i32>)\n    let s = rr[0..1]\n    let t = rr[^1]")]
-    [InlineData("func f(r3: ref/ref{origin d}/ref{origin c}/Array<i32>) -> i32\n    let x: i32 = r3[0]\n    return x")]
-    [InlineData("func f(rr: ref/ref{origin c}/Array<i32>) -> bool\n    return rr[0] == 1")]
-    [InlineData("func f(s1: ref/Slice<i32>, ss: ref/ref{origin c}/Slice<i32>) -> isize\n    let x = s1[0]\n    let y = ss[0]\n    return ss.length")]
+    [InlineData("func len(rr: ref/ref/[3 of i32]) -> isize\n    return rr.length")]
+    [InlineData("func f(uu: uniq/uniq/[3 of i32])\n    uu[0] = 5")]
+    [InlineData("func f(uu: uniq/uniq/Array<i32>)\n    let e = uu[0]@uniq\n    e@follow = 1")]
+    [InlineData("func f(ru: ref/uniq/[3 of i32]) -> isize\n    return ru.length")]
+    [InlineData("func f(rr: ref/ref/Array<i32>)\n    let s = rr[0..1]\n    let t = rr[^1]")]
+    [InlineData("func f(r3: ref/ref/ref/Array<i32>) -> i32\n    let x: i32 = r3[0]\n    return x")]
+    [InlineData("func f(rr: ref/ref/Array<i32>) -> bool\n    return rr[0] == 1")]
+    [InlineData("func f(s1: ref/Slice<i32>, ss: ref/ref/Slice<i32>) -> isize\n    let x = s1[0]\n    let y = ss[0]\n    return ss.length")]
     [InlineData("func f(s1: ref/Slice<i32>, k: FromEnd<i32>) -> i32\n    let p = s1[k]@ref\n    let q: i32 = p\n    return q")]
-    [InlineData("func f(dd: ref/ref{origin c}/Dictionary<isize, i32>) -> isize\n    return dd.length")]
-    [InlineData("func f(m: uniq/Dictionary<isize, uniq{origin c}/Array<i32>>)\n    m[1][0] = 5")]
+    [InlineData("func f(dd: ref/ref/Dictionary<isize, i32>) -> isize\n    return dd.length")]
+    [InlineData("func f(m: uniq/Dictionary<isize, uniq/Array<i32>>)\n    m[1][0] = 5")]
 
     // M's m3w (MV1 with U6): the view's last use precedes the exclusive element borrow, and the copied i32 keeps no Loan.
     [InlineData("func run() -> i32\n    var values: Array<i32> = [1, 2, 3]\n    var r = values@uniq\n    let rr = r@uniq\n    let s = rr[0..2]\n    let x = s[0]\n    let e = rr[2]@uniq\n    e@follow = 1\n    return x")]
 
     // The review's N-f: Utf8Slice metadata through two layers.
-    [InlineData("func f(rr: ref/ref{origin c}/Text.Utf8Slice) -> isize\n    return rr.length")]
+    [InlineData("func f(rr: ref/ref/Text.Utf8Slice) -> isize\n    return rr.length")]
     public void SequenceAccessFollowsEveryLayer(string body)
         => Assert.Empty(DiagnosticCorpus.Check(body + "\npublic func main() => ()\n").Diagnostics.Select(static x => $"{x.Code} {x.Label}"));
 
@@ -315,16 +315,16 @@ public class ReferenceLayerAdaptationTest
     // through one layer at a resolved position (4.8.2, 3.5: InternalInvariant_Kd before, class 2).
     [Theory]
     [InlineData("func g<s/T>(value: s/T, x: s/Array<i32>)\n    s is owner or uniq\n    x[0] = 5", "InvalidAssignment_Kd", "x[0]")]
-    [InlineData("func len(rr: ref/ref{origin c}/[3 of i32])\n    let n: bool = rr.length", "TypeMismatch_Kd", "rr.length")]
-    [InlineData("func f(ru: ref/uniq{origin c}/Array<i32>)\n    ru[0] = 5", "SharedPathAccess_Kd", "ru[0]")]
-    [InlineData("func f(ur: uniq/ref{origin c}/Array<i32>)\n    ur[0] = 5", "SharedPathAccess_Kd", "ur[0]")]
-    [InlineData("func f(ur: uniq/ref{origin c}/Array<i32>)\n    let p = ur[0]@uniq", "SharedPathAccess_Kd", "ur[0]")]
+    [InlineData("func len(rr: ref/ref/[3 of i32])\n    let n: bool = rr.length", "TypeMismatch_Kd", "rr.length")]
+    [InlineData("func f(ru: ref/uniq/Array<i32>)\n    ru[0] = 5", "SharedPathAccess_Kd", "ru[0]")]
+    [InlineData("func f(ur: uniq/ref/Array<i32>)\n    ur[0] = 5", "SharedPathAccess_Kd", "ur[0]")]
+    [InlineData("func f(ur: uniq/ref/Array<i32>)\n    let p = ur[0]@uniq", "SharedPathAccess_Kd", "ur[0]")]
     [InlineData("func g<s/T>(value: s/T, x: s/Array<i32>)\n    s is ref\n    x[0] = 5", "SharedPathAccess_Kd", "x[0]")]
-    [InlineData("func g<s/T>(value: s/T, x: ref/s{origin c}/Array<i32>)\n    s is owner or uniq\n    x[0] = 5", "SharedPathAccess_Kd", "x[0]")]
-    [InlineData("func f(uu: uniq/uniq{origin c}/Slice<i32>)\n    uu[0] = 5", "SharedPathAccess_Kd", "uu[0]")]
-    [InlineData("func f(uu: uniq/uniq{origin c}/Array<string>)\n    let t = uu[0]@move", "ExclusivePathTake_Kd", "uu[0]@move")]
+    [InlineData("func g<s/T>(value: s/T, x: ref/s/Array<i32>)\n    s is owner or uniq\n    x[0] = 5", "SharedPathAccess_Kd", "x[0]")]
+    [InlineData("func f(uu: uniq/uniq/Slice<i32>)\n    uu[0] = 5", "SharedPathAccess_Kd", "uu[0]")]
+    [InlineData("func f(uu: uniq/uniq/Array<string>)\n    let t = uu[0]@move", "ExclusivePathTake_Kd", "uu[0]@move")]
     [InlineData("func g<s/T>(value: s/T, x: s/Array<string>)\n    s is owner or uniq\n    let t = x[0]", "TransferRequired_Kd", "x[0]")]
-    [InlineData("func f(rr: ref/ref{origin c}/Array<i32>)\n    let x: bool = rr[0]", "TypeMismatch_Kd", "rr[0]")]
+    [InlineData("func f(rr: ref/ref/Array<i32>)\n    let x: bool = rr[0]", "TypeMismatch_Kd", "rr[0]")]
     [InlineData("func f(p: ref/(raw/[2 of i32]))\n    unsafe\n        let x = p[0]", "NotIndexable_Kd", "p[0]")]
     [InlineData("func f(s1: ref/Slice<string>, k: FromEnd<i32>)\n    let v = s1[k]", "TransferRequired_Kd", "s1[k]")]
 

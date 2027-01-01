@@ -25,7 +25,7 @@ public class KeyedIndexingTest
         "let view = values[..]\nrequire view[last] == 40 and view[^2] == 30 and view[0@u64] == 10 else => $abort(\"slice\")\n" +
         "let dynamic: Array<i32> = [1, 2, 3]\nrequire dynamic[^1] == 3 and dynamic[1@i16] == 2 and dynamic[last] == 3 else => $abort(\"array\")\n" +
         "func at(items: ref/[4 of i32], position: FromEnd<i32>) -> i32 => items[position]\nrequire at(values, ^2) == 30 else => $abort(\"through reference\")\n" +
-        "func pick<P>(items: Slice<i32>, position: P) -> i32\n    P is Position\n    return items[position]\nlet everything = ..\nrequire pick(values[..], ^1) == 40 and pick(values[..], 1@u8) == 20 and pick(values[..], everything.start) == 10 else => $abort(\"generic\")\n" +
+        "func pick<P is Position>(items: Slice<i32>, position: P) -> i32\n    return items[position]\nlet everything = ..\nrequire pick(values[..], ^1) == 40 and pick(values[..], 1@u8) == 20 and pick(values[..], everything.start) == 10 else => $abort(\"generic\")\n" +
         "let text: [2 of string] = [\"First text.\", \"Last text.\"]\nlet words = text[..]\nConsole.writeLine(words[last])\nConsole.writeLine(words[^2])\n" +
         "let borrowed = words[0@usize]@ref\nConsole.writeLine(borrowed)\nConsole.writeLine(\"ok\")";
 
@@ -80,13 +80,13 @@ public class KeyedIndexingTest
     // SPEC 4.8.2: the read operations of fixed arrays and Array mean the same operation on their whole-range Slice, for
     // positions of every form, valid or not.
     private const string ReadApis =
-        "func value(o: Option<ref{origin a}/i32>) -> i32\n    match o\n        .Some(let x) => return x\n        .None => return -1\n" +
+        "func value(o: Option<ref/i32>) -> i32\n    match o\n        .Some(let x) => return x\n        .None => return -1\n" +
         "func size(o: Option<Slice<i32>>) -> isize\n    match o\n        .Some(let s)\n            let handle = s@follow\n            return handle.length\n        .None => return -1\n" +
         "func split(o: Option<(Slice<i32>, Slice<i32>)>) -> isize\n    match o\n        .Some(let parts) => return parts.0.length\n        .None => return -1\n" +
-        "func position<P>(fixed: ref/[4 of i32], array: ref/Array<i32>, p: P) -> bool\n    P is Position\n" +
+        "func position<P is Position>(fixed: ref/[4 of i32], array: ref/Array<i32>, p: P) -> bool\n" +
         "    let a = value(fixed.tryGet(p))\n    return a == value(fixed[..].tryGet(p)) and a == value(array.tryGet(p)) and a == value(array[..].tryGet(p)) and " +
         "split(fixed.trySplitAt(p)) == split(fixed[..].trySplitAt(p)) and split(array.trySplitAt(p)) == split(array[..].trySplitAt(p)) and split(fixed.trySplitAt(p)) == split(array.trySplitAt(p))\n" +
-        "func range<R>(fixed: ref/[4 of i32], array: ref/Array<i32>, r: R) -> bool\n    R is PositionRange\n" +
+        "func range<R is PositionRange>(fixed: ref/[4 of i32], array: ref/Array<i32>, r: R) -> bool\n" +
         "    let a = size(fixed.trySlice(r))\n    return a == size(fixed[..].trySlice(r)) and a == size(array.trySlice(r)) and a == size(array[..].trySlice(r))\n" +
         "let fixed: [4 of i32] = [10, 20, 30, 40]\nlet array: Array<i32> = [10, 20, 30, 40]\n" +
         "require position(fixed, array, 0) and position(fixed, array, 3) and position(fixed, array, ^1) and position(fixed, array, ^0) else => $abort(\"positions\")\n" +
@@ -120,7 +120,7 @@ public class KeyedIndexingTest
     // result sources.
     private const string RangeInference =
         "func take(r: Range<i64, u8>) -> i64 => r.start + r.end@i64\n" +
-        "func same<A, B>(r: ClosedRange<A, B>) -> A\n    A is PrimitiveInteger\n    B is A\n    return r.end\n" +
+        "func same<A is PrimitiveInteger, B is A>(r: ClosedRange<A, B>) -> A\n    return r.end\n" +
         "func show(r: Range<i64, i64>) -> i64 => r.end\n" +
         "let n: i64 = 5\nlet m: u16 = 4\nlet flag = true\n" +
         "require take(n..10) == 15 and take((n)..(10)) == 15 and same(1..=4@u8) == 4 and show(n..10) == 10 else => $abort(\"arguments\")\n" +
@@ -180,7 +180,7 @@ public class KeyedIndexingTest
     [InlineData("range", "PositionRange", "")]
     [InlineData("other", "Equatable", "NoApplicableOverload_Kd: let n = need<P>(p) | TypeMismatch_Kd: return (p, p)")]
     public void APositionIsReadFromItsBorrow(string name, string contract, string records)
-        => CompilationTestHelper.AssertRecordsAtLines(name, $"func need<T>(x: T) -> i32\n    T is Copy and Owned\n    return 0\nfunc twice<P>(p: ref/P) -> (P, P)\n    P is {contract}\n    let n = need<P>(p)\n    return (p, p)\n()", records);
+        => CompilationTestHelper.AssertRecordsAtLines(name, $"func need<T is Copy and Owned>(x: T) -> i32\n    return 0\nfunc twice<P is {contract}>(p: ref/P) -> (P, P)\n    let n = need<P>(p)\n    return (p, p)\n()", records);
 
     // SPEC 15.1.3: an explicit Move without a static Move Path is one Language error, and the rejected Move takes nothing, so
     // later uses of the array report no Move. The eligible counterpart moves.

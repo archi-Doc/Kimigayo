@@ -33,18 +33,15 @@ public partial class LocalRegionInferenceTest
             public func hold<T, U>(self: ref/Self, f: (T) -> U) -> Hold<T, U> => Hold<T, U>.init(f@move)
         struct Fill<V>
             public init() => ()
-            public func empty<F>(self: Self, set: F) -> Option<V>
-                F is Callable<(uniq/Option<V>) -> ()>
+            public func empty<F is Callable<(uniq/Option<V>) -> ()>>(self: Self, set: F) -> Option<V>
                 var out: Option<V> = .None
                 set(out@uniq)
                 return out@move
-            public func lent<F>(self: Self, set: F) -> Option<V>
-                F is Callable<(uniq/Option<V>, ref/i32) -> ()>
+            public func lent<F is Callable<(uniq/Option<V>, ref/i32) -> ()>>(self: Self, set: F) -> Option<V>
                 var out: Option<V> = .None
                 set(out@uniq, Table.zero@ref)
                 return out@move
-            public func next<F>(self: Self, first: V, step: F) -> V
-                F is Callable<(V) -> V>
+            public func next<F is Callable<(V) -> V>>(self: Self, first: V, step: F) -> V
                 return step(first@move)
         func hold<T, U>(f: (T) -> U) -> Hold<T, U> => Hold<T, U>.init(f@move)
         func two<T, U>(f: (T) -> U, g: (T) -> U) -> Two<T, U> => Two<T, U>.init(f@move, g@move)
@@ -53,8 +50,7 @@ public partial class LocalRegionInferenceTest
             let passed = f(sample@move)
             return Hold<T, bool>.init(f@move)
         func show<T>(value: T) => ()
-        func owned<T>(value: T) -> ()
-            T is Owned
+        func owned<T is Owned>(value: T) -> () => ()
         public func main() => ()
 
         """;
@@ -67,28 +63,24 @@ public partial class LocalRegionInferenceTest
     private const string Own = Keepers + """
         group Last
             public var shown: ref{static}/i32 = Table.zero@ref
-        struct Own<T, U, F>
-            F is Callable<(T) -> U>
+        struct Own<T, U, F is Callable<(T) -> U>>
             public let f: F
             public init(f: F) => self.f = f@move
             public func run(self: ref/Self, x: T) -> U => self.f(x@move)
-        struct Beside<T, F>
-            F is Callable<(T) -> ()>
+        struct Beside<T, F is Callable<(T) -> ()>>
             public let first: T
             public let f: F
             public init(first: T, f: F)
                 self.first = first@move
                 self.f = f@move
             public func run(self: ref/Self, x: T) => self.f(x@move)
-        struct Passing<T, U, F>
-            F is Callable<(T) -> U>
+        struct Passing<T, U, F is Callable<(T) -> U>>
             public let first: T
             public let f: F
             public init(first: T, f: F)
                 self.first = first@move
                 self.f = f@move
-        struct Pair<T, F>
-            F is Callable<uniq, (T) -> ()>
+        struct Pair<T, F is Callable<uniq, (T) -> ()>>
             public let a: (T) -> ()
             public var g: F
             public init(a: (T) -> (), g: F)
@@ -103,20 +95,15 @@ public partial class LocalRegionInferenceTest
             public func run(self: ref/Self, x: T) => self.f(x@move)
         struct Owns<T, U>
             public init() => ()
-            public func with<F>(self: Self, f: F) -> Own<T, U, F>
-                F is Callable<(T) -> U>
+            public func with<F is Callable<(T) -> U>>(self: Self, f: F) -> Own<T, U, F>
                 return Own<T, U, F>.init(f@move)
-            public func next<F>(self: Self, first: T, step: F) -> U
-                F is Callable<(T) -> U>
+            public func next<F is Callable<(T) -> U>>(self: Self, first: T, step: F) -> U
                 return step(first@move)
-            public func beside<F>(self: Self, first: T, f: F) -> Beside<T, F>
-                F is Callable<(T) -> ()>
+            public func beside<F is Callable<(T) -> ()>>(self: Self, first: T, f: F) -> Beside<T, F>
                 return Beside<T, F>.init(first@move, f@move)
-            public func passing<F>(self: Self, first: T, f: F) -> Passing<T, U, F>
-                F is Callable<(T) -> U>
+            public func passing<F is Callable<(T) -> U>>(self: Self, first: T, f: F) -> Passing<T, U, F>
                 return Passing<T, U, F>.init(first@move, f@move)
-            public func pair<F>(self: Self, a: (T) -> (), g: F) -> Pair<T, F>
-                F is Callable<uniq, (T) -> ()>
+            public func pair<F is Callable<uniq, (T) -> ()>>(self: Self, a: (T) -> (), g: F) -> Pair<T, F>
                 return Pair<T, F>.init(a@move, g@move)
 
         """;
@@ -152,7 +139,7 @@ public partial class LocalRegionInferenceTest
     [InlineData("one of two", RowAt, RowThen, "if a@follow > 0 => " + OverRow + " => r.name) else => " + OverRow + " => r.score@ref)", "kept.f(lender@ref)")]
     public void AKeptFunctionTakesWhatAnyCallLends(string form, string lender, string changed, string kept, string call)
     {
-        var program = Keepers + $"func use(a: ref{{origin s}}/i32, b: ref{{s}}/i32)\n    let kept = {kept}\n    var lender = {lender}\n    let given = {call}\n";
+        var program = Keepers + $"func use {{origin s}} (a: ref{{s}}/i32, b: ref{{s}}/i32)\n    let kept = {kept}\n    var lender = {lender}\n    let given = {call}\n";
         CompilationTestHelper.AssertRecordsAtLines(form, program + $"    show(given)\n    lender = {changed}\n", string.Empty);
         CompilationTestHelper.AssertRecordsAtLines($"{form}, written again", program + $"    lender = {changed}\n    show(given)\n", $"ComparisonLoanConflict_Kd: lender = {changed}");
     }
@@ -183,12 +170,12 @@ public partial class LocalRegionInferenceTest
     // SPEC 15.3.6, 10.8: a relation that a function which is handed on cannot prove by itself is evidence: a captured borrow that it stores or gives back, and an argument beside it.
     // SPEC 15.2.3, 15.6.5: an Origin that nothing gives a value, a fixed borrow stored there included, is not Owned and is fixed without a premise in a nested body, however the function is kept.
     [Theory]
-    [InlineData("stored", "let got = Fill<ref/i32>.init().empty(func [a] (out) => out@follow = .Some(a))", "let read = func [got] () -> Option<ref{s}/i32> => got", true)]
+    [InlineData("stored", "let got = Fill<ref/i32>.init().empty(func [a] (out) => out@follow = .Some(a))", "let read = func [got] () -> Option<ref{a}/i32> => got", true)]
     [InlineData("stored", "let got = Fill<ref/i32>.init().empty(func [a] (out) => out@follow = .Some(a))", "owned(got)", false)]
     [InlineData("a fixed one stored", "let got = Fill<ref/i32>.init().empty(func [] (out) => out@follow = .Some(Table.zero@ref))", "owned(got)", false)]
     [InlineData("a fixed one stored under a header", "let got = Fill<ref/i32>.init().empty(func [] (out: uniq/Option<ref/i32>) => out@follow = .Some(Table.zero@ref))", "owned(got)", false)]
     [InlineData("a fixed one stored where the Origin is written", "let got = Fill<ref{static}/i32>.init().empty(func [] (out) => out@follow = .Some(Table.zero@ref))", "owned(got)", true)]
-    [InlineData("a captured one given back", "let got = Fill<ref/i32>.init().next(Table.zero@ref, func [a] (n: ref/i32) -> ref/i32 => a)", "let read = func [got] () -> ref{s}/i32 => got", true)]
+    [InlineData("a captured one given back", "let got = Fill<ref/i32>.init().next(Table.zero@ref, func [a] (n: ref/i32) -> ref/i32 => a)", "let read = func [got] () -> ref{a}/i32 => got", true)]
     [InlineData("a captured one given back", "let got = Fill<ref/i32>.init().next(Table.zero@ref, func [a] (n: ref/i32) -> ref/i32 => a)", "owned(got)", false)]
     [InlineData("a fixed sample", "let kept = tried<ref/i32>(" + Passes + ", Table.zero@ref)", "owned(kept@move)", true)]
     [InlineData("no sample", "let kept = hold<ref/i32, bool>(" + Passes + ")", "owned(kept@move)", false)]
@@ -196,7 +183,7 @@ public partial class LocalRegionInferenceTest
     [InlineData("a number or a fixed zero, inferred", "let kept = hold(" + OrZero + ")", "owned(kept@move)", false)]
     [InlineData("a number or a fixed zero, the Type at the local", "let kept: Hold<ref/i32, ref/i32> = hold(" + OrZero + ")", "owned(kept@move)", false)]
     public void WhatNoSignatureTellsGivesAnOriginItsValue(string form, string declaration, string use, bool valid)
-        => CompilationTestHelper.AssertRecordsAtLines($"{form}: {use}", Keepers + $"func use(a: ref{{origin s}}/i32)\n    {declaration}\n    {use}\n", valid ? string.Empty : $"UnprovenConstraint_Kd: {use}");
+        => CompilationTestHelper.AssertRecordsAtLines($"{form}: {use}", Keepers + $"func use(a: ref/i32)\n    {declaration}\n    {use}\n", valid ? string.Empty : $"UnprovenConstraint_Kd: {use}");
 
     // SPEC 15.6.5: what a function stores outlives what the local that it fills goes on to, a `var` local's region too, which the function's own body reads as its value: a caller that is promised
     // another's borrow would else read freed memory.
@@ -220,7 +207,7 @@ public partial class LocalRegionInferenceTest
     public void AFunctionInsideTheFillingOneBoundsByWhatIsLentAroundBoth(string captured, string stored, string record)
         => CompilationTestHelper.AssertRecordsAtLines(
             stored,
-            Keepers + $"func use(a: ref{{origin s}}/i32)\n    let got = Fill<ref/i32>.init().lent(func [{captured}] (slot, n)\n        var put = func [slot, {stored}] () => slot@follow = .Some({stored})\n        put()\n    )\n    show(got)\n",
+            Keepers + $"func use(a: ref/i32)\n    let got = Fill<ref/i32>.init().lent(func [{captured}] (slot, n)\n        var put = func [slot, {stored}] () => slot@follow = .Some({stored})\n        put()\n    )\n    show(got)\n",
             record);
 
     // SPEC 15.4.4: an Origin that a local's initializer omits is a region of the local from its declaration on, also where a use after it names the Origin: the contract of a function kept at its
@@ -285,6 +272,6 @@ public partial class LocalRegionInferenceTest
     public void ASampleFixesTheOriginOfAKeptFunction(string maker)
         => CompilationTestHelper.AssertRecordsAtLines(
             maker,
-            Keepers + $"func use(a: ref{{origin s}}/i32)\n    let kept = {maker}{Passes}, a)\n    let near: i32 = 9\n    show(kept.f(near@ref))\n",
+            Keepers + $"func use(a: ref/i32)\n    let kept = {maker}{Passes}, a)\n    let near: i32 = 9\n    show(kept.f(near@ref))\n",
             "UnsatisfiedOriginRelation_Kd: show(kept.f(near@ref))");
 }

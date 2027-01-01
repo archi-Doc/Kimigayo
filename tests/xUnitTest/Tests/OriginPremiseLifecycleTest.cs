@@ -105,7 +105,7 @@ public class OriginPremiseLifecycleTest
             var c = MinimalEmissionTest.Analyze(
                 "struct View<T> {origin a, origin b}\n    let first: ref{a}/T\n    let second: ref{b}/T\n" +
                 string.Concat(Enumerable.Range(0, count).Select(static i =>
-                    $"func f{i}(x: View<i32>{{a: a, b: b}}, y: ref{{origin b}}/ref{{origin a}}/i32)\n    a outlives b\n    ()\n")));
+                    $"func f{i} {{origin a, origin b}} (x: View<i32>{{a: a, b: b}}, y: ref{{b}}/ref{{a}}/i32)\n    a outlives b\n    ()\n")));
             Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
             return c.Binding.OriginPremiseStorage.Environments;
         }

@@ -29,13 +29,13 @@ public sealed partial class FunctionCodegenTest
     private const string Requirement =
         "struct Box\n    Self is Equatable\n    public var v: i32\n    public init(v: i32) => self.v = v\n" +
         "    public func equals(self: ref/Self, other: ref/Self) -> bool => self.v == other.v\n" +
-        "func same<T>(a: ref/T, b: ref/T) -> bool\n    T is Equatable\n    let f = T.equals\n    return f(a, b)\n" +
+        "func same<T is Equatable>(a: ref/T, b: ref/T) -> bool\n    let f = T.equals\n    return f(a, b)\n" +
         "func host(a: ref/Box, b: ref/Box) -> bool => same(a, b)\n";
 
     // SPEC 8.10 (DECISIONS R5-M102): an owner Callable call of a Shared Closure body borrows the transferred value and destroys it after the
     // call; of a Consuming one, the body destroys it.
     private const string Owners =
-        "func invoke<F>(action: F) -> i32\n    F is Callable<owner, () -> i32>\n    return action@move()\nfunc shared(s: string) -> i32\n" +
+        "func invoke<F is Callable<owner, () -> i32>>(action: F) -> i32\n    return action@move()\nfunc shared(s: string) -> i32\n" +
         "    let f = func [s@move] () -> i32 => 1\n    return invoke(f@move)\nfunc take(s: string) -> i32 => 2\nfunc consuming(s: string) -> i32\n" +
         "    let f = func [s@move] () -> i32 => take(s@move)\n    return invoke(f@move)\n";
 

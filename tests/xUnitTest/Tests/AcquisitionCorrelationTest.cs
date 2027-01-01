@@ -15,7 +15,8 @@ public class AcquisitionCorrelationTest
     private const string Pairs = "struct P<A, B>\n    public init() => ()\nstruct C<T>\n    public init(value: P<T, i32>, code: i32) => ()\n    public init(value: ref/P<i64, T>, name: string) => ()\n";
     private const string Methods = "struct S\n    public init() => ()\n    public func m<U>(self: ref/Self, value: (U, i32), code: i32) => ()\n    public func m<U>(self: ref/Self, value: ref/(i64, U), name: string) => ()\n";
     private const string Waiting = "struct Item<T>\n    public init(value: T, code: i32, f: (T) -> ()) => ()\n    public init(value: T, name: string, f: () -> ()) => ()\n";
-    private const string Signatures = "func h<T, F>(value: T, code: i32, action: F) -> ()\n    F is Callable<(T) -> ()>\n    return\nfunc h<T, F>(value: T, name: string, action: F) -> ()\n";
+    private const string FirstSignature = "func h<T, F is Callable<(T) -> ()>>(value: T, code: i32, action: F) -> ()\n    return\n";
+    private const string Signatures = FirstSignature + "func h<T, F>(value: T, name: string, action: F) -> ()\n";
     private const string Elements = "struct C<T>\n    public init(value: T, code: i32, w: ((T, i32), i32)) => ()\n    public init(value: T, name: string, w: ((i64, T), i64)) => ()\n";
     private const string Results = "func f<T>(value: T, code: i32) -> (T, i32) => (value@move, 0)\nfunc f<T>(value: T, name: string) -> (i64, T) => (0, value@move)\n";
     private const string JoinGroup = "func g<T>(x: Option<T>, y: T, z: Option<i64>) -> i32 => 0\nfunc g<U>(x: Option<i64>, y: U, z: Option<bool>) -> i32 => 1\n";
@@ -34,16 +35,16 @@ public class AcquisitionCorrelationTest
     private const string AppliedAlone = "    return\nfunc g(v: i32) -> () => ()\n" + Make + Body + "    h(make(), 0, g)";
     private const string Hang = "func f<s/T>(value: s/T, spare: s/Option<i32>, code: i32) -> (s/T, i32)\n    s is owner or ref\n    return $abort(\"no value\")\nfunc f<s/T>(value: s/T, spare: s/Option<i32>, name: string) -> (i64, s/T)\n    s is owner or ref\n    return $abort(\"no value\")\n";
     private const string HangChoice = Hang + "func k(c: bool, x: i32) -> ()\n";
-    private const string Largest = "func largest<T>(a: T, b: T) -> T\n    T is PrimitiveInteger\n    return if a > b => a else => b\nfunc largest<T>(a: T, b: T, c: T) -> T\n    T is PrimitiveInteger\n    return largest(largest(a, b), c)\n";
-    private const string Clamp = "func clamp<T>(value: T, high: T) -> T\n    T is PrimitiveInteger\n    return if value > high => high else => value\nfunc clamp<T>(value: T, low: T, high: T) -> T\n    T is PrimitiveInteger\n    return if value < low => low else if value > high => high else => value\n";
+    private const string Largest = "func largest<T is PrimitiveInteger>(a: T, b: T) -> T\n    return if a > b => a else => b\nfunc largest<T is PrimitiveInteger>(a: T, b: T, c: T) -> T\n    return largest(largest(a, b), c)\n";
+    private const string Clamp = "func clamp<T is PrimitiveInteger>(value: T, high: T) -> T\n    return if value > high => high else => value\nfunc clamp<T is PrimitiveInteger>(value: T, low: T, high: T) -> T\n    return if value < low => low else if value > high => high else => value\n";
     private const string Note = "func note<s/T>(value: s/T, last: s/Option<i32>) -> i32\n    s is owner or ref\n    return 1\nfunc note<s/T>(value: s/T, last: s/Option<i32>, next: s/T) -> i32\n    s is owner or ref\n    return 2\n";
     private const string Pick = "func pick<s/T>(spare: s/Option<i32>, a: s/T) -> s/T\n    s is owner or ref\n    return a@move\nfunc pick<s/T>(spare: s/Option<i32>, a: s/T, b: s/T) -> s/T\n    s is owner or ref\n    return b@move\n";
     private const string Witness = "struct Tag<T>\n    public init() => ()\nstruct Item<T>\n    public let value: T\n    public init(value: T, witness: Tag<T>, code: i32) => self.value = value@move\n    public init(value: T, witness: Tag<ref/T>, name: string) => self.value = value@move\n";
-    private const string Take = "func same<V>(v: V) -> V => v@move\nfunc take<T>(x: T, y: T.(Indexable<isize>).Element) -> i32\n    T is Indexable<isize>\n    return 1\nfunc take<T>(x: T, y: T.(Indexable<isize>).Element, z: T) -> i32\n    T is Indexable<isize>\n    return 2\n";
-    private const string Task = "func task<s/T, F>(job: F, y: s/Option<i32>) -> i32\n    s is owner or ref\n    F is Callable<() -> s/T>\n    return 1\nfunc task<s/T, F>(job: F, y: s/Option<i32>, z: s/T) -> i32\n    s is owner or ref\n    F is Callable<() -> s/T>\n    return 2\nfunc erased<s/T>(job: () -> s/T, y: s/Option<i32>) -> i32\n    s is owner or ref\n    return 1\nfunc erased<s/T>(job: () -> s/T, y: s/Option<i32>, z: s/T) -> i32\n    s is owner or ref\n    return 2\nfunc five() -> i32 => 5\nfunc stop() -> Never => $abort(\"stop\")\n";
-    private const string Holder = "struct Job<F>\n    public let work: F\n    public init(work: F) => self.work = work@move\nfunc runOr<T, F>(job: ref/Job<F>, other: T, ready: bool) -> T\n    F is Callable<() -> T>\n    if ready => return job.work()\n    return other@move\nfunc runOr<T, F>(jobs: ref/Array<F>, other: T, ready: bool) -> T\n    F is Callable<() -> T>\n    if ready => return jobs[0]()\n    return other@move\nfunc obeys<T, F>(rule: ref/Job<F>, value: T) -> bool\n    F is Callable<(T) -> bool>\n    return rule.work(value@move)\nfunc obeys<T, F>(rule: ref/Job<F>, value: T, times: i32) -> bool\n    F is Callable<(ref/T) -> bool>\n    return rule.work(value@ref)\nfunc five() -> i32 => 5\nfunc bigAt(n: ref/i32) -> bool => n@follow > 4\n";
-    private const string Listener = "func each<T>(v: T, act: (T) -> (), at: i32) -> string\n    T is PrimitiveInteger\n    act(v)\n    return \"number\"\nfunc each<T>(v: T, act: (T) -> (), at: string) -> string\n    act(v@move)\n    return \"name\"\nfunc show(n: ref/i32) => ()\nfunc tell(t: ref/string) => ()\n";
-    private const string OrElse = "func larger<T>(a: T, b: T) -> T\n    T is PrimitiveInteger\n    return if a > b => a else => b\nfunc orElse<T, F>(value: T, ready: bool, make: F) -> T\n    F is Callable<() -> T>\n    return if ready => value@move else => make()\nfunc orElse<T, F>(value: T, name: string, make: F) -> T\n    F is Callable<() -> T>\n    return value@move\nfunc stop() -> Never => $abort(\"stop\")\n";
+    private const string Take = "func same<V>(v: V) -> V => v@move\nfunc take<T is Indexable<isize>>(x: T, y: T.(Indexable<isize>).Element) -> i32\n    return 1\nfunc take<T is Indexable<isize>>(x: T, y: T.(Indexable<isize>).Element, z: T) -> i32\n    return 2\n";
+    private const string Task = "func task<s/T, F is Callable<() -> s/T>>(job: F, y: s/Option<i32>) -> i32\n    s is owner or ref\n    return 1\nfunc task<s/T, F is Callable<() -> s/T>>(job: F, y: s/Option<i32>, z: s/T) -> i32\n    s is owner or ref\n    return 2\nfunc erased<s/T>(job: () -> s/T, y: s/Option<i32>) -> i32\n    s is owner or ref\n    return 1\nfunc erased<s/T>(job: () -> s/T, y: s/Option<i32>, z: s/T) -> i32\n    s is owner or ref\n    return 2\nfunc five() -> i32 => 5\nfunc stop() -> Never => $abort(\"stop\")\n";
+    private const string Holder = "struct Job<F>\n    public let work: F\n    public init(work: F) => self.work = work@move\nfunc runOr<T, F is Callable<() -> T>>(job: ref/Job<F>, other: T, ready: bool) -> T\n    if ready => return job.work()\n    return other@move\nfunc runOr<T, F is Callable<() -> T>>(jobs: ref/Array<F>, other: T, ready: bool) -> T\n    if ready => return jobs[0]()\n    return other@move\nfunc obeys<T, F is Callable<(T) -> bool>>(rule: ref/Job<F>, value: T) -> bool\n    return rule.work(value@move)\nfunc obeys<T, F is Callable<(ref/T) -> bool>>(rule: ref/Job<F>, value: T, times: i32) -> bool\n    return rule.work(value@ref)\nfunc five() -> i32 => 5\nfunc bigAt(n: ref/i32) -> bool => n@follow > 4\n";
+    private const string Listener = "func each<T is PrimitiveInteger>(v: T, act: (T) -> (), at: i32) -> string\n    act(v)\n    return \"number\"\nfunc each<T>(v: T, act: (T) -> (), at: string) -> string\n    act(v@move)\n    return \"name\"\nfunc show(n: ref/i32) => ()\nfunc tell(t: ref/string) => ()\n";
+    private const string OrElse = "func larger<T is PrimitiveInteger>(a: T, b: T) -> T\n    return if a > b => a else => b\nfunc orElse<T, F is Callable<() -> T>>(value: T, ready: bool, make: F) -> T\n    return if ready => value@move else => make()\nfunc orElse<T, F is Callable<() -> T>>(value: T, name: string, make: F) -> T\n    return value@move\nfunc stop() -> Never => $abort(\"stop\")\n";
     private const string Main = "public func main()\n    let k: i32 = 5\n    let n = k@ref\n    let c = k > 3\n    let last: Option<i32> = .Some(1)\n";
 
     [Theory]
@@ -117,7 +118,7 @@ public class AcquisitionCorrelationTest
     [InlineData("PrimitiveInteger", "put(if c => r else => r, make(), 0)", "1*UnprovenAcquisitionCorrelation_Kd")]
     public void AReadTypeBindsItsSlotAsAnyOtherWhereNoLayerIsRead(string contract, string call, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
-            $"func put<T>(v: T, by: ref/T, at: i32)\n    T is {contract}\n    return\nfunc put<T>(v: T, by: ref/T, at: string) => ()\n{Make}func go(c: bool, n: i32, r: ref/i32) => {call}"));
+            $"func put<T is {contract}>(v: T, by: ref/T, at: i32)\n    return\nfunc put<T>(v: T, by: ref/T, at: string) => ()\n{Make}func go(c: bool, n: i32, r: ref/i32) => {call}"));
 
     // SPEC 7.4.4 ("before candidates are filtered"; "candidate elimination ... never establish[es] a correlation"), 10.8: a candidate that
     // an argument refuses still takes T from the parts after the misfit (an element, a Field's Type, a length, a call signature or a
@@ -167,8 +168,8 @@ public class AcquisitionCorrelationTest
     public void ASignaturePastAMisfittingOneIsEvidence(string result, string code)
     {
         const string End = "    return $abort(\"no value\")\n";
-        var source = "func g<T, F, H>(v: T, p: F, q: H, code: i32) -> (T, i32)\n    F is Callable<(i32) -> ()>\n    H is Callable<(i32) -> T>\n" + End +
-            "func g<T, F, H>(v: T, p: F, q: H, code: i64) -> (i32, T)\n    F is Callable<(i64) -> ()>\n    H is Callable<(i32) -> " + result + ">\n" + End +
+        var source = "func g<T, F is Callable<(i32) -> ()>, H is Callable<(i32) -> T>>(v: T, p: F, q: H, code: i32) -> (T, i32)\n" + End +
+            "func g<T, F is Callable<(i64) -> ()>, H is Callable<(i32) -> " + result + ">>(v: T, p: F, q: H, code: i64) -> (i32, T)\n" + End +
             "func h(a: i32) -> () => ()\nfunc one(a: i32) -> i32 => a\n" + Make + Body + "    let r: (i32, i32) = g(make(), h, one, 0)";
         var c = MinimalEmissionTest.Analyze(source);
         c.Binding.ReportDiagnostics();
@@ -180,13 +181,13 @@ public class AcquisitionCorrelationTest
     // is a fact only at a part of S holding an unbound slot (SPEC 10.8; PLAN G2824): `(i32) -> ()` holds none, so h's signature is no
     // evidence there and the record names none (it named the misfit before), while `(T) -> T` misfits at T, bound to string.
     [Theory]
-    [InlineData("f(h, 1, 2)", "<T, F>", "(T) -> T", false)]
-    [InlineData("f(h)", "<T, F>", "(T) -> T", true)]
-    [InlineData("f(h)", "<F>", "(i32) -> ()", false)]
-    public void ARefusedCandidatesFactsAreItsFirstRefusals(string call, string slots, string required, bool signature)
+    [InlineData("f(h, 1, 2)", "<T, F is Callable<(T) -> T>>", false)]
+    [InlineData("f(h)", "<T, F is Callable<(T) -> T>>", true)]
+    [InlineData("f(h)", "<F is Callable<(i32) -> ()>>", false)]
+    public void ARefusedCandidatesFactsAreItsFirstRefusals(string call, string slots, bool signature)
     {
         var path = Path.GetFullPath("FirstRefusal.kimi");
-        var c = MinimalEmissionTest.Analyze("func h(q: string) -> () => ()\nfunc f" + slots + "(a: F, b: i32)\n    F is Callable<" + required + ">\n    return\n" + Body + "    " + call, path);
+        var c = MinimalEmissionTest.Analyze("func h(q: string) -> () => ()\nfunc f" + slots + "(a: F, b: i32)\n    return\n" + Body + "    " + call, path);
         c.Binding.ReportDiagnostics();
         c.Diagnostics.AddInput(c.Diagnostics.FindDocument(path)!, c.Kotonoha);
         var record = Assert.Single(c.Diagnostics.Finalize(rejected: true).Diagnostics);
@@ -267,7 +268,7 @@ public class AcquisitionCorrelationTest
     [InlineData(Wrappers + "struct Item<T>\n    public init(value: T, code: i32, witness: Tag<T>) => ()\n    public init(value: T, name: string, witness: Tag<Box<T>>) => ()\n" + Make + Body + "    let item = Item.init(make(), 0, Tag<i32>.init())")]
     [InlineData(Waiting + "func g(v: i32) -> () => ()\n" + Make + Body + "    let item = Item.init(make(), 0, g)")]
     [InlineData("struct Item<T>\n    public init(value: T, code: i32, f: (T) -> ()) => ()\n    public init(value: T, name: string, f: (i64) -> ()) => ()\n" + Make + Body + "    let item = Item.init(make(), 0, func [] (v: i32) => ())")]
-    [InlineData(Signatures + "    F is Callable<((T, i32)) -> ()>\n" + AppliedAlone)]
+    [InlineData(FirstSignature + "func h<T, F is Callable<((T, i32)) -> ()>>(value: T, name: string, action: F) -> ()\n" + AppliedAlone)]
     [InlineData(Elements + Make + Body + "    let p: (i32, i32) = (1, 2)\n    let c = C.init(make(), 0, (p, 1))")]
     [InlineData("struct C<T>\n    public init(value: T, code: i32, w: Dictionary<string, (T, i32)>) => ()\n    public init(value: T, name: string, w: Dictionary<string, (i64, T)>) => ()\n" + Make + Body + "    let p: (i32, i32) = (1, 2)\n    let c = C.init(make(), 0, [\"k\": p])")]
     [InlineData("func identity<T>(value: T) -> T => value@move\n" + Results + Body + "    let r: (i32, i32) = f(identity(1), 0)")]
@@ -411,17 +412,17 @@ public class AcquisitionCorrelationTest
     [InlineData("let r = hh<ref/i32>([n, 1], n)", "clean")]
     [InlineData("let r = Bx<ref/i32>.init().put([n, 1])", "clean")]
     public void ALiteralBesideReferencesMeetsThemAtTheirReadType(string use, string records)
-        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(Structures + "func b<T>(value: T, code: i32) -> Option<T> => $abort(\"no value\")\nfunc cc<T>(value: Array<T>) -> i32 => 0\nfunc cc(value: Array<ref{origin a}/i32>) -> i32 => 1\n" +
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile(Structures + "func b<T>(value: T, code: i32) -> Option<T> => $abort(\"no value\")\nfunc cc<T>(value: Array<T>) -> i32 => 0\nfunc cc(value: Array<ref/i32>) -> i32 => 1\n" +
             "func hh<T>(value: Array<T>, other: T) -> () => ()\nstruct Bx<E>\n    public init() => ()\n    public func put(self, values: Array<E>) -> () => ()\n" +
             $"func k(c: bool, n: ref/i32) -> ()\n    {use}"));
 
     // SPEC 7.4.4, 10.5.4 (DECISIONS BU-2; PLAN G541): the sources of one selection are one argument, whichever candidate states the
     // Callable Constraint that gives them S, so the Constraint in one of them is no additional source.
     [Theory]
-    [InlineData("    F is Callable<(i32) -> i32>\n", "")]
-    [InlineData("", "    F is Callable<(i32) -> i32>\n")]
+    [InlineData("F is Callable<(i32) -> i32>", "F")]
+    [InlineData("F", "F is Callable<(i32) -> i32>")]
     public void ASelectionOfWaitingCallablesKeepsTheResultPath(string left, string right)
-        => Assert.Equal("clean", DiagnosticCorpus.RecordProfile($"func f<F>(value: F, code: i32) -> Option<F>\n{left}    return $abort(\"no\")\nfunc f<F>(value: F, name: string) -> Option<F>\n{right}    return $abort(\"no\")\n" +
+        => Assert.Equal("clean", DiagnosticCorpus.RecordProfile($"func f<{left}>(value: F, code: i32) -> Option<F>\n    return $abort(\"no\")\nfunc f<{right}>(value: F, name: string) -> Option<F>\n    return $abort(\"no\")\n" +
             "func k(c: bool) -> ()\n    let r: Option<(i32) -> i32> = f(if c => func [] (v: i32) -> i32 => v else => func [] (v: i32) -> i32 => v, 0)"));
 
     // SPEC 7.4.4, 10.8: the call signature of a selection's sources is evidence as a lone callable's is, so a Callable Constraint that
@@ -558,7 +559,7 @@ public class AcquisitionCorrelationTest
     [Theory]
     [InlineData("struct C<T>\n    public init(value: T, code: i32, w: ref/(T, i32)) => ()\n    public init(value: T, name: string, w: (T, i64)) => ()\n" + Body + "    let n: i32 = 42\n    let c = C.init(n, 0, (n, 1))")]
     [InlineData(Wrappers + "struct Item<T>\n    public init(value: T, code: i32, witness: Tag<T>) => ()\n    public init(value: T, name: string, witness: Tag<T>) => ()\n" + Body + "    let n: i32 = 42\n    let item = Item.init(n, 0, Tag<i32>.init())")]
-    [InlineData(Signatures + "    F is Callable<(T) -> ()>\n" + Applied)]
+    [InlineData(FirstSignature + "func h<T, F is Callable<(T) -> ()>>(value: T, name: string, action: F) -> ()\n" + Applied)]
     [InlineData(Results + Body + "    let n: i32 = 42\n    let r: (i32, i32) = f(n, 0)")]
     [InlineData("func f<T>(value: T, code: i32) -> (T, i32) => (value@move, 0)\nfunc f<T>(value: T, name: string) -> (T, i32) => (value@move, 0)\n" + Body + "    let n: i32 = 42\n    let r: (i32, i32) = f(n, 0)")]
     [InlineData(Methods + Body + "    let s = S.init()\n    let x: (i32, i32) = (1, 2)\n    s.m<i32>(x, 0)")]

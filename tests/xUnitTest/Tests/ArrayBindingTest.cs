@@ -53,7 +53,7 @@ public class ArrayBindingTest
     [InlineData("ref/i32", "n@ref", false)]
     public void OwnedFollowsTheElementType(string element, string argument, bool owned)
     {
-        const string Keep = "func keep<T>(value: T) -> isize\n    T is Owned\n    return 1\nlet n: i32 = 1\n";
+        const string Keep = "func keep<T is Owned>(value: T) -> isize\n    return 1\nlet n: i32 = 1\n";
         var plain = MinimalEmissionTest.Analyze(Keep + "let result = keep<" + element + ">(" + argument + ")");
         var array = MinimalEmissionTest.Analyze(Keep + "let values: Array<" + element + "> = []\nlet result = keep<Array<" + element + ">>(values@move)");
         Assert.Equal(owned, plain.Binding.Result.IsComplete);

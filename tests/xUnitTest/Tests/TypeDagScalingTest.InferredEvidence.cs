@@ -46,7 +46,7 @@ public partial class TypeDagScalingTest
         static string HeldHalves(int n)
             => "contract M\ncontract K\n    associate X\ncontract D\n    associate Y\ncontract C\n    associate Item is M\n" +
                 $"    func get(self: ref/Self) -> P<G{n}<Item>.(D).Y, G{n}<Item>.(D).Y>\nstruct R\n    Self is M\nstruct P<A, B>\n    Self is M\n" +
-                "struct Box<T>\n    T is C\n    Self is K\n    associate K.X is R\nstruct Box2<T>\n    T is C\n    Self is K\n    associate K.X is R\n" +
+                "struct Box<T is C>\n    Self is K\n    associate K.X is R\nstruct Box2<T is C>\n    Self is K\n    associate K.X is R\n" +
                 "struct G0<T>\n    Self is D\n    associate D.Y is T\n" + Chain("L", n, "Box") + Chain("N", n, "Box2") +
                 string.Concat(Enumerable.Range(1, n).Select(static k => $"struct G{k}<T>\n    Self is D\n    associate D.Y is P<G{k - 1}<T>.(D).Y, G{k - 1}<T>.(D).Y>\n")) +
                 $"struct S\n    Self is C\n    public func get(self: ref/Self) -> P<G{n}<L{n}.(D).Y>.(D).Y, G{n}<N{n}.(D).Y>.(D).Y> => $abort(\"x\")\n";
@@ -67,7 +67,7 @@ public partial class TypeDagScalingTest
         Assert.True(w30 < w60 && w120 - w60 <= 2 * (w60 - w30), $"{w30} at 30, {w60} at 60, {w120} at 120");
 
         static int Work(int n)
-            => MinimalEmissionTest.Analyze("contract C\n    associate X\nstruct L\n    Self is C\n    associate C.X is i32\nstruct B<A>\n    A is C\n" +
+            => MinimalEmissionTest.Analyze("contract C\n    associate X\nstruct L\n    Self is C\n    associate C.X is i32\nstruct B<A is C>\n" +
                 "    Self is C\n    associate C.X is A.(C).X\ncontract K\n    associate Y\ncontract D1: K\n    Self.(K).Y is " +
                 string.Concat(Enumerable.Repeat("B<", 34)) + "L" + new string('>', 34) + ".(C).X\ncontract D2: K\n    Self.(K).Y is i32\n" +
                 "struct S\n    Self is D1\n    Self is D2\ncontract DD\n    associate Y\nstruct Q<U, V>\n    var u: U\n    var v: V\n" +
@@ -90,7 +90,7 @@ public partial class TypeDagScalingTest
             var c = MirBuildTest.Compile(TypeHeightLimitTest.Doubling(12) + "contract DD\n    associate Y\nstruct Q<U, V>\nstruct G0<T>\n    Self is DD\n    associate DD.Y is T\n" +
                 string.Concat(Enumerable.Range(1, n).Select(static k => $"struct G{k}<T>\n    Self is DD\n    associate DD.Y is Q<G{k - 1}<T>.(DD).Y, G{k - 1}<T>.(DD).Y>\n")) +
                 "contract C\n    associate It\nstruct H<T>\n    Self is C\n    associate C.It is D12<T>.Item\nstruct K<T>\n    public init() => ()\n" +
-                $"func u<U>()\n    U is C\n    let k = K<G{n}<U.(C).It>.(DD).Y>.init()\nfunc f() => u<H<(D12<i32>.Item, i32)>>()\n()");
+                $"func u<U is C>()\n    let k = K<G{n}<U.(C).It>.(DD).Y>.init()\nfunc f() => u<H<(D12<i32>.Item, i32)>>()\n()");
             Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
             var program = c.BuildMir();
             _ = new InstanceCollector(c.Types, c.Layout).Run(program, 1);
@@ -176,7 +176,7 @@ public partial class TypeDagScalingTest
 
         static int Work(int n)
         {
-            var c = MinimalEmissionTest.Analyze("contract C\nstruct G\n    Self is C\ncontract K\n    associate X\nstruct Box<T>\n    T is C\n    Self is K\n" +
+            var c = MinimalEmissionTest.Analyze("contract C\nstruct G\n    Self is C\ncontract K\n    associate X\nstruct Box<T is C>\n    Self is K\n" +
                 "    associate K.X is R\n" + Verification.AssociatedInferenceWorkloads.RequirementLadder(n, "Box<G>.(K).X"));
             Assert.Empty(CompilationTestHelper.BindingErrors(c));
             return c.Binding.InferredEvidenceWork;
@@ -197,8 +197,8 @@ public partial class TypeDagScalingTest
         int Work(int n)
             => CompilationTestHelper.BindSuccess("contract Q\n    associate Y\nstruct Db<T>\n    Self is Q\n    associate Q.Y is (T, T)\n" +
                 $"contract CC\n    associate {values}\n    func a(self: ref/Self) -> {Doubled(required, n)}\n" +
-                $"struct Wr<T>\n    T is Q\n    Self is Q\n    associate Q.Y is {Doubled(written, n)}\n" +
-                "struct D<T>\n    T is Q\n    T.(Q).Y is Option<i32>\n    Self is CC\n    public func a(self: ref/Self) -> Wr<T>.(Q).Y => $abort(\"a\")\n" +
+                $"struct Wr<T is Q>\n    Self is Q\n    associate Q.Y is {Doubled(written, n)}\n" +
+                "struct D<T is Q>\n    T.(Q).Y is Option<i32>\n    Self is CC\n    public func a(self: ref/Self) -> Wr<T>.(Q).Y => $abort(\"a\")\n" +
                 "struct Ns\n    Self is Q\n    associate Q.Y is Option<i32>\ncontract E\n    func e(self: ref/Self) -> i32\nstruct S\n    Self is E\n" +
                 "    public func e(self: ref/Self) -> D<Ns>.(CC).X => $abort(\"e\")\n()").Binding.InferredEvidenceWork;
 

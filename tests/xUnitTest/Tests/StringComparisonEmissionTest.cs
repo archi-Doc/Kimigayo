@@ -34,11 +34,9 @@ public class StringComparisonEmissionTest
             return 1
 
         // The Contracts' requirements, called through a Constraint (SPEC 8.6.4): a built-in conformance adds no member (13.4.1).
-        func contractOrder<T>(left: ref/T, right: ref/T) -> i32
-            T is Comparable
+        func contractOrder<T is Comparable>(left: ref/T, right: ref/T) -> i32
             return left.compare(right)
-        func contractEqual<T>(left: ref/T, right: ref/T) -> bool
-            T is Equatable
+        func contractEqual<T is Equatable>(left: ref/T, right: ref/T) -> bool
             return left.equals(right)
 
 

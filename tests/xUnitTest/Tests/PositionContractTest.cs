@@ -11,8 +11,8 @@ namespace XunitTest;
 public class PositionContractTest
 {
     private const string Resolve =
-        "func f<P>(p: P, n: isize) -> isize\n    P is Position\n    match p.tryResolve(n)\n        .Some(let q) => return q\n        .None => return -1\n" +
-        "func g<T>(t: T, n: isize) -> isize\n    T is PrimitiveInteger\n    return f(t, n)\n";
+        "func f<P is Position>(p: P, n: isize) -> isize\n    match p.tryResolve(n)\n        .Some(let q) => return q\n        .None => return -1\n" +
+        "func g<T is PrimitiveInteger>(t: T, n: isize) -> isize\n    return f(t, n)\n";
 
     private const string Cases =
         "require f(3, 5) == 3 and f(5, 5) == 5 and f(6, 5) == -1 and f(-1, 5) == -1 and f(0, -1) == -1 else => $abort(\"i32\")\n" +
@@ -27,7 +27,7 @@ public class PositionContractTest
     [Fact]
     public void ThePositionRequirementSuppliesItsCapabilities()
     {
-        var c = MinimalEmissionTest.Analyze("func twice<P>(p: P) -> bool\n    P is Position\n    let a = p\n    let b = p\n    Console.writeLine(\"\\(a)\")\n    return a == b\n()");
+        var c = MinimalEmissionTest.Analyze("func twice<P is Position>(p: P) -> bool\n    let a = p\n    let b = p\n    Console.writeLine(\"\\(a)\")\n    return a == b\n()");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
     }
@@ -50,7 +50,7 @@ public class PositionContractTest
     [Fact]
     public void ARefiningContractIsAnOrdinaryConstraint()
     {
-        var c = MinimalEmissionTest.Analyze("contract MyPos: Position\nfunc f<P>(p: P) -> bool\n    P is MyPos\n    return p == p\n()");
+        var c = MinimalEmissionTest.Analyze("contract MyPos: Position\nfunc f<P is MyPos>(p: P) -> bool\n    return p == p\n()");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 

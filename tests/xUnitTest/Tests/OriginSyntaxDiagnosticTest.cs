@@ -34,7 +34,7 @@ public sealed partial class OriginSyntaxDiagnosticTest(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    a b\n    ()", "b\n", "ExpectedSyntax_Kd")]
+    [InlineData("func f(x: ref/i32, y: ref/i32)\n    a b\n    ()", "b\n", "ExpectedSyntax_Kd")]
     [InlineData("func f(x: ref/i32)\n    var pending: ref/i32\n        let y = 1", "let y", "MisplacedSyntax_Kd")]
     [InlineData("contract C\n    associate Item{origin a}\n        let y = 1", "let y", "AttachedOriginRelation_Kd")]
     [InlineData("func f(x: (ref/i32)?{a}) => ()", "{", "ExpectedSyntax_Kd")]
@@ -50,17 +50,17 @@ public sealed partial class OriginSyntaxDiagnosticTest(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    a outlives b\n    b outlives a\n    ()")]
-    [InlineData("func f(x: ref{origin a}/i32, y: ref{origin b}/i32)\n    a outlives b\n    ()")]
+    [InlineData("func f(x: ref/i32, y: ref/i32)\n    x outlives y\n    y outlives x\n    ()")]
+    [InlineData("func f(x: ref/i32, y: ref/i32)\n    x outlives y\n    ()")]
     [InlineData("struct S {origin a, origin b}\n    a outlives b")]
-    [InlineData("func f<T, U>(x: T)\n    T is ref{a}/U and Copy\n    ()")]
+    [InlineData("func f<T is ref{a}/U and Copy, U>(x: T)\n    ()")]
     public void PreservesRelationAndRequirementGrammar(string source)
         => Assert.Empty(Parse(source).Diagnostics.Finalize().Diagnostics);
 
     [Fact]
     public void BindingKeepsTheFirstAnnotationAndIndependentTypeFailure()
     {
-        const string source = "func f(x: ref{origin a}{b}/i32) -> ref{a}/i32 => x\nlet n: i32 = true";
+        const string source = "func f {origin a} (x: ref{a}{b}/i32, y: ref{a}/i32) -> ref{a}/i32 => x\nlet n: i32 = true";
         var c = MinimalEmissionTest.Analyze(source);
         c.Binding.ReportDiagnostics();
         var result = c.Diagnostics.Finalize(rejected: true);

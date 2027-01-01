@@ -29,8 +29,8 @@ public class DependentCompoundConstraintBindingTest
     [InlineData("Box<T> is Box<i32>", "T is i32", "string", false)]
     public void AnInputIsCheckedAfterSubstitution(string constructed, string clause, string argument, bool valid)
     {
-        AssertRejected(Use(constructed, argument));
-        var c = MinimalEmissionTest.Analyze(Use(clause, argument));
+        AssertRejected(Use("T", "\n    " + constructed, argument));
+        var c = MinimalEmissionTest.Analyze(Use(clause, string.Empty, argument));
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.Equal(valid, c.Binding.Result.IsComplete);
         Assert.Equal(BindingState.Resolved, c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "Target").StateOf());
@@ -69,7 +69,7 @@ public class DependentCompoundConstraintBindingTest
     [InlineData(true)]
     public void AssumptionsSupportGenericForwarding(bool valid)
     {
-        var c = MinimalEmissionTest.Analyze("public struct Target<T>\n    T is Copy\npublic struct Forward<U>\n    " + (valid ? "U is Copy" : "U is Owned") + "\n    var value: Target<U>");
+        var c = MinimalEmissionTest.Analyze("public struct Target<T is Copy>\npublic struct Forward<" + (valid ? "U is Copy" : "U is Owned") + ">\n    var value: Target<U>");
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.Equal(valid, c.Binding.Result.IsComplete);
     }
@@ -92,7 +92,7 @@ public class DependentCompoundConstraintBindingTest
     [Fact]
     public void ContradictoryAssumptionsInvalidateTheDeclaration()
     {
-        var c = MinimalEmissionTest.Analyze("public struct Target<T>\n    T is Copy\n    T is not Copy");
+        var c = MinimalEmissionTest.Analyze("public struct Target<T is Copy and not Copy>");
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Equal(BindingState.Invalid, c.Kotonoha.RootKoto.NestedContainers.Single().StateOf());
     }
@@ -100,7 +100,7 @@ public class DependentCompoundConstraintBindingTest
     [Fact]
     public void CopyPremiseSupportsStoredFieldDerivation()
     {
-        var c = MinimalEmissionTest.Analyze("public struct Target<T>\n    T is Copy\n    Self is Copy\n    var values: [2 of T]");
+        var c = MinimalEmissionTest.Analyze("public struct Target<T is Copy>\n    Self is Copy\n    var values: [2 of T]");
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
@@ -108,7 +108,7 @@ public class DependentCompoundConstraintBindingTest
     [Fact]
     public void ReplacingAnInputRechecksExistingUses()
     {
-        const string source = "public struct Target<T>\n    T is Copy\nfunc use(value: Target<i32>)\n    return";
+        const string source = "public struct Target<T is Copy>\nfunc use(value: Target<i32>)\n    return";
         var c = MinimalEmissionTest.Analyze(source);
         var clause = c.Kotonoha.RootKoto.NestedContainers.Single().ConstraintNodes[0];
         var original = clause.Right;
@@ -125,7 +125,7 @@ public class DependentCompoundConstraintBindingTest
     [Fact]
     public void WarmInputsAllocateNothing()
     {
-        var c = MinimalEmissionTest.Analyze("public struct Target<T>\n    T is Copy\nfunc use(value: Target<[2 of i32]>)\n    return");
+        var c = MinimalEmissionTest.Analyze("public struct Target<T is Copy>\nfunc use(value: Target<[2 of i32]>)\n    return");
         Assert.True(c.Bind().IsComplete);
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {
@@ -142,15 +142,15 @@ public class DependentCompoundConstraintBindingTest
         Assert.Equal(nameof(DiagnosticCode.ExpectedSyntax_Kd), Assert.Single(TestDiagnostics.Of(c, "Hello.kimi")).Code);
     }
 
-    private static string Use(string clause, string argument)
-        => "public struct Box<T>\npublic struct Target<T>\n    " + clause + "\nfunc use(value: Target<" + argument + ">)\n    return";
+    private static string Use(string slot, string body, string argument)
+        => "public struct Box<T>\npublic struct Target<" + slot + ">" + body + "\nfunc use(value: Target<" + argument + ">)\n    return";
 
     private static string Derived(string kind, string subject, string argument)
-        => "public " + kind + " Target<T>\n    T is Copy\n    " + subject + " is Copy\n" + (kind == "enum" ? "    A(T)\n" : "    var value: T\n") + "func use(value: Target<" + argument + ">)\n    return";
+        => "public " + kind + " Target<T is Copy>\n    " + subject + " is Copy\n" + (kind == "enum" ? "    A(T)\n" : "    var value: T\n") + "func use(value: Target<" + argument + ">)\n    return";
 
     private static string Unimplemented(string subject)
         => "public contract C\n    func read(self: ref/Self) -> i32\npublic struct Target<T>\n    " + subject + " is C";
 
     private static string Projected(string clause, string item)
-        => "public contract Origin\n    associate Item\npublic struct Source\n    Self is Origin\n    associate Origin.Item is " + item + "\npublic struct Target<T>\n    " + clause + "\n    T is Origin\nfunc use(value: Target<Source>)\n    return";
+        => "public contract Origin\n    associate Item\npublic struct Source\n    Self is Origin\n    associate Origin.Item is " + item + "\npublic struct Target<T is Origin>\n    " + clause + "\nfunc use(value: Target<Source>)\n    return";
 }

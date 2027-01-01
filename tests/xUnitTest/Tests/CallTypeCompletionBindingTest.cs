@@ -14,7 +14,7 @@ public class CallTypeCompletionBindingTest
     [InlineData("raw/E<Source>")]
     public void LateInvalidGenericArgumentCannotRemainCallable(string type)
     {
-        var c = MinimalEmissionTest.Analyze("contract Hidden\npublic struct Source\n    Self is Hidden\npublic enum E<T>\n    T is Hidden\n    A\ngroup Consumer\n    func take<T>() => ()\n    func call() => take<" + type + ">()");
+        var c = MinimalEmissionTest.Analyze("contract Hidden\npublic struct Source\n    Self is Hidden\npublic enum E<T is Hidden>\n    A\ngroup Consumer\n    func take<T>() => ()\n    func call() => take<" + type + ">()");
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.Access);
@@ -29,7 +29,7 @@ public class CallTypeCompletionBindingTest
     [Fact]
     public void InvalidConstructedReceiverCannotRemainCallable()
     {
-        var c = MinimalEmissionTest.Analyze("struct Owner<T>\n    T is i32\n    public func take(self: ref/Self) => ()\ngroup Consumer\n    func call(value: ref/Owner<string>) => value.take()");
+        var c = MinimalEmissionTest.Analyze("struct Owner<T is i32>\n    public func take(self: ref/Self) => ()\ngroup Consumer\n    func call(value: ref/Owner<string>) => value.take()");
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Null(Call(c).CallOf());
@@ -64,12 +64,12 @@ public class CallTypeCompletionBindingTest
 
     [Theory]
     [InlineData("i32", "")]
-    [InlineData("U", "<U>")]
+    [InlineData("U", "<U is i32>")]
     public void ValidConstructedReceiverRemainsCallable(string type, string generic)
     {
-        var constraint = generic.Length == 0 ? string.Empty : "\n        U is i32";
+        var constraint = generic.Length == 0 ? string.Empty : string.Empty;
         var body = generic.Length == 0 ? " => value.take()" : constraint + "\n        value.take()";
-        var c = MinimalEmissionTest.Analyze("struct Owner<T>\n    T is i32\n    public func take(self: ref/Self) => ()\ngroup Consumer\n    func call" + generic + "(value: ref/Owner<" + type + ">)" + body);
+        var c = MinimalEmissionTest.Analyze("struct Owner<T is i32>\n    public func take(self: ref/Self) => ()\ngroup Consumer\n    func call" + generic + "(value: ref/Owner<" + type + ">)" + body);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 
@@ -110,7 +110,7 @@ public class CallTypeCompletionBindingTest
     }
 
     private static string Prefix(string access)
-        => access + " contract Hidden\npublic struct Source\n    Self is Hidden\npublic enum E<T>\n    T is Hidden\n    A\n";
+        => access + " contract Hidden\npublic struct Source\n    Self is Hidden\npublic enum E<T is Hidden>\n    A\n";
 
     private static InvocationKoto Call(Compilation c)
         => Assert.IsType<InvocationKoto>(c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "Consumer").Members.OfType<FunctionKoto>().Single(x => x.Name == "call").ExpressionBody);

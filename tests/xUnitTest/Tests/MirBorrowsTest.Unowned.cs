@@ -152,7 +152,7 @@ public sealed partial class MirBorrowsTest
         const string First = "    let wf = y0@follow@ref\n    var xf = WriterF.init(q: wf@raw@raw/u8)\n    unsafe => xf.p = slot@raw\n    xf.flush()\n" +
             "    xf = WriterF.init(q: null)\n" + Call;
         const string WriteY = "    y@follow = 5\n";
-        const string Sneak = "func sneak(slot: uniq/((«N:uniq{{q}}/Option<ref{{q}}/i32>, »i32)), y: uniq{origin q}/Lf{q}) -> () => ()\n";
+        const string Sneak = "func sneak {origin q} (slot: uniq/((«N:uniq{{q}}/Option<ref{{q}}/i32>, »i32)), y: uniq{q}/Lf{q}) -> () => ()\n";
         const string Holders = "    var z = 0\n    var leaf = Lf.init(p: z@ref)\n«N:    var h{0} = Option<ref/i32>.Some(z@ref)\n»" +
             "    var pair = («N:h{0}@uniq, »0)\n";
         const string Called = Holders + "    sneak(pair@uniq, leaf@uniq)\n";

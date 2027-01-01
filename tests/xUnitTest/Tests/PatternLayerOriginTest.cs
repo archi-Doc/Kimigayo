@@ -13,11 +13,11 @@ namespace XunitTest;
 public class PatternLayerOriginTest
 {
     private const string Cards = "contract Counted\n    func count(self: ref/Self) -> i32\nstruct Card\n    Self is Counted\n    public var n: i32\n    public init(n: i32) => self.n = n\n    public func count(self: ref/Self) -> i32 => self.n\nfunc edit(x: uniq/Card) -> i32\n    x.n += 1\n    return x.n\nfunc keep<T>(x: T) -> i32 => 2\n" +
-        "func both(a: uniq/Card, b: uniq/Card) -> i32 => a.n + b.n\nfunc describe<K>(x: ref/K) -> i32\n    K is Counted\n    return x.count()\n";
+        "func both(a: uniq/Card, b: uniq/Card) -> i32 => a.n + b.n\nfunc describe<K is Counted>(x: ref/K) -> i32\n    return x.count()\n";
 
     private const string Beside = "let other = Card.init(1)\n            return if ";
 
-    private const string Parameter = "r: ref{origin a}/uniq{origin b}/Option<i32>";
+    private const string Parameter = "r: ref/uniq{b}/Option<i32>";
 
     // A getter result of (E, i32), of E and of a pair application, and two helpers.
     private const string Declarations = "struct Holder<E>\n    public computed p: (E, i32)\n        get(self: ref/Self)\n            $abort(\"p\")\n" +
@@ -29,7 +29,7 @@ public class PatternLayerOriginTest
     [Fact]
     public void AnExclusiveLayerBelowASharedOneKeepsTheOuterDependency()
     {
-        var c = MinimalEmissionTest.Analyze("func f(" + Parameter + ") -> ref{b}/i32\n    match r\n        .Some(let v) => return v\n        .None => $abort(\"none\")\npublic func main() => ()");
+        var c = MinimalEmissionTest.Analyze("func f {origin b} (" + Parameter + ") -> ref{b}/i32\n    match r\n        .Some(let v) => return v\n        .None => $abort(\"none\")\npublic func main() => ()");
         Assert.Empty(c.Binding.Issues); // R7-O1 H: the relation is A5's record alone (Binding judges no body relation).
 
         // The failed return reports no dependent result mismatch: the published Errors are exactly the cause's.
@@ -37,8 +37,8 @@ public class PatternLayerOriginTest
     }
 
     [Theory]
-    [InlineData("func f(" + Parameter + ") -> ref{a and b}/i32\n    match r\n        .Some(let v) => return v\n        .None => $abort(\"none\")")]
-    [InlineData("func f(r: ref{origin a}/ref{origin b}/Option<i32>) -> ref{b}/i32\n    match r\n        .Some(let v) => return v@follow@ref\n        .None => $abort(\"none\")")]
+    [InlineData("func f {origin b} (" + Parameter + ") -> ref{r and b}/i32\n    match r\n        .Some(let v) => return v\n        .None => $abort(\"none\")")]
+    [InlineData("func f {origin b} (r: ref/ref{b}/Option<i32>) -> ref{b}/i32\n    match r\n        .Some(let v) => return v@follow@ref\n        .None => $abort(\"none\")")]
     public void TheMeetOfTheGrantingLayersIsAccepted(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -59,8 +59,8 @@ public class PatternLayerOriginTest
     [InlineData("func f<s/T>(pair: (s/T, i32), probe: T)\n    s is owner or uniq\n    match pair@move\n        (let x, _) if same(x@follow@follow@ref, probe@ref) => use(x)\n        _ => ()", "s/T")]
     [InlineData("func f<s/T>(o: s/Option<i32>, marker: s/T)\n    s is owner or uniq\n    match o@move\n        .Some(let x) => use(x)\n        .None => ()", "uniq/i32")]
     [InlineData("func f<s/T>(arr: Array<(s/T, i32)>)\n    s is owner or uniq\n    for (x, _) in arr@move => use(x)", "s/T")]
-    [InlineData("func f<s/T>(items: Array<s{origin a}/(i32, i32)>, marker: s/T)\n    s is owner or uniq\n    for (x, y) in items => use(x)", "ref/i32")]
-    [InlineData("func f<s/T>(items: uniq/Array<s{origin a}/(i32, i32)>, marker: s/T)\n    s is owner or uniq\n    for (x, y) in items => x@follow += 1", "uniq/i32")]
+    [InlineData("func f<s/T>(items: Array<s/(i32, i32)>, marker: s/T)\n    s is owner or uniq\n    for (x, y) in items => use(x)", "ref/i32")]
+    [InlineData("func f<s/T>(items: uniq/Array<s/(i32, i32)>, marker: s/T)\n    s is owner or uniq\n    for (x, y) in items => x@follow += 1", "uniq/i32")]
     [InlineData("func f<s/T>(pair: (s/T, i32))\n    s is owner or uniq\n    match pair\n        (let x, _) => use(x)", "ref/s/T")]
     [InlineData("func f<s/T>(arr: Array<s/T>)\n    s is owner or uniq\n    for x in arr@move => use(x@ref)", "s/T")]
     [InlineData("func f<s/T>(pair: (s/T, i32))\n    s is owner or obj\n    match pair@move\n        (let x, _) => ()", "s/T")]

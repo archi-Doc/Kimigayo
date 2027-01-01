@@ -126,7 +126,7 @@ internal static partial class FrameP
             Read: "slot[1]@follow"),
         new(
             "erasedSink",
-            Declarations: "func same(x: ref{origin a}/i32) -> ref{a}/i32 => x",
+            Declarations: "func same(x: ref/i32) -> ref{x}/i32 => x",
             Target: "ref{$(e)}/i32",
             Helper: new("k0", "(ref{$(e)}/i32) -> ref{$(e)}/i32", "same"),
             HelperUse: "k0@move",
@@ -211,8 +211,7 @@ internal static partial class FrameP
             "slotOfBoundInput",
             "slot",
             Declarations: """
-                func viaBound<E, F>(f: F) -> Option<E>
-                    F is Callable<(E) -> i32>
+                func viaBound<E, F is Callable<(E) -> i32>>(f: F) -> Option<E>
                     return .None
                 """,
             Before: "let w1 = viaBound(func [] (x7: $(w)) -> i32 => 0)"),
@@ -246,7 +245,7 @@ internal static partial class FrameP
         new(
             "slotOfResult",
             "slot",
-            Declarations: "func viaResult<E>(f: (ref{x}/i32, ref{y}/i32) -> E, x8: ref{origin x}/i32, x9: ref{origin y}/i32) -> E => f(x8, x9)",
+            Declarations: "func viaResult<E> {origin x, origin y} (f: (ref{x}/i32, ref{y}/i32) -> E, x8: ref{x}/i32, x9: ref{y}/i32) -> E => f(x8, x9)",
             Before: "let w1 = viaResult(mk7, $(o8), $(q9))",
             Function: "func mk7(x8: ref/i32, x9: ref/i32) -> Option<$(w)> => .None",
             FunctionOrigins: new("x8", "x9")),
