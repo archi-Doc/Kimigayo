@@ -2122,6 +2122,8 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G4366** (a Debug build alone: a clause proven at a region's candidate inside a selection query wrote its check's row) by Q-1981 (W-788).
   - **G4360** (a supplied library right beside the project file was not found) by Q-1981 (W-788).
   - **G4381** (`test-testing.ps1` gave each case two seconds) by Q-1981 (W-788).
+  - **G4379** (HARM since W-785: an internal error at VALID programs; where the identity stands at a borrow (`T is ref{x}/i32`), an INVALID program was accepted by dev and printed freed memory at O0 and O2 (`artifacts/units/q1929/spelled/p12/agree-i`, `artifacts/units/q1929/spelled/p14/borrow-lent-i`)) by Q-1975 (W-788, DECISIONS R7-M923).
+  - **G4383** (HARM, an internal error at VALID code: what a base's own base stores is read by the leaf's premises too) by Q-1975 (W-788, DECISIONS R7-M923).
   - **G4286** (harm: a wrong value at O0 and O2; over a pair `s/T` one instance of a generic function ran another's code) by Q-1929 (W-778, DECISIONS R7-M909): row `FunctionCodegenTest.ATupleOverAPairsTargetHasItsShimInEachInstance`.
   - **G4280** (harm: an internal error on a VALID program: `n + 1` ended in `CheckFaulted_Kd`) by Q-1928 (W-778, DECISIONS R7-M910).
   - **G4252** (harm: freed text at O0 and O2; what the proof of a Constraint relates inside a nested body was never told to the outer judgement) by Q-1912 (W-778, DECISIONS R7-M898); what is left of it is G4306.
