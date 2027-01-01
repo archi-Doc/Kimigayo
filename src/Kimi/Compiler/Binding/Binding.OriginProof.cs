@@ -506,7 +506,8 @@ public sealed partial class Binding
         public BoundOrigin Of(BoundOrigin atom) => binding.ResolveReceiver(atom);
     }
 
-    // The Origin declarations and local initializers that enclose the use applied, innermost first.
+    // The Origin declarations and local initializers that enclose the use applied, innermost first, then, of an Origin that an initializer omitted and the use names from outside it, by a
+    // kept function's own contract or a call's solution, what the local's declaration made of it (InitializerValue; PLAN G4210).
     private BoundOrigin DeclaredAtUse(BoundOrigin origin, Koto use)
     {
         origin = this.CompletedOrigin(origin);
@@ -523,7 +524,7 @@ public sealed partial class Binding
             }
         }
 
-        return origin;
+        return this.InitializerValue(origin, use);
     }
 
     // SPEC 15.2.2, 15.2.3 (PLAN G2080): a meet read at `use` is normalized under the premises of the declaration being checked: an

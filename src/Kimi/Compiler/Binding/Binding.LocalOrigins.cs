@@ -70,6 +70,25 @@ public sealed partial class Binding
         return origin;
     }
 
+    // SPEC 15.4.4, 15.6.5: what a use after the declaration reads where it names such an Origin, itself or a meet's operand: that region as every use of the local reads it, its value
+    // where it has one (RegionValueAtUse), in a Callable comparison too: a literal's body was judged with the region equal to its candidate, so its contract is that of the value.
+    private BoundOrigin InitializerValue(BoundOrigin origin, Koto use)
+    {
+        if (origin.Kind == OriginKind.Intersection)
+        {
+            var image = new InitializerValueImage(this, use);
+            return this.MeetImage(origin, ref image, out _);
+        }
+
+        var slot = this.InitializerSlot(origin);
+        return ReferenceEquals(slot, origin) ? origin : this.RegionValueAtUse(slot, use, RegionCases.Every);
+    }
+
+    private readonly struct InitializerValueImage(Binding binding, Koto use) : IOriginImage
+    {
+        public BoundOrigin Of(BoundOrigin atom) => binding.InitializerValue(atom, use);
+    }
+
     // Whether `origin` is an Origin that `local`'s open initializer infers (OpenInitializer) at `use`, a variable no call opened.
     private bool InitializerInfers(BoundOrigin origin, Koto use, VariableKoto local)
         => origin is { Kind: OriginKind.Inference, Open: false } && ReferenceEquals(this.OpenInitializer(origin, use), local);

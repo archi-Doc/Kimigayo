@@ -64,6 +64,45 @@ public partial class LocalRegionInferenceTest
     private const string OverRow = "hold<ref/Row{s}, ref/i32>(func [] (r: ref/Row{s}) -> ref/i32";
     private const string OrZero = "func [] (n: ref/i32) -> ref/i32 => if n@follow > 5 => n else => Table.zero@ref";
     private const string Passes = "func [] (n: ref/i32) -> bool => n@follow > 5";
+    private const string Own = Keepers + """
+        group Last
+            public var shown: ref{static}/i32 = Table.zero@ref
+        struct Own<T, U, F>
+            F is Callable<(T) -> U>
+            public let f: F
+            public init(f: F) => self.f = f@move
+            public func run(self: ref/Self, x: T) -> U => self.f(x@move)
+        struct Beside<T, F>
+            F is Callable<(T) -> ()>
+            public let first: T
+            public let f: F
+            public init(first: T, f: F)
+                self.first = first@move
+                self.f = f@move
+            public func run(self: ref/Self, x: T) => self.f(x@move)
+        struct Slot<T>
+            public let first: T
+            public let f: (T) -> ()
+            public init(first: T, f: (T) -> ())
+                self.first = first@move
+                self.f = f@move
+            public func run(self: ref/Self, x: T) => self.f(x@move)
+        struct Owns<T, U>
+            public init() => ()
+            public func with<F>(self: Self, f: F) -> Own<T, U, F>
+                F is Callable<(T) -> U>
+                return Own<T, U, F>.init(f@move)
+            public func next<F>(self: Self, first: T, step: F) -> U
+                F is Callable<(T) -> U>
+                return step(first@move)
+            public func beside<F>(self: Self, first: T, f: F) -> Beside<T, F>
+                F is Callable<(T) -> ()>
+                return Beside<T, F>.init(first@move, f@move)
+
+        """;
+
+    private const string Gives = "func [] (n: ref/i32) -> ref/i32 => n";
+    private const string Notes = "func [] (n: ref/i32) => Last.shown = n";
 
     // SPEC 7.7.1 ("A written result Type is the function's own contract, which the body proves"), 15.4.4, 15.6.4: what a function gives back under its header, and proves by its input's
     // well-formedness or as `static`, gives the Origin that the kept function's Type leaves open no value, in each way in which it is kept. So it takes a lender that is a local, whose
@@ -147,6 +186,51 @@ public partial class LocalRegionInferenceTest
             stored,
             Keepers + $"func use(a: ref{{origin s}}/i32)\n    let got = Fill<ref/i32>.init().lent(func [{captured}] (slot, n)\n        var put = func [slot, {stored}] () => slot@follow = .Some({stored})\n        put()\n    )\n    show(got)\n",
             record);
+
+    // SPEC 15.4.4: an Origin that a local's initializer omits is a region of the local from its declaration on, also where a use after it names the Origin: the contract of a function kept at its
+    // own Type `F`, compared at a call of the local's method, a call of the function by its Field, and what such a call gives.
+    [Theory]
+    [InlineData("the number", "let step = Owns<ref/i32, ref/i32>.init().with(" + Gives + ")", "step.run(near@ref)")]
+    [InlineData("the number, no header", "let step = Owns<ref/i32, ref/i32>.init().with(func [] (n) => n)", "step.run(near@ref)")]
+    [InlineData("the number, by the Field", "let step = Owns<ref/i32, ref/i32>.init().with(" + Gives + ")", "step.f(near@ref)")]
+    [InlineData("the number, in a var", "var step = Owns<ref/i32, ref/i32>.init().with(" + Gives + ")", "step.run(near@ref)")]
+    [InlineData("the number or a fixed zero", "let step = Owns<ref/i32, ref/i32>.init().with(" + OrZero + ")", "step.run(near@ref)")]
+    [InlineData("the number or a fixed zero, moved into a var", "let made = Owns<ref/i32, ref/i32>.init().with(" + OrZero + ")\n    var step = made@move", "step.run(near@ref)")]
+    [InlineData("given through a function", "", "Owns<ref/i32, ref/i32>.init().next(near@ref, " + Gives + ")")]
+    public void AFunctionKeptAtItsOwnTypeIsReadAtItsLocalsOrigins(string form, string declaration, string call)
+    {
+        var program = Own + $"func use()\n    var near: i32 = 7\n    {declaration}\n    let given = {call}\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, program + "    show(given)\n    near = 8\n", string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines($"{form}, written again", program + "    near = 8\n    show(given)\n", "ComparisonLoanConflict_Kd: near = 8");
+    }
+
+    // The verdicts of a function kept in a slot `(T) -> ()`: a second borrow beside the one that fixed the Origin, and the step moved into a `var`.
+    [Theory]
+    [InlineData("step.run(near@ref)")]
+    [InlineData("step.run(step.first)")]
+    [InlineData("var next = step@move\n    next.run(near@ref)")]
+    public void AFunctionKeptAtItsOwnTypeTakesWhatTheSameOneInASlotTakes(string use)
+    {
+        foreach (var made in (string[])["Owns<ref/i32, ()>.init().beside(first@ref, func [] (n: ref/i32) => show(n))", "Slot<ref/i32>.init(first@ref, func [] (n: ref/i32) => show(n))"])
+        {
+            CompilationTestHelper.AssertRecordsAtLines($"{use}: {made}", Own + $"func use()\n    let first: i32 = 1\n    let near: i32 = 7\n    let step = {made}\n    {use}\n", string.Empty);
+        }
+    }
+
+    // Where the declaration gave that Origin the value `static`, a local is lent to nothing that keeps it: accepted before, and read after its storage was freed. The method's call has the records
+    // that it has where the initializer writes `static`: the clause that is not proven, and the relation that the call leaves to the body.
+    [Theory]
+    [InlineData("step.run(Table.zero@ref)", "")]
+    [InlineData("step.f(Table.zero@ref)", "")]
+    [InlineData("step.run(near@ref)", "UnprovenConstraint_Kd: step.run(near@ref) | UnsatisfiedOriginRelation_Kd: step.run(near@ref)")]
+    [InlineData("step.f(near@ref)", "UnsatisfiedOriginRelation_Kd: step.f(near@ref)")]
+    public void AFunctionKeptAtItsOwnTypeKeepsTheValueOfItsLocalsOrigin(string call, string record)
+    {
+        foreach (var made in (string[])[$"let step = Owns<ref/i32, ()>.init().beside(Table.zero@ref, {Notes})", "let step = Owns<ref/i32, ()>.init().beside(Table.zero@ref, func [] (n) => Last.shown = n)", "let step = Owns<ref{static}/i32, ()>.init().beside(Table.zero@ref, func [] (n) => Last.shown = n)"])
+        {
+            CompilationTestHelper.AssertRecordsAtLines($"{call}: {made}", Own + $"func use()\n    let near: i32 = 7\n    {made}\n    {call}\n", record);
+        }
+    }
 
     // The place that a sample gives the Type parameter stands beside the input's, written or inferred: the sample's Origin is the kept function's.
     [Theory]

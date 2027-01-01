@@ -5307,13 +5307,13 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6, 15.4.4, 15.6.5: the region at `slot` of `owner`'s Type (LocalRegionSlot, at `row`) whose value its declaration fixes,
-    // `value` published as that value (PublishRegionValue): a `let` local's slot (LocalBorrowType, InferLocalOrigins) and the layer a
+    // `value` published as that value (PublishRegionValue), as it is declared at `evidence`: a `let` local's slot (LocalBorrowType, InferLocalOrigins) and the layer a
     // `let` Pattern binding's or for slot's reach adds (BindingTypeOf, PLAN G922), and a Subject borrowed in place (SubjectRegion, PLAN
     // G922 tws). The one mint and publish of such a region.
     private BoundOrigin ValuedRegion(Koto owner, int slot, RegionRow row, BoundOrigin value, Koto evidence)
     {
         var region = this.LocalRegionSlot(owner, slot, row);
-        this.PublishRegionValue(region, value, evidence);
+        this.PublishRegionValue(region, this.DeclaredAtUse(value, evidence), evidence);
         return region;
     }
 
