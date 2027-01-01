@@ -76,7 +76,7 @@ There is no user-defined `try`, `try` block, Option/Result interconversion or im
 
 ### 17.4.1. Causes
 
-Abort signals a programming defect or an unrecoverable external condition; every cause has the same control flow. Checked runtime operations Abort on: an integer result the Type cannot represent (wrapping integer Types wrap instead, [§13.3.1](13-operators-and-assignment.md#1331-built-in-numeric-operators)); integer division or remainder by zero (floating-point division follows IEEE 754); a failed position or range resolution; the start of iteration over a reversed range; an invalid numeric conversion or shift count (`@wrap` and `@bits` never fail); a duplicate Dictionary literal key or a missing indexed key; forbidden static storage access ([§22.4.3](22-core-execution-and-foreign-functions.md#2243-static-initialization-and-shutdown)); failed allocation for object creation, `@downgrade` or Function Type erasure; and strong or weak count overflow. Each Kimi operation defines its invalid inputs; the Abort codes are listed in [§22.5.2](22-core-execution-and-foreign-functions.md#2252-abort-codes). Instead of an Abort, a failed Type test is `false`, and a failed checked cast is a term that does not hold ([§14.10.1](14-control-flow.md#14101-named-terms)). The same cause can be recoverable under another API contract:
+Abort signals a programming defect or an unrecoverable external condition; every cause has the same control flow. Checked runtime operations Abort on: an integer result the Type cannot represent (wrapping integer Types wrap instead, [§13.3.1](13-operators-and-assignment.md#1331-built-in-numeric-operators)); integer division or remainder by zero (floating-point division follows IEEE 754); a failed position or range resolution; the start of iteration over a reversed range; an invalid numeric conversion or shift count (`@wrap` and `@bits` never fail); a duplicate Dictionary literal key or a missing indexed key; access to a static slot that the same thread is initializing ([§22.4.3](22-core-execution-and-foreign-functions.md#2243-static-initialization)); failed allocation for object creation, `@downgrade` or Function Type erasure; and strong or weak count overflow. Each Kimi operation defines its invalid inputs; the Abort codes are listed in [§22.5.2](22-core-execution-and-foreign-functions.md#2252-abort-codes). Instead of an Abort, a failed Type test is `false`, and a failed checked cast is a term that does not hold ([§14.10.1](14-control-flow.md#14101-named-terms)). The same cause can be recoverable under another API contract:
 
 ```kimi
 // tryAllocate(size: usize) -> Option<Buffer>
@@ -99,7 +99,7 @@ func requireValue(value: Option<i32>) -> i32
 
 ### 17.4.3. Termination and cleanup
 
-Abort Termination begins at most once per process. The thread that begins it never resumes ordinary execution, performs no Scope Exit and terminates the whole process. When several threads initiate Abort, exactly one of them begins Abort Termination and attempts the report; every other initiating thread never returns and reports nothing. Other threads may keep running until the process terminates; what they do in that interval is unspecified, and none of them performs Scope Exit as part of the termination. This rule sets no wall-clock bound on argument evaluation or termination. Abort cannot be caught, recovered from or resumed, and performs no stack unwinding. Abort Termination performs no static shutdown ([§22.4.3](22-core-execution-and-foreign-functions.md#2243-static-initialization-and-shutdown)).
+Abort Termination begins at most once per process. The thread that begins it never resumes ordinary execution, performs no Scope Exit and terminates the whole process. When several threads initiate Abort, exactly one of them begins Abort Termination and attempts the report; every other initiating thread never returns and reports nothing. Other threads may keep running until the process terminates; what they do in that interval is unspecified, and none of them performs Scope Exit as part of the termination. This rule sets no wall-clock bound on argument evaluation or termination. Abort cannot be caught, recovered from or resumed, and performs no stack unwinding.
 
 If Abort begins during Scope Exit, cleanup stops immediately: the remaining Deferred Blocks, automatic destruction and the rest of a running Deferred Block or `drop` do not run, and completed cleanup is not rolled back. Pending `return`, `exit`, `continue` and `yield` are abandoned, and their secured results are neither delivered nor destroyed.
 
@@ -180,6 +180,25 @@ let a = fixed[3]          // Warning: position 3 fails for length 3.
 let c = values[2..=1]     // Warning: reversed for every length.
 let d = values[1..^1]     // No warning: resolves when the length is at least 2.
 let e = values.remove(^0) // Warning: ^0 is never an element position.
+```
+
+### 17.5.5. Statics whose drop does not run
+
+The end of the program destroys no static Field ([§22.4.3](22-core-execution-and-foreign-functions.md#2243-static-initialization)), so the last value of one runs no `drop`. A static Field gets one warning, at its declaration, when destroying a value of its Type can run a `drop` declared outside Kimi, even an empty one. The Type decides, not the value: `Option<Log>` warns also where it is `.None`. Destruction is followed as [§16.3.2](16-scope-exit-and-destruction.md#1632-component-destruction) and [§16.3.3](16-scope-exit-and-destruction.md#1633-handles-and-object-release) state it, into the payload of an `obj`, `rc` or `arc` handle as its View Target and into the values that a Kimi Type destroys with itself, such as the elements of an `Array<T>`. What the Type does not show is passed by: the environment of a common Function Type, a Type derived from a View Target, and a Type parameter or a projection that stays unresolved. The declaration is judged as it is written, for all its storage keys ([§22.4.4](22-core-execution-and-foreign-functions.md#2244-static-storage-keys)).
+
+```kimi
+struct Log
+    var lines: Array<string> = []
+    public init() => ()
+    public func save(self: uniq/Self) => ()
+    drop => ()
+
+group App
+    public var log: Log = Log.init()      // Warning: the end of the program does not run Log's drop.
+    public let names: Array<string> = []  // No warning: nothing but Kimi's own destruction is left out.
+
+public func main()
+    defer => App.log.save()               // Runs at every ordinary end of main; the warning stays.
 ```
 
 ## 17.6. Test verification operations
