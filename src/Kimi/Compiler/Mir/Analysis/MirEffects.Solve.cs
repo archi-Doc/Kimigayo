@@ -449,9 +449,11 @@ internal sealed partial class MirEffects
     // call names (a summary's atom, a published row's) is the requirement on the Type under its own Contract, which binds no own slot.
     private void Require(BoundType type, BindingSymbol requirement, BindingSymbol? contract, Subst? call)
     {
+        var start = this.targets.Count;
         if (cases.Forwarded(type, requirement) is not null)
         {
             this.Shim(type, TyCtxt.Contract(requirement), call); // SPEC 13.4.1: a composition's one part (Leaves).
+            this.Targets(start);
             return;
         }
 
@@ -469,7 +471,6 @@ internal sealed partial class MirEffects
             return;
         }
 
-        var start = this.targets.Count;
         var runs = types.Witness(requirement, contract, call ?? types.Synthesized(requirement, type, null), this.definition);
         switch (runs.Kind)
         {
@@ -510,6 +511,12 @@ internal sealed partial class MirEffects
                 break;
         }
 
+        this.Targets(start);
+    }
+
+    // Runs what a requirement pushed on `targets` from a start, its own witness or its shim's leaves', and takes it off.
+    private void Targets(int start)
+    {
         for (var i = start; i < this.targets.Count; i++)
         {
             var (target, instance) = this.targets[i];

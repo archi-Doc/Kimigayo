@@ -1198,6 +1198,44 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
                 "    public func " + head + "        " + body + "\n"));
     }
 
+    // SPEC 8.11.3, 13.4.1, 15.6.2 (PLAN G4316): a requirement asked of a pair layer that forwards it, by itself and not as a part, runs the target's
+    // witness in each case, whoever asks: by name, as a value, through a generic helper's row at its key. While the content of a static is lent, an
+    // operation of Key's that replaces it conflicts, and the same one that touches nothing is accepted where no callee's own premise leaves it open
+    // (`quiet`). Fail-before: U.equals, its value, U.compare and the helper's row accepted, the lent text read after its replacement.
+    [Theory]
+    [InlineData("U", "Equatable", "_ = U.equals(a, b)", true)]
+    [InlineData("U", "Equatable", "let ask = U.equals\n            _ = ask(a, b)", true)]
+    [InlineData("U", "Comparable", "_ = U.compare(a, b)", true)]
+    [InlineData("U", "Equatable", "_ = a.equals(b)", true)]
+    [InlineData("U", "Equatable", "_ = a == b", true)]
+    [InlineData("U", "Equatable", "_ = find(t, a)", true)]
+    [InlineData("(U, i32)", "Equatable", "_ = a == b", true)]
+    [InlineData("(U, i32)", "Equatable", "_ = find(t, a)", true)]
+    [InlineData("Box<U>", "Equatable", "_ = a == b", false)]
+    [InlineData("Box<U>", "Equatable", "_ = Box<U>.equals(a, b)", false)]
+    public void ARequirementAtALayerThatForwardsItRunsTheTargetsWitness(string operand, string contract, string use, bool quiet)
+    {
+        foreach (var semantics in (string[])["ref", "uniq"])
+        {
+            var loud = Source("        State.last = .None\n");
+            var line = loud.AsSpan(0, loud.LastIndexOf("_ = ", StringComparison.Ordinal)).Count('\n') + 1;
+            Assert.StartsWith($"ComparisonLoanConflict_Kd {line}:17 ", Assert.Single(DiagnosticCorpus.LocatedRecords(loud)), StringComparison.Ordinal);
+            if (quiet)
+            {
+                Assert.Empty(DiagnosticCorpus.LocatedRecords(Source(string.Empty)));
+            }
+
+            string Source(string effect)
+                => "group State\n    public var last: Option<i32> = .Some(0)\nstruct Key\n    Self is Comparable\n    public let n: i32 = 0\n" +
+                    "    public func equals(self: ref/Self, other: ref/Self) -> bool\n" + effect + "        return self.n == other.n\n" +
+                    "    public func compare(self: ref/Self, other: ref/Self) -> i32\n" + effect + "        return self.n - other.n\n" +
+                    "struct Box<T>\n    Self is Equatable when T is Equatable\n        public func equals(self: ref/Self, other: ref/Self) -> bool => self.v == other.v\n    public let v: T\n    public init(v: T) => self.v = v@move\n" +
+                    "func find<X is Equatable>(t: uniq/Dictionary<X, i32>, a: ref/X) -> bool\n    _ = t.remove(a)\n    return true\n" +
+                    $"func check<U, s/T>(k: ref/(s{{origin o}}/T), t: uniq/Dictionary<{operand}, i32>, a: ref/{operand}, b: ref/{operand}) -> i32\n    s is owner or {semantics}\n" +
+                    $"    U is s{{o}}/Key\n    U is {contract}\n    match State.last\n        .Some(let w)\n            {use}\n            return w@follow\n        .None => return 0\npublic func main() => ()\n";
+        }
+    }
+
     // SPEC 8.11.3, 8.6.1: a requirement on an open Type that is not abstract runs the witness its conformance maps it to, entered through
     // the instance, also as a comparison's leaf at a call the body writes, a default's copy (SPEC 7.2.3) or a tuple operator (13.4.1):
     // Box<A>'s callee is known (fail-before: the first, judged by the premises; R7-P5a's B1V and B1T, the call's leaf judged by the
