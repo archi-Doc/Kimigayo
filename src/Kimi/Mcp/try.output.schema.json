@@ -67,6 +67,25 @@
             }
           }
         },
+        "changed": {
+          "description": "The files that stand otherwise on the disk than you were last told, each since the answer that told it: one that no answer named yet stays in the list. Absent in the first answer on a project, which has nothing to compare with, and where base was named.",
+          "type": "object",
+          "required": ["count"],
+          "additionalProperties": false,
+          "properties": {
+            "count": { "$ref": "#/$defs/count" },
+            "first": { "$ref": "#/$defs/first" },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["file", "change"],
+                "additionalProperties": false,
+                "properties": { "file": { "type": "string" }, "change": { "enum": ["Changed", "Added", "Removed"] } }
+              }
+            }
+          }
+        },
         "diagnostics": { "$ref": "#/$defs/diagnostics" },
         "gone": {
           "description": "The diagnostics that are no longer reported, as the state compared with has them: code, place there, message, label, facts and excerpt. That one is not reported does not say that it is mended. Absent where there is none.",
@@ -81,26 +100,6 @@
           "required": ["count"],
           "additionalProperties": false,
           "properties": { "count": { "$ref": "#/$defs/count" }, "since": { "$ref": "#/$defs/number", "description": "The state that was edited; it stands with items." }, "first": { "$ref": "#/$defs/first" }, "items": { "type": "array", "items": { "$ref": "#/$defs/repair" } } }
-        },
-        "changed": {
-          "description": "The files that differ from the state that was last shown as the disk's, of those that both states speak of; absent where there is none, and where base was named.",
-          "type": "object",
-          "required": ["count"],
-          "additionalProperties": false,
-          "properties": {
-            "count": { "$ref": "#/$defs/count" },
-            "since": { "$ref": "#/$defs/number", "description": "That state; it stands with items." },
-            "first": { "$ref": "#/$defs/first" },
-            "items": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "required": ["file", "change"],
-                "additionalProperties": false,
-                "properties": { "file": { "type": "string" }, "change": { "enum": ["Changed", "Added", "Removed"] } }
-              }
-            }
-          }
         },
         "files": {
           "description": "The files that were read. Their names and hashes are listed only by the request in next.",
