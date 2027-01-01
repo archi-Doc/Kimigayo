@@ -998,20 +998,22 @@ public sealed partial class Binding
     // subject holds. So wherever the projection outlives an Origin, a Loan of its subject and of its arguments comes there (rule Held), by an identity that the contract states as by any
     // other relation: it tells which Type the projection is, and not which of its Origins are one. The one thing that takes the Loan away is that the body that asks proves the projection Owned
     // (TyCtxt.Carries; `asker`: the call's Subst, null in the graph that every call of the shape shares). Whether an edge was added. No declaration states any of this, so it comes last, for a
-    // caller alone (ContractFlow.EndTold). One whose subject's conformance the call knows is no such projection: it is what the conformance states (KnownForm).
+    // caller alone (ContractFlow.EndTold). One whose subject, the identities applied, declares the conformance is no such projection: it is
+    // what the conformance states (KnownForm).
     private bool AddHeldParts(OriginPremiseEnvironment environment, ContractFlow flow, Subst? asker)
     {
         var (closure, edges, nodes) = (environment.Closure, environment.Closure.EdgeCount, environment.Closure.NodeCount);
+        var held = new HashSet<int>();
         for (var edge = 0; edge < closure.EdgeCount; edge++)
         {
-            var (_, shorter, _, cases) = closure.Edge(edge);
+            var (atom, shorter, _, cases) = closure.Edge(edge);
             if (closure.Origin(shorter) is { Kind: OriginKind.Static } || this.StoredProjection(environment, edge) is not { } projection ||
-                !this.KnownForm(projection).NamesAssociatedProjection || !this.types.Carries(projection, this.retentionWriter!, asker))
+                !this.KnownForm(OfForm(projection)).NamesAssociatedProjection || !this.types.Carries(projection, this.retentionWriter!, asker))
             {
                 continue;
             }
 
-            flow.Held = flow.Held.Contains(projection) ? flow.Held : [.. flow.Held, projection];
+            held.Add(atom);
             this.AddOwnedPart(environment, edge);
             foreach (var stored in new StoredOrigins(this, projection.Components[0], ref environment.At, environment.Comparison))
             {
@@ -1027,7 +1029,12 @@ public sealed partial class Binding
             this.AddRegionMeet(environment, closure.Origin(node));
         }
 
+        flow.Held = [.. held.Select(x => closure.Origin(x)!.Projection!)];
         return closure.EdgeCount > edges;
+
+        // The same projection of its subject's form.
+        BoundType OfForm(BoundType projection) => this.types.Intern(
+            BoundTypeKind.AssociatedProjection, projection.Symbol, projection.Semantics, [this.InView(projection.Components[0], this.retentionViews.Instantiated), projection.Components[1]], originArguments: (BoundOrigin[])projection.OriginArguments);
     }
 
     private struct CallImage(Binding binding, Subst subst) : IPartRewrite
