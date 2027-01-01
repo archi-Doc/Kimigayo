@@ -106,9 +106,10 @@ public partial class Compilation
     public Kotonoha Kotonoha { get; }
 
     /// <summary>
-    /// Gets the variables available to conditional compilation, with ordinal case-sensitive name lookup.
+    /// Gets the variables available to conditional compilation, with ordinal case-sensitive name lookup. Preparation sets them, or, for a text that is read alone
+    /// under the values of its module (<see cref="WrittenDeclarations.Excluded"/>), who makes the compilation.
     /// </summary>
-    public IReadOnlyDictionary<string, BasicValue> Variables { get; private set; } =
+    public IReadOnlyDictionary<string, BasicValue> Variables { get; internal set; } =
         ReadOnlyDictionary<string, BasicValue>.Empty;
 
     /// <summary>Gets the inputs recorded on successful preparation, or null when preparation failed.</summary>
@@ -404,12 +405,16 @@ public partial class Compilation
         this.InvalidateSourceAnalysis();
     }
 
+    /// <summary>Gets the values of a module's Conditions: its own settings with the target's built-in ones (SPEC 19.2).</summary>
+    /// <param name="module">The module.</param>
+    /// <returns>The values; none where preparation failed before it had them.</returns>
+    internal IReadOnlyDictionary<string, BasicValue> ConditionsOf(Kotonoha module)
+        => this.moduleVariables?.GetValueOrDefault(module) ??
+            (module.Syntax.IsLibrary && this.TargetTriple == TargetTriple.Invalid ? TargetlessLibraryConditions : this.Variables);
+
     internal bool TryResolveValue(IdentifierNameKoto koto, out BasicValue basicValue)
     {
-        var module = koto.CodeContext.Kotonoha;
-        var variables = this.moduleVariables?.GetValueOrDefault(module) ??
-            (module.Syntax.IsLibrary && this.TargetTriple == TargetTriple.Invalid ? TargetlessLibraryConditions : this.Variables);
-        if (!variables.TryGetValue(koto.IdentifierName, out basicValue))
+        if (!this.ConditionsOf(koto.CodeContext.Kotonoha).TryGetValue(koto.IdentifierName, out basicValue))
         {
             return false;
         }

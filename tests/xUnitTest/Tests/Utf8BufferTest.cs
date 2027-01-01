@@ -153,9 +153,11 @@ public class Utf8BufferTest
         ScalarEmissionTest.EmitFixture("Utf8BufferGrowth", Source, "ABC\n");
     }
 
+    // SPEC 15.6, 22.9.3: the buffer's bytes are a use of it whole, so of its Loan; its length is a Field that is used alone and keeps none.
     [Theory]
-    [InlineData("_ = storage[0]\n_ = buffer.length", false)]
-    [InlineData("_ = buffer.length\n_ = storage[0]", true)]
+    [InlineData("_ = storage[0]\n_ = buffer.bytes()", false)]
+    [InlineData("_ = storage[0]\n_ = buffer.length", true)]
+    [InlineData("_ = buffer.bytes()\n_ = storage[0]", true)]
     public void FixedBufferHoldsItsExclusiveLoanUntilLastUse(string use, bool valid)
     {
         var c = MinimalEmissionTest.Analyze("var storage = [3 of 0@u8]\nlet buffer = Text.fixed(storage@uniq)\n" + use);

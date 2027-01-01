@@ -423,9 +423,9 @@ public sealed partial class MirBorrowsTest
     [InlineData("D2", "eTwoBad: v@follow = x 2")]
     [InlineData("D3", "concreteTwoBad: v@follow = x 1")]
     // Fails on fd4f56ae3: pa3Bad valid (the holder `inner`, reached through a Loan on its part, took the entry of its whole Type, which
-    // none names: the Abstract one). pa5Second: both parts have one erased Type, whose entry joins the storages of both (Revision 2's
-    // pairs separate only a Subst's Origins). `inner`, a Copy value that stores shared references alone, is read past its own Loan (SPEC 15.6.2), but where `pair` is used later (pa3UsedBad).
-    [InlineData("partLoan", "pa3Bad: leaf.value = 5 1|pa3ConcreteBad: leaf.value = 5 1|pa3UsedBad: inner@ref 1|pa3WholeBad: leaf.value = 5 1|pa5FirstBad: leaf.value = 5 1|pa5Second: leaf.value = 5 1")]
+    // none names: the Abstract one). pa5Second: V, the callee stores at q alone, and inner.1, which holds r, is used alone (SPEC 15.6, 15.6.4;
+    // PLAN G3048). `inner`, a Copy value that stores shared references alone, is read past its own Loan (SPEC 15.6.2), but where `pair` is used later (pa3UsedBad).
+    [InlineData("partLoan", "pa3Bad: leaf.value = 5 1|pa3ConcreteBad: leaf.value = 5 1|pa3UsedBad: inner@ref 1|pa3WholeBad: leaf.value = 5 1|pa5FirstBad: leaf.value = 5 1")]
     // An address names its Place as a Loan does (SPEC 5.2.1 condition 1, 15.6 Addresses; PLAN G667a): x holds the addresses of h.0 and
     // h.2, of two Types, and putPast writes v (r's Loan) through x's raw layers. x.0 and, through x.1, h.2 are raw layers without an
     // Origin, which retain nothing putPast stores through them (S2-h2/h3), so both twins are valid: twoTypesPastOk as on dev (V, FIRST

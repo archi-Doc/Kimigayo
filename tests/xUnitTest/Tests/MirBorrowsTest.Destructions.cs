@@ -964,6 +964,28 @@ public sealed partial class MirBorrowsTest
         Assert.Equal($"{form}: [{expected}]", $"{form}: [{string.Join("; ", Problems(c, Analyze(c), LoanCodes))}]");
     }
 
+    // SPEC 15.6, 15.6.6, 16.3.2 (PLAN G4145): the Drop of a value without a `drop` of its own uses each part that it observes, where that may be: one that
+    // was moved out is used no more, and what is put there later is another value.
+    [Theory]
+    [InlineData("var t = (Guard.init(x@uniq), 5)\nfinish(t.0@move)\nx += 10\nput(t.1)", "")]
+    [InlineData("var t = (Guard.init(x@uniq), 5)\nx += 10\nput(t.1)", "x += 10")]
+    [InlineData("var t = (Guard.init(x@uniq), Guard.init(y@uniq))\nfinish(t.0@move)\nx += 10", "")]
+    [InlineData("var t = (Guard.init(x@uniq), Guard.init(y@uniq))\nfinish(t.0@move)\ny += 10", "y += 10")]
+    [InlineData("var t = (Guard.init(x@uniq), 5)\nfinish(t.0@move)\nx += 10\nt.0 = Guard.init(x@uniq)", "")] // Put back (PLAN G4145).
+    [InlineData("var t = (Guard.init(x@uniq), 5)\nfinish(t.0@move)\nt.0 = Guard.init(x@uniq)\nx += 10", "x += 10")]
+    [InlineData("var t = (Guard.init(x@uniq), 5)\nif flag => finish(t.0@move)\nx += 10", "x += 10")] // On one way a Guard is there.
+    [InlineData("let t = ((Guard.init(x@uniq), y@ref), 5)\nlet u = t.0.1\ny = 9\nput(t.1)", "")] // The Guard alone is observed.
+    [InlineData("let t = ((Guard.init(x@uniq), y@ref), 5)\nx = 9\nput(t.1)", "x = 9")]
+    [InlineData("let t = Pack.init(Guard.init(x@uniq), y@ref)\nlet u = t.l\nlet g = t.g@ref\ny = 9", "")] // Pack has no `drop` of its own.
+    [InlineData("let t = Owner.init(Guard.init(x@uniq), y@ref)\nlet u = t.l\nlet g = t.g@ref\ny = 9", "y = 9")] // Owner has one, which may read each Field.
+    public void ADropUsesThePartsThatItObserves(string body, string expected)
+        => Assert.Equal(
+            expected.Length == 0 ? [] : [$"parts: {expected}"],
+            Problems(
+                "struct Guard {origin q}\n    let n: uniq{q}/i32\n    public init(n: uniq{q}/i32) => self.n = n\n    drop\n        self.n@follow += 100\nfunc finish(g: Guard) => ()\nfunc put(n: i32) => ()\n" +
+                "struct Pack {origin a, origin b}\n" + "    public let g: Guard{a}\n    public let l: ref{b}/i32\n    public init(g: Guard{a}, l: ref{b}/i32)\n        self.g = g@move\n        self.l = l\n" + "struct Owner {origin a, origin b}\n" + "    public let g: Guard{a}\n    public let l: ref{b}/i32\n    public init(g: Guard{a}, l: ref{b}/i32)\n        self.g = g@move\n        self.l = l\n" + "    drop => ()\n" +
+                "func parts(flag: bool)\n    var x = 7\n    var y = 1\n" + string.Concat(body.Split('\n').Select(static line => $"    {line}\n"))));
+
     // SPEC 15.1.6, 16.3.2 (PLAN G4133, G4138): what an earlier arm's test found absent stays absent for an arm that names no part of the
     // Subject exclusively (`.None`, `_`), whether the others leave or go on to the destruction they share: it destroys no S there. An arm
     // with such a name may leave an S there, whose drop observes y's Loan (iA5Lent), whether it uses the name or not (iA5Named).
@@ -1052,20 +1074,31 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 4.9.6, 15.6.6: destroying a standard owning iterator, a local's or a loop's, observes what destroying the items it still holds does,
     // for its own `drop` is not user-defined: nothing where they are borrows, whose referent may then be set, and their Loan where they are
-    // Guards, whose drop observes it. The item that was taken is gone before the write, so the iterator's end alone decides.
+    // Guards, whose drop observes it. The item that was taken is gone before the write, so the iterator's end alone decides. So too where a part
+    // with a drop of its own, a Log, stands beside the iterator or beside each item: each `drop` observes what it is given.
     [Theory]
     [InlineData("    var items: Array<ITEM> = [LENT, LENT]\n    var it = items@move.intoIterator()\n    _ = it.next()\n    x = 2\n")]
     [InlineData("    var items: Dictionary<string, ITEM> = [\"a\": LENT, \"b\": LENT]\n    var it = items@move.intoIterator()\n    _ = it.next()\n    x = 2\n")]
     [InlineData("    let items: [2 of ITEM] = [LENT, LENT]\n    for item in items@move\n        _ = item@move\n        x = 2\n        exit\n")]
     [InlineData("    var items: Array<ITEM> = [LENT, LENT]\n    for item in items@move\n        _ = item@move\n        x = 2\n        exit\n")]
+    [InlineData("    var items: Array<ITEM> = [LENT, LENT]\n    let both = (Log.init(), items@move.intoIterator())\n    x = 2\n")]
+    [InlineData("    var items: Array<(Log, ITEM)> = [(Log.init(), LENT), (Log.init(), LENT)]\n    let it = items@move.intoIterator()\n    x = 2\n")]
     public void AnOwningIteratorsDestructionObservesWhatItsItemsDo(string body)
     {
-        Assert.Equal(string.Empty, Over("ref/i32", "x@ref"));
-        Assert.Equal("ComparisonLoanConflict_Kd x = 2", Over("Guard", "Guard.init(p: x@ref)"));
+        Assert.Equal(string.Empty, LentItems(body, "ref/i32", "x@ref"));
+        Assert.Equal("ComparisonLoanConflict_Kd x = 2", LentItems(body, "Guard", "Guard.init(p: x@ref)"));
+    }
 
-        string Over(string item, string lent) => Records(
-            "struct Guard {origin a}\n    public let p: ref{a}/i32\n    public init(p: ref{a}/i32) => self.p = p\n    drop => Console.writeLine(\"g\")\n" +
-            "public func main()\n    var x: i32 = 1\n" + body.Replace("ITEM", item, StringComparison.Ordinal).Replace("LENT", lent, StringComparison.Ordinal));
+    // DECISIONS R4-M153: no `drop` answers Deep, so what an owning iterator destroys past the walk's bound (32) is taken for a destruction that
+    // nobody sees, alone and beside a Log: the Guard 40 lists down keeps its Loan.
+    [Theory]
+    [InlineData("items@move.intoIterator()")]
+    [InlineData("(Log.init(), items@move.intoIterator())")]
+    public void AnOwningIteratorsItemsPastTheWalksBoundAreObserved(string kept)
+    {
+        var (open, close) = (string.Concat(Enumerable.Repeat("Array<", 40)), new string('>', 40));
+        var body = $"    var items: {open}ITEM{close} = {new string('[', 40)}LENT{new string(']', 40)}\n    let held = {kept}\n    x = 2\n";
+        Assert.Equal("ComparisonLoanConflict_Kd x = 2", LentItems(body, "Guard", "Guard.init(p: x@ref)"));
     }
 
     // SPEC 15.6, 15.6.4, 15.6.6 (G264 U1's review B1): a declared drop whose receiver holds a Writer 40 levels down a Tuple records nothing,
@@ -1143,4 +1176,10 @@ public sealed partial class MirBorrowsTest
             Assert.NotEmpty(Problems(c, program, LoanCodes));
         }
     }
+
+    // The records of `main` over a body in which ITEM is a Type whose value LENT borrows `x`.
+    private static string LentItems(string body, string item, string lent) => Records(
+        "struct Guard {origin a}\n    public let p: ref{a}/i32\n    public init(p: ref{a}/i32) => self.p = p\n    drop => Console.writeLine(\"g\")\n" +
+        "struct Log\n    drop => Console.writeLine(\"l\")\n" +
+        "public func main()\n    var x: i32 = 1\n" + body.Replace("ITEM", item, StringComparison.Ordinal).Replace("LENT", lent, StringComparison.Ordinal));
 }
