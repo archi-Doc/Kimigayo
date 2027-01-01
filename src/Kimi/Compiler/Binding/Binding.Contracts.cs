@@ -820,13 +820,15 @@ public sealed partial class Binding
 
     // SPEC 8.5.1, 8.6.2 (PLAN G3588): an `associate` line of an heir about a binding that it inherits is judged on the inherited path as a declared
     // conformance's is on its own (ProveSpecification), and recorded at the line; a conformance that the heir does not inherit, by the base's condition
-    // or its mapping, has no binding to speak of (Refuted).
+    // or its mapping, has no binding to speak of (Refuted). Of the paths that Specified gives the line to, the one to the Contract that declares the associated
+    // Type judges it: a declaration, never a symbol, since the line's reference and the path's may be two spellings of one (SPEC 8.6.1), and no Contract refines itself (8.9.2).
     private void JudgeHeirSpecifications(BoundConformancePath path, BindingMode mode)
     {
         var members = ((DeclarationContainerKoto)path.Type.Declaration).Members;
         for (var i = 0; i < members.Count; i++)
         {
-            if (members[i] is IsKoto clause && HirTables.State(clause) != BindingState.Invalid && this.Specified(path, clause, out _) is { } identity && path.Contract.Contract!.Declares(identity))
+            if (members[i] is IsKoto clause && HirTables.State(clause) != BindingState.Invalid && this.Specified(path, clause, out _) is { } identity &&
+                ReferenceEquals(identity.Contract.Declaration, path.Contract.Declaration))
             {
                 var self = this.ConformanceSelf(path);
                 var frame = this.BeginSite(clause);

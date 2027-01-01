@@ -22,6 +22,12 @@ public class InheritedConformanceTest
     private const string BoxWhenCopy = Entry + "open struct Box<T>\n    public let item: Option<T>\n    public init() => self.item = .None\n    Self is Shelf when T is Copy\n        associate Shelf.Entry is T\n";
     private const string BaseTwice = "contract Named: Shelf\nopen struct Base\n    Self is Named\n    Self is Shelf\n    associate Shelf.Entry is string\n";
     private const string Indexed = "contract Indexed<K>\n    associate Element\nopen struct Row\n    Self is Indexed<i32>\n    associate Indexed<i32>.Element is string\nstruct Wide: Row\n    Self is Indexed<i64>\n    associate Indexed<i64>.Element is bool\n";
+    private const string ByKey = "contract HasKey\n    associate Key\n    func key(self: ref/Self) -> Self.Key\ncontract Indexed<K>\n    associate Element\ncontract CopyIndexed<K>: Indexed<K>\n";
+    private const string Keyed = ByKey + "open struct Row\n    Self is HasKey\n    Self is Indexed<Self.(HasKey).Key>\n    associate Indexed<Self.(HasKey).Key>.Element is string\n    public init() => ()\n    public func key(self: ref/Self) -> i32 => 3\n";
+
+    private const string CopiedByKey = ByKey + "open struct Row<T>\n    Self is HasKey\n    Self is Indexed<i32>\n    associate Indexed<i32>.Element is T\n    public init() => ()\n    public func key(self: ref/Self) -> i32 => 3\n" +
+        "struct Short<T>: Row<T>\n    Self is CopyIndexed<Self.(HasKey).Key> when T is Copy\n    public init(): base() => ()\n";
+
     private const string Shape = "contract Same\n    associate Key\n    func same(self: ref/Self, other: ref/Self) -> bool\nopen struct Shape\n    Self is Same\n    associate Same.Key is i32\n    public init() => ()\n    public func same(self: ref/Self, other: ref/Self) -> bool => true\n";
 
     private const string InheritedNamesItsBase = """
@@ -387,6 +393,19 @@ public class InheritedConformanceTest
         Assert.True(valid);
     }
 
+    // An heir's line is given to its conformance by the relation of two references, which a warm rebind asks again without storage.
+    [Trait("Purpose", "Allocation")]
+    [Theory]
+    [InlineData(Keyed + "struct Short: Row\n    associate Indexed<i32>.Element is string\n    public init(): base() => ()\n")]
+    [InlineData(CopiedByKey + "    associate Indexed<i32>.Element is T and Copy\n")]
+    public void AnHeirsLineReusesStorage(string source)
+    {
+        var c = CompilationTestHelper.ParseSuccess(source);
+        var valid = c.Bind().IsComplete;
+        Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete));
+        Assert.True(valid);
+    }
+
     [Fact]
     public void InheritedConformancesRetainArithmeticAndHeaderTypes()
     {
@@ -495,6 +514,13 @@ public class InheritedConformanceTest
     // The heir declares a conformance to another bound reference, so this line speaks of the inherited one.
     [InlineData(Indexed + "    associate Indexed<i32>.Element is string\n", "")]
     [InlineData(Indexed + "    associate Indexed<i32>.Element is i64\n", "UnsatisfiedConstraint_Kd Indexed<i32>.Element is i64")]
+    // SPEC 8.6.1: Row's key is an i32, so Indexed<Self.(HasKey).Key> and Indexed<i32> are one reference: the line is of the conformance to it, in either spelling, the one that the heir
+    // declares (Copy is its condition's) or else the one that it inherits, and a false line is one record: at the line, or at the conformance declared.
+    [InlineData(Keyed + "struct Short: Row\n    associate Indexed<i32>.Element is string\n    public init(): base() => ()\n", "")]
+    [InlineData(Keyed + "struct Short: Row\n    associate Indexed<i32>.Element is i64\n    public init(): base() => ()\n", "UnsatisfiedConstraint_Kd Indexed<i32>.Element is i64")]
+    [InlineData(Keyed + "struct Short: Row\n    associate Indexed<Self.(HasKey).Key>.Element is i64\n    public init(): base() => ()\n", "UnsatisfiedConstraint_Kd Indexed<Self.(HasKey).Key>.Element is i64")]
+    [InlineData(CopiedByKey + "    associate Indexed<i32>.Element is T and Copy\n", "")]
+    [InlineData(CopiedByKey + "    associate Indexed<i32>.Element is T and Equatable\n", "UnprovenConstraint_Kd Self is CopyIndexed<Self.(HasKey).Key>")]
     // The inherited conformance's condition gives Copy, and nothing gives Equatable.
     [InlineData(BoxWhenCopy + "struct Old<T>: Box<T>\n    associate Shelf.Entry is Copy\n    public init(): base() => ()\n", "")]
     [InlineData(BoxWhenCopy + "struct Old<T>: Box<T>\n    associate Shelf.Entry is Equatable\n    public init(): base() => ()\n", "UnprovenConstraint_Kd Shelf.Entry is Equatable")]

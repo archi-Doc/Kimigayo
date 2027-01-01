@@ -800,13 +800,30 @@ public sealed partial class Binding
     // (ProveSpecification) and the path's column holds what that evidence needs (AddClauseParts).
     // SPEC 8.3.3 Finality (O-639 (e) A1b): a held clause is the specification, and the obligation, of the bindings its grouping names (HeldNames; ResolveAssociated's held arm),
     // never of its bind-time projection's identity alone; while its grouping waits (`waiting`) the check is Unknown, verified again at its next read.
-    // SPEC 8.6.2 (PLAN G3588): a line of an heir is one of the conformance that the heir declares, else of the one that it inherits.
+    // SPEC 8.6.1, 8.6.2 (PLAN G3588): a line of an heir is one of the conformance that the heir declares, else of the one that it inherits: an inherited path answers where no declared
+    // one of the Type does or waits, asked by the same relation, since two references are one once proven identical, whatever their symbols.
     private BoundRequirement? Specified(BoundConformancePath path, IsKoto clause, out bool waiting)
     {
         waiting = false;
-        return clause.IsAssociatedConstraint && HirTables.Constraint(clause) is not null && this.AssociatedIdentity(HirTables.TypeOf(clause.Left)) is { } identity &&
-            (path.InheritedFrom is null || this.impls.Find(path.Type, identity.Contract) is not { } conformance || !this.impls.PathsOf(conformance).Exists(static x => x.InheritedFrom is null)) &&
-            (this.HeldClauseOf(path.Type, clause) is { } held ? this.HeldNames(held, path, out waiting) : this.IsPathAssociated(path, identity)) ? identity : null;
+        if (!clause.IsAssociatedConstraint || HirTables.Constraint(clause) is null || this.AssociatedIdentity(HirTables.TypeOf(clause.Left)) is not { } identity ||
+            !(this.HeldClauseOf(path.Type, clause) is { } held ? this.HeldNames(held, path, out waiting) : this.IsPathAssociated(path, identity)))
+        {
+            return null;
+        }
+
+        var conformances = path.InheritedFrom is null ? null : this.impls.OfType(path.Type);
+        for (var i = 0; i < conformances?.Count; i++)
+        {
+            foreach (var declared in this.impls.PathsOf(conformances[i]))
+            {
+                if (declared.InheritedFrom is null && (this.Specified(declared, clause, out waiting) is not null || waiting))
+                {
+                    return null;
+                }
+            }
+        }
+
+        return identity;
     }
 
     // SPEC 8.5.1, 8.6.3: a conforming Type's specification clause, by conjunction elimination (8.3.2). The identity atom the binding is
