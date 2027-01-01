@@ -4012,3 +4012,11 @@ public func main()
 - **Program:** `artifacts/units/next/hang/hang.txt` (1,510 lines; the programs of one test joined by a mistake).
 - **Today:** `check` needs 29 s and then ends with its records; 7 s for 1,218 lines, 5 s for 913 (dev W-788; `time.py` there).
 - **Why it is not fixed:** nobody writes one name 34 times; no harm, for it ends. (Q-1978, 2027-01-02)
+
+## UC325 A local given later, whose value comes from calls over two pair parameters in one generic body
+
+- **Program:** `artifacts/units/m-conv/p/g2976/land/p3/own-con-p-0-no-dd`, `.../p2/brt-{cb,clo,op}-mo-dn`; the other way 30 of `in2`, `var`, `vard` there.
+- **Right by SPEC:** the same answer as with an initializer (15.4.4); the first four INVALID (blind .80 of the initialized twin).
+- **Today:** the first four are accepted, the 30 refused (`UnprovenOriginRelation_Kd`), each against its initialized form. Without this unit every one of them was refused.
+- **Cause:** the local closes at the body's end, before a call that waits for it is solved again, and with an initializer before the call is made. That order is a rule of its own (R7-M721: a close needs no value of a call that waits; the other order and rounds of both refuse VALID programs), no matter of two lines.
+- **Why it is not fixed:** two pairs `s/T` that share one Origin with each helper's body `$abort`: no line says what it is for. No harm shown. (Q-1474, 2027-01-02)
