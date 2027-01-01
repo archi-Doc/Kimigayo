@@ -73,8 +73,15 @@ internal sealed partial class TyCtxt
     /// <param name="hidden">The abstract part.</param>
     /// <param name="definition">The definition whose body asks; null for a module's top-level statements.</param>
     /// <returns>Whether one can.</returns>
-    internal bool Carries(BoundType hidden, BindingSymbol? definition)
-        => binding.ProveOwned(hidden, binding.EffectPremises(definition), Binding.QuerySite.AfterPass) != ConstraintProof.Proven;
+    internal bool Carries(BoundType hidden, BindingSymbol? definition) => this.Carries(hidden, binding.EffectPremises(definition), null);
+
+    /// <summary>Gets the same of a part of a contract's graph, which a call has at Origins of its own body: a Constraint there names those, none a number of the graph's.</summary>
+    /// <param name="hidden">The part, as the graph names it.</param>
+    /// <param name="premises">The premises of the body that asks.</param>
+    /// <param name="subst">What the call gives the contract; null for a part that is the asking body's own.</param>
+    /// <returns>Whether one can.</returns>
+    internal bool Carries(BoundType hidden, BindingScope premises, Subst? subst)
+        => binding.ProveOwned(binding.PartAtCall(hidden, subst), premises, Binding.QuerySite.AfterPass) != ConstraintProof.Proven;
 
     /// <summary>Gets what the declarations say of a call's contract (<see cref="ContractFlow"/>): a direct call's, or a function's own where
     /// it has no Subst. A requirement at a Self that is known is read as the function that its call runs (SPEC 8.15).</summary>
@@ -496,7 +503,7 @@ internal sealed partial class TyCtxt
     // that instance, or what a direct call gives (`taken`). What a requirement at an abstract Self runs, its call does not see: it hands its body what
     // its Types show and what its own Constraints state, which alone relate its own Type parameters to the rest, and is itself a group; every
     // other callee, a virtual and an open key's among them, is read as its declaration.
-    private ContractFlow Contract(BindingSymbol callee, Subst? subst, BoundType? held, BindingScope premises, ReadOnlySpan<PairCase> cases, BoundType? taken = null)
+    private ContractFlow Contract(BindingSymbol callee, Subst? subst, BoundType? held, BindingScope premises, ReadOnlySpan<PairCase> cases, BoundType? taken = null, Subst? asker = null)
     {
         if (!this.NumberedInstance(subst, out var numbered))
         {
@@ -505,7 +512,7 @@ internal sealed partial class TyCtxt
 
         var types = numbered.Numbered;
         var scope = taken is { HasAbstractPart: true } ? premises : this.InstanceScope(types, callee.Declaration, premises);
-        var key = this.ContractKey(callee, held ?? taken, types, new(scope, this.CasesOf(types, cases, taken)));
+        var key = this.ContractKey(callee, held ?? taken, types, new(scope, this.CasesOf(types, cases, taken))) with { Asker = asker };
         if (!this.contracts.TryGetValue(key, out var flow))
         {
             flow = ContractFlow.PastStorage;
@@ -516,9 +523,9 @@ internal sealed partial class TyCtxt
             {
                 this.retentionBounds.Clear();
                 this.retentionSubjects.Clear();
-                taken = erased ? null : taken;
+                var given = erased ? null : taken;
                 var declared = this.Declared(callee);
-                var stated = erased || binding.HandedSignatures(this.StatedScope(callee), taken is null ? declared : [], taken is null ? [] : declared, this.retentionBounds, this.retentionSubjects, Binding.KeptCases(declaration, types, key.View.Cases));
+                var stated = erased || binding.HandedSignatures(this.StatedScope(callee), given is null ? declared : [], given is null ? [] : declared, this.retentionBounds, this.retentionSubjects, Binding.KeptCases(declaration, types, key.View.Cases));
                 var view = this.InstanceView(declaration, declaration.IsDestructor ? [AdtDef.ReceiverType(binding, declaration)!] : this.Declared(callee), types, key.View);
                 if (stated && this.HandedInstances(types, view))
                 {
@@ -541,18 +548,28 @@ internal sealed partial class TyCtxt
                     }
 
                     Binding.HandedCallable? itself = erased ? this.Unseen(inputs, result, Binding.OriginBinder(declaration), value: null) with { Member = own is null ? null : types } : null;
-                    itself = itself is { Member: not null } given && open is not null ? binding.WithWays(given, this.AsDeclared(given), this.StatedOf(declaration, open, named), named, view) : itself;
+                    itself = itself is { Member: not null } mine && open is not null ? binding.WithWays(mine, this.AsDeclared(mine), this.StatedOf(declaration, open, named), named, view) : itself;
                     if (itself is { Ways: { } ways })
                     {
                         ways.Handed = this.retentionBounds.Count;
                     }
 
-                    var handed = this.HandedBy(inputs, result, this.IsNested(callee) ? null : types?.Declaring, itself, view, taken);
-                    flow = binding.FormContract(declaration, inputs, result, types, held, handed, view);
+                    var handed = this.HandedBy(inputs, result, this.IsNested(callee) ? null : types?.Declaring, itself, view, given);
+                    flow = binding.FormContract(declaration, inputs, result, types, held, handed, view, asker);
                 }
             }
 
             this.contracts.Add(key, flow);
+        }
+
+        // SPEC 15.6.4: what a projection holds comes to each call but one whose body proves it Owned, which the shared graph cannot see. No lambda: it would allocate at every call.
+        for (var i = 0; subst is not null && asker is null && i < flow.Held.Length; i++)
+        {
+            var part = flow.Held[i];
+            if (part.CarriesOrigin && (!this.Carries(part, scope, subst) || binding.Opens(ref part, scope, subst)))
+            {
+                return this.Contract(callee, subst, held, premises, cases, taken, subst);
+            }
         }
 
         return flow;

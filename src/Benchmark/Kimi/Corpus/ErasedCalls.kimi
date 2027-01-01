@@ -3,8 +3,7 @@
 func triple(value: i64) -> i64 => value * 3
 func mix(value: i64) -> i64 => value ^ 0x55
 
-func apply<F>(function: ref/F, value: i64) -> i64
-    F is Callable<ref, (i64) -> i64>
+func apply<F is Callable<ref, (i64) -> i64>>(function: ref/F, value: i64) -> i64
     return function(value)
 
 // One FNV-1a step over a round's sum, then an xorshift so the high bits reach the low ones: each part is invertible, so a wrong

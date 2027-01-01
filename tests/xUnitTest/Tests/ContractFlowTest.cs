@@ -9,7 +9,7 @@ using Xunit;
 namespace XunitTest;
 
 /// <summary>What a call's contract allows (SPEC 15.6.4; PLAN G3008): a Type's positions numbered by placeholders (<see cref="TyCtxt.Numbered"/>)
-/// and whether a Loan can stand at a hidden one (<see cref="TyCtxt.Carries"/>).</summary>
+/// and whether a Loan can stand at a hidden one (<c>TyCtxt.Carries</c>).</summary>
 public sealed class ContractFlowTest(ITestOutputHelper output)
 {
     private const string Main = "public func main() => ()\n";
@@ -724,16 +724,17 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     // SPEC 15.6.4 (PLAN G3332): a hidden part that names an Origin which the signature chooses stands in the contract at some choice, `K.Pl{some1}`, a part of its
     // own beside `K.Pl{static}`: it outlives what each part does that differs from it there alone, at whatever depth, and nothing but `static` leads back. So
     // the callable leaves at `q` where the part, or the one that it names, outlives `q`; with a second one above that does not, at none, for a hidden part is no
-    // Origin that it may choose. What another callable names (`hd` of `K.Pl{e}`) is no part of the contract's own. A part that names one of them twice may be
+    // Origin that it may choose. What `K` holds comes to `q` where one of its parts outlives `q` (PLAN G4178), and so what the other parts hold; but the callable chooses nothing by
+    // that, which no premise proves. What another callable names (`hd` of `K.Pl{e}`) is no part of the contract's own. A part that names one of them twice may be
     // one that has one Origin at both places alone.
     [Theory]
     [InlineData("ref{origin d}/K.Pl{e}", "ref{origin q}/K.Pl{e}", "K.Pl{some1}>Input K.Pl{some1}>K K.Pl{some1}>q K.Pl{some1}>K.Pl{e} | q")]
     [InlineData("ref{origin d}/K.Pl{e}", "(ref{origin q}/K.Pl{static}, ref{origin w}/K.Pl{e})", "static>K.Pl{some1} K.Pl{some1}>Input K.Pl{some1}>K K.Pl{some1}>q K.Pl{some1}>K.Pl{static} K.Pl{some1}>w K.Pl{some1}>K.Pl{e} | q w")]
-    [InlineData("ref{origin d}/K.Pl{e}, more: ref{d}/K.Ql{e}", "ref{origin q}/K.Pl{e}", "K.Pl{some1}>Input K.Pl{some1}>K K.Pl{some1}>q K.Pl{some1}>K.Pl{e} K.Ql{some1}>Input K.Ql{some1}>K | ")]
-    [InlineData("ref{origin d}/K.Pr{e, e}", "(ref{origin q}/K.Pr{e, q}, ref{origin w}/K.Pr{e, e})", "K.Pr{some1, some1}>Input K.Pr{some1, some1}>K K.Pr{some1, some1}>w K.Pr{some1, some1}>K.Pr{e, e} | w")]
+    [InlineData("ref{origin d}/K.Pl{e}, more: ref{d}/K.Ql{e}", "ref{origin q}/K.Pl{e}", "K.Pl{some1}>Input K.Pl{some1}>K K.Pl{some1}>q K.Pl{some1}>K.Pl{e} K.Ql{some1}>Input K.Ql{some1}>K K.Ql{some1}>q | ")]
+    [InlineData("ref{origin d}/K.Pr{e, e}", "(ref{origin q}/K.Pr{e, q}, ref{origin w}/K.Pr{e, e})", "K.Pr{some1, some1}>Input K.Pr{some1, some1}>K K.Pr{some1, some1}>q K.Pr{some1, some1}>w K.Pr{some1, some1}>K.Pr{e, e} | w")]
     [InlineData("ref{origin d}/K.Pr{e, d}", "(ref{origin q}/K.Pr{e, q}, ref{origin w}/K.Pr{e, e})", "K.Pr{some1, some2}>Input K.Pr{some1, some2}>K K.Pr{some1, some2}>q K.Pr{some1, some2}>K.Pr{e, q} K.Pr{some1, some2}>w K.Pr{some1, some2}>K.Pr{e, e} | q w")]
-    [InlineData("Box<K.Pl{e}>{origin d}", "Box<K.Pl{e}>{origin q}", "K.Pl{some1}>Input K.Pl{some1}>K K.Pl{some1}>K.Pl{e} K.Pl{some1}.It>Input K.Pl{some1}.It>K K.Pl{some1}.It>q K.Pl{some1}.It>K.Pl{e} K.Pl{some1}.It>K.Pl{e}.It K.Pl{some1}.It>K.Pl{some1} | q")]
-    [InlineData("Two<K.Pl{e}, K.Pl{e}.It>{origin d}", "Two<K.Pl{e}, K.Pl{e}.It>{origin q}", "K.Pl{some1}>Input K.Pl{some1}>K K.Pl{some1}>K.Pl{e} K.Pl{some1}.It>Input K.Pl{some1}.It>K K.Pl{some1}.It>q K.Pl{some1}.It>K.Pl{e} K.Pl{some1}.It>K.Pl{e}.It K.Pl{some1}.It>K.Pl{some1} | q")]
+    [InlineData("Box<K.Pl{e}>{origin d}", "Box<K.Pl{e}>{origin q}", "K.Pl{some1}>Input K.Pl{some1}>K K.Pl{some1}>q K.Pl{some1}>K.Pl{e} K.Pl{some1}.It>Input K.Pl{some1}.It>K K.Pl{some1}.It>q K.Pl{some1}.It>K.Pl{e} K.Pl{some1}.It>K.Pl{e}.It K.Pl{some1}.It>K.Pl{some1} | q")]
+    [InlineData("Two<K.Pl{e}, K.Pl{e}.It>{origin d}", "Two<K.Pl{e}, K.Pl{e}.It>{origin q}", "K.Pl{some1}>Input K.Pl{some1}>K K.Pl{some1}>q K.Pl{some1}>K.Pl{e} K.Pl{some1}.It>Input K.Pl{some1}.It>K K.Pl{some1}.It>q K.Pl{some1}.It>K.Pl{e} K.Pl{some1}.It>K.Pl{e}.It K.Pl{some1}.It>K.Pl{some1} | q")]
     public void AHiddenPartOfAHandedSignatureStandsAtSomeChoice(string asked, string given, string row)
     {
         var (c, body) = Built(
@@ -751,26 +752,28 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
     }
 
     // SPEC 15.3.5, 15.6, 15.6.4 (PLAN G4072): a projection that a Type stores is related as the same part given as a Type argument is, at any depth and whatever Origins it
-    // names: what the Type says of the part, and no more. `s` says that the heads of a row outlive `q`, and nothing of the row; a Loan in the row goes to no head by it.
+    // names: what the Type says of the part, and no more. `s` says that the heads of a row outlive `q`, and nothing of the row; a Loan in the row goes to no head by it, but to `q`,
+    // for a body that knows the row may take a head from it (PLAN G4178; `held`: what no premise proves).
     [Theory]
-    [InlineData("s: Heads<K.Row>{origin q}", "s: Lent<K.Row, K.Row.Head>{origin q}", "K.Row.Head>q K.Row.Head>K.Row")]
-    [InlineData("s: Deep<K.Row>{origin q}", "s: Lent<K.Row, K.Row.Head>{origin q}", "K.Row.Head>q K.Row.Head>K.Row")]
-    [InlineData("s: Heads<K.Row>{origin q}, w: ref{q}/K.Row", "s: Lent<K.Row, K.Row.Head>{origin q}, w: ref{q}/K.Row", "K.Row>q K.Row.Head>q K.Row.Head>K.Row")]
+    [InlineData("s: Heads<K.Row>{origin q}", "s: Lent<K.Row, K.Row.Head>{origin q}", "K.Row.Head>q K.Row.Head>K.Row", "K.Row>q")]
+    [InlineData("s: Deep<K.Row>{origin q}", "s: Lent<K.Row, K.Row.Head>{origin q}", "K.Row.Head>q K.Row.Head>K.Row", "K.Row>q")]
+    [InlineData("s: Heads<K.Row>{origin q}, w: ref{q}/K.Row", "s: Lent<K.Row, K.Row.Head>{origin q}, w: ref{q}/K.Row", "K.Row>q K.Row.Head>q K.Row.Head>K.Row", "")]
     [InlineData(
         "s: One<K>{origin a}, t: One<K>{origin b}, v: ref{b}/K.Pl{a}, w: ref{a}/K.Pl{b}",
         "s: Lent<K, K.Pl{a}>{origin a}, t: Lent<K, K.Pl{b}>{origin b}, v: ref{b}/K.Pl{a}, w: ref{a}/K.Pl{b}",
-        "a>b K.Pl{a}>a K.Pl{a}>b b>a K.Pl{b}>a K.Pl{b}>b")]
-    public void AStoredProjectionIsRelatedAsATypeArgument(string stored, string argument, string edges)
+        "a>b K.Pl{a}>a K.Pl{a}>b b>a K.Pl{b}>a K.Pl{b}>b",
+        "")]
+    public void AStoredProjectionIsRelatedAsATypeArgument(string stored, string argument, string edges, string held)
     {
-        Assert.Equal((edges, edges), (Between(stored), Between(argument)));
+        Assert.Equal(((edges, held), (edges, held)), (Between(stored), Between(argument)));
 
-        static string Between(string inputs)
+        static (string Proven, string Held) Between(string inputs)
         {
             var (c, body) = Built($"{StoredRows}func f<K>({inputs})\n    K is Lay\n    ()\n");
             var flow = c.Types.Premises(body.Key.Decl!, null, body.Key.Decl, []);
-            var shown = Edges(flow, (from, to) => Way(flow, from, to) && Name(flow, from) is not ("K" or "Input") && Name(flow, to) is not ("K" or "Input"));
-            Assert.Equal(Edges(flow, flow.Proven), Edges(flow, (from, to) => Way(flow, from, to)));
-            return shown;
+            return (Shown(flow.Proven), Shown((from, to) => Way(flow, from, to) && !flow.Proven(from, to)));
+
+            string Shown(Func<int, int, bool> leads) => Edges(flow, (from, to) => leads(from, to) && Name(flow, from) is not ("K" or "Input") && Name(flow, to) is not ("K" or "Input"));
         }
     }
 

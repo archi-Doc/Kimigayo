@@ -1,6 +1,5 @@
 // Milestone 7: fixed arrays, nested for loops, and cross-loop transfers.
-func zeros<T>() -> [3 of T]
-    T is PrimitiveInteger
+func zeros<T is PrimitiveInteger>() -> [3 of T]
     return [3 of 0]
 
 func writeFlag(target: uniq/bool, value: bool)

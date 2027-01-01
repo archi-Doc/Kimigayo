@@ -9,8 +9,7 @@ struct Reading
     public func format(self: ref/Self, writer: uniq/Utf8Writer) -> Result<(), BufferFull>
         return $tryWrite(writer, "Reading(\(self.number))")
 
-func describe<T>(value: ref/T) -> string
-    T is Utf8Format
+func describe<T is Utf8Format>(value: ref/T) -> string
     return "value=\(value)"
 
 public func main()

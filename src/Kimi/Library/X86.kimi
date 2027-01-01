@@ -166,8 +166,7 @@
             ///   Initialized before interrupts were enabled; and it shares storage with the code it interrupts only through
             ///   volatile accesses on both sides or while that code has interrupts disabled.
             #Intrinsic("InterruptEntry", "plain")
-            public unsafe func entry<H>() -> usize
-                H is InterruptHandler
+            public unsafe func entry<H is InterruptHandler>() -> usize
 
             /// Returns the code address of `H`'s interrupt entry for a vector that pushes an error code (8, 10-14, 17, 21, 29,
             /// 30), for a gate of the interrupt descriptor table.
@@ -177,8 +176,7 @@
             ///   storage shared with the interrupted code only through volatile accesses on both sides or while that code has
             ///   interrupts disabled.
             #Intrinsic("InterruptEntry", "code")
-            public unsafe func errorCodeEntry<H>() -> usize
-                H is ErrorCodeHandler
+            public unsafe func errorCodeEntry<H is ErrorCodeHandler>() -> usize
 
         /// What the processor pushes on an interrupt in 64-bit mode, as it lies in memory from its lowest address; each Field holds
         /// the register its doc names.

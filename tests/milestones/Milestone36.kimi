@@ -32,8 +32,7 @@ func inspect(value: ref/Resource)
     require value.id == 2 else => $abort("Wrong borrowed resource")
     Console.writeLine("Borrowed resource is 2.")
 
-func inspectWitness<T>(value: ref/T)
-    T is Viewed
+func inspectWitness<T is Viewed>(value: ref/T)
     inspect(value.item)
 
 public func main()

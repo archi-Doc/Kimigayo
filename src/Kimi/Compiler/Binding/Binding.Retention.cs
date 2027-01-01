@@ -1890,8 +1890,8 @@ public sealed partial class Binding
     // SPEC 15.6.4, 15.2.3 (PLAN G2264): in a retention's graph each Origin that a projection's Origin arguments and Contract reference name
     // outlives what the projection's atom (OwnedOrigin) does, by an edge of its own: a retention asks which Loans a value may carry, and what
     // the projection stores may be a Borrow at any of them, so the relation is followed here although no premise states it, and the layers of
-    // a source's path read direct edges (Related). Its subject is none of them: a value of it gives one of the projection only through a
-    // requirement or a callable, whose signature says so, or a Field, which is walked itself (PLAN G2411). Each has the rule of the edge that
+    // a source's path read direct edges (Related). Its subject is none of them, for a value of it gives one of the projection to a generic body only through a
+    // requirement or a callable, whose signature says so, or a Field, which is walked itself (PLAN G2411); what another body may do AddHeldParts adds. Each has the rule of the edge that
     // it comes from, so what a contract's declarations prove rests on it (ContractFlow.Proven). Over the edges it adds
     // too, a nested projection's, each distinct one once; after the computation's last premise and before its regions are read (AddRegionMeet).
     // An atom is the longer end of premises alone.
@@ -1917,20 +1917,20 @@ public sealed partial class Binding
     // AddOwnedPart of the projection's Origin arguments alone; the projection, null where the edge tells nothing.
     private BoundType? AddOwnedOrigins(OriginPremiseEnvironment environment, int edge)
     {
-        var (longer, shorter, rule, cases) = environment.Closure.Edge(edge);
-        if (environment.Closure.Origin(longer)?.Projection is not { } projection || environment.Closure.Repeats(edge) ||
-            Array.Exists(this.SummaryOf(projection).Nodes, static x => x.IsChoice))
-        {
-            return null;
-        }
-
-        for (var i = 0; i < projection.OriginArguments.Count; i++)
+        var (_, shorter, rule, cases) = environment.Closure.Edge(edge);
+        var projection = this.StoredProjection(environment, edge);
+        for (var i = 0; i < projection?.OriginArguments.Count; i++)
         {
             AddPremiseEdge(environment.Closure, this.PremiseNode(environment, projection.OriginArguments[i]), shorter, rule, cases);
         }
 
         return projection;
     }
+
+    // The projection at an edge's longer end, at the first such edge; null for none, and for one at some choice of a callable.
+    private BoundType? StoredProjection(OriginPremiseEnvironment environment, int edge)
+        => environment.Closure.Origin(environment.Closure.Edge(edge).Longer)?.Projection is { } projection && !environment.Closure.Repeats(edge) &&
+            !Array.Exists(this.SummaryOf(projection).Nodes, static x => x.IsChoice) ? projection : null;
 
     // An atom's node: an Origin's own, or a carrier's one unnamed node for the computation, the Origins its instances hide (SPEC 15.3.5,
     // R4-M36), so occurrences of one carrier share it.

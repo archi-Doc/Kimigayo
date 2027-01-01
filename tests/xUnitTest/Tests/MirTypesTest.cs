@@ -101,6 +101,26 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
             Parameters(body).Select(x => (x.Name, MirTypes.Observation(x.Type, [], c.Types, body.Key.Decl, entered).ToString())).ToArray());
     }
 
+    // SPEC 4.9.6, 15.6.6: a library Type's `drop` is not user-defined: it observes what destroying the Type's arguments does, in each of the
+    // three standard owning iterators and beside another part. A part past the walk's bound below it (deep) is decided, where the same
+    // part of an Array is Deep.
+    [Fact]
+    public void ALibraryDropObservesWhatDestroyingItsTypeArgumentsDoes()
+    {
+        var deep = new string('(', 40) + "i32" + string.Concat(Enumerable.Repeat(", i32)", 40));
+        var (body, c) = Probe(
+            "func probe<T, C>(refs: ArrayOwningIterator<ref/i32>, loggers: ArrayOwningIterator<Logger>, actions: ArrayOwningIterator<() -> ()>, " +
+            "value: ArrayOwningIterator<T>, copied: ArrayOwningIterator<C>, rows: DictionaryOwningIterator<string, ref/i32>, " +
+            "logs: DictionaryOwningIterator<string, Logger>, pair: FixedArrayOwningIterator<ref/i32, [2 of ref/i32]>, " +
+            "logged: FixedArrayOwningIterator<Logger, [2 of Logger]>, nested: ArrayOwningIterator<ArrayOwningIterator<Logger>>, " +
+            $"beside: (ArrayOwningIterator<ref/i32>, Logger), past: ArrayOwningIterator<{deep}>, array: Array<{deep}>)\n    C is Copy\n    return\n");
+        var entered = new Dictionary<BoundType, byte>(ReferenceEqualityComparer.Instance);
+        Assert.Equal(
+            [("refs", "None"), ("loggers", "Decided"), ("actions", "Decided"), ("value", "Limit"), ("copied", "None"), ("rows", "None"), ("logs", "Decided"),
+                ("pair", "None"), ("logged", "Decided"), ("nested", "Decided"), ("beside", "Decided"), ("past", "Decided"), ("array", "Deep")],
+            Parameters(body).Select(x => (x.Name, MirTypes.Observation(x.Type, [], c.Types, body.Key.Decl, entered).ToString())).ToArray());
+    }
+
     // SPEC 4.1, 16.3.2 (R8-X1 U3): a fixed array of constant length 0 has no element, so destroying it destroys nothing whatever its
     // element is, and a Tuple, an Option or a struct whose only part that may need a drop is one needs none; one element, a symbolic
     // length (which may be other than 0) and an Array of them (its storage) may.

@@ -55,7 +55,7 @@ Group and struct declarations may be split into fragments, even within one file.
 
 Fragments must agree on generic parameter count, kinds, order and names, on modifiers (`open` included) and on access after defaults; conflicting access is an error. Either every struct fragment writes the same Origin header or none does, which declares no own slots ([§15.3.2](15-ownership-and-lifetime-analysis.md#1532-type-schemas-and-storage)). Members generated into an existing Container use the header of the Type they join.
 
-At most one fragment supplies the shared Constraint region (Type Constraints and Origin clauses), even if the clauses would be identical, and at most one supplies the base clause; each clause resolves in its own SourceDocument. A base clause's braces only reference visible Origins ([§15.3.1](15-ownership-and-lifetime-analysis.md#1531-origin-braces)).
+At most one fragment supplies the shared Constraints and Origin clauses, by its header, its Constraint region or both, even if the clauses would be identical; the other fragments write their generic parameters bare, and at most one supplies the base clause; each clause resolves in its own SourceDocument. A base clause's braces only reference visible Origins ([§15.3.1](15-ownership-and-lifetime-analysis.md#1531-origin-braces)).
 
 After directive selection and merging, duplicate Field and computed-member Names, duplicate function or constructor Signatures and namespace conflicts are errors, and a struct has at most one selected `drop`. No primary fragment is required. C layout keeps storage in one fragment ([§6.7.1](#671-layout)).
 
@@ -63,8 +63,7 @@ Enums and Contracts cannot be split: two with the same identity (Kotonoha, paren
 
 ```kimi
 // A.kimi
-struct Box<T>
-    T is Comparable
+struct Box<T is Comparable>
     var count: i32 = 0
 
 // B.kimi
@@ -126,8 +125,7 @@ struct Grow<T>
 contract C
     associate Item
 
-struct Hold<T>
-    T is C
+struct Hold<T is C>
     var next: T.(C).Item
 
 struct S
