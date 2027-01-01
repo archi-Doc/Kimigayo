@@ -26,7 +26,7 @@ internal sealed partial class LspSession
                 }
 
                 var members = this.hoverParticipants;
-                if (this.workspace.TryGetHoverUnits(open, members))
+                if (this.workspace.TryGetUnitsOf(open, members))
                 {
                     var previous = document.Hover;
                     var sameMembers = previous is not null && previous.Participants.Length == members.Count;

@@ -155,8 +155,9 @@ public sealed partial class SnapshotTest
         Assert.Equal([("t.kimi", nameof(DiagnosticCode.MissingSyntax_Kd))], Located(session.Check(snapshot, Target, CheckMode.Test, false, TestContext.Current.CancellationToken).Output));
     }
 
-    // SPEC 23.4, 23.5: a Snapshot closed over the state of an editor's server, open documents in place of their files, is what the server has checked:
-    // the same records by its units and by a check, and in the editor's lists each once, none more and none less. Saved, it is the same content.
+    // SPEC 23.4, 23.5: the Snapshot of a result of an editor's server, open documents in place of their files, is what the server has checked: it has the very
+    // states that the unit read, and gives the same records by the unit and by a check, in the editor's lists each once, none more and none less. Each project has
+    // its own, for both of its units, also of a source that two of them read. Saved, it is the same content.
     [Fact]
     public async Task AnEditorsStateIsCheckedAsTheEditorSeesIt()
     {
@@ -171,13 +172,7 @@ public sealed partial class SnapshotTest
             [Path.Combine(this.directory, "Lib", "lib.kimi")] = Valid + "func five() -> i32 => 5 +\n",
         };
         var surrogate = Path.Combine(this.directory, "App", "surrogate.kimi");
-        var snapshots = new Dictionary<UnitKey, Snapshot>();
-        await using var harness = new CheckSchedulerTest.SchedulerHarness();
-        harness.Workspace.Runner = (_, inputs, plan, source, token) =>
-        {
-            snapshots[plan.Key] = Close(plan.Key.Owner.Value, inputs.Read);
-            return WorkspaceCheck.RunCheck(Kimigayo.CreateSilent(), plan, false, source, token);
-        };
+        await using var harness = new CheckSchedulerTest.SchedulerHarness() { Workspace = { Runner = null } };
         harness.At(0);
         foreach (var (path, text) in texts)
         {
@@ -190,12 +185,15 @@ public sealed partial class SnapshotTest
 
         // App's two units and Lib's, whose open source leaves its tests undecided.
         Assert.Equal(4, harness.Workspace.Units.Count);
+        Assert.Equal(2, harness.Workspace.Units.Values.Select(static x => x.Result!.Snapshot).Distinct().Count());
         var expected = new HashSet<(string Path, string Code, string Range)>();
         foreach (var (key, unit) in harness.Workspace.Units)
         {
-            var snapshot = snapshots[key];
+            var snapshot = unit.Result!.Snapshot;
+            Assert.Equal(key.Owner, snapshot.Input);
+            Assert.All(unit.Result.Inputs, x => Assert.Same(harness.Workspace.Store.Find(x.Key)!.State, snapshot.States[x.Key]));
             var output = new Session(key.Owner).Check(snapshot, key.Target, key.Kind == UnitKind.Test ? CheckMode.Test : CheckMode.Product, false, TestContext.Current.CancellationToken).Output;
-            AssertSame(unit.Result!.Output, output);
+            AssertSame(unit.Result.Output, output);
             expected.UnionWith(output.Diagnostics.Select(x => (output.Sources[x.Source].Path, x.Code, Range(x.Display?.Range ?? default))));
         }
 
@@ -211,7 +209,7 @@ public sealed partial class SnapshotTest
 
         Assert.Equal(expected.Order(), published.Order());
 
-        var open = snapshots.First(static x => x.Key.Kind == UnitKind.Test).Value;
+        var open = harness.Workspace.Units[new(SourceIdentity.FromPath(project), UnitKind.Test, Target)].Result!.Snapshot;
         foreach (var (path, text) in texts)
         {
             File.WriteAllText(path, text);
