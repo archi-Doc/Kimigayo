@@ -32,16 +32,6 @@ public sealed partial class Binding
     // - Invariant: a declaration is listed iff its row is present; one site writes both (DuplicateDeclarationRows.Join).
     private readonly List<Koto> duplicateOrder = [];
 
-    private static int CompareDeclarations(Koto left, Koto right)
-    {
-        var requirement = DiagnosticRequirement.Binding(BindingRequirement.Duplicate);
-        var x = left.KeyOf(requirement);
-        var y = right.KeyOf(requirement);
-        var order = (x.Source < 0 ? int.MaxValue : x.Source).CompareTo(y.Source < 0 ? int.MaxValue : y.Source);
-        order = order != 0 ? order : x.Start.CompareTo(y.Start);
-        return order != 0 ? order : x.Length.CompareTo(y.Length);
-    }
-
     private static SourceSpan DuplicateSpan(Koto node) => node switch
     {
         VariableKoto variable => variable.NameKoto.Span,
@@ -76,23 +66,41 @@ public sealed partial class Binding
             : this.RecordNumbered(node, BindingRequirement.Duplicate, [first]);
     }
 
+    // The library's declarations stand before every other, in the library's own order, so what is wrong with a pair is reported in the program;
+    // any other stands by its source, position and length, as the store that its records go to keys it (StoreOf).
+    private int CompareDeclarations(Koto left, Koto right)
+    {
+        return At(left).CompareTo(At(right));
+
+        (int Source, int Start, int Length) At(Koto node)
+        {
+            if (SourceRef.Written(node) is { IsLibrary: true } library)
+            {
+                return (-1, library.Id, 0);
+            }
+
+            var key = node.KeyIn(this.compilation.StoreOf(node), DiagnosticRequirement.Binding(BindingRequirement.Duplicate));
+            return (key.Source < 0 ? int.MaxValue : key.Source, key.Start, key.Length);
+        }
+    }
+
     // Two declarations that collide, in either order: each keeps the other where it is its earliest so far, the later one with its `role`.
     private void FailDuplicate(Koto first, Koto second, bool unresolved = false, int role = 0)
     {
         var rows = this.duplicateDeclarations;
         rows.Join(first, unresolved);
         rows.Join(second, unresolved);
-        if (CompareDeclarations(first, second) > 0)
+        if (this.CompareDeclarations(first, second) > 0)
         {
             (first, second) = (second, first);
         }
 
-        if (!ReferenceEquals(first, second) && (rows[first].Next is not { } next || CompareDeclarations(second, next) < 0))
+        if (!ReferenceEquals(first, second) && (rows[first].Next is not { } next || this.CompareDeclarations(second, next) < 0))
         {
             rows[first] = rows[first] with { Next = second };
         }
 
-        if (CompareDeclarations(first, rows[second].Parent!) < 0)
+        if (this.CompareDeclarations(first, rows[second].Parent!) < 0)
         {
             rows[second] = rows[second] with { Parent = first, Role = role };
         }

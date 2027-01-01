@@ -21,6 +21,14 @@ function Get-KimiTestAlternatives([string] $Pattern, [switch] $Method) {
     elseif (-not $Pattern.EndsWith('*')) { "$Pattern+*" }
 }
 
+# The tests, Class.Method, that the runner listed to the file (-list methods/json): its first line. Under load the runner
+# writes a notice behind the list.
+function Get-KimiListedTests([string] $Path) {
+    [string] $list = Get-Content -LiteralPath $Path -TotalCount 1
+    if ($list -notmatch '^\[.*\]$') { throw "The first line is no list of tests; see $Path" }
+    $list | ConvertFrom-Json
+}
+
 # The runner's options for the selections. It takes '*' only at the ends of a name, so a nested class's method is named as it
 # is among the discovered $Tests, Class.Method.
 function Get-KimiTestFilters([string[]] $Class, [string[]] $Method, [string[]] $Tests) {
