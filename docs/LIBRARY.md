@@ -607,7 +607,7 @@ Only the structured operations above request cancellation, for the children they
 | `releasePages(self: uniq/Self, run: raw/u8, bytes: isize) -> i64` | Releases a whole run `mapPages` returned: 0, or a nonzero platform error. |
 | `write(self: uniq/Self, stream: i32, text: Text.Utf8Slice) -> i64` | Writes every byte of `text` to stream 1 (Console) or 2 (the Abort report): 0, or a nonzero platform error. |
 | `clock(self: uniq/Self) -> i64` | Monotonic nanoseconds, or a negative value when there is no clock. |
-| `terminate(self: uniq/Self, status: i32) -> Never` | Ends the program: status 0 after the startup body and shutdown, 1 after an Abort's report. |
+| `terminate(self: uniq/Self, status: i32) -> Never` | Ends the program: status 0 after the startup body, 1 after an Abort's report. |
 
 `Boot` is what the loader described: a C-layout Copy struct created only by the runtime (it declares no constructor). `Boot.Region` is one memory map entry, a C-layout Copy struct.
 
