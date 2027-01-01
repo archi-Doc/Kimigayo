@@ -64,7 +64,8 @@ public static partial class Parser
         /// <summary>Gets a value indicating whether each indented list of this category needs a source item before selection (SPEC 14.2.1).</summary>
         bool RequiresItem { get; }
 
-        /// <summary>Parses one item of this category at the reader, its prefixes consumed.</summary>
+        /// <summary>Parses one item of this category at the reader, its prefixes consumed, and ends its line: a NEWLINE separates the
+        /// items of a list (SPEC F.4.2 ItemList), so what is left there is reported and skipped (<see cref="TokenReader.ExpectItemEnd"/>).</summary>
         /// <param name="reader">The token reader.</param>
         void ParseItem(ref TokenReader reader);
 
@@ -112,6 +113,7 @@ public static partial class Parser
         where TList : IItemList, allows ref struct
     {
         var hasSourceItem = false;
+        var written = reader.Written;
         while (reader.CanRead)
         {
             reader.SkipSeparators();
@@ -157,40 +159,41 @@ public static partial class Parser
                 continue;
             }
 
+            var start = reader.CurrentTokenRange.Start;
             var unavailableDeclaration = ConsumeAttributeAndModifier(ref reader, stopAtCaseGroupBoundary);
+
+            // The prefix ended the list: at the source's end, or at the Case Group boundary its owner consumes.
+            var ended = !unavailableDeclaration && (!reader.CanRead || (stopAtCaseGroupBoundary && IsCaseGroupBoundary(ref reader)));
             if (unavailableDeclaration)
             {
                 hasSourceItem = true;
                 SkipUnavailableDeclaration(ref reader);
-                continue;
+            }
+            else if (!ended && reader.CurrentTokenKind is not (TokenKind.EndBlock or TokenKind.Separator))
+            {
+                // Source items count before selection; a directive counts with its required syntax (SPEC 14.2.1). A header left before an EndBlock
+                // is no item: it was reported with it, modifiers on a line of their own with that line.
+                hasSourceItem = true;
+                if (reader.IsExcluded)
+                {
+                    var region = BeginExcludedRegion(ref reader);
+                    ParseDirectiveOrItem(ref reader, ref list);
+                    EndExcludedRegion(ref reader, region);
+                }
+                else if (reader.HasCompileTimeIfPrefix || IsCompileTimeSwitchStart(ref reader))
+                {
+                    ParseDirectiveOrItem(ref reader, ref list);
+                }
+                else
+                {
+                    list.ParseItem(ref reader);
+                }
             }
 
-            // The prefix ended the list: at the source's end, or at the Case Group boundary its owner consumes.
-            if (!reader.CanRead || (stopAtCaseGroupBoundary && IsCaseGroupBoundary(ref reader)))
+            written?.EndItem(start, reader.PreviousSyntaxEnd); // The one end of every item, also of a prefix without one.
+            if (ended)
             {
                 break;
-            }
-
-            if (reader.CurrentTokenKind == TokenKind.EndBlock)
-            {
-                continue; // A header left before the EndBlock was reported with it.
-            }
-
-            // Source items count before selection; a directive counts with its required syntax (SPEC 14.2.1).
-            hasSourceItem = true;
-            if (reader.IsExcluded)
-            {
-                var region = BeginExcludedRegion(ref reader);
-                ParseDirectiveOrItem(ref reader, ref list);
-                EndExcludedRegion(ref reader, region);
-            }
-            else if (reader.HasCompileTimeIfPrefix || IsCompileTimeSwitchStart(ref reader))
-            {
-                ParseDirectiveOrItem(ref reader, ref list);
-            }
-            else
-            {
-                list.ParseItem(ref reader);
             }
         }
 
@@ -369,7 +372,7 @@ public static partial class Parser
 
         if (reader.CurrentTokenKind is not (TokenKind.Separator or TokenKind.EndBlock))
         {
-            reader.ExpectLineEnd();
+            reader.ExpectItemEnd();
         }
 
         if (reader.Position == oldPosition)

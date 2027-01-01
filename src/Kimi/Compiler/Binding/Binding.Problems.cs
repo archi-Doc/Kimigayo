@@ -20,7 +20,8 @@ namespace Kimi.Compiler;
 //   A problem beside its node is recorded only where its operation is final: a located limit at a selected input (JudgeSelectedInput:
 //   judged once per pass, never adapted again at another Type; a candidate trial records nothing), a try's failure path at the try
 //   (Binding.Try: it reads the target's fixed result or the Target set before the body binds, never the expectation), a Type's height at
-//   its substitution's binder, where no site of the pass runs (RefuseHeight). So it leaves only with the pass's reset or a trial's
+//   its substitution's binder, where no site of the pass runs (RefuseHeight), an exclusive use of a whole receiver after the publication
+//   (Binding.ReceiverUses). So it leaves only with the pass's reset or a trial's
 //   snapshot, never through ClearFailure. The Final summary publishes every problem of a node (Binding.Check, CollectIssues).
 // - Prohibitions: no failure is decided and no message rendered here.
 public sealed partial class Binding
@@ -154,8 +155,9 @@ public sealed partial class Binding
     // SPEC 23.1.1, 23.1.2 (PLAN G254c): a problem beside its node, which keeps its state, Type and rows: a problem that sets
     // no slot, so no consumer reads the node as a failed input, published as every other (CollectIssues). Its rows: a selected input's
     // located limit (Unsupported, its Span fact), a try's failure-path checks (Binding.Try, SPEC 17.3), an erasure's value-side record at
-    // a try's failure value (RecordErasure) and a Type's height no site takes (RefuseHeight), whose binder can be another module's: the
-    // pass lists such a node (ForeignEntry), so CountStates collects it.
+    // a try's failure value (RecordErasure), an exclusive use of the whole of a receiver that may be a part (RecordWholeUse, SPEC 12.7) and
+    // a Type's height no site takes (RefuseHeight), whose binder can be another module's: the pass lists such a node (ForeignEntry), so
+    // CountStates collects it.
     // At condition 1 at least, so the node's own first failure, set later at 0, keeps its key; under the same requirement the node's own
     // failure is numbered past this one (BindingReport.Condition).
     // An equal record keeps its first's (DIAGNOSTICS 4.3), so a check judged again at one node is one record.
@@ -456,6 +458,9 @@ public sealed partial class Binding
                 break;
             case BindingRequirement.AccessorReceiverShape when node is PropertyAccessorKoto { ReceiverType: { } written } accessor:
                 this.ReportAccessorReceiverShape(accessor, store, written, problem.Requirement);
+                break;
+            case BindingRequirement.WholeReceiverUse when this.report.Facts(index) is [{ Kind: ProblemFactKind.Reason } use, { Kind: ProblemFactKind.Actual } self]:
+                ReportWholeUse(node, store, problem, (WholeUse)use.Value, this.report.Value(self));
                 break;
             case BindingRequirement.InvalidOrigin when node is IdentifierNameKoto declared && this.FactOf(index, ProblemFactKind.Reason) is { } fault:
                 this.ReportHeaderName(declared, store, index, problem, (HeaderFault)fault.Value);

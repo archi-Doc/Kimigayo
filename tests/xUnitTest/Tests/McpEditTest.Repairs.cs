@@ -201,7 +201,7 @@ public sealed partial class McpEditTest
         {
             var failed = Assert.Single(x.Json.GetProperty("edits").GetProperty("items").EnumerateArray());
             var told = failed.GetProperty("message").GetString()!.Split("that of edit ")[1];
-            Assert.Equal(". All places are those of the base: quote once what both change, or make one of them and edit its candidate.", told[1..]);
+            Assert.Equal(". All places are those of the base: send one edit for what both change, or make one of them and edit its candidate.", told[1..]);
             return $"{x.Json.GetProperty("message").GetString()!.Replace(state, "#1", StringComparison.Ordinal)} {failed.GetProperty("edit").GetInt32()} {failed.GetProperty("reason").GetString()} {told[0]}";
         }
     }

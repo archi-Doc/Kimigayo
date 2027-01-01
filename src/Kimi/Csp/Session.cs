@@ -106,7 +106,7 @@ internal sealed class Session(SourceIdentity input)
     /// <returns>The changes with the candidate: the kept Snapshot with these inputs, or a new one; or the failed edits without one.</returns>
     public (ChangeSet Changes, Snapshot? Candidate) Prepare(Snapshot @base, IReadOnlyList<DocumentEdit> edits)
     {
-        var changes = ChangeSet.Decide(@base, this.SourcesOf(@base), edits);
+        var changes = ChangeSet.Decide(this.kimigayo, @base, this.SourcesOf(@base), edits);
         if (changes.Failures.Count != 0)
         {
             return (changes, null);
@@ -123,7 +123,7 @@ internal sealed class Session(SourceIdentity input)
     /// that differs beside them.</returns>
     public ChangeSet Diff(Snapshot before, Snapshot after)
     {
-        var changes = ChangeSet.Decide(before, this.SourcesOf(before), [.. after.Since(before.States).Select(static x => new DocumentEdit.Put(x with { Edits = x.Exact() }))]);
+        var changes = ChangeSet.Decide(this.kimigayo, before, this.SourcesOf(before), [.. after.Since(before.States).Select(static x => new DocumentEdit.Put(x with { Edits = x.Exact() }))]);
         var states = changes.States(before);
         var others = after.States.Where(x => (states.GetValueOrDefault(x.Key) ?? before.States.GetValueOrDefault(x.Key))?.SameIdentity(x.Value) != true);
         return changes.Failures.Count != 0 ? changes : others.Select(static x => new EditFailure(0, EditReason.AnotherState, x.Key.Identity)).ToArray() is { Length: > 0 } failures ? new([], failures) : changes;
