@@ -1679,7 +1679,7 @@ public sealed partial class Binding
             var view = this.retentionViews.Instantiated;
             asked = this.Seen(asked, view);
             var holds = this.ProveConstraint(Atom(this.KnownConformance(self, asked, view)?.Reference ?? asked), scope, QuerySite.AfterPass) == ConstraintProof.Proven;
-            return this.EvidenceOf([Atom(asked)], new(scope, use, comparison, Given: true, Available: holds, PassesLoans: true));
+            return this.EvidenceOf([Atom(asked)], new(scope, use, comparison, Given: true, Available: holds, PassesLoans: true))?.FindAll(static x => x.Shorter.Kind != OriginKind.Static);
         }
         finally
         {
@@ -2076,6 +2076,7 @@ public sealed partial class Binding
             { Kind: ConstraintKind.Or } when !at.Hands => this.AlternativeRows(constraint, at),
             { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } when at.PassesLoans => [.. this.OwnRows(constraint, at), .. this.EvidenceRows(subject, contract, at)],
             { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } => this.EvidenceRows(subject, contract, at),
+            { Kind: ConstraintKind.Callable } when at.PassesLoans => this.AssumedRows(constraint, at.Use),
             _ => at.PassesLoans ? this.OwnRows(constraint, at) : [],
         };
     }
@@ -2821,7 +2822,8 @@ public sealed partial class Binding
 
         var each = this.ProvenByEach(ways.ConvertAll(static way => way.Where(static x => x.Cases.IsEvery)
             .SelectMany(static x => x.Equality ? new[] { (x.Longer, x.Shorter), (x.Shorter, x.Longer) } : [(x.Longer, x.Shorter)]).ToList()));
-        Join(common, [.. each.Select(x => ways[0][0] with { Longer = x.Longer, Shorter = x.Shorter, Equality = false, Cases = RegionCases.Every, Layer = null })]);
+        var assumed = ways.Exists(static way => way.Exists(static x => x.Assumed));
+        Join(common, [.. each.Select(x => ways[0][0] with { Longer = x.Longer, Shorter = x.Shorter, Equality = false, Cases = RegionCases.Every, Layer = null, Assumed = assumed })]);
         return common;
     }
 
@@ -2885,7 +2887,7 @@ public sealed partial class Binding
 
         return [.. placed];
 
-        void Pass(OriginRelation row) => _ = row is { Longer.Kind: OriginKind.Static } or { Shorter.Kind: OriginKind.Static } || ReferenceEquals(row.Longer, row.Shorter) || placed.Add(row);
+        void Pass(OriginRelation row) => _ = row is { Longer.Kind: OriginKind.Static } || ReferenceEquals(row.Longer, row.Shorter) || placed.Add(row);
     }
 
     // SPEC 15.6.4, what a call passes on: where a condition is proven by a premise of the asking body, for a Type of it is abstract, each name of the two may lead to each other one, which that body decides
@@ -2893,7 +2895,35 @@ public sealed partial class Binding
     private List<OriginRelation> AssumedRows(BoundType one, BoundType other, bool identity, Koto use)
     {
         var names = this.PremiseNames(one, other, identity);
-        return [.. names.SelectMany(x => names.FindAll(y => !ReferenceEquals(x, y)).ConvertAll(y => new OriginRelation(x, y, false, use, RegionCases.Every, OriginPremiseRule.Evidence) { Assumed = true }))];
+        return [.. names.SelectMany(x => names.FindAll(y => !ReferenceEquals(x, y)).ConvertAll(y => AssumedRow(x, y, use)))];
+    }
+
+    private static OriginRelation AssumedRow(BoundOrigin from, BoundOrigin to, Koto use) => new(from, to, false, use, RegionCases.Every, OriginPremiseRule.Evidence) { Assumed = true };
+
+    // The same of a Callable condition, which hands a body its subject: what the signature and the subject name may come to each place where a callable that a contract hands its body may leave a Loan
+    // (CallableNodes), and so for each Function part of the signature.
+    private List<OriginRelation> AssumedRows(BoundConstraint callable, Koto use)
+    {
+        var (names, rows, view) = (new List<BoundOrigin>(), new List<OriginRelation>(), this.retentionViews.Instantiated);
+        List<HandedCallable> handed = [this.HandedCallableOf(callable.Subject!, callable.RequiredType!, callable.Mask)];
+        this.DeclaredPart(handed[0].Signature, handed, this.retentionPast, view);
+        foreach (var one in handed)
+        {
+            var places = this.CallableNodes(one, Node, 0, [], this.CopiesIn(view), view);
+            rows.AddRange(places.Takers.SelectMany(static x => x.Into).Distinct().SelectMany(to => places.Nodes.Where(x => x != to).Select(from => AssumedRow(names[from], names[to], use))));
+        }
+
+        return rows;
+
+        short Node(BoundOrigin origin, bool adds)
+        {
+            if (!names.Contains(origin.Content) && adds)
+            {
+                names.Add(origin.Content);
+            }
+
+            return (short)names.IndexOf(origin.Content);
+        }
     }
 
     // SPEC 15.6.4, 8.6.1: what the declaration of `type` proves there: its Origin relations, its base's and its published formation's among them (NextClause), and what the

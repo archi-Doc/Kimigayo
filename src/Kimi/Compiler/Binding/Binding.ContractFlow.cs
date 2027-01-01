@@ -492,7 +492,7 @@ public sealed partial class Binding
 
     // SPEC 15.6.4, what a call passes on (the third case): the names that may hold a borrow of one another where nothing shows what an abstract Type is: those of each one in the callee's Types as the
     // call instantiates them (`written`), with those of the form that the premises of the asking body give it; and those of each Constraint of the callee that a premise of that body proves, for its
-    // subject is abstract at the call, a requirement's `Self is C<..>` among them. Which of them lead to which the asking body decides at each call (MirOrigins.Reaches).
+    // subject is abstract at the call, `Self is C<..>` among them, or the base `C<..>`, of a requirement or a virtual whose body the call does not see. Which of them lead to which the asking body decides at each call (MirOrigins.Reaches).
     private List<List<BoundOrigin>> AbstractNames(FunctionKoto? callee, Subst? types, ReadOnlySpan<BoundType> written, RetentionView view)
     {
         var groups = new List<List<BoundOrigin>>();
@@ -508,9 +508,9 @@ public sealed partial class Binding
             }
         }
 
-        if (callee is { IsRequirement: true } && types is { Self: { IsAbstractType: true } self, Declaring: { } reference })
+        if (callee is not null && types is { Declaring: { } reference } && this.types.RunsUnseen(HirTables.Symbol(callee)!, types))
         {
-            Add(this.PremiseNames(self, reference, identity: false));
+            Add(this.PremiseNames(types.Self ?? reference, reference, identity: false));
         }
 
         var nested = callee is not null && this.types.IsNested(HirTables.Symbol(callee)!);

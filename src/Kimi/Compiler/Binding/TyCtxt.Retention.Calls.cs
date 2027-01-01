@@ -610,6 +610,10 @@ internal sealed partial class TyCtxt
         };
     }
 
+    // Whether a call does not see which body runs: that of any conforming or deriving Type. A specialization keeps its original's contract at its key.
+    internal bool RunsUnseen(BindingSymbol callee, Subst? types)
+        => this.ErasedCallee(callee, types) is { } erased && (erased.Relates || callee.Declaration is FunctionKoto { IsVirtual: true } or FunctionKoto { IsOverride: true });
+
     // A Value callee's inputs in a retention view (Binding.InView).
     private BoundType[] InputsInView(BoundType[] types, Binding.RetentionView view) => Array.ConvertAll(types, type => binding.InView(type, view));
 
