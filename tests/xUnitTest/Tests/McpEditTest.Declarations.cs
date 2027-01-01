@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Kimi.Mcp;
 using Xunit;
 
@@ -34,10 +35,10 @@ public sealed partial class McpEditTest
 
         foreach (var (part, edit, shown) in new[]
         {
-            ("whole", "    func f() => ()", "3:1 to 5:1: edited\n-     public func f(a: i32)\n-         g()\n+     func f() => ()\n"),
+            ("whole", "    func f() => ()", "3:1 to 5:1: edited\n-     public func f(a: i32)\n-         g()\n+     func f() => ()\n\\ Edit 1 leaves the comment above it: Util.kimi:2:1 to 3:1\n2 |     // First.\n  | ^^^^^^^^^^^^^\n"),
             ("signature", "func f()", "3:5 to 3:26: edited\n-     public func f(a: i32)\n+     func f()\n"),
             ("body", "        g(1)", "4:1 to 5:1: edited\n-         g()\n+         g(1)\n"),
-            ("before", "    /// Calls.", "3:1 to 3:1: edited\n+     /// Calls.\n"),
+            ("before", "    /// Calls.", "3:1 to 3:1: edited\n+     /// Calls.\n\\ Edit 1 leaves the comment above it: Util.kimi:2:1 to 3:1\n2 |     // First.\n  | ^^^^^^^^^^^^^\n"),
             ("after", "    // Second.", "5:1 to 5:1: edited\n+     // Second.\n"),
             ("end", "        g()", "5:1 to 5:1: edited\n+         g()\n"),
         })
@@ -143,7 +144,7 @@ public sealed partial class McpEditTest
     [InlineData(
         "func f() => 1;\n",
         "f",
-        "EndUnsure): Where f ends is not sure: the line shown may belong to another declaration. Its \"before\" can be used; else quote the text that you mean, without \"declaration\".\nUtil.kimi:1:1 to 1:15\n1 | func f() => 1;\n  | ^^^^^^^^^^^^^^\n")]
+        "EndUnsure): Where f ends is not sure: the line shown, or what stands at its end, may be part of it or not. Its \"before\" can be used; else quote the text that you mean, without \"declaration\".\nUtil.kimi:1:1 to 1:15\n1 | func f() => 1;\n  | ^^^^^^^^^^^^^^\n")]
     [InlineData(
         "struct S\n    /* c */ func y()\n        a()\n    let x: i32\n",
         "S.y",
@@ -305,6 +306,23 @@ public sealed partial class McpEditTest
         Assert.Contains("- #if linux\n- // two\n- func a() => 1\n\\ Edit 2 leaves the comment above it: Util.kimi:1:1 to 2:1\n1 | // one\n  | ^^^^^^\n", text, StringComparison.Ordinal);
         Assert.Equal("Comment", json.GetProperty("edited").GetProperty("items")[1].GetProperty("leftAbove")[0].GetProperty("what").GetString());
         Assert.False(json.GetProperty("edited").GetProperty("items")[0].TryGetProperty("leftAbove", out _));
+
+        // So it is above a new text, and above one that is put before the declaration, between it and its comment.
+        this.Write("App/Util.kimi", "// one\nfunc a() => 1\n");
+        state = await this.Take(client);
+        foreach (var part in (string[])["whole", "before"])
+        {
+            (_, text) = await Edit(client, state, new { declaration = "a", part, @new = "func z() => 2\n" });
+            Assert.Contains("+ func z() => 2\n\\ Edit 1 leaves the comment above it: Util.kimi:1:1 to 2:1\n", text, StringComparison.Ordinal);
+        }
+
+        // Of an edit that is shown in two pieces the first alone tells it.
+        string Long(int first, int last) => $"func a()\n    b({first})\n{string.Concat(Enumerable.Range(0, 30).Select(static i => $"    c({i})\n"))}    b({last})\n";
+        this.Write("App/Util.kimi", "#if windows\n" + Long(1, 1));
+        state = await this.Take(client);
+        (json, text) = await Edit(client, state, new { declaration = "a", @new = Long(2, 2) });
+        Assert.Equal(2, json.GetProperty("edited").GetProperty("items").GetArrayLength());
+        Assert.Single(Regex.Matches(text, "leaves the #if above its text"));
 
         // Each stands in the entry of its own change, and in no other of the file, nor of another file at the same lines.
         this.Write("App/Util.kimi", "// one\nfunc a() => 1\nfunc b() => 1\nfunc c() => 1\nfunc d() => 1\nfunc e() => 1\n// two\nfunc f() => 1\n");

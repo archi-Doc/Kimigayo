@@ -57,7 +57,7 @@
                   "taken": { "$ref": "#/$defs/shownText", "description": "The lines that stood there, without those at both ends that given has too, whatever their line ends. Absent where none is left." },
                   "given": { "$ref": "#/$defs/shownText", "description": "The lines that stand there in the candidate, likewise. Edited or ReplacedWhole without taken and given: only line ends or the byte order mark differ." },
                   "leftAbove": {
-                    "description": "Lines that stay directly above what an edit by declaration took; excerpt is the first one. Comment: line comments above a declaration that it deletes. Directive: the #if lines of the declaration that it replaces, which control only the first item of the new text.",
+                    "description": "Lines that stay directly above what an edit by declaration took; excerpt is the first one. Comment: line comments above the declaration that it deletes, replaces or puts a text before. Directive: the #if lines of the declaration that it replaces, which control only the first item of the new text.",
                     "type": "array",
                     "minItems": 1,
                     "items": { "type": "object", "required": ["edit", "what", "at", "excerpt"], "additionalProperties": false, "properties": { "edit": { "type": "integer", "minimum": 1 }, "what": { "enum": ["Comment", "Directive"] }, "at": { "$ref": "#/$defs/place" }, "excerpt": { "$ref": "#/$defs/excerptLine" } } }

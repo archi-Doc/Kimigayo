@@ -131,7 +131,7 @@ public sealed class DeclarationPlacesTest
     // In a text with an Error what is not touched by it is a place as elsewhere, and a header that is a guess has its lines.
     [InlineData("struct Box\n    func total(self -> i32\n        return 1\n    func other(self) -> i32 => 1\n", "Box.total", Whole, "    let x: i32", "struct Box\n    let x: i32\n    func other(self) -> i32 => 1\n")]
     [InlineData("struct Box\n    func total(self -> i32\n        return 1\n    func other(self) -> i32 => 1\n", "Box.total", After, "    let x: i32", "struct Box\n    func total(self -> i32\n        return 1\n    let x: i32\n    func other(self) -> i32 => 1\n")]
-    [InlineData("func f() -> string => \"\"\"\n    abc\nfunc g() => ()\n", "f", Whole, "", "    abc\nfunc g() => ()\n")]
+    [InlineData("func f() => 1\n    /* a\n       b */\n    // c\nfunc g( => ()\n", "f", Whole, "", "    /* a\n       b */\n    // c\nfunc g( => ()\n")]
     [InlineData("func f(x: i32\n    return 1\nfunc h() -> i32 => 1\n", "h", Body, "2", "func f(x: i32\n    return 1\nfunc h() -> i32 => 2\n")]
     [InlineData("func name() -> string => \"Kimigayo\nfunc age() -> i32 => 3\n", "name", Whole, "func name() => 1", "func name() => 1\nfunc age() -> i32 => 3\n")]
     [InlineData("func bad() => \"n\nfunc sign(x: i32) -> i32 => if x < 0 => -1\nelse => 1\nfunc h() => 3\n", "sign", Whole, "", "func bad() => \"n\nfunc h() => 3\n")]
@@ -274,6 +274,9 @@ public sealed class DeclarationPlacesTest
     [InlineData("func f() => if a => 1\nelse => 2\n", "f", "PartNotThere 0:5", End)]
     [InlineData("struct S\n    func f() -> i32 => { 1 }\n    func g() => ()\n", "S.f", "EndUnsure 1:4", Whole, Signature, Body, After, End)]
     [InlineData("func f() => 1;\n", "f", "EndUnsure 0:0", Whole, Signature, Body, After, End)]
+    [InlineData("func f() -> i32 =>\n\n    // the sum\n    1 + 2\nfunc g() => ()\n", "f", "EndUnsure 3:4", Whole, Signature, Body, After, End)]
+    [InlineData("struct S\n    func f() =>\n        a()\n    func g() => ()\n", "S.f", "EndUnsure 2:8", Whole, Signature, Body, After, End)]
+    [InlineData("func f() -> string => \"\"\"\n    abc\nfunc g() => ()\n", "f", "EndUnsure 1:4", Whole, Signature, Body, After, End)]
     [InlineData("struct S\n    /* c */ func y()\n        a()\n    let x: i32\n", "S.y", "StartShared 1:4", Whole, Before)]
     [InlineData("struct S\n    let x: i32 /* a\n    b */\n    let y: i32\n", "S.x", "EndUnsure 1:4", Whole, Signature, Body, After, End)]
 
@@ -379,7 +382,8 @@ public sealed class DeclarationPlacesTest
         }
     }
 
-    // A line comment directly above what is deleted is not part of it and stays, and is told; not of another edit.
+    // A line comment directly above a declaration is not part of it: it stays above what follows a deletion, above a new text and above one that is put before the
+    // declaration, and is told; not where the edit begins elsewhere.
     [Theory]
     [InlineData("// one\n    // two\nfunc f() => 1\n", "f", Whole, "", "0:0-2:0")]
     [InlineData("a() // one\n/// far\n\n// near\n/// f's\nfunc f() => 1\n", "f", Whole, "", "3:0-4:0")]
@@ -387,7 +391,10 @@ public sealed class DeclarationPlacesTest
     [InlineData("// one\n#if linux\n    // two\n    func f() => 1\n", "f", Whole, "", "0:0-1:0")]
     [InlineData("#if linux\n    func e() => 0\n    // two\n    func f() => 1\n", "f", Whole, "", "2:0-3:0")]
     [InlineData("// one\n\nfunc f() => 1\n", "f", Whole, "", "")]
-    [InlineData("// one\nfunc f() => 1\n", "f", Whole, "func g() => 1", "")]
+    [InlineData("// one\nfunc f() => 1\n", "f", Whole, "func g() => 1", "0:0-1:0")]
+    [InlineData("// one\n/// f's\nfunc f() => 1\n", "f", Before, "func g() => 1", "0:0-1:0")]
+    [InlineData("// one\n#if linux\n// two\nfunc f() => 1\n", "f", Before, "func g() => 1", "0:0-1:0")]
+    [InlineData("// one\nfunc f() => 1\n", "f", After, "func g() => 1", "")]
     [InlineData("// one\nfunc f() => 1\n", "f", Body, "", "")]
     [InlineData("a() // one\nfunc f() => 1\n", "f", Whole, "", "")]
 
@@ -395,6 +402,7 @@ public sealed class DeclarationPlacesTest
     [InlineData("// one\n#if linux\n// two\nfunc f() => 1\n", "f", Whole, "func f() => h()\nfunc h() => 1", "#if 1:0-3:0")]
     [InlineData("#if linux\n#if debug // d\nfunc f() => 1\n", "f", Whole, "func g() => 1", "#if 0:0-2:0")]
     [InlineData("#Test\n#if linux\nfunc f() => 1\n", "f", Whole, "func g() => 1", "#if 1:0-2:0")]
+    [InlineData("// one\n#Test\n#if linux\nfunc f() => 1\n", "f", Whole, "func g() => 1", "#if 2:0-3:0 0:0-1:0")]
     [InlineData("#if linux\n    func f() => 1\n", "f", Whole, "    func g() => 1", "")]
     [InlineData("#if linux\nfunc f() => 1\n", "f", Body, "2", "")]
     public void WhatStaysAboveAPlaceIsTold(string text, string name, string part, string given, string comment)

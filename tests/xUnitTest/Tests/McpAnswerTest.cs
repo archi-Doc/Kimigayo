@@ -250,6 +250,7 @@ public sealed class McpAnswerTest
         Assert.Equal([new("a", "b", "c"), new("a", Content: "b"), new("a", Create: "b"), new("a", Delete: true), new("a", As: "0123456789ab"), new(Repair: new("0123456789ab", "t", true, CheckMode.Test, 17, 1)), new(New: "b", Declaration: "G.a"), new("c", "d", string.Empty, Declaration: "G.a", Part: DeclarationPart.Body)], Assert.Single(TryArguments.Read(JsonElement.Parse(edits)).Edits!));
         Assert.Equal(TryArguments.MaximumProposals, schema.GetProperty("properties").GetProperty("edits").GetProperty("maxItems").GetInt32());
         Assert.Equal(["document", "declaration", "part", "quote", "new", "content", "create", "delete", "as", "repair"], schema.GetProperty("properties").GetProperty("edits").GetProperty("items").GetProperty("items").GetProperty("properties").EnumerateObject().Select(static x => x.Name));
+        Assert.Equal(WrittenEdit.Parts, schema.GetProperty("properties").GetProperty("edits").GetProperty("items").GetProperty("items").GetProperty("properties").GetProperty("part").GetProperty("enum").EnumerateArray().Select(static x => x.GetString()));
         Assert.Single(Regex.Matches(TryTool.Description, $"The {HeldStates.Maximum} states last asked for are kept, over all projects\\.")); // Said once, where a client reads first.
         foreach (var list in (string[])["notChecked", "edited", "changed", "diagnostics", "gone", "repaired", "files"])
         {

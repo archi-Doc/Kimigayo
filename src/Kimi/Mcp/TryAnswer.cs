@@ -232,15 +232,18 @@ internal sealed record EditedItem(Place At, DocumentChange Change, int? ShownFro
     /// <param name="folder">The project's folder.</param>
     /// <returns>The entries.</returns>
     public static IEnumerable<EditedItem> Of(ChangeSet changes, string folder)
-        => changes.Changes.SelectMany(x => x.Parts().Select(y =>
+        => changes.Changes.Select(static x => (Change: x, Parts: x.Parts().ToArray())).SelectMany(z => z.Parts.Select((y, i) =>
         {
+            var x = z.Change;
+
             // A line that is too long is shown around the first difference.
             var place = y.Taken?.Text.AsSpan().CommonPrefixLength(y.Given?.Text) ?? 0;
             var from = (y.Taken ?? y.Given) is null || y.Line == (y.At?.Start.Line ?? 0) ? (int?)null : y.Line + 1;
             var file = TryAnswer.Name(x.File.Value, folder);
 
-            // It ends where the place of its edit begins, or within it.
-            LeftItem[] left = [.. changes.LeftAbove.Where(z => z.Place.File == x.File && y.At?.Start.CompareTo(z.Place.Range.End) <= 0 && y.At?.End.CompareTo(z.Place.Range.End) >= 0).Select(z => new LeftItem(z.Edit, z.Kind, Place.Of(file, z.Place.Range), z.Place.Line))];
+            // It ends where the place of its edit begins, or within it; told by the first piece of that edit.
+            var told = i != 0 && z.Parts[i - 1].At == y.At;
+            LeftItem[] left = [.. changes.LeftAbove.Where(v => !told && v.Place.File == x.File && y.At?.Start.CompareTo(v.Place.Range.End) <= 0 && y.At?.End.CompareTo(v.Place.Range.End) >= 0).Select(v => new LeftItem(v.Edit, v.Kind, Place.Of(file, v.Place.Range), v.Place.Line))];
             return new EditedItem(Place.Of(file, y.At), y.Change, from, ShownText.Of(y.Taken, place), ShownText.Of(y.Given, place), left is [] ? null : left);
         }));
 }

@@ -28,7 +28,7 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
 {
     private const int MaximumChosen = 6;
     private readonly Dictionary<SourceIdentity, Listing> listings = [];
-    private readonly List<(int Edit, Listing In, int Start)> deleted = [];
+    private readonly List<(int Edit, Listing In, int Start, bool Deletes)> begun = []; // The edits whose place begins where a declaration does.
     private readonly List<LeftAbove> leftAbove = [];
 
     /// <summary>Gets what the edits leave directly above their places.</summary>
@@ -76,11 +76,8 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
 
         // A new text for the whole leaves the directives before the header: one that the declaration begins with where it is, one below an Attribute above the text.
         var kept = string.Empty;
-        if (edit.Part == DeclarationPart.Whole && edit.Quotation is null && Plain(edit.Text).Length == 0)
-        {
-            this.deleted.Add((number, one.In, place.Start));
-        }
-        else if (edit.Part == DeclarationPart.Whole)
+        var deletes = edit.Part == DeclarationPart.Whole && edit.Quotation is null && Plain(edit.Text).Length == 0;
+        if (edit.Part == DeclarationPart.Whole && !deletes)
         {
             var directives = one.In.Written!.Directives.Where(x => one.Written.Start <= x.Start && x.Start < one.Written.Header).Select(x => LinesOf(text, x)).ToArray();
             foreach (var lines in directives)
@@ -99,6 +96,12 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
             return (null, new DocumentEdit.Replace(one.In.File, quotation, edit.Text, place));
         }
 
+        // Where a directive stays above the new text, that was told with the comments below it.
+        if (edit.Part is DeclarationPart.Whole or DeclarationPart.Before && place.Start == text.LineStarts[LineOf(text, one.Written.Start)])
+        {
+            this.begun.Add((number, one.In, place.Start, deletes));
+        }
+
         // Whole lines stay whole: a text gets a line end where its place ends in one or stands behind one. At the end of a document without one it is put first.
         var ended = place.End == 0 || text.SourceText[place.End - 1] is '\r' or '\n';
         var given = edit.Text is "" || (ended && edit.Text[^1] is '\r' or '\n') ? edit.Text : ended ? edit.Text + "\n" : place.Length == 0 ? "\n" + edit.Text : edit.Text;
@@ -106,14 +109,14 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
     }
 
     /// <summary>Adds to the edits of a document what goes with the declarations that they delete by name: the lines of each directive that is left with nothing to
-    /// control, since it would control the next item (SPEC 19.1); and tells which comments stay above all that.</summary>
+    /// control, since it would control the next item (SPEC 19.1); and tells which comments stay above that, above a new text and above one that is put before a declaration.</summary>
     /// <param name="file">The document.</param>
     /// <param name="edits">Its edits, in the order of their places.</param>
     /// <returns>The edits, in the order of their places.</returns>
     public TextEdit[] Complete(SourceIdentity file, TextEdit[] edits)
     {
-        var gone = this.deleted.FindAll(x => x.In.File == file);
-        if (gone is not [var (_, listing, _), ..])
+        var gone = this.begun.FindAll(x => x.In.File == file);
+        if (gone is not [var (_, listing, _, _), ..])
         {
             return edits;
         }
@@ -126,16 +129,16 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
             var (end, level) = (TextEdits.Start(text, LineOf(text, directive.End) + 1), Indent(text, LineOf(text, directive.Start)));
             var below = edits.Where(x => directive.ConditionEnd <= x.Start && x.Start <= end)
                 .Select(x => new TextEdit(x.Start, Math.Min(x.Length, end - x.Start), (x.End > end || x.Start == end) && IndentOf(x.Text) <= level ? string.Empty : x.Text)).ToArray();
-            if (gone.FindLast(x => directive.ConditionEnd <= x.Start && x.Start < end) is { In: not null } last && !edits.Any(x => x.Start < directive.ConditionEnd && directive.Start < x.End) &&
+            if (gone.FindLast(x => x.Deletes && directive.ConditionEnd <= x.Start && x.Start < end) is { In: not null } last && !edits.Any(x => x.Start < directive.ConditionEnd && directive.Start < x.End) &&
                 Plain(TextEdits.Apply(text.SourceText[directive.ConditionEnd..end], below, directive.ConditionEnd)).Length == 0)
             {
                 var lines = LinesOf(text, directive);
                 edits = [.. edits.Append(new(lines.Start, Math.Min(lines.End, below[0].Start) - lines.Start, string.Empty)).OrderBy(static x => x.Start).ThenBy(static x => x.Length != 0)];
-                gone.Add((last.Edit, listing, lines.Start));
+                gone.Add((last.Edit, listing, lines.Start, true));
             }
         }
 
-        foreach (var (edit, _, start) in gone)
+        foreach (var (edit, _, start, _) in gone)
         {
             var (line, comment) = (LineOf(text, start), LineOf(text, start));
             while (comment > 0 && Code(text, comment - 1).StartsWith("//", StringComparison.Ordinal) && !edits.Any(x => x.Start < text.LineStarts[comment] && text.LineStarts[comment - 1] < x.End))
@@ -249,8 +252,9 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
         (EditReason? Reason, SourceSpan Place, int Indent) Lines(int from, int to)
             => (null, SourceSpan.FromBounds(TextEdits.Start(text, from), TextEdits.Start(text, to)), from == to ? Indent(text, first) : 0);
 
-        // A line of the declaration that may be another one's: its last one where more stands behind it; and, since a literal that is not closed takes the lines to the
-        // next quotation mark, in a text with an Error one below the header that stands less deep, or as deep and does not go on in the declaration.
+        // A line that may be the declaration's or another one's: its last one where more stands behind it; in a text with an Error, since a literal that is not closed
+        // takes the lines to the next quotation mark, one below the header that stands less deep, or as deep and does not go on in the declaration; and the next one
+        // with code below it where that stands deeper, as an expression on the line behind its "=>", which a new block would take in.
         int? Doubtful()
         {
             if (Plain(text.SourceText[written.End..(text.LineStarts[last] + text.GetLineSpan(last).Length)]).Length != 0)
@@ -258,7 +262,12 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
                 return last;
             }
 
-            for (var line = header + 1; !one.In.Written!.Complete && line <= last; line++)
+            if (one.In.Written!.Complete)
+            {
+                return null;
+            }
+
+            for (var line = header + 1; line <= last; line++)
             {
                 if (HasCode(text, line) && (Indent(text, line) < Indent(text, header) || (Indent(text, line) == Indent(text, header) && !GoesOn(Code(text, line) + ' '))))
                 {
@@ -266,7 +275,10 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
                 }
             }
 
-            return null;
+            // Behind a comment that is not closed stands no code.
+            var below = TextEdits.Start(text, last + 1);
+            below += Below().Match(text.SourceText, below).Length;
+            return text.SourceText.AsSpan(below) is not ([] or ['/', '*', ..]) && Indent(text, Line(below)) > Indent(text, header) ? Line(below) : null;
         }
     }
 
