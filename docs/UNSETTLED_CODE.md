@@ -3939,3 +3939,8 @@ public func main()
 
 - **Case:** while `apply` writes, and after the sources of the project were asked for, another program puts a symbolic link in the place of a document that is to be deleted. On Windows the deletion then takes the file that the link names and leaves the link. (`artifacts/units/f-repairs/q1945-rv/review.md`, second look, E4.)
 - **Why it is not fixed:** nobody replaces a source by a link in the milliseconds of a writing; a link that stands there before is no source that may be edited, and the writing is refused. (Q-1945, 2027-01-01)
+
+## UC314 Very many fragments of one container in one text, with the record of written declarations
+
+- **Case:** very many fragments of one container in ONE text (`struct S<T>` written again and again): with the record of written declarations each end walks the whole node, so the cost grows with their number squared: 1,000 fragments 8 to 20 ms beside 1 to 2 ms of parsing, 10,000 0.8 to 2.4 s. A check asks for no record and pays nothing. (`artifacts/units/f-repairs/q1954/review.md`, row 7.)
+- **Why it is not fixed:** nobody writes a thousand fragments of one Type into one file. (Q-1954, 2027-01-01)
