@@ -106,7 +106,7 @@ internal sealed record FailedEdit(int Edit, TryFailureKind Failure, EditReason R
         EditReason.NoFileName => $"No file on this machine can have the name {file}.",
         EditReason.NotUtf8 => $"{file} is no UTF-8 text in this state, so no part of it can be edited. \"content\" gives it a whole new text.",
         EditReason.SplitCharacter => $"The edit of {file} would divide a character that is two UTF-16 units.",
-        EditReason.Overlap => Invariant($"Its place in {file} overlaps that of edit {x.Other}. All places are those of the base: make one edit of the two."),
+        EditReason.Overlap => Invariant($"Its place in {file} overlaps that of edit {x.Other}. All places are those of the base: quote once what both change, or make one of them and edit its candidate."),
         EditReason.EditedTwice => Invariant($"Edit {x.Other} changes {file}, too, and one of the two changes it as a whole: send one edit for it."),
         EditReason.NotReadThere => $"{file} could not be read in the state that \"as\" names.",
         _ => $"The state that \"as\" names does not tell whether {file} was there.",

@@ -100,7 +100,7 @@ public sealed partial class McpEditTest
             -     let kept = name
             +     let kept = name@move
 
-            REPAIRED (1), each as state #1 offers it; that it was made confirms nothing that it requires:
+            REPAIRED (1), each as state #1 offers it; what it requires was open there, and the check above is its only proof:
             repair Repair.Transfer: Append @move to transfer name to the binding kept (place = name, target = the binding kept)
               main.kimi:2:20 to 2:20: insert '@move'
               verified: Take
@@ -188,7 +188,9 @@ public sealed partial class McpEditTest
         string Failed((JsonElement Json, string Text) x)
         {
             var failed = Assert.Single(x.Json.GetProperty("edits").GetProperty("items").EnumerateArray());
-            return $"{x.Json.GetProperty("message").GetString()!.Replace(state, "#1", StringComparison.Ordinal)} {failed.GetProperty("edit").GetInt32()} {failed.GetProperty("reason").GetString()} {failed.GetProperty("message").GetString()!.Split("that of edit ")[1][0]}";
+            var told = failed.GetProperty("message").GetString()!.Split("that of edit ")[1];
+            Assert.Equal(". All places are those of the base: quote once what both change, or make one of them and edit its candidate.", told[1..]);
+            return $"{x.Json.GetProperty("message").GetString()!.Replace(state, "#1", StringComparison.Ordinal)} {failed.GetProperty("edit").GetInt32()} {failed.GetProperty("reason").GetString()} {told[0]}";
         }
     }
 
@@ -209,7 +211,7 @@ public sealed partial class McpEditTest
         foreach (var (at, target, debug) in new[] { (later, (string?)null, (bool?)null), (state, other, null), (state, null, true) })
         {
             Assert.Equal(
-                $"RepairOfAnotherCheck: Edit 1 is a repair for state {state}, target {own}, Debug false; this call edits state {at}, target {target ?? own}, Debug {(debug == true ? "true" : "false")}. Send the repair's as \"base\", \"target\" and \"debug\".",
+                $"RepairOfAnotherCheck: Edit 1 is a repair for state {state}, target {own}, Debug false; this call edits state {at}, target {target ?? own}, Debug {(debug == true ? "true" : "false")}. Take the repair from an answer about what this call edits; or send the repair's own as \"base\", \"target\" and \"debug\", which leaves out what was made since.",
                 Refused(await Try(at, target, debug, repair)));
         }
 
