@@ -98,7 +98,9 @@ public sealed partial class McpProcessTest : IDisposable
         Assert.Equal(1, exit);
         McpAgainstCheck.AssertSame(answer, JsonElement.Parse(output));
         Assert.Equal(2, answer.GetProperty("errors").GetInt32());
-        Assert.Equal(answer.GetProperty("state").GetProperty("number").GetString(), (await Try(server, 3, "{\"project\":\"App\"}")).GetProperty("state").GetProperty("number").GetString());
+        var written = await Try(server, 3, JsonSerializer.Serialize(new { project = "App", @from = state }));
+        Assert.Equal(answer.GetProperty("state").GetProperty("number").GetString(), written.GetProperty("state").GetProperty("number").GetString());
+        Assert.Equal((answer.GetProperty("difference").GetRawText(), 2), (written.GetProperty("difference").GetRawText(), written.GetProperty("difference").GetProperty("units")[0].GetProperty("new").GetInt32()));
         server.StandardInput.Close();
         await server.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken);
     }

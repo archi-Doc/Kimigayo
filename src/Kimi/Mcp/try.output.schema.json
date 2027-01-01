@@ -1,10 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "A check, or a part of one that is cut at 20,000 UTF-16 units; or a failure, with isError, which checked nothing. The text beside it says the same.",
+  "description": "A check, or a part of one that is cut at 20,000 UTF-16 units; or the checks of several proposals; or a failure, with isError, which checked nothing. The text beside it says the same.",
   "type": "object",
   "if": { "required": ["failure"] },
   "then": { "$ref": "#/$defs/failure" },
-  "else": { "$ref": "#/$defs/check" },
+  "else": {
+    "if": { "required": ["proposals"] },
+    "then": { "$ref": "#/$defs/proposals" },
+    "else": { "$ref": "#/$defs/check" }
+  },
   "$defs": {
     "check": {
       "required": ["accepted", "outcome", "errors", "warnings", "state", "project", "debug", "units", "notChecked", "diagnostics", "files"],
@@ -21,60 +25,18 @@
         "outcome": { "$ref": "#/$defs/outcome" },
         "errors": { "$ref": "#/$defs/count", "description": "Errors of all units, each once." },
         "warnings": { "$ref": "#/$defs/count" },
-        "state": {
-          "description": "The files that were checked. now: read from the disk for this answer; else as an earlier answer showed them, or a candidate, which try made in memory and wrote nowhere.",
-          "type": "object",
-          "required": ["number", "now"],
-          "additionalProperties": false,
-          "properties": {
-            "number": { "$ref": "#/$defs/number" },
-            "now": { "type": "boolean" },
-            "candidate": { "const": true, "description": "The state was made by edits. With now: the disk is the same as that candidate." },
-            "from": { "$ref": "#/$defs/number", "description": "The state that this call edited." },
-            "seen": { "const": true, "description": "An earlier answer showed the same files as the disk's." },
-            "notCandidate": { "$ref": "#/$defs/number", "description": "With now: the candidate made last, which the files on the disk have not been since. This answer is not about it." }
-          }
-        },
+        "state": { "$ref": "#/$defs/state" },
         "project": { "type": "string", "description": "The full path. Files below its folder are named from there, others by their full path or as compiler://..." },
         "target": { "type": "string", "description": "Absent where no target could be selected." },
         "debug": { "type": "boolean" },
-        "units": {
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "type": "object",
-            "required": ["mode", "outcome", "accepted", "errors", "warnings"],
-            "additionalProperties": false,
-            "properties": { "mode": { "$ref": "#/$defs/mode" }, "outcome": { "$ref": "#/$defs/outcome" }, "accepted": { "type": "boolean" }, "errors": { "$ref": "#/$defs/count" }, "warnings": { "$ref": "#/$defs/count" } }
-          }
-        },
-        "tests": { "enum": ["No", "Unknown"], "description": "No: the project has no tests. Unknown: whether it has any is not known. Absent where it has." },
+        "units": { "$ref": "#/$defs/units" },
+        "difference": { "$ref": "#/$defs/difference" },
+        "tests": { "$ref": "#/$defs/tests" },
         "released": { "$ref": "#/$defs/states", "description": "States that are not kept any more." },
-        "notChecked": {
-          "type": "object",
-          "required": ["count"],
-          "additionalProperties": false,
-          "properties": {
-            "count": { "$ref": "#/$defs/count" },
-            "first": { "$ref": "#/$defs/first" },
-            "items": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "required": ["what"],
-                "additionalProperties": false,
-                "properties": {
-                  "what": { "enum": ["Target", "Mode", "Debug", "Project", "Execution"], "description": "Project: one that names this one as a dependency. Execution: nothing was built or run." },
-                  "name": { "type": "string" },
-                  "known": { "const": false, "description": "It is not known whether the project has tests, or whether the setting selects other code." }
-                }
-              }
-            }
-          }
-        },
+        "notChecked": { "$ref": "#/$defs/notChecked" },
         "lookedBelow": { "$ref": "#/$defs/lookedBelow" },
         "edited": {
-          "description": "What the edits changed, in whole lines: one entry for each group of neighboring lines, or for a whole document. Absent without edits.",
+          "description": "What the edits changed, in whole lines: one entry for each change, which has at most three equal lines between its lines; of one edit or whole document at most four, of which the last takes what follows. Absent without edits.",
           "type": "object",
           "required": ["count"],
           "additionalProperties": false,
@@ -99,18 +61,20 @@
             }
           }
         },
+        "diagnostics": { "$ref": "#/$defs/diagnostics" },
+        "gone": {
+          "description": "The diagnostics that are no longer reported, as the state compared with has them: code, place there, message, label, facts and excerpt. That one is not reported does not say that it is mended. Absent where there is none.",
+          "type": "object",
+          "required": ["count"],
+          "additionalProperties": false,
+          "properties": { "count": { "$ref": "#/$defs/count" }, "since": { "$ref": "#/$defs/number", "description": "The state compared with; it stands with items." }, "first": { "$ref": "#/$defs/first" }, "items": { "type": "array", "items": { "$ref": "#/$defs/diagnostic" } } }
+        },
         "repaired": {
           "description": "The repairs among the edits, each as the state that was edited offers it. What it requires was open there, and the check of this answer is its only proof. Absent without repairs.",
           "type": "object",
           "required": ["count"],
           "additionalProperties": false,
           "properties": { "count": { "$ref": "#/$defs/count" }, "since": { "$ref": "#/$defs/number", "description": "The state that was edited; it stands with items." }, "first": { "$ref": "#/$defs/first" }, "items": { "type": "array", "items": { "$ref": "#/$defs/repair" } } }
-        },
-        "diagnostics": {
-          "type": "object",
-          "required": ["count"],
-          "additionalProperties": false,
-          "properties": { "count": { "$ref": "#/$defs/count" }, "first": { "$ref": "#/$defs/first" }, "items": { "type": "array", "items": { "$ref": "#/$defs/diagnostic" } } }
         },
         "changed": {
           "description": "The files that differ from the state that was last shown as the disk's, of those that both states speak of; absent where there is none, and where base was named.",
@@ -154,6 +118,125 @@
         }
       }
     },
+    "proposals": {
+      "description": "The answer to several proposals: what is the same for all once, then each with its verdict, its counts and its diagnostics, the new ones first.",
+      "required": ["from", "project", "debug", "notChecked", "proposals", "editedNotShown"],
+      "additionalProperties": false,
+      "properties": {
+        "from": { "$ref": "#/$defs/number", "description": "The state on which each proposal was made, by itself." },
+        "project": { "type": "string" },
+        "target": { "type": "string" },
+        "debug": { "type": "boolean" },
+        "released": { "$ref": "#/$defs/states" },
+        "notChecked": { "$ref": "#/$defs/notChecked", "description": "What no proposal's check looked at." },
+        "lookedBelow": { "$ref": "#/$defs/lookedBelow" },
+        "proposals": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 4,
+          "description": "In the order of the request.",
+          "items": {
+            "type": "object",
+            "required": ["accepted", "outcome", "errors", "warnings", "state", "units", "diagnostics", "next"],
+            "additionalProperties": false,
+            "properties": {
+              "accepted": { "type": "boolean" },
+              "outcome": { "$ref": "#/$defs/outcome" },
+              "errors": { "$ref": "#/$defs/count" },
+              "warnings": { "$ref": "#/$defs/count" },
+              "state": { "$ref": "#/$defs/state" },
+              "units": { "$ref": "#/$defs/units" },
+              "difference": { "$ref": "#/$defs/difference" },
+              "tests": { "$ref": "#/$defs/tests" },
+              "notChecked": { "$ref": "#/$defs/notChecked", "description": "What this one's check did not look at besides." },
+              "diagnostics": { "$ref": "#/$defs/diagnostics", "description": "As many as its share of the answer holds, which may be none." },
+              "next": { "$ref": "#/$defs/request", "description": "The request for its whole answer." }
+            }
+          }
+        },
+        "editedNotShown": { "const": true, "description": "The edited lines, the repairs made and the diagnostics that are no longer reported are not in this answer; each proposal's next shows them." }
+      }
+    },
+    "state": {
+      "description": "The files that were checked. now: read from the disk for this answer; else as an earlier answer showed them, or a candidate, which try made in memory and wrote nowhere.",
+      "type": "object",
+      "required": ["number", "now"],
+      "additionalProperties": false,
+      "properties": {
+        "number": { "$ref": "#/$defs/number" },
+        "now": { "type": "boolean" },
+        "candidate": { "const": true, "description": "The state was made by edits. With now: the disk is the same as that candidate." },
+        "from": { "$ref": "#/$defs/number", "description": "The state that this call edited." },
+        "seen": { "const": true, "description": "An earlier answer showed the same files as the disk's." },
+        "notCandidates": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/number" }, "description": "With now: the candidates made last, of which no answer has shown one as the disk's since. This answer is not about them." }
+      }
+    },
+    "units": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["mode", "outcome", "accepted", "errors", "warnings"],
+        "additionalProperties": false,
+        "properties": { "mode": { "$ref": "#/$defs/mode" }, "outcome": { "$ref": "#/$defs/outcome" }, "accepted": { "type": "boolean" }, "errors": { "$ref": "#/$defs/count" }, "warnings": { "$ref": "#/$defs/count" } }
+      }
+    },
+    "tests": { "enum": ["No", "Unknown"], "description": "No: the project has no tests. Unknown: whether it has any is not known. Absent where it has." },
+    "difference": {
+      "description": "How the diagnostics of each unit stand to those of an earlier state: from, else the state that was edited. Two are one where code, message, label and facts are equal and the place, moved along with the edits. Absent where nothing is compared.",
+      "type": "object",
+      "required": ["since", "units"],
+      "additionalProperties": false,
+      "properties": {
+        "since": { "$ref": "#/$defs/number" },
+        "units": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["mode"],
+            "additionalProperties": false,
+            "properties": {
+              "mode": { "$ref": "#/$defs/mode" },
+              "notCompared": { "enum": ["NoUnitBefore", "NoUnitNow", "NotCompletedBefore", "NotCompletedNow"], "description": "One of the two states has no such unit for this target, or it was not checked to its end there. The counts are absent then." },
+              "stayed": { "$ref": "#/$defs/count" },
+              "new": { "$ref": "#/$defs/count" },
+              "gone": { "$ref": "#/$defs/count" },
+              "goneMayBeHidden": { "const": true, "description": "What is no longer reported may be hidden behind an error that is there now." },
+              "newMayHaveBeenHidden": { "const": true, "description": "What is new may have been there before, hidden behind an error of the earlier state." }
+            }
+          }
+        }
+      }
+    },
+    "notChecked": {
+      "type": "object",
+      "required": ["count"],
+      "additionalProperties": false,
+      "properties": {
+        "count": { "$ref": "#/$defs/count" },
+        "first": { "$ref": "#/$defs/first" },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["what"],
+            "additionalProperties": false,
+            "properties": {
+              "what": { "enum": ["Target", "Mode", "Debug", "Project", "Execution"], "description": "Project: one that names this one as a dependency. Execution: nothing was built or run." },
+              "name": { "type": "string" },
+              "known": { "const": false, "description": "It is not known whether the project has tests, or whether the setting selects other code." }
+            }
+          }
+        }
+      }
+    },
+    "diagnostics": {
+      "type": "object",
+      "required": ["count"],
+      "additionalProperties": false,
+      "properties": { "count": { "$ref": "#/$defs/count" }, "first": { "$ref": "#/$defs/first" }, "items": { "type": "array", "items": { "$ref": "#/$defs/diagnostic" } } }
+    },
     "failure": {
       "required": ["failure", "message"],
       "additionalProperties": false,
@@ -185,9 +268,10 @@
                 "required": ["edit", "failure", "reason", "file", "message"],
                 "additionalProperties": false,
                 "properties": {
+                  "proposal": { "type": "integer", "minimum": 1, "description": "The number of the proposal, where the call has several." },
                   "edit": { "type": "integer", "minimum": 1, "description": "The number of the edit in the proposal." },
                   "failure": { "$ref": "#/$defs/failureKind" },
-                  "reason": { "enum": ["NoPlace", "SeveralPlaces", "AlreadyThere", "NotThere", "NotRead", "ProjectNotLoaded", "ConfigurationRefused", "ProjectOrLockFile", "DependencyFile", "OutsideTheProject", "NoSource", "SecondFileOfALoneSource", "BehindALink", "DiskNotAsked", "NoFileName", "NotUtf8", "SplitCharacter", "Overlap", "EditedTwice", "NotReadThere", "NotKnownThere"] },
+                  "reason": { "enum": ["NoPlace", "SeveralPlaces", "AlreadyThere", "NotThere", "AnotherState", "NotRead", "ProjectNotLoaded", "ConfigurationRefused", "ProjectOrLockFile", "DependencyFile", "OutsideTheProject", "NoSource", "SecondFileOfALoneSource", "BehindALink", "DiskNotAsked", "NoFileName", "NotUtf8", "SplitCharacter", "Overlap", "EditedTwice", "NotReadThere", "NotKnownThere"] },
                   "file": { "type": "string" },
                   "message": { "type": "string" },
                   "searched": { "$ref": "#/$defs/place", "description": "Where the quotation was looked for." },
@@ -232,7 +316,7 @@
       "description": "The arguments of a call that goes on here.",
       "type": "object",
       "additionalProperties": false,
-      "properties": { "project": { "type": "string" }, "target": { "type": "string" }, "debug": { "type": "boolean" }, "mode": { "$ref": "#/$defs/mode" }, "base": { "$ref": "#/$defs/number" }, "start": { "type": "string" } }
+      "properties": { "project": { "type": "string" }, "target": { "type": "string" }, "debug": { "type": "boolean" }, "mode": { "$ref": "#/$defs/mode" }, "base": { "$ref": "#/$defs/number" }, "from": { "$ref": "#/$defs/number" }, "start": { "type": "string" } }
     },
     "lookedBelow": {
       "description": "Where other projects were looked for, without bin, obj, links and names that begin with '.'.",
@@ -318,6 +402,8 @@
         "severity": { "enum": ["Error", "Warning"] },
         "category": { "enum": ["Language", "Proof", "Unsupported", "Input", "Resource", "Internal"] },
         "units": { "$ref": "#/$defs/modes" },
+        "stayed": { "$ref": "#/$defs/modes", "description": "Of these units, those that had it in the state compared with." },
+        "new": { "$ref": "#/$defs/modes", "description": "Those that did not have it there." },
         "at": { "$ref": "#/$defs/place" },
         "message": { "type": "string" },
         "label": { "type": "string" },
