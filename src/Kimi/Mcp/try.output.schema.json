@@ -68,7 +68,7 @@
           }
         },
         "changed": {
-          "description": "The files that stand otherwise on the disk than you were last told, each since the answer that told it: one that no answer named yet stays in the list. Absent in the first answer on a project, which has nothing to compare with, and where base was named.",
+          "description": "The files that stand otherwise on the disk than you were last told, each since the answer that told it: one that no answer named yet stays in the list. Absent where there is nothing to compare with, which is the first answer on a project and the first one after its last kept state was released, and where base was named without start.",
           "type": "object",
           "required": ["count"],
           "additionalProperties": false,
