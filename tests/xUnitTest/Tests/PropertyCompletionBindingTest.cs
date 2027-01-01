@@ -15,7 +15,7 @@ public class PropertyCompletionBindingTest
     [InlineData("(E<Source>, i32)")]
     public void LateInvalidPropertyTypeCannotRemainVerified(string type)
     {
-        var c = MinimalEmissionTest.Analyze("contract Hidden\npublic struct Source\n    Self is Hidden\npublic enum E<T>\n    T is Hidden\n    A\nstruct S\n    var value: " + type);
+        var c = MinimalEmissionTest.Analyze("contract Hidden\npublic struct Source\n    Self is Hidden\npublic enum E<T is Hidden>\n    A\nstruct S\n    var value: " + type);
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.Access);
@@ -44,7 +44,7 @@ public class PropertyCompletionBindingTest
     [Fact]
     public void LateInvalidOwnerCannotCertifyIndependentPropertyType()
     {
-        var c = MinimalEmissionTest.Analyze("contract Hidden\npublic struct S<T>\n    T is Hidden\n    var value: i32");
+        var c = MinimalEmissionTest.Analyze("contract Hidden\npublic struct S<T is Hidden>\n    var value: i32");
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.Access);
         Assert.False(Property(c).IsVerified);
@@ -53,7 +53,7 @@ public class PropertyCompletionBindingTest
     [Fact]
     public void ValidDependentPropertyUsesItsDeclaredEvidence()
     {
-        var c = MinimalEmissionTest.Analyze(Prefix + "struct S<U>\n    U is Hidden\n    var value: E<U>");
+        var c = MinimalEmissionTest.Analyze(Prefix + "struct S<U is Hidden>\n    var value: E<U>");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.True(Property(c).IsVerified);
     }
@@ -93,7 +93,7 @@ public class PropertyCompletionBindingTest
         }));
     }
 
-    private const string Prefix = "public contract Hidden\npublic struct Source\n    Self is Hidden\npublic enum E<T>\n    T is Hidden\n    A\n";
+    private const string Prefix = "public contract Hidden\npublic struct Source\n    Self is Hidden\npublic enum E<T is Hidden>\n    A\n";
 
     private static BoundProperty Property(Compilation c)
         => Assert.IsType<PropertyKoto>(c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "S").Members.OfType<PropertyKoto>().Single()).SymbolOf()!.Property!;

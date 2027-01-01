@@ -9,13 +9,13 @@ namespace XunitTest;
 public class GenericClosureIdentityTest
 {
     // Two closures of equal result Type in one generic function, run under two instances (InstanceCollectorTest reads it too).
-    internal const string TwoClosures = "func pair<T>(value: T) -> i32\n    T is Copy\n    let first = func [] (x: T) -> i32 => 1\n    let second = func [] (x: T) -> i32 => 2\n" +
+    internal const string TwoClosures = "func pair<T is Copy>(value: T) -> i32\n    let first = func [] (x: T) -> i32 => 1\n    let second = func [] (x: T) -> i32 => 2\n" +
         "    return first(value) * 10 + second(value)\nrequire pair(3) == 12 and pair(true) == 12 else => $abort(\"two closures\")";
 
     private const string Identity = "func identity<length N>(value: [N of i32]) -> [N of i32]\n    let action = func [] (inner: [N of i32]) -> [N of i32] => inner\n    return action(value)\n";
     private const string Ok = "Console.writeLine(\"ok\")";
     private const string Main = "public func main()\n";
-    private const string CaptureCall = "    let c = func [z@ref] (y: ref{q}/i32) -> ref{q}/i32 => y\n";
+    private const string CaptureCall = "    let c = func [z@ref] (y: ref{x}/i32) -> ref{x}/i32 => y\n";
 
     // A Contract whose static requirement tells A (1) from B (2), and a struct whose stored Field holds a Closure that returns T's tag.
     private static readonly string[] Tagged =
@@ -24,12 +24,12 @@ public class GenericClosureIdentityTest
         "struct B", "    Self is Tag", "    public init() => ()", "    public func tag() -> isize => 2",
     ];
 
-    private static readonly string[] TaggedBox = [.. Tagged, "struct Box<T>", "    T is Tag and Owned", "    public var n: () -> isize = func [] () -> isize => T.tag()", "    public init() => ()"];
+    private static readonly string[] TaggedBox = [.. Tagged, "struct Box<T is Tag and Owned>", "    public var n: () -> isize = func [] () -> isize => T.tag()", "    public init() => ()"];
 
     // A struct whose member function returns T's tag and takes a ref/T; each instance's Item called, and one erased.
     private static readonly string[] HeldItem =
     [
-        .. Tagged, "struct Box<T>", "    T is Tag", "    public func pk(x: ref/T) -> isize => T.tag()",
+        .. Tagged, "struct Box<T is Tag>", "    public func pk(x: ref/T) -> isize => T.tag()",
         "let a = A.init()", "let b = B.init()", "let f = Box<A>.pk", "let g = Box<B>.pk", "let e: (ref/B) -> isize = Box<B>.pk",
         "require f(a@ref) * 100 + g(b@ref) * 10 + e(b@ref) == 122 else => $abort(\"item\")", Ok,
     ];
@@ -40,8 +40,8 @@ public class GenericClosureIdentityTest
         {
             "WrapSelf",
             [
-                .. Tagged, "struct W<X>", "    X is Tag", "    Self is Tag", "    public init() => ()", "    public func tag() -> isize => X.tag() + 100",
-                "struct Box<T>", "    T is Tag and Owned", "    public var n: () -> isize = func [] () -> isize => T.tag()", "    public init() => ()",
+                .. Tagged, "struct W<X is Tag>", "    Self is Tag", "    public init() => ()", "    public func tag() -> isize => X.tag() + 100",
+                "struct Box<T is Tag and Owned>", "    public var n: () -> isize = func [] () -> isize => T.tag()", "    public init() => ()",
                 "    public func m(self: ref/Self, other: Box<W<T>>) -> isize => other.n()",
                 "require Box<A>.init().m(Box<W<A>>.init()) == 101 else => $abort(\"wrapself\")", Ok,
             ]
@@ -56,15 +56,15 @@ public class GenericClosureIdentityTest
         {
             "Generic",
             [
-                .. TaggedBox, "func through<U>(box: Box<U>) -> isize", "    U is Tag and Owned", "    return box.n()",
+                .. TaggedBox, "func through<U is Tag and Owned>(box: Box<U>) -> isize", "    return box.n()",
                 "require through(Box<A>.init()) == 1 and through(Box<B>.init()) == 2 else => $abort(\"through\")", Ok,
             ]
         },
         {
             "Nested",
             [
-                .. Tagged, "struct Outer<T>", "    T is Tag and Owned", "    public init() => ()", "    public func pick(self: ref/Self, i: Outer<T>.Inner<B>) -> isize => i.m()",
-                "    public struct Inner<U>", "        U is Tag and Owned", "        public var m: () -> isize = func [] () -> isize => T.tag() * 10 + U.tag()",
+                .. Tagged, "struct Outer<T is Tag and Owned>", "    public init() => ()", "    public func pick(self: ref/Self, i: Outer<T>.Inner<B>) -> isize => i.m()",
+                "    public struct Inner<U is Tag and Owned>", "        public var m: () -> isize = func [] () -> isize => T.tag() * 10 + U.tag()",
                 "        public init() => ()", "        public func read(self: ref/Self, other: Outer<T>.Inner<B>) -> isize => other.m()",
                 "require Outer<A>.Inner<A>.init().read(Outer<A>.Inner<B>.init()) == 12 else => $abort(\"inner\")",
                 "require Outer<B>.init().pick(Outer<B>.Inner<B>.init()) == 22 else => $abort(\"outer\")", Ok,
@@ -73,10 +73,10 @@ public class GenericClosureIdentityTest
         {
             "Inherited",
             [
-                .. Tagged, "open struct Base<T>", "    T is Tag and Owned", "    public var n: () -> isize = func [] () -> isize => T.tag()", "    public init() => ()",
-                "struct Derived<V> : Base<V>", "    V is Tag and Owned", "    public init() : base() => ()",
+                .. Tagged, "open struct Base<T is Tag and Owned>", "    public var n: () -> isize = func [] () -> isize => T.tag()", "    public init() => ()",
+                "struct Derived<V is Tag and Owned> : Base<V>", "    public init() : base() => ()",
                 "    public func cross(self: ref/Self, other: Derived<B>, own: Derived<V>) -> isize => other.n() * 10 + own.n()",
-                "func viaFn<W>(d: Derived<W>) -> isize", "    W is Tag and Owned", "    return d.n()",
+                "func viaFn<W is Tag and Owned>(d: Derived<W>) -> isize", "    return d.n()",
                 "let d = Derived<A>.init()", "require d.n() == 1 and viaFn(Derived<B>.init()) == 2 else => $abort(\"top\")",
                 "require Derived<A>.init().cross(Derived<B>.init(), Derived<A>.init()) == 21 else => $abort(\"cross\")", Ok,
             ]
@@ -85,15 +85,15 @@ public class GenericClosureIdentityTest
             "Projection",
             [
                 .. TaggedBox, "contract HasItem", "    associate Item", "struct SrcA", "    Self is HasItem", "    associate HasItem.Item is A", "    public init() => ()",
-                "func viaWrap<S>(s: S) -> isize", "    S is HasItem", "    S.(HasItem).Item is Tag and Owned", "    let b = Box<S.Item>.init()", "    let a = Box<A>.init()",
+                "func viaWrap<S is HasItem>(s: S) -> isize", "    S.(HasItem).Item is Tag and Owned", "    let b = Box<S.Item>.init()", "    let a = Box<A>.init()",
                 "    return b.n() * 10 + a.n()", "require viaWrap(SrcA.init()) == 11 else => $abort(\"projection\")", Ok,
             ]
         },
         {
             "Signature",
             [
-                "struct Box<T>", "    T is Copy and Owned", "    public var f: (T) -> T = func [] (x: T) -> T => x", "    public init() => ()",
-                "func through<T>(box: Box<T>, x: T) -> T", "    T is Copy and Owned", "    return box.f(x)", "let a = Box<i32>.init()",
+                "struct Box<T is Copy and Owned>", "    public var f: (T) -> T = func [] (x: T) -> T => x", "    public init() => ()",
+                "func through<T is Copy and Owned>(box: Box<T>, x: T) -> T", "    return box.f(x)", "let a = Box<i32>.init()",
                 "require a.f(7) == 7 and through(Box<i64>.init(), 9000000002) == 9000000002 else => $abort(\"signature\")", Ok,
             ]
         },
@@ -105,15 +105,15 @@ public class GenericClosureIdentityTest
     // the instance Holder<C> is closed in each instance of the function (InstanceCollectorTest reads them too); also in a function with an
     // Origin parameter.
     internal static string[] HeldContext
-        => [.. Holding, "func outer<V>() -> isize", .. Outer, "    return (h.g)(h.f@ref)", "require outer<A>() == 1 and outer<B>() == 2 else => $abort(\"context\")", Ok];
+        => [.. Holding, "func outer<V is Tag and Owned>() -> isize", .. Outer, "    return (h.g)(h.f@ref)", "require outer<A>() == 1 and outer<B>() == 2 else => $abort(\"context\")", Ok];
 
     internal static string[] HeldContextRef
-        => [.. Holding, "func outer<V>(y: ref/i32) -> isize", .. Outer, "    return (h.g)(h.f@ref)", "let y = 1", "require outer<A>(y@ref) == 1 and outer<B>(y@ref) == 2 else => $abort(\"ref\")", Ok];
+        => [.. Holding, "func outer<V is Tag and Owned>(y: ref/i32) -> isize", .. Outer, "    return (h.g)(h.f@ref)", "let y = 1", "require outer<A>(y@ref) == 1 and outer<B>(y@ref) == 2 else => $abort(\"ref\")", Ok];
 
     private static string[] Holding
-        => [.. Tagged, "struct Holder<F>", "    F is Callable<() -> isize> and Owned", "    public var f: F", "    public var g: (ref/F) -> isize = func [] (x: ref/F) -> isize => x()", "    public init(f: F) => self.f = f@move"];
+        => [.. Tagged, "struct Holder<F is Callable<() -> isize> and Owned>", "    public var f: F", "    public var g: (ref/F) -> isize = func [] (x: ref/F) -> isize => x()", "    public init(f: F) => self.f = f@move"];
 
-    private static string[] Outer => ["    V is Tag and Owned", "    let c = func [] () -> isize => V.tag()", "    let h = Holder.init(f: c)"];
+    private static string[] Outer => ["    let c = func [] () -> isize => V.tag()", "    let h = Holder.init(f: c)"];
 
     [Fact]
     public void EmptyEnvironmentsKeepLengthOnlyAbiSubstitutions()
@@ -167,7 +167,7 @@ public class GenericClosureIdentityTest
     public void ZeroSizedEnvironmentsAllocateNothing(bool destructor, string output)
     {
         var source = "struct Zero\n" + (destructor ? "    drop => Console.writeLine(\"zero\")\n" : string.Empty) +
-            "func keep<T>(value: T) -> () -> i32\n    T is Owned\n    let action = func [value@move] () -> i32 => 7\n    return action@move\nlet result = keep(Zero.init())\nrequire result() == 7 else => $abort(\"zero\")";
+            "func keep<T is Owned>(value: T) -> () -> i32\n    let action = func [value@move] () -> i32 => 7\n    return action@move\nlet result = keep(Zero.init())\nrequire result() == 7 else => $abort(\"zero\")";
 
         // A zero-sized environment is stored in the Function value's word, also one that needs destruction (PD19, IMPL 21.1.3; DECISIONS
         // R5-M104).
@@ -205,11 +205,11 @@ public class GenericClosureIdentityTest
     // (MirBuilder.FollowTo). A call whose Function Type names no Origin of a capture gives a result that keeps none of its Loans (SPEC 15.8.2, 15.6.4;
     // DECISIONS R7-M634): under each premise `z` may go once `c(x)` is taken. Fail-before: InternalInvariant_Kd at the capture of each valid row.
     [Theory]
-    [InlineData("follow-v", "func use<X>(x: X) -> i32\n    X is ref{static}/i32\n    let k = func [x@ref] () -> i32\n        match x@follow\n            let v => return v@follow\n    return k()\n", "")]
-    [InlineData("result-ref-v", "func use<U>(x: ref{origin q}/i32, z: U) -> ref{q}/i32\n    U is ref{static}/i32\n" + CaptureCall + "    return c(x)\n", "")]
-    [InlineData("result-rc-v", "func use<U>(x: ref{origin q}/i32, z: U) -> ref{q}/i32\n    U is rc/(Option<ref{static}/i32>)\n" + CaptureCall + "    return c(x)\n", "")]
-    [InlineData("member-v", "struct Bx<T>\n    T is ref{static}/i32\n    public init() => ()\n    public func gc(self: ref/Self, x: ref{origin q}/i32, z: T) -> ref{q}/i32\n        let c = func [z@ref] (y: ref{q}/i32) -> ref{q}/i32 => y\n        return c(x)\n", "")]
-    [InlineData("write-i", "func use<X>(x: X, y: X)\n    X is ref{static}/i32\n    var z = x\n    let k = func [z@ref] () -> i32 => z@follow@follow\n    z = y\n    let n = k()\n", "ComparisonLoanConflict_Kd: z = y")]
+    [InlineData("follow-v", "func use<X is ref{static}/i32>(x: X) -> i32\n    let k = func [x@ref] () -> i32\n        match x@follow\n            let v => return v@follow\n    return k()\n", "")]
+    [InlineData("result-ref-v", "func use<U is ref{static}/i32>(x: ref/i32, z: U) -> ref{x}/i32\n" + CaptureCall + "    return c(x)\n", "")]
+    [InlineData("result-rc-v", "func use<U is rc/(Option<ref{static}/i32>)>(x: ref/i32, z: U) -> ref{x}/i32\n" + CaptureCall + "    return c(x)\n", "")]
+    [InlineData("member-v", "struct Bx<T is ref{static}/i32>\n    public init() => ()\n    public func gc(self: ref/Self, x: ref/i32, z: T) -> ref{x}/i32\n        let c = func [z@ref] (y: ref{x}/i32) -> ref{x}/i32 => y\n        return c(x)\n", "")]
+    [InlineData("write-i", "func use<X is ref{static}/i32>(x: X, y: X)\n    var z = x\n    let k = func [z@ref] () -> i32 => z@follow@follow\n    z = y\n    let n = k()\n", "ComparisonLoanConflict_Kd: z = y")]
     public void ACaptureIsReadInTheFormItsPremiseGives(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "public func main() => ()\n", records);
 
@@ -218,7 +218,7 @@ public class GenericClosureIdentityTest
     public void ACapturesFormIsReadAtRunTime()
         => ScalarEmissionTest.EmitFixture(
             "GenericClosureCapturePremise",
-            "func gc<U>(x: ref{origin q}/i32, z: U) -> ref{q}/i32\n    U is Array<i32>\n" + CaptureCall + "    return c(x)\n" + Main + "    let n: i32 = 8\n    let m: Array<i32> = [1, 2]\n    Console.writeLine(\"\\(gc(n@ref, m@move)@follow)\")\n",
+            "func gc<U is Array<i32>>(x: ref/i32, z: U) -> ref{x}/i32\n" + CaptureCall + "    return c(x)\n" + Main + "    let n: i32 = 8\n    let m: Array<i32> = [1, 2]\n    Console.writeLine(\"\\(gc(n@ref, m@move)@follow)\")\n",
             "8\n");
 
     [Trait("Purpose", "Allocation")]

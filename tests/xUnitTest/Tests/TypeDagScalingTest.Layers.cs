@@ -47,10 +47,10 @@ public partial class TypeDagScalingTest
 
         static (long Terms, long Layers, long Walks) Work(bool pair, int layers)
         {
-            var layered = pair ? (Func<int, string, bool, string>)PairLayers : static (n, terminal, declared) => RefLayers(n, terminal, null, declared);
+            var layered = pair ? (Func<int, string, string>)(static (n, terminal) => PairLayers(n, terminal, true)) : static (n, terminal) => RefLayers(n, terminal, $"a{n}");
             var c = MirBuildTest.Compile(LayerTypes +
-                $"func f{(pair ? "<s/T>" : string.Empty)}(x: {layered(layers, "Node", false)}, y: {layered(layers, "Array<i32>", true)}, z: {layered(layers, "i32", true)}, " +
-                $"p: {layered(layers, "Point", true)}, o: {layered(layers, "Option<i32>", true)}, v: ref/Array<i32>, r: {RefLayers(layers, "Range<isize, End>", null, true)}{(pair ? ", m: s/T" : string.Empty)}) -> i32\n" +
+                $"func f{(pair ? "<s/T>" : string.Empty)}{LayerOrigins(layers, $"a{layers}")}(x: {layered(layers, "Node")}, y: {layered(layers, "Array<i32>")}, z: {layered(layers, "i32")}, " +
+                $"p: {layered(layers, "Point")}, o: {layered(layers, "Option<i32>")}, v: ref/Array<i32>, r: {RefLayers(layers, "Range<isize, End>", $"a{layers}")}{(pair ? ", m: s/T" : string.Empty)}) -> i32\n" +
                 (pair ? "    s is value or valueborrow\n" : string.Empty) +
                 "    var total: i32 = x.weight + x.load() + g(z) + (z + 1)\n    for e in y\n        total += e\n    total += y[0]\n    let n = v[r].length + y.length\n    let less = z < z\n" +
                 "    let same = p == p\n    match o\n        .Some(let w) => return w\n        .None => return if same => total else => total + 1\n" + LayerMain);
@@ -73,9 +73,9 @@ public partial class TypeDagScalingTest
 
         static long Work(int pairs)
         {
-            var slots = string.Join(", ", Enumerable.Range(0, pairs).Select(static i => $"s{i}/T{i}, W{i}"));
+            var slots = string.Join(", ", Enumerable.Range(0, pairs).Select(static i => $"s{i}/T{i}, W{i} is s{i}/T{i}"));
             var premises = string.Concat(Enumerable.Range(0, pairs).Select(i =>
-                $"    s{i} is owner\n    W{i} is s{i}/T{i}\n" + (i + 1 < pairs ? $"    T{i} is (W{i + 1}, i32)\n" : $"    T{i} is Give\n")));
+                $"    s{i} is owner\n" + (i + 1 < pairs ? $"    T{i} is (W{i + 1}, i32)\n" : $"    T{i} is Give\n")));
             var c = MirBuildTest.Compile("contract Give\n    func give(self: ref/Self) -> i32\n" +
                 $"func f<{slots}>(v: ref/W0) -> i32\n{premises}    return v{string.Concat(Enumerable.Repeat(".0", pairs - 1))}.give()\n" + LayerMain);
             Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
@@ -149,7 +149,7 @@ public partial class TypeDagScalingTest
     public void TheHoldFitsOfOneCallAreLinearInTheLevels()
         => AssertOneCallsWork(
             static (levels, call) => TypeHeightLimitTest.Doubling(12) +
-                $"func make(x: ref{{origin q}}/i32) -> {TypeHeightLimitTest.Chain(levels, "ref{q}/i32")} => $abort(\"x\")\n" +
+                $"func make(x: ref/i32) -> {TypeHeightLimitTest.Chain(levels, "ref{x}/i32")} => $abort(\"x\")\n" +
                 "func g()\n    var x = 1\n" + call + LayerMain,
             "    var d = make(x@ref)\n",
             2,
@@ -163,7 +163,7 @@ public partial class TypeDagScalingTest
     public void TheBorrowFitsOfOneCallAreLinearInTheLevels()
         => AssertOneCallsWork(
             static (levels, call) => TypeHeightLimitTest.Doubling(12) +
-                $"func make(x: uniq{{origin q}}/(i64, i32)) -> {TypeHeightLimitTest.Chain(levels, "ref{q}/i32")} => $abort(\"x\")\n" +
+                $"func make(x: uniq/(i64, i32)) -> {TypeHeightLimitTest.Chain(levels, "ref{x}/i32")} => $abort(\"x\")\n" +
                 "func g(v: (i64, i32))\n    var x = v@move\n" + call + LayerMain,
             "    var d = make(x@uniq)\n",
             4,
@@ -184,9 +184,10 @@ public partial class TypeDagScalingTest
         var (steps, times) = (new long[levels.Length], new long[levels.Length]);
         for (var i = 0; i < levels.Length; i++)
         {
-            var chain = TypeHeightLimitTest.Chain(levels[i], leaf);
+            var (made, chain) = (TypeHeightLimitTest.Chain(levels[i], leaf.Replace("{q}", "{x}", StringComparison.Ordinal)), TypeHeightLimitTest.Chain(levels[i], leaf));
+            var signature = leaf == "i32" ? $"func f(d: {chain}, r: ref/i32) -> ref{{r}}/i32" : $"func f {{origin q}} (d: {chain}, r: ref{{q}}/i32) -> ref{{q}}/i32";
             (var work, _, var listed, _, times[i]) = RetentionWork(TypeHeightLimitTest.Doubling(9) +
-                $"func make(x: ref{{origin q}}/i32) -> {chain} => $abort(\"x\")\nfunc f(d: {chain}, r: ref{{origin q}}/i32) -> ref{{q}}/i32 => $abort(\"x\")\n" +
+                $"func make(x: ref/i32) -> {made} => $abort(\"x\")\n{signature} => $abort(\"x\")\n" +
                 "func g()\n    var x = 1\n    var d = make(x@ref)\n    var k = f(d@move, x@ref)\n" + LayerMain);
             steps[i] = work + listed;
         }
@@ -215,7 +216,7 @@ public partial class TypeDagScalingTest
 
             var tuple = "(" + string.Join(", ", Enumerable.Range(1, counts[i]).Select(static j => $"S{j}")) + ")";
             (steps[i], _, _, _, times[i]) = RetentionWork(structs.ToString() +
-                $"func f(h: uniq{{origin q}}/{tuple}, r: ref{{q}}/i32) -> ref{{q}}/i32 => $abort(\"x\")\n" +
+                $"func f {{origin q}} (h: uniq{{q}}/{tuple}, r: ref{{q}}/i32) -> ref{{q}}/i32 => $abort(\"x\")\n" +
                 $"func g(v: {tuple})\n    var x = 1\n    var t = v@move\n    var k = f(t@uniq, x@ref)\n" + LayerMain);
         }
 
@@ -275,7 +276,7 @@ public partial class TypeDagScalingTest
 
             static long Work(int links)
             {
-                var source = new System.Text.StringBuilder("func pass<F, G>(f: ref/F, g: G) -> G\n    G is Callable<(ref/F) -> i32>\n    return g@move\n");
+                var source = new System.Text.StringBuilder("func pass<F, G is Callable<(ref/F) -> i32>>(f: ref/F, g: G) -> G\n    return g@move\n");
                 source.Append("public func main()\n    let c0 = func [] () -> i32 => 1\n");
                 for (var i = 1; i <= links; i++)
                 {
@@ -301,7 +302,7 @@ public partial class TypeDagScalingTest
         static long Work(int uses)
         {
             var source = new System.Text.StringBuilder("func take<V>(x: V) -> () => ()\n");
-            source.Append("func f<s/T, U>(m: s/T, h: uniq{origin c}/s{origin a}/uniq{origin b}/U) -> ()\n    s is owner or uniq\n");
+            source.Append("func f<s/T, U>(m: s/T, h: uniq/s/uniq/U) -> ()\n    s is owner or uniq\n");
             for (var i = 0; i < uses; i++)
             {
                 source.Append("    take(h@follow)\n");
@@ -313,26 +314,30 @@ public partial class TypeDagScalingTest
         }
     }
 
-    // SPEC 15.4.2: a borrow layer nested in an input names its Origin, so each layer below the outermost one names a_k, the innermost one
-    // `innermost` where given; a text after the first one of a signature (`declared`) declares none of the names.
-    internal static string RefLayers(int layers, string terminal, string? innermost = null, bool declared = false)
+    // SPEC 15.3.4, 15.4.2: borrow layers below one another omit their Origins. With `innermost`, where several inputs name them, each layer below the outermost one names a_k
+    // and the innermost one `innermost`, or nothing where that is empty; LayerOrigins declares the names.
+    internal static string RefLayers(int layers, string terminal, string? innermost = null)
     {
         var inner = terminal;
         for (var k = layers; k > 1; k--)
         {
-            inner = $"ref{{{(declared ? string.Empty : "origin ")}{(k == layers && innermost is not null ? innermost : "a" + k)}}}/{inner}";
+            inner = innermost is null || (k == layers && innermost.Length == 0) ? $"ref/{inner}" : $"ref{{{(k == layers ? innermost : $"a{k}")}}}/{inner}";
         }
 
         return "ref/" + inner;
     }
 
-    // SPEC 13.5.5: n qualifying pair layers of one selector s (`s is value or valueborrow`); `declared` as above.
-    internal static string PairLayers(int layers, string terminal, bool declared = false)
+    // The header of a signature with such layers: a_2 to a_(n-1), and the names of the innermost ones.
+    internal static string LayerOrigins(int layers, params string[] innermost)
+        => $" {{{string.Join(", ", Enumerable.Range(2, layers - 2).Select(static k => $"a{k}").Concat(innermost).Where(static x => x.Length > 0).Select(static x => $"origin {x}"))}}} ";
+
+    // SPEC 13.5.5: n qualifying pair layers of one selector s (`s is value or valueborrow`); `named` where several inputs name them, as above.
+    internal static string PairLayers(int layers, string terminal, bool named = false)
     {
         var inner = terminal;
         for (var k = layers; k > 1; k--)
         {
-            inner = $"s{{{(declared ? string.Empty : "origin ")}a{k}}}/{inner}";
+            inner = named ? $"s{{a{k}}}/{inner}" : $"s/{inner}";
         }
 
         return "s/" + inner;
@@ -387,7 +392,7 @@ public partial class TypeDagScalingTest
     private static string HeldChain(int levels, bool same, string form, string end)
     {
         var parameters = string.Join(", ", Enumerable.Range(1, levels).Select(k => same ? $"h{k}: (ref{{s}}/Q) -> T" : $"h{k}: (ref{{s}}/Q, [{k} of i32]) -> T"));
-        var source = new System.Text.StringBuilder($"func take<X>(x: X) => ()\nstruct Q\n    let h: i32\nfunc outer<T>(k0: ref{{origin s}}/Q, {parameters})\n    var y: Array<i32> = [1]\n");
+        var source = new System.Text.StringBuilder($"func take<X>(x: X) => ()\nstruct Q\n    let h: i32\nfunc outer<T> {{origin s}} (k0: ref{{s}}/Q, {parameters})\n    var y: Array<i32> = [1]\n");
         for (var k = 1; k <= levels; k++)
         {
             var held = k == 1 ? "y@ref" : form == "p" ? $"p{k}" : $"c{k - 1}@move";

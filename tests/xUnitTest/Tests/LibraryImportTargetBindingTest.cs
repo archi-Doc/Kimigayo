@@ -205,8 +205,8 @@ public class LibraryImportTargetBindingTest
     [InlineData("(value: uniq/(i32, i32))", "()", DiagnosticCode.Unsupported_Kd, "uniq/(i32, i32)")]
     [InlineData("(value: ref/bool)", "()", DiagnosticCode.Unsupported_Kd, "ref/bool")]
     [InlineData("(a: i32, b: bool, c: char)", "bool", DiagnosticCode.Unsupported_Kd, "bool")]
-    [InlineData("(value: Option<ref{origin a}/i32>)", "()", DiagnosticCode.Unsupported_Kd, "Option<ref{origin a}/i32>")]
-    [InlineData("(value: Option<ref{origin a}/string>)", "()", DiagnosticCode.Unsupported_Kd, "Option<ref{origin a}/string>")]
+    [InlineData("(value: Option<ref/i32>)", "()", DiagnosticCode.Unsupported_Kd, "Option<ref/i32>")]
+    [InlineData("(value: Option<ref/string>)", "()", DiagnosticCode.Unsupported_Kd, "Option<ref/string>")]
     public void ImportSignaturesFollowTheInitialWindowsCAbi(string parameters, string result, DiagnosticCode? code, string? at)
     {
         var c = AnalyzeImport("group Native\n    " + Import + "\n    public unsafe func imported" + parameters + " -> " + result, "codec");
@@ -289,7 +289,7 @@ public class LibraryImportTargetBindingTest
     [InlineData("#Layout(\"C\")\nstruct S\n    public var a: i32\n    public var next: ref{static}/S", "(value: ref/S)", null, null)]
     [InlineData("struct Plain\n    public var a: i32\n#Layout(\"C\")\nstruct S\n    public var at: ref{static}/Plain\n    public var name: ref{static}/string", "(value: ref/S)", null, null)]
     [InlineData("#Layout(\"C\")\nstruct Inner\n    public var at: ref{static}/bool\n#Layout(\"C\")\nstruct S\n    public var inner: Inner", "(value: ref/S)", null, null)]
-    [InlineData("", "(value: ref/[4 of uniq{origin a}/bool])", null, null)]
+    [InlineData("", "(value: ref/[4 of uniq/bool])", null, null)]
     [InlineData("#Layout(\"C\")\nstruct S\n    public var a: i32", "(value: S)", DiagnosticCode.Unsupported_Kd, "S")]
     [InlineData("struct S\n    public var a: i32", "(value: ref/S)", DiagnosticCode.Unsupported_Kd, "ref/S")]
     [InlineData("#Layout(\"C\")\nstruct S\n    public var a: bool", "(value: ref/S)", DiagnosticCode.Unsupported_Kd, "ref/S")]
@@ -297,9 +297,9 @@ public class LibraryImportTargetBindingTest
     [InlineData("#Layout(\"C\")\nopen struct S\n    public var a: i32", "(value: ref/S)", DiagnosticCode.Unsupported_Kd, "ref/S")]
     [InlineData("#Layout(\"C\")\nstruct S\n    public var a: i32\n    public var none: [0 of i32]", "(value: uniq/S)", DiagnosticCode.Unsupported_Kd, "uniq/S")]
     [InlineData("enum E\n    First\n    Second", "(value: E)", DiagnosticCode.Unsupported_Kd, "E")]
-    [InlineData("struct S\n    public var a: i32", "(value: objref{origin a}/S)", DiagnosticCode.Unsupported_Kd, "objref{origin a}/S")]
-    [InlineData("#Layout(\"C\")\nstruct S\n    public var a: i32", "(value: objuniq{origin a}/S)", DiagnosticCode.Unsupported_Kd, "objuniq{origin a}/S")]
-    [InlineData("struct S\n    public var a: i32", "(value: ref/objref{origin a}/S)", DiagnosticCode.Unsupported_Kd, "ref/objref{origin a}/S")]
+    [InlineData("struct S\n    public var a: i32", "(value: objref/S)", DiagnosticCode.Unsupported_Kd, "objref/S")]
+    [InlineData("#Layout(\"C\")\nstruct S\n    public var a: i32", "(value: objuniq/S)", DiagnosticCode.Unsupported_Kd, "objuniq/S")]
+    [InlineData("struct S\n    public var a: i32", "(value: ref/objref/S)", DiagnosticCode.Unsupported_Kd, "ref/objref/S")]
     [InlineData("struct S\n    public var a: i32", "(value: obj/S)", DiagnosticCode.InvalidImportSignature_Kd, null)]
     [InlineData("struct S\n    public var a: i32", "(value: ref/rc/S)", DiagnosticCode.InvalidImportSignature_Kd, null)]
     [InlineData("struct S\n    public var a: i32", "(value: arc/S)", DiagnosticCode.InvalidImportSignature_Kd, null)]
@@ -318,7 +318,7 @@ public class LibraryImportTargetBindingTest
     [InlineData("i32", 65, null)]
     public void OnlyTheParametersOwnBorrowIsLookedThrough(string terminal, int layers, DiagnosticCode? code)
     {
-        var type = TypeDagScalingTest.RefLayers(layers, terminal);
+        var type = string.Concat(Enumerable.Repeat("ref/", layers)) + terminal;
         var c = AnalyzeImport("group Native\n    " + Import + "\n    public unsafe func imported(value: " + type + ") -> i32", "codec");
         AssertImportRecord(c, code, code == DiagnosticCode.Unsupported_Kd ? type : null, code is null);
     }

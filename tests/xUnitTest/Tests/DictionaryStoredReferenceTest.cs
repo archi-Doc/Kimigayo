@@ -11,11 +11,11 @@ namespace XunitTest;
 
 public class DictionaryStoredReferenceTest(ITestOutputHelper output)
 {
-    private const string Header = "func change(value: uniq/i32) => value@follow = 99\nfunc run(value: uniq{origin a}/i32)\n    var entries: Dictionary<i32, uniq{a}/i32> = [:]\n    _ = entries.tryInsert(1, value@move)\n";
+    private const string Header = "func change(value: uniq/i32) => value@follow = 99\nfunc run(value: uniq/i32)\n    var entries: Dictionary<i32, uniq{value}/i32> = [:]\n    _ = entries.tryInsert(1, value@move)\n";
 
     private const string Lookup = "func lookup<T>(entries: ref/Dictionary<i32, T>, key: ref/i32) -> Option<ref{entries}/T> => entries.tryGet(key)\n";
 
-    private const string Compound = "func run(value: uniq{origin a}/i32)\n    var entries = [1: (value@move, 7)]\n    let found = ";
+    private const string Compound = "func run(value: uniq/i32)\n    var entries = [1: (value@move, 7)]\n    let found = ";
 
     private const string FieldHolders = "struct P\n    public var x: i32 = 0\n    public init() => ()\nstruct H2 {origin a}\n    public var o: objuniq{a}/P\n" +
         "struct H3 {origin a}\n    public var l: uniq{a}/i32\n";
@@ -40,7 +40,7 @@ public class DictionaryStoredReferenceTest(ITestOutputHelper output)
     [InlineData("GenericOptionalTuple", Lookup + Compound + "match lookup(entries@ref, 1)\n        .Some(let item) => item.0@follow@ref\n        .None => $abort(\"missing\")\n    entries.clear()\n    require found == 42 else => $abort(\"value\")", "entries.clear()")]
     [InlineData("Shared", Header + "    let found = entries.index(1)@follow@follow@ref\n    entries.clear()\n    require found == 42 else => $abort(\"value\")", "entries.clear()")]
     [InlineData("Exclusive", Header + "    let found = entries.indexUniq(1)@follow@follow@uniq\n    entries.clear()\n    found@follow = 99", "entries.clear()", "entries")]
-    [InlineData("Conditional", "func run(value: uniq{origin a}/i32, enabled: bool)\n    var entries: Dictionary<i32, uniq{a}/i32> = [:]\n    if enabled => _ = entries.tryInsert(1, value@move)\n    let found = entries[1]@follow@ref\n    entries.clear()\n    require found == 42 else => $abort(\"value\")", "entries.clear()")]
+    [InlineData("Conditional", "func run(value: uniq/i32, enabled: bool)\n    var entries: Dictionary<i32, uniq{value}/i32> = [:]\n    if enabled => _ = entries.tryInsert(1, value@move)\n    let found = entries[1]@follow@ref\n    entries.clear()\n    require found == 42 else => $abort(\"value\")", "entries.clear()")]
     [InlineData("Cleared", Header + "    let view = entries@ref\n    let found = view[1]@follow@ref\n    entries.clear()\n    require found == 42 else => $abort(\"value\")", "entries.clear()")]
     [InlineData("Removed", Header + "    let view = entries@ref\n    let found = view[1]@follow@ref\n    _ = entries.remove(1)\n    require found == 42 else => $abort(\"value\")", "entries.remove(1)")]
     public void ABorrowPastAResultKeepsTheContainersLoan(string name, string source, string mutation, string? subject = null)
@@ -58,7 +58,7 @@ public class DictionaryStoredReferenceTest(ITestOutputHelper output)
     [InlineData(true)]
     public void OptionalTupleSlotsRetainTheContainerUntilLastUse(bool independent)
     {
-        var source = "func run(value: uniq{origin a}/i32)\n    var entries = [1: (value@move, 7)]\n" +
+        var source = "func run(value: uniq/i32)\n    var entries = [1: (value@move, 7)]\n" +
             "    match entries.tryGet(1)\n        .Some(let item)\n            entries.clear()\n" +
             (independent ? "            entries.clear()\n" : string.Empty) +
             "            require item.0 == 42 else => $abort(\"value\")\n        .None => ()";
@@ -183,7 +183,7 @@ public class DictionaryStoredReferenceTest(ITestOutputHelper output)
     [Fact]
     public void AStoreInALoopRetainsTheReferentOnLaterIterations()
     {
-        const string Source = "func run(value: uniq{origin a}/i32)\n    var entries: Dictionary<i32, uniq{a}/i32> = [:]\n    var i: i32 = 0\n    while i < 2\n" +
+        const string Source = "func run(value: uniq/i32)\n    var entries: Dictionary<i32, uniq{value}/i32> = [:]\n    var i: i32 = 0\n    while i < 2\n" +
             "        value@follow = 7\n        _ = entries.tryInsert(i, value)\n        i += 1\n    let found = entries[0]@follow@ref\npublic func main() => ()\n";
         var records = DiagnosticCorpus.Check(Source).Diagnostics.OrderBy(static x => x.Span!.Value.Start).ToArray();
         Assert.Equal(["ComparisonLoanConflict_Kd", "ComparisonLoanConflict_Kd"], records.Select(static x => x.Code));
@@ -199,11 +199,11 @@ public class DictionaryStoredReferenceTest(ITestOutputHelper output)
     public void AStoredReferenceEndsWithItsHolder()
     {
         const string Source = """
-            func run(value: uniq{origin a}/i32) -> i32
+            func run(value: uniq/i32) -> i32
                 var total: i32 = 0
                 var i: i32 = 0
                 while i < 2
-                    var entries: Dictionary<i32, uniq{a}/i32> = [:]
+                    var entries: Dictionary<i32, uniq{value}/i32> = [:]
                     value@follow = 7 + i
                     _ = entries.tryInsert(0, value)
                     let found = entries[0]@follow@ref
@@ -236,7 +236,7 @@ public class DictionaryStoredReferenceTest(ITestOutputHelper output)
     [InlineData("    let d = [1: h.l]\n    h.l@follow = 3\n    _ = d@move\n", "h.l@follow = 3", null)]
     public void AFieldReborrowConflictInADictionaryLiteralIsRejected(string body, string conflict, string? subject)
     {
-        var c = AnalyzedFieldReborrow("func f(h: uniq{origin s}/H3{origin a}) -> i32\n" + body);
+        var c = AnalyzedFieldReborrow("func f(h: uniq/H3) -> i32\n" + body);
         MirTargetSide.Check(c, (DiagnosticCode.ComparisonLoanConflict_Kd, MirTargetSide.At(conflict, subject)));
     }
 
@@ -245,7 +245,7 @@ public class DictionaryStoredReferenceTest(ITestOutputHelper output)
     [Fact]
     public void AnObjectViewFieldReborrowConflictInADictionaryLiteralIsRejected()
     {
-        var c = AnalyzedFieldReborrow("func f(h: uniq{origin s}/H2{origin a}) -> i32\n    let d = [1: h.o, 2: h.o]\n    _ = d@move\n");
+        var c = AnalyzedFieldReborrow("func f(h: uniq/H2) -> i32\n    let d = [1: h.o, 2: h.o]\n    _ = d@move\n");
         MirTargetSide.Check(c, (DiagnosticCode.ComparisonLoanConflict_Kd, MirTargetSide.At("2: h.o]", "h.o")));
     }
 
@@ -254,14 +254,14 @@ public class DictionaryStoredReferenceTest(ITestOutputHelper output)
     [InlineData("var entries = [1: value@move]")]
     public void ConstructionAndConditionalStorageRetainTheInput(string construction)
     {
-        var source = "func run(value: uniq{origin a}/i32, enabled: bool)\n    " + construction + "\n    let found = entries[1]@follow@ref\n    entries.clear()\n    require found == 42 else => $abort(\"value\")\nvar value = 42\nrun(value@uniq, true)";
+        var source = "func run(value: uniq/i32, enabled: bool)\n    " + construction + "\n    let found = entries[1]@follow@ref\n    entries.clear()\n    require found == 42 else => $abort(\"value\")\nvar value = 42\nrun(value@uniq, true)";
         MirTargetSide.Check(source, (DiagnosticCode.CallActivationConflict_Kd, new("entries.clear()")));
     }
 
     [Fact]
     public void EqualOriginsKeepIndependentStoredInputsSeparate()
     {
-        const string source = "func run(left: uniq{origin a}/i32, right: uniq{a}/i32)\n    var first: Dictionary<i32, uniq{a}/i32> = [:]\n    var second: Dictionary<i32, uniq{a}/i32> = [:]\n    _ = first.tryInsert(1, left@move)\n    _ = second.tryInsert(1, right@move)\n    let found = first[1]@follow@ref\n    second[1]@follow = 99\n    require found == 42 else => $abort(\"value\")\nvar left = 42\nvar right = 0\nrun(left@uniq, right@uniq)\nrequire right == 99 else => $abort(\"changed\")";
+        const string source = "func run {origin a} (left: uniq{a}/i32, right: uniq{a}/i32)\n    var first: Dictionary<i32, uniq{a}/i32> = [:]\n    var second: Dictionary<i32, uniq{a}/i32> = [:]\n    _ = first.tryInsert(1, left@move)\n    _ = second.tryInsert(1, right@move)\n    let found = first[1]@follow@ref\n    second[1]@follow = 99\n    require found == 42 else => $abort(\"value\")\nvar left = 42\nvar right = 0\nrun(left@uniq, right@uniq)\nrequire right == 99 else => $abort(\"changed\")";
         ScalarEmissionTest.EmitFixture("DictionaryStoredReferenceIndependent", source, string.Empty);
     }
 
@@ -284,7 +284,7 @@ public class DictionaryStoredReferenceTest(ITestOutputHelper output)
     [Fact]
     public void OrdinaryWritableArgumentsUseTheSameStorageContract()
     {
-        const string source = "func store(target: uniq/Dictionary<i32, uniq{origin a}/i32>, value: uniq{a}/i32)\n    _ = target.tryInsert(1, value@move)\nfunc run(value: uniq{origin a}/i32)\n    var entries: Dictionary<i32, uniq{a}/i32> = [:]\n    store(entries@uniq, value@move)\n    let found = entries[1]@follow@ref\n    entries[1]@follow = 99\n    require found == 42 else => $abort(\"value\")";
+        const string source = "func store {origin a} (target: uniq/Dictionary<i32, uniq{a}/i32>, value: uniq{a}/i32)\n    _ = target.tryInsert(1, value@move)\nfunc run(value: uniq/i32)\n    var entries: Dictionary<i32, uniq{value}/i32> = [:]\n    store(entries@uniq, value@move)\n    let found = entries[1]@follow@ref\n    entries[1]@follow = 99\n    require found == 42 else => $abort(\"value\")";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.Contains(c.Problems, static x => x.Code.IsLoanConflict());
@@ -360,7 +360,7 @@ public class DictionaryStoredReferenceTest(ITestOutputHelper output)
     public void StoredInputAnalysisReusesItsStorage(bool optionalTuple)
     {
         var c = MinimalEmissionTest.Analyze(optionalTuple
-            ? "func run(value: uniq{origin a}/i32)\n    var entries = [1: (value@move, 7)]\n    let found = match entries.tryGet(1)\n        .Some(let item) => item.0@follow@ref\n        .None => $abort(\"missing\")\n    require found == 42 else => $abort(\"value\")"
+            ? "func run(value: uniq/i32)\n    var entries = [1: (value@move, 7)]\n    let found = match entries.tryGet(1)\n        .Some(let item) => item.0@follow@ref\n        .None => $abort(\"missing\")\n    require found == 42 else => $abort(\"value\")"
             : Header + "    let found = entries[1]@follow@ref\n    require found == 42 else => $abort(\"value\")\n    entries.clear()");
         Assert.True(c.Analyze().IsVerified);
         Assert.Equal(0, AllocationMeasurement.Measure(() => c.Analyze()));

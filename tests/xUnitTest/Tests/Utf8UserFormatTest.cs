@@ -34,8 +34,7 @@ public class Utf8UserFormatTest
                 public init() => ()
                 public func format(self: ref/Self, writer: uniq/Utf8Writer) -> Result<(), BufferFull> => writer.write("word")
             group Helpers
-                public func append<T>(value: ref/T, writer: uniq/Utf8Writer) -> Result<(), BufferFull>
-                    T is Utf8Format
+                public func append<T is Utf8Format>(value: ref/T, writer: uniq/Utf8Writer) -> Result<(), BufferFull>
                     return writer.write(value)
             """;
         NativeAllocationAudit.WriteFixture("Utf8UserFormatForwarded", Prefix + "\n" + Program("try Helpers.append(Value.init(), writer@uniq)"), 0, 0, 0, "word\n");
@@ -77,8 +76,7 @@ public class Utf8UserFormatTest
                 public func reserve(self: uniq/Self, minimum: isize) -> Result<WriteWindow, BufferFull>
                     self.count += 1
                     return .Err(BufferFull.init())
-            func make<W>(value: uniq/W) -> Utf8Writer
-                W is BufferWriter
+            func make<W is BufferWriter>(value: uniq/W) -> Utf8Writer
                 return Text.writer(value)
             var destination = Destination<i32>.init(42)
             var writer = make(destination@uniq)

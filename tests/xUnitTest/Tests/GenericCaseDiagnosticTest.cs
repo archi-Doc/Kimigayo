@@ -33,16 +33,16 @@ public sealed class GenericCaseDiagnosticTest
     private const string Retained = "later use of the value retaining the conflicting loan";
 
     // A direct generic call's callees (ADirectCallPassesNoLoanWithoutARelationInAnyCase): `q: t/U` writable where t is uniq; `e` by value or borrowed.
-    private const string Put = "func put<t/U>(e: (U, ref{origin w}/i32), q: t/U)\n    t is owner or uniq\n    U is Copy\n    return\n";
+    private const string Put = "func put<t/U>(e: (U, ref/i32), q: t/U)\n    t is owner or uniq\n    U is Copy\n    return\n";
 
-    private const string PutBorrowed = "func put<t/U>(e: ref/(U, ref{origin w}/i32), q: t/U)\n    t is owner or uniq\n    U is Copy\n    return\n";
+    private const string PutBorrowed = "func put<t/U>(e: ref/(U, ref/i32), q: t/U)\n    t is owner or uniq\n    U is Copy\n    return\n";
 
     // A direct call and a destruction whose substitution binds a pair slot (ACallInTheCaseKeepsItsInstanceFormed).
     private const string Peek = "func peek<t/U>(value: t/U, seen: U = value@follow) -> U\n    t is owner or uniq\n    U is Copy\n    return seen\n";
 
     private const string FarContracts = "contract Rb<s/U>\n    associate P\n    s is ref or uniq\ncontract Ow<s/U>\n    associate Q\n    s is owner\ncontract E1<s/U>\n    associate X is Rb<s/U>\ncontract E2<s/U>\n    associate Y is Ow<s/U>\n";
 
-    private const string FarParameters = "x: s/U, p: ref/T.(E1<s/U>).X.(Rb<s/U>).P, v: ref/V) -> i32\n    T is E1<s/U>\n";
+    private const string FarParameters = "x: s/U, p: ref/T.(E1<s/U>).X.(Rb<s/U>).P, v: ref/V) -> i32\n";
 
     private const string FarUse = "let n: Option<ref/V.(E2<s/U>).Y.(Ow<s/U>).Q> = .None\n";
 
@@ -313,21 +313,21 @@ public sealed class GenericCaseDiagnosticTest
     // part read in Instantiated's cases. caller<s/T>, a Closure capturing `h@ref` of a `Holder<s{p}/i64>` whose signature names no
     // pair binder: accepted, the environment read in each case (PLAN G1514: a nested Type's key holds the whole view).
     [Theory]
-    [InlineData("func f<s/T>(w: s/T, d: " + Nest + "s{origin p}/i64" + Close + ", r: ref{origin q}/i32) -> ref{q}/i32\n    s is owner or uniq\n    T is Copy\n    return f(w, d@move, r)\n", "f(w, d@move, r)")]
+    [InlineData("func f<s/T>(w: s/T, d: " + Nest + "s/i64" + Close + ", r: ref/i32) -> ref{r}/i32\n    s is owner or uniq\n    T is Copy\n    return f(w, d@move, r)\n", "f(w, d@move, r)")]
     [InlineData(
-        "func f<s/T>(w: s/T, d: " + Nest + "s{origin p}/i64" + Close + ", r: ref{origin q}/i32) -> ref{q}/i32\n    s is owner or uniq\n    T is Copy\n    return r\n" +
-        "func g<u/U>(w: u/U, d: " + Nest + "u{origin p}/i64" + Close + ", r: ref{origin q}/i32) -> ref{q}/i32\n    u is owner or uniq\n    U is Copy\n    return f(w, d@move, r)\n",
+        "func f<s/T>(w: s/T, d: " + Nest + "s/i64" + Close + ", r: ref/i32) -> ref{r}/i32\n    s is owner or uniq\n    T is Copy\n    return r\n" +
+        "func g<u/U>(w: u/U, d: " + Nest + "u/i64" + Close + ", r: ref/i32) -> ref{r}/i32\n    u is owner or uniq\n    U is Copy\n    return f(w, d@move, r)\n",
         "f(w, d@move, r)")]
     [InlineData(
-        "func caller<s/T>(w: s/T, d: " + Nest + "Holder<s{origin p}/i64>" + Close + ", x: ref/i32) -> i32\n    s is owner or uniq\n    T is Copy\n" +
+        "func caller<s/T> {origin p} (w: s/T, d: " + Nest + "Holder<s{p}/i64>" + Close + ", x: ref/i32) -> i32\n    s is owner or uniq\n    T is Copy\n" +
         "    let c = func (e: " + Nest + "Holder<s{p}/i64>" + Close + ", q: ref/i32) -> ref{q}/i32 => q\n    return c(d@move, x)@follow\n",
         "c(d@move, x)")]
     [InlineData(
-        "struct W<X>\n    public var x: X\n    public init(x: X) => self.x = x@move\n    public func pick(self: Self, r: ref{origin q}/i32) -> ref{q}/i32 => r\n" +
-        "func caller<s/T>(w: s/T, v: W<" + Nest + "s{origin p}/i64" + Close + ">, r: ref{origin q}/i32) -> ref{q}/i32\n    s is owner or uniq\n    T is Copy\n    return v@move.pick(r)\n",
+        "struct W<X>\n    public var x: X\n    public init(x: X) => self.x = x@move\n    public func pick(self: Self, r: ref/i32) -> ref{r}/i32 => r\n" +
+        "func caller<s/T>(w: s/T, v: W<" + Nest + "s/i64" + Close + ">, r: ref/i32) -> ref{r}/i32\n    s is owner or uniq\n    T is Copy\n    return v@move.pick(r)\n",
         null)]
     [InlineData(
-        "func caller<s/T>(w: s/T, h: Holder<s{origin p}/i64>, x: ref/i32) -> i32\n    s is owner or uniq\n    T is Copy\n" +
+        "func caller<s/T>(w: s/T, h: Holder<s/i64>, x: ref/i32) -> i32\n    s is owner or uniq\n    T is Copy\n" +
         "    let c = func [h@ref] (q: ref/i32) -> ref{q}/i32 => q\n    return c(x)@follow\n",
         null)]
     public void ADeepContractInputIsReadInTheCallsCase(string program, string? limited)
@@ -455,14 +455,14 @@ public sealed class GenericCaseDiagnosticTest
     // failed candidate, as `ks(u, o@move)`. Where the clause of the definition itself leaves one Semantics, `s/U` is that Type (13.5.5; DECISIONS Q170), so what a
     // distant premise says of the pair is said of a written Type and refutes nothing (the two `peek`): Errors that nothing tells, docs/UNSETTLED_CODE.md. Two arguments that give `s` two answers misfit without a premise too, and have their own record (Q-1822: `ks(u@move, o@move)`).
     [Theory]
-    [InlineData("func f<s/U, T, V>(" + FarParameters + "    V is E2<s/U>\n    var z = x@move\n    let y = z@s\n    let g = func [y@move] () -> i32\n        " + FarUse + "        return 1\n    return g@move()\n", "1*InvalidConstraint_Kd")]
-    [InlineData("func f<s/U, T, V>(" + FarParameters + "    V is E2<s/U>\n    func g(a: s/U) -> i32\n        var z = a@move\n        let y = z@s\n        _ = y@move\n        return 1\n    " + FarUse + "    return g(x@move)\n", "1*InvalidConstraint_Kd")]
-    [InlineData("struct Holder<s/U, T>\n    T is E1<s/U>\n    public let n: i32\n    public init(n: i32) => self.n = n\n    public func g<V>(self: ref/Self, x: s/U, q: ref/V.(E2<s/U>).Y.(Ow<s/U>).Q, p: ref/T.(E1<s/U>).X.(Rb<s/U>).P) -> i32\n        V is E2<s/U>\n        return 1\n", "clean")]
+    [InlineData("func f<s/U, T is E1<s/U>, V is E2<s/U>>(" + FarParameters + "    var z = x@move\n    let y = z@s\n    let g = func [y@move] () -> i32\n        " + FarUse + "        return 1\n    return g@move()\n", "1*InvalidConstraint_Kd")]
+    [InlineData("func f<s/U, T is E1<s/U>, V is E2<s/U>>(" + FarParameters + "    func g(a: s/U) -> i32\n        var z = a@move\n        let y = z@s\n        _ = y@move\n        return 1\n    " + FarUse + "    return g(x@move)\n", "1*InvalidConstraint_Kd")]
+    [InlineData("struct Holder<s/U, T is E1<s/U>>\n    public let n: i32\n    public init(n: i32) => self.n = n\n    public func g<V is E2<s/U>>(self: ref/Self, x: s/U, q: ref/V.(E2<s/U>).Y.(Ow<s/U>).Q, p: ref/T.(E1<s/U>).X.(Rb<s/U>).P) -> i32\n        return 1\n", "clean")]
     [InlineData("struct Box\n    public let v: i32\n    public init(v: i32) => self.v = v\nfunc ks<s/W>(m: s/W, n: s/Option<Box>) -> i32\n    s is owner\n    s is ref\n    return 0\nfunc call<t/U>(m: t/U, u: U, o: Option<Box>) -> i32\n    t is owner or ref\n    return ks(u@move, o@move)\n", "1*InvalidConstraint_Kd 1*NoApplicableOverload_Kd")]
     [InlineData("struct Box\n    public let v: i32\n    public init(v: i32) => self.v = v\nfunc ks<s/W>(m: s/W, n: s/Option<Box>) -> i32\n    s is owner\n    s is ref\n    return 0\nfunc call(u: i32, o: Option<Box>) -> i32\n    return ks(u, o@move)\n", "1*InvalidConstraint_Kd")]
-    [InlineData("contract Stored<s/U>\n    s is owner\ncontract Shelf<s/U>: Stored<s/U>\n    associate Slot\ncontract Store<s/U>\n    associate Main is Shelf<s/U>\nfunc peek<s/U, S>(x: s/U, store: ref/S) -> i32\n    s is ref\n    S is Store<s/U>\n    let slot: Option<ref/S.Main.Slot> = .None\n    let view = x@ref\n    _ = view\n    return 1\n", "clean")]
-    [InlineData("contract Stored<s/U>\n    s is owner\ncontract Shelf<s/U>: Stored<s/U>\n    associate Slot\ncontract Store<s/U>\n    associate Main is Shelf<s/U>\nfunc peek<s/U, S>(x: s/U, store: ref/S) -> i32\n    s is ref\n    S is Store<s/U>\n    var count: i32 = 1\n    let view = count@s\n    let slot: Option<ref/S.Main.Slot> = .None\n    return view@follow\n", "clean")]
-    [InlineData("contract Big<s/U>: Ow<s/U>\n    associate R\ncontract E3<s/U>\n    associate Z is Big<s/U>\nfunc f<s/U, T, V>(x: s/U, p: ref/T, v: ref/V) -> i32\n    T is E1<s/U>\n    s is ref or uniq\n    V is E3<s/U>\n    var z = x@move\n    let y = z@s\n    let n: Option<ref/V.(E3<s/U>).Z.(Big<s/U>).R> = .None\n    _ = y@move\n    return 1\n", "1*InvalidConstraint_Kd")]
+    [InlineData("contract Stored<s/U>\n    s is owner\ncontract Shelf<s/U>: Stored<s/U>\n    associate Slot\ncontract Store<s/U>\n    associate Main is Shelf<s/U>\nfunc peek<s/U, S is Store<s/U>>(x: s/U, store: ref/S) -> i32\n    s is ref\n    let slot: Option<ref/S.Main.Slot> = .None\n    let view = x@ref\n    _ = view\n    return 1\n", "clean")]
+    [InlineData("contract Stored<s/U>\n    s is owner\ncontract Shelf<s/U>: Stored<s/U>\n    associate Slot\ncontract Store<s/U>\n    associate Main is Shelf<s/U>\nfunc peek<s/U, S is Store<s/U>>(x: s/U, store: ref/S) -> i32\n    s is ref\n    var count: i32 = 1\n    let view = count@s\n    let slot: Option<ref/S.Main.Slot> = .None\n    return view@follow\n", "clean")]
+    [InlineData("contract Big<s/U>: Ow<s/U>\n    associate R\ncontract E3<s/U>\n    associate Z is Big<s/U>\nfunc f<s/U, T is E1<s/U>, V is E3<s/U>>(x: s/U, p: ref/T, v: ref/V) -> i32\n    s is ref or uniq\n    var z = x@move\n    let y = z@s\n    let n: Option<ref/V.(E3<s/U>).Z.(Big<s/U>).R> = .None\n    _ = y@move\n    return 1\n", "1*InvalidConstraint_Kd")]
     public void PremisesThatEmptyASetAreTheOneError(string source, string records)
     {
         Assert.Equal(records, DiagnosticCorpus.RecordProfile(FarContracts + source));

@@ -45,8 +45,8 @@ public class IntegerRangeTest
         "Console.writeLine(\"ok\")";
 
     private const string Generic =
-        "func sum<T>(values: Range<T, T>) -> T\n    T is PrimitiveInteger\n    var total: T = 0\n    for value in values\n        total += value\n    return total\n" +
-        "func tryWindow<T, I>(values: Slice<T> ! start: I, end: I) -> Option<Slice<T>{values.source}>\n    I is PrimitiveInteger\n    return values.trySlice(start..end)\n" +
+        "func sum<T is PrimitiveInteger>(values: Range<T, T>) -> T\n    var total: T = 0\n    for value in values\n        total += value\n    return total\n" +
+        "func tryWindow<T, I is PrimitiveInteger>(values: Slice<T> ! start: I, end: I) -> Option<Slice<T>{values.source}>\n    return values.trySlice(start..end)\n" +
         "let data: [4 of i32] = [1, 2, 3, 4]\n" +
         "require sum(1..5@u8) == 10 and sum(0..1000) == 499500 and sum(-2..3@i64) == 0 else => $abort(\"sum\")\n" +
         "match tryWindow(data[..], start: 1@u16, end: 3)\n    .Some(let w) => require w.length == 2 and w[0] == 2 else => $abort(\"window\")\n    .None => $abort(\"window none\")\n" +
@@ -56,7 +56,7 @@ public class IntegerRangeTest
     // SPEC 4.6.4: a ResolvedRange's entries return RangeIterator<isize> over its half-open interval, also through a
     // generic Iterable and an owning adapter.
     private const string Resolved =
-        "func count<S>(items: S) -> i32\n    S is Iterable\n    var n: i32 = 0\n    for _ in items\n        n += 1\n    return n\n" +
+        "func count<S is Iterable>(items: S) -> i32\n    var n: i32 = 0\n    for _ in items\n        n += 1\n    return n\n" +
         "let values: [5 of i32] = [1, 2, 3, 4, 5]\nlet r = (1..4).resolve(values.length)\n" +
         "var sum: isize = 0\nfor i in Kimi.Iteration.owning(r.intoIterator()) => sum += i\nrequire sum == 6 else => $abort(\"owning\")\n" +
         "var shared = r.iterate()\nmatch shared.next()\n    .Some(let first) => require first == 1 else => $abort(\"first\")\n    .None => $abort(\"empty\")\n" +
@@ -66,7 +66,7 @@ public class IntegerRangeTest
     // SPEC 4.6.4: a closed range yields its end last and never computes past it, also at the maximum of its Type; the
     // iterator iterates a half-open state unless the end is that maximum (measured design, former P41 U6; current P30).
     private const string ClosedEnds =
-        "func check<T>(first: T, last: T, count: i32) -> bool\n    T is PrimitiveInteger\n    var n: i32 = 0\n    var seen: T = first\n    for v in first..=last\n        seen = v\n        n += 1\n    return n == count and seen == last\n" +
+        "func check<T is PrimitiveInteger>(first: T, last: T, count: i32) -> bool\n    var n: i32 = 0\n    var seen: T = first\n    for v in first..=last\n        seen = v\n        n += 1\n    return n == count and seen == last\n" +
         "require check(120@i8, 127@i8, 8) and check(-128@i8, -126@i8, 3) and check(250@u8, 255@u8, 6) else => $abort(\"8\")\n" +
         "require check(65534@u16, 65535@u16, 2) and check(32767@i16, 32767@i16, 1) else => $abort(\"16\")\n" +
         "require check(2147483646, 2147483647, 2) and check(4294967295@u32, 4294967295@u32, 1) else => $abort(\"32\")\n" +
@@ -271,7 +271,7 @@ public class IntegerRangeTest
     [InlineData("let s = Start.init()")]
     [InlineData("let r = ResolvedRange.init(start: 1, end: 2)")]
     [InlineData("let i = RangeIterator<i32>.unchecked(0, 3)")]
-    [InlineData("func zero<T>() -> T\n    T is PrimitiveInteger\n    return 0\nlet r = zero()..10")]
+    [InlineData("func zero<T is PrimitiveInteger>() -> T\n    return 0\nlet r = zero()..10")]
     [InlineData("let values: [2 of i32] = [1, 2]\nlet a = 1.5\nlet x = values[a]")]
     [InlineData("let r = (0..3)..5")]
     [InlineData("let r = true..false")]

@@ -41,9 +41,9 @@ public class DictionaryLibraryTest
     // SPEC 4.9.6: a Dictionary operation is called with its published summary, not as an unbounded generic call, so a generic body may
     // keep its result across another call; `K` here may be a borrow, whose Loans the ordinary dependencies track.
     [Theory]
-    [InlineData("DictionaryPublishedTwice", "func put<K>(k: K) -> isize\n    K is Copy\n    K is Equatable\n    var d: Dictionary<K, i32> = [:]\n    let r = d.tryInsert(k, 1)\n    var e: Dictionary<K, i32> = [:]\n    let s = e.tryInsert(k, 2)\n    match r\n        .Ok(()) => return 1\n        .Err(_) => return 0\nlet n = 7\nConsole.writeLine(\"\\(put(n@ref))\")", "1\n")]
-    [InlineData("DictionaryPublishedThenGeneric", "func touch<V>(v: V) -> isize\n    V is Copy\n    return 1\nfunc put<K>(k: K) -> isize\n    K is Copy\n    K is Equatable\n    var d: Dictionary<K, i32> = [:]\n    let r = d.tryInsert(k, 1)\n    let n = touch(k)\n    match r\n        .Ok(()) => return n\n        .Err(_) => return 0\nlet n = 7\nConsole.writeLine(\"\\(put(n@ref))\")", "1\n")]
-    [InlineData("DictionaryPublishedArrayControl", "func f<U>(x: U) -> isize\n    U is Copy\n    var a = Array<U>.init(capacity: 2)\n    a.append(x)\n    var b = Array<U>.init(capacity: 2)\n    b.append(x)\n    return a.length + b.length\nlet n = 3\nConsole.writeLine(\"\\(f(n@ref))\")", "2\n")]
+    [InlineData("DictionaryPublishedTwice", "func put<K is Copy and Equatable>(k: K) -> isize\n    var d: Dictionary<K, i32> = [:]\n    let r = d.tryInsert(k, 1)\n    var e: Dictionary<K, i32> = [:]\n    let s = e.tryInsert(k, 2)\n    match r\n        .Ok(()) => return 1\n        .Err(_) => return 0\nlet n = 7\nConsole.writeLine(\"\\(put(n@ref))\")", "1\n")]
+    [InlineData("DictionaryPublishedThenGeneric", "func touch<V is Copy>(v: V) -> isize\n    return 1\nfunc put<K is Copy and Equatable>(k: K) -> isize\n    var d: Dictionary<K, i32> = [:]\n    let r = d.tryInsert(k, 1)\n    let n = touch(k)\n    match r\n        .Ok(()) => return n\n        .Err(_) => return 0\nlet n = 7\nConsole.writeLine(\"\\(put(n@ref))\")", "1\n")]
+    [InlineData("DictionaryPublishedArrayControl", "func f<U is Copy>(x: U) -> isize\n    var a = Array<U>.init(capacity: 2)\n    a.append(x)\n    var b = Array<U>.init(capacity: 2)\n    b.append(x)\n    return a.length + b.length\nlet n = 3\nConsole.writeLine(\"\\(f(n@ref))\")", "2\n")]
     public void GenericBodiesUsePublishedSummaries(string name, string source, string stdout)
         => ScalarEmissionTest.EmitFixture(name, source, stdout);
 
@@ -141,7 +141,7 @@ public class DictionaryLibraryTest
     [InlineData("NegativeReserve", "var entries = [1: 2]\nlet n: isize = -1\nentries.reserve(n)\nConsole.writeLine(\"after\")", "Hello.kimi:3:1: abort KIMI_E_ARG_RANGE: Argument out of range\n")]
     [InlineData("OverflowReserve", "var entries = [1: 2]\nlet n: isize = 9223372036854775807\nentries.reserve(n)\nConsole.writeLine(\"after\")", "Hello.kimi:3:1: abort KIMI_E_INT_OVERFLOW: Integer overflow\n")]
     [InlineData("SizeReserve", "var entries = [1: 2]\nlet n: isize = 4611686018427387904\nentries.reserve(n)\nConsole.writeLine(\"after\")", "Hello.kimi:3:1: abort KIMI_E_ALLOC_SIZE: Allocation size exceeds limit\n")]
-    [InlineData("GenericReserve", "func grow<K, V>(target: uniq/Dictionary<K, V>, amount: isize)\n    K is Equatable\n    target.reserve(amount)\nvar entries = [1: 2]\ngrow(entries@uniq, -1)\nConsole.writeLine(\"after\")", "Hello.kimi:3:5: abort KIMI_E_ARG_RANGE: Argument out of range\n")]
+    [InlineData("GenericReserve", "func grow<K is Equatable, V>(target: uniq/Dictionary<K, V>, amount: isize)\n    target.reserve(amount)\nvar entries = [1: 2]\ngrow(entries@uniq, -1)\nConsole.writeLine(\"after\")", "Hello.kimi:2:5: abort KIMI_E_ARG_RANGE: Argument out of range\n")]
     public void CapacityFailuresReportTheCallerLocation(string name, string source, string stderr)
         => ScalarEmissionTest.EmitFixture("DictionaryLibraryCapacity" + name, source, string.Empty, 1, stderr);
 
@@ -191,7 +191,7 @@ public class DictionaryLibraryTest
     [InlineData("TryInsert", "var entries: Dictionary<i32, i32> = [:]\n_ = entries.tryInsert(1, 2)", "Hello.kimi:2:5")]
     [InlineData("InsertOrReplace", "var entries: Dictionary<i32, i32> = [:]\n_ = entries.insertOrReplace(1, 2)", "Hello.kimi:2:5")]
     [InlineData("Literal", "let n = 1\nvar entries = [n: 10, 2: 20]", "Hello.kimi:2:16")]
-    [InlineData("Generic", "func put<K, V>(target: uniq/Dictionary<K, V>, key: K, value: V)\n    K is Equatable\n    _ = target.tryInsert(key@move, value@move)\nvar entries: Dictionary<i32, i32> = [:]\nput(entries@uniq, 1, 2)", "Hello.kimi:3:9")]
+    [InlineData("Generic", "func put<K is Equatable, V>(target: uniq/Dictionary<K, V>, key: K, value: V)\n    _ = target.tryInsert(key@move, value@move)\nvar entries: Dictionary<i32, i32> = [:]\nput(entries@uniq, 1, 2)", "Hello.kimi:2:9")]
     public void CapacityAllocationFailuresReportTheCallerLocation(string name, string source, string location)
     {
         var ir = CompilationTestHelper.WriteIr(MinimalEmissionTest.Analyze(source)).Replace("call ptr @__kimi_heap_allocate(", "call ptr @fail_dictionary_alloc(", StringComparison.Ordinal) +

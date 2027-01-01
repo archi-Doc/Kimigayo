@@ -16,8 +16,8 @@ public class AssociatedOriginSyntaxTest
     [InlineData("contract C\n    associate Item{origin a} is Other{a}")]
     [InlineData("contract C\n    associate Item{origin a} for uniq{a}/Self\n        a outlives a")]
     [InlineData("struct S\n    Self is C\n    associate C.Item{origin a} is ref{a}/i32")]
-    [InlineData("func f<T>(x: ref{origin a}/T) -> T.(C).Item{a}\n    T is C\n    $abort(\"unused\")")]
-    [InlineData("func f<T>(x: ref{origin a}/T, y: ref{origin b}/T) -> T.Item{a and b}\n    T is C\n    $abort(\"unused\")")]
+    [InlineData("func f<T is C>(x: ref/T) -> T.(C).Item{x}\n    $abort(\"unused\")")]
+    [InlineData("func f<T is C>(x: ref/T, y: ref/T) -> T.Item{x and y}\n    $abort(\"unused\")")]
     public void ParsesAndRoundTrips(string source)
     {
         var tree = ParseTestHelper.ParseSuccess(source);

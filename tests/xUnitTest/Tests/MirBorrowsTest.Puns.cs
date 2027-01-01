@@ -21,7 +21,7 @@ public sealed partial class MirBorrowsTest
             unsafe => *(*pp) = v
         func conv(slot: raw/(raw/u8), v: ref/(raw/usize))
             unsafe => *slot = v@follow@raw/u8
-        func putq(target: uniq{origin a}/(raw/u8), q: raw/u8) => ()
+        func putq(target: uniq/(raw/u8), q: raw/u8) => ()
         func keepPair(t: uniq/(u64, raw/(raw/u8)), value: raw/u8) => ()
         func usep<T>(p: raw/T) => ()
         func setTag(p: raw/u32, v: u32)
@@ -1392,7 +1392,7 @@ public sealed partial class MirBorrowsTest
     private static readonly Dictionary<string, string> DeepRawForms = new()
     {
         ["d5Ok"] = """
-            func st5(t: uniq{origin e}/((uniq{origin b}/ref{origin a}/i32, uniq{origin c}/((((((raw/ref{origin k}/i64, i32), i32), i32), i32), i32)))), v: ref{a}/i32) => ()
+            func st5 {origin a} (t: uniq/((uniq/ref{a}/i32, uniq/((((((raw/ref/i64, i32), i32), i32), i32), i32)))), v: ref{a}/i32) => ()
             func inspect<T>(value: T) => ()
 
             func f5()
@@ -1410,7 +1410,7 @@ public sealed partial class MirBorrowsTest
             public func main() => f5()
             """,
         ["d5NoAddr"] = """
-            func st5(t: uniq{origin e}/((uniq{origin b}/ref{origin a}/i32, uniq{origin c}/((((((raw/ref{origin k}/i64, i32), i32), i32), i32), i32)))), v: ref{a}/i32) => ()
+            func st5 {origin a} (t: uniq/((uniq/ref{a}/i32, uniq/((((((raw/ref/i64, i32), i32), i32), i32), i32)))), v: ref{a}/i32) => ()
             func inspect<T>(value: T) => ()
 
             func f5()
@@ -1429,7 +1429,7 @@ public sealed partial class MirBorrowsTest
             public func main() => f5()
             """,
         ["d5Bad"] = """
-            func st5(t: uniq{origin e}/((uniq{origin b}/ref{origin a}/i32, uniq{origin c}/((((((raw/ref{origin k}/i64, i32), i32), i32), i32), i32)))), v: ref{a}/i32) => ()
+            func st5 {origin a} (t: uniq/((uniq/ref{a}/i32, uniq/((((((raw/ref/i64, i32), i32), i32), i32), i32)))), v: ref{a}/i32) => ()
             func inspect<T>(value: T) => ()
 
             func f5()

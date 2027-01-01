@@ -70,7 +70,7 @@ public sealed class KimiLibraryConcurrencyTest
     // a reading compilation's gate reads the heads of Slice's Iterable path and SliceIterator's LendingIterator path, which no library code
     // reads: the library pass fills every library path's head (Binding.CompleteHeads). Before it, the gate filled those two heads on the
     // frozen paths (each path scope's Head and HeadFilled, a new head scope and its ConstraintEnvironment).
-    private const string IterateProgram = "func touch<C>(items: ref/C) -> i32\n    C is Iterable\n    let it = items.iterate()\n    return 1\n" +
+    private const string IterateProgram = "func touch<C is Iterable>(items: ref/C) -> i32\n    let it = items.iterate()\n    return 1\n" +
         "var values: [2 of string] = [\"a\", \"b\"]\nvar t = values[..]\nrequire touch(t@ref) == 1 else => $abort(\"touch\")\nConsole.writeLine(values[0])\n";
 
     // The empty program, six milestones, every one-file program of docs/examples (Hello, Ranges and Utf8Formatting among them),

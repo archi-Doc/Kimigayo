@@ -51,7 +51,7 @@ public class BaseTypeFormationBindingTest
     {
         const string middle = "open struct Middle: Base<string>\n";
         const string derived = "struct S: Middle\n    Self is C\n";
-        var c = MinimalEmissionTest.Analyze("open struct Base<T>\n    T is i32\ncontract C\n" + (reverseOrder ? derived + middle : middle + derived));
+        var c = MinimalEmissionTest.Analyze("open struct Base<T is i32>\ncontract C\n" + (reverseOrder ? derived + middle : middle + derived));
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Equal(BindingState.Invalid, Type(c).StateOf());
@@ -70,7 +70,7 @@ public class BaseTypeFormationBindingTest
     [InlineData("[2 of Box<string>]")]
     public void NestedBaseArgumentsMustBeValid(string argument)
     {
-        var c = MinimalEmissionTest.Analyze("struct Box<T>\n    T is i32\nopen struct Base<T>\ncontract C\nstruct S: Base<" + argument + ">\n    Self is C");
+        var c = MinimalEmissionTest.Analyze("struct Box<T is i32>\nopen struct Base<T>\ncontract C\nstruct S: Base<" + argument + ">\n    Self is C");
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Equal(BindingState.Invalid, Type(c).StateOf());
@@ -79,11 +79,11 @@ public class BaseTypeFormationBindingTest
 
     [Theory]
     [InlineData("struct S: Base<i32>\n    Self is C")]
-    [InlineData("struct S<T>: Base<T>\n    T is i32\n    Self is C")]
-    [InlineData("open struct Middle<T>: Base<T>\n    T is i32\nstruct S<U>: Middle<U>\n    U is i32\n    Self is C")]
+    [InlineData("struct S<T is i32>: Base<T>\n    Self is C")]
+    [InlineData("open struct Middle<T is i32>: Base<T>\nstruct S<U is i32>: Middle<U>\n    Self is C")]
     public void ValidBasesUseDeclarationEvidence(string declaration)
     {
-        var c = MinimalEmissionTest.Analyze("open struct Base<T>\n    T is i32\ncontract C\n" + declaration);
+        var c = MinimalEmissionTest.Analyze("open struct Base<T is i32>\ncontract C\n" + declaration);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.True(Definition(c).IsVerified);
         var restored = CompilationTestHelper.Reload(c);
@@ -94,7 +94,7 @@ public class BaseTypeFormationBindingTest
     [Fact]
     public void InvalidSiblingDoesNotPoisonValidBase()
     {
-        var c = MinimalEmissionTest.Analyze("open struct Base<T>\n    T is i32\ncontract C\nstruct Invalid: Base<string>\nstruct S: Base<i32>\n    Self is C");
+        var c = MinimalEmissionTest.Analyze("open struct Base<T is i32>\ncontract C\nstruct Invalid: Base<string>\nstruct S: Base<i32>\n    Self is C");
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Equal(BindingState.Resolved, Type(c).StateOf());
         Assert.True(Definition(c).IsVerified);
@@ -103,7 +103,7 @@ public class BaseTypeFormationBindingTest
     [Fact]
     public void ProvisionalBindingRejectsKnownInvalidBase()
     {
-        var c = MinimalEmissionTest.Analyze("open struct Base<T>\n    T is i32\ncontract C\nstruct S: Base<string>\n    Self is C");
+        var c = MinimalEmissionTest.Analyze("open struct Base<T is i32>\ncontract C\nstruct S: Base<string>\n    Self is C");
         Assert.False(c.Binding.Bind(BindingMode.Provisional).IsComplete);
         Assert.Equal(BindingState.Invalid, Type(c).StateOf());
         Assert.False(Definition(c).IsVerified);
@@ -112,7 +112,7 @@ public class BaseTypeFormationBindingTest
     [Fact]
     public void ReplacingBaseRestoresSameCertificate()
     {
-        const string source = "open struct Base<T>\n    T is i32\ncontract C\nstruct S: Base<i32>\n    Self is C";
+        const string source = "open struct Base<T is i32>\ncontract C\nstruct S: Base<i32>\n    Self is C";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete);
         var definition = Definition(c);
@@ -134,7 +134,7 @@ public class BaseTypeFormationBindingTest
     [Fact]
     public void WarmBaseChecksAllocateNothing()
     {
-        var c = MinimalEmissionTest.Analyze("open struct Base<T>\n    T is i32\ncontract C\nopen struct Middle<T>: Base<T>\n    T is i32\nstruct S<U>: Middle<U>\n    U is i32\n    Self is C");
+        var c = MinimalEmissionTest.Analyze("open struct Base<T is i32>\ncontract C\nopen struct Middle<T is i32>: Base<T>\nstruct S<U is i32>: Middle<U>\n    Self is C");
         Assert.True(c.Bind().IsComplete);
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {

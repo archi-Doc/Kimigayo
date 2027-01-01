@@ -16,8 +16,8 @@ public sealed partial class MirBorrowsTest
     {
         ["zPairLayerBad"] = """
             func usep<T>(p: raw/T) => ()
-            func look(a: ref/[2 of ref{origin k}/i32]) => ()
-            func sneakL(slot: uniq/((Option<uniq{origin o}/ref{origin q}/i32>, uniq{o}/([2 of ref{origin r}/i32]))), y: ref{q}/i32) => ()
+            func look(a: ref/[2 of ref/i32]) => ()
+            func sneakL {origin o, origin q} (slot: uniq/((Option<uniq{o}/ref{q}/i32>, uniq{o}/([2 of ref/i32]))), y: ref{q}/i32) => ()
             func zPairLayer()
                 var z: i32 = 0
                 var y: i32 = 1
@@ -31,8 +31,8 @@ public sealed partial class MirBorrowsTest
             """,
         ["zPairLayerOk"] = """
             func usep<T>(p: raw/T) => ()
-            func look(a: ref/[2 of ref{origin k}/i32]) => ()
-            func sneakL(slot: uniq/((Option<uniq{origin o}/ref{origin q}/i32>, uniq{o}/([2 of ref{origin r}/i32]))), y: ref{q}/i32) => ()
+            func look(a: ref/[2 of ref/i32]) => ()
+            func sneakL {origin o, origin q} (slot: uniq/((Option<uniq{o}/ref{q}/i32>, uniq{o}/([2 of ref/i32]))), y: ref{q}/i32) => ()
             func zPairLayer()
                 var z: i32 = 0
                 var y: i32 = 1
@@ -45,8 +45,8 @@ public sealed partial class MirBorrowsTest
                     y = 5
             """,
         ["uNarrowBad"] = """
-            func look(a: ref/[2 of ref{origin k}/i32]) => ()
-            func sneakU(slot: uniq/((uniq{origin o}/ref{origin q}/i32, uniq{o}/([2 of ref{origin r}/i32]))), y: ref{q}/i32) => ()
+            func look(a: ref/[2 of ref/i32]) => ()
+            func sneakU {origin o, origin q} (slot: uniq/((uniq{o}/ref{q}/i32, uniq{o}/([2 of ref/i32]))), y: ref{q}/i32) => ()
             func uNarrow()
                 var z: i32 = 0
                 var y: i32 = 1
@@ -60,8 +60,8 @@ public sealed partial class MirBorrowsTest
                     look(x@ref)
             """,
         ["uDispBad"] = """
-            func look(a: ref/[2 of ref{origin k}/i32]) => ()
-            func sneakU(slot: uniq/((uniq{origin o}/ref{origin q}/i32, uniq{o}/([2 of ref{origin r}/i32]))), y: ref{q}/i32) => ()
+            func look(a: ref/[2 of ref/i32]) => ()
+            func sneakU {origin o, origin q} (slot: uniq/((uniq{o}/ref{q}/i32, uniq{o}/([2 of ref/i32]))), y: ref{q}/i32) => ()
             func uDisp()
                 var z: i32 = 0
                 var y: i32 = 1
@@ -76,8 +76,8 @@ public sealed partial class MirBorrowsTest
                     look(x@ref)
             """,
         ["uWideOk"] = """
-            func look(a: ref/[2 of ref{origin k}/i32]) => ()
-            func sneakUW(slot: uniq/((uniq{origin o}/ref{origin r}/i32, Option<uniq{o}/(Option<ref{origin q}/i32>)>)), y: ref{q}/i32) => ()
+            func look(a: ref/[2 of ref/i32]) => ()
+            func sneakUW {origin o, origin q} (slot: uniq/((uniq{o}/ref/i32, Option<uniq{o}/(Option<ref{q}/i32>)>)), y: ref{q}/i32) => ()
             func uWide()
                 var z: i32 = 0
                 var y: i32 = 1
@@ -90,8 +90,8 @@ public sealed partial class MirBorrowsTest
                     look(x@ref)
             """,
         ["zAddrPairBad"] = """
-            func look(a: ref/[2 of ref{origin k}/i32]) => ()
-            func sneakP(slot: uniq/((uniq{origin o}/ref{origin q}/i32, uniq{o}/([2 of ref{origin r}/i32]))), y: ref{q}/i32) => ()
+            func look(a: ref/[2 of ref/i32]) => ()
+            func sneakP {origin o, origin q} (slot: uniq/((uniq{o}/ref{q}/i32, uniq{o}/([2 of ref/i32]))), y: ref{q}/i32) => ()
             func zAddrPair()
                 var z: i32 = 0
                 var y: i32 = 1
@@ -106,8 +106,8 @@ public sealed partial class MirBorrowsTest
                     look(b@ref)
             """,
         ["zAddrPairOk"] = """
-            func look(a: ref/[2 of ref{origin k}/i32]) => ()
-            func sneakP(slot: uniq/((uniq{origin o}/ref{origin q}/i32, uniq{o}/([2 of ref{origin r}/i32]))), y: ref{q}/i32) => ()
+            func look(a: ref/[2 of ref/i32]) => ()
+            func sneakP {origin o, origin q} (slot: uniq/((uniq{o}/ref{q}/i32, uniq{o}/([2 of ref/i32]))), y: ref{q}/i32) => ()
             func zAddrPair()
                 var z: i32 = 0
                 var y: i32 = 1
@@ -122,8 +122,8 @@ public sealed partial class MirBorrowsTest
                     y = 5
             """,
         ["zAddrPairNoneOk"] = """
-            func look(a: ref/[2 of ref{origin k}/i32]) => ()
-            func sneakN(slot: uniq/((uniq{origin o}/(Option<ref{origin q}/i32>), uniq{o}/([2 of ref{origin r}/i32]))), y: ref{q}/i32) => ()
+            func look(a: ref/[2 of ref/i32]) => ()
+            func sneakN {origin o, origin q} (slot: uniq/((uniq{o}/(Option<ref{q}/i32>), uniq{o}/([2 of ref/i32]))), y: ref{q}/i32) => ()
             func zAddrPairNone()
                 var z: i32 = 0
                 var y: i32 = 1
@@ -261,7 +261,7 @@ public sealed partial class MirBorrowsTest
             """,
         ["dDeepOk"] = """
             func usep<T>(p: raw/T) => ()
-            func st(t: uniq{origin e}/((raw/u32, uniq{origin c}/(((((((((((((((((((((((((((((((((((((((((i32, i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32)), uniq{origin c3}/((raw/u32, uniq{origin c2}/(((((((((((((((((((((((((((((((((((((((((i32, i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32)))), raw/u8)), v: ref{origin a}/i32) => ()
+            func st(t: uniq/((raw/u32, uniq/(((((((((((((((((((((((((((((((((((((((((i32, i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32)), uniq/((raw/u32, uniq/(((((((((((((((((((((((((((((((((((((((((i32, i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32), i32)))), raw/u8)), v: ref/i32) => ()
             func f(p: raw/u8)
                 var value = 42
                 var x = 1
@@ -432,7 +432,7 @@ public sealed partial class MirBorrowsTest
                 let z = r@follow
             """,
         ["n13ParamBad"] = """
-            func stashO(slot: raw/(raw/(raw/u8)), own: uniq{origin o}/(raw/(raw/u8)), value: raw/u8) => ()
+            func stashO(slot: raw/(raw/(raw/u8)), own: uniq/(raw/(raw/u8)), value: raw/u8) => ()
             func n13ParamBad()
                 var kk: u8 = 1
                 let rk = kk@uniq
@@ -443,7 +443,7 @@ public sealed partial class MirBorrowsTest
                 kk = 2
             """,
         ["n13ParamOk"] = """
-            func stashO1(slot: raw/(raw/u8), own: uniq{origin o}/(raw/u8), value: raw/u8) => ()
+            func stashO1(slot: raw/(raw/u8), own: uniq/(raw/u8), value: raw/u8) => ()
             func n13ParamOk()
                 var kk: u8 = 1
                 let rk = kk@uniq
@@ -488,8 +488,8 @@ public sealed partial class MirBorrowsTest
                 kk = 2
             """,
         ["uNarrowTwoBad"] = """
-            func look(a: ref/[2 of ref{origin k}/i32]) => ()
-            func sneakU(slot: uniq/((uniq{origin o}/ref{origin q}/i32, uniq{o}/([2 of ref{origin r}/i32]))), y: ref{q}/i32) => ()
+            func look(a: ref/[2 of ref/i32]) => ()
+            func sneakU {origin o, origin q} (slot: uniq/((uniq{o}/ref{q}/i32, uniq{o}/([2 of ref/i32]))), y: ref{q}/i32) => ()
             func uNarrowTwo()
                 var z: i32 = 0
                 var y: i32 = 1
@@ -533,7 +533,7 @@ public sealed partial class MirBorrowsTest
                 kk = 2
             """,
         ["lBorrowRefBad"] = """
-            func sneakU(slot: uniq/uniq{origin o}/(raw/(raw/u8)), value: raw/u8) => ()
+            func sneakU(slot: uniq/uniq/(raw/(raw/u8)), value: raw/u8) => ()
             func lBorrowRefBad()
                 var kk: u8 = 1
                 let r = kk@uniq
@@ -548,7 +548,7 @@ public sealed partial class MirBorrowsTest
                 let done = 0
             """,
         ["lBorrowScalarPartBad"] = """
-            func sneakU(slot: uniq/uniq{origin o}/(raw/(raw/u8)), value: raw/u8) => ()
+            func sneakU(slot: uniq/uniq/(raw/(raw/u8)), value: raw/u8) => ()
             func lBorrowScalarPartBad()
                 var kk: u8 = 1
                 let r = kk@uniq
@@ -563,7 +563,7 @@ public sealed partial class MirBorrowsTest
                 let done = 0
             """,
         ["lBorrowRefTypedNoPun"] = """
-            func sneakU(slot: uniq/uniq{origin o}/(raw/(raw/u8)), value: raw/u8) => ()
+            func sneakU(slot: uniq/uniq/(raw/(raw/u8)), value: raw/u8) => ()
             func lBorrowRefTypedNoPun()
                 var kk: u8 = 1
                 let r = kk@uniq
@@ -577,7 +577,7 @@ public sealed partial class MirBorrowsTest
                 let done = 0
             """,
         ["lBorrowRefOk"] = """
-            func sneakU1(slot: uniq/uniq{origin o}/(raw/u8), value: raw/u8) => ()
+            func sneakU1(slot: uniq/uniq/(raw/u8), value: raw/u8) => ()
             func lBorrowRefOk()
                 var kk: u8 = 1
                 let r = kk@uniq
@@ -604,7 +604,7 @@ public sealed partial class MirBorrowsTest
                 kk = 2
             """,
         ["otherOriginNullOk"] = """
-            func stO(t: uniq/(raw/ref{origin a}/i32), v: ref{origin b}/i64) => ()
+            func stO(t: uniq/(raw/ref/i32), v: ref/i64) => ()
             func otherOriginNullOk()
                 var y: i64 = 2
                 var c2: raw/(ref/i32) = null
@@ -612,7 +612,7 @@ public sealed partial class MirBorrowsTest
                 y = 5
             """,
         ["otherOriginNullBad"] = """
-            func stO2(t: uniq/(raw/ref{origin a}/i32), v: ref{a}/i32) => ()
+            func stO2 {origin a} (t: uniq/(raw/ref{a}/i32), v: ref{a}/i32) => ()
             func otherOriginNullBad()
                 var y: i32 = 2
                 var c2: raw/(ref/i32) = null
@@ -620,7 +620,7 @@ public sealed partial class MirBorrowsTest
                 y = 5
             """,
         ["otherOriginOwnPtrOk"] = """
-            func stO(t: uniq/(raw/ref{origin a}/i32), v: ref{origin b}/i64) => ()
+            func stO(t: uniq/(raw/ref/i32), v: ref/i64) => ()
             func otherOriginOwnPtrOk()
                 var x: i32 = 1
                 var y: i64 = 2
@@ -630,7 +630,7 @@ public sealed partial class MirBorrowsTest
                 y = 5
             """,
         ["otherOriginChainBad"] = """
-            func stO(t: uniq/(raw/ref{origin a}/i32), v: ref{origin b}/i64) => ()
+            func stO(t: uniq/(raw/ref/i32), v: ref/i64) => ()
             func otherOriginChainBad()
                 var x: i32 = 1
                 var y: i64 = 2
@@ -713,7 +713,7 @@ public sealed partial class MirBorrowsTest
             """,
         ["zUniqPastEnumHOk"] = """
             func usep<T>(p: raw/T) => ()
-            func viaU(slot: raw/uniq{origin o}/((raw/u8, Option<raw/(raw/u8)>)), value: raw/u8) => ()
+            func viaU(slot: raw/uniq/((raw/u8, Option<raw/(raw/u8)>)), value: raw/u8) => ()
             func zUniqPastEnumHOk()
                 var kk: u8 = 1
                 let r = kk@uniq
@@ -729,7 +729,7 @@ public sealed partial class MirBorrowsTest
             """,
         ["zUniqPastRefHOk"] = """
             func usep<T>(p: raw/T) => ()
-            func viaB(slot: raw/uniq{origin o}/((raw/u8, ref{origin k}/u64)), value: raw/u8) => ()
+            func viaB(slot: raw/uniq/((raw/u8, ref/u64)), value: raw/u8) => ()
             func zUniqPastRefHOk()
                 var kk: u8 = 1
                 let r = kk@uniq
@@ -745,7 +745,7 @@ public sealed partial class MirBorrowsTest
             """,
         ["zUniqPastTupBad"] = """
             func usep<T>(p: raw/T) => ()
-            func viaT(slot: raw/uniq{origin o}/((raw/u8, u64)), value: raw/u8) => ()
+            func viaT(slot: raw/uniq/((raw/u8, u64)), value: raw/u8) => ()
             func zUniqPastTupBad()
                 var kk: u8 = 1
                 let r = kk@uniq

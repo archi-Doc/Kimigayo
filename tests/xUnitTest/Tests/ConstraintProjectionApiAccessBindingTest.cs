@@ -10,9 +10,9 @@ namespace XunitTest;
 public class ConstraintProjectionApiAccessBindingTest
 {
     [Theory]
-    [InlineData("public group Api\n    public func expose<T>(value: T)\n        T is S.(C).Element\n        ()")]
-    [InlineData("public struct Api<T>\n    T is S.(C).Element")]
-    [InlineData("public enum Api<T>\n    T is S.(C).Element\n    Empty")]
+    [InlineData("public group Api\n    public func expose<T is S.(C).Element>(value: T)\n        ()")]
+    [InlineData("public struct Api<T is S.(C).Element>")]
+    [InlineData("public enum Api<T is S.(C).Element>\n    Empty")]
     [InlineData("public contract Api\n    associate Element is S.(C).Element")]
     public void DeclarationConstraintsCannotHideRestrictedProjectionRequirements(string declaration)
     {
@@ -28,11 +28,11 @@ public class ConstraintProjectionApiAccessBindingTest
     // nested in its syntax, so they differ in depth and the order is total; none is suppressed afterwards. The twin's public Contract is
     // valid.
     [Theory]
-    [InlineData("", "InaccessibleBinding_Kd 5:9 T.(Hidden).Item is Hidden, inaccessible declaration 'Hidden'|InaccessibleBinding_Kd 5:9 T.(Hidden).Item is Hidden, inaccessible declaration 'Hidden'|InaccessibleBinding_Kd 6:9 T is Hidden, inaccessible declaration 'Hidden'")] // k3
+    [InlineData("", "InaccessibleBinding_Kd 4:19 T is Hidden, inaccessible declaration 'Hidden'|InaccessibleBinding_Kd 5:9 T.(Hidden).Item is Hidden, inaccessible declaration 'Hidden'|InaccessibleBinding_Kd 5:9 T.(Hidden).Item is Hidden, inaccessible declaration 'Hidden'")] // k3
     [InlineData("public ", "")] // k3t
     public void AFunctionsRecordAtAProjectionClauseStandsBesideTheClausesOwn(string access, string records)
     {
-        var source = access + "contract Hidden\n    associate Item\npublic group Api\n    public func f<T>(value: T) -> ()\n        T.(Hidden).Item is Hidden\n        T is Hidden\n        return ()\n";
+        var source = access + "contract Hidden\n    associate Item\npublic group Api\n    public func f<T is Hidden>(value: T) -> ()\n        T.(Hidden).Item is Hidden\n        return ()\n";
         Assert.Equal(records, string.Join('|', DiagnosticCorpus.LocatedRecords(source + "public func main() => ()\n")));
     }
 
@@ -45,7 +45,7 @@ public class ConstraintProjectionApiAccessBindingTest
     [InlineData("[1 of S.(C).Element]")]
     public void CompoundFunctionRequirementsRetainProjectionDomains(string requirement)
     {
-        Reject($"contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\npublic group Api\n    public func expose<T>(value: T)\n        T is {requirement}\n        ()");
+        Reject($"contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\npublic group Api\n    public func expose<T is {requirement}>(value: T)\n        ()");
     }
 
     [Theory]
@@ -56,14 +56,14 @@ public class ConstraintProjectionApiAccessBindingTest
     [InlineData("internal", "public", "private", true)]
     public void FunctionConstraintDomainsIncludeQualifierAndRequirement(string typeAccess, string contractAccess, string functionAccess, bool valid)
     {
-        var c = MinimalEmissionTest.Analyze($"{contractAccess} contract C\n    associate Element\n{typeAccess} struct S\n    Self is C\n    associate C.Element is i32\npublic group Api\n    {functionAccess} func expose<T>(value: T)\n        T is S.(C).Element\n        ()");
+        var c = MinimalEmissionTest.Analyze($"{contractAccess} contract C\n    associate Element\n{typeAccess} struct S\n    Self is C\n    associate C.Element is i32\npublic group Api\n    {functionAccess} func expose<T is S.(C).Element>(value: T)\n        ()");
         Check(c, valid);
     }
 
     [Fact]
     public void ConstructedRequirementChecksProjectedArguments()
     {
-        Reject("contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\npublic struct Box<T>\npublic group Api\n    public func expose<T>(value: T)\n        T is Box<S.(C).Element>\n        ()");
+        Reject("contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\npublic struct Box<T>\npublic group Api\n    public func expose<T is Box<S.(C).Element>>(value: T)\n        ()");
     }
 
     [Theory]
@@ -71,7 +71,7 @@ public class ConstraintProjectionApiAccessBindingTest
     [InlineData("Box<i32>.(C).Element")]
     public void TupleAndConstructedProjectionRequirementsReachBinding(string requirement)
     {
-        var source = $"public contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\npublic struct Box<T>\n    Self is C\n    associate C.Element is i32\npublic group Api\n    public func expose<T>(value: T)\n        T is {requirement}\n        ()";
+        var source = $"public contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\npublic struct Box<T>\n    Self is C\n    associate C.Element is i32\npublic group Api\n    public func expose<T is {requirement}>(value: T)\n        ()";
         var tree = ParseTestHelper.Parse(source);
         ParseTestHelper.AssertValid(tree);
         Check(MinimalEmissionTest.Analyze(source), true);
@@ -82,7 +82,7 @@ public class ConstraintProjectionApiAccessBindingTest
     [InlineData("T.Element")]
     public void SubjectProjectionsRetainTheirDefiningRequirement(string subject)
     {
-        var c = MinimalEmissionTest.Analyze($"contract C\n    associate Element\npublic group Api\n    public func expose<T>(value: T)\n        T is C\n        {subject} is i32\n        ()");
+        var c = MinimalEmissionTest.Analyze($"contract C\n    associate Element\npublic group Api\n    public func expose<T is C>(value: T)\n        {subject} is i32\n        ()");
         Check(c, false);
 
         // The subject projection: `T.Element` is a simple subject, `T.(C).Element` a Type whose node wraps the member access.
@@ -95,7 +95,7 @@ public class ConstraintProjectionApiAccessBindingTest
     [InlineData("internal", true)]
     public void FunctionRequirementsUseTheirContractDomain(string access, bool valid)
     {
-        var c = MinimalEmissionTest.Analyze($"contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\n{access} contract Api\n    func expose<T>(value: T)\n        T is S.(C).Element");
+        var c = MinimalEmissionTest.Analyze($"contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\n{access} contract Api\n    func expose<T is S.(C).Element>(value: T)");
         Check(c, valid);
     }
 
@@ -104,7 +104,7 @@ public class ConstraintProjectionApiAccessBindingTest
     [InlineData("enum", "\n    Empty")]
     public void GenericContainersRetainValidInternalDomains(string kind, string suffix)
     {
-        Accept($"contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\ninternal {kind} Api<T>\n    T is S.(C).Element{suffix}");
+        Accept($"contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\ninternal {kind} Api<T is S.(C).Element>{suffix}");
     }
 
     [Theory]
@@ -112,7 +112,7 @@ public class ConstraintProjectionApiAccessBindingTest
     [InlineData("T.Element", "Copy")]
     public void DependentSubjectProjectionsRemainValid(string subject, string requirement)
     {
-        Accept($"public contract C\n    associate Element\npublic group Api\n    public func expose<T>(value: T)\n        T is C\n        {subject} is {requirement}\n        ()");
+        Accept($"public contract C\n    associate Element\npublic group Api\n    public func expose<T is C>(value: T)\n        {subject} is {requirement}\n        ()");
     }
 
     [Theory]
@@ -139,10 +139,10 @@ public class ConstraintProjectionApiAccessBindingTest
     }
 
     [Theory]
-    [InlineData("func local<T>(value: T)\n    T is S.(C).Element\n    ()")]
+    [InlineData("func local<T is S.(C).Element>(value: T)\n    ()")]
     [InlineData("public group Api\n    public func expose<T>(value: T)\n        let item: S.(C).Element = 1\n        ()")]
     [InlineData("public struct Api\n    Self is C\n    associate C.Element is S.(C).Element")]
-    [InlineData("public group Api\n    private func expose<T>(value: T)\n        T is S.(C).Element\n        ()")]
+    [InlineData("public group Api\n    private func expose<T is S.(C).Element>(value: T)\n        ()")]
     public void LocalBodiesAndConformanceSpecificationsKeepTheirDomains(string declaration)
     {
         Accept("contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\n" + declaration);
@@ -155,7 +155,7 @@ public class ConstraintProjectionApiAccessBindingTest
     [InlineData(true, "internal", true)]
     public void RebindingAndReloadRetainConstraintDomains(bool contract, string access, bool valid)
     {
-        var declaration = contract ? $"{access} contract Api\n    associate Item is S.(C).Element" : $"public group Api\n    {access} func expose<T>(value: T)\n        T is S.(C).Element\n        ()";
+        var declaration = contract ? $"{access} contract Api\n    associate Item is S.(C).Element" : $"public group Api\n    {access} func expose<T is S.(C).Element>(value: T)\n        ()";
         var c = MinimalEmissionTest.Analyze("contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\n" + declaration);
         Check(c, valid);
         Assert.Equal(valid, c.Bind().IsComplete);
@@ -167,13 +167,13 @@ public class ConstraintProjectionApiAccessBindingTest
     [Fact]
     public void ReplacingAFunctionConstraintClearsAndRestoresAccessFailure()
     {
-        const string prefix = "contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\npublic group Api\n    public func expose<T>(value: T)\n        T is ";
-        var c = MinimalEmissionTest.Analyze(prefix + "S.(C).Element\n        ()");
+        const string prefix = "contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\npublic group Api\n    public func expose<T is ";
+        var c = MinimalEmissionTest.Analyze(prefix + "S.(C).Element>(value: T)\n        ()");
         Check(c, false);
         var function = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "Api").Members.OfType<FunctionKoto>().Single();
         var clause = (IsKoto)function.TypeConstraints.Single();
         var original = clause.Right;
-        var valid = MinimalEmissionTest.Analyze(prefix + "i32\n        ()");
+        var valid = MinimalEmissionTest.Analyze(prefix + "i32>(value: T)\n        ()");
         var replacement = ((IsKoto)valid.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "Api").Members.OfType<FunctionKoto>().Single().TypeConstraints.Single()).Right;
         ParseTestHelper.Detach(replacement, new CodeBlockKoto(replacement.CodeContext));
         Assert.True(KotoHelper.Replace(clause, original, replacement));
@@ -187,7 +187,7 @@ public class ConstraintProjectionApiAccessBindingTest
     [Fact]
     public void WarmConstraintProjectionChecksAllocateNothing()
     {
-        var c = MinimalEmissionTest.Analyze("public contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\npublic contract Api\n    associate Item is S.(C).Element\npublic group Functions\n    public func expose<T>(value: T)\n        T is S.(C).Element\n        ()");
+        var c = MinimalEmissionTest.Analyze("public contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\npublic contract Api\n    associate Item is S.(C).Element\npublic group Functions\n    public func expose<T is S.(C).Element>(value: T)\n        ()");
         Assert.True(c.Bind().IsComplete);
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {

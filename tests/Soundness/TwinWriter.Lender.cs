@@ -62,7 +62,7 @@ internal sealed partial class TwinWriter
     {
         var (route, isDestructor) = (this.rows.Route, this.rows.Use.Name == "drop");
         var lent = isDestructor ? "self.v" : "v";
-        var target = isDestructor ? "self.p" : "p";
+        var target = isDestructor ? "self.p" : this.LongInput;
         Dictionary<string, string> values = new()
         {
             ["v"] = lent,
@@ -82,20 +82,20 @@ internal sealed partial class TwinWriter
     {
         var (use, route) = (this.rows.Use, this.rows.Route);
         var text = this.rows.Position.Lender ?? use.Lender;
-        this.lender.Visible.AddRange(this.isAnonymous ? this.lender.Named : Origins.DeclaredIn(text)); // An anonymous function declares none.
         var asUsed = this.Contract(CarryOrigins, concrete: !this.keepsT);
         var relation = this.isRelated ? CarryOrigins.Clause : string.Empty;
         this.AddHoles(new()
         {
             // The definition.
             ["gen"] = this.lender.GenericText,
+            ["own"] = this.lender.GenericNames,
             ["pick"] = this.rows.Position.Pick,
             ["par"] = this.lender.InputText,
             ["npar"] = this.lender.PlainInputText,
             ["res"] = this.lender.ResultText,
             ["cresc"] = this.lender.ResultType,
             ["cls"] = this.lender.Clauses,
-            ["tcons"] = Template.Lines(this.lender.Constraints),
+            ["tcons"] = this.lender.OwnConstraints,
             ["rel"] = Template.Lines(this.lender.Relations),
             ["body"] = this.lenderBody,
             ["cbody"] = this.lenderBody.Length == 0 ? "()" : this.lenderBody,

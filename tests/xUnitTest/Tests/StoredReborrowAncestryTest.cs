@@ -75,7 +75,7 @@ public class StoredReborrowAncestryTest(ITestOutputHelper output)
     [InlineData(true)]
     public void EqualOriginNamesDoNotAuthorizeSiblingAccess(bool conflict)
     {
-        var source = Types + "\nfunc run(left: uniq{origin a}/Resource, right: uniq{a}/Resource) -> i32\n    let view = View.init(left@follow@ref)\n    " +
+        var source = Types + "\nfunc run {origin a} (left: uniq{a}/Resource, right: uniq{a}/Resource) -> i32\n    let view = View.init(left@follow@ref)\n    " +
             (conflict ? "left" : "right") + ".value = 9\n    return view.item.value\npublic func main() => ()";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));

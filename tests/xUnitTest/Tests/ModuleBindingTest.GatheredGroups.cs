@@ -29,7 +29,7 @@ public partial class ModuleBindingTest
     private const string BTwice = "group B\n    public func apply(action: (i32) -> i32, value: i32) -> i32 => action(value)\n    public func twice(value: i32) -> i32 => value\n";
     private const string RootSpec = "func pick<T>(value: T) -> i32 => 0\nspecialize func pick<i32>(value: i32) -> i32 => 1\n";
     private const string Twice = "func twice(value: i32) -> i32 => value\nfunc twice(value: bool) -> i32 => 1\n";
-    private const string UseValue = "func use<T>(value: ref/T) -> i32\n";
+    private const string UseValue = ">(value: ref/T) -> i32\n";
     private const string SecondApply = "contract Second\n    func apply(self, action: (i32) -> i32, value: i32) -> i32\n";
     private const string BI32 = "group B\n    public func pick(value: i32) -> i32 => value\n";
     private const string BBool = "group B\n    public func pick(value: bool) -> i32 => 1\n";
@@ -49,7 +49,7 @@ public partial class ModuleBindingTest
     private const string TwoEnvironments = "public struct Box<T>\n    public init() => ()\n    public func make() -> i32 => 1\npublic struct Other<T>\n    public init() => ()\n    public func make(x: i32) -> i32 => x\n";
     private const string Apply = "func apply(action: (i32) -> i32, value: i32) -> i32 => action(value)\n";
     private const string Identity = "func identity<T>(value: T) -> T => value@move\n";
-    private const string Run = "func run<F>(action: F, value: i32) -> i32\n    F is Callable<(i32) -> i32>\n    return action(value)\n";
+    private const string Run = "func run<F is Callable<(i32) -> i32>>(action: F, value: i32) -> i32\n    return action(value)\n";
     private const string Keep = "func keep<F>(action: F) -> i32 => 0\n";
     private const string Open = "func use<T>(action: (T) -> i32) -> i32 => 0\nlet n = use(pick)";
     private const string Call = "let n = pick(7)";
@@ -179,7 +179,7 @@ public partial class ModuleBindingTest
     ];
 
     // SPEC 9.6: a member gathered from two Constraints is one group in either clause order. Each row: its name, the Contracts and other
-    // declarations, the function header the clauses follow, its body and the Error codes.
+    // declarations, the function's header behind the requirement of its slot T, its body and the Error codes.
     private static readonly (string Name, string Declarations, string Header, string Body, string Codes)[] ConstraintFamilies =
     [
         // The reference argument waits for the Function Type of the one requirement that applies (SPEC 10.1, 10.5.1-10.5.3).
@@ -194,7 +194,7 @@ public partial class ModuleBindingTest
         ("tqs", "contract First\n    func apply(self, value: i32) -> i32\ncontract Second\n    func apply(self, value: uniq/i32) -> i32\n", UseValue, "return value.apply(3)", Shape),
 
         // SPEC 10.5.3: a requirement reference without S over two requirements.
-        ("fr-tci", "contract First\n    func twice(value: bool) -> i32\ncontract Second\n    func twice(value: i32) -> i32\n", "func use<T>() -> i32\n", "let f = T.twice\n    return 0", Ambiguous),
+        ("fr-tci", "contract First\n    func twice(value: bool) -> i32\ncontract Second\n    func twice(value: i32) -> i32\n", ">() -> i32\n", "let f = T.twice\n    return 0", Ambiguous),
     ];
 
     public static TheoryData<string, string, string, string> GatheredGroups
@@ -237,11 +237,11 @@ public partial class ModuleBindingTest
             rows.Add("n8s", "func pick<U>(value: U) -> i32 => 0\nspecialize func pick<i32>(value: i32) -> i32 => 1\n" + Open, string.Empty, Unbound);
             rows.Add("n8o", "func pick(value: bool) -> i32 => 1\nfunc pick(value: i32) -> i32 => value\n" + Open, string.Empty, Unbound);
 
-            foreach (var (order, clauses) in new[] { ("FS", "    T is First\n    T is Second\n"), ("SF", "    T is Second\n    T is First\n") })
+            foreach (var (order, requirement) in new[] { ("FS", "First and Second"), ("SF", "Second and First") })
             {
                 foreach (var family in ConstraintFamilies)
                 {
-                    rows.Add(family.Name + "-" + order, family.Declarations + family.Header + clauses + "    " + family.Body, string.Empty, family.Codes);
+                    rows.Add(family.Name + "-" + order, family.Declarations + "func use<T is " + requirement + family.Header + "    " + family.Body, string.Empty, family.Codes);
                 }
             }
 

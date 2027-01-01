@@ -27,15 +27,15 @@ public partial class OriginRelationDiagnosticTest
         "func fixed(a: ref/i32, b: ref/i32) -> i32\n    let h0 = H.init(a)\n    let h: H{origin x} = h0@move\n    let e0: Option<ref{b}/ref{x}/i32> = .None\n    return 0\n";
 
     // A call argument with a fixed-fixed position (y over x, fixed by `s`) and a body-chain position (the local's borrow over x).
-    private const string CallPositions = "func store(slot: uniq/ref{origin a}/i32, pair: (ref{a}/i32, ref{a}/i32)) => ()\n" +
-        "func caller(s: uniq/ref{origin x}/i32, y: ref/i32)\n    let local = 1\n    let t = (y, local@ref)\n    store(s, t)\n";
+    private const string CallPositions = "func store {origin a} (slot: uniq/ref{a}/i32, pair: (ref{a}/i32, ref{a}/i32)) => ()\n" +
+        "func caller(s: uniq/ref/i32, y: ref/i32)\n    let local = 1\n    let t = (y, local@ref)\n    store(s, t)\n";
 
     // A Type whose one Field borrows under its slot, for the omitted-result returns.
     private const string OmittedBox = "struct Box {origin s}\n    public var r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\n";
 
     // A shared layer over that Type, and a return that moves through it.
     private const string OmittedWrap = OmittedBox + "struct Wrap {origin w}\n    public let box: ref{w}/Box{w}\n" +
-        "    public init(box: ref{w}/Box{w}) => self.box = box\nfunc f(x: ref{origin a}/i32?, b: Wrap{a}) -> ref/i32\n    return b.box.r@move\n";
+        "    public init(box: ref{w}/Box{w}) => self.box = box\nfunc f {origin a} (x: ref{a}/i32?, b: Wrap{a}) -> ref/i32\n    return b.box.r@move\n";
 
     // R7-O1 H: no body relation is Binding's record (R4-M111's twins were every record of a fit, a local's clause's body-chain record and
     // a Closure result over call-local storage; the all-fixed-fixed records stayed Binding's until R7): each is a row A5 judges, the
@@ -50,7 +50,7 @@ public partial class OriginRelationDiagnosticTest
     [InlineData(CallPositions, "UnprovenOriginRelation_Kd t|UnsatisfiedOriginRelation_Kd t")]
     // R7-M95 E4d (ruling 45): a return under an omitted result that SPEC 15.4.3 rule 3 makes `static`, whose Origin is an Option input's,
     // is A5's row, so no Binding record carries the elision Note (P5o); a Move through a shared layer there is its take record alone (P6o).
-    [InlineData(OmittedBox + "func f(x: ref{origin a}/i32?, b: Box{a}) -> ref/i32\n    return b.r\n", "UnprovenOriginRelation_Kd b.r")]
+    [InlineData(OmittedBox + "func f {origin a} (x: ref{a}/i32?, b: Box{a}) -> ref/i32\n    return b.r\n", "UnprovenOriginRelation_Kd b.r")]
     [InlineData(OmittedWrap, "")]
     public void NoBodyRelationIsBindingsRecord(string source, string records)
     {

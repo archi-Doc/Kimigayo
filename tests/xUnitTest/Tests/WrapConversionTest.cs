@@ -66,7 +66,7 @@ public class WrapConversionTest
     [InlineData("Wrapping<T>", "128", 128)]
     public void GenericTargetsWrapTheExactValue(string target, string literal, long payload)
     {
-        var c = MinimalEmissionTest.Analyze($"func f<T>(x: T) -> {target}\n    T is PrimitiveInteger\n    return {literal}@wrap<{target}>\nlet r = f(1@u8)\nlet s = f(1@i64)");
+        var c = MinimalEmissionTest.Analyze($"func f<T is PrimitiveInteger>(x: T) -> {target}\n    return {literal}@wrap<{target}>\nlet r = f(1@u8)\nlet s = f(1@i64)");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var conversion = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<ConversionKoto>(), x => x.ConversionOf().Kind == ConversionBinding.Wrap);
         Assert.Equal((Int128)payload, conversion.ConversionOf().Folded);
@@ -79,7 +79,7 @@ public class WrapConversionTest
     [InlineData("200")]
     public void GenericWrapsAreArithmeticOperands(string literal)
     {
-        var c = MinimalEmissionTest.Analyze($"func f<T>(x: T) -> Wrapping<T>\n    T is PrimitiveInteger\n    return {literal}@wrap<Wrapping<T>> + x@wrap<Wrapping<T>>\nlet r = f(1@u8)");
+        var c = MinimalEmissionTest.Analyze($"func f<T is PrimitiveInteger>(x: T) -> Wrapping<T>\n    return {literal}@wrap<Wrapping<T>> + x@wrap<Wrapping<T>>\nlet r = f(1@u8)");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.True(c.Generate(TextWriter.Null), MinimalEmissionTest.Describe(c));
     }
@@ -91,7 +91,7 @@ public class WrapConversionTest
     [InlineData("Wrapping<T>", "200", -56)]
     public void IdentityPremiseTargetsWrapAtTheirType(string target, string literal, long payload)
     {
-        var c = MinimalEmissionTest.Analyze($"func f<T>(x: T) -> {target}\n    T is u8\n    return {literal}@wrap<{target}>\nlet r = f(1@u8)");
+        var c = MinimalEmissionTest.Analyze($"func f<T is u8>(x: T) -> {target}\n    return {literal}@wrap<{target}>\nlet r = f(1@u8)");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var conversion = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<ConversionKoto>(), x => x.ConversionOf().Kind == ConversionBinding.Wrap);
         Assert.Equal((Int128)payload, conversion.ConversionOf().Folded);
@@ -104,8 +104,8 @@ public class WrapConversionTest
         const string source = "let a = 300@i32@wrap<u8>\nlet b = 200@u8@wrap<i8>\nlet c = 0xFFFF_FFFF@u32@wrap<i32>\nlet d = -1@i32@wrap<u64>\nlet e = -1@i32@wrap<u32>@u64\n" +
             "let seed: u64 = 0x1_0000_0007\nlet w = seed@wrap<Wrapping<u32>>\nlet big: u64 = 0x1234_5678_9abc_def0\nlet low = big@wrap<u32>\n" +
             "let m = -1@wrap<u64>\nlet n = 0x1_0000_0005@wrap<u32>\nlet p = (200 + 100)@wrap<u8>\nlet q: i8 = -1\nlet r = q@wrap<i128>\nlet s: u8 = 200\nlet t = s@wrap<u128>\nlet u = r@wrap<u8>\n" +
-            "func fold<T>(value: T) -> u64\n    T is PrimitiveInteger\n    return value@wrap<u64>\n" +
-            "func wrapped<T>(value: T) -> T\n    T is PrimitiveInteger\n    return 200@wrap<T>\n" +
+            "func fold<T is PrimitiveInteger>(value: T) -> u64\n    return value@wrap<u64>\n" +
+            "func wrapped<T is PrimitiveInteger>(value: T) -> T\n    return 200@wrap<T>\n" +
             "func zigzag(value: i64) -> u64 => ((value << 1) ^ (value >> 63))@wrap<u64>\n" +
             "let v: Wrapping<u16> = 65535\nlet x = v@wrap<Wrapping<i16>>\nlet y = v@wrap<u16>\nvar z: Wrapping<u8> = 255\nz += 1\nlet wide = z@wrap<i64>\n" +
             "if a == 44 and b == -56 and c == -1 and d == 18446744073709551615 and e == 4294967295 and w == 7 and low == 0x9abc_def0 and m == 18446744073709551615 and n == 5 and p == 44 and r == -1 and t == 200 and u == 255 " +
@@ -141,9 +141,9 @@ public class WrapConversionTest
     [InlineData("let y = \"x\"@wrap<u8>")]
     [InlineData("let x: isize = 1\nlet p: raw/u8 = null\nlet y = p@wrap<usize>")]
     [InlineData("let r = 0..3\nlet y = r@wrap<u8>")]
-    [InlineData("func f<T>(x: T) -> T\n    T is PrimitiveInteger\n    return 200@T")] // @T fits: 200 is not every instance's value.
-    [InlineData("func f<T>(x: T) -> T\n    T is PrimitiveInteger\n    return 1.5@wrap<T>")]
-    [InlineData("func f<T>(x: T) -> T\n    T is Copy\n    return 200@wrap<T>")] // U is not proven PrimitiveInteger.
+    [InlineData("func f<T is PrimitiveInteger>(x: T) -> T\n    return 200@T")] // @T fits: 200 is not every instance's value.
+    [InlineData("func f<T is PrimitiveInteger>(x: T) -> T\n    return 1.5@wrap<T>")]
+    [InlineData("func f<T is Copy>(x: T) -> T\n    return 200@wrap<T>")] // U is not proven PrimitiveInteger.
     public void InvalidFormsAreRejected(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -177,9 +177,9 @@ public class WrapConversionTest
     // SPEC 13.5.4, 8.2.3, 23.1.2 (PLAN G1141): a wrap whose failing operand's proof rests on a failed premise derives from the premise's
     // declaration (also through a literal's target proof); wb's target fails whatever `Missing` names, so the wrap keeps its own record.
     [Theory]
-    [InlineData("i32\n    T is Missing\n    return v@wrap<i32>", "UnresolvedBinding_Kd: Missing")]
-    [InlineData("T\n    T is Missing\n    return 200@wrap<T>", "UnresolvedBinding_Kd: Missing")]
-    [InlineData("bool\n    T is Missing\n    return v@wrap<bool>", "UnresolvedBinding_Kd: Missing|InvalidWrapConversion_Kd: v@wrap<bool>")]
+    [InlineData("i32\n    return v@wrap<i32>", "UnresolvedBinding_Kd: Missing")]
+    [InlineData("T\n    return 200@wrap<T>", "UnresolvedBinding_Kd: Missing")]
+    [InlineData("bool\n    return v@wrap<bool>", "UnresolvedBinding_Kd: Missing|InvalidWrapConversion_Kd: v@wrap<bool>")]
     public void AWrapOverAFailedPremiseIsThatPremisesDependent(string body, string records)
-        => Assert.Equal(records.Split('|'), RawPointerSyntaxTest.Records("func g<T>(v: T) -> " + body));
+        => Assert.Equal(records.Split('|'), RawPointerSyntaxTest.Records("func g<T is Missing>(v: T) -> " + body));
 }

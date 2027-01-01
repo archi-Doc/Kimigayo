@@ -52,7 +52,7 @@ public class AssociatedInputFormationBindingTest
     }
 
     [Theory]
-    [InlineData("struct S<U>\n    U is i32\n    Self is C\n    associate C.Item is Source<U>.(Origin).Item")]
+    [InlineData("struct S<U is i32>\n    Self is C\n    associate C.Item is Source<U>.(Origin).Item")]
     [InlineData("struct S<U>\n    Self is C when U is i32\n        associate C.Item is Source<U>.(Origin).Item")]
     public void DependentProjectionInputsUsePathEvidence(string declarations)
     {
@@ -97,7 +97,7 @@ public class AssociatedInputFormationBindingTest
         }));
     }
 
-    private const string Prefix = "contract Origin\n    associate Item\nstruct Source<T>\n    T is i32\n    Self is Origin\n    associate Origin.Item is i32\n";
+    private const string Prefix = "contract Origin\n    associate Item\nstruct Source<T is i32>\n    Self is Origin\n    associate Origin.Item is i32\n";
 
     private static BoundConformance Definition(Compilation c)
     {

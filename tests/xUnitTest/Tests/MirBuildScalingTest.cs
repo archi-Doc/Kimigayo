@@ -168,7 +168,7 @@ public class MirBuildScalingTest(ITestOutputHelper output)
         static (long Walks, long Forms) Work(int layers)
         {
             var chain = string.Concat(Enumerable.Repeat("ref{static}/", layers)) + "Y";
-            var c = MirBuildTest.Compile($"func g(v: ref/i32) -> i32 => v@follow\nfunc f<X, Y>(x: X) -> i32\n    X is {chain}\n    Y is i32\n" +
+            var c = MirBuildTest.Compile($"func g(v: ref/i32) -> i32 => v@follow\nfunc f<X is {chain}, Y is i32>(x: X) -> i32\n" +
                 "    let k = func [x@ref] () -> i32 => g(x)\n    return k()\npublic func main() => ()\n");
             Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
             var program = c.BuildMir();

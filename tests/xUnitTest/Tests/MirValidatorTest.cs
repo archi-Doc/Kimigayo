@@ -40,21 +40,21 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     // Each way in which a body Copies a Type that premises decide, and each kind of body, by one program (ACopyThatPremisesDecideIsReadFromItsNode).
     public static TheoryData<string, string> PremisedCopies => new()
     {
-        { "a bare Copy", "func f<T>(t: T) -> T\n    T is Copy\n    return t\n" },
-        { "a Place as a statement", "func f<T>(t: T)\n    T is Copy\n    t\n" },
-        { "a Scalar behind a reference", "func f<I>(r: ref/I) -> I\n    I is PrimitiveInteger\n    return r\n" },
-        { "a Closure's capture", "func f<T>(t: T) -> ()\n    T is Copy\n    let c = func [t] () -> i32 => 0\n" },
-        { "a Closure's body", "func f<T>(t: T) -> () -> T\n    T is Copy\n    T is Owned\n    return func [t@move] () -> T => t\n" },
-        { "an accessor", "struct S<T>\n    T is Copy\n    public let a: T\n    public computed b: T\n        get() => self.a\n    public init(a: T) => self.a = a@move\n" },
-        { "a constructor's initializer", "group G\n    public func make<T>() -> T => $abort(\"no\")\nstruct S<T>\n    T is Copy\n    public let a: (T, T) = match G.make<T>()\n        let x => (x, x)\n    public init() => ()\n" },
-        { "a Layer's initializer", "group G\n    public func make<T>() -> T => $abort(\"no\")\nstruct S<T>\n    T is Copy\n    public let a: (T, T) = match G.make<T>()\n        let x => (x, x)\n" },
+        { "a bare Copy", "func f<T is Copy>(t: T) -> T\n    return t\n" },
+        { "a Place as a statement", "func f<T is Copy>(t: T)\n    t\n" },
+        { "a Scalar behind a reference", "func f<I is PrimitiveInteger>(r: ref/I) -> I\n    return r\n" },
+        { "a Closure's capture", "func f<T is Copy>(t: T) -> ()\n    let c = func [t] () -> i32 => 0\n" },
+        { "a Closure's body", "func f<T is Copy and Owned>(t: T) -> () -> T\n    return func [t@move] () -> T => t\n" },
+        { "an accessor", "struct S<T is Copy>\n    public let a: T\n    public computed b: T\n        get() => self.a\n    public init(a: T) => self.a = a@move\n" },
+        { "a constructor's initializer", "group G\n    public func make<T>() -> T => $abort(\"no\")\nstruct S<T is Copy>\n    public let a: (T, T) = match G.make<T>()\n        let x => (x, x)\n    public init() => ()\n" },
+        { "a Layer's initializer", "group G\n    public func make<T>() -> T => $abort(\"no\")\nstruct S<T is Copy>\n    public let a: (T, T) = match G.make<T>()\n        let x => (x, x)\n" },
         { "a static", "struct Token<T>\n    Self is Copy when T is Owned\n    public let n: i32 = 0\n    public init() => ()\ngroup G\n    public let a: Token<i32> = Token<i32>.init()\n    public let b: Token<i32> = a\n" },
         { "a top-level statement", "struct Token<T>\n    Self is Copy when T is Owned\n    public let n: i32 = 0\n    public init() => ()\nlet a = Token<i32>.init()\nlet b = a\n" },
         { "a composed Type of an override's premise", "open struct Base<T>\n    public init() => ()\n    public virtual func f(self: objref/Self, x: ref/T) -> T\n        T is Copy\n        return x@follow\nstruct Derived<U> : Base<(U, i32)>\n    public init() : base() => ()\n    override func f(self: objref/Self, x: ref/(U, i32)) -> (U, i32) => x@follow\n" },
-        { "a default and its copy at a call", "func make<T>() -> T => $abort(\"no\")\nfunc g<T>(t: T, v: (T, T) = (t, t)) -> ()\n    T is Copy\nfunc f<U>()\n    U is Copy\n    g(make<U>())\n" },
-        { "a compound assignment", "func f<I>(a: uniq/I, b: I)\n    I is PrimitiveInteger\n    a@follow += b@move\n" },
-        { "a position", "func f<I>(a: Slice<i32>, i: I, j: I) -> i32\n    I is PrimitiveInteger\n    return a[i@move + j@move]\n" },
-        { "an integer literal's Pattern", "func f<I>(o: Option<I>) -> i32\n    I is PrimitiveInteger\n    return match o@move\n        .Some(5) => 1\n        _ => 2\n" },
+        { "a default and its copy at a call", "func make<T>() -> T => $abort(\"no\")\nfunc g<T is Copy>(t: T, v: (T, T) = (t, t)) -> () => ()\nfunc f<U is Copy>()\n    g(make<U>())\n" },
+        { "a compound assignment", "func f<I is PrimitiveInteger>(a: uniq/I, b: I)\n    a@follow += b@move\n" },
+        { "a position", "func f<I is PrimitiveInteger>(a: Slice<i32>, i: I, j: I) -> i32\n    return a[i@move + j@move]\n" },
+        { "an integer literal's Pattern", "func f<I is PrimitiveInteger>(o: Option<I>) -> i32\n    return match o@move\n        .Some(5) => 1\n        _ => 2\n" },
     };
 
     // G620's rows, each integer Type's payload bits: a signed Type's ends and one past each; an unsigned Type's 0, its maximum (-1), the
@@ -528,7 +528,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     [Fact]
     public void TypesAgreeModuloOriginsAndPremises()
     {
-        var c = MirBuildTest.Compile("func pick(x: ref/i32) -> ref{x}/i32 => x\nfunc same<S, E>(a: S, b: E) -> S\n    E is S\n    return b@move\n");
+        var c = MirBuildTest.Compile("func pick(x: ref/i32) -> ref{x}/i32 => x\nfunc same<S, E is S>(a: S, b: E) -> S\n    return b@move\n");
         Assert.Empty(c.BuildMir().Findings);
         BindingSymbol Function(string name) => KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(x => x.Name == name).SymbolOf()!;
         var held = c.Types.Signature(Function("pick"), null, -1, out _)!;
@@ -1027,7 +1027,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     [Fact]
     public void AGenericDirectLineBranchesOnItsRegionTermsValue()
     {
-        var c = MirBuildTest.Compile("func f<T>(v: ref/T)\n    T is Utf8Format\n    Console.writeLine(\"v=\\(v)\")\n");
+        var c = MirBuildTest.Compile("func f<T is Utf8Format>(v: ref/T)\n    Console.writeLine(\"v=\\(v)\")\n");
         var program = c.BuildMir();
         Assert.Empty(program.Findings);
         var body = program.Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "f");
@@ -1231,9 +1231,9 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     // finding: the Move of `t@move` made a Copy (fail-before: none, the proof said yes), and a Copy whose node's decision is taken away, of a
     // Type parameter and of a composed Type that an identity makes Copy.
     [Theory]
-    [InlineData("func f<T>(t: T) -> T\n    T is Copy\n    return t@move\n", true)]
-    [InlineData("func f<T>(t: T) -> T\n    T is Copy\n    return t\n", false)]
-    [InlineData("func f<T, U>(t: (T, i32), u: U) -> (T, i32)\n    U is Copy\n    U is (T, i32)\n    return t\n", false)]
+    [InlineData("func f<T is Copy>(t: T) -> T\n    return t@move\n", true)]
+    [InlineData("func f<T is Copy>(t: T) -> T\n    return t\n", false)]
+    [InlineData("func f<T, U is Copy and (T, i32)>(t: (T, i32), u: U) -> (T, i32)\n    return t\n", false)]
     public void ACopyThatNoNodeDecidesIsUnpublished(string source, bool moved)
     {
         var c = MirBuildTest.Compile(source);
@@ -1550,14 +1550,14 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     // for each definition holds a comparison BinaryOp only where the hand-made one stands, and validates. The hand-made body moves both
     // operands, so a Copy of a Type that is not Copy (uniq/string) is no Operation finding of its own and the row reads the rule alone.
     [Theory]
-    [InlineData("func same<T>(a: ref/T, b: ref/T) -> bool\n    T is string\n    return a == b\n", true)]
-    [InlineData("func same<T>(x: ref{origin o}/string, a: T, b: T) -> bool\n    T is ref{o}/string\n    return a == b\n", true)]
-    [InlineData("func same<T>(x: uniq{origin o}/string, a: T, b: T) -> bool\n    T is uniq{o}/string\n    return a == b\n", true)]
-    [InlineData("func same<T>(x: ref{origin o}/string, a: T, b: T) -> bool\n    T is ref{o}/ref{o}/string\n    return a == b\n", true)]
-    [InlineData("contract Holder\n    associate Item\nfunc same<H>(a: ref/H.Item, b: ref/H.Item) -> bool\n    H is Holder\n    H.Item is string\n    return a == b\n", true)]
-    [InlineData("contract Holder\n    associate Item\nfunc same<H, T>(a: ref/T, b: ref/T) -> bool\n    H is Holder\n    H.Item is string\n    T is H.Item\n    return a == b\n", true)]
-    [InlineData("func same<T>(a: ref/T, b: ref/T) -> bool\n    T is i32\n    return a == b\n", false)]
-    [InlineData("func same<T>(x: ref{origin o}/i32, a: T, b: ref/i32) -> bool\n    T is ref{o}/i32\n    return a == b\n", false)]
+    [InlineData("func same<T is string>(a: ref/T, b: ref/T) -> bool\n    return a == b\n", true)]
+    [InlineData("func same<T is ref{x}/string>(x: ref/string, a: T, b: T) -> bool\n    return a == b\n", true)]
+    [InlineData("func same<T is uniq{x}/string>(x: uniq/string, a: T, b: T) -> bool\n    return a == b\n", true)]
+    [InlineData("func same<T is ref{x}/ref{x}/string>(x: ref/string, a: T, b: T) -> bool\n    return a == b\n", true)]
+    [InlineData("contract Holder\n    associate Item\nfunc same<H is Holder>(a: ref/H.Item, b: ref/H.Item) -> bool\n    H.Item is string\n    return a == b\n", true)]
+    [InlineData("contract Holder\n    associate Item\nfunc same<H is Holder, T is H.Item>(a: ref/T, b: ref/T) -> bool\n    H.Item is string\n    return a == b\n", true)]
+    [InlineData("func same<T is i32>(a: ref/T, b: ref/T) -> bool\n    return a == b\n", false)]
+    [InlineData("func same<T is ref{x}/i32>(x: ref/i32, a: T, b: ref/i32) -> bool\n    return a == b\n", false)]
     public void APremisedStringComparisonIsNoBinaryOp(string source, bool reported)
     {
         var c = MirBuildTest.Compile(source);
@@ -1589,7 +1589,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     [InlineData((int)MirBinaryOp.Add, 2, true)]
     public void ARawDisplacementReadsItsPremisedPointer(int op, int count, bool reported)
     {
-        var c = MirBuildTest.Compile("func same<T>(p: T) -> T\n    T is raw/i32\n    unsafe\n        return p + 2\n");
+        var c = MirBuildTest.Compile("func same<T is raw/i32>(p: T) -> T\n    unsafe\n        return p + 2\n");
         Assert.Empty(c.BuildMir().Findings);
         var function = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "same");
         var pointer = function.Parameters.First().Type.TypeOf()!;
@@ -1611,12 +1611,12 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     // premises by CallableContractType (OT2); before, it substituted identity premises only, and each comparison was a BinaryOp at ref/H.Item.
     [Theory]
     [InlineData("    H.Item is string\n    return p.v == q.v\n")]
-    [InlineData("    H.Item is ref{o}/string\n    return p.v == q.v\n")]
+    [InlineData("    H.Item is ref{x}/string\n    return p.v == q.v\n")]
     [InlineData("    H.Item is string\n    let f = func [p, q] () => p.v == q.v\n    return f()\n")]
     public void AProjectionFieldComparesItsPremisedString(string body)
     {
-        var c = MirBuildTest.Compile("contract Holder\n    associate Item\nstruct P<H>\n    H is Holder\n    public let v: H.Item\n" +
-            "func same<H>(x: ref{origin o}/string, p: ref/P<H>, q: ref/P<H>) -> bool\n    H is Holder\n" + body);
+        var c = MirBuildTest.Compile("contract Holder\n    associate Item\nstruct P<H is Holder>\n    public let v: H.Item\n" +
+            "func same<H is Holder>(x: ref/string, p: ref/P<H>, q: ref/P<H>) -> bool\n" + body);
         Assert.Empty(c.Binding.Issues);
         var program = c.BuildMir();
         Assert.Empty(program.Findings);
@@ -1728,7 +1728,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     [InlineData("    let w: Wrapping<T> = 127\n    return x + 127\n", true)]
     public void AGenericLiteralOutsideItsRangeIsBindingsError(string body, bool valid)
     {
-        var c = MirBuildTest.Compile("func f<T>(x: T) -> T\n    T is PrimitiveInteger\n" + body);
+        var c = MirBuildTest.Compile("func f<T is PrimitiveInteger>(x: T) -> T\n" + body);
         var findings = c.BuildMir().Findings;
         Assert.Equal(valid, c.Binding.Result.IsComplete);
         Assert.DoesNotContain(findings, static x => x.Rule == MirViolation.Const);
@@ -1739,9 +1739,9 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     // values and as Literal Patterns, are i32 constants, and `T is u128`'s maximum a u128 one, which hold by their width, not as generic
     // literals (0 through 127), so the bodies validate.
     [Theory]
-    [InlineData("func f<T>(x: T) -> T\n    T is i32\n    let y: T = 200\n    let z: T = -1\n    return y + z + x\n", "i32", 200)]
-    [InlineData("func f<T>(x: T) -> i32\n    T is i32\n    return match x\n        200 => 1\n        -1 => 2\n        _ => 0\n", "i32", -1)]
-    [InlineData("func f<T>(x: T) -> T\n    T is u128\n    let y: T = 340282366920938463463374607431768211455\n    return y\n", "u128", -1)]
+    [InlineData("func f<T is i32>(x: T) -> T\n    let y: T = 200\n    let z: T = -1\n    return y + z + x\n", "i32", 200)]
+    [InlineData("func f<T is i32>(x: T) -> i32\n    return match x\n        200 => 1\n        -1 => 2\n        _ => 0\n", "i32", -1)]
+    [InlineData("func f<T is u128>(x: T) -> T\n    let y: T = 340282366920938463463374607431768211455\n    return y\n", "u128", -1)]
     public void ALiteralFittedThroughAnIdentityPremiseHasTheCompleteType(string source, string type, int bits)
     {
         var c = MirBuildTest.Compile(source);
@@ -1816,19 +1816,19 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     public void AStringConstantAtARefIsAnInputItsCallKeepsNothingOf(string position, bool reported)
     {
         const string Source = """
-            func put(h: uniq/Array<ref{origin a}/string>, s: ref{a}/string) -> i32
+            func put {origin a} (h: uniq/Array<ref{a}/string>, s: ref{a}/string) -> i32
                 h.insert(0, s)
                 return 1
             func size(s: ref/string) -> i32 => 1
             func pick(s: ref/string) -> ref{s}/string => s
             func pinned(s: ref{static}/string) -> i32 => 1
-            func bound(s: ref{origin b}/string) -> i32
-                b outlives static
+            func bound(s: ref/string) -> i32
+                s outlives static
                 return 1
             func first(s: ref/string, tail: i32 = if s.isEmpty => 1 else => second(s)) -> i32 => tail
             func second(s: ref/string, tail: i32 = if s.isEmpty => 2 else => first(s)) -> i32 => tail
-            unsafe func backed(p: raw/i32, s: ref{origin b}/Array<i32>) -> Slice<i32>{b} => Raw.slice(p, 1)
-            func run(h: uniq/Array<ref{origin a}/string>, s: ref{a}/string, t: ref{static}/string, f: (ref/string) -> i32) -> i32
+            unsafe func backed(p: raw/i32, s: ref/Array<i32>) -> Slice<i32>{s} => Raw.slice(p, 1)
+            func run {origin a} (h: uniq/Array<ref{a}/string>, s: ref{a}/string, t: ref{static}/string, f: (ref/string) -> i32) -> i32
                 let stored = put(h, s)
                 let measured = size(s)
                 let picked = pick(s)
@@ -2401,7 +2401,7 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     [InlineData(StructP + "func f(p: ref/P)\n    missing(p.s)\n", "UnresolvedBinding_Kd", true)]
     [InlineData("func f(r: ref/i32)\n    missing(r@follow)\n", "UnresolvedBinding_Kd", false)]
     [InlineData("func f(r: ref/string)\n    missing(r@follow)\n", "UnresolvedBinding_Kd", true)]
-    [InlineData("func f<T>(r: ref/T)\n    T is Copy\n    missing(r@follow)\n", "UnresolvedBinding_Kd", false)] // Copied at its node (BU-88).
+    [InlineData("func f<T is Copy>(r: ref/T)\n    missing(r@follow)\n", "UnresolvedBinding_Kd", false)] // Copied at its node (BU-88).
     [InlineData("func f<T>(r: ref/T)\n    missing(r@follow)\n", "UnresolvedBinding_Kd", true)]
     [InlineData(
         "func g(n: i32, m: i32) -> i32 => n\nstruct Q\n    public var n: i32\n    public init(n: i32) => self.n = n\n" +
@@ -2716,9 +2716,9 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     internal static (MirBody Body, TyCtxt Types, Compilation Compilation) KeyedStorage(string sequence, string form, int count)
     {
         var c = MirBuildTest.Compile(
-            "func k<R, S, E>(v: Array<i32>, r: R, from: Range<S, End>, both: Range<S, E>, full: Range<Start, End>, to: Range<Start, E>, " +
+            "func k<R is PositionRange, S is Position, E is Position>(v: Array<i32>, r: R, from: Range<S, End>, both: Range<S, E>, full: Range<Start, End>, to: Range<Start, E>, " +
             "at: Range<i32, E>, back: Range<FromEnd<i32>, End>, resolved: ResolvedRange, p: raw/i32, n: i32) -> ()\n" +
-            "    R is PositionRange\n    S is Position\n    E is Position\n    return ()\n");
+            "    return ()\n");
         Assert.True(c.Binding.Result.IsComplete);
         var function = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "k");
         BoundType Of(string name) => function.Parameters.Single(x => x.InternalName == name).Type.TypeOf()!;
@@ -2743,8 +2743,8 @@ public sealed class MirValidatorTest(ITestOutputHelper output)
     private static (Compilation Compilation, BoundType[] Types) GenericIntegers()
     {
         var c = MirBuildTest.Compile("contract HasItem\n    associate Item\n" +
-            "func w<T, U>(a: T, b: Option<T>, c: ref/T, d: Wrapping<T>, e: U.(HasItem).Item, f: Wrapping<U.(HasItem).Item>) -> ()\n" +
-            "    T is PrimitiveInteger\n    U is HasItem\n    U.(HasItem).Item is PrimitiveInteger\n    return ()\n");
+            "func w<T is PrimitiveInteger, U is HasItem>(a: T, b: Option<T>, c: ref/T, d: Wrapping<T>, e: U.(HasItem).Item, f: Wrapping<U.(HasItem).Item>) -> ()\n" +
+            "    U.(HasItem).Item is PrimitiveInteger\n    return ()\n");
         Assert.True(c.Binding.Result.IsComplete);
         var w = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "w");
         var types = w.Parameters.Select(static x => x.Type.TypeOf()!).ToList();
