@@ -321,11 +321,11 @@ internal sealed class MirContracts(TyCtxt types)
             }
         }
 
-        // An end of this body, as MirBorrows.AddGiven reads one: a hidden part's own is fixed here, and what a signature chooses per call is none.
+        // An end of this body, as MirBorrows.AddGiven reads one: what a signature chooses per call is none.
         short End(BoundOrigin origin)
         {
-            var none = origin.OwnedType is { } hidden ? !types.Carries(hidden, key.Decl) : origin.Kind == OriginKind.Static || types.IsCalleeOrigin(origin, null, key.Body);
-            var end = origin.OwnedType is null ? origin : BoundOrigin.Static;
+            var none = origin.Kind == OriginKind.Static || types.IsCalleeOrigin(origin, null, key.Body) || (origin.OwnedType is { } hidden && !types.Carries(hidden, key.Decl));
+            var end = origin.Content;
             if (!none && !ends.Contains(end))
             {
                 ends.Add(end);

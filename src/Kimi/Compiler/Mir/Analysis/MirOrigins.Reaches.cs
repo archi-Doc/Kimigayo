@@ -5,33 +5,34 @@ namespace Kimi.Compiler.Mir;
 // MirOrigins' answer for a callee that no one sees (SPEC 15.6.4; PLAN G3008): whether what this body and the bodies nested in it do may bring a Loan
 // from one Origin to another. MirBorrows.Contracts.cs asks it for the group of nodes that such a callee has, and MirBorrows.Outliving.cs for the Loans that may stand at
 // a slot: BeginReaches once per view, Reaches once per group and slot.
-// Input: the body Judge last judged, whose class edges, atoms and kinds answer; what its nested bodies form (MirContracts.AddFormed).
+// Input: the body Judge last judged, whose class edges, atoms and kinds answer; what its nested bodies form (MirContracts.AddFormed) and what it knows of the names that it is given (TyCtxt.AddGiven).
 // Output: the pairs of a group's members of which a Loan at the one may come to the other.
-// Invariants: a Loan comes along the class's edges and the formed ones. All Fixed Origins of the body count as one, for no one here sees what relates them.
+// Invariants: a Loan comes along the class's edges and the formed and given ones. All Fixed Origins of a nested body count as one, for the bodies around it may know them as one; the atom of a
+// projection is one with the content of what it is rooted at.
 // A meet, or an atom with a value in the class, is as the longer end every operand and as the shorter end one of them, as Related reads it
 // (MirOrigins.Flows.cs): it leads where each of its operands does, and where its own edges do, and a giver's choice of several Origins is their meet. A group takes
-// one walk for each taker, up from it, and the view one more, up from all Fixed nodes. What a recorded failure leaves open is yes.
+// one walk for each taker, up from it. What a recorded failure leaves open is yes.
 // Must not: judge, record, or prove: a pair is what may be, never what holds.
 internal sealed partial class MirOrigins
 {
     private readonly List<(int Longer, int Next)> reachLinks = []; // Lists by node, from 1 on: the tail of a formed edge into it, a meet it is in.
     private readonly List<int> heldNodes = []; // What the members of the group stand for, one run after another.
     private readonly List<ReachEnd> reachEnds = []; // The members' choices.
-    private readonly List<int> aboveFixed = []; // The nodes from which a chain leads to a Fixed one, itself among them.
     private int[] formedAt = []; // By node: its first link to a formed edge's tail, or 0.
     private int[] meetAt = []; // By node: its first link to a meet that it is an operand of, or 0.
     private int[] meetOperands = []; // By node: of a meet, how many operands it has beside itself.
     private int[] operandsLeft = []; // The same less those that the walk has met.
     private int nodesRead; // How many nodes ReadNodes has read.
+    private int taken; // The first Fixed node of a nested body, which every other one is one with; -1 for none.
     private int reachClass; // The class of the view that BeginReaches read.
 
     /// <summary>Gets how many walks Reaches has made, and the nodes that they met: what a scaling check reads.</summary>
     internal (int Count, long Nodes) ReachWalks { get; private set; }
 
-    /// <summary>Reads what a view's groups are asked over: its class, what the nested bodies form, and what leads to the body's Fixed Origins.</summary>
+    /// <summary>Reads what a view's groups are asked over: its class, and what relates Origins of the body beside it.</summary>
     /// <param name="body">The body Judge last judged.</param>
     /// <param name="view">The view.</param>
-    /// <param name="formed">What the nested bodies form, one Origin leading to the other each, where the third does.</param>
+    /// <param name="formed">What the nested bodies form and the body is given, one Origin leading to the other each, where the third does.</param>
     /// <param name="site">A site in the body, which locates a broken contract.</param>
     internal void BeginReaches(MirBody body, long view, ReadOnlySpan<(BoundOrigin From, BoundOrigin To, BoundOrigin With)> formed, SourceRef site)
     {
@@ -65,19 +66,8 @@ internal sealed partial class MirOrigins
             this.Link(ref this.formedAt, types.MeetAtom(this.key, this.NodeIn(to, site), this.NodeIn(with, site), site), this.NodeIn(from, site));
         }
 
-        this.nodesRead = 0;
-        this.aboveFixed.Clear();
+        (this.nodesRead, this.taken) = (0, -1);
         this.ReadNodes(site);
-        this.BeginWalk();
-        var count = 0;
-        foreach (var node in this.aboveFixed)
-        {
-            count = this.Enter(node, count);
-        }
-
-        count = this.Climb(count);
-        this.aboveFixed.Clear();
-        this.aboveFixed.AddRange(this.reachQueue.AsSpan(0, count));
     }
 
     /// <summary>Adds each giver and taker of a group of which a Loan at the first may come to the second in the view that <see cref="BeginReaches"/> read.</summary>
@@ -141,7 +131,7 @@ internal sealed partial class MirOrigins
                     count = this.Enter(this.heldNodes[i], count);
                 }
 
-                _ = this.Climb(count);
+                this.Climb(count);
             }
 
             foreach (var giver in this.reachEnds)
@@ -183,7 +173,7 @@ internal sealed partial class MirOrigins
         return (met == giver.First && giver.Own > giver.First + 1) || this.reachStamps[this.heldNodes[giver.First]] == this.reachStamp;
     }
 
-    // Reads each node that is new since BeginReaches began, as a group's Origin or an operand may be: whether it is Fixed, and what it holds.
+    // Reads each node that is new since BeginReaches began, as a group's Origin or an operand may be: what it is one with, and what it holds.
     private void ReadNodes(SourceRef site)
     {
         for (; this.nodesRead < this.slice.Atoms.Count; this.nodesRead++)
@@ -201,11 +191,23 @@ internal sealed partial class MirOrigins
                 }
             }
 
-            if (read.Kind == OriginAtomKind.Fixed)
+            if (read.Kind == OriginAtomKind.Fixed && this.body!.Key.Decl is { } definition && types.IsNested(definition))
             {
-                this.aboveFixed.Add(node);
+                this.taken = this.taken < 0 ? node : this.taken;
+                this.LinkBoth(this.taken, node);
+            }
+
+            if (this.slice.Atoms[node].Atom is { OwnedType: { } hidden } own && !ReferenceEquals(own, own.Content) && types.Carries(hidden, this.body!.Key.Decl))
+            {
+                this.LinkBoth(this.NodeIn(own.Content, site), node);
             }
         }
+    }
+
+    private void LinkBoth(int one, int other)
+    {
+        this.Link(ref this.formedAt, one, other);
+        this.Link(ref this.formedAt, other, one);
     }
 
     private void Link(ref int[] at, int node, int longer)
@@ -234,25 +236,15 @@ internal sealed partial class MirOrigins
         return count + 1;
     }
 
-    // The walk up from the first `count` nodes queued, past Fixed nodes too; gives the count of nodes met, reachQueue's first. Work is Judge's alone.
-    private int Climb(int count)
+    // The walk up from the first `count` nodes queued, past Fixed nodes too. Work is Judge's alone.
+    private void Climb(int count)
     {
         var judged = this.work;
-        var past = false; // Whether the walk met a Fixed node.
         MirDataflow.Grow(ref this.operandsLeft, this.slice.Atoms.Count);
         Array.Copy(this.meetOperands, this.operandsLeft, this.slice.Atoms.Count);
         for (var head = 0; head < count; head++)
         {
             var node = this.reachQueue[head];
-            if (!past && this.ClassKind(node, this.reachClass) == OriginAtomKind.Fixed)
-            {
-                past = true;
-                foreach (var above in this.aboveFixed)
-                {
-                    count = this.Enter(above, count);
-                }
-            }
-
             count = this.Expand(node, count, this.queryInStart, this.queryIn, this.queryTails);
             for (var link = node < this.formedAt.Length ? this.formedAt[node] : 0; link != 0; link = this.reachLinks[link - 1].Next)
             {
@@ -268,7 +260,6 @@ internal sealed partial class MirOrigins
 
         this.work = judged;
         this.ReachWalks = (this.ReachWalks.Count + 1, this.ReachWalks.Nodes + count);
-        return count;
     }
 
     // A choice of a member of a group: its run in heldNodes, its own nodes first, up to Own, then what they hold; and whether it may be any Origin.

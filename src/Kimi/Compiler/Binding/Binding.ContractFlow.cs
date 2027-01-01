@@ -508,8 +508,8 @@ public sealed partial class Binding
 
     // SPEC 15.6.4, what a call passes on (the third case): the names that may hold a borrow of one another where nothing shows what an abstract Type is: those of each one in the callee's Types as the
     // call instantiates them (`written`, and what its Constraints name), with those of the form that the premises of the asking body give it; and those of each Constraint of the callee that a premise of that body proves, for its
-    // subject is abstract at the call, `Self is C<..>` among them, or the base `C<..>`, of a requirement or a virtual whose body the call does not see. Which of them lead to which the asking body decides at each call (MirOrigins.Reaches).
-    private List<List<BoundOrigin>> AbstractNames(FunctionKoto? callee, Subst? types, ReadOnlySpan<BoundType> written, RetentionView view)
+    // subject is abstract at the call, `Self is C<..>` of a requirement whose body the call does not see among them. Which of them lead to which the asking body decides at each call (MirOrigins.Reaches).
+    internal List<List<BoundOrigin>> AbstractNames(FunctionKoto? callee, Subst? types, ReadOnlySpan<BoundType> written, RetentionView view)
     {
         var groups = new List<List<BoundOrigin>>();
         foreach (var type in written)
@@ -517,9 +517,9 @@ public sealed partial class Binding
             groups.AddRange(this.AbstractNames(type, view));
         }
 
-        if (callee is not null && types is { Declaring: { } reference } && this.types.RunsUnseen(HirTables.Symbol(callee)!, types))
+        if (callee is { IsRequirement: true } && types is { Self: { HasAbstractPart: true } self, Declaring: { } reference })
         {
-            Add(this.PremiseNames(types.Self ?? reference, reference, identity: false));
+            Add(this.PremiseNames(self, reference, identity: false));
         }
 
         var nested = callee is not null && this.types.IsNested(HirTables.Symbol(callee)!);
@@ -551,22 +551,25 @@ public sealed partial class Binding
         }
     }
 
-    // The groups of the abstract Types that stand in a Type: the names of each, with those of the form that the premises of the asking body give it.
-    private IEnumerable<List<BoundOrigin>> AbstractNames(BoundType type, RetentionView view)
+    // The groups of the Types in a Type that show no code: an abstract one's names, with those of the form that the premises of the asking body give it, and an open one's.
+    private List<List<BoundOrigin>> AbstractNames(BoundType type, RetentionView view)
     {
-        foreach (var hidden in this.Positions(type).ToArray().Select(static x => x.Hidden).OfType<BoundType>())
+        var groups = Array.ConvertAll(this.types.OpenTargets(type).ToArray(), open => this.NamesOf(open).Distinct().ToList()).ToList();
+        foreach (var place in this.Positions(type).ToArray())
         {
-            var every = this.AtEvery(hidden);
-            if (this.PremiseNames(ReferenceEquals(this.InView(every, view), every) ? hidden : every, this.InView(hidden, view), identity: true) is { Count: > 1 } names)
+            if (place.Hidden is { } hidden)
             {
-                yield return names;
+                var every = this.AtEvery(hidden);
+                groups.Add(this.PremiseNames(ReferenceEquals(this.InView(every, view), every) ? hidden : every, this.InView(hidden, view), identity: true));
             }
         }
+
+        return groups.FindAll(static x => x.Count > 1);
     }
 
     // The same of the Types that a condition names: a Contract reference and a signature stand for no value, their parts do.
-    private IEnumerable<List<BoundOrigin>> AbstractNames(ConstraintKind kind, BoundType subject, BoundType required, RetentionView view)
-        => ((BoundType[])[subject, .. kind == ConstraintKind.TypeIdentity ? [required] : required.Components]).SelectMany(x => this.AbstractNames(x, view));
+    private List<List<BoundOrigin>> AbstractNames(ConstraintKind kind, BoundType subject, BoundType required, RetentionView view)
+        => [.. ((BoundType[])[subject, .. kind == ConstraintKind.TypeIdentity ? [required] : required.Components]).SelectMany(x => this.AbstractNames(x, view))];
 
     // The names of a premise, `one is other`. SPEC 8.2.1: an identity with a Type that has no Origin and no abstract part holds for every Origin argument of a projection, so it names none.
     private List<BoundOrigin> PremiseNames(BoundType one, BoundType other, bool identity)
@@ -593,7 +596,7 @@ public sealed partial class Binding
 
     // SPEC 15.6.4, the names of a Type: the Origins that it writes, in the signatures of its Function parts and behind a raw layer too, and the content of each Type parameter in it; of an
     // unresolved projection also those of its Contract reference. No name is what each use chooses, a family's parameter or `static`.
-    private IEnumerable<BoundOrigin> NamesOf(BoundType type)
+    internal IEnumerable<BoundOrigin> NamesOf(BoundType type)
         => this.IdentityOrigins(type).SelectMany(x => x.Projection is { } projection ? [x.Content, .. this.NamesOf(projection.Components[1])] : (BoundOrigin[])[x.Content])
             .Where(x => x is { IsPerCall: false, Kind: not OriginKind.Static } && !this.NamesFamilyParameter(x));
 

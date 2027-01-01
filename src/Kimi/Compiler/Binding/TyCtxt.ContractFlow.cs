@@ -104,6 +104,48 @@ internal sealed partial class TyCtxt
     internal ContractFlow Premises(BoundType callee, BoundType signature, BindingSymbol? owner, ReadOnlySpan<PairCase> view)
         => this.ValueContract(callee, signature, binding.EffectPremises(owner), view);
 
+    /// <summary>Adds what a body knows of the names that it is given (SPEC 15.6.4): each that its declaration lets outlive another, and, as one, those of each thing that may bring code which the body does not see, for whoever
+    /// calls may know them as one: an abstract Type, an open one or a Function Type in the Type of a parameter, or a premise (Binding.AbstractNames, HandedBy). Its result is not given to it.</summary>
+    /// <param name="definition">The definition whose body asks, which is nested in no other.</param>
+    /// <param name="cases">The Semantics case it is read in.</param>
+    /// <param name="pairs">What receives them: a Loan at the first may come to the second where the third leads there.</param>
+    internal void AddGiven(BindingSymbol definition, ReadOnlySpan<PairCase> cases, List<(BoundOrigin From, BoundOrigin To, BoundOrigin With)> pairs)
+    {
+        var flow = this.Premises(definition, null, definition, cases);
+        for (var from = 0; from < flow.Origins.Length; from++)
+        {
+            for (var to = 0; to < flow.Origins.Length; to++)
+            {
+                if (from != to && flow.Has(flow.Rows, from, to))
+                {
+                    pairs.Add((flow.Origins[from], flow.Origins[to], flow.Origins[to]));
+                }
+            }
+        }
+
+        var declaration = (FunctionKoto)definition.Declaration;
+        var view = new Binding.RetentionView(binding.ConstraintScope(declaration), this.CasesOf((Subst?)null, cases));
+        this.retentionBounds.Clear();
+        this.retentionSubjects.Clear();
+        if (this.Instances(definition, null, out var inputs) is null ||
+            !binding.HandedSignatures(this.StatedScope(definition), inputs, [], this.retentionBounds, this.retentionSubjects, Binding.KeptCases(declaration, null, view.Cases)))
+        {
+            return; // A signature that did not form, or is past a limit: its own record stands, or whoever calls has the limit's.
+        }
+
+        var groups = binding.AbstractNames(declaration, null, inputs, view);
+        groups.AddRange(this.HandedBy(this.InputsInView(inputs, view), BoundType.Unit, null, null, view).Select(x => binding.NamesOf(x.Signature).Concat(x.Instance is { } value ? binding.NamesOf(value) : []).Distinct().ToList()));
+        foreach (var group in groups)
+        {
+            _ = group.RemoveAll(x => x.OwnedType is { } hidden && !this.Carries(hidden, definition));
+            for (var i = 0; group.Count > 1 && i < group.Count; i++)
+            {
+                var next = group[(i + 1) % group.Count];
+                pairs.Add((group[i], next, next));
+            }
+        }
+    }
+
     /// <summary>Gets the callables that a contract hands its body whose own contract is known, each with what its declarations say of it: a
     /// Closure and an Item. The others are groups (<see cref="ContractFlow.StatedUnseen"/>).</summary>
     /// <param name="flow">The contract's graph.</param>
@@ -236,7 +278,7 @@ internal sealed partial class TyCtxt
 
     /// <summary>Gets the Origin of the calling body that a node of a contract stands for.</summary>
     /// <param name="origin">The node's Origin, no meet.</param>
-    /// <param name="behind">What the call gives the contract (<see cref="BehindContract"/>).</param>
+    /// <param name="behind">What the call gives the contract (<see cref="BehindContract"/>); of a destroyed part, the Type of its Place as what the placeholders count.</param>
     /// <returns>The Origin; null for a hidden part.</returns>
     internal BoundOrigin? OriginBehind(BoundOrigin origin, in (BoundType? Closure, Subst? Subst) behind)
     {

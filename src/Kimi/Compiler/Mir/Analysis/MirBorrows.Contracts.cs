@@ -25,13 +25,12 @@ internal sealed partial class MirBorrows
     private readonly List<int> graphStanding = [];
     private readonly List<(short From, short To)> unseenPairs = []; // What this body lets the callables of one graph relate that no one sees.
     private readonly List<(short From, short To)> barredPairs = []; // What no Loan of this body does at the call (AddBarred).
-    private readonly List<(short Node, bool Open)> barring = []; // The atoms that AddBarred asks of, each once for every Origin that its Type names; Open: one that takes.
     private readonly List<short> meeting = []; // The nodes of one group, or of one graph, each once.
     private readonly List<FlowTie> ties = [];
     private readonly List<PositionPair> standPairs = []; // AddStands' and AddRetained's.
     private readonly List<(int Member, int Choice, BoundOrigin? Origin)> groupEnds = []; // What the nodes of a group stand for in this body, then ~n for its entry n, whose nodes above do.
     private readonly List<(int From, int To)> groupPairs = []; // Which of them bring a Loan to which entry.
-    private readonly List<(BoundOrigin From, BoundOrigin To, BoundOrigin With)> formedPairs = []; // What the nested bodies form, once a group asks (formedRead).
+    private readonly List<(BoundOrigin From, BoundOrigin To, BoundOrigin With)> formedPairs = []; // What the nested bodies form and the body is given, once a group asks (formedRead).
     private bool formedRead;
 
     // What the original's contract is worth to the implementation bound: past the depth limit it decides nothing (DECISIONS R7-M306).
@@ -59,13 +58,14 @@ internal sealed partial class MirBorrows
     }
 
     /// <summary>Forms the graph of one `drop` body that a destruction runs, or of an erased one. No one sees what an erased one does, so the part's
-    /// places are one group; a group of a known one is decided so too, for a number says nothing of this body.</summary>
+    /// names are one group, which this body decides as at a call; a group of a known one is not decided: each of it leads to each other.</summary>
     /// <param name="drop">The `drop`; null for an erased destruction.</param>
     /// <param name="part">The part of the destroyed Place's Type that it destroys, numbered with it.</param>
     /// <param name="whole">The Place's Type, numbered (<see cref="TyCtxt.Numbered"/>).</param>
+    /// <param name="type">The Place's Type as the body has it.</param>
     /// <param name="site">The Drop's site.</param>
     /// <returns>The graph's number, for <see cref="Flow(int)"/>.</returns>
-    internal int FormFlow(BindingSymbol? drop, BoundType part, BoundType whole, SourceRef site)
+    internal int FormFlow(BindingSymbol? drop, BoundType part, BoundType whole, BoundType type, SourceRef site)
     {
         var contract = drop is null ? ContractFlow.None : types.Premises(drop, types.Synthesized(drop, part, [], []), this.body.Key.Decl, cases.View);
         var row = this.contracts.Flow(this.program, contract);
@@ -97,22 +97,22 @@ internal sealed partial class MirBorrows
         this.graphStarts.Add(places.Length); // No result.
         this.barredPairs.Clear();
         this.unseenPairs.Clear();
-        for (var start = 0; start < row.Unseen.Length; start += contract.GroupWords)
-        {
-            this.GatherGroup(row.Unseen.Slice(start, contract.Words));
-            foreach (var from in this.meeting)
-            {
-                this.AddUnseenPairs(from, row, start);
-            }
-        }
-
         if (drop is null)
         {
             this.GatherNodes(first);
-            this.AddPairs(this.graphEdges);
+            this.AddErased(places, type, site);
         }
         else
         {
+            for (var start = 0; start < row.Unseen.Length; start += contract.GroupWords)
+            {
+                this.GatherGroup(row.Unseen.Slice(start, contract.Words));
+                foreach (var from in this.meeting)
+                {
+                    this.AddUnseenPairs(from, row, start);
+                }
+            }
+
             this.AddEdges(contract, this.contracts.Decide(row, this.unseenPairs, this.barredPairs), first);
         }
 
@@ -383,24 +383,63 @@ internal sealed partial class MirBorrows
     // What a call gives its contract, once Reaches answers for this view.
     private (BoundType? Closure, Subst? Subst) BeginGroups(in MirTerminator call, SourceRef site)
     {
+        this.BeginGroups(site);
+        return types.BehindContract(call.Callee.Symbol, call.Callee.Subst, call.Callee.Kind == MirCalleeKind.Value ? cases.TypeOf(call.Operand) : null, cases.View);
+    }
+
+    // Lets Reaches answer for this view.
+    private void BeginGroups(SourceRef site)
+    {
         if (!this.formedRead)
         {
             this.formedRead = true;
             this.contracts.AddFormed(this.program, this.body, this.view, this.formedPairs);
+            if (this.body.Key.Decl is { } definition && !types.IsNested(definition))
+            {
+                types.AddGiven(definition, cases.View, this.formedPairs);
+            }
+
             this.origins.BeginReaches(this.body, this.view, CollectionsMarshal.AsSpan(this.formedPairs), site);
         }
-
-        var callable = call.Callee.Kind == MirCalleeKind.Value ? cases.TypeOf(call.Operand) : null;
-        return types.BehindContract(call.Callee.Symbol, call.Callee.Subst, callable, cases.View);
     }
 
-    // SPEC 15.3.6, 15.6.5: the caller chose each abstract Type of this body before a region of the body began, so what stands at a region does not come to such a Type's own atom, unless the
-    // region leads to some fixed Origin of the body. A Type whose name holds a region that leads to none takes itself (SPEC 15.2.3), and so does each whose name the call leaves its callee.
+    // SPEC 15.6.4, 16.3, a destruction that no one sees: an edge between the gathered nodes, each a place of the part, where this body lets the Origin of the one lead to that of the other. `type`: the
+    // Type of the Place, whose positions the part's numbers count.
+    private void AddErased(ReadOnlySpan<OriginPlace> places, BoundType type, SourceRef site)
+    {
+        if (this.meeting.Count < 2)
+        {
+            return;
+        }
+
+        this.BeginGroups(site);
+        this.groupEnds.Clear();
+        foreach (var node in this.meeting)
+        {
+            this.AddGroupEnds(node, 0, types.PlaceOrigin(places[node])!, (type, null));
+        }
+
+        foreach (var node in this.meeting)
+        {
+            this.AddGroupEnds((short)~node, 0, types.PlaceOrigin(places[node])!, (type, null));
+        }
+
+        this.groupPairs.Clear();
+        this.origins.Reaches(CollectionsMarshal.AsSpan(this.groupEnds), site, this.groupPairs);
+        foreach (var (from, to) in this.groupPairs)
+        {
+            if (from != ~to)
+            {
+                this.graphEdges.Add(((short)from, (short)~to));
+            }
+        }
+    }
+
+    // SPEC 15.3.6, 15.6.4, 15.6.5: what the contract relates to the content of an abstract Type comes to it where this body lets its Origin lead there, as for a group.
     private void AddBarred(ContractRow row, in MirTerminator call, SourceRef site)
     {
         var contract = row.Premises;
         var nodes = contract.Origins;
-        this.barring.Clear();
         this.groupEnds.Clear();
         (BoundType? Closure, Subst? Subst) behind = default;
         for (short from = 0; from < nodes.Length; from++)
@@ -423,22 +462,19 @@ internal sealed partial class MirBorrows
 
         for (short to = 0; to < nodes.Length; to++)
         {
-            foreach (var named in types.NamedOrigins(nodes[to].OwnedType))
+            if (nodes[to].OwnedType is not null)
             {
-                var at = this.groupEnds.Count;
-                this.AddGroupEnds((short)(nodes.Length + this.barring.Count), at, named, behind);
-                this.barring.Add((to, this.groupEnds.FindIndex(at, static x => x.Origin is null) >= 0));
+                this.AddGroupEnds((short)~to, 0, nodes[to], behind);
             }
         }
 
-        this.groupEnds.Add((-1, 0, BoundOrigin.Static)); // Each fixed Origin of the body is one with it (MirOrigins.Reaches).
         this.groupPairs.Clear();
         this.origins.Reaches(CollectionsMarshal.AsSpan(this.groupEnds), site, this.groupPairs);
         for (short from = 0; from < nodes.Length; from++)
         {
-            for (short to = 0; this.Asked(from) && !this.Leads(from) && to < nodes.Length; to++)
+            for (short to = 0; this.Asked(from) && to < nodes.Length; to++)
             {
-                if (nodes[to].OwnedType is not null && this.Bars(to, nodes.Length))
+                if (nodes[to].OwnedType is not null && !this.groupPairs.Contains((from, ~to)))
                 {
                     this.barredPairs.Add((from, to));
                 }
@@ -446,19 +482,7 @@ internal sealed partial class MirBorrows
         }
     }
 
-    // Whether an abstract Type's atom takes nothing from a region: every Origin that its name holds leads to a fixed one.
-    private bool Bars(short node, int nodes)
-    {
-        var bars = true;
-        for (var i = 0; bars && i < this.barring.Count; i++)
-        {
-            bars = this.barring[i].Node != node || (!this.barring[i].Open && this.Leads(nodes + i));
-        }
-
-        return bars;
-    }
-
-    // Whether AddBarred asked of a member, and whether the answer leads it to a fixed Origin.
+    // Whether AddBarred asked of a member.
     private bool Asked(int member)
     {
         var asked = false;
@@ -468,17 +492,6 @@ internal sealed partial class MirBorrows
         }
 
         return asked;
-    }
-
-    private bool Leads(int member)
-    {
-        var leads = false;
-        for (var i = 0; !leads && i < this.groupPairs.Count; i++)
-        {
-            leads = this.groupPairs[i].From == member;
-        }
-
-        return leads;
     }
 
     // What a node of a contract stands for in this body, as AddGroupEnds has it; for an Origin that the call leaves its callee, what the call's operands have at each place of it, each a
@@ -507,7 +520,7 @@ internal sealed partial class MirBorrows
                     }
 
                     var at = this.groupEnds.Count;
-                    this.AddGiven(node, at, there.OwnedType is null ? there : BoundOrigin.Static); // A hidden part's own is fixed here.
+                    this.AddGiven(node, at, there.Content);
                     if (this.groupEnds.Count == at)
                     {
                         this.groupEnds.Add((node, at, null)); // It names an Origin of another callable alone: any one, or a region would be read as fixed.
@@ -535,7 +548,7 @@ internal sealed partial class MirBorrows
         }
     }
 
-    // What a node of a contract stands for in this body: each operand of a meet; a hidden part's Origins are fixed here, as `static` is; null for an
+    // What a node of a contract stands for in this body: each operand of a meet; a hidden part's Origins are the content of what it is rooted at; null for an
     // Origin that the call leaves its callee, which may be any: one for which the call gives nothing, so that the node stands for itself. A hidden
     // part's Origins may also be any of those that its Type names, a projection's subject and arguments (SPEC 15.2.3): in the naming run each of them is
     // another choice.
@@ -548,7 +561,7 @@ internal sealed partial class MirBorrows
 
         if (origin.Operands.Count == 0)
         {
-            var given = types.OriginBehind(origin, behind) ?? BoundOrigin.Static;
+            var given = types.OriginBehind(origin, behind) ?? origin.Content;
             if (ReferenceEquals(given, origin) && types.IsCalleeOrigin(given, null, this.body.Key.Body))
             {
                 this.groupEnds.Add((node, choice, null));
@@ -603,20 +616,6 @@ internal sealed partial class MirBorrows
             if (node >= 0 && !this.meeting.Contains(node))
             {
                 this.meeting.Add(node);
-            }
-        }
-    }
-
-    private void AddPairs(List<(short From, short To)> pairs)
-    {
-        foreach (var to in this.meeting)
-        {
-            foreach (var from in this.meeting)
-            {
-                if (from != to)
-                {
-                    pairs.Add((from, to));
-                }
             }
         }
     }

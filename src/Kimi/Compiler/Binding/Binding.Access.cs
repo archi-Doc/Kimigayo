@@ -37,7 +37,7 @@ public sealed partial class Binding
             _ => ModifierKind.Public,
         }).ExtractAccessibilityModifiers();
 
-    private static bool IsOpenStruct(Koto owner) => owner is StructKoto { Modifier: var modifier } && (modifier & ModifierKind.Open) != 0;
+    internal static bool IsOpenStruct(Koto owner) => owner is StructKoto { Modifier: var modifier } && (modifier & ModifierKind.Open) != 0;
 
     // SPEC 9.4.4: whether a function's API signature is judged: a Container's function, or `public main`, the one public function of a
     // document's scope (SPEC 6.1.1); no other function of a scope or body is seen outside its document.

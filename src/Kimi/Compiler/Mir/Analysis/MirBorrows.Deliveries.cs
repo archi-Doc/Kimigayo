@@ -139,7 +139,7 @@ internal sealed partial class MirBorrows
         var ((start, count), deep) = this.DropBodies(part);
         for (var i = start; i < start + count; i++)
         {
-            var flow = this.Flow(this.FormFlow(this.dropBodies[i].Drop, this.dropBodies[i].Part, whole, site));
+            var flow = this.Flow(this.FormFlow(this.dropBodies[i].Drop, this.dropBodies[i].Part, whole, cases.TypeOf(place), site));
             this.Stand(flow, 0, MirOperand.Copy(place));
         }
 
