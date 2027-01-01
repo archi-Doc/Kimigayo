@@ -219,12 +219,12 @@ public sealed partial class SnapshotTest
             Assert.Equal(written.Length != 0, done.Begun);
             var results = new Dictionary<int, (WriteOutcome Outcome, bool Simply, string?[] Kept)>();
 
-            // Every replacement in place is held from before the first write to its own end.
-            bool InPlace(int i) => excludes && before[i] is not null && after[i] is not null;
-            bool ShutOut(int i) => written.Contains(i) && InPlace(i) && !results.ContainsKey(i);
+            // Every file that is replaced or deleted through a handle is held from before the first write to its own end.
+            bool ByHandle(int i) => excludes && before[i] is not null;
+            bool ShutOut(int i) => written.Contains(i) && ByHandle(i) && !results.ContainsKey(i);
             foreach (var i in written)
             {
-                results[i] = InPlace(i) ? this.WriteInPlace(i, after[i], Comes) : this.Move(i, before[i], after[i], Comes);
+                results[i] = ByHandle(i) ? this.WriteByHandle(i, after[i], Comes) : this.Move(i, before[i], after[i], Comes);
                 if (results[i].Outcome == WriteOutcome.Written)
                 {
                     this.known[i] = after[i];
@@ -318,10 +318,10 @@ public sealed partial class SnapshotTest
             return text == "?" ? null : text is null ? DiskReader.Absent(file.Value) : new() { Content = SourceContent.FromBytes(Encoding.UTF8.GetBytes(text)) };
         }
 
-        // One document in place: nobody comes between, and where the host fails once the old text goes back.
-        private (WriteOutcome Outcome, bool Simply, string?[] Kept) WriteInPlace(int i, string? after, Func<int, int, bool> comes)
+        // One document through its handle: nobody comes between, and where the host fails once the old text stands.
+        private (WriteOutcome Outcome, bool Simply, string?[] Kept) WriteByHandle(int i, string? after, Func<int, int, bool> comes)
         {
-            if (comes(i, 1))
+            if (comes(i, after is null ? 0 : 1))
             {
                 this.met(Met.InPlaceFails);
                 return (WriteOutcome.NotWritten, false, []);

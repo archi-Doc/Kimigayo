@@ -30,6 +30,52 @@ public sealed partial class SnapshotTest
         Assert.Equal([(this.In("new.kimi").Value, false, true), (this.In("t.kimi").Value, true, false)], known.ChangedIn(Close(project))!);
     }
 
+    // A project that is forgotten takes with it what no other one speaks of, whatever its last state had. What another one reads, or what stands in a folder that it lists,
+    // stays as it was known: also where that one does not load just now, and where it was told by the project that goes.
+    [Fact]
+    public void WhatNoProjectSpeaksOfIsForgotten()
+    {
+        var app = this.WriteProject("App", string.Empty, ("a.kimi", "// 1"), ("b.kimi", "// 1"));
+        var (known, settings) = (new KnownFiles(), File.ReadAllText(app));
+        var (a, b, c, lone, lib) = (this.In("a.kimi"), this.In("b.kimi"), this.In("c.kimi"), this.In("a.kimi").Value, this.In("Lib.kimiproj").Value);
+        File.WriteAllText(lib, settings);
+        known.Tell(Close(lone), true, [], 1);
+        Assert.Equal((true, false, false), Known());
+        known.Tell(Close(app), true, [], 2);
+        Assert.Equal((true, true, true), Known());
+        known.Forget(this.In("App.kimiproj"));
+        Assert.Equal((true, false, false), Known());
+        Assert.Equal((1, 0), (known.NumberOf(a), known.NumberOf(c)));
+
+        // App does not load any more when it goes.
+        known.Tell(Close(app), true, [], 3);
+        File.WriteAllText(app, "Targets=");
+        known.Tell(Close(app), true, [this.In("App.kimiproj")], 4);
+        Assert.Equal((true, true, true), Known());
+        known.Forget(this.In("App.kimiproj"));
+        Assert.Equal((true, false, false), Known());
+        Assert.Null(known.StateOf(this.In("App.kimiproj")));
+
+        // Lib does not load when App goes, and c came since it was told of the folder.
+        File.WriteAllText(app, settings);
+        known.Tell(Close(lib), true, [], 5);
+        File.WriteAllText(lib, "Targets=");
+        known.Tell(Close(lib), true, [this.In("Lib.kimiproj")], 6);
+        this.Write("App/c.kimi", "// 1");
+        known.Tell(Close(app), true, [c], 7);
+        known.Forget(this.In("App.kimiproj"));
+        this.Write("App/c.kimi", "// 2");
+        File.WriteAllText(lib, settings);
+        Assert.Equal([(lib, true, true), (c.Value, true, true)], known.ChangedIn(Close(lib))!);
+
+        known.Forget(this.In("Lib.kimiproj"));
+        known.Forget(a);
+        Assert.Equal((false, false, false), Known());
+        Assert.Null(known.ChangedIn(Close(app)));
+
+        (bool A, bool B, bool C) Known() => (known.StateOf(a) is not null, known.StateOf(b) is not null, known.StateOf(c) is not null);
+    }
+
     // Design of stage 4a, 4.1, 4.2: with each file stands the number of the answer since which the client knows it so. What stands as before keeps its number, and so does
     // what changed and was not named; a file is known from the first answer that speaks of it; an own write has the number of its answer.
     [Fact]

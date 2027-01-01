@@ -109,7 +109,7 @@ internal sealed record ApplyAnswer
         DocumentItem[] documents = [.. done.Documents.Select(Item).OrderBy(static x => x.Outcome).ThenBy(static x => x.Why is null)];
         TryAnswer[] checks = [.. call.Candidate.Begun.Values];
         var standing = after?.Standing is { } state ? held.Number(project, state.Id) : null;
-        var left = done.Standing is null || done.Whole ? [] : ApplyPlan.Decide(call.From.Snapshot, call.Candidate.Snapshot, done.Standing.StateOf, x => project.Known.StateOf(x, asked.Answer)).Documents;
+        var left = done.Standing is null || done.Whole ? [] : ApplyPlan.Decide(call.From.Snapshot, call.Candidate.Snapshot, done.Standing.StateOf, x => client.Known.StateOf(x, asked.Answer)).Documents;
         var passes = Array.TrueForAll(left, static x => x.Decision != ApplyDecision.Conflict);
         EditedItem[] stands = after is null || outcome is not null ? [] : [.. done.Documents.Where(static x => x.Hinders).SelectMany(Stands)];
         return new()
@@ -172,7 +172,7 @@ internal sealed record ApplyAnswer
         // What stands against the writing of a document, as a sentence about it.
         string Conflict(AppliedDocument x)
         {
-            var (known, since) = (project.Known.StateOf(x.File), project.Known.NumberOf(x.File));
+            var (known, since) = (client.Known.StateOf(x.File), client.Known.NumberOf(x.File));
             return x switch
             {
                 { Decision: ApplyDecision.Write, Result.Problem: WriteProblem.InUse } => "is used by another program",
@@ -197,7 +197,7 @@ internal sealed record ApplyAnswer
         // How a document stands, against the state in which the client last knew it; where that is so, against the one from which it was to be written.
         IEnumerable<EditedItem> Stands(AppliedDocument x)
         {
-            var known = project.Known.StateOf(x.File);
+            var known = client.Known.StateOf(x.File);
             var (before, since) = known is null || x.Standing?.SameDocument(known) == true ? (x.Before, from) : (known, null);
             return before is null || x.Standing is null || PathChange.Same(before, x.Standing) ? [] :
                 EditedItem.Of([new(x.File, before, x.Standing, null)], folder).Select(y => y with { Change = y.Change == DocumentChange.ReplacedWhole ? DocumentChange.Edited : y.Change, Since = since });

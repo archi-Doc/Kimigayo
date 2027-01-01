@@ -94,7 +94,7 @@ internal sealed class TryTool(ClientStates client)
                         number,
                         project.Input,
                         session.IsProjectFile ? below ??= ProjectsBelow.Look(client.Folder, stop) : null,
-                        now ? project.Known.ChangedIn(state.Snapshot) : null,
+                        now ? client.Known.ChangedIn(state.Snapshot) : null,
                         compared is null ? null : (after.Number(project, compared.Id), UnitDifference.Of(compared.Snapshot, earlier ??= Earlier(compared.Snapshot), state.Snapshot, check.Document.Units, compared == basis ? x.Changes : null))) with
                     {
                         Edited = x.Changes is null ? null : AnswerList<EditedItem>.Of(EditedItem.Of(x.Changes, Path.GetDirectoryName(project.Input.Value)!)) with { Since = edited },

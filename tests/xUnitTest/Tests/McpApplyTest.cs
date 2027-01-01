@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using Kimi.Checking;
@@ -43,7 +44,7 @@ public sealed partial class McpApplyTest : IDisposable
         Assert.Equal("A.kimi Written, B.kimi Written, C.kimi Written", Told(call));
         Assert.Equal("A.kimi=// A1, C.kimi=// C", this.Sources());
         var project = call.Candidate.Project;
-        Assert.Equal((4, 4, 4, 1), (project.Known.NumberOf(this.In("A.kimi")), project.Known.NumberOf(this.In("B.kimi")), project.Known.NumberOf(this.In("C.kimi")), project.Known.NumberOf(this.In("App.kimiproj"))));
+        Assert.Equal((4, 4, 4, 1), (this.client.Known.NumberOf(this.In("A.kimi")), this.client.Known.NumberOf(this.In("B.kimi")), this.client.Known.NumberOf(this.In("C.kimi")), this.client.Known.NumberOf(this.In("App.kimiproj"))));
         Assert.Equal((true, false, 3), (project.Lineage.Stood(call.Candidate.Id), project.Lineage.WasShown(call.Candidate.Id), this.client.Answers));
 
         var after = this.applies.Follow(call);
@@ -238,6 +239,51 @@ public sealed partial class McpApplyTest : IDisposable
         Assert.Equal("A.kimi Already", Told(this.Apply(first)));
     }
 
+    // A candidate that the client wrote with its own editor stood as one that was applied did: what comes from it is written from there, and what the user takes back of it
+    // is not written again from the older one that was applied.
+    [Fact]
+    public void WhatTheClientWroteItselfStoodToo()
+    {
+        this.Write("C.kimi", "// C0");
+        var s3 = this.Edit(this.Take(), ("A.kimi", "// A3"));
+        this.Apply(this.Ready(s3).Request!);
+        var s4 = this.Edit(s3, ("B.kimi", "// B4"));
+        this.Write("B.kimi", "// B4");
+        Assert.Equal(s4, this.Take());
+        var next = this.Ready(this.Edit(s4, ("B.kimi", "// B5")));
+        Assert.Equal((s4, "B.kimi"), (next.Request!.From, Assert.Single(next.Request.Documents.Write)));
+
+        this.Write("B.kimi", "// B0");
+        Assert.Equal(s3, this.Take(out var changed));
+        Assert.Equal(["B.kimi"], changed);
+        Assert.Equal((NoRequest.Otherwise, s4, "B.kimi"), (this.Ready(s4).Why, this.Ready(s4).From, Assert.Single(this.Ready(s4).Documents).File));
+        var other = this.Ready(this.Edit(s4, ("C.kimi", "// C1")));
+        Assert.Equal((s4, "C.kimi"), (other.Request!.From, Assert.Single(other.Request.Documents.Write)));
+        Assert.Equal("C.kimi Written", Told(this.Apply(other.Request)));
+        Assert.Equal("A.kimi=// A3, B.kimi=// B0, C.kimi=// C1", this.Sources());
+    }
+
+    // A request that is sent twice writes nothing, and says nothing of what came behind it: S4 that stands is edited from there, and S4 that the user took back is not offered.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ARequestThatIsSentTwiceGoesNowhere(bool send)
+    {
+        var s3 = this.Edit(this.Take(), ("A.kimi", "// A3"));
+        var first = this.Ready(s3).Request!;
+        this.Apply(first);
+        var s4 = this.Edit(s3, ("B.kimi", "// B4"));
+        this.Apply(this.Ready(s4).Request!);
+        Assert.Equal("A.kimi Already", Told(this.Apply(first, send)));
+        Assert.Equal(s4, this.Ready(this.Edit(s4, ("B.kimi", "// B5"))).Request!.From);
+
+        this.Write("B.kimi", "// B0");
+        Assert.Equal("A.kimi Already", Told(this.Apply(first, out var after)));
+        Assert.Equal((s3, "B.kimi"), (after.Standing!.Id[..HeldStates.Digits], Names(after.Changed)));
+        Assert.DoesNotContain(after.Next, static x => x.Ready.Request is not null);
+        Assert.Equal((NoRequest.Otherwise, s4, "B.kimi"), (this.Ready(s4).Why, this.Ready(s4).From, Assert.Single(this.Ready(s4).Documents).File));
+    }
+
     // Settled design 2.4: a disk that is not the candidate made last says so until this one was written, also where another document keeps the disk from being it.
     [Theory]
     [InlineData(false)]
@@ -370,8 +416,80 @@ public sealed partial class McpApplyTest : IDisposable
         Assert.Equal(s0, this.Take());
         Assert.Equal(11, this.client.Answers);
         var project = Assert.Single(this.client.Held.States, static x => !x.Project.Input.Value.EndsWith("lone.kimi", StringComparison.Ordinal)).Project;
-        Assert.Equal(11, project.Known.NumberOf(this.In("A.kimi")));
+        Assert.Equal(11, this.client.Known.NumberOf(this.In("A.kimi")));
         Assert.False(project.Lineage.IsCandidate(asked.Candidate));
+    }
+
+    // Settled design 6.7: one client is one reader. What its apply wrote on the one project is known on the other, under another spelling too, so the user's undo is not written
+    // over by the request of that one, and the answer tells it.
+    [Theory]
+    [InlineData("Lib.kimiproj", true)]
+    [InlineData("Lib.kimiproj", false)]
+    [InlineData("A.kimi", true)]
+    [InlineData("A.kimi", false)]
+    public void WhatIsWrittenIsKnownOnEveryProject(string other, bool send)
+    {
+        File.Copy(this.In("App.kimiproj").Value, this.In("Lib.kimiproj").Value);
+        other = OperatingSystem.IsWindows() ? $"../{Path.GetFileName(this.directory).ToUpperInvariant()}/{other}" : other;
+        var (one, two) = (this.Take(), this.Take(out _, other));
+        var (first, second) = (this.Ready(this.Edit(one, ("A.kimi", "// A1"))).Request!, this.Ready(this.Edit(two, ("A.kimi", "// A1"))).Request!);
+        Assert.Equal("A.kimi Written", Told(this.Apply(first, send)));
+        Assert.Equal("A.kimi Already", Told(this.Apply(second, false)));
+        this.Write("A.kimi", "// A0");
+        Assert.Equal("A.kimi Conflict", Told(this.Apply(second, out var after)));
+        Assert.Equal("A.kimi", Names(after.Changed));
+        Assert.Equal("A.kimi=// A0, B.kimi=// B0", this.Sources());
+
+        // Told once, it is known on both; who means it asks again.
+        this.Take(out var changed);
+        Assert.Empty(changed);
+        Assert.Equal("A.kimi Conflict", Told(this.Apply(second)));
+        Assert.Equal("A.kimi Written", Told(this.Apply(second with { Answer = this.client.Answers })));
+    }
+
+    // What an answer on the one project told, a request on the other that was formed before does not know: here the user's text, which went again before the request came.
+    [Fact]
+    public void WhatAnAnswerOnAnotherProjectToldCounts()
+    {
+        File.Copy(this.In("App.kimiproj").Value, this.In("Lib.kimiproj").Value);
+        this.Take();
+        var asked = this.Ready(this.Edit(this.Take(out _, "Lib.kimiproj"), ("A.kimi", "// A1"))).Request!;
+        this.Write("A.kimi", "// user");
+        this.Take(out var changed);
+        Assert.Equal(["A.kimi"], changed);
+        this.Write("A.kimi", "// A0");
+        Assert.Equal("A.kimi Conflict", Told(this.Apply(asked)));
+        Assert.Equal("A.kimi=// A0, B.kimi=// B0", this.Sources());
+    }
+
+    // With its last state a project goes, and no content of it is kept: not of the last state, here one that does not load, nor of what was known of its files before.
+    [Fact]
+    public void AForgottenProjectLeavesNoContent()
+    {
+        this.Write("other/lone.kimi", "// 0");
+        var lone = this.Take(out _, "other/lone.kimi");
+        var gone = Begin(this);
+        for (var i = 1; i < 8; i++)
+        {
+            this.Call($"{{\"project\":\"other/lone.kimi\",\"base\":\"{lone}\",\"edits\":[[{{\"document\":\"lone.kimi\",\"content\":\"// {i}\"}}]]}}"); // No answer on the disk's state.
+        }
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.Single(this.client.Held.States.Select(static x => x.Project).Distinct());
+        Assert.Equal((null, 0), (this.client.Known.StateOf(this.In("A.kimi")), this.client.Known.NumberOf(this.In("A.kimi"))));
+        Assert.DoesNotContain(gone, static x => x.IsAlive);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static WeakReference[] Begin(McpApplyTest test)
+        {
+            test.Take();
+            var first = test.client.Held.States[0].Snapshot;
+            test.Write("App.kimiproj", "Targets=");
+            test.Take();
+            return [new(first), new(first.StateOf(test.In("A.kimi"))), new(test.client.Held.States[0].Snapshot)];
+        }
     }
 
     private static string Told(ApplyCall call)
@@ -399,9 +517,9 @@ public sealed partial class McpApplyTest : IDisposable
 
     private string Take() => this.Take(out _);
 
-    private string Take(out string[] changed)
+    private string Take(out string[] changed, string project = "App.kimiproj")
     {
-        var json = this.Call("{\"project\":\"App.kimiproj\"}");
+        var json = this.Call($"{{\"project\":\"{project}\"}}");
         changed = json.TryGetProperty("changed", out var list) ? [.. list.GetProperty("items").EnumerateArray().Select(static x => x.GetProperty("file").GetString()!)] : [];
         return Number(json);
     }
@@ -409,12 +527,12 @@ public sealed partial class McpApplyTest : IDisposable
     // A document without a text is deleted; one that is not in the state is made.
     private string Edit(string state, params (string Document, string? Text)[] edits)
     {
-        var held = Assert.Single(this.client.Held.States, x => x.Id.StartsWith(state, StringComparison.Ordinal)).Snapshot;
+        var held = Assert.Single(this.client.Held.States, x => x.Id.StartsWith(state, StringComparison.Ordinal));
         return Number(this.Call(JsonSerializer.Serialize(new
         {
-            project = "App.kimiproj",
+            project = held.Project.Input.Value,
             @base = state,
-            edits = new[] { edits.Select(x => x.Text is null ? new { document = x.Document, delete = true } : held.StateOf(this.In(x.Document))!.Absent ? new { document = x.Document, create = x.Text } : (object)new { document = x.Document, content = x.Text }) },
+            edits = new[] { edits.Select(x => x.Text is null ? new { document = x.Document, delete = true } : held.Snapshot.StateOf(this.In(x.Document))!.Absent ? new { document = x.Document, create = x.Text } : (object)new { document = x.Document, content = x.Text }) },
         })));
     }
 

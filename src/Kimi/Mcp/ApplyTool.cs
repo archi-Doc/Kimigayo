@@ -111,15 +111,15 @@ internal sealed class ApplyTool(ClientStates client)
         }
 
         // The request was formed without what a later answer told: of such a document it knows nothing.
-        var done = project.Session.Apply(from.Snapshot, candidate.Snapshot, x => project.Known.StateOf(x, asked.Answer), writer, stop);
+        var done = project.Session.Apply(from.Snapshot, candidate.Snapshot, x => client.Known.StateOf(x, asked.Answer), writer, stop);
         foreach (var document in done.Documents.Where(static x => x.Result?.Outcome == WriteOutcome.Written))
         {
-            project.Known.Write(document.File, document.After!, client.Answers + 1);
+            client.Known.Write(document.File, document.After!, client.Answers + 1);
         }
 
         if (done.Whole)
         {
-            project.Lineage.Apply(candidate.Id);
+            project.Lineage.Apply(candidate.Id, done.Begun);
         }
 
         return new(from, candidate, documents, null, done);
@@ -138,7 +138,7 @@ internal sealed class ApplyTool(ClientStates client)
             standing,
             held,
             released,
-            standing is null ? null : project.Known.ChangedIn(standing.Snapshot),
+            standing is null ? null : client.Known.ChangedIn(standing.Snapshot),
             !done.Whole || standing is null ? [] : [.. others.Select(x => (x, client.Request(x, held, client.Answers + 1, null, standing.Snapshot)))],
             Sent);
 

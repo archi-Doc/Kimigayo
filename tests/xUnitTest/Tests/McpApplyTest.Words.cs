@@ -46,7 +46,11 @@ public sealed partial class McpApplyTest
         var (text, json) = AnswerPage.Cut(ApplyAnswer.Create(asked, call, null, this.client), out _);
         Assert.Equal($"APPLIED: 1 document written, 1 deleted. The files are candidate {s3} now, which was ACCEPTED.\nProject {asked.Project}. Files are named from {asked.Project[..^"/App.kimiproj".Length]}.\n\nDOCUMENTS (2) that candidate {s3} changes:\nA.kimi: written\nB.kimi: deleted\n", text);
         McpTestClient.AssertForms(JsonElement.Parse(json), text, AnswerPage.Maximum, "apply");
-        Assert.Equal((2, 3), (this.client.Answers, call.Candidate.Project.Known.NumberOf(this.In("A.kimi"))));
+        Assert.Equal((2, 3), (this.client.Answers, this.client.Known.NumberOf(this.In("A.kimi"))));
+
+        // A state that only an apply has shown since it was let go has no check of its own.
+        call.Candidate.Begun.Clear();
+        Assert.Equal($"APPLIED: 1 document written, 1 deleted. The files are candidate {s3} now, which was not checked.", ApplyAnswer.Create(asked, call, null, this.client).Message);
     }
 
     // Chapter 12: a text that UTF-8 cannot hold is refused before anything is written. No entry of a window takes one, so the candidate is made by hand.

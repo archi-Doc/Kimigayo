@@ -249,9 +249,10 @@ public sealed partial class McpTryTest
         Assert.Empty(await Told(client));
     }
 
-    // Each project of a connection has its own record: a file that two of them read is told by the answers of both, as is a project file.
+    // One client is one reader: a file that two of its projects read, and a project file, is told by the answer that comes first, on whichever of them. So the first answer on
+    // the second project compares in what the two share.
     [Fact]
-    public async Task AFileOfTwoProjectsIsToldByBoth()
+    public async Task AFileOfTwoProjectsIsToldOnce()
     {
         this.Project("Lib", "PackageId=\"lib\" PackageVersion=\"1\"", ("lib.kimi", Valid));
         foreach (var name in (string[])["App", "Bpp"])
@@ -261,14 +262,30 @@ public sealed partial class McpTryTest
 
         await using var client = new McpTestClient(this.directory);
         await Begin(client);
-        await Begin(client, "Bpp");
+        Assert.Empty(await Told(client, "Bpp"));
         this.Write("Lib/lib.kimi", Valid + "// 2\n");
         this.Write("App/main.kimi", "// 2\n");
         Assert.Equal([this.Spelled("Lib/lib.kimi") + " Changed"], await Told(client, "Bpp"));
-        Assert.Equal(["main.kimi Changed", this.Spelled("Lib/lib.kimi") + " Changed"], await Told(client));
+        Assert.Equal(["main.kimi Changed"], await Told(client));
         File.AppendAllText(this.At("Lib/Lib.kimiproj"), " ");
         Assert.Equal([this.Spelled("Lib/Lib.kimiproj") + " Changed"], await Told(client));
-        Assert.Equal([this.Spelled("Lib/Lib.kimiproj") + " Changed"], await Told(client, "Bpp"));
+        Assert.Empty(await Told(client, "Bpp"));
+    }
+
+    // The rest of an answer is not the last word behind an answer on another project either: that one may have told a file of both. So what the rest names is told again.
+    [Fact]
+    public async Task AnAnswerOnAnotherProjectEndsTheRest()
+    {
+        var names = this.Many(200);
+        this.Project("Other", string.Empty, ("main.kimi", Valid));
+        await using var client = new McpTestClient(this.directory);
+        await Begin(client);
+        Array.ForEach(names, x => this.Write("App/" + x, "// 2\n"));
+        var (older, _) = await client.TryAsync(new { project = "App" });
+        await Begin(client, "Other");
+        Assert.Equal(names[Changed(older).Length..].Select(static x => x + " Changed"), await this.ToldByTheRest(client, older));
+        var (later, _) = await client.TryAsync(new { project = "App" });
+        Assert.Equal(200 - Changed(older).Length, later.GetProperty("changed").GetProperty("count").GetInt32());
     }
 
     // Random users and clients beside a second computation that knows no record: what a client was told of a file is read from the names in the answers that were sent,
