@@ -1,8 +1,10 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using Kimi;
 using Kimi.Checking;
+using Xunit;
 
 namespace XunitTest;
 
@@ -22,6 +24,22 @@ internal static class TestInputs
     public static Func<InputKey, InputState> Failing(string failing, Exception failure)
         => key => !SourceIdentity.PathComparer.Equals(key.Identity.Value, failing) ? DiskReader.Read(key) :
             CheckInputSource.IsReadFailure(failure) ? InputState.Unestablished(new(failure)) : throw failure;
+
+    /// <summary>Makes a link to a folder: on Windows a junction, which needs no right that a symbolic link does.</summary>
+    /// <param name="path">The link.</param>
+    /// <param name="target">The folder.</param>
+    public static void Link(string path, string target)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Directory.CreateSymbolicLink(path, target);
+            return;
+        }
+
+        using var link = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{path}\" \"{target}\"") { RedirectStandardOutput = true })!;
+        link.WaitForExit();
+        Assert.Equal(0, link.ExitCode);
+    }
 
     /// <summary>Loads a project file, whose checks and builds then read the disk.</summary>
     /// <param name="kimigayo">The compiler service.</param>

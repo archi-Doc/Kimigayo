@@ -111,6 +111,16 @@ internal static class DependencyConfiguration
         return (IReadOnlyList<string>?)failures ?? [];
     }
 
+    /// <summary>Gives a project's own sources in command order (IMPL 20.1): the listed files that TestSources does not name, then for a test the
+    /// TestSources in ordinal order.</summary>
+    /// <param name="listed">The regular <c>*.kimi</c> files of the project directory.</param>
+    /// <param name="testSources">The resolved TestSources, or null when none is listed.</param>
+    /// <param name="test">Whether the tests' sources are asked for too.</param>
+    /// <returns>Each source, and whether it belongs to the tests alone.</returns>
+    internal static IEnumerable<(string Path, bool IsTestOnly)> OwnSources(IEnumerable<string> listed, HashSet<string>? testSources, bool test)
+        => listed.Where(x => testSources?.Contains(Path.GetFullPath(x)) != true).Select(static x => (x, false))
+            .Concat(test && testSources is not null ? testSources.Order(StringComparer.Ordinal).Select(static x => (x, true)) : []);
+
     // One reference's name, identity and source are independent.
     internal static void ValidateReference(string name, DependencyReference reference, ref List<string>? failures)
     {
