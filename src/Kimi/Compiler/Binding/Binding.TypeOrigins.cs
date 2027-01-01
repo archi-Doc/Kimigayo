@@ -847,6 +847,11 @@ public sealed partial class Binding
         }
 
         type = OccurrenceOf(type);
+        if (kept != 0 && type.Kind == BoundTypeKind.AssociatedProjection && !this.HasEvidence(type, this.scopes[work.Owner], work.Owner))
+        {
+            return; // At any depth of what a nested declaration keeps: `Box<T.Dual>` holds `T.Dual`.
+        }
+
         AddLayers(type, schema, above, ref changed);
         if (type.Kind == BoundTypeKind.AssociatedProjection)
         {
@@ -951,7 +956,7 @@ public sealed partial class Binding
     private BoundType? KeptForm(BoundType projection, BoundType type, SlotPropertyWork work)
     {
         var form = this.KeptType(projection, type) is { } kept ? this.StoredForm(kept, this.scopes[work.Owner]) : null;
-        if (form is null || this.GivesNone(type, form, this.slotStored!, work.Owner))
+        if (form is null)
         {
             return null;
         }

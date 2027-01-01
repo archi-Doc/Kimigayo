@@ -90,8 +90,9 @@ public sealed partial class Binding
         return null;
     }
 
-    // SPEC 8.3.3, 8.5.2: whether the unresolved `projection` has evidence in `scope`: the subject of each of its steps is a parameter, a pair target or a projection,
-    // proven there to conform to the step's Contract. No Contract is recursive (DECISIONS R7-M583), so those with evidence in one scope are of finitely many classes.
+    // SPEC 8.3.3, 8.5.2, 15.6.1 (PLAN G2421, G4270): whether `projection`, which stays one where `scope` reads it (StatedType, StoredForm, ProjectionReading), is a Type
+    // there: each of its steps has a parameter, a pair target or a projection as its subject, proven to conform to the step's Contract, or a premise gives it through an identity (NamedByPremise). One that is none has a record of its own: that of the subject's conformance, or of the Constraint that asks for it. It is no inline part, and a stored part gives its holder
+    // no formation row over it and none to keep. No Contract is recursive (DECISIONS R7-M583), so those with evidence in one scope are of finitely many classes.
     private bool HasEvidence(BoundType projection, BindingScope scope, Koto site)
     {
         for (var step = projection; step.Kind == BoundTypeKind.AssociatedProjection; step = step.Components[0])
@@ -99,39 +100,50 @@ public sealed partial class Binding
             var contract = this.AssociatedIdentity(step)!.Value.Contract; // the step's reference, never its declaration's own (PLAN G2646)
             if (!step.Components[0].IsProofDecided || this.ProveConstraint(step.Components[0], contract, scope, site) != ConstraintProof.Proven)
             {
-                return false;
+                return this.NamedByPremise(step, scope);
             }
         }
 
         return true;
     }
 
-    // SPEC 15.6.1, 8.3.3 (PLAN G2421): a stored Type whose own Constraint fails is not well formed; it gives its holder no formation row over a projection that has no evidence there, and its own
-    // record stands. Whether `part`, a part of what `declaration` writes at `written`, gives none over `projection`: it fails so, or a step of the projection is written there and fails. It decides
-    // what is formed, never a record. Lack of evidence alone decides nothing: `Box<U>.Label` is `U.Label`, though an identity alone tells `Box<U> is Named`.
-    private bool GivesNone(BoundType part, BoundType projection, Koto written, Koto declaration)
+    // SPEC 8.2.3, 8.6.1 (PLAN G4270): whether a premise of `scope` gives its subject a projection that stores `projection` there, as written or through an identity: where `T.Load is Named` and
+    // `T.Load is Box<U>`, `T.Load.Label` is what Box binds, `U.Tag` or a Type that holds it, though no line says `U is Tagged`. The premises are finitely many, and so is what they give.
+    private bool NamedByPremise(BoundType projection, BindingScope scope)
     {
-        var scope = this.ConstraintScope(written); // A conformance's block has its own premises.
-        if (this.HasEvidence(projection, scope, declaration))
+        var at = new UseScope(scope.Owner);
+        for (var current = HasTypeIdentity(scope) ? scope : null; current is not null; current = current.Parent)
         {
-            return false;
-        }
-
-        for (var step = projection; step.Kind == BoundTypeKind.AssociatedProjection; step = step.Components[0])
-        {
-            var contract = this.AssociatedIdentity(step)!.Value.Contract;
-            for (var i = 0; i < this.projectionUses.Count; i++)
+            if (current.Constraints is { } environment && (environment.DirectFacts.Any(Gives) || environment.DerivedFacts.Exists(x => Gives(x.Fact))))
             {
-                // One under a premise of its own is judged there.
-                if (IsWithin(this.projectionUses[i].Use, written) && ReferenceEquals(this.ConstraintScope(this.projectionUses[i].Use), scope) && this.ProjectionUse(i) is var use &&
-                    ReferenceEquals(use.Contract, contract) && this.IdentityProven(use.Type, step.Components[0], scope, out _) && this.FailsForCertain(this.Proposition(use.Type, contract), scope, declaration))
-                {
-                    return true;
-                }
+                return true;
             }
         }
 
-        return this.FailsConstraint(part, scope, declaration);
+        return false;
+
+        bool Gives(BoundConstraint fact)
+        {
+            for (var i = 0; fact is { Kind: ConstraintKind.Contract, Subject: not null } && i < fact.Contract!.Contract!.AssociatedTypes.Count; i++)
+            {
+                var (associated, declaring) = fact.Contract.Contract.AssociatedTypes[i];
+                if (!ReferenceEquals(declaring.Declaration, fact.Contract.Declaration))
+                {
+                    continue; // An ancestor's is given by the fact of that ancestor.
+                }
+
+                var given = this.types.Rebuild(this.ProjectionIdentity(fact.Subject, associated, fact.Contract), [fact.Subject, fact.Contract.Type!], null, this.AssociatedParameters(associated.Declaration).ToArray());
+                foreach (var stored in new StoredOrigins(this, this.StatedType(given, scope), ref at, default))
+                {
+                    if (stored.Origin?.Projection is { } named && this.ProvenButForOrigins(named, projection, scope))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
     }
 
     // Projection syntax and the effective shape share one identity.

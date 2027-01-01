@@ -1213,12 +1213,12 @@ public sealed partial class Binding
             }
         }
 
-        // `end` without the operands that `type` does not give (GivesNone): null where nothing is left.
+        // `end` without the operands that are no Type where `occurrence` stands (HasEvidence): null where nothing is left.
         BoundOrigin? Given(BoundOrigin end)
         {
             if (end.Kind != OriginKind.Intersection)
             {
-                return end.Projection is { } projection && FormationOwner(occurrence) is { } owner && this.GivesNone(type, projection, occurrence, owner.Declaration) ? null : end;
+                return end.Projection is { } projection && FormationOwner(occurrence) is { } owner && !this.HasEvidence(projection, this.ConstraintScope(occurrence), owner.Declaration) ? null : end;
             }
 
             BoundOrigin? given = null;
