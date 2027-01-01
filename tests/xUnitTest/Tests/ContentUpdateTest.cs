@@ -19,9 +19,9 @@ public class ContentUpdateTest
     private const string View = "struct View {origin source}\n    public let value: ref{source}/i32\n    public init(value: ref{source}/i32) => self.value = value\n";
 
     [Theory]
-    [InlineData("Shared", "func run(a: ref{origin s}/i32, b: ref{s}/i32) -> i32\n    var slot = a\n    let old = change(slot@uniq, b)\n    put(slot@uniq, a)\n    var other = b\n    flip(slot@uniq, other@uniq)\n    return old@follow + slot@follow + other@follow\n", "require run(a@ref, b@ref) == 4 else => $abort(\"shared slots\")")]
-    [InlineData("UniqueMove", "func run(a: uniq{origin s}/i32, b: uniq{s}/i32)\n    var slot = a@move\n    let old = change(slot@uniq, b@move)\n    old@follow = 10\n    slot@follow = 20\n", "run(a@uniq, b@uniq)\nrequire a == 10 and b == 20 else => $abort(\"unique slots\")")]
-    [InlineData("UniqueReverse", "func run(a: uniq{origin s}/i32, b: uniq{s}/i32)\n    var slot = a@move\n    let old = change(slot@uniq, b@move)\n    slot@follow = 20\n    old@follow = 10\n", "run(a@uniq, b@uniq)\nrequire a == 10 and b == 20 else => $abort(\"unique reverse\")")]
+    [InlineData("Shared", "func run {origin s} (a: ref{s}/i32, b: ref{s}/i32) -> i32\n    var slot = a\n    let old = change(slot@uniq, b)\n    put(slot@uniq, a)\n    var other = b\n    flip(slot@uniq, other@uniq)\n    return old@follow + slot@follow + other@follow\n", "require run(a@ref, b@ref) == 4 else => $abort(\"shared slots\")")]
+    [InlineData("UniqueMove", "func run {origin s} (a: uniq{s}/i32, b: uniq{s}/i32)\n    var slot = a@move\n    let old = change(slot@uniq, b@move)\n    old@follow = 10\n    slot@follow = 20\n", "run(a@uniq, b@uniq)\nrequire a == 10 and b == 20 else => $abort(\"unique slots\")")]
+    [InlineData("UniqueReverse", "func run {origin s} (a: uniq{s}/i32, b: uniq{s}/i32)\n    var slot = a@move\n    let old = change(slot@uniq, b@move)\n    slot@follow = 20\n    old@follow = 10\n", "run(a@uniq, b@uniq)\nrequire a == 10 and b == 20 else => $abort(\"unique reverse\")")]
     public void GenericUpdatesRequireNoOwnedConstraint(string name, string function, string use)
         => ScalarEmissionTest.EmitFixture("ContentUpdate" + name, Generic + function + Inputs + use, string.Empty);
 
@@ -38,7 +38,7 @@ public class ContentUpdateTest
     [InlineData("\n    var slot = a@follow@ref\n    var i = 0\n    while i < 2\n        _ = slot@exchange(b@follow@ref)\n        a@follow += 1\n        require slot@follow == 2 else => $abort(\"loop reference\")\n        i += 1\n", "run(a@uniq, b@uniq)\nrequire a == 3 else => $abort(\"loop\")", DiagnosticCode.PlacementActivationConflict_Kd, "a@follow += 1")]
     public void ContentUpdatesCompletelyReplaceNoHolder(string body, string use, DiagnosticCode code, string conflict)
     {
-        var c = MinimalEmissionTest.Analyze("func run(a: uniq{origin s}/i32, b: uniq{s}/i32)" + body + Inputs + use);
+        var c = MinimalEmissionTest.Analyze("func run {origin s} (a: uniq{s}/i32, b: uniq{s}/i32)" + body + Inputs + use);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.False(c.Accepts);
         MirTargetSide.Check(c, (code, new(conflict)));
@@ -52,8 +52,8 @@ public class ContentUpdateTest
     public void DependentHandleSlotsKeepIndependentExternalReferences(string mode)
     {
         var make = "View.init(n)@" + mode.ToLowerInvariant();
-        var source = View + Generic + "func run(n: ref{origin a}/i32)\n    var first = " + make + "\n    var second = " + make +
-            "\n    let kept: ref{a}/i32 = first.value\n    let old = change(first@uniq, " + make + ")\n    flip(first@uniq, second@uniq)\n    put(second@uniq, old@move)\n    require kept@follow == 7 and first.value == 7 and second.value == 7 else => $abort(\"external reference\")\nlet n = 7\nrun(n@ref)";
+        var source = View + Generic + "func run(n: ref/i32)\n    var first = " + make + "\n    var second = " + make +
+            "\n    let kept: ref{n}/i32 = first.value\n    let old = change(first@uniq, " + make + ")\n    flip(first@uniq, second@uniq)\n    put(second@uniq, old@move)\n    require kept@follow == 7 and first.value == 7 and second.value == 7 else => $abort(\"external reference\")\nlet n = 7\nrun(n@ref)";
         NativeAllocationAudit.WriteFixture("ContentUpdateHandle" + mode, source, 3, 3, 72);
     }
 
@@ -62,7 +62,7 @@ public class ContentUpdateTest
     [InlineData("    slot = b\n    b@follow = 9\n    return slot@follow\n")]
     public void RetainedOldAndNewLoansRejectParentWrites(string operations)
     {
-        var source = "func run(a: uniq{origin s}/i32, b: uniq{s}/i32) -> i32\n    var slot = a\n" + operations;
+        var source = "func run {origin s} (a: uniq{s}/i32, b: uniq{s}/i32) -> i32\n    var slot = a\n" + operations;
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.Contains(c.Problems, static issue => issue.Code.IsLoanConflict());
@@ -73,14 +73,14 @@ public class ContentUpdateTest
     [Fact]
     public void SharedStringReferencesUsePointerValues()
     {
-        var source = Generic + "func run(a: ref{origin s}/string, b: ref{s}/string)\n    var first = a\n    var second = b\n    let old = change(first@uniq, b)\n    flip(first@uniq, second@uniq)\n    put(second@uniq, a)\n    require old == \"a\" and first == \"b\" and second == \"a\" else => $abort(\"string references\")\nlet a = \"a\"\nlet b = \"b\"\nrun(a@ref, b@ref)";
+        var source = Generic + "func run {origin s} (a: ref{s}/string, b: ref{s}/string)\n    var first = a\n    var second = b\n    let old = change(first@uniq, b)\n    flip(first@uniq, second@uniq)\n    put(second@uniq, a)\n    require old == \"a\" and first == \"b\" and second == \"a\" else => $abort(\"string references\")\nlet a = \"a\"\nlet b = \"b\"\nrun(a@ref, b@ref)";
         ScalarEmissionTest.EmitFixture("ContentUpdateStringReferences", source, string.Empty);
     }
 
     [Fact]
     public void ObjectPayloadUpdatesPreserveTheAllocationAndExternalReference()
     {
-        var source = View + "func run(n: ref{origin a}/i32)\n    var owner = View.init(n)@obj\n    let kept: ref{a}/i32 = owner.value\n    let address = owner@follow@raw\n" +
+        var source = View + "func run(n: ref/i32)\n    var owner = View.init(n)@obj\n    let kept: ref{n}/i32 = owner.value\n    let address = owner@follow@raw\n" +
             "    let old = owner@follow@exchange(View.init(n))\n    owner@follow = old@move\n    require kept@follow == 7 and owner.value == 7 and address == owner@follow@raw else => $abort(\"payload\")\nlet n = 7\nrun(n@ref)";
         NativeAllocationAudit.WriteFixture("ContentUpdatePayload", source, 1, 1, 24);
     }
@@ -91,7 +91,7 @@ public class ContentUpdateTest
     [InlineData("    let view = slot@ref\n    slot = b\n    _ = view@follow@follow", "slot = b")]
     public void OldContentAndSlotViewsCannotSurviveReplacement(string operations, string? mir = null)
     {
-        var source = "func run(a: uniq{origin s}/i32, b: uniq{s}/i32)\n    var slot = a\n" + operations;
+        var source = "func run {origin s} (a: uniq{s}/i32, b: uniq{s}/i32)\n    var slot = a\n" + operations;
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         MirTargetSide.Check(c, mir is null ? [] : [(DiagnosticCode.ComparisonLoanConflict_Kd, new(mir))]);
@@ -100,7 +100,7 @@ public class ContentUpdateTest
     [Fact]
     public void InstalledDependenciesRemainLiveOnLoopBackEdges()
     {
-        const string source = "func run(a: uniq{origin s}/i32, b: uniq{s}/i32)\n    var slot = b@follow@ref\n    var i = 0\n    while i < 2\n        a@follow += 1\n        _ = slot@exchange(a@follow@ref)\n        require slot@follow > 0 else => $abort(\"loop reference\")\n        i += 1";
+        const string source = "func run {origin s} (a: uniq{s}/i32, b: uniq{s}/i32)\n    var slot = b@follow@ref\n    var i = 0\n    while i < 2\n        a@follow += 1\n        _ = slot@exchange(a@follow@ref)\n        require slot@follow > 0 else => $abort(\"loop reference\")\n        i += 1";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.Contains(c.Problems, static issue => issue.Code.IsLoanConflict());
@@ -115,7 +115,7 @@ public class ContentUpdateTest
     [InlineData("let target = slot@uniq\n    target@follow = b", "slot@uniq")]
     public void ExclusiveContentChildrenBlockEveryUpdate(string update, string? mir = null)
     {
-        var source = "func run(a: uniq{origin s}/i32, b: uniq{s}/i32)\n    var slot = a\n    let child = slot\n    " + update + "\n    child@follow = 3";
+        var source = "func run {origin s} (a: uniq{s}/i32, b: uniq{s}/i32)\n    var slot = a\n    let child = slot\n    " + update + "\n    child@follow = 3";
         MirTargetSide.Check(source, mir is null ? [] : [(DiagnosticCode.ComparisonLoanConflict_Kd, new(mir))]);
     }
 
@@ -124,7 +124,7 @@ public class ContentUpdateTest
     [InlineData(false)]
     public void IndependentSharedCopiesSurviveContentUpdates(bool exchange)
     {
-        var source = "func run(a: ref{origin s}/i32, b: ref{s}/i32) -> i32\n    var slot = a\n    let copy = slot\n    " +
+        var source = "func run {origin s} (a: ref{s}/i32, b: ref{s}/i32) -> i32\n    var slot = a\n    let copy = slot\n    " +
             (exchange ? "_ = slot@exchange(b)" : "slot = b") +
             "\n    return copy@follow + slot@follow\n" + Inputs + "require run(a@ref, b@ref) == 3 else => $abort(\"shared copy\")";
         ScalarEmissionTest.EmitFixture("ContentUpdateSharedCopy" + exchange, source, string.Empty);
@@ -133,7 +133,7 @@ public class ContentUpdateTest
     [Fact]
     public void OverwritingACallUpdatedSlotKeepsReturnedChildrenExclusive()
     {
-        var source = Generic + "func run(a: uniq{origin s}/i32, b: uniq{s}/i32)\n    var slot = a@move\n    let old = change(slot@uniq, b@move)\n    slot = old\n    old@follow = 4\n    slot@follow = 5";
+        var source = Generic + "func run {origin s} (a: uniq{s}/i32, b: uniq{s}/i32)\n    var slot = a@move\n    let old = change(slot@uniq, b@move)\n    slot = old\n    old@follow = 4\n    slot@follow = 5";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.Contains(c.Problems, static issue => issue.Code.IsLoanConflict());
@@ -147,7 +147,7 @@ public class ContentUpdateTest
     public void AggregateExclusiveContentsRemainIndependent(bool generic, bool oldFirst)
     {
         var update = generic ? "change(slot@uniq, (b@move, 2))" : "slot@exchange((b@move, 2))";
-        var source = Generic + "func run(a: uniq{origin s}/i32, b: uniq{s}/i32)\n    var slot = (a@move, 1)\n    let old = " + update +
+        var source = Generic + "func run {origin s} (a: uniq{s}/i32, b: uniq{s}/i32)\n    var slot = (a@move, 1)\n    let old = " + update +
             (oldFirst ? "\n    old.0@follow = 10\n    slot.0@follow = 20\n" : "\n    slot.0@follow = 20\n    old.0@follow = 10\n") + Inputs + "run(a@uniq, b@uniq)\nrequire a == 10 and b == 20 else => $abort(\"aggregate loans\")";
         ScalarEmissionTest.EmitFixture("ContentUpdateAggregateExclusive" + generic + oldFirst, source, string.Empty);
     }
@@ -155,7 +155,7 @@ public class ContentUpdateTest
     [Fact]
     public void AReplacedStoredPartCannotReuseCallIndependence()
     {
-        var source = Generic + "func run(a: uniq{origin s}/i32, b: uniq{s}/i32)\n    var slot = (a@move, 1)\n    let old = change(slot@uniq, (b@move, 2))\n    slot.0 = old.0@follow@uniq\n    old.0@follow = 4\n    slot.0@follow = 5";
+        var source = Generic + "func run {origin s} (a: uniq{s}/i32, b: uniq{s}/i32)\n    var slot = (a@move, 1)\n    let old = change(slot@uniq, (b@move, 2))\n    slot.0 = old.0@follow@uniq\n    old.0@follow = 4\n    slot.0@follow = 5";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.Contains(c.Problems, static issue => issue.Code.IsLoanConflict());
@@ -166,7 +166,7 @@ public class ContentUpdateTest
     [InlineData("exchange", "_ = slot@exchange((b, 2))")]
     public void AggregateOldContentBorrowsRejectUpdates(string name, string update)
     {
-        var source = "func run(a: ref{origin s}/i32, b: ref{s}/i32)\n    var slot = (a, 1)\n    let child = slot.0@ref\n    " + update + "\n    _ = child@follow@follow";
+        var source = "func run {origin s} (a: ref{s}/i32, b: ref{s}/i32)\n    var slot = (a, 1)\n    let child = slot.0@ref\n    " + update + "\n    _ = child@follow@follow";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, name + MinimalEmissionTest.Describe(c));
         Assert.Contains(c.Problems, static issue => issue.Code.IsLoanConflict());
@@ -176,7 +176,7 @@ public class ContentUpdateTest
     public void DependentPayloadDestructionRunsBeforePlacement()
     {
         const string item = "struct Item {origin a}\n    public let source: ref{a}/i32\n    public let id: i32\n    public init(source: ref{a}/i32, id: i32)\n        self.source = source\n        self.id = id\n    drop => Console.writeLine(Text.toString(self.id))\n";
-        var source = item + Generic + "func run(n: ref{origin a}/i32)\n    var slot = Item.init(n, 1)\n    let old = change(slot@uniq, Item.init(n, 2))\n    var other = Item.init(n, 3)\n    flip(slot@uniq, other@uniq)\n    put(slot@uniq, old@move)\n    Console.writeLine(\"updated\")\nlet n = 7\nrun(n@ref)";
+        var source = item + Generic + "func run(n: ref/i32)\n    var slot = Item.init(n, 1)\n    let old = change(slot@uniq, Item.init(n, 2))\n    var other = Item.init(n, 3)\n    flip(slot@uniq, other@uniq)\n    put(slot@uniq, old@move)\n    Console.writeLine(\"updated\")\nlet n = 7\nrun(n@ref)";
         ScalarEmissionTest.EmitFixture("ContentUpdateDestruction", source, "3\nupdated\n2\n1\n");
     }
 
@@ -199,7 +199,7 @@ public class ContentUpdateTest
         [Fact]
         public void ContentFlowAndCallIndependenceReuseStorage()
         {
-            var c = MinimalEmissionTest.Analyze(Generic + "func run(a: uniq{origin s}/i32, b: uniq{s}/i32)\n    var slot = a@move\n    let old = change(slot@uniq, b@move)\n    slot@follow = 20\n    old@follow = 10\n" + Inputs + "run(a@uniq, b@uniq)");
+            var c = MinimalEmissionTest.Analyze(Generic + "func run {origin s} (a: uniq{s}/i32, b: uniq{s}/i32)\n    var slot = a@move\n    let old = change(slot@uniq, b@move)\n    slot@follow = 20\n    old@follow = 10\n" + Inputs + "run(a@uniq, b@uniq)");
             Assert.True(c.Generate(TextWriter.Null), MinimalEmissionTest.Describe(c));
             var valid = true;
             Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Analyze().IsVerified));

@@ -43,7 +43,7 @@ public class EnumInputFormationBindingTest
     [Fact]
     public void DependentPayloadInputsUseDeclarationEvidence()
     {
-        var c = MinimalEmissionTest.Analyze(Prefix + "contract C\nenum E<U>\n    U is i32\n    A(Source<U>.(Origin).Item)\n    Self is C");
+        var c = MinimalEmissionTest.Analyze(Prefix + "contract C\nenum E<U is i32>\n    A(Source<U>.(Origin).Item)\n    Self is C");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.True(Definition(c).IsVerified);
     }
@@ -63,7 +63,7 @@ public class EnumInputFormationBindingTest
         }));
     }
 
-    private const string Prefix = "contract Origin\n    associate Item\nstruct Source<T>\n    T is i32\n    Self is Origin\n    associate Origin.Item is i32\n";
+    private const string Prefix = "contract Origin\n    associate Item\nstruct Source<T is i32>\n    Self is Origin\n    associate Origin.Item is i32\n";
 
     private static Koto Construction(Compilation c)
         => c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "G").Members.OfType<FunctionKoto>().Single().ExpressionBody!;

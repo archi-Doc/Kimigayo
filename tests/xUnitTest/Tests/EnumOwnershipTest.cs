@@ -20,7 +20,7 @@ public class EnumOwnershipTest
     [InlineData("let x: Option<Result<i32, string>> = .Some(.Err(\"error\"))")]
     [InlineData("let x = Option<i32>.Some(1)\nlet y = x\nlet z = x")]
     [InlineData("let x = Result<i32, i32>.Ok(1)\nlet y = x@move")]
-    [InlineData("func twice<T, E>(r: Result<T, E>)\n    T is Copy\n    E is Copy\n    let a = r\n    let b = r")]
+    [InlineData("func twice<T is Copy, E is Copy>(r: Result<T, E>)\n    let a = r\n    let b = r")]
     [InlineData("func echo(x: Option<string>) -> Option<string> => x@move\nlet y = echo(Option<string>.Some(\"text\"))")]
     [InlineData("func echo(x: Option<string>) -> Option<string>\n    return x@move\nlet y = echo(Option<string>.None)")]
     [InlineData("func choose(c: bool) -> Option<string> => if c => Option<string>.Some(\"a\") else => Option<string>.None")]
@@ -81,7 +81,7 @@ public class EnumOwnershipTest
     // TransferRequired_Kd (R6-check H1, DECISIONS BU-84).
     [Theory]
     [InlineData("let x = Result<i32, string>.Ok(1)\nlet y = x", "x")]
-    [InlineData("func twice<T, E>(r: Result<T, E>)\n    T is Copy\n    let a = r\n    let b = r", "r|r")]
+    [InlineData("func twice<T is Copy, E>(r: Result<T, E>)\n    let a = r\n    let b = r", "r|r")]
     public void BareEnumMovesAreBindingsRecords(string source, string places)
         => Assert.Equal(
             places.Split('|').Select(static x => (DiagnosticCode.TransferRequired_Kd, x)),

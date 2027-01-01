@@ -15,7 +15,7 @@ public sealed class AccessorReceiverShapeTest(ITestOutputHelper output)
     private const string Meter = "struct Meter\n    var hits: i32 = 0\n    public computed reading: i32\n        get(self: uniq/Self)\n            self.hits += 1\n            return self.hits\n";
     private const string Point = "struct Point\n    Self is Copy\n    var raw: i32 = 0\n    public computed x: i32\n        get() => self.raw\n        set(self: Self, value: i32) => ()\n";
     private const string Gauge = "struct Gauge\n    var hits: i32 = 0\n    public computed level: i32\n        get(self: obj/Self) => 1\n" +
-        "func apply<G>(g: ref/G) -> i32\n    G is Callable<(obj/Gauge) -> i32>\n    return 0\n";
+        "func apply<G is Callable<(obj/Gauge) -> i32>>(g: ref/G) -> i32\n    return 0\n";
 
     [Theory]
     [InlineData("struct Api\n    public computed item: i32\n        get(self: Self) => 1", "get", "Self", "ref/Self")]
@@ -25,7 +25,7 @@ public sealed class AccessorReceiverShapeTest(ITestOutputHelper output)
     [InlineData("struct Api\n    public computed item: i32\n        get(self: arc/Self) => 1", "get", "arc/Self", "ref/Self")]
     [InlineData("struct Api\n    public computed item: i32\n        get(self: objref/Self) => 1", "get", "objref/Self", "ref/Self")]
     [InlineData("struct Api\n    public computed item: i32\n        get(self: objuniq/Self) => 1", "get", "objuniq/Self", "ref/Self")]
-    [InlineData("struct Api<T> {origin source}\n    public computed item: i32\n        get(self: uniq{origin a}/Self) => 1", "get", "uniq{origin a}/Self", "ref/Self")]
+    [InlineData("struct Api<T> {origin source}\n    public computed item: i32\n        get(self: uniq/Self) => 1", "get", "uniq/Self", "ref/Self")]
     [InlineData("struct Api\n    public computed item: i32\n        get() => 1\n        set(self: Self, value: i32) => ()", "set", "Self", "uniq/Self")]
     [InlineData("struct Api\n    public computed item: i32\n        get() => 1\n        set(self: ref/Self, value: i32) => ()", "set", "ref/Self", "uniq/Self")]
     [InlineData("struct Api\n    public computed item: i32\n        get() => 1\n        set(self: objuniq/Self, value: i32) => ()", "set", "objuniq/Self", "uniq/Self")]

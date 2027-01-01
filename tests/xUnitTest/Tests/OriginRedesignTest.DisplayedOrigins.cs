@@ -23,7 +23,7 @@ public partial class OriginRedesignTest
     // Hover shows every Origin of a Type (Binding.HoverTypeName): the parameters and the result of `f`, wherever it stands.
     [Theory]
     [InlineData("layer", "func f(x: ref/i32) -> ref{x}/i32 => x", "ref{x}/i32, ref{x}/i32")]
-    [InlineData("layer, a declared Origin", "func f(x: ref{origin a}/i32) -> ref{a}/i32 => x", "ref{a}/i32, ref{a}/i32")]
+    [InlineData("layer, a declared Origin", "func f {origin a} (x: ref{a}/i32, y: ref{a}/i32) -> ref{a}/i32 => x", "ref{a}/i32, ref{a}/i32, ref{a}/i32")]
     [InlineData("layers", "func f(x: uniq{origin a}/ref{origin b}/i32) -> ref{static}/ref{static}/i32 => $abort(\"x\")", "uniq{a}/ref{b}/i32, ref{static}/ref{static}/i32")]
     [InlineData("pair layers", "func f<s/T>(a: ref/i32, x: s{a}/T, y: s{a}/i32) -> i32\n    s is ref\n    0", "ref{a}/i32, s{a}/T, s{a}/i32, i32")]
     [InlineData("a Slice", "func f(x: ref/i32, v: Slice<i32>{x}) -> i32 => 0", "ref{x}/i32, Kimi.Slice<i32>{x}, i32")]
@@ -81,7 +81,7 @@ public partial class OriginRedesignTest
     [InlineData("a meet", "func f(p: ref/i32, q: ref/i32, r: ref/i32) -> ref{p and q}/i32 => r", "ref{p and q}/i32")]
     [InlineData("a slot of the receiver", TwoSlots + "    func f(self: ref/Self, x: ref/i32) -> ref{self.a}/i32 => x", "ref{self.a}/i32")]
     [InlineData("a Function Type", "func f(a: ref/((i32) -> i32), b: ref/i32) -> i32\n    let c: ref{b}/((i32) -> i32) = a\n    return 0", "ref{b}/((i32) -> i32)")]
-    [InlineData("a meet with a pair's Origin", "func f<s/T>(x: s{origin xOrigin}/T, y: ref/i32) -> ref{xOrigin and y}/i32\n    s is ref\n    let l = 1\n    return l@ref", "ref{xOrigin and y}/i32")]
+    [InlineData("a meet with a pair's Origin", "func f<s/T> {origin xOrigin} (x: s{xOrigin}/T, y: ref/i32) -> ref{xOrigin and y}/i32\n    s is ref\n    let l = 1\n    return l@ref", "ref{xOrigin and y}/i32")]
     [InlineData("an unnamed Origin", "func f<s/T>(x: s/T) -> ref/i32\n    s is ref\n    let l = 1\n    return l@ref", "ref/i32")]
     public void ARecordShowsTheOriginOfTheFailedLayer(string form, string source, string destination)
     {
@@ -97,7 +97,7 @@ public partial class OriginRedesignTest
     [InlineData("a: ref/ref/T", "a@follow.peek()", "T.Item{<omitted origin: ref/T>}")]
     public void ARecordShowsTheArgumentsOfAProjection(string inputs, string call, string actual)
     {
-        var record = Assert.Single(DiagnosticCorpus.Check(Peek + "func f<T>(" + inputs + ") -> i32\n    T is Peek\n    let v = " + call + "\n    let y: i32 = v\n    return 0" + Main).Diagnostics);
+        var record = Assert.Single(DiagnosticCorpus.Check(Peek + "func f<T is Peek>(" + inputs + ") -> i32\n    let v = " + call + "\n    let y: i32 = v\n    return 0" + Main).Diagnostics);
         Assert.Equal(("TypeMismatch_Kd", $"expected i32, found {actual}"), (record.Code, record.Label));
     }
 
@@ -108,7 +108,7 @@ public partial class OriginRedesignTest
     [InlineData("y", "x")]
     public void ARecordShowsTheOriginOfAReferencesSlot(string first, string second)
     {
-        var records = DiagnosticCorpus.Check(Peek + "contract Mark\n    func mark(self: ref/Self) -> i32\nfunc gen<U>(a: U, b: U) -> ()\n    U is Mark\n    $abort(\"x\")\nfunc f<T>(x: ref/i32, y: ref/i32) -> i32\n    T is Peek\n    let g: (T.Item{" + first + "}, T.Item{" + second + "}) -> () = gen\n    return 0" + Main).Diagnostics;
+        var records = DiagnosticCorpus.Check(Peek + "contract Mark\n    func mark(self: ref/Self) -> i32\nfunc gen<U is Mark>(a: U, b: U) -> ()\n    $abort(\"x\")\nfunc f<T is Peek>(x: ref/i32, y: ref/i32) -> i32\n    let g: (T.Item{" + first + "}, T.Item{" + second + "}) -> () = gen\n    return 0" + Main).Diagnostics;
         Assert.Equal(["UnprovenConstraint_Kd", "UnprovenOriginContract_Kd"], records.Select(static x => x.Code));
         Assert.Contains("this condition cannot be proven for T.Item{x}", records[0].Note, StringComparison.Ordinal);
     }
@@ -117,7 +117,7 @@ public partial class OriginRedesignTest
     [Fact]
     public void AProjectionTellsAChoiceFromStatic()
     {
-        var c = Bound("contract Peek\n    associate Item{origin o}\nfunc f<T>(x: T.Item{static}) -> i32\n    T is Peek\n    0");
+        var c = Bound("contract Peek\n    associate Item{origin o}\nfunc f<T is Peek>(x: T.Item{static}) -> i32\n    0");
         var item = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f").Parameters[0].Type.TypeOf()!;
         Assert.Equal("T.Item{static}, T.Item{some1}, T.Item{some2}", string.Join(", ", item, Of(c.Types.Choice(1)), Of(c.Types.Choice(2))));
 
@@ -127,18 +127,18 @@ public partial class OriginRedesignTest
     // SPEC 15.3.1, 15.3.4: what is displayed can be written: a local whose annotation is the displayed Type of a parameter takes that parameter,
     // and has the same Type.
     [Theory]
-    [InlineData("x: ref/i32", "x")]
-    [InlineData("x: ref{origin a}/ref{origin b}/i32", "x")]
-    [InlineData("x: ref/i32, y: ref/i32, v: Slice<i32>{x and y}", "v")]
-    [InlineData("x: ref/i32, v: S{x}", "v@move")]
-    [InlineData("x: ref/i32, v: Pair{b: x, a: static}", "v@move")]
-    [InlineData("x: ref/i32, v: Option<Pair{b: x, a: x}>", "v@move")]
-    [InlineData("x: ref/i32, v: (S{x}, ref{x}/bool)", "v@move")]
-    [InlineData("x: ref/((i32) -> i32)", "x")]
-    [InlineData("x: raw/ref{origin a}/i32", "x")]
-    public void ADisplayedTypeCanBeWritten(string inputs, string value)
+    [InlineData("(x: ref/i32)", "x")]
+    [InlineData(" {origin b} (x: ref/ref{b}/i32, y: ref{b}/i32)", "x")]
+    [InlineData("(x: ref/i32, y: ref/i32, v: Slice<i32>{x and y})", "v")]
+    [InlineData("(x: ref/i32, v: S{x})", "v@move")]
+    [InlineData("(x: ref/i32, v: Pair{b: x, a: static})", "v@move")]
+    [InlineData("(x: ref/i32, v: Option<Pair{b: x, a: x}>)", "v@move")]
+    [InlineData("(x: ref/i32, v: (S{x}, ref{x}/bool))", "v@move")]
+    [InlineData("(x: ref/((i32) -> i32))", "x")]
+    [InlineData(" {origin a} (x: raw/ref{a}/i32, y: ref{a}/i32)", "x")]
+    public void ADisplayedTypeCanBeWritten(string signature, string value)
     {
-        var head = TwoSlots + "func f(" + inputs + ") -> i32\n";
+        var head = TwoSlots + "func f" + signature + " -> i32\n";
         var c = Bound(head + "    return 0");
         var displayed = c.Binding.HoverTypeName(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f").Parameters.Single(x => value.StartsWith(x.InternalName, StringComparison.Ordinal)).Type.TypeOf()!);
         c = Bound($"{head}    let again: {displayed} = {value}\n    return 0");

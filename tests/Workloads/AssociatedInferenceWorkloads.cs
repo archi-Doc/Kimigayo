@@ -81,7 +81,7 @@ internal static class AssociatedInferenceWorkloads
     // read shows only after a substitution.
     internal static string ValueAndPremiseChainInTurns(int n)
         => PremiseLinks(n, static i => i % 2 == 0 ? $"G<C{i}.(CC).X>" : $"G2<C{i}>") +
-            "struct G2<T>\n    T is CC\n    Self is CC\n    public func a(self: ref/Self) -> T.(CC).X => $abort(\"a\")\n" +
+            "struct G2<T is CC>\n    Self is CC\n    public func a(self: ref/Self) -> T.(CC).X => $abort(\"a\")\n" +
             $"struct C{n}\n    Self is CC\n    public func a(self: ref/Self) -> i32 => 0\n()";
 
     // The same chain (PLAN G3546; every X is i32) above three values that read one another, each with a second source `b` of its own: the
@@ -94,10 +94,10 @@ internal static class AssociatedInferenceWorkloads
     // The same chain (PLAN G3780; every X is i32) where the requirement asks `Option<X>` and each link writes N's specified Y: the hole
     // stands below that binding, never below the projection as written. Y reads the next value itself, or its argument is that value.
     internal static string SpecifiedValueChain(int n)
-        => SpecifiedLinks(n, "    T is CC\n    Self is Q\n    associate Q.Y is Option<T.(CC).X>\n", static i => $"N<C{i}>");
+        => SpecifiedLinks(n, "CC", "    Self is Q\n    associate Q.Y is Option<T.(CC).X>\n", static i => $"N<C{i}>");
 
     internal static string SpecifiedValueChainInArguments(int n)
-        => SpecifiedLinks(n, "    T is Copy\n    Self is Q\n    associate Q.Y is Option<T>\n", static i => $"N<C{i}.(CC).X>");
+        => SpecifiedLinks(n, "Copy", "    Self is Q\n    associate Q.Y is Option<T>\n", static i => $"N<C{i}.(CC).X>");
 
     // O-639 (e) AD-D (PLAN G1795): a chain of n definitions, each naming the next one's binding in an identity premise of its Constraints,
     // so each definition's runs read the next one's binding. Valid in prc-min-v's form (SPEC 8.5.5, 8.2.3: every X is i32, a's result):
@@ -105,7 +105,7 @@ internal static class AssociatedInferenceWorkloads
     // prc3's, invalid by the SPEC revision (U-SPEC r2.1, DECISIONS R7-M271: no chapter selects C(i+1)'s path before it is formed; OE-373).
     internal static string PremiseReadChain(int n)
         => "contract Source\n    associate Element\n    func read(self: ref/Self) -> Self.Element\ncontract CC\n    associate X\n    func a(self: ref/Self) -> Self.X\n" +
-            string.Concat(Enumerable.Range(0, n + 1).Select(i => $"struct C{i}<A>\n    A is Source\n    A.(Source).Element is i32\n" + (i < n ? $"    A.(Source).Element is C{i + 1}<A>.(CC).X\n" : string.Empty) +
+            string.Concat(Enumerable.Range(0, n + 1).Select(i => $"struct C{i}<A is Source>\n    A.(Source).Element is i32\n" + (i < n ? $"    A.(Source).Element is C{i + 1}<A>.(CC).X\n" : string.Empty) +
                 "    Self is CC\n    public func a(self: ref/Self) -> i32 => 0\n")) + "()";
 
     // O-639 (e) AD (design §7, OE-27 item 5): a chain of n + 1 definitions under inf-id's identity premise `A.(Source).Element is i32`
@@ -114,7 +114,7 @@ internal static class AssociatedInferenceWorkloads
     internal static string IdentityPremiseChain(int n)
         => "contract Source\n    associate Element\n    func read(self: ref/Self) -> Self.Element\n" +
             "contract CC\n    associate X\n    func a(self: ref/Self) -> Self.X\n    func b(self: ref/Self) -> Self.X\n" +
-            string.Concat(Enumerable.Range(0, n + 1).Select(i => $"struct C{i}<A>\n    A is Source\n    A.(Source).Element is i32\n    Self is CC\n" +
+            string.Concat(Enumerable.Range(0, n + 1).Select(i => $"struct C{i}<A is Source>\n    A.(Source).Element is i32\n    Self is CC\n" +
                 "    public func a(self: ref/Self) -> A.(Source).Element => $abort(\"a\")\n" +
                 $"    public func b(self: ref/Self) -> {(i < n ? $"C{i + 1}<A>.(CC).X => $abort(\"b\")" : "i32 => 0")}\n")) + "()";
 
@@ -129,8 +129,8 @@ internal static class AssociatedInferenceWorkloads
     // comparison of `get` needs the hole's value (PLAN G3554).
     internal static string HeirChainWithClause(int n)
         => "contract One<U>\n" + HeirChain(n, true)
-            .Replace("func get(self: ref/Self) -> Self.X\n", "func get<T>(self: ref/Self) -> Self.X\n        T is One<bool>\n", StringComparison.Ordinal)
-            .Replace("func get(self: ref/Self) -> Option<E.(Kind).Tag> => $abort(\"get\")\n", "func get<T>(self: ref/Self) -> Option<E.(Kind).Tag>\n        T is One<E.(Kind).Tag>\n        return $abort(\"get\")\n", StringComparison.Ordinal);
+            .Replace("func get(self: ref/Self) -> Self.X\n", "func get<T is One<bool>>(self: ref/Self) -> Self.X\n", StringComparison.Ordinal)
+            .Replace("func get(self: ref/Self) -> Option<E.(Kind).Tag> => $abort(\"get\")\n", "func get<T is One<E.(Kind).Tag>>(self: ref/Self) -> Option<E.(Kind).Tag>\n        return $abort(\"get\")\n", StringComparison.Ordinal);
 
     // O-639 (e) A1e (design §5, C4 (b)): AD-D's chain of n holes H0 -> ... -> H(n-1) in a pass with one entry: H(n-1) reads D.(C).X, D an
     // heir whose base names E's hole (valid by SPEC 8.6.2, 8.5.5: every X is Option<bool>), so every hole's Cover is D's one hub.
@@ -143,7 +143,7 @@ internal static class AssociatedInferenceWorkloads
     // source, its base's inherited path, whose heir names E's hole only through C's parent G<E>, so the n heirs below Da have entries only when
     // discovery walks a bound parent reference's Type arguments.
     internal static string HeirThroughParentArgument(int n)
-        => "contract Kind\n    associate Tag\n    func tag(self: ref/Self) -> Option<Self.Tag>\ncontract G<T>\n    T is Kind\n" +
+        => "contract Kind\n    associate Tag\n    func tag(self: ref/Self) -> Option<Self.Tag>\ncontract G<T is Kind>\n" +
             "    func get(self: ref/Self) -> Option<T.(Kind).Tag>\ncontract C: G<E>\n    associate X\nopen struct B\n    Self is C\n" +
             "    associate C.X is Option<bool>\n    public func get(self: ref/Self) -> Option<bool> => $abort(\"get\")\n" +
             string.Concat(Enumerable.Range(0, n).Select(i => $"open struct D{i} : {(i == 0 ? "B" : $"D{i - 1}")}\n")) +
@@ -156,8 +156,7 @@ internal static class AssociatedInferenceWorkloads
     // no run decides (Contracts).
     internal static string SharedConditionTerms(int n)
         => SharedCondition(
-            $"struct D<{string.Join(", ", Enumerable.Range(0, n + 1).Select(static i => $"T{i}"))}>\n" +
-                string.Concat(Enumerable.Range(0, n).Select(static i => $"    T{i} is P<T{i + 1}, T{i + 1}>\n")) + $"    T{n} is M\n",
+            $"struct D<{string.Concat(Enumerable.Range(0, n).Select(static i => $"T{i} is P<T{i + 1}, T{i + 1}>, "))}T{n} is M>\n",
             "T0 is Flag") +
             "contract Flag\nstruct P<A, B>\n    Self is Flag when A is Flag, B is Flag\nstruct M\n    Self is Flag\n()";
 
@@ -176,14 +175,14 @@ internal static class AssociatedInferenceWorkloads
     {
         var (head, bottom, layer) = shape switch
         {
-            "clause" => ("contract F0\nstruct Leaf\n    Self is F0\nstruct W<S>\n    S is F0\n    Self is F0 when S is F0\n", "Leaf", "W<#>"),
+            "clause" => ("contract F0\nstruct Leaf\n    Self is F0\nstruct W<S is F0>\n    Self is F0 when S is F0\n", "Leaf", "W<#>"),
             "pair" => (string.Concat(Enumerable.Range(0, n + 1).Select(static k => $"contract F{k}\ncontract G{k}\n")) + "struct Leaf\n    Self is F0\n    Self is G0\nstruct W<S>\n" +
                 string.Concat(Enumerable.Range(1, n).Select(static k => $"    Self is F{k} when S is F{k - 1}, S is G{k - 1}\n    Self is G{k} when S is F{k - 1}, S is G{k - 1}\n")), "Leaf", "W<#>"),
             _ => ("contract F0\ncontract D\n    associate Y\nstruct Leaf\n    Self is F0\nstruct Op<A, B>\n    Self is F0 when A is F0, B is F0\nstruct W<S>\n    Self is D\n    associate D.Y is Op<S, S>\n",
                 "Leaf", "W<#>.(D).Y"),
         };
         var type = Enumerable.Range(0, n).Aggregate(bottom, (x, _) => layer.Replace("#", x, StringComparison.Ordinal));
-        return head + $"func need<T>(t: ref/T)\n    T is F{(shape == "pair" ? n : 0)}\n    ()\nfunc use(t: ref/{type}) => need(t)\n()";
+        return head + $"func need<T is F{(shape == "pair" ? n : 0)}>(t: ref/T)\n    ()\nfunc use(t: ref/{type}) => need(t)\n()";
     }
 
     // O-639 (e) A1e C2 (twin c2-form; valid by SPEC 8.5.4, 8.6.2, 8.9.2, 8.5.5: X is Option<bool>, E's Tag bool): D's two paths to C
@@ -191,9 +190,9 @@ internal static class AssociatedInferenceWorkloads
     // paths are entries only when discovery walks an is-form associated declaration's formation Type.
     internal static string HeirThroughFormationType()
         => "contract Kind\n    associate Tag\n    func tag(self: ref/Self) -> Option<Self.Tag>\ncontract K\ncontract C\n    associate X\n" +
-            "    associate V{origin a} is K for ref{a}/E\n    func get(self: ref/Self) -> Self.X\n    func view(self: ref{origin a}/Self) -> Self.V{a}\n" +
+            "    associate V{origin a} is K for ref{a}/E\n    func get(self: ref/Self) -> Self.X\n    func view(self: ref/Self) -> Self.V{self}\n" +
             "struct W\n    Self is K\nopen struct B\n    Self is C\n    associate C.X is Option<bool>\n    associate C.V{_} is W\n" +
-            "    public func get(self: ref/Self) -> Option<bool> => $abort(\"get\")\n    public func view(self: ref{origin a}/Self) -> W => $abort(\"view\")\n" +
+            "    public func get(self: ref/Self) -> Option<bool> => $abort(\"get\")\n    public func view(self: ref/Self) -> W => $abort(\"view\")\n" +
             "struct D : B\n    Self is C\n    associate C.X is Option<bool>\n    associate C.V{_} is W\n" +
             "struct E\n    Self is Kind\n    public func tag(self: ref/Self) -> D.(C).X => $abort(\"tag\")\n()";
 
@@ -202,7 +201,7 @@ internal static class AssociatedInferenceWorkloads
     // reads the nearest enclosing declaration with a row past the group.
     internal static string HeirInGroupInStruct()
         => "contract C\n    associate X\n    func get(self: ref/Self) -> Self.X\ncontract Kind\n    associate Tag\n" +
-            "    func tag(self: ref/Self) -> Option<Self.Tag>\ncontract G<U>\n    U is Kind\n    func peek(self: ref/Self) -> Option<U.(Kind).Tag>\n" +
+            "    func tag(self: ref/Self) -> Option<Self.Tag>\ncontract G<U is Kind>\n    func peek(self: ref/Self) -> Option<U.(Kind).Tag>\n" +
             "struct Parser\n    Self is G<E>\n    public func peek(self: ref/Self) -> Option<bool> => $abort(\"peek\")\n    public group Helpers\n" +
             "        public open struct B\n            Self is C\n            associate C.X is Option<bool>\n" +
             "            public func get(self: ref/Self) -> Option<bool> => $abort(\"get\")\n" +
@@ -232,17 +231,17 @@ internal static class AssociatedInferenceWorkloads
         {
             "open" => (One, "    Self is CC\n    public func a(self: ref/Self) -> #.(CC).X => $abort(\"a\")\n"),
             "source" => (Two, "    Self is CC\n    public func a(self: ref/Self) -> #.(CC).X => $abort(\"a\")\n" + Source),
-            "premise" => (Two + "struct G<T>\n    T is Copy\n    Self is CC\n    public func a(self: ref/Self) -> T => $abort(\"a\")\n    public func b(self: ref/Self) -> T => $abort(\"b\")\n",
+            "premise" => (Two + "struct G<T is Copy>\n    Self is CC\n    public func a(self: ref/Self) -> T => $abort(\"a\")\n    public func b(self: ref/Self) -> T => $abort(\"b\")\n",
                 "    Self is CC\n    public func a(self: ref/Self) -> G<#.(CC).X>.(CC).X => $abort(\"a\")\n" + Source),
-            "generic" => (Two + "struct G<T>\n    T is CC\n    Self is CC\n    public func a(self: ref/Self) -> T.(CC).X => $abort(\"a\")\n    public func b(self: ref/Self) -> T.(CC).X => $abort(\"b\")\n",
+            "generic" => (Two + "struct G<T is CC>\n    Self is CC\n    public func a(self: ref/Self) -> T.(CC).X => $abort(\"a\")\n    public func b(self: ref/Self) -> T.(CC).X => $abort(\"b\")\n",
                 "    Self is CC\n    public func a(self: ref/Self) -> G<#>.(CC).X => $abort(\"a\")\n" + Source),
             "condition" => (One + "contract CD: CC\n    func b(self: ref/Self) -> Self.X\ncontract K\n    associate V\n    func k(self: ref/Self) -> Self.V\nstruct B\n    Self is K\n    public func k(self: ref/Self) -> i32 => 0\n",
-                "    T is B\n    Self is CC\n    Self is CD when T is K\n        public func b(self: ref/Self) -> i32 => 0\n    public func a(self: ref/Self) -> #<B>.(CC).X => $abort(\"a\")\n"),
+                "    Self is CC\n    Self is CD when T is K\n        public func b(self: ref/Self) -> i32 => 0\n    public func a(self: ref/Self) -> #<B>.(CC).X => $abort(\"a\")\n"),
             "written" => (One, "    Self is CC\n    associate X is #.(CC).X\n    public func a(self: ref/Self) -> #.(CC).X => $abort(\"a\")\n"),
             "parameter" => (One + "    func p(self: ref/Self, v: Self.X) -> ()\n", "    Self is CC\n    public func a(self: ref/Self) -> i32 => 0\n    public func p(self: ref/Self, v: #.(CC).X) -> () => ()\n"),
             _ => throw new ArgumentOutOfRangeException(nameof(shape), shape, "No ring of this shape."),
         };
-        return head + string.Concat(Enumerable.Range(0, n).Select(i => $"struct C{i}{(shape == "condition" ? "<T>" : string.Empty)}\n{body.Replace("#", $"C{(i + 1) % n}", StringComparison.Ordinal)}")) + "()";
+        return head + string.Concat(Enumerable.Range(0, n).Select(i => $"struct C{i}{(shape == "condition" ? "<T is B>" : string.Empty)}\n{body.Replace("#", $"C{(i + 1) % n}", StringComparison.Ordinal)}")) + "()";
     }
 
     // R7-C4 (C4 ruling 11): a two-value chain of n definitions (valid by SPEC 8.5.5: every X and Y is i32), the model's `two_chain`.
@@ -454,18 +453,18 @@ internal static class AssociatedInferenceWorkloads
     // n links of a chain of values, each its next one's `link` (ValueAndPremiseChain), below the Contract CC and G, whose value is its
     // argument and whose premise holds at a Copy one alone.
     private static string PremiseLinks(int n, Func<int, string> link)
-        => "contract CC\n    associate X\n    func a(self: ref/Self) -> Self.X\nstruct G<T>\n    T is Copy\n    Self is CC\n    public func a(self: ref/Self) -> T => $abort(\"a\")\n" +
+        => "contract CC\n    associate X\n    func a(self: ref/Self) -> Self.X\nstruct G<T is Copy>\n    Self is CC\n    public func a(self: ref/Self) -> T => $abort(\"a\")\n" +
             string.Concat(Enumerable.Range(0, n).Select(i => $"struct C{i}\n    Self is CC\n    public func a(self: ref/Self) -> {link(i + 1)}.(CC).X => $abort(\"a\")\n"));
 
     // n links of a chain of values, each its next one's `link` (SpecifiedValueChain), below the Contracts CC and Q and N with `members`.
-    private static string SpecifiedLinks(int n, string members, Func<int, string> link)
-        => "contract CC\n    associate X\n    func a(self: ref/Self) -> Option<Self.X>\ncontract Q\n    associate Y\nstruct N<T>\n" + members +
+    private static string SpecifiedLinks(int n, string requirement, string members, Func<int, string> link)
+        => "contract CC\n    associate X\n    func a(self: ref/Self) -> Option<Self.X>\ncontract Q\n    associate Y\nstruct N<T is " + requirement + ">\n" + members +
             string.Concat(Enumerable.Range(0, n).Select(i => $"struct C{i}\n    Self is CC\n    public func a(self: ref/Self) -> {link(i + 1)}.(Q).Y => $abort(\"a\")\n")) +
             $"struct C{n}\n    Self is CC\n    public func a(self: ref/Self) -> Option<i32> => $abort(\"a\")\n()";
 
     // The Contracts and Types of SharedConditionContracts and SharedConditionInCycle, `last` the last one's Type.
     private static string SharedContracts(int n, string last)
-        => SharedCondition("struct D<T>\n    T is B0\n", "T is K0") +
+        => SharedCondition("struct D<T is B0>\n", "T is K0") +
             string.Concat(Enumerable.Range(0, n).Select(static i => $"contract K{i}\n    associate V is K{i + 1}\n    associate W is K{i + 1}\n" +
                 $"struct B{i}\n    Self is K{i}\n    associate K{i}.V is B{i + 1}\n    associate K{i}.W is B{i + 1}\n")) +
             $"contract K{n}\n    associate V is Copy\nstruct B{n}\n    Self is K{n}\n    associate K{n}.V is {last}\n";

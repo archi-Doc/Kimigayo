@@ -13,7 +13,7 @@ public class GenericIdentityAdaptationTest(ITestOutputHelper output)
 {
     private const string AssociatedOwnerSource = "contract C\n    associate Item is Copy\n" +
         "func keep<s/T>(value: s/T) -> s/T\n    s is owner\n    T is Copy\n    return value@s\n" +
-        "func relay<U>(value: U.(C).Item) -> U.(C).Item\n    U is C\n    return keep(value)\n";
+        "func relay<U is C>(value: U.(C).Item) -> U.(C).Item\n    return keep(value)\n";
 
     [Theory]
     [InlineData("T")]
@@ -21,7 +21,7 @@ public class GenericIdentityAdaptationTest(ITestOutputHelper output)
     [InlineData("(owner/T)")]
     public void CopyAloneDoesNotSelectIdentityForEveryCompleteType(string target)
     {
-        var c = MinimalEmissionTest.Analyze($"func keep<T>(value: T) -> T\n    T is Copy\n    return value@{target}\n()");
+        var c = MinimalEmissionTest.Analyze($"func keep<T is Copy>(value: T) -> T\n    return value@{target}\n()");
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Contains(c.Binding.Issues, x => x.Code == DiagnosticCode.UnprovenConstraint_Kd);
         Assert.False(c.Generate(TextWriter.Null));
@@ -35,7 +35,7 @@ public class GenericIdentityAdaptationTest(ITestOutputHelper output)
     [InlineData("PrimitiveInteger", "owner/T")]
     public void AProvenOwnerUsesOrdinaryIdentityAcquisition(string capability, string target)
     {
-        var c = MinimalEmissionTest.Analyze($"func keep<T>(value: T) -> T\n    T is Copy and {capability}\n    return value@{target}\nlet number = 7\nlet kept = keep(number)\nrequire kept == number else => $abort(\"identity\")");
+        var c = MinimalEmissionTest.Analyze($"func keep<T is Copy and {capability}>(value: T) -> T\n    return value@{target}\nlet number = 7\nlet kept = keep(number)\nrequire kept == number else => $abort(\"identity\")");
         Assert.True(c.Binding.Result.IsComplete && c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
         Assert.True(c.Generate(TextWriter.Null), MinimalEmissionTest.Describe(c));
     }
@@ -46,7 +46,7 @@ public class GenericIdentityAdaptationTest(ITestOutputHelper output)
     [InlineData("(s/U)")]
     public void AnOwnerSelectorDoesNotProveAnUnrelatedCopyTypeIsOwner(string target)
     {
-        var c = MinimalEmissionTest.Analyze($"func keep<s/T, U>(value: U) -> U\n    s is owner\n    U is Copy\n    return value@{target}\n()");
+        var c = MinimalEmissionTest.Analyze($"func keep<s/T, U is Copy>(value: U) -> U\n    s is owner\n    return value@{target}\n()");
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Contains(c.Binding.Issues, x => x.Code == DiagnosticCode.UnprovenConstraint_Kd);
         Assert.False(c.Generate(TextWriter.Null));
@@ -95,7 +95,7 @@ public class GenericIdentityAdaptationTest(ITestOutputHelper output)
             c.Diagnostics.AddInput(c.Diagnostics.FindDocument(path)!, c.Kotonoha);
             var result = c.Diagnostics.Finalize(rejected: true);
             var record = Assert.Single(result.Diagnostics);
-            Assert.Equal(new SourceRange(new(8, 11), new(8, 22)), record.Display!.Range);
+            Assert.Equal(new SourceRange(new(7, 11), new(7, 22)), record.Display!.Range);
             var console = new DiagnosticContractTest.DiagnosticConsole();
             new Kimigayo(console).Render(result, string.Empty);
             output.WriteLine(console.Text);
@@ -119,7 +119,7 @@ public class GenericIdentityAdaptationTest(ITestOutputHelper output)
     public void PendingCallConstraintsReuseTheirFailureFacts(bool associated)
     {
         const string PlainOwnerSource = "func keep<s/T>(value: s/T) -> s/T\n    s is owner\n    T is Copy\n    return value@s\n" +
-            "func relay<U>(value: U) -> U\n    U is Copy\n    return keep(value)\n";
+            "func relay<U is Copy>(value: U) -> U\n    return keep(value)\n";
         var c = MinimalEmissionTest.Analyze(associated ? AssociatedOwnerSource : PlainOwnerSource);
         Assert.False(c.Binding.Result.IsComplete);
         var rejected = true;

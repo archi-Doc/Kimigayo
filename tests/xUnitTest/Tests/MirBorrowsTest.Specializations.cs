@@ -191,9 +191,9 @@ public sealed partial class MirBorrowsTest
     public void ASpecializationsPremiseFixesNoSlotOfItsContainer()
         => Assert.Equal(
             "UnprovenConstraint_Kd set<Cu>(self: uniq/Self, o: ref{q}/i32) => self.f = Give.first; TypeMismatch_Kd Give.first",
-            Records(OpenPart + "struct Give\n    public func first(y: ref{origin q}/i32, w: ref{q}/i32) -> ref{q}/i32 => y\n" +
+            Records(OpenPart + "struct Give\n    public func first {origin q} (y: ref{q}/i32, w: ref{q}/i32) -> ref{q}/i32 => y\n" +
                 "struct Cont<W> {origin q}\n    public var f: (ref{q}/i32, W) -> W\n    public init(f: (ref{q}/i32, W) -> W) => self.f = f@move\n" +
-                "    public func set<V>(self: uniq/Self, o: ref{q}/i32)\n        V is Lends\n        V.(Lends).X{q} is W\n        ()\n" +
+                "    public func set<V is Lends>(self: uniq/Self, o: ref{q}/i32)\n        V.(Lends).X{q} is W\n        ()\n" +
                 "    specialize func set<Cu>(self: uniq/Self, o: ref{q}/i32) => self.f = Give.first\npublic func main() => ()\n"));
 
     // An object view below 33 Tuple levels: the limit at the call that a caller's own walk cannot decide.
@@ -201,11 +201,10 @@ public sealed partial class MirBorrowsTest
     public void ACallThroughAnObjectPastTheDepthBoundIsTheLimit()
     {
         static string Deep(string part, string beside) => new string('(', 33) + part + string.Concat(Enumerable.Repeat($", {beside})", 33));
-        const string header = "mk<V>(n: i32) -> ";
         Assert.Equal(
             "OwnershipDepthLimit_Kd let f = mk<V>(1)",
-            Records(Givers + $"func {header}{Deep("obj/Base<V>", "i32")}\n    V is Lends\n    V is Owned\n    return $abort(\"x\")\n" +
-                $"specialize func {header.Replace("V", "Cu", StringComparison.Ordinal)}{Deep("obj/Base<Cu>", "i32")} => {Deep(LateView, "1")}\n" +
-                $"func put<V>(e: ref{{origin q}}/i32, w: V.(Lends).X{{q}}) -> V.(Lends).X{{q}}\n    V is Lends\n    V is Owned\n    let f = mk<V>(1)\n    return f{string.Concat(Enumerable.Repeat(".0", 33))}.pick(e, w@move)\npublic func main() => ()\n"));
+            Records(Givers + $"func mk<V is Lends and Owned>(n: i32) -> {Deep("obj/Base<V>", "i32")}\n    return $abort(\"x\")\n" +
+                $"specialize func mk<Cu>(n: i32) -> {Deep("obj/Base<Cu>", "i32")} => {Deep(LateView, "1")}\n" +
+                $"func put<V is Lends and Owned> {{origin q}} (e: ref{{q}}/i32, w: V.(Lends).X{{q}}) -> V.(Lends).X{{q}}\n    let f = mk<V>(1)\n    return f{string.Concat(Enumerable.Repeat(".0", 33))}.pick(e, w@move)\npublic func main() => ()\n"));
     }
 }

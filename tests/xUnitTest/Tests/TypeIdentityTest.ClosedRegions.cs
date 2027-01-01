@@ -28,7 +28,7 @@ public partial class TypeIdentityTest
             func file(self: ref/Self) -> ()
         contract Kind
             associate Part{origin s}
-            func give(y: ref{origin s}/i32) -> Self.Part{s}
+            func give(y: ref/i32) -> Self.Part{y}
         struct Tag {origin c}
             Self is Copy
             Self is Show
@@ -39,10 +39,9 @@ public partial class TypeIdentityTest
             public func gives(self: ref/Self) -> ref{c}/i32 => self.n
         struct Word
             Self is Kind
-            associate Part{origin s} is PART
-            public func give(y: ref{origin s}/i32) -> PART => MADE
-        struct Sign<P> {origin a}
-            P is Kind
+            associate Part{origin y} is PART
+            public func give(y: ref/i32) -> PART => MADE
+        struct Sign<P is Kind> {origin a}
             P.(Kind).Part{a} is CLAUSE
             public var text: ref{a}/i32
             public init(text: ref{a}/i32) => self.text = text
@@ -50,8 +49,7 @@ public partial class TypeIdentityTest
             public func file(self: ref/Self) -> ()
                 let t = P.give(self.text)TAKEN
                 Store.log.append(func [t] () -> i32 => SHOWN)
-        struct Card<P> {origin a}
-            P is Kind
+        struct Card<P is Kind> {origin a}
             P.(Kind).Part{a} is CLAUSE
             public var text: Option<ref{a}/i32>
             public init() => self.text = .None
@@ -59,21 +57,18 @@ public partial class TypeIdentityTest
                 match self.text
                     .Some(let y) => Sign<P>.init(y).file()
                     .None => ()
-        enum Slot<P> {origin a}
-            P is Kind
+        enum Slot<P is Kind> {origin a}
             P.(Kind).Part{a} is CLAUSE
             Full(ref{a}/i32)
             Empty
-        struct Box<T>
-            T is Copy
+        struct Box<T is Copy>
             public var held: T
             public init(held: T) => self.held = held
             Self is File when T is ref{static}/i32
                 public func file(self: ref/Self) -> ()
                     let t = self.held
                     Store.log.append(func [t] () -> i32 => t@follow)
-        struct Job<B>
-            B is File
+        struct Job<B is File>
             public var box: B
             public init(box: B) => self.box = box@move
             public func run(self: ref/Self) -> () => self.box.file()
@@ -90,19 +85,15 @@ public partial class TypeIdentityTest
             public var text: ref{a}/string
             public init(text: ref{a}/string) => self.text = text
             public func put(self: uniq/Self, value: ref{a}/string) => self.text = value
-        struct Pen<Y> {origin o}
-            Y is Slot<ref{o}/string>
+        struct Pen<Y is Slot<ref{o}/string>> {origin o}
             public var text: ref{o}/string
             public init(text: ref{o}/string) => self.text = text
             public func write(self: ref/Self, to: uniq/Y) => to.put(self.text)
-        func store<Y>(s: uniq/Y, t: ref{origin o}/string)
-            Y is Slot<ref{o}/string>
+        func store<Y is Slot<ref{t}/string>>(s: uniq/Y, t: ref/string)
             s.put(t)
-        func each<X, F>(s: uniq/X, f: uniq/F)
-            F is Callable<uniq, (uniq/X) -> ()>
+        func each<X, F is Callable<uniq, (uniq/X) -> ()>>(s: uniq/X, f: uniq/F)
             f(s)
-        func relabel<X>(slot: uniq/X, names: uniq{origin a}/Array<string>, more: uniq{a}/Array<string>)
-            X is Slot<ref{a}/string>
+        func relabel<X is Slot<ref{a}/string>> {origin a} (slot: uniq/X, names: uniq{a}/Array<string>, more: uniq{a}/Array<string>)
         BODYLATEpublic func main()
             var names: Array<string> = ["first of the names, long enough for the heap"]
             var more: Array<string> = ["first of the second list, long enough for the heap"]
@@ -116,8 +107,7 @@ public partial class TypeIdentityTest
     // A list of what is logged when it is filed.
     private const string Tasks =
         """
-        struct Tasks<T>
-            T is CLAUSE
+        struct Tasks<T is CLAUSE>
             public var items: Array<T> = []
             public init() => ()
             public func withRoom(n: i32) -> Self => Self.init()
@@ -130,41 +120,42 @@ public partial class TypeIdentityTest
         """;
 
     // A job keeps a box whose path holds for a number that lives for ever; `Last` files its box when it ends.
-    private const string Last = "struct Last<B>\n    B is File\n    public var box: B\n    public init(box: B) => self.box = box@move\n    drop => self.box.file()\n";
+    private const string Last = "struct Last<B is File>\n    public var box: B\n    public init(box: B) => self.box = box@move\n    drop => self.box.file()\n";
 
     // A filer hands what it was told to `P` when it ends, and `P` takes a number that lives for ever.
-    private const string Filer = "contract Takes<R>\n    func take(self: ref/Self, r: R) -> ()\nstruct Filer<P> {origin a}\n    P is Takes<ref{a}/i32>\n    public let p: P\n    public var text: Option<ref{a}/i32>\n    public init(p: P)\n        self.p = p@move\n        self.text = .None\n    drop\n        match self.text\n            .Some(let r) => self.p.take(r)\n            .None => ()\n" +
-        "func hang<Q>(q: Q, short: ref/i32, e: ref{static}/i32) -> ()\n    Q is Takes<ref{static}/i32>\n    DECLARED\n    v.text = .Some(NUMBER)\n";
+    private const string Filer = "contract Takes<R>\n    func take(self: ref/Self, r: R) -> ()\nstruct Filer<P is Takes<ref{a}/i32>> {origin a}\n    public let p: P\n    public var text: Option<ref{a}/i32>\n    public init(p: P)\n        self.p = p@move\n        self.text = .None\n    drop\n        match self.text\n            .Some(let r) => self.p.take(r)\n            .None => ()\n" +
+        "func hang<Q is Takes<ref{static}/i32>>(q: Q, short: ref/i32, e: ref{static}/i32) -> ()\n    DECLARED\n    v.text = .Some(NUMBER)\n";
 
     // A box between two numbers, whose path holds where they are lent alike.
-    private const string Near = "struct Near<T> {origin a}\n    T is Copy\n    public var held: T\n    public var lim: ref{a}/i32\n    public init(held: T, lim: ref{a}/i32)\n        self.held = held\n        self.lim = lim\n    Self is File when T is ref{a}/i32\n        public func file(self: ref/Self) -> () => ()\n";
+    private const string Near = "struct Near<T is Copy> {origin a}\n    public var held: T\n    public var lim: ref{a}/i32\n    public init(held: T, lim: ref{a}/i32)\n        self.held = held\n        self.lim = lim\n    Self is File when T is ref{a}/i32\n        public func file(self: ref/Self) -> () => ()\n";
 
-    private const string Ask = "struct Ask<P> {origin a}\n    P is Gives<ref{a}/i32>\n    public var text: ref{a}/i32\n    public init(text: ref{a}/i32) => self.text = text\n    public func count(self: ref/Self) -> i32 => 1\nfunc ask<P>(x: ref{origin s}/i32, short: ref{origin t}/i32, e: ref{static}/i32) -> i32\n";
-    private const string AskTwo = Ask + "    P is Gives<ref{static}/i32>\n    P is Gives<ref{s}/i32>\n    var v = Ask<P>.init(e)\n    v.text = NUMBER\n    return v.count()\n";
+    private const string Ask = "struct Ask<P is Gives<ref{a}/i32>> {origin a}\n    public var text: ref{a}/i32\n    public init(text: ref{a}/i32) => self.text = text\n    public func count(self: ref/Self) -> i32 => 1\nfunc ask<P is ";
+    private const string AskInputs = ">(x: ref/i32, short: ref/i32, e: ref{static}/i32) -> i32\n";
+    private const string AskTwo = Ask + "Gives<ref{static}/i32> and Gives<ref{x}/i32>" + AskInputs + "    var v = Ask<P>.init(e)\n    v.text = NUMBER\n    return v.count()\n";
 
     // An errand takes a number that lives for ever, or a thing that can save itself.
-    private const string Errand = "contract Saves\n    func save(self: ref/Self) -> i32\nstruct Errand<B>\n    B is Copy\n    B is ref{static}/i32 or Saves\n    public var box: B\n    public init(box: B) => self.box = box\n    public func count(self: ref/Self) -> i32 => 1\n";
+    private const string Errand = "contract Saves\n    func save(self: ref/Self) -> i32\nstruct Errand<B is Copy and (ref{static}/i32 or Saves)>\n    public var box: B\n    public init(box: B) => self.box = box\n    public func count(self: ref/Self) -> i32 => 1\n";
 
     // What a spot lends at `b` is its number at `a`, by a parameter that says that a outlives b.
-    private const string Spot = "contract Lends\n    associate Out\n    associate Long\n    func lend(self: ref/Self) -> Self.Out\n    func pick(self: ref/Self, o: Self.Out) -> Self.Long\nstruct Spot<T> {origin a, origin b}\n    T is Copy\n    public var held: T\n    public var num: ref{a}/i32\n    public var lim: ref{b}/i32\n    public init(held: T, num: ref{a}/i32, lim: ref{b}/i32)\n        self.held = held\n        self.num = num\n        self.lim = lim\n" +
-        "    Self is Lends when T is ref{static}/i32\n        associate Lends.Out is Option<ref{b}/ref{a}/i32>\n        associate Lends.Long is ref{b}/i32\n        public func lend(self: ref/Self) -> Option<ref{b}/ref{a}/i32> => .None\n        public func pick(self: ref/Self, o: Option<ref{b}/ref{a}/i32>) -> ref{b}/i32 => self.num\nfunc keep<B>(b: ref/B) -> B.(Lends).Long\n    B is Lends\n    return b.pick(b.lend())\n";
+    private const string Spot = "contract Lends\n    associate Out\n    associate Long\n    func lend(self: ref/Self) -> Self.Out\n    func pick(self: ref/Self, o: Self.Out) -> Self.Long\nstruct Spot<T is Copy> {origin a, origin b}\n    public var held: T\n    public var num: ref{a}/i32\n    public var lim: ref{b}/i32\n    public init(held: T, num: ref{a}/i32, lim: ref{b}/i32)\n        self.held = held\n        self.num = num\n        self.lim = lim\n" +
+        "    Self is Lends when T is ref{static}/i32\n        associate Lends.Out is Option<ref{b}/ref{a}/i32>\n        associate Lends.Long is ref{b}/i32\n        public func lend(self: ref/Self) -> Option<ref{b}/ref{a}/i32> => .None\n        public func pick(self: ref/Self, o: Option<ref{b}/ref{a}/i32>) -> ref{b}/i32 => self.num\nfunc keep<B is Lends>(b: ref/B) -> B.(Lends).Long\n    return b.pick(b.lend())\n";
 
     // A clause of a trio names its Origin, another one a Type argument with an Origin of the body.
     private const string Trio = "contract Hold<E>\n    func put(self: uniq/Self, e: E)\nstruct Crate {origin c}\n    Self is Hold<ref{c}/i32>\n    public var v: ref{c}/i32\n    public init(v: ref{c}/i32) => self.v = v\n    public func put(self: uniq/Self, e: ref{c}/i32) => self.v = e\n" +
-        "struct Trio<P, B, E> {origin a}\n    P is Kind\n    P.(Kind).Part{a} is CLAUSE\n    B is Hold<E>\n    public let text: ref{a}/i32\n    public var box: B\n    public var item: E\n    public init(text: ref{a}/i32, box: B, item: E)\n        self.text = text\n        self.box = box@move\n        self.item = item@move\n";
+        "struct Trio<P is Kind, B is Hold<E>, E> {origin a}\n    P.(Kind).Part{a} is CLAUSE\n    public let text: ref{a}/i32\n    public var box: B\n    public var item: E\n    public init(text: ref{a}/i32, box: B, item: E)\n        self.text = text\n        self.box = box@move\n        self.item = item@move\n";
 
     // `last` keeps what `held` lends where both are lent alike.
-    private const string Mixed = "contract Mixes\n    func mix(self: uniq/Self) -> ()\nstruct Mixed<T> {origin a}\n    T is Copy\n    public var held: T\n    public var last: ref{a}/string\n    public init(held: T, last: ref{a}/string)\n        self.held = held\n        self.last = last\n    Self is Mixes when T is ref{a}/string\n        public func mix(self: uniq/Self) -> () => self.last = self.held\n" +
-        "func mixAll<B>(b: uniq/B) -> ()\n    B is Mixes\n    b.mix()\nfunc keep(names: uniq{origin s}/Array<string>, other: ref{s}/string) -> ()\n    var v = Mixed.init(names@follow[0]@ref, other)\n    mixAll(v@uniq)\n    let l = v.last\nLATE    Console.writeLine(l)\npublic func main() => ()\n";
+    private const string Mixed = "contract Mixes\n    func mix(self: uniq/Self) -> ()\nstruct Mixed<T is Copy> {origin a}\n    public var held: T\n    public var last: ref{a}/string\n    public init(held: T, last: ref{a}/string)\n        self.held = held\n        self.last = last\n    Self is Mixes when T is ref{a}/string\n        public func mix(self: uniq/Self) -> () => self.last = self.held\n" +
+        "func mixAll<B is Mixes>(b: uniq/B) -> ()\n    b.mix()\nfunc keep {origin s} (names: uniq{s}/Array<string>, other: ref{s}/string) -> ()\n    var v = Mixed.init(names@follow[0]@ref, other)\n    mixAll(v@uniq)\n    let l = v.last\nLATE    Console.writeLine(l)\npublic func main() => ()\n";
 
     // The two Options that `pick` gives are lent alike, and one of them is kept for ever.
     private const string Picking = "group Store\n    public let zero: i32 = 5\n    public var kept: ref{static}/i32 = Store.zero@ref\ncontract Gives<R>\n    func gives(self: ref/Self) -> R\ncontract Kind\n    associate Part{origin s}\n" +
-        "func pick<P>(p: ref/P) -> (Option<ref{origin c}/i32>, Option<ref{c}/i32>)\n    P is Kind\n    P.(Kind).Part{c} is ref{c}/i32\n    P is Gives<P.(Kind).Part{c}>\n    let q: P.(Kind).Part{c} = p.gives()\n    let r: ref{c}/i32 = q\n    return (.Some(r), .Some(r))\n" +
-        "func use<P>(p: ref/P, short: ref{origin s}/i32) -> ()\n    P is Kind\n    P.(Kind).Part{s} is ref{s}/i32\n    P is Gives<ref{s}/i32>\n    var t = pick(p)\n    t.0 = .Some(short)\n    match t.1\n        .Some(let r) => Store.kept = r\n        .None => ()\npublic func main() => ()\n";
+        "func pick<P is Kind and Gives<P.(Kind).Part{c}>> {origin c} (p: ref/P) -> (Option<ref{c}/i32>, Option<ref{c}/i32>)\n    P.(Kind).Part{c} is ref{c}/i32\n    let q: P.(Kind).Part{c} = p.gives()\n    let r: ref{c}/i32 = q\n    return (.Some(r), .Some(r))\n" +
+        "func use<P is Kind and Gives<ref{short}/i32>>(p: ref/P, short: ref/i32) -> ()\n    P.(Kind).Part{short} is ref{short}/i32\n    var t = pick(p)\n    t.0 = .Some(short)\n    match t.1\n        .Some(let r) => Store.kept = r\n        .None => ()\npublic func main() => ()\n";
 
-    private const string Write = "func write(slot: uniq/ref{origin a}/i32, y: ref{a}/i32) -> () => slot@follow = y\n";
-    private const string Push = "func push<T>(t: T) -> ()\n    T is Show and Copy and Owned\n    Store.log.append(func [t] () -> i32 => t.show())\n";
-    private const string RunOnce = "func run<F>(f: uniq/F) -> ()\n    F is Callable<uniq, () -> ()>\n    f()\n";
+    private const string Write = "func write {origin a} (slot: uniq/ref{a}/i32, y: ref{a}/i32) -> () => slot@follow = y\n";
+    private const string Push = "func push<T is Show and Copy and Owned>(t: T) -> ()\n    Store.log.append(func [t] () -> i32 => t.show())\n";
+    private const string RunOnce = "func run<F is Callable<uniq, () -> ()>>(f: uniq/F) -> ()\n    f()\n";
 
     private const string Title = "    var title = names@follow[0]@ref\n";
 
@@ -191,7 +182,7 @@ public partial class TypeIdentityTest
     public void AClauseOfASlotThatIsOnlyReadPassesNoLoan()
         => CompilationTestHelper.AssertRecordsAtLines(
             "only read",
-            Labelled(Title + "    size(slot@follow@ref, title)\n", "    names@follow = [\"second\"]\n", false) + "func size<Y>(s: ref/Y, t: ref{origin o}/string)\n    Y is Slot<ref{o}/string>\n    Console.writeLine(t)\n",
+            Labelled(Title + "    size(slot@follow@ref, title)\n", "    names@follow = [\"second\"]\n", false) + "func size<Y is Slot<ref{t}/string>>(s: ref/Y, t: ref/string)\n    Console.writeLine(t)\n",
             string.Empty);
 
     // The same where the clause is the condition of a path: `last` keeps what `held` lends.
@@ -313,8 +304,8 @@ public partial class TypeIdentityTest
     [Theory]
     [InlineData("two regions", Near, "    var v = Job.init(Near.init(short, short))\n    v.run()\n", "")]
     [InlineData("two regions, one longer", Near, "    var v = Job.init(Near.init(e, short))\n    v.run()\n", "UnprovenConstraint_Kd: var v = Job.init(Near.init(e, short)) | ...")] // guard
-    [InlineData("equal by the premises", Ask + "    s outlives t\n    t outlives s\n    P is Gives<ref{t}/i32>\n    var v = Ask<P>.init(x)\n    return v.count()\n", "    ()\n", "")]
-    [InlineData("longer by the premises", Ask + "    s outlives t\n    P is Gives<ref{t}/i32>\n    var v = Ask<P>.init(x)\n    return v.count()\n", "    ()\n", "UnprovenConstraint_Kd: var v = Ask<P>.init(x) | ...")] // guard
+    [InlineData("equal by the premises", Ask + "Gives<ref{short}/i32>" + AskInputs + "    x outlives short\n    short outlives x\n    var v = Ask<P>.init(x)\n    return v.count()\n", "    ()\n", "")]
+    [InlineData("longer by the premises", Ask + "Gives<ref{short}/i32>" + AskInputs + "    x outlives short\n    var v = Ask<P>.init(x)\n    return v.count()\n", "    ()\n", "UnprovenConstraint_Kd: var v = Ask<P>.init(x) | ...")] // guard
     public void AClauseAgreesWhereTheCandidatesDo(string does, string more, string body, string records)
         => CompilationTestHelper.AssertRecordsAtLines(does, Filed(Lives, more, body, "e"), records);
 
@@ -362,12 +353,12 @@ public partial class TypeIdentityTest
     {
         var (part, made, taken, shown) = clause switch
         {
-            IsLong => ("ref{s}/i32", "y", string.Empty, "t@follow"),
-            GivesLong => ("Tag{s}", "Tag.init(y)", ".gives()", "t@follow"),
-            _ => ("Tag{s}", "Tag.init(y)", string.Empty, "t.show()"),
+            IsLong => ("ref{y}/i32", "y", string.Empty, "t@follow"),
+            GivesLong => ("Tag{y}", "Tag.init(y)", ".gives()", "t@follow"),
+            _ => ("Tag{y}", "Tag.init(y)", string.Empty, "t.show()"),
         };
         return (Filing + (clause == GivesLong ? string.Empty : Tasks) + more).Replace("PART", part, StringComparison.Ordinal).Replace("MADE", made, StringComparison.Ordinal).Replace("TAKEN", taken, StringComparison.Ordinal).Replace("SHOWN", shown, StringComparison.Ordinal).Replace("CLAUSE", clause, StringComparison.Ordinal).Replace("NUMBER", number, StringComparison.Ordinal) +
-            "func use<P>(short: ref/i32, e: ref{static}/i32) -> ()\n    P is Kind\n    P.(Kind).Part{static} is " + clause + "\n" + body.Replace("NUMBER", number, StringComparison.Ordinal) +
+            "func use<P is Kind>(short: ref/i32, e: ref{static}/i32) -> ()\n    P.(Kind).Part{static} is " + clause + "\n" + body.Replace("NUMBER", number, StringComparison.Ordinal) +
             "func put(n: i32) -> ()\n    let short: i32 = n\n    use<Word>(short@ref, Store.zero@ref)\npublic func main()\n    put(7)\n    let log = Store.log@exchange([])\n    for f in log => Console.writeLine(\"\\(f())\")\n";
     }
 
@@ -375,8 +366,8 @@ public partial class TypeIdentityTest
     private static string Labelled(string body, string late, bool pairs)
     {
         var program = Labels.Replace("BODY", body, StringComparison.Ordinal).Replace("LATE", late, StringComparison.Ordinal);
-        return !pairs ? program : program.Replace("func relabel<X>(", "func relabel<X, s/N>(note: s{origin b}/N, ", StringComparison.Ordinal)
-            .Replace("    X is Slot<ref{a}/string>\n    var title", "    X is Slot<ref{a}/string>\n    s is owner or ref\n    N is Copy\n    var title", StringComparison.Ordinal)
+        return !pairs ? program : program.Replace("> {origin a} (slot: ", ", s/N> {origin a, origin b} (note: s{b}/N, slot: ", StringComparison.Ordinal)
+            .Replace("    var title", "    s is owner or ref\n    N is Copy\n    var title", StringComparison.Ordinal)
             .Replace("relabel(slot@uniq", "relabel(5, slot@uniq", StringComparison.Ordinal);
     }
 }

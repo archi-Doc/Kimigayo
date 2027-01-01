@@ -53,11 +53,11 @@ internal static class VerificationWorkloads
 
     internal const string SliceCopies = "let values: [3 of i32] = [1, 2, 3]\nlet copy = values.slice().toArray()\nrequire copy[1] == 2 else => $abort(\"copy\")";
 
-    internal const string ContextualFunctionReference = "func choose(value: i32) -> i32 => value + 1\nfunc choose(value: bool) -> bool => value\nfunc apply<T, F>(value: T, action: ref/F) -> T\n    F is Callable<(T) -> T>\n    return action(value@move)\nlet result = apply(41, choose)";
+    internal const string ContextualFunctionReference = "func choose(value: i32) -> i32 => value + 1\nfunc choose(value: bool) -> bool => value\nfunc apply<T, F is Callable<(T) -> T>>(value: T, action: ref/F) -> T\n    return action(value@move)\nlet result = apply(41, choose)";
 
-    internal const string GenericFunctionReference = "func identity<T>(value: T) -> T => value@move\nfunc apply<T, F>(value: T, action: ref/F) -> T\n    F is Callable<(T) -> T>\n    return action(value@move)\nlet erased: (i32) -> i32 = identity\nlet result = apply(41, identity) + erased(1)";
+    internal const string GenericFunctionReference = "func identity<T>(value: T) -> T => value@move\nfunc apply<T, F is Callable<(T) -> T>>(value: T, action: ref/F) -> T\n    return action(value@move)\nlet erased: (i32) -> i32 = identity\nlet result = apply(41, identity) + erased(1)";
 
-    internal const string NestedInferenceAndUniversalErasure = "func constant() -> ref{origin s}/i32 => $abort(\"never\")\nfunc make<T>(f: () -> T, other: T) -> T => other@move\n" +
+    internal const string NestedInferenceAndUniversalErasure = "func constant {origin s} () -> ref{s}/i32 => $abort(\"never\")\nfunc make<T>(f: () -> T, other: T) -> T => other@move\n" +
         "func none<T>() -> Option<T> => .None\nfunc keep(o: Option<i64>) -> i32 => 1\nlet x: i32 = 3\nlet c = constant\n" +
         "require make(c, x@ref)@follow + keep(none()) == 4 else => $abort(\"warm\")";
 
@@ -82,12 +82,7 @@ internal static class VerificationWorkloads
         switch (axis)
         {
             case "candidates":
-                source.AppendLine("func select<F>(action: ref/F) -> i32");
-                for (var i = 1; i <= count; i++)
-                {
-                    source.AppendLine($"    F is Callable<([{i} of i32]) -> i32>");
-                }
-
+                source.AppendLine($"func select<F is {string.Join(" and ", Enumerable.Range(1, count).Select(static i => $"Callable<([{i} of i32]) -> i32>"))}>(action: ref/F) -> i32");
                 source.AppendLine("    return action([42])");
                 source.AppendLine("public func main() => ()");
                 break;
@@ -146,8 +141,8 @@ internal static class VerificationWorkloads
         const string Prelude = "contract Maker\n    func make() -> Self\n" +
             "struct Box\n    Self is Maker\n    public var n: i32\n    public init(n: i32) => self.n = n\n    public func make() -> Self => Box.init(5)\n    drop => Console.writeLine(\"drop\")\n" +
             "struct Pt\n    Self is Copy and Maker\n    public var n: i32\n    public init(n: i32) => self.n = n\n    public func make() -> Self => Pt.init(5)\n" +
-            "group Helpers\n    public func evaluate<T>(sample: T, marker: i32 = label result: do\n        let pending: Option<T> = .Some(T.make())\n" +
-            "        match pending@move\n            .Some(let value) => exit to result 1\n            .None => exit to result 0\n    ) -> i32\n        T is Maker\n        return marker\n";
+            "group Helpers\n    public func evaluate<T is Maker>(sample: T, marker: i32 = label result: do\n        let pending: Option<T> = .Some(T.make())\n" +
+            "        match pending@move\n            .Some(let value) => exit to result 1\n            .None => exit to result 0\n    ) -> i32\n        return marker\n";
         var source = new StringBuilder(Prelude);
         switch (axis)
         {
@@ -161,7 +156,7 @@ internal static class VerificationWorkloads
             case "depth":
                 for (var level = 1; level <= count; level++)
                 {
-                    source.AppendLine($"func level{level}<T>(sample: T, total: i32 = {(level == 1 ? "Helpers.evaluate" : $"level{level - 1}")}(T.make())) -> i32\n    T is Maker\n    return total");
+                    source.AppendLine($"func level{level}<T is Maker>(sample: T, total: i32 = {(level == 1 ? "Helpers.evaluate" : $"level{level - 1}")}(T.make())) -> i32\n    return total");
                 }
 
                 source.AppendLine($"require level{count}(Box.init(1)) == 1 and level{count}(Pt.init(2)) == 1 else => $abort(\"depth\")");
@@ -260,7 +255,7 @@ internal static class VerificationWorkloads
         }
         else if (axis == "fixed-inputs")
         {
-            source.Append("func pick(first: ref{origin s}/i32");
+            source.Append("func pick {origin s} (first: ref{s}/i32");
             for (var i = 1; i < count; i++)
             {
                 source.Append($", a{i}: ref{{s}}/i32");

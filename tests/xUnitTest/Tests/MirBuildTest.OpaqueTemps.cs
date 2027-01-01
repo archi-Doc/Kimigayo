@@ -170,8 +170,7 @@ public sealed partial class MirBuildTest
             public func mutate(self: uniq/Self) => ()
             public func pick(self: ref/Self) -> ref{self}/i32 => self.n@ref
             public func put(self: uniq/Self, k: i32) => ()
-        struct W<K>
-            K is Equatable
+        struct W<K is Equatable>
             public var v: i32 = 0
             public var inner: In = In.init()
             public var arr: [2 of i32] = [0, 0]
@@ -181,8 +180,7 @@ public sealed partial class MirBuildTest
             public var q: i32 = 0
                 get() => storage
             public init() => ()
-        struct B<K, T>
-            K is Equatable
+        struct B<K is Equatable, T>
             public var item: T
             public init(item: T) => self.item = item@move
         func see(p: ref/i32) => ()

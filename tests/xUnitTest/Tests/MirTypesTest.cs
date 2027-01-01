@@ -88,9 +88,9 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
     public void DestructionObservesUserDropsAndUnknownParts()
     {
         var (body, c) = Probe(
-            "func probe<T, C>(holder: Holder, logger: Logger, loggers: Array<Logger>, owned: obj/Logger, shared: rc/Plain, atomic: arc/Plain, " +
+            "func probe<T, C is Copy>(holder: Holder, logger: Logger, loggers: Array<Logger>, owned: obj/Logger, shared: rc/Plain, atomic: arc/Plain, " +
             "based: obj/Base, action: () -> (), value: T, copied: C, chain: Chain, tree: Tree, forest: Forest, table: Table, logged: Logged, " +
-            "nest: Nest<i32>, none: [0 of Logger], one: [1 of Logger])\n    C is Copy\n    return\n");
+            "nest: Nest<i32>, none: [0 of Logger], one: [1 of Logger])\n    return\n");
         var entered = new Dictionary<BoundType, byte>(ReferenceEqualityComparer.Instance);
         Assert.Equal(
             [("holder", "None"), ("logger", "Decided"), ("loggers", "Decided"),
@@ -109,11 +109,11 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
     {
         var deep = new string('(', 40) + "i32" + string.Concat(Enumerable.Repeat(", i32)", 40));
         var (body, c) = Probe(
-            "func probe<T, C>(refs: ArrayOwningIterator<ref/i32>, loggers: ArrayOwningIterator<Logger>, actions: ArrayOwningIterator<() -> ()>, " +
+            "func probe<T, C is Copy>(refs: ArrayOwningIterator<ref/i32>, loggers: ArrayOwningIterator<Logger>, actions: ArrayOwningIterator<() -> ()>, " +
             "value: ArrayOwningIterator<T>, copied: ArrayOwningIterator<C>, rows: DictionaryOwningIterator<string, ref/i32>, " +
             "logs: DictionaryOwningIterator<string, Logger>, pair: FixedArrayOwningIterator<ref/i32, [2 of ref/i32]>, " +
             "logged: FixedArrayOwningIterator<Logger, [2 of Logger]>, nested: ArrayOwningIterator<ArrayOwningIterator<Logger>>, " +
-            $"beside: (ArrayOwningIterator<ref/i32>, Logger), past: ArrayOwningIterator<{deep}>, array: Array<{deep}>)\n    C is Copy\n    return\n");
+            $"beside: (ArrayOwningIterator<ref/i32>, Logger), past: ArrayOwningIterator<{deep}>, array: Array<{deep}>)\n    return\n");
         var entered = new Dictionary<BoundType, byte>(ReferenceEqualityComparer.Instance);
         Assert.Equal(
             [("refs", "None"), ("loggers", "Decided"), ("actions", "Decided"), ("value", "Limit"), ("copied", "None"), ("rows", "None"), ("logs", "Decided"),
@@ -207,9 +207,9 @@ public sealed partial class MirTypesTest(ITestOutputHelper output)
     public void ARangeKeysStartIsItsStartBoundarysDecision()
     {
         var (body, _) = Probe(
-            "func probe<R, S, E>(r: R, from: Range<S, End>, both: Range<S, E>, closedFrom: ClosedRange<S, i32>, full: Range<Start, End>, " +
+            "func probe<R is PositionRange, S is Position, E is Position>(r: R, from: Range<S, End>, both: Range<S, E>, closedFrom: ClosedRange<S, i32>, full: Range<Start, End>, " +
             "to: Range<Start, E>, closed: ClosedRange<Start, i32>, at: Range<i32, E>, back: Range<FromEnd<i32>, End>, last: Range<End, End>, " +
-            "resolved: ResolvedRange, other: i32) -> ()\n    R is PositionRange\n    S is Position\n    E is Position\n    return ()\n");
+            "resolved: ResolvedRange, other: i32) -> ()\n    return ()\n");
         Assert.Equal(
             [("r", null), ("from", null), ("both", null), ("closedFrom", null), ("full", true), ("to", true), ("closed", true), ("at", false),
                 ("back", false), ("last", false), ("resolved", false), ("other", false)],

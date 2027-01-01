@@ -13,8 +13,7 @@ public class OperandTypeTest
     private const string Declarations = """
         func parse<T>(text: string) -> T => $abort("later")
         func make<T>(value: T) -> T => value@move
-        func wrap<T>(value: T) -> Wrapping<T>
-            T is PrimitiveInteger
+        func wrap<T is PrimitiveInteger>(value: T) -> Wrapping<T>
             return value@Wrapping<T>
         func pair<T>(value: T) -> (T, i64) => (value@move, 3)
         func flip<T>(value: T) -> (i64, T) => (3, value@move)
@@ -24,8 +23,7 @@ public class OperandTypeTest
         func ranked<T>(key: ref/i64, value: T) -> (ref/i64, T, i64) => (key, value@move, 3)
         func some<T>(value: T) -> Option<T> => .Some(value@move)
         func none<T>() -> Option<T> => .None
-        func double<T>(value: T) -> T
-            T is PrimitiveInteger
+        func double<T is PrimitiveInteger>(value: T) -> T
             return value * 2
         func stop() -> Never => $abort("stop")
         func take(value: i64) -> () => ()
@@ -38,8 +36,7 @@ public class OperandTypeTest
         func byValue(value: i64) -> i64 => value
         func byValue(value: ref/i32) -> string => "ref"
         func pointer<T>(value: T) -> raw/T => $abort("later")
-        struct Vec<T>
-            T is Copy
+        struct Vec<T is Copy>
             Self is Addable<Vec<T>>
             Self is Multipliable<f64>
             Self is LeftMultipliable<f64>
@@ -60,8 +57,7 @@ public class OperandTypeTest
 
     private const string Borrows = """
         func back<T>(a: ref/T) -> ref{a}/T => a
-        func one<T>(a: ref/T) -> T
-            T is Copy
+        func one<T is Copy>(a: ref/T) -> T
             return a@follow
         func lone<T>(a: ref/T) -> T => $abort("later")
         func both<T>(a: ref/T, b: ref/T) -> i32 => 1
@@ -305,7 +301,7 @@ public class OperandTypeTest
     [InlineData("Addable<i64> and Addable<u8>", "x + make(2)", "UnprovenConstraint_Kd x + make(2)")]
     [InlineData("Addable<Option<i32>>", "x + make(2)", "NoApplicableOverload_Kd x + make(2)")]
     public void OneCounterpartGuidesARightOperandWithoutAType(string premises, string operation, params string[] records)
-        => Assert.Equal(records, Records($"let k = {operation}", $"func g<T>(c: bool, x: ref/T)\n    T is {premises}\n"));
+        => Assert.Equal(records, Records($"let k = {operation}", $"func g<T is {premises}>(c: bool, x: ref/T)\n"));
 
     // SPEC 10.5.1, 10.4: an operation that waits is checked at each overload's Type as a nested call is: more than one it fits is ambiguous,
     // and a parameter by value is better than a borrow of its temporary.
@@ -393,11 +389,9 @@ public class OperandTypeTest
             func atRef(x: ref/FromEnd<i64>) -> () => ()
             func atPair(x: (FromEnd<i64>, i32)) -> () => ()
             func atOption(x: Option<FromEnd<i64>>) -> () => ()
-            func atEnd<E>(x: Range<i64, E>, y: E) -> ()
-                E is Position
+            func atEnd<E is Position>(x: Range<i64, E>, y: E) -> ()
                 ()
-            func atOffset<T>(x: FromEnd<T>, y: T) -> ()
-                T is PrimitiveInteger
+            func atOffset<T is PrimitiveInteger>(x: FromEnd<T>, y: T) -> ()
                 ()
             func beside(x: FromEnd<i64>) -> () => ()
             func beside(x: Range<i64, i64>) -> () => ()
@@ -444,8 +438,7 @@ public class OperandTypeTest
     public void AFromEndPositionWithoutATypeOrWithAnotherOne(string statement, params string[] records)
     {
         const string Header = """
-            func spread<T>(x: FromEnd<T>) -> FromEnd<T>
-                T is PrimitiveInteger
+            func spread<T is PrimitiveInteger>(x: FromEnd<T>) -> FromEnd<T>
                 return x
             func choice(x: FromEnd<i64>) -> () => ()
             func choice(x: FromEnd<u8>) -> () => ()
@@ -476,8 +469,7 @@ public class OperandTypeTest
             func atPair(x: (Range<i64, u8>, i32)) -> () => ()
             func atArray(x: Array<Range<i64, u8>>) -> () => ()
             func atOption(x: Option<Range<i64, u8>>) -> () => ()
-            func atEnd<E>(x: Range<i64, E>, y: E) -> ()
-                E is Position
+            func atEnd<E is Position>(x: Range<i64, E>, y: E) -> ()
                 ()
             func beside(x: Range<i64, u8>) -> () => ()
             func beside(x: Range<i64, u16>, y: i32) -> () => ()
@@ -586,9 +578,7 @@ public class OperandTypeTest
     public void ARangeThatWaitsTakesItsOwnTypeWhereNothingGivesOne(string statement, params string[] records)
     {
         const string Overloads = """
-            func spread<S, E>(x: Range<S, E>) -> ()
-                S is Position
-                E is Position
+            func spread<S is Position, E is Position>(x: Range<S, E>) -> ()
                 ()
             func choice(x: Range<i32, i32>) -> () => ()
             func choice(x: Range<i64, i64>) -> () => ()
@@ -708,11 +698,9 @@ public class OperandTypeTest
             func up(a: uniq/i64) -> i64
                 a@follow += 1
                 return a@follow
-            func one<T>(a: ref/T) -> T
-                T is Copy
+            func one<T is Copy>(a: ref/T) -> T
                 return a@follow
-            func beside<T>(b: T, a: ref/T) -> T
-                T is Copy
+            func beside<T is Copy>(b: T, a: ref/T) -> T
                 return a@follow
             func back<T>(a: ref/T) -> ref{a}/T => a
             func pair(q: (ref/i64, i32)) -> i64 => q.0@follow
@@ -720,8 +708,7 @@ public class OperandTypeTest
                 match o
                     .Some(let v) => return v@follow
                     .None => return 0
-            func through<T>(t: ref/T) -> i64
-                T is Taker
+            func through<T is Taker>(t: ref/T) -> i64
                 return t.take(5000000007@ref)
             func yes(text: string) -> bool
                 Console.writeLine(text)

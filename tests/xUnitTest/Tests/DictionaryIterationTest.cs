@@ -127,8 +127,7 @@ public class DictionaryIterationTest
     public void GenericOwningIteratorUsesConcreteComponents()
     {
         const string Source = """
-            func consume<K, V>(entries: Dictionary<K, V>)
-                K is Equatable
+            func consume<K is Equatable, V>(entries: Dictionary<K, V>)
                 for (key, value) in entries@move
                     _ = key@move
                     _ = value@move
@@ -212,7 +211,7 @@ public class DictionaryIterationTest
     [InlineData("Exclusive", "#Layout(\"C\")\nstruct Bad\n    Self is Equatable\n    public var nothing: ()\n    public var value: i32\n    public init(value: i32)\n        self.nothing = ()\n        self.value = value\n    public func equals(self: ref/Self, other: ref/Self) -> bool => true\nfunc f(d: uniq/Dictionary<Bad, i32>) -> isize\n    var it = d.iterateUniq()\n    return 0\npublic func main()\n    let g = f\n    return\n")]
     [InlineData("Result", "#Layout(\"C\")\nstruct Bad\n    Self is Equatable\n    public var nothing: ()\n    public var value: i32\n    public init(value: i32)\n        self.nothing = ()\n        self.value = value\n    public func equals(self: ref/Self, other: ref/Self) -> bool => true\nfunc f(d: ref/Dictionary<Bad, i32>) -> DictionaryIterator<Bad, i32>{d}\n    return d.iterate()\npublic func main()\n    let g = f\n    return\n")]
     [InlineData("Value", "#Layout(\"C\")\nstruct Bad\n    Self is Equatable\n    public var nothing: ()\n    public var value: i32\n    public init(value: i32)\n        self.nothing = ()\n        self.value = value\n    public func equals(self: ref/Self, other: ref/Self) -> bool => true\nfunc f(d: ref/Dictionary<i32, Bad>) -> isize\n    var it = d.iterate()\n    return 0\npublic func main()\n    let g = f\n    return\n")]
-    [InlineData("Generic", "#Layout(\"C\")\nstruct Bad\n    Self is Equatable\n    public var nothing: ()\n    public var value: i32\n    public init(value: i32)\n        self.nothing = ()\n        self.value = value\n    public func equals(self: ref/Self, other: ref/Self) -> bool => true\nfunc g<T>(x: ref/T) -> isize\n    T is Iterable\n    var it = x.iterate()\n    return 0\nfunc f(d: ref/Dictionary<Bad, i32>) -> isize\n    return g(d)\npublic func main()\n    let g = f\n    return\n")]
+    [InlineData("Generic", "#Layout(\"C\")\nstruct Bad\n    Self is Equatable\n    public var nothing: ()\n    public var value: i32\n    public init(value: i32)\n        self.nothing = ()\n        self.value = value\n    public func equals(self: ref/Self, other: ref/Self) -> bool => true\nfunc g<T is Iterable>(x: ref/T) -> isize\n    var it = x.iterate()\n    return 0\nfunc f(d: ref/Dictionary<Bad, i32>) -> isize\n    return g(d)\npublic func main()\n    let g = f\n    return\n")]
     [InlineData("Oversized", "func f(d: ref/Dictionary<i32, [4611686018427387904 of i64]>) -> isize\n    var it = d.iterate()\n    return 0\npublic func main()\n    let g = f\n    return\n")]
     [InlineData("OverTheGenerationLimit", "func f(d: ref/Dictionary<i32, [1152921504606846974 of i64]>) -> isize\n    var it = d.iterate()\n    return 0\npublic func main()\n    let g = f\n    return\n")]
     public void ADictionaryViewNeedsNoEntryLayout(string name, string source)

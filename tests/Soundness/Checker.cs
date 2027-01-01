@@ -86,7 +86,7 @@ internal static partial class Checker
             : CarrierLet().Matches(source).Any(x => x.Index <= at && at < x.Index + x.Length) ? Carrier
             : Use;
 
-    [GeneratedRegex(@"^    (public )?func (outer|run)\(", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^    (public )?func (outer|run)\b", RegexOptions.Multiline)]
     private static partial Regex FrameStart();
 
     [GeneratedRegex(@"^ +let (w0|w1|w2|c7)\b.*", RegexOptions.Multiline)]

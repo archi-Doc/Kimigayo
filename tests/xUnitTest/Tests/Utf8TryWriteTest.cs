@@ -130,8 +130,7 @@ public class Utf8TryWriteTest
                 public init() => ()
                 public func format(self: ref/Self, writer: uniq/Utf8Writer) -> Result<(), BufferFull>
                     return $tryWrite(writer, "v=\(42)")
-            func append<T>(writer: uniq/Utf8Writer, value: ref/T) -> Result<(), BufferFull>
-                T is Utf8Format
+            func append<T is Utf8Format>(writer: uniq/Utf8Writer, value: ref/T) -> Result<(), BufferFull>
                 return $tryWrite(writer, "[\(value)]")
             """;
         NativeAllocationAudit.WriteFixture("Utf8TryWriteNested", Prefix + "\n" + Setup + "_ = append(writer@uniq, Value.init())\n" + Print, 0, 0, 0, "[v=42]\n");

@@ -45,7 +45,7 @@ public class SpecConformanceParseTest
     public void ParsesFunctionOriginsAndSeparatesConstraintsFromExecutableBody()
     {
         var parsed = Parse("""
-            func unwrap<s/T>(value: s{origin source}/T, owner: ref/i32)
+            func unwrap<s/T> {origin source} (value: s{source}/T, owner: ref/i32)
                 -> ref{value and owner}/T
                 s is ref or obj
                 T is Comparable and (Equatable or Hashable)

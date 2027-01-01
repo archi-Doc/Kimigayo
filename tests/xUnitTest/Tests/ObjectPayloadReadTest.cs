@@ -43,8 +43,7 @@ public class ObjectPayloadReadTest(ITestOutputHelper output)
     public void GenericBorrowedViewsReadTheSameCompletePayload()
     {
         const string Source = """
-            func read<T>(value: objref/T) -> T
-                T is ObjectPayload and Sealed and Copy
+            func read<T is ObjectPayload and Sealed and Copy>(value: objref/T) -> T
                 return value@follow
             var owner = 7@obj
             require read(owner@objref) == 7 else => $abort("generic")

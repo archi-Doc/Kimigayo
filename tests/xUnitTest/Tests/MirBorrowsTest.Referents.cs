@@ -469,8 +469,7 @@ public sealed partial class MirBorrowsTest
                 consume(d@move)
                 y = 5
                 usep(slot)
-            func clearGenBad<T>()
-                T is MakeW
+            func clearGenBad<T is MakeW>()
                 var y: i32 = 1
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
@@ -480,8 +479,7 @@ public sealed partial class MirBorrowsTest
                 consume(a@move)
                 y = 5
                 usep(slot)
-            func clearGenOk<T>()
-                T is MakeW
+            func clearGenOk<T is MakeW>()
                 var y: i32 = 1
                 var w: ref/i32 = y@ref
                 var slot: raw/u8 = null
@@ -494,8 +492,7 @@ public sealed partial class MirBorrowsTest
             func reversedGen<T>(other: Array<T>)
                 var source = other@move
                 source.reverse()
-            struct Gen<E>
-                E is MakeW
+            struct Gen<E is MakeW>
                 public init() => ()
                 public func copied(self: ref/Self)
                     E is Copy

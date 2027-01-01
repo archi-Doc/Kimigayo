@@ -27,7 +27,7 @@ public sealed partial class HirFormsTest
     // PLAN G1895's functions (SPEC 8.3.3, 23.1.1): Pq is past the limit (AnalysisLimit_Kd at its declaration), so under `T is Pq` each judgment of
     // `T.(Pq).Up` against `u8` rests on that one refusal (ReadIdentityLimit).
     internal const string Pq = ContractChain.PastLimit +
-        "func f<T>(x: T.(Pq).Up, y: T.(Pq).Up, c: bool) -> ";
+        "func f<T is Pq>(x: T.(Pq).Up, y: T.(Pq).Up, c: bool) -> ";
 
     // The callees of the Keeps rows (ARejectedNodeKeepsWhatItsFormEvaluatesOnEveryPath).
     private const string K = "func k(a: i32) -> i32 => a\nfunc k2(a: i32, b: i32) -> i32 => a\n";
@@ -129,19 +129,19 @@ public sealed partial class HirFormsTest
     // Binding left Unresolved without a complete plan is an Error by its facts (HasFacts), on the trunk too. Each row: the node's state,
     // failure and Op, its parent's Op.
     [Theory]
-    [InlineData(Pq + "u8\n    T is Pq\n    let z: u8 = y@move\n    let w: u8 = x@move\n    return 0\n", "let w: u8 = x@move", "Invalid None Error in Block", "x@move")]
-    [InlineData(Pq + "u8\n    T is Pq\n    let z: u8 = y@move\n    var w: u8 = 0\n    w = x@move\n    return w\n", "x@move", "Resolved None Error in Assign", "x")]
+    [InlineData(Pq + "u8\n    let z: u8 = y@move\n    let w: u8 = x@move\n    return 0\n", "let w: u8 = x@move", "Invalid None Error in Block", "x@move")]
+    [InlineData(Pq + "u8\n    let z: u8 = y@move\n    var w: u8 = 0\n    w = x@move\n    return w\n", "x@move", "Resolved None Error in Assign", "x")]
     [InlineData(
-        Pq + "u8\n    T is Pq\n    let z: u8 = y@move\n    var s = S.init()\n    s.a = x@move\n    return s.a\nstruct S\n    public var a: u8 = 0\n    public init() => ()\n",
+        Pq + "u8\n    let z: u8 = y@move\n    var s = S.init()\n    s.a = x@move\n    return s.a\nstruct S\n    public var a: u8 = 0\n    public init() => ()\n",
         "x@move",
         "Resolved None Error in Assign",
         "x")]
-    [InlineData(Pq + "u8\n    T is Pq\n    let z: u8 = y@move\n    return x@move\n", "return x@move", "Invalid None Error in Block", "x@move")]
-    [InlineData(Pq + "u8\n    T is Pq\n    T.(Pq).Up is Copy\n    let z: u8 = y\n    return x\n", "return x", "Invalid None Error in Block", "x")]
-    [InlineData(Pq + "(u8, u8)\n    T is Pq\n    let z: u8 = y@move\n    return (x@move, 0)\n", "return (x@move, 0)", "Invalid None Error in Block", "(x@move, 0)")]
-    [InlineData(Pq + "u8\n    T is Pq\n    let z: u8 = y@move\n    return if c => x@move else => 0\n", "if c => x@move else => 0", "Invalid None Error in Jump", "c")]
+    [InlineData(Pq + "u8\n    let z: u8 = y@move\n    return x@move\n", "return x@move", "Invalid None Error in Block", "x@move")]
+    [InlineData(Pq + "u8\n    T.(Pq).Up is Copy\n    let z: u8 = y\n    return x\n", "return x", "Invalid None Error in Block", "x")]
+    [InlineData(Pq + "(u8, u8)\n    let z: u8 = y@move\n    return (x@move, 0)\n", "return (x@move, 0)", "Invalid None Error in Block", "(x@move, 0)")]
+    [InlineData(Pq + "u8\n    let z: u8 = y@move\n    return if c => x@move else => 0\n", "if c => x@move else => 0", "Invalid None Error in Jump", "c")]
     [InlineData(
-        Pq + "u8\n    T is Pq\n    let z: u8 = y@move\n    return match c\n        true => x@move\n        false => 0\n",
+        Pq + "u8\n    let z: u8 = y@move\n    return match c\n        true => x@move\n        false => 0\n",
         "match c\n        true => x@move\n        false => 0",
         "Invalid None Error in Jump",
         "c")]
@@ -449,7 +449,7 @@ public sealed partial class HirFormsTest
     {
         var c = MinimalEmissionTest.Analyze(DerivedInputs + "func bump(step: i32)\n    var box = Tally.init()\n    box.count += step\n    peek(box.n)\n" +
             "func fail(t: uniq/Tally) => t.item += 1\nfunc lent() => State.tally.count += 1\n" +
-            "func own<T>(v: T) -> Tally\n    T is Owned\n    return Tally.init()\nfunc late()\n    let k = 1\n    let r = k@ref\n    own(r).item += 1\n");
+            "func own<T is Owned>(v: T) -> Tally\n    return Tally.init()\nfunc late()\n    let k = 1\n    let r = k@ref\n    own(r).item += 1\n");
         HirTables.Publish(c);
         var nodes = Reachable(c.Kotonoha);
         var box = nodes.Single(static x => x.ToString() == "box" && x.Parent?.ToString() == "box.count");
@@ -534,7 +534,7 @@ public sealed partial class HirFormsTest
     [InlineData("func f()\n    missing(func (v: i32) -> i32 => v)\n", "missing(", "")]
     [InlineData("func k(g: (i32) -> i32) -> i32\n    return 0\nfunc f() -> i32\n    return k((func [] (o: bool) => 0))\n", "k((", "")]
     [InlineData(
-        "func need<T>(x: T) -> i32\n    T is Owned\n    return 0\nfunc h() -> i32\n    if true\n        func q<U>(u: U) -> i32\n            if true\n" +
+        "func need<T is Owned>(x: T) -> i32\n    return 0\nfunc h() -> i32\n    if true\n        func q<U>(u: U) -> i32\n            if true\n" +
         "                func pk(u: ref/U) -> i32 => 0\n                return need(pk)\n            return 0\n        return q(1)\n    return 0\n",
         "need(pk)",
         "")]
@@ -756,8 +756,8 @@ public sealed partial class HirFormsTest
         "storage",
         "Error - Value Temporary Unset")]
     [InlineData(FailedSlot + "func f(n: N)\n    var w2: Weak<rc/N>\n    w2 = n.w@move\n    let y = w2@move\n", "w2", "Error - Value None Unset")]
-    [InlineData(FailedSlot + "func f<T>(t: uniq/T, w: Weak<rc/N>)\n    T is N\n    t.w = w@move\n", "t.w", "Field - Field None Unset")]
-    [InlineData(FailedSlot + "func f<T>(a: uniq/[2 of T], w: Weak<rc/N>)\n    T is N\n    a[0].w = w@move\n", "a[0].w", "Field - Field None Unset")]
+    [InlineData(FailedSlot + "func f<T is N>(t: uniq/T, w: Weak<rc/N>)\n    t.w = w@move\n", "t.w", "Field - Field None Unset")]
+    [InlineData(FailedSlot + "func f<T is N>(a: uniq/[2 of T], w: Weak<rc/N>)\n    a[0].w = w@move\n", "a[0].w", "Field - Field None Unset")]
     [InlineData("struct HU<S>\n    public var x: Missing<S>\nfunc f(h: uniq/HU<i32>) -> ()\n    h.x += 1\n", "h.x", "Error - Value Temporary Unset")]
     public void AUseOfAFieldWhoseSlotFailedIsItsFieldPlace(string source, string text, string facts)
     {

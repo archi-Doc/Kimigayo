@@ -44,8 +44,8 @@ internal static class OriginProofWorkloads
             var links = Enumerable.Range(0, size).ToArray();
             static string Link(int k) => $"ref{{o{k + 1}}}/ref{{o{k}}}/bool";
             var last = $"ref{{o{size}}}/i32";
-            return $"func g<{string.Join(", ", links.Select(static i => $"T{i}"))}>({origins}, {string.Join(", ", links.Select(static i => $"m{i}: Option<T{i}>"))}) -> {last}\n" +
-                string.Concat(links.Select(static i => $"    T{i} is {Link(i)}\n")) + "    return o0\n" +
+            return $"func g<{string.Join(", ", links.Select(static i => $"T{i} is {Link(i)}"))}>({origins}, {string.Join(", ", links.Select(static i => $"m{i}: Option<T{i}>"))}) -> {last}\n" +
+                "    return o0\n" +
                 $"func u({origins}) -> {last}\n" + string.Concat(links.Select(static i => $"    o{i} outlives o{i + 1}\n")) +
                 string.Concat(links.Select(static i => $"    let m{i}: Option<{Link(i)}> = .None\n")) +
                 $"    return g({string.Join(", ", Enumerable.Range(0, size + 1).Select(static i => $"o{i}"))}, {string.Join(", ", links.Select(static i => $"m{i}"))})\npublic func main() => ()\n";
@@ -81,20 +81,20 @@ internal static class OriginProofWorkloads
 
         if (family == "defaults")
         {
-            // `size` defaulted parameters chaining the callee's Origins o0 >= o1 >= ... >= oN: each default's Type is well formed only
+            // `size` defaulted parameters chaining the callee's inputs x0 >= x1 >= ... >= xN: each default's Type is well formed only
             // under its link, which the caller's clauses prove at the call and which bounds the call's solution (DECISIONS BU-51).
             source.Append("func f(");
             for (var i = 0; i <= size; i++)
             {
-                source.Append(i == 0 ? string.Empty : ", ").Append('x').Append(i).Append(": ref{origin o").Append(i).Append("}/i32");
+                source.Append(i == 0 ? string.Empty : ", ").Append('x').Append(i).Append(": ref/i32");
             }
 
             for (var i = 1; i <= size; i++)
             {
-                source.Append(", w").Append(i).Append(": Option<ref{o").Append(i).Append("}/ref{o").Append(i - 1).Append("}/i32> = .None");
+                source.Append(", w").Append(i).Append(": Option<ref{x").Append(i).Append("}/ref{x").Append(i - 1).Append("}/i32> = .None");
             }
 
-            source.Append(") -> ref{o").Append(size).Append("}/i32\n    return x").Append(size).Append("\nfunc g(");
+            source.Append(") -> ref{x").Append(size).Append("}/i32\n    return x").Append(size).Append("\nfunc g(");
             for (var i = 0; i <= size; i++)
             {
                 source.Append(i == 0 ? string.Empty : ", ").Append('p').Append(i).Append(": ref/i32");

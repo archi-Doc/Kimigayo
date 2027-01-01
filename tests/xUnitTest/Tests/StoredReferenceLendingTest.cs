@@ -8,7 +8,7 @@ namespace XunitTest;
 
 public class StoredReferenceLendingTest
 {
-    private const string Declarations = "struct Cursor {origin source}\n    Self is LendingIterator\n    associate LentItem{origin step} is ref{step}/i32\n    let value: uniq{source}/i32\n    public init(value: uniq{source}/i32) => self.value = value@move\n    public func next(self: uniq{origin step}/Self) -> Option<ref{step}/i32>\n        self.value@follow += 1\n        return .Some(self.value@follow@ref)\nfunc advance<T>(cursor: uniq{origin step}/T) -> Option<T.(LendingIterator).LentItem{step}>\n    T is LendingIterator\n    return cursor.next()\n";
+    private const string Declarations = "struct Cursor {origin source}\n    Self is LendingIterator\n    associate LentItem{origin step} is ref{step}/i32\n    let value: uniq{source}/i32\n    public init(value: uniq{source}/i32) => self.value = value@move\n    public func next(self: uniq/Self) -> Option<ref{self}/i32>\n        self.value@follow += 1\n        return .Some(self.value@follow@ref)\nfunc advance<T is LendingIterator>(cursor: uniq/T) -> Option<T.(LendingIterator).LentItem{cursor}>\n    return cursor.next()\n";
 
     [Theory]
     [InlineData(false, "Compound", "self.value@follow += 1")]
@@ -87,7 +87,7 @@ public class StoredReferenceLendingTest
     [Fact]
     public void EnumReferenceReadsRetainTheInnerLoan()
     {
-        const string source = "func wrap(value: ref{origin slot}/ref{origin source}/i32) -> Option<ref{source}/i32> => .Some(value)\nfunc run(first: ref{origin a}/i32, other: ref{a}/i32)\n    var slot = first\n    let wrapped = wrap(slot@ref)\n    slot = other\n    match wrapped\n        .Some(let item) => require item == 42 else => $abort(\"inner\")\n        .None => $abort(\"empty\")\n    Console.writeLine(\"inner loan\")\nlet value = 42\nlet other = 7\nrun(value@ref, other@ref)";
+        const string source = "func wrap {origin source} (value: ref/ref{source}/i32) -> Option<ref{source}/i32> => .Some(value)\nfunc run {origin a} (first: ref{a}/i32, other: ref{a}/i32)\n    var slot = first\n    let wrapped = wrap(slot@ref)\n    slot = other\n    match wrapped\n        .Some(let item) => require item == 42 else => $abort(\"inner\")\n        .None => $abort(\"empty\")\n    Console.writeLine(\"inner loan\")\nlet value = 42\nlet other = 7\nrun(value@ref, other@ref)";
         ScalarEmissionTest.EmitFixture("AssociatedEnumReferenceLayers", source, "inner loan\n");
     }
 }

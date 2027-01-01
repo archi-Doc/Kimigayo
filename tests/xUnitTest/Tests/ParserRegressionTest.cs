@@ -1028,7 +1028,7 @@ public class ParserRegressionTest
     // SPEC 8.5: a Contract-qualified projection names its Contract in parentheses, also in Constraint subjects and
     // requirement Types.
     [Theory]
-    [InlineData("struct W<I>\n    I is LendingIterator\n    associate LendingIterator.LentItem{origin step} is I.(LendingIterator).LentItem{step}\n")]
+    [InlineData("struct W<I is LendingIterator>\n    associate LendingIterator.LentItem{origin step} is I.(LendingIterator).LentItem{step}\n")]
     [InlineData("func f<T>(x: T)\n    T.(Iterator).Item is Copy\n    ()\n")]
     public void QualifiedProjectionsParseInConstraints(string source)
     {

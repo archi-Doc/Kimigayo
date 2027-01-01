@@ -266,27 +266,27 @@ public class ClosureReceiverClassificationTest
     private const string RawPoke = "func gen(p: raw/i32)\n    let f = func [p] ()\n        unsafe => *p = 1\n";
     private const string ReaderRef = "public func main() => ()\nfunc gen(p: raw/i32)\n    var f = func [p] ()\n        unsafe => *p = 1\n    let g = f@ref\n    g()\n";
     private const string ReaderErase = "public func main() => ()\nfunc gen(p: raw/i32)\n    let g: () -> () = func [p] ()\n        unsafe => *p = 1\n    g()\n";
-    private const string ReaderCallable = "public func main() => ()\nfunc run<F>(action: F)\n    F is Callable<() -> ()>\n    action()\n" + RawPoke + "    run(f@move)\n";
+    private const string ReaderCallable = "public func main() => ()\nfunc run<F is Callable<() -> ()>>(action: F)\n    action()\n" + RawPoke + "    run(f@move)\n";
     private const string ReaderSelectDefault = "alias One\nalias Two\npublic func main() => ()\n" + RunResults + RawPoke + "    let v = run(f@move)\n    let w: i32 = v\n";
     private const string ReaderA5 = "public func main() => ()\nfunc gen(p: raw/i32)\n    var f = func [p] ()\n        unsafe => *p = 1\n    let h = f@ref\n    f()\n    let k = h\n";
     private const string ReaderSelectMismatch = "alias One\nalias Two\npublic func main() => ()\n" + RunResults + RawPoke + "    let v = run(f@move)\n    let w: bool = v\n";
 
-    private const string RunResults = "internal group One\n    internal func run<F>(action: F) -> i32\n        F is Callable<() -> ()>\n        action()\n        return 1\n" +
-        "internal group Two\n    internal func run<F>(action: F, n: i32 = 0) -> bool\n        F is Callable<uniq, () -> ()>\n        var a = action@move\n        a()\n        return true\n";
+    private const string RunResults = "internal group One\n    internal func run<F is Callable<() -> ()>>(action: F) -> i32\n        action()\n        return 1\n" +
+        "internal group Two\n    internal func run<F is Callable<uniq, () -> ()>>(action: F, n: i32 = 0) -> bool\n        var a = action@move\n        a()\n        return true\n";
 
     private const string ReaderSelectAmbiguous = "public func main() => ()\nfunc run(action: () -> ()) => action()\n" +
-        "func run<F>(action: F)\n    F is Callable<uniq, () -> ()>\n    var a = action@move\n    a()\n" + RawPoke + "    run(f@move)\n";
+        "func run<F is Callable<uniq, () -> ()>>(action: F)\n    var a = action@move\n    a()\n" + RawPoke + "    run(f@move)\n";
 
-    private const string ReaderSelectTypes = "public func main() => ()\nfunc run<F>(action: F, x: i32) -> ()\n    F is Callable<() -> ()>\n    action()\n" +
-        "func run<F>(action: F, x: i64) -> ()\n    F is Callable<uniq, () -> ()>\n    var a = action@move\n    a()\n" + RawPoke + "    run(f@move, 1)\n";
+    private const string ReaderSelectTypes = "public func main() => ()\nfunc run<F is Callable<() -> ()>>(action: F, x: i32) -> ()\n    action()\n" +
+        "func run<F is Callable<uniq, () -> ()>>(action: F, x: i64) -> ()\n    var a = action@move\n    a()\n" + RawPoke + "    run(f@move, 1)\n";
 
-    private const string ReaderSelectDefaults = "alias One\nalias Two\npublic func main() => ()\ninternal group One\n    internal func run<F>(action: F, n: i32 = 0)\n        F is Callable<() -> ()>\n        action()\n" +
-        "internal group Two\n    internal func run<F>(action: F, s: bool = false)\n        F is Callable<uniq, () -> ()>\n        var a = action@move\n        a()\n" + RawPoke + "    run(f@move)\n";
+    private const string ReaderSelectDefaults = "alias One\nalias Two\npublic func main() => ()\ninternal group One\n    internal func run<F is Callable<() -> ()>>(action: F, n: i32 = 0)\n        action()\n" +
+        "internal group Two\n    internal func run<F is Callable<uniq, () -> ()>>(action: F, s: bool = false)\n        var a = action@move\n        a()\n" + RawPoke + "    run(f@move)\n";
 
     // M6's different-callee form (ARawWriteLeavesAClosureArgumentSharedForSelection): the `ref` Callable candidate prints "shared", the
     // `uniq` one with a default "exclusive".
-    private const string RawSelection = "alias One\nalias Two\ninternal group One\n    internal func run<F>(action: F)\n        F is Callable<() -> ()>\n        Console.writeLine(\"shared\")\n" +
-        "internal group Two\n    internal func run<F>(action: F, n: i32 = 0)\n        F is Callable<uniq, () -> ()>\n        Console.writeLine(\"exclusive\")\n" +
+    private const string RawSelection = "alias One\nalias Two\ninternal group One\n    internal func run<F is Callable<() -> ()>>(action: F)\n        Console.writeLine(\"shared\")\n" +
+        "internal group Two\n    internal func run<F is Callable<uniq, () -> ()>>(action: F, n: i32 = 0)\n        Console.writeLine(\"exclusive\")\n" +
         "var cell: i32 = 0\nlet p = cell@raw\nlet f = func [p] ()\n    unsafe => *p = 1\nrun(f@move)\n";
 
     private const string SomeDefinitions = RawProbe + "    let c = true\n    let f = func [p, c] ()\n        unsafe\n            var q = Raw.allocate<Probe>(1)\n";
@@ -339,8 +339,8 @@ public class ClosureReceiverClassificationTest
     // Callable receiver (uniq or owner, 7.7.3's last paragraph) with no body known.
     [Theory]
     [InlineData("public func main() -> ()\n    var n = 7\n    let f = func [var n] () -> i32\n        let s = n@uniq\n        return s@follow\n    let v = f()\n", ExclusiveCallNote)]
-    [InlineData("func callIt<F>(f: F) -> i32\n    F is Callable<uniq, () -> i32>\n    return f()\npublic func main() -> ()\n    let v = 0\n", ExclusiveCallNote)]
-    [InlineData("func callIt<F>(f: ref/F) -> i32\n    F is Callable<owner, () -> i32>\n    return f()\npublic func main() -> ()\n    let v = 0\n", "The call is Consuming (SPEC 7.7.3): it may move values out of the callee's environment, which a reference cannot supply, since a callable value is no read Type (SPEC 3.5.3, 7.3)")]
+    [InlineData("func callIt<F is Callable<uniq, () -> i32>>(f: F) -> i32\n    return f()\npublic func main() -> ()\n    let v = 0\n", ExclusiveCallNote)]
+    [InlineData("func callIt<F is Callable<owner, () -> i32>>(f: ref/F) -> i32\n    return f()\npublic func main() -> ()\n    let v = 0\n", "The call is Consuming (SPEC 7.7.3): it may move values out of the callee's environment, which a reference cannot supply, since a callable value is no read Type (SPEC 3.5.3, 7.3)")]
     public void ACallNoteHoldsForEveryCauseOfItsReceiver(string source, string note)
     {
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
@@ -387,7 +387,7 @@ public class ClosureReceiverClassificationTest
     [InlineData("let count = 0\nvar next = func [var count] () -> i32\n    count += 1\n    return count\nlet h = next@move@rc\nlet a = h@follow()", "SharedPathAccess_Kd", "h@follow", "The call is Exclusive (SPEC 7.7.3)", true)]
     [InlineData("let count = 0\nvar next = func [var count] () -> i32\n    count += 1\n    return count\nvar o = next@move@obj\nlet v = o@objref\nlet a = v()", "SharedPathAccess_Kd", "v", "The call is Exclusive (SPEC 7.7.3)", false)]
     [InlineData("let count = 0\nvar next = func [var count] () -> i32\n    count += 1\n    return count\nvar h = next@move@obj\nlet u = h@objuniq\nlet r = u@ref\nlet a = r@follow()", "SharedPathAccess_Kd", "r@follow", "The call is Exclusive (SPEC 7.7.3)", false)]
-    [InlineData("func call<F>(v: rc/F) -> i32\n    F is Callable<uniq, () -> i32> and ObjectPayload and Sealed\n    return v()\n()", "SharedPathAccess_Kd", "v", "The call is Exclusive (SPEC 7.7.3)", true)]
+    [InlineData("func call<F is Callable<uniq, () -> i32> and ObjectPayload and Sealed>(v: rc/F) -> i32\n    return v()\n()", "SharedPathAccess_Kd", "v", "The call is Exclusive (SPEC 7.7.3)", true)]
     [InlineData("let count = 0\nvar next = func [var count] () -> i32\n    count += 1\n    return count\nlet o = next@move@obj\nlet a = o()", "InvalidAssignment_Kd", "o", "The call is Exclusive (SPEC 7.7.3)", false)]
     [InlineData("let count = 0\nvar next = func [var count] () -> i32\n    count += 1\n    return count\nvar o = next@move@obj\nlet outer = func [var o@move] () -> i32 => o@follow()\nlet a = outer()", "InvalidAssignment_Kd", "outer", "The call is Exclusive (SPEC 7.7.3)", false)]
     [InlineData("let text = \"abc\"\nlet h = (func [text@move] () -> string => text@move)@arc\nlet a = h()", "SharedPathAccess_Kd", "h", "The call is Consuming (SPEC 7.7.3)", true)]
@@ -397,7 +397,7 @@ public class ClosureReceiverClassificationTest
     [InlineData("func call(r: ref/(() -> i32)) -> i32 => 1\nlet n: i32 = 4\nlet f = func [n] () -> i32 => n@move\nlet r = f@ref\nlet a = r()", "InvalidAssignment_Kd", "r", "The call is Consuming (SPEC 7.7.3)", false)]
     [InlineData("let n: i32 = 4\nlet h = (func [n] () => n@ref)@rc\nlet r = h()\nlet moved = h@move\nrequire r@follow == 4 else => $abort(\"result\")", "ComparisonLoanConflict_Kd", "h", null, false, "h@move")]
     [InlineData("let n: i32 = 4\nlet h = (func [n] () => n@ref)@rc\nlet r = h@follow()\nlet moved = h@move\nrequire r@follow == 4 else => $abort(\"result\")", "ComparisonLoanConflict_Kd", "h", null, false, "h@move")]
-    [InlineData("func call<F>(v: objuniq/F) -> i32\n    F is Callable<uniq, () -> i32> and ObjectPayload\n    return v()\n()", "Unsupported_Kd", "v", null, false)]
+    [InlineData("func call<F is Callable<uniq, () -> i32> and ObjectPayload>(v: objuniq/F) -> i32\n    return v()\n()", "Unsupported_Kd", "v", null, false)]
     [InlineData("struct Holder\n    public var callback: rc/(() -> i32)\n    public init(callback: rc/(() -> i32)) => self.callback = callback@move\nfunc call(holder: ref/Holder) -> i32 => holder.callback()\nlet f: () -> i32 = func [] () -> i32 => 7\nlet holder = Holder.init(f@move@rc)\nrequire call(holder@ref) == 7 else => $abort(\"field\")", "Unsupported_Kd", "holder.callback", null, false)]
     [InlineData("func call(r: ref/(rc/(() -> i32))) -> i32 => r@follow()\nlet f: () -> i32 = func [] () -> i32 => 7\nlet h = f@move@rc\nrequire call(h@ref) == 7 else => $abort(\"follow\")", "Unsupported_Kd", "r@follow", null, false)]
     [InlineData("let f: () -> i32 = func [] () -> i32 => 7\nlet hs = [f@move@rc]\nrequire hs[0]() == 7 else => $abort(\"element\")", "Unsupported_Kd", "hs[0]", null, false)]
@@ -424,10 +424,10 @@ public class ClosureReceiverClassificationTest
     // SPEC 7.7.3, 10.1.1, 23.1.2 (PLAN G1130): a value call's argument match is judged whatever its callee's acquisition gave, its record
     // beside the callee's (a located limit, a write).
     [Theory]
-    [InlineData("v2", "func call<F>(v: objuniq/F) -> i32\n    F is Callable<uniq, () -> i32> and ObjectPayload\n    return v(1)\n", "Unsupported_Kd: return v(1) | NoApplicableOverload_Kd: return v(1)")]
-    [InlineData("v2t", "func call<F>(v: F) -> i32\n    F is Callable<ref, () -> i32>\n    return v(1)\n", "NoApplicableOverload_Kd: return v(1)")]
-    [InlineData("v3", "func call<F>(f: ref/F) -> i32\n    F is Callable<uniq, () -> i32>\n    return f(1)\n", "InvalidAssignment_Kd: return f(1) | NoApplicableOverload_Kd: return f(1)")]
-    [InlineData("v3t", "func call<F>(f: ref/F) -> i32\n    F is Callable<uniq, () -> i32>\n    return f()\n", "InvalidAssignment_Kd: return f()")]
+    [InlineData("v2", "func call<F is Callable<uniq, () -> i32> and ObjectPayload>(v: objuniq/F) -> i32\n    return v(1)\n", "Unsupported_Kd: return v(1) | NoApplicableOverload_Kd: return v(1)")]
+    [InlineData("v2t", "func call<F is Callable<ref, () -> i32>>(v: F) -> i32\n    return v(1)\n", "NoApplicableOverload_Kd: return v(1)")]
+    [InlineData("v3", "func call<F is Callable<uniq, () -> i32>>(f: ref/F) -> i32\n    return f(1)\n", "InvalidAssignment_Kd: return f(1) | NoApplicableOverload_Kd: return f(1)")]
+    [InlineData("v3t", "func call<F is Callable<uniq, () -> i32>>(f: ref/F) -> i32\n    return f()\n", "InvalidAssignment_Kd: return f()")]
     public void AValueCallsArgumentMatchIsJudgedWhateverItsCalleeGave(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "public func main() => ()\n", records);
 

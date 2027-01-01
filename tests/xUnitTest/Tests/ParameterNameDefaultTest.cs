@@ -128,7 +128,7 @@ public class ParameterNameDefaultTest
     {
         var source = "contract C\n    func f(self" + requirement + "x: i32) -> i32\n" +
             "struct S\n    Self is C\n    public func f(self" + implementation + "x: i32) -> i32 => x\n" +
-            "func use<T>(value: ref/T) -> i32\n    T is C\n    return " + call;
+            "func use<T is C>(value: ref/T) -> i32\n    return " + call;
         var c = MinimalEmissionTest.Analyze(source);
         Assert.Equal(accepted, c.Binding.Result.IsComplete);
     }

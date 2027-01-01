@@ -22,12 +22,12 @@ public class ContainerNestingTest
     [Theory]
     [InlineData("struct Outer<T> {origin source}\n    public group Helpers\n        public func identity(value: T) -> T => value@move\nfunc f() -> i32\n    let result = Outer<i32>{static}.Helpers.identity(42)\n    return result")]
     [InlineData("alias H = Outer<i32>{static}.Helpers\nstruct Outer<T> {origin source}\n    public group Helpers\n        public func identity(value: T) -> T => value@move\nlet x = H.identity(42)")]
-    [InlineData("contract C\nstruct Outer<T>\n    public struct Inner\n        Self is C when T is Copy\nfunc accept<T>(value: T)\n    T is C\n    ()\naccept(Outer<i32>.Inner.init())")]
+    [InlineData("contract C\nstruct Outer<T>\n    public struct Inner\n        Self is C when T is Copy\nfunc accept<T is C>(value: T)\n    ()\naccept(Outer<i32>.Inner.init())")]
     [InlineData("struct Outer\n    private struct Hidden\n    public struct Inner\n        private func use(value: Hidden) => ()")]
     [InlineData("open struct Outer\n    protected struct Inner")]
-    [InlineData("struct Outer<T>\n    T is Owned\n    public group Storage\n        var value: T = make()\n        func make() -> T => $abort(\"unused\")")]
-    [InlineData("struct Outer<T>\n    public struct Cell {origin a}\n        let value: ref{a}/T\n        public init(value: ref{a}/T) => self.value = value\nfunc f(value: ref{origin x}/i32)\n    let cell = Outer<i32>.Cell{x}.init(value)\n")]
-    [InlineData("struct Outer<T> {origin a}\n    public struct Cell\n        let value: ref{a}/T\n        public init(value: ref{a}/T) => self.value = value\nfunc f(value: ref{origin x}/i32)\n    let cell = Outer<i32>{x}.Cell.init(value)\n")]
+    [InlineData("struct Outer<T is Owned>\n    public group Storage\n        var value: T = make()\n        func make() -> T => $abort(\"unused\")")]
+    [InlineData("struct Outer<T>\n    public struct Cell {origin a}\n        let value: ref{a}/T\n        public init(value: ref{a}/T) => self.value = value\nfunc f(value: ref/i32)\n    let cell = Outer<i32>.Cell{value}.init(value)\n")]
+    [InlineData("struct Outer<T> {origin a}\n    public struct Cell\n        let value: ref{a}/T\n        public init(value: ref{a}/T) => self.value = value\nfunc f(value: ref/i32)\n    let cell = Outer<i32>{value}.Cell.init(value)\n")]
     [InlineData("struct Outer\n    public group G\n        public struct Inner\n            public enum E\n                A\n            public contract C")]
     [InlineData("struct Outer\n    group Helpers\n        func identity(value: Self) -> Self => value@move")]
     [InlineData("struct Outer<T>\n    public struct Inner<U>\n        var first: T\n        var second: U\nfunc use(x: Outer<i32>.Inner<string>) => ()")]
@@ -43,12 +43,12 @@ public class ContainerNestingTest
     [InlineData("alias Outer<i32>.Helpers\nalias Outer<i32>.Helpers\nstruct Outer<T>\n    public group Helpers\n        public struct Tag\nfunc f(value: Tag) => ()")]
     [InlineData("struct Family<T>\n    public contract Marker\nstruct Good\n    Self is Family<i32>.Marker\n    Self is Family<string>.Marker")]
     [InlineData("struct Family<T>\n    public contract Sink\n        func write(value: T)\nstruct Writer\n    Self is Family<i32>.Sink\n    public func write(value: i32) => ()")]
-    [InlineData("struct View<T> {origin source}\n    public struct Tag\nfunc f<T>(value: View<T>{origin v}.Tag) => ()")]
-    [InlineData("struct View<T> {origin source}\n    public struct Tag {origin local}\nfunc f<T>(value: View<T>{origin v}.Tag{origin t}) => ()")]
+    [InlineData("struct View<T> {origin source}\n    public struct Tag\nfunc f<T> {origin v} (value: View<T>{v}.Tag, other: View<T>{v}.Tag) => ()")]
+    [InlineData("struct View<T> {origin source}\n    public struct Tag {origin local}\nfunc f<T> {origin v, origin t} (value: View<T>{v}.Tag{t}, other: View<T>{v}.Tag{t}) => ()")]
     [InlineData("struct Outer<T>\n    public struct Tag\nfunc f(value: ::Outer<i32>.Tag) => ()")]
     [InlineData("struct Outer<T>\n    public group Rows\n        public struct Row\ngroup App\n    group Outer\n    func f(value: ::Outer<i32>.Rows.Row) => ()")] // Each part of a root path is the root's, whatever stands nearer.
     [InlineData("open struct Base\n    public struct Node\nstruct Derived: Base\nfunc f(value: ::Derived.Node) => ()")]
-    [InlineData("struct Family<T>\n    public contract Marker\nstruct S<T>\n    Self is Family<T>.Marker\nfunc accept<T>(x: T)\n    T is Family<i32>.Marker\n    ()\naccept(S<i32>.init())")]
+    [InlineData("struct Family<T>\n    public contract Marker\nstruct S<T>\n    Self is Family<T>.Marker\nfunc accept<T is Family<i32>.Marker>(x: T)\n    ()\naccept(S<i32>.init())")]
     public void BindsNestedDeclarations(string source)
     {
         var c = CompilationTestHelper.Parse(source);
@@ -59,12 +59,12 @@ public class ContainerNestingTest
     [InlineData("struct Outer<T> {origin source}\n    public group Helpers\n        public func identity(value: T) -> T => value\nlet x = Outer<i32>.Helpers.identity(42)")]
     [InlineData("struct Outer<T>\n    public group Storage\n        var value: T = make()\n        func make() -> T => $abort(\"unused\")")]
     [InlineData("struct Outer<T> {origin source}\n    public struct Tag\n    public group Storage\n        var value: Tag = make()\n        func make() -> Tag => $abort(\"unused\")")]
-    [InlineData("struct Family<T>\n    T is Copy\n    public contract Marker\nstruct NonCopy\nstruct Bad\n    Self is Family<NonCopy>.Marker")]
-    [InlineData("struct Family<T>\n    T is Copy\n    public group Helpers\n        public func f() => ()\nstruct NonCopy\nFamily<NonCopy>.Helpers.f()")]
+    [InlineData("struct Family<T is Copy>\n    public contract Marker\nstruct NonCopy\nstruct Bad\n    Self is Family<NonCopy>.Marker")]
+    [InlineData("struct Family<T is Copy>\n    public group Helpers\n        public func f() => ()\nstruct NonCopy\nFamily<NonCopy>.Helpers.f()")]
     [InlineData("struct Outer\n    public struct Inner\n        private struct Hidden\n    func use(value: Inner.Hidden) => ()")]
     [InlineData("struct Outer\n    group Helpers\n        protected struct Hidden")]
     [InlineData("contract C\nstruct Outer<T>\n    Self is C when T is Copy\n        struct Inner")]
-    [InlineData("contract C\nstruct NonCopy\nstruct Outer<T>\n    public struct Inner\n        Self is C when T is Copy\nfunc accept<T>(value: T)\n    T is C\n    ()\naccept(Outer<NonCopy>.Inner.init())")]
+    [InlineData("contract C\nstruct NonCopy\nstruct Outer<T>\n    public struct Inner\n        Self is C when T is Copy\nfunc accept<T is C>(value: T)\n    ()\naccept(Outer<NonCopy>.Inner.init())")]
     [InlineData("struct Outer<T>\n    public struct Tag {origin source}\nfunc f()\n    let value = (Outer<i32>.Tag{v})")]
     [InlineData("enum Outer\n    A\n    struct Inner")]
     [InlineData("contract Outer\n    struct Inner")]
@@ -76,7 +76,7 @@ public class ContainerNestingTest
     [InlineData("struct Outer {origin source}\n    struct Inner {origin source}")]
     [InlineData("struct Outer\n    group G\n        Self is Copy")]
     [InlineData("open struct Base<T>\n    public struct Node\nstruct Derived: Base<i32>\n    public struct Node<U>")]
-    [InlineData("struct Outer<T>\n    T is Copy\n    public struct Tag\nstruct NonCopy\nfunc f(value: Outer<NonCopy>.Tag) => ()")]
+    [InlineData("struct Outer<T is Copy>\n    public struct Tag\nstruct NonCopy\nfunc f(value: Outer<NonCopy>.Tag) => ()")]
     [InlineData("struct Outer<T>\n    public group Helpers\n        public func echo(value: T) -> T => value\nlet result = Outer.Helpers.echo(1)")]
     [InlineData("alias Outer<i32>.Helpers\nalias Outer<string>.Helpers\nstruct Outer<T>\n    public group Helpers\n        public struct Tag\nfunc f(value: Tag) => ()")]
     [InlineData("alias H = Outer<i32>.Helpers\nalias H = Outer<string>.Helpers\nstruct Outer<T>\n    public group Helpers")]
@@ -85,7 +85,7 @@ public class ContainerNestingTest
     [InlineData("struct Family<T>\n    public contract Marker\nstruct Bad\n    Self is Family<i32>.Marker\n    Self is Family<i32>.Marker")]
     [InlineData("struct Family<T>\n    public contract Sink\n        func write(value: T)\nstruct Writer\n    Self is Family<i32>.Sink\n    public func write(value: string) => ()")]
     [InlineData("struct View<T> {origin source}\n    public struct Tag\nfunc f<T>(value: (View<T>{source => a}).Tag{source => a}) => ()")]
-    [InlineData("struct Family<T>\n    public contract Marker\nstruct S<T>\n    Self is Family<T>.Marker\nfunc accept<T>(x: T)\n    T is Family<i32>.Marker\n    ()\naccept(S<string>.init())")]
+    [InlineData("struct Family<T>\n    public contract Marker\nstruct S<T>\n    Self is Family<T>.Marker\nfunc accept<T is Family<i32>.Marker>(x: T)\n    ()\naccept(S<string>.init())")]
     public void RejectsInvalidPlacementAndUnboundEnvironment(string source)
     {
         var c = CompilationTestHelper.Parse(source);
@@ -148,7 +148,7 @@ public class ContainerNestingTest
     {
         var c = CompilationTestHelper.Parse(aliases + "\ncontract Marker\nstruct Plain\nstruct Marked\n    Self is Marker\n" +
             "contract C<T>\n    func m(self: ref/Self, x: T) -> i32\n    func make() -> T\ncontract P\n    func make() -> i32\n" +
-            "contract D<T>\n    T is Marker\nstruct Outer<T>\n" +
+            "contract D<T is Marker>\nstruct Outer<T>\n" +
             "    public contract Sink\n        func write(self: ref/Self, value: T)\n    public contract Pair<U>\n        func write(self: ref/Self, a: T, b: U)");
         Assert.True(valid == (c.Bind().IsComplete && !c.Diagnostics.HasSyntaxErrors(c.Kotonoha)), Describe(c));
         Assert.DoesNotContain(c.Binding.Issues, static x => x.Code == Kimi.DiagnosticCode.InternalInvariant_Kd);
@@ -383,11 +383,11 @@ public class ContainerNestingTest
     [InlineData("group T\n    public let n: i32 = 1\n", "func f(T: V) -> i32 => T.n\n", "")]
     [InlineData("struct T\n    public func one() -> i32 => 1\n", "func f(T: V) -> i32 => T.one()\n", "")]
     [InlineData("struct T\n    public let n: i32\n    public init() => self.n = 1\n", "func f(T: T) -> i32 => T.n\n", "")]
-    [InlineData(ReaderPlain, "func f<T>(T: ref/Plain, x: ref/T) -> i32\n    T is Reader\n    return T.read(x)\n", "")]
-    [InlineData(ReaderPlain, "func f<T>(T: ref/Gauge) -> i32\n    T is Reader\n    return T.size\nlet g = Gauge.init()\nlet r = f<Gauge>(g@ref)\n", "")]
-    [InlineData(ReaderPlain, "func f<T>(T: ref/Gauge) -> i32\n    T is Reader\n    T is Sized\n    return T.size\nlet g = Gauge.init()\nlet r = f<Gauge>(g@ref)\n", "")]
-    [InlineData(ReaderPlain, "func f<T>(Gauge: ref/T) -> i32\n    T is Reader\n    return Gauge.size\nlet g = Gauge.init()\nlet r = f<Gauge>(g@ref)\n", "")]
-    [InlineData(ReaderPlain, "func f<T>(T: ref/Gauge) -> i32\n    T is Reader\n    return T.read()\n", "AmbiguousBinding_Kd T.read")]
+    [InlineData(ReaderPlain, "func f<T is Reader>(T: ref/Plain, x: ref/T) -> i32\n    return T.read(x)\n", "")]
+    [InlineData(ReaderPlain, "func f<T is Reader>(T: ref/Gauge) -> i32\n    return T.size\nlet g = Gauge.init()\nlet r = f<Gauge>(g@ref)\n", "")]
+    [InlineData(ReaderPlain, "func f<T is Reader and Sized>(T: ref/Gauge) -> i32\n    return T.size\nlet g = Gauge.init()\nlet r = f<Gauge>(g@ref)\n", "")]
+    [InlineData(ReaderPlain, "func f<T is Reader>(Gauge: ref/T) -> i32\n    return Gauge.size\nlet g = Gauge.init()\nlet r = f<Gauge>(g@ref)\n", "")]
+    [InlineData(ReaderPlain, "func f<T is Reader>(T: ref/Gauge) -> i32\n    return T.read()\n", "AmbiguousBinding_Kd T.read")]
     [InlineData("", "func f(T: V) -> i32 => T.G.n\n", "")]
     public void AQualifierOfBothNamespacesSelectsItsSolePath(string type, string use, string records)
     {
@@ -510,7 +510,7 @@ public class ContainerNestingTest
     [Fact]
     public void EmptyNestedTypeRetainsUnusedBorrowDependency()
     {
-        var c = CompilationTestHelper.Parse("struct Outer<T>\n    public struct Tag\nfunc f(x: Outer<ref{origin a}/i32>.Tag) => ()");
+        var c = CompilationTestHelper.Parse("struct Outer<T>\n    public struct Tag\nfunc f(x: Outer<ref/i32>.Tag) => ()");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var f = Assert.Single(c.Kotonoha.GeneratedFunction!.Body!.Items.OfType<FunctionKoto>());
         Assert.Equal(ConstraintProof.Unknown, c.Binding.ProveOwned(f.Parameters[0].Type.TypeOf()!, f));

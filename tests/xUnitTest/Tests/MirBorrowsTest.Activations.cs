@@ -13,7 +13,7 @@ public sealed partial class MirBorrowsTest
     private const string StoredElement = """
         func change(value: uniq/i32) => value@follow = 99
         func change2(value: uniq/i32, check: i32) => value@follow = check
-        func run(value: uniq{origin a}/i32, other: uniq{a}/i32)
+        func run {origin a} (value: uniq{a}/i32, other: uniq{a}/i32)
             var entries: Dictionary<i32, uniq{a}/i32> = [:]
             var others: Dictionary<i32, uniq{a}/i32> = [:]
             _ = entries.tryInsert(1, value@move)

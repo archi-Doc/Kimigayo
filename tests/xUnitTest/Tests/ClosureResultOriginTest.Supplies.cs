@@ -11,10 +11,10 @@ public partial class ClosureResultOriginTest
     // C, contravariant, so c's candidate is its lower bound b and h has none; D, covariant.
     private const string SupplyTypes = "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
         "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n" +
-        "func un(e: Option<ref{origin a}/i32>, d: ref{a}/i32) -> ref{a}/i32\n    match e\n        .Some(let x) => return x\n        .None => return d\n";
+        "func un {origin a} (e: Option<ref{a}/i32>, d: ref{a}/i32) -> ref{a}/i32\n    match e\n        .Some(let x) => return x\n        .None => return d\n";
 
     // Ou's clause is that of a Container of the Type that converts (container-clause).
-    private const string ContainerTypes = "struct Ou<F, A, Q, W>\n    F is Callable<(A, uniq/Q, W) -> ()>\n    public let f: F\n    public init(f: F, x: ref/A, q: ref/Q, w: ref/W) => self.f = f@move\n" +
+    private const string ContainerTypes = "struct Ou<F is Callable<(A, uniq/Q, W) -> ()>, A, Q, W>\n    public let f: F\n    public init(f: F, x: ref/A, q: ref/Q, w: ref/W) => self.f = f@move\n" +
         "    public func mk(self: Self) -> Ou<F, A, Q, W>.In => Ou<F, A, Q, W>.In.init(self.f@move)\n    public struct In\n        Self is Go<A, Q, W>\n        public let f: F\n        public init(f: F) => self.f = f@move\n" +
         "        public func go(self: ref/Self, x: A, s: uniq/Q, w: W) => self.f(x@move, s, w@move)\n";
 
@@ -203,7 +203,7 @@ public partial class ClosureResultOriginTest
     // value is (handed-uncalled; SupplyHanded). Fail-before: both `s/P` rows were accepted without the clause.
     [Theory]
     [InlineData("handed", "let h = func [] (x: ref/P, a: uniq/ref{t}/i32, w: Option<LAYER{t}/P>) -> () => $abort(\"no\")\n            let y2 = y@uniq\n            _ = hold(h@ref, v@ref, y2@ref, g@ref)")]
-    [InlineData("handed-uncalled", "_ = len(made<BINDERS>(.None, y)@ref)")]
+    [InlineData("handed-uncalled", "_ = len(made<BINDERS>(.None, .None, y)@ref)")]
     public void WhatACalleeMayStoreByAPairLayerIsSupplied(string form, string call)
     {
         foreach (var (layer, binders, clause) in new[] { ("s", "s/P", "    s is ref\n"), ("ref", "P", string.Empty) })
@@ -212,8 +212,8 @@ public partial class ClosureResultOriginTest
             CompilationTestHelper.AssertRecordsAtLines($"{form}-{layer}/P-v", Program("    b outlives o\n"), string.Empty);
 
             string Program(string premise)
-                => (SupplyTypes + "func hold<F, A, B, W>(f: ref/F, x: ref/A, s: ref/B, w: ref/W) -> i32\n    F is Callable<(A, B, W) -> ()>\n    return 0\nfunc len<F>(f: ref/F) -> i32 => 0\n" +
-                "func made<BINDERS>(a: Option<LAYER{origin p}/P>, c: ref{origin q}/i32) -> ((ref/P, uniq/ref{q}/i32, Option<LAYER{q}/P>) -> ())\nCLAUSE    $abort(\"no\")\n" +
+                => (SupplyTypes + "func hold<F is Callable<(A, B, W) -> ()>, A, B, W>(f: ref/F, x: ref/A, s: ref/B, w: ref/W) -> i32\n    return 0\nfunc len<F>(f: ref/F) -> i32 => 0\n" +
+                "func made<BINDERS> {origin p} (a: Option<LAYER{p}/P>, a2: Option<LAYER{p}/P>, c: ref/i32) -> ((ref/P, uniq/ref{c}/i32, Option<LAYER{c}/P>) -> ())\nCLAUSE    $abort(\"no\")\n" +
                 "func k<BINDERS>(v: ref{b}/P, b: ref/i32, o: ref/i32) -> ref{o}/i32\nCLAUSE" + premise + "    let f = func [o, b, v] ()\n        var hh: Option<C{origin h}> = .None\n" +
                 "        var cc: Option<C{origin c}> = .None\n        let e0: Option<ref{b}/ref{c}/i32> = .None\n        let e: Option<ref{h and o}/ref{c}/i32> = .None\n" +
                 "        let w = func [e, o, v] (z: ref{b}/i32) -> ref{h and o}/i32\n            var tt: Option<C{origin t}> = .None\n            var y: ref{t}/i32 = o\n" +
@@ -294,7 +294,7 @@ public partial class ClosureResultOriginTest
             "contract Keeper\n    associate Kept\n    func kept(self: ref/Self) -> ref{self}/Self.Kept\n" +
             "struct Tag {origin a}\n    Self is Sized\n    public let at: ref{a}/i32\n    public init(at: ref{a}/i32) => self.at = at\n    public func size(self: ref/Self) -> i32 => self.at@follow\n" +
             "struct Box {origin a}\n    Self is Keeper\n    associate Kept is Tag{a}\n    public let tag: Tag{a}\n    public init(tag: Tag{a}) => self.tag = tag@move\n    public func kept(self: ref/Self) -> ref{self}/Tag{a} => self.tag@ref\n" +
-            "struct Shelf<T>\n    T is Keeper\n    T.Kept is Sized\n    public var item: T\n    public init(item: T) => self.item = item@move\n    public computed first: ref/T\n        get() => self.item@ref\n    public computed size: i32\n        get() => self.item.kept().size()\n        set(value: i32) => ()\n" +
+            "struct Shelf<T is Keeper>\n    T.Kept is Sized\n    public var item: T\n    public init(item: T) => self.item = item@move\n    public computed first: ref/T\n        get() => self.item@ref\n    public computed size: i32\n        get() => self.item.kept().size()\n        set(value: i32) => ()\n" +
             "public func main()\n    let n = 5\n    var s = Shelf.init(Box.init(Tag.init(n@ref)))\n    s.size = 3\n    Console.writeLine(\"\\(s.first.kept().size()) \\(s.size)\")\n";
         CompilationTestHelper.AssertRecordsAtLines("property", Program, string.Empty);
     }
@@ -477,12 +477,12 @@ public partial class ClosureResultOriginTest
     [InlineData("reference", "var whole: ref/(U, W.(Source).Item) = seed\n    aim(pair@uniq, whole@uniq)", "")]
     [InlineData("held", "fill(pair@uniq, kept@uniq)\n    pair = (5, 6)", "ComparisonLoanConflict_Kd: pair = (5, 6)")]
     public void APremiseBesideASupplyIsAskedOfThePremisesAsTheyStand(string form, string call, string records)
-        => CompilationTestHelper.AssertRecordsAtLines(form, StoringCall("v: ref/V, m: ref/Box<(U, W.(Source).Item)>, seed: ref/(U, W.(Source).Item)", ", V", "    V is Fill<(U, W.(Source).Item)>\n", call, "look(kept@ref)", "()"), records);
+        => CompilationTestHelper.AssertRecordsAtLines(form, StoringCall("v: ref/V, m: ref/Box<(U, W.(Source).Item)>, seed: ref/(U, W.(Source).Item)", ", V is Fill<(U, W.(Source).Item)>", call, "look(kept@ref)", "()"), records);
 
     [Fact]
     public void ACallThatMayStoreBesideAProjectionRuns()
         => ScalarEmissionTest.EmitFixture(
-            "ClosureResultOriginProjectionSupplied", StoringCall(string.Empty, string.Empty, string.Empty, "fill(pair@uniq, kept@uniq)", "pair.0 + pair.1", "Console.writeLine(\"\\(use<i32, Plain>())\")"), "7\n");
+            "ClosureResultOriginProjectionSupplied", StoringCall(string.Empty, string.Empty, "fill(pair@uniq, kept@uniq)", "pair.0 + pair.1", "Console.writeLine(\"\\(use<i32, Plain>())\")"), "7\n");
 
     // The same beside a bound of the Origin that an open initializer infers (Binding.RecordInitializerBound): the second projection of V gives the bound alone, as the first one's rows
     // stand already, and the third one is asked. `held` is the invalid twin: `o` holds the borrow of `n`.
@@ -505,27 +505,27 @@ public partial class ClosureResultOriginTest
     {
         var program = "func sink(x: ref{static}/i32) -> i32 => 1\ngroup G\n    public let ten: i32 = 10\ncontract Gives\n    func go(self: ref/Self) -> i32\n" +
             "struct W<F, X>\n    Self is Gives when F is Callable<(X) -> i32>, X is Copy\n        public func go(self: ref/Self) -> i32 => self.f(self.x)\n    public let f: F\n    public let x: X\n" +
-            "    public init(f: F, x: X)\n        self.x = x@move\n        self.f = f@move\nstruct Vk<K>\n    K is Gives\n    Self is Addable<i32>\n    associate Output is i32\n    public let k: K\n" +
-            "    public init(k: K) => self.k = k@move\n    public func added(self: ref/Self, right: ref/i32) -> i32 => self.k.go()\nfunc use<K>(v: ref/Vk<K>) -> i32\n    K is Gives\n    return v.k.go()\n" +
+            "    public init(f: F, x: X)\n        self.x = x@move\n        self.f = f@move\nstruct Vk<K is Gives>\n    Self is Addable<i32>\n    associate Output is i32\n    public let k: K\n" +
+            "    public init(k: K) => self.k = k@move\n    public func added(self: ref/Self, right: ref/i32) -> i32 => self.k.go()\nfunc use<K is Gives>(v: ref/Vk<K>) -> i32\n    return v.k.go()\n" +
             $"public func main()\n    let own: Array<i32> = [343, 7]\n    let s: (ref{{static}}/i32) -> i32 = sink\n    var c = GIVEN\n    {body}\n";
         CompilationTestHelper.AssertRecordsAtLines(form + "-v", program.Replace("GIVEN", "G.ten@ref", StringComparison.Ordinal), string.Empty);
         CompilationTestHelper.AssertRecordsAtLines(form + "-i", program.Replace("GIVEN", "own[0]@ref", StringComparison.Ordinal), records);
     }
 
     private static string InitializerBoundProgram(string after)
-        => "contract Parts\n    associate A\n    associate B\n    associate C\ncontract Source\n    associate X{origin a} is Parts\n    func x(self: ref/Self, v: ref{origin q}/i32) -> Self.X{q}\n" +
-            "func same<E>(x: E) -> E => x@move\nfunc f<V>(p: ref/V, y: uniq/Option<ref{origin w}/i32>, x: Option<ref{w}/(V.(Parts).A, V.(Parts).B, V.(Parts).C)>) -> i32\n    V is Parts\n    return 1\n" +
-            "func use<P>(p: ref/P)\n    P is Source\n    var n: i32 = 1\n    let m: i32 = 1\n    var o: Option<ref/i32> = .Some(n@ref)\n    var xv = p.x(m@ref)\n" +
+        => "contract Parts\n    associate A\n    associate B\n    associate C\ncontract Source\n    associate X{origin a} is Parts\n    func x(self: ref/Self, v: ref/i32) -> Self.X{v}\n" +
+            "func same<E>(x: E) -> E => x@move\nfunc f<V is Parts> {origin w} (p: ref/V, y: uniq/Option<ref{w}/i32>, x: Option<ref{w}/(V.(Parts).A, V.(Parts).B, V.(Parts).C)>) -> i32\n    return 1\n" +
+            "func use<P is Source>(p: ref/P)\n    var n: i32 = 1\n    let m: i32 = 1\n    var o: Option<ref/i32> = .Some(n@ref)\n    var xv = p.x(m@ref)\n" +
             $"    let k = f(xv@ref, same<uniq/Option<ref/i32>>(o@uniq), .None){after}\npublic func main() => ()\n";
 
     // The program of the first theory and the fact above.
-    private static string StoringCall(string parameters, string variables, string clauses, string call, string result, string main)
+    private static string StoringCall(string parameters, string variables, string call, string result, string main)
         => "contract Source\n    associate Item\nstruct Plain\n    Self is Source\n    associate Item is i32\n" +
-            "contract Fill<E>\n    func put(self: ref/Self, from: uniq{origin q}/(i32, i32), to: uniq/Option<ref{q}/E>) -> ()\n" +
-            "struct Box<E>\n    public init() => ()\n    public func keep(self: ref/Self, from: uniq{origin q}/(i32, i32), to: uniq/Option<ref{q}/E>) -> () => ()\n" +
-            "func fill<E>(from: uniq{origin q}/(i32, i32), to: uniq/Option<ref{q}/E>) -> () => from@follow = (3, 4)\n" +
-            "func show<E>(from: ref{origin q}/(i32, i32), to: uniq/Option<ref{q}/E>) -> () => ()\nfunc aim<E>(from: uniq{origin q}/(i32, i32), to: uniq/ref{q}/E) -> () => ()\n" +
-            $"func look<E>(o: ref/Option<ref{{origin a}}/E>) -> i32 => 1\nfunc use<U, W{variables}>({parameters}) -> i32\n    W is Source\n{clauses}    var pair: (i32, i32) = (1, 2)\n" +
+            "contract Fill<E>\n    func put {origin q} (self: ref/Self, from: uniq{q}/(i32, i32), to: uniq/Option<ref{q}/E>) -> ()\n" +
+            "struct Box<E>\n    public init() => ()\n    public func keep {origin q} (self: ref/Self, from: uniq{q}/(i32, i32), to: uniq/Option<ref{q}/E>) -> () => ()\n" +
+            "func fill<E> {origin q} (from: uniq{q}/(i32, i32), to: uniq/Option<ref{q}/E>) -> () => from@follow = (3, 4)\n" +
+            "func show<E> {origin q} (from: ref{q}/(i32, i32), to: uniq/Option<ref{q}/E>) -> () => ()\nfunc aim<E> {origin q} (from: uniq{q}/(i32, i32), to: uniq/ref{q}/E) -> () => ()\n" +
+            $"func look<E>(o: ref/Option<ref/E>) -> i32 => 1\nfunc use<U, W is Source{variables}>({parameters}) -> i32\n    var pair: (i32, i32) = (1, 2)\n" +
             $"    var kept: Option<ref/(U, W.(Source).Item)> = .None\n    {call}\n    return {result}\npublic func main() => {main}\n";
 
     // The program of WhatACalleeAssumesBesideItsInputsIsSupplied: `call` stands in w, where z, b's value, and y, a slot at `(h and o)`, are in scope.
@@ -536,72 +536,72 @@ public partial class ClosureResultOriginTest
             "struct Lay {origin p, origin q}\n    Self is Gs<ref{p}/i32, ref{q}/i32>\n    let f: Option<ref{q}/ref{p}/i32>\n    public init() => self.f = .None\n    public func gs(x: ref{p}/i32, s: uniq/ref{q}/i32) => s@follow = x\n" +
             "struct Hv {origin p, origin q}\n    Self is Has\n    associate Has.F is Two{p: p, q: q}\n    public init() => ()\n" +
             "struct Hc {origin p, origin q}\n    p outlives q\n    Self is Has\n    associate Has.F is Two{p: p, q: q}\n    public init() => ()\n" +
-            "struct Ow<T, A, Q>\n    T is Has\n    T.F is Gs<A, Q>\n    public init() => ()\n    public func go(x: A, s: uniq/Q) => T.F.gs(x@move, s)\n    public struct In\n        public init() => ()\n        public func go(x: A, s: uniq/Q) => T.F.gs(x@move, s)\n" +
+            "struct Ow<T is Has, A, Q>\n    T.F is Gs<A, Q>\n    public init() => ()\n    public func go(x: A, s: uniq/Q) => T.F.gs(x@move, s)\n    public struct In\n        public init() => ()\n        public func go(x: A, s: uniq/Q) => T.F.gs(x@move, s)\n" +
             "contract Gw<A, Q>\n    associate W\n    func gw(x: A, s: uniq/Q, w: Option<Self.W>)\n" +
             "struct Ss {origin p, origin q}\n    Self is Gw<ref{p}/i32, ref{q}/i32>\n    associate W is ref{q}/ref{p}/i32\n    public init() => ()\n    public func gw(x: ref{p}/i32, s: uniq/ref{q}/i32, w: Option<Self.W>) => s@follow = x\n" +
-            "struct Hs<T, A, Q>\n    T is Gw<A, Q>\n    public init() => ()\n    public func go(x: A, s: uniq/Q) => T.gw(x@move, s, .None)\n    public struct In\n        public init() => ()\n        public func go(x: A, s: uniq/Q) => T.gw(x@move, s, .None)\n" +
+            "struct Hs<T is Gw<A, Q>, A, Q>\n    public init() => ()\n    public func go(x: A, s: uniq/Q) => T.gw(x@move, s, .None)\n    public struct In\n        public init() => ()\n        public func go(x: A, s: uniq/Q) => T.gw(x@move, s, .None)\n" +
             "struct Wo<T, A, Q>\n    public init() => ()\n    Self is Gs<A, Q> when T is Gs<A, Q>\n        public func gs(x: A, s: uniq/Q) => T.gs(x@move, s)\n" +
-            "func runs<T, A, Q>(x: A, s: uniq/Q)\n    T is Gs<A, Q>\n    T.gs(x@move, s)\n" +
-            "func item<T, A, Q>(x: A, s: uniq/Q)\n    T is Has\n    T.F is Gs<A, Q>\n    T.F.gs(x@move, s)\n" +
-            "func app<F, A, Q>(f: ref/F, x: A, s: uniq/Q)\n    F is Callable<(A, uniq/Q) -> ()>\n    f(x@move, s)\n" +
+            "func runs<T is Gs<A, Q>, A, Q>(x: A, s: uniq/Q)\n    T.gs(x@move, s)\n" +
+            "func item<T is Has, A, Q>(x: A, s: uniq/Q)\n    T.F is Gs<A, Q>\n    T.F.gs(x@move, s)\n" +
+            "func app<F is Callable<(A, uniq/Q) -> ()>, A, Q>(f: ref/F, x: A, s: uniq/Q)\n    f(x@move, s)\n" +
             $"func k(b: ref/i32, o: ref/i32) -> ref{{o}}/i32\n{premise}    let f = func [o, b] ()\n        var hh: Option<ref{{origin h}}/i32> = .None\n        var cc: Option<(ref{{origin c}}/i32) -> i32> = .None\n" +
             $"        let e0: Option<ref{{b}}/ref{{c}}/i32> = .None\n        let e: Option<ref{{h and o}}/ref{{c}}/i32> = .None\n        {(returned ? "return" : "let w =")} func [e, o] (z: ref{{b}}/i32) -> ref{{h and o}}/i32\n" +
             $"            var y: ref{{h and o}}/i32 = o\n            {call}\n            return y\n{(returned ? "    let w = f@move()\n    return w(b)" : "        return w(b)\n    return f@move()")}\npublic func main() => ()\n";
 
     // The program of the two theories above: `call` stands in a nested body, where z, b's value, y, a slot at t, and g, which relates the two, are in scope.
     private static string CalleeProgram(string premise, string call)
-        => $"{SupplyTypes}func hand(x: ref{{origin p}}/i32, s: uniq/ref{{origin q}}/i32)\n    p outlives q\n    s@follow = x\n" +
-            "func take(x: ref{origin p}/i32, s: uniq/ref{origin q}/i32, w: Option<ref{q}/ref{p}/i32>) => s@follow = x\n" +
+        => $"{SupplyTypes}func hand {{origin q}} (x: ref/i32, s: uniq/ref{{q}}/i32)\n    x outlives q\n    s@follow = x\n" +
+            "func take {origin p, origin q} (x: ref{p}/i32, s: uniq/ref{q}/i32, w: Option<ref{q}/ref{p}/i32>) => s@follow = x\n" +
             "struct M {origin m}\n    public let g: ref{m}/i32\n    public init(g: ref{m}/i32) => self.g = g\n" +
-            "    public func put(self: ref/Self, x: ref{origin p}/i32, s: uniq/ref{origin q}/i32)\n        p outlives q\n        s@follow = x\n" +
-            "    public func hold(self: ref/Self, x: ref{origin p}/i32, s: uniq/ref{origin q}/i32, w: Option<ref{q}/ref{p}/i32>) => s@follow = x\n" +
-            "func via(f: (ref{p}/i32, uniq/ref{q}/i32, Option<ref{q}/ref{p}/i32>) -> (), x: ref{origin p}/i32, s: uniq/ref{origin q}/i32, w: Option<ref{q}/ref{p}/i32>) => f(x, s, w)\n" +
-            "func app<F, A, B, W>(f: ref/F, x: A, s: B, w: W)\n    F is Callable<(A, B, W) -> ()>\n    f(x@move, s@move, w@move)\n" +
-            "func apv<F, A, B, W>(f: F, x: A, s: B, w: W)\n    F is Callable<(A, B, W) -> ()>\n    f(x@move, s@move, w@move)\n" +
-            "func made(a: ref{origin p}/i32, c: ref{origin q}/i32) -> ((ref{p}/i32, uniq/ref{q}/i32, Option<ref{q}/ref{p}/i32>) -> ()) => take\n" +
-            "func giving(a: ref{origin p}/i32, c: ref{origin q}/i32) -> Option<(ref{p}/i32, uniq/ref{q}/i32, Option<ref{q}/ref{p}/i32>) -> ()> => .Some(take)\n" +
-            "func counts(a: ref{origin p}/i32, c: ref{origin q}/i32) -> ((ref{p}/i32, ref/Option<ref{q}/ref{p}/i32>, uniq/i32) -> bool) => count\n" +
+            "    public func put {origin q} (self: ref/Self, x: ref/i32, s: uniq/ref{q}/i32)\n        x outlives q\n        s@follow = x\n" +
+            "    public func hold {origin p, origin q} (self: ref/Self, x: ref{p}/i32, s: uniq/ref{q}/i32, w: Option<ref{q}/ref{p}/i32>) => s@follow = x\n" +
+            "func via {origin p, origin q} (f: (ref{p}/i32, uniq/ref{q}/i32, Option<ref{q}/ref{p}/i32>) -> (), x: ref{p}/i32, s: uniq/ref{q}/i32, w: Option<ref{q}/ref{p}/i32>) => f(x, s, w)\n" +
+            "func app<F is Callable<(A, B, W) -> ()>, A, B, W>(f: ref/F, x: A, s: B, w: W)\n    f(x@move, s@move, w@move)\n" +
+            "func apv<F is Callable<(A, B, W) -> ()>, A, B, W>(f: F, x: A, s: B, w: W)\n    f(x@move, s@move, w@move)\n" +
+            "func made(a: ref/i32, c: ref/i32) -> ((ref{a}/i32, uniq/ref{c}/i32, Option<ref{c}/ref{a}/i32>) -> ()) => take\n" +
+            "func giving(a: ref/i32, c: ref/i32) -> Option<(ref{a}/i32, uniq/ref{c}/i32, Option<ref{c}/ref{a}/i32>) -> ()> => .Some(take)\n" +
+            "func counts(a: ref/i32, c: ref/i32) -> ((ref{a}/i32, ref/Option<ref{c}/ref{a}/i32>, uniq/i32) -> bool) => count\n" +
             "struct Bx<A, Q, W>\n    public var f: Option<(A, uniq/Q, W) -> ()>\n    public init(w: ref/W) => self.f = .None\n    public func one(self: ref/Self, x: A) => ()\n    public func call(self: ref/Self, x: A, s: uniq/Q, w: W)\n        match self.f@ref\n            .Some(let f) => f(x@move, s, w@move)\n            .None => ()\n" +
             "struct Bp<A, Q, W>\n    var p: raw/u8\n    public init(w: ref/W)\n        let p = Kimi.Raw.allocate<Option<(A, uniq/Q, W) -> ()>>(1)\n        unsafe => Kimi.Raw.initialize(p, .None)\n        unsafe => self.p = p@raw/u8\n    public func at(self: uniq/Self) -> uniq{self}/Option<(A, uniq/Q, W) -> ()>\n        unsafe => return (*(self.p@raw/Option<(A, uniq/Q, W) -> ()>))@uniq\n    public func call(self: ref/Self, x: A, s: uniq/Q, w: W)\n        unsafe\n            match (*(self.p@raw/Option<(A, uniq/Q, W) -> ()>))@ref\n                .Some(let f) => f(x@move, s, w@move)\n                .None => ()\n" +
             "struct Bd<A, Q, W> {origin e}\n    public var f: Option<(A, uniq/Q, W) -> ()>\n    var x: Option<(A, W)>\n    var s: uniq{e}/Q\n    public init(x: A, s: uniq{e}/Q, w: W)\n        self.f = .None\n        self.x = .Some((x@move, w@move))\n        self.s = s\n    drop\n        let n: Option<(A, W)> = .None\n        let t = self.x@exchange(n@move)\n        match t@move\n            .Some((let x, let w))\n                match self.f@ref\n                    .Some(let f) => f(x@move, self.s, w@move)\n                    .None => ()\n            .None => ()\n" +
             "struct Kc<T>\n    public let c: Ce<T>\n    public init(c: Ce<T>) => self.c = c@move\n" +
             "struct Kn<T>\n    public let id: usize\n    public init(v: T) => self.id = 0\nstruct Kf {origin q}\n    public let id: usize\n    public init(v: ref{q}/i32) => self.id = 0\n" +
             "contract Has\n    associate Item\n    associate Of\nstruct Kh<T>\n    Self is Has\n    associate Has.Item is i32\n    associate Has.Of is T\n" +
-            "struct Kp<I>\n    I is Has\n    let of: Option<I.Item>\n    public init(v: I.Of) => self.of = .None\n" +
+            "struct Kp<I is Has>\n    let of: Option<I.Item>\n    public init(v: I.Of) => self.of = .None\n" +
             "struct Kw<T> {origin q}\n    let at: usize\n    let l: Loan<uniq{q}/T>\n    public init(p: uniq{q}/T)\n        self.at = 0\n        self.l = Loan.init(p@move)\n" +
             "enum Ke<T> {origin e}\n    None\n    One(i32, uniq{e}/T)\n" +
             "open struct Ko<T>\n    public let c: Ce<T>\n    public init(c: Ce<T>) => self.c = c@move\nstruct Kd<T>: Ko<T>\n    public init(c: Ce<T>): base(c@move) => ()\n" +
             "struct Vw<T> {origin source}\n    Self is Copy\n    public let item: ref{source}/T\n    public init(item: ref{source}/T) => self.item = item\n" +
-            "func seen(v: Option<Vw<ref{origin p}/i32>{origin q}>) -> bool => true\nfunc sees(a: ref{origin p}/i32, c: ref{origin q}/i32) -> ((Option<Vw<ref{p}/i32>{q}>) -> bool) => seen\n" +
+            "func seen(v: Option<Vw<ref/i32>>) -> bool => true\nfunc sees(a: ref/i32, c: ref/i32) -> ((Option<Vw<ref{a}/i32>{c}>) -> bool) => seen\n" +
             "open struct Kq<T>\n    public let a: T\n    public init(a: T) => self.a = a@move\nstruct Kr<T>: Kq<T>\n    public let n: (string, [2 of i32])\n    public let l: Array<Option<T>>\n    public init(a: T): base(a@move)\n        self.n = (\"n\", [1, 2])\n        self.l = []\n" +
-            "func app0<F, A, B>(f: ref/F, x: A, s: B)\n    F is Callable<(A, B) -> ()>\n    f(x@move, s@move)\n" +
+            "func app0<F is Callable<(A, B) -> ()>, A, B>(f: ref/F, x: A, s: B)\n    f(x@move, s@move)\n" +
             "contract Go<A, Q, W>\n    func go(self: ref/Self, x: A, s: uniq/Q, w: W)\n" +
             "struct Hg<F, A, Q, W>\n    public let f: F\n    public init(f: F, x: ref/A, q: ref/Q, w: ref/W) => self.f = f@move\n    Self is Go<A, Q, W> when F is Callable<(A, uniq/Q, W) -> ()>\n        public func go(self: ref/Self, x: A, s: uniq/Q, w: W) => self.f(x@move, s, w@move)\n" +
             "struct Hn<T, A, Q, W>\n    public let t: T\n    public init(t: T, x: ref/A, q: ref/Q, w: ref/W) => self.t = t@move\n    Self is Go<A, Q, W> when T is Go<A, Q, W>\n        public func go(self: ref/Self, x: A, s: uniq/Q, w: W) => self.t.go(x@move, s, w@move)\n" +
-            "struct Ht<F, A, Q, W>\n    F is Callable<(A, uniq/Q, W) -> ()>\n    Self is Go<A, Q, W>\n    public let f: F\n    public init(f: F, x: ref/A, q: ref/Q, w: ref/W) => self.f = f@move\n    public func go(self: ref/Self, x: A, s: uniq/Q, w: W) => self.f(x@move, s, w@move)\n" +
-            "struct Hu<T, A, Q, W>\n    T is Go<A, Q, W>\n    Self is Go<A, Q, W>\n    public let t: T\n    public init(t: T, x: ref/A, q: ref/Q, w: ref/W) => self.t = t@move\n    public func go(self: ref/Self, x: A, s: uniq/Q, w: W) => self.t.go(x@move, s, w@move)\n" +
-            "contract Gd<T, A, Q, W>\n    T is Go<A, Q, W>\n    func by(self: ref/Self, x: A, s: uniq/Q, w: W)\n" +
-            "struct Hv<T, A, Q, W>\n    T is Go<A, Q, W>\n    Self is Gd<T, A, Q, W>\n    public let t: T\n    public init(t: T, x: ref/A, q: ref/Q, w: ref/W) => self.t = t@move\n    public func by(self: ref/Self, x: A, s: uniq/Q, w: W) => self.t.go(x@move, s, w@move)\n" +
-            "struct Hw<U, T, A, Q, W>\n    T is Go<A, Q, W>\n    public let u: U\n    public init(u: U, t: ref/T, x: ref/A, q: ref/Q, w: ref/W) => self.u = u@move\n    Self is Go<A, Q, W> when U is Gd<T, A, Q, W>\n        public func go(self: ref/Self, x: A, s: uniq/Q, w: W) => self.u.by(x@move, s, w@move)\n" +
+            "struct Ht<F is Callable<(A, uniq/Q, W) -> ()>, A, Q, W>\n    Self is Go<A, Q, W>\n    public let f: F\n    public init(f: F, x: ref/A, q: ref/Q, w: ref/W) => self.f = f@move\n    public func go(self: ref/Self, x: A, s: uniq/Q, w: W) => self.f(x@move, s, w@move)\n" +
+            "struct Hu<T is Go<A, Q, W>, A, Q, W>\n    Self is Go<A, Q, W>\n    public let t: T\n    public init(t: T, x: ref/A, q: ref/Q, w: ref/W) => self.t = t@move\n    public func go(self: ref/Self, x: A, s: uniq/Q, w: W) => self.t.go(x@move, s, w@move)\n" +
+            "contract Gd<T is Go<A, Q, W>, A, Q, W>\n    func by(self: ref/Self, x: A, s: uniq/Q, w: W)\n" +
+            "struct Hv<T is Go<A, Q, W>, A, Q, W>\n    Self is Gd<T, A, Q, W>\n    public let t: T\n    public init(t: T, x: ref/A, q: ref/Q, w: ref/W) => self.t = t@move\n    public func by(self: ref/Self, x: A, s: uniq/Q, w: W) => self.t.go(x@move, s, w@move)\n" +
+            "struct Hw<U, T is Go<A, Q, W>, A, Q, W>\n    public let u: U\n    public init(u: U, t: ref/T, x: ref/A, q: ref/Q, w: ref/W) => self.u = u@move\n    Self is Go<A, Q, W> when U is Gd<T, A, Q, W>\n        public func go(self: ref/Self, x: A, s: uniq/Q, w: W) => self.u.by(x@move, s, w@move)\n" +
             "struct Hk<A, Q, W>\n    Self is Gd<Hg<(A, uniq/Q, W) -> (), A, Q, W>, A, Q, W>\n    public init(x: ref/A, q: ref/Q, w: ref/W) => ()\n    public func by(self: ref/Self, x: A, s: uniq/Q, w: W) => ()\n" +
             "struct Hq<U, A, Q, W>\n    public let u: U\n    public init(u: U, x: ref/A, q: ref/Q, w: ref/W) => self.u = u@move\n    Self is Go<A, Q, W> when U is Gd<Hg<(A, uniq/Q, W) -> (), A, Q, W>, A, Q, W>\n        public func go(self: ref/Self, x: A, s: uniq/Q, w: W) => self.u.by(x@move, s, w@move)\n" +
-            "func run<T, A, Q, W>(t: ref/T, x: A, s: uniq/Q, w: W)\n    T is Go<A, Q, W>\n    t.go(x@move, s, w@move)\n" +
+            "func run<T is Go<A, Q, W>, A, Q, W>(t: ref/T, x: A, s: uniq/Q, w: W)\n    t.go(x@move, s, w@move)\n" +
             "struct Ho {origin r, origin q}\n    public let h: uniq{r}/ref{q}/i32\n    public init(h: uniq{r}/ref{q}/i32) => self.h = h\n" +
-            "func keep(x: ref{origin p}/i32, w: ref/Option<ref{l}/ref{p}/i32>, s: Ho{q: origin l}) -> bool\n    s.h@follow = x\n    return true\n" +
+            "func keep {origin p, origin l} (x: ref{p}/i32, w: ref/Option<ref{l}/ref{p}/i32>, s: Ho{q: l}) -> bool\n    s.h@follow = x\n    return true\n" +
             "struct Ce<T>\n    public let p: raw/T\n    public init(p: raw/T) => unsafe => self.p = p\n    public func set(self: ref/Self, x: T)\n        unsafe => *self.p = x@move\n" +
-            "func kept(x: ref{origin p}/i32, w: ref/Option<ref{origin q}/ref{p}/i32>, s: ref/Ce<ref{q}/i32>) -> bool\n    s.set(x)\n    return true\n" +
-            "func has<F, A, W, S>(f: ref/F, x: A, w: ref/W, s: S) -> bool\n    F is Callable<(A, ref/W, S) -> bool>\n    return f(x@move, w, s@move)\n" +
-            "func stow(x: ref{origin p}/i32, w: ref/Option<ref{origin q}/ref{p}/i32>, s: uniq/Option<ref{q}/i32>) -> bool\n    s@follow = .Some(x)\n    return true\n" +
-            "func count(x: ref{origin p}/i32, w: ref/Option<ref{origin q}/ref{p}/i32>, s: uniq/i32) -> bool\n    s@follow = s@follow + x@follow\n    return true\n" +
-            "func give(x: ref{origin p}/i32, w: ref/Option<ref{origin q}/ref{p}/i32>) -> ref{q}/i32 => x\n" +
-            "func app1<F, A, W, X>(f: ref/F, x: A, w: ref/W, d: X) -> X\n    F is Callable<(A, ref/W) -> X>\n    return f(x@move, w)\n" +
+            "func kept {origin p, origin q} (x: ref{p}/i32, w: ref/Option<ref{q}/ref{p}/i32>, s: ref/Ce<ref{q}/i32>) -> bool\n    s.set(x)\n    return true\n" +
+            "func has<F is Callable<(A, ref/W, S) -> bool>, A, W, S>(f: ref/F, x: A, w: ref/W, s: S) -> bool\n    return f(x@move, w, s@move)\n" +
+            "func stow {origin p, origin q} (x: ref{p}/i32, w: ref/Option<ref{q}/ref{p}/i32>, s: uniq/Option<ref{q}/i32>) -> bool\n    s@follow = .Some(x)\n    return true\n" +
+            "func count {origin p} (x: ref{p}/i32, w: ref/Option<ref/ref{p}/i32>, s: uniq/i32) -> bool\n    s@follow = s@follow + x@follow\n    return true\n" +
+            "func give {origin p, origin q} (x: ref{p}/i32, w: ref/Option<ref{q}/ref{p}/i32>) -> ref{q}/i32 => x\n" +
+            "func app1<F is Callable<(A, ref/W) -> X>, A, W, X>(f: ref/F, x: A, w: ref/W, d: X) -> X\n    return f(x@move, w)\n" +
             "func len<F>(f: ref/F) -> i32 => 0\n" +
-            "func pair(x: ref{origin p}/i32, w: Option<ref{origin q}/ref{p}/i32>, s: (uniq{origin r}/ref{q}/i32, i32)) => s.0@follow = x\n" +
-            "func each(x: ref{origin p}/i32, w: Option<ref{origin q}/ref{p}/i32>, s: [1 of uniq{origin r}/ref{q}/i32]) => s[0]@follow = x\n" +
-            "func both(x: ref{origin p}/i32, s: uniq/ref{origin q}/i32, s2: uniq/ref{q}/i32, w: Option<ref{q}/ref{p}/i32>) => s@follow = x\n" +
-            "func two(x: uniq/ref{origin p}/i32, x2: uniq/ref{p}/i32, s: uniq/ref{origin q}/i32, w: Option<ref{q}/ref{p}/i32>) => s@follow = x@follow\n" +
-            "func none2(w: (Option<ref{origin v}/ref{origin u}/i32>, i32)) -> bool => true\nfunc none3(w: [2 of Option<ref{origin v}/ref{origin u}/i32>]) -> bool => true\n" +
-            "func none(x: ref/Option<ref{origin v}/ref{origin u}/i32>) -> bool => true\nfunc test<F, A>(f: ref/F, x: ref/A) -> bool\n    F is Callable<(ref/A) -> bool>\n    return f(x)\n" +
+            "func pair {origin p, origin q} (x: ref{p}/i32, w: Option<ref{q}/ref{p}/i32>, s: (uniq/ref{q}/i32, i32)) => s.0@follow = x\n" +
+            "func each {origin p, origin q} (x: ref{p}/i32, w: Option<ref{q}/ref{p}/i32>, s: [1 of uniq/ref{q}/i32]) => s[0]@follow = x\n" +
+            "func both {origin p, origin q} (x: ref{p}/i32, s: uniq/ref{q}/i32, s2: uniq/ref{q}/i32, w: Option<ref{q}/ref{p}/i32>) => s@follow = x\n" +
+            "func two {origin p, origin q} (x: uniq/ref{p}/i32, x2: uniq/ref{p}/i32, s: uniq/ref{q}/i32, w: Option<ref{q}/ref{p}/i32>) => s@follow = x@follow\n" +
+            "func none2(w: (Option<ref/ref/i32>, i32)) -> bool => true\nfunc none3(w: [2 of Option<ref/ref/i32>]) -> bool => true\n" +
+            "func none(x: ref/Option<ref/ref/i32>) -> bool => true\nfunc test<F is Callable<(ref/A) -> bool>, A>(f: ref/F, x: ref/A) -> bool\n    return f(x)\n" +
             $"func k(b: ref/i32, o: ref/i32) -> ref{{o}}/i32\n{premise}    let f = func [o, b] ()\n        var hh: Option<C{{origin h}}> = .None\n        var cc: Option<C{{origin c}}> = .None\n" +
             "        let e0: Option<ref{b}/ref{c}/i32> = .None\n        let e: Option<ref{h and o}/ref{c}/i32> = .None\n" +
             "        let w = func [e, o] (z: ref{b}/i32) -> ref{h and o}/i32\n            var tt: Option<C{origin t}> = .None\n            let h = hand\n            let h3 = take\n            var y: ref{t}/i32 = o\n" +

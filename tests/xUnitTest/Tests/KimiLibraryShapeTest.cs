@@ -876,8 +876,8 @@ public partial class KimiLibraryShapeTest
     [InlineData("ArrayUniqIterator<ref{#}/i32>", "UnprovenOriginRelation_Kd")]
     public void ASharedIteratorFitsAShorterElementOrigin(string type, string expected)
     {
-        var given = type.Replace("#", "static", StringComparison.Ordinal).Replace("{u}", "{origin u}", StringComparison.Ordinal);
-        var source = $"func shorter(it: {given}{{origin s}}, y: ref{{origin q}}/i32) -> {type.Replace('#', 'q')}{{s}} => it@move\npublic func main() => ()\n";
+        var given = type.Replace("#", "static", StringComparison.Ordinal);
+        var source = $"func shorter{(type.Contains("{u}", StringComparison.Ordinal) ? " {origin u} " : string.Empty)}(it: {given}, y: ref/i32) -> {type.Replace('#', 'y')}{{it.source}} => it@move\npublic func main() => ()\n";
         Assert.Equal(expected, string.Join(' ', DiagnosticCorpus.Check(source).Diagnostics.Select(static x => x.Code)));
     }
 

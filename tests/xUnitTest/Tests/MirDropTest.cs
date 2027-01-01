@@ -181,7 +181,7 @@ public sealed partial class MirDropTest
             ["drop _1 -> bb4 [elide in v0; open (.0 elide) in v1]", "drop _2 -> bb6 [elide]", "drop _2 -> bb9 [elide]",
                 "drop _1 -> bb10 [elide in v0; open (.0 elide) in v1]"],
             Lines(Select, "select"));
-        const string Pick = "func pick<T>(a: T, b: T = a) -> T\n    T is Copy\n    return b\nfunc generic<U>(a: U) -> U\n    U is Copy\n    return pick(a)\n" +
+        const string Pick = "func pick<T is Copy>(a: T, b: T = a) -> T\n    return b\nfunc generic<U is Copy>(a: U) -> U\n    return pick(a)\n" +
             "func concrete() -> i32 => pick(1)\n";
         Assert.Equal(
             ["drop _1 -> bb6 [keep]", "drop _2 -> bb8 [elide]", "drop _4 -> bb9 [elide]", "drop _3 -> bb10 [elide]", "drop _2 -> bb13 [elide]",
@@ -198,7 +198,7 @@ public sealed partial class MirDropTest
     [InlineData("string", "[open (.1 flag f0)] [clear f0]")]
     public void APremisedPartIsJudgedAsItsPremiseMakesIt(string premise, string verdict)
         => Assert.Contains(
-            Lines($"func f<T>(s: (string, T), c: bool)\n    T is {premise}\n    if c => _ = s.1@move\n", "f"),
+            Lines($"func f<T is {premise}>(s: (string, T), c: bool)\n    if c => _ = s.1@move\n", "f"),
             x => x.StartsWith("drop _1 ", StringComparison.Ordinal) && x.EndsWith(verdict, StringComparison.Ordinal));
 
     // SPEC 16.3, 8.2.3 (R7-C3e, C3E-3 and C3E-4; PLAN G355): the destruction walk reads a declared part as the instance gives it (`v: H.Item`),
@@ -230,8 +230,8 @@ public sealed partial class MirDropTest
             "struct Pair\n    public var a: Res\n    public var b: Res\n" +
             "struct Kept\n    public var a: Res\n    public var b: Res\n    drop => ()\n" +
             "struct Pair3\n    public var k: Kept\n    public var r: Res\n" +
-            "struct S<H>\n    H is Holder\n    public var v: H.Item\n" +
-            $"func f<H>(p: S<H>{parameters}) -> Res\n    H is Holder\n    H.Item is {item}\n    {statements}\n";
+            "struct S<H is Holder>\n    public var v: H.Item\n" +
+            $"func f<H is Holder>(p: S<H>{parameters}) -> Res\n    H.Item is {item}\n    {statements}\n";
         Assert.Equal(problems.Split('|', StringSplitOptions.RemoveEmptyEntries), Problems(source));
         if (drop.Length > 0)
         {

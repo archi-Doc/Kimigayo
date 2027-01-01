@@ -25,11 +25,11 @@ public sealed partial class TyCtxtTest
         "enum Ev\n    A(Packet)\n    B\n" +
         "contract HasItem\n    associate Item\n" +
         "struct Src\n    Self is HasItem\n    associate HasItem.Item is raw/u8\n" +
-        "struct HA<S>\n    S is HasItem\n    var x: S.Item\n" +
+        "struct HA<S is HasItem>\n    var x: S.Item\n" +
         "func pp<b/B, c/C, d/D>(pr: b/Packet, po: c/Packet, pd: d/Packet) -> ()\n    b is ref or uniq\n    c is owner or uniq\n    d is ref\n    return ()\n" +
-        "func cl(y: uniq{origin e}/u8, p: raw/u8)\n    var b = Packet.init()\n    let k = func [p] () => p\n    _ = k()\n" +
+        "func cl(y: uniq/u8, p: raw/u8)\n    var b = Packet.init()\n    let k = func [p] () => p\n    _ = k()\n" +
         "    let m = func [b@move] () => ()\n    m()\n" +
-        "func probe(b: Packet, x: uniq{origin a}/u8, y: uniq{origin e}/u8, bare: (raw/u8, i32),\n" +
+        "func probe {origin a} (b: Packet, x: uniq{a}/u8, y: uniq/u8, bare: (raw/u8, i32),\n" +
         "    two: [2 of u8], three: [3 of u8], w: (u8, raw/(raw/u8)), n: Nest,\n" +
         "    h: raw/Packet, gg: raw/(raw/Packet),\n" +
         "    rb: uniq{a}/Packet, sb: ref{a}/Packet, pl: Plain, via: Via, cell: Cell, arr: Array<Packet>,\n" +
@@ -43,7 +43,7 @@ public sealed partial class TyCtxtTest
         "    lk: KNode, lr: raw/CNode) -> ()\n    return ()\n" +
         "struct OBox\n    public var v: u64\n" +
         "#Layout(\"C\")\nstruct CLink {origin a}\n    public var link: Option<ref{a}/u32>\n    public var next: raw/u8\n" +
-        "func leadO<T>(oR: Option<ref{origin a}/u8>, oU: Option<uniq{a}/u8>, oO: Option<obj/OBox>, oRc: Option<rc/OBox>,\n" +
+        "func leadO<T> {origin a} (oR: Option<ref{a}/u8>, oU: Option<uniq{a}/u8>, oO: Option<obj/OBox>, oRc: Option<rc/OBox>,\n" +
         "    oA: Option<arc/OBox>, oOr: Option<objref{a}/OBox>, oOu: Option<objuniq{a}/OBox>, oRaw: Option<raw/u8>,\n" +
         "    oOpt: Option<Option<ref{a}/u8>>, oTup: Option<(ref{a}/u8, i32)>, oI: Option<i32>, oT: Option<T>, cl: CLink) -> ()\n    return ()\n" +
         "public func main() => ()\n";

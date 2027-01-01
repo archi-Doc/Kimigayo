@@ -35,7 +35,7 @@ public class AtOperationTest
     [InlineData("struct Tree\n    let root: rc/i32\n    public init() => self.root = 1@rc\n    public func share(self: ref/Self) -> rc/i32 => self.root@clone" + Main)]
     [InlineData("struct H\n    let h: rc/i32\n    public computed handle: ref/(rc/i32)\n        get() => self.h@ref\n    public init() => self.h = 1@rc\nlet x = H.init()\nlet a = x.handle@clone")]
     [InlineData("func share(nodes: ref/Array<rc/i32>) -> Array<rc/i32>\n    var out: Array<rc/i32> = []\n    for node in nodes => out.append(node@clone)\n    return out@move" + Main)]
-    [InlineData("func share(nodes: ref/Array<ref{origin a}/(rc/i32)>) -> Array<rc/i32>\n    var out: Array<rc/i32> = []\n    for node in nodes => out.append(node@clone)\n    return out@move" + Main)]
+    [InlineData("func share(nodes: ref/Array<ref/(rc/i32)>) -> Array<rc/i32>\n    var out: Array<rc/i32> = []\n    for node in nodes => out.append(node@clone)\n    return out@move" + Main)]
     [InlineData("func f(h: uniq/(rc/i32)) -> rc/i32\n    let a = h@clone\n    h@follow = 2@rc\n    return a@move" + Main)]
     [InlineData("func twice<s/T>(h: ref/(s/T)) -> s/T\n    s is rc or arc\n    return h@clone\nlet h = 7@rc\nlet a = twice(h@ref)")]
     [InlineData("func f<s/T>(node: s/(rc/T)) -> rc/T\n    s is ref or uniq\n    T is ObjectPayload\n    return node@follow@clone" + Main)]
@@ -63,7 +63,7 @@ public class AtOperationTest
     [InlineData("func flip<T>(a: uniq/T, b: uniq/T) -> () => a@follow@swap(b)" + Main)]
 
     // SPEC 15.6.4: the Place's Type stands with its Origins, so a cursor takes a second input's borrow.
-    [InlineData("func f(p: ref{origin a}/i32, q: ref{origin b}/i32) -> i32\n    var cursor = p\n    let old = cursor@exchange(q)\n    return old@follow + cursor@follow" + Main)]
+    [InlineData("func f(p: ref/i32, q: ref/i32) -> i32\n    var cursor = p\n    let old = cursor@exchange(q)\n    return old@follow + cursor@follow" + Main)]
 
     // A form is an argument, an operand, a branch or a part of a literal as a call is, and its argument takes the Type of the Place.
     [InlineData("func keep<T>(v: T) -> T => v@move\nlet h = 7@rc\nlet a = keep(h@clone)\nlet b = [a@move, h@clone@clone]")]
@@ -91,7 +91,7 @@ public class AtOperationTest
     [InlineData(Shapes + "var h = Shape.init()@obj\nlet o = h@follow@exchange(Shape.init())", "TypeMismatch_Kd: h@follow")]
     [InlineData(Properties + "var h = H.init()\nlet a = h.c@exchange(2)", "InvalidAssignment_Kd: h.c")]
     [InlineData(Properties + "var h = H.init()\nlet a = h.stored@exchange(2)", "InvalidAssignment_Kd: h.stored")]
-    [InlineData("contract Counted\n    property item: i32 has get, set\nfunc reset<T>(x: uniq/T) -> i32\n    T is Counted\n    return x.item@exchange(0)" + Main, "InvalidAssignment_Kd: x.item")]
+    [InlineData("contract Counted\n    property item: i32 has get, set\nfunc reset<T is Counted>(x: uniq/T) -> i32\n    return x.item@exchange(0)" + Main, "InvalidAssignment_Kd: x.item")]
     [InlineData("struct B\n    var p: raw/i32\n    public init() => self.p = null\n    public func f(self: uniq/Self) -> raw/i32 => self.p@exchange(null)" + Main, "UnsafeBlockRequired_Kd: self.p@exchange")]
     [InlineData("func f()\n    var a: raw/i32 = null\n    let p: raw/(raw/i32) = a@raw\n    let o = *p@exchange(null)" + Main, "UnsafeBlockRequired_Kd: *p")]
     [InlineData("var x: i32 = 1\nlet o = x@exchange(\"a\")", "NoApplicableOverload_Kd: x@exchange(\"a\")")]
@@ -107,9 +107,9 @@ public class AtOperationTest
     [InlineData("func f()\n    var h = 7@rc\n    let u = h@uniq\n    let a = h@clone\n    u@follow = 8@rc" + Main, "ComparisonLoanConflict_Kd: h@clone")]
     [InlineData("func twice<s/T>(h: ref/(s/T)) -> s/T\n    s is obj or rc\n    return h@clone" + Main, "UnprovenConstraint_Kd: h@clone")]
     [InlineData("func f()\n    var a: i32 = 1\n    var b: i32 = 2\n    var s = a@ref\n    let o = s@exchange(b@ref)\n    b = 3\n    let n = o@follow" + Main, "ComparisonLoanConflict_Kd: b = 3")]
-    [InlineData("func f(p: ref{origin a}/i32, q: ref{origin b}/i32) -> ref{a}/i32\n    var cursor = p\n    let old = cursor@exchange(q)\n    return cursor" + Main, "UnprovenOriginRelation_Kd: cursor")]
-    [InlineData("func f(p: ref{origin a}/i32) -> i32\n    var cursor = p\n    do\n        var x: i32 = 1\n        let old = cursor@exchange(x@ref)\n    return cursor@follow" + Main, "ComparisonLoanConflict_Kd: var x: i32 = 1")]
-    [InlineData("func f(slot: uniq/(ref{origin a}/i32), q: ref{origin b}/i32) -> i32\n    let old = slot@follow@exchange(q)\n    return old@follow" + Main, "UnprovenOriginRelation_Kd: q")]
+    [InlineData("func f(p: ref/i32, q: ref/i32) -> ref{p}/i32\n    var cursor = p\n    let old = cursor@exchange(q)\n    return cursor" + Main, "UnprovenOriginRelation_Kd: cursor")]
+    [InlineData("func f(p: ref/i32) -> i32\n    var cursor = p\n    do\n        var x: i32 = 1\n        let old = cursor@exchange(x@ref)\n    return cursor@follow" + Main, "ComparisonLoanConflict_Kd: var x: i32 = 1")]
+    [InlineData("func f(slot: uniq/(ref/i32), q: ref/i32) -> i32\n    let old = slot@follow@exchange(q)\n    return old@follow" + Main, "UnprovenOriginRelation_Kd: q")]
     public void AFormHasTheRecordsOfACall(string source, string expected) => Assert.Equal(expected, Records(source));
 
     // SPEC 15.7: the target is a destination, as that of `=` is, so the forms refuse a Temporary Value, which `@uniq` may borrow. SPEC
@@ -132,7 +132,7 @@ public class AtOperationTest
     [InlineData("let h = 1@rc\nlet a = h@clone(2)", "NotCallable_Kd: h@clone(2)")]
     [InlineData("let h = 1@rc\nlet f = func [h@clone] () => ()", "TransferRequired_Kd: h@clone | ExpectedSyntax_Kd: clone")]
     [InlineData("func f(r: uniq/i32, v: i32) -> i32 => r@exchange(v)" + Main, "InvalidAssignment_Kd: r")]
-    [InlineData("func f(slot: uniq/(ref{origin a}/i32)) -> ()\n    var x: i32 = 1\n    var cursor = x@ref\n    cursor@swap(slot)" + Main, "UnsatisfiedOriginRelation_Kd: slot")]
+    [InlineData("func f(slot: uniq/(ref/i32)) -> ()\n    var x: i32 = 1\n    var cursor = x@ref\n    cursor@swap(slot)" + Main, "UnsatisfiedOriginRelation_Kd: slot")]
     public void AnOperationRefusesAnotherOperand(string source, string expected) => Assert.Equal(expected, Records(source));
 
     // SPEC F.9.2: a prefix operation before an update is its operand; the Note names the group that applies it to the old value.
