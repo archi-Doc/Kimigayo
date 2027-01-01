@@ -301,7 +301,7 @@ public static class EmissionArtifacts
             }
         }
 
-        string Relative(string input) => HasDirectory(input) ? Path.GetRelativePath(outputDirectory, Path.GetFullPath(input, projectDirectory)) : input;
+        string Relative(string input) => Path.GetRelativePath(outputDirectory, Path.GetFullPath(input, projectDirectory)); // IMPL 20.4: from the Project's directory, a bare file name too.
 
         bool Requires(string name)
         {
@@ -330,6 +330,4 @@ public static class EmissionArtifacts
             }
         }
     }
-
-    private static bool HasDirectory(string path) => path.Contains('/') || path.Contains('\\');
 }
