@@ -2076,23 +2076,33 @@ public sealed partial class Binding
             { Kind: ConstraintKind.Or } when !at.Hands => this.AlternativeRows(constraint, at),
             { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } when at.PassesLoans => [.. this.OwnRows(constraint, at), .. this.EvidenceRows(subject, contract, at)],
             { Kind: ConstraintKind.Contract, Subject: { } subject, Contract: { } contract } => this.EvidenceRows(subject, contract, at),
-            { Kind: ConstraintKind.Callable } when at.PassesLoans => this.AssumedRows(constraint, at.Use),
             _ => at.PassesLoans ? this.OwnRows(constraint, at) : [],
         };
     }
 
     // SPEC 15.6.4, 8.2.3, 15.2.3 (the owner's O-1258 (A); PLAN G3135): what one premise that passes Loans, no `and` or `or`, relates by itself beside its evidence: an identity makes the Origins
     // at each same place one, and what is Owned stores Origins that outlive `static`.
-    private List<OriginRelation> OwnRows(BoundConstraint constraint, in EvidenceUse at) => constraint switch
+    private List<OriginRelation> OwnRows(BoundConstraint constraint, in EvidenceUse at)
     {
-        { Kind: ConstraintKind.And, Left: { } left, Right: { } right } => [.. this.OwnRows(left, at), .. this.OwnRows(right, at)],
-        { Kind: ConstraintKind.Contract, Subject: { } subject, Contract.Contract.ImpliesOwned: true } => this.OwnedRows(subject, at),
-        { Kind: ConstraintKind.TypeIdentity, Subject: { } subject, RequiredType: { } required } => this.IdentityRows(subject, required, at.Use),
-        _ => [],
-    };
+        var (rows, use) = (new List<OriginRelation>(), at.Use);
+        if (constraint.Subject is { } subject && RequiredBy(constraint) is { } required)
+        {
+            rows.AddRange(this.AbstractNames(constraint.Kind, subject, required, this.retentionViews.Instantiated).SelectMany(x => AssumedRows(x, use)));
+        }
+
+        rows.AddRange(constraint switch
+        {
+            { Kind: ConstraintKind.And, Left: { } left, Right: { } right } => [.. this.OwnRows(left, at), .. this.OwnRows(right, at)],
+            { Kind: ConstraintKind.Contract, Contract.Contract.ImpliesOwned: true } => this.OwnedRows(constraint.Subject!, at),
+            { Kind: ConstraintKind.TypeIdentity } => this.IdentityRows(constraint.Subject!, constraint.RequiredType!, use),
+            { Kind: ConstraintKind.Callable } => this.AssumedRows(constraint, use),
+            _ => [], // A Contract has its evidence besides (EvidenceRows). An `or` and a `not` supply no body anything (SPEC 8.3.2), and of a pair's binder a condition tells the case, whose Origins are names of the pair.
+        });
+        return rows;
+    }
 
     private List<OriginRelation> IdentityRows(BoundType subject, BoundType required, Koto use)
-        => subject.IsAbstractType || required.IsAbstractType ? this.AssumedRows(subject, required, identity: true, use) : ConformanceArguments(this.Seen(subject, this.retentionViews.Instantiated), this.Seen(required, this.retentionViews.Instantiated))
+        => subject.IsAbstractType || required.IsAbstractType ? AssumedRows(this.PremiseNames(subject, required, identity: true), use) : ConformanceArguments(this.Seen(subject, this.retentionViews.Instantiated), this.Seen(required, this.retentionViews.Instantiated))
             .ConvertAll(x => new OriginRelation(x.Reference, x.Conformance, true, use, RegionCases.Every, OriginPremiseRule.Evidence));
 
     // Each Origin that `subject` stores, in the signature of a callable too, but for those that a call chooses.
@@ -2466,7 +2476,7 @@ public sealed partial class Binding
         {
             // No declared conformance: a Type that no declaration states, a per-call callable, whose comparison is its proof, or a Type parameter's atom that
             // PrimitiveInteger or a Wrapping supplies (SPEC 8.7.4, ProveConformance).
-            rows.AddRange(at.PassesLoans && type.IsAbstractType ? this.AssumedRows(type, asked, identity: false, at.Use) : []);
+            rows.AddRange(at.PassesLoans && type.IsAbstractType ? AssumedRows(this.PremiseNames(type, asked, identity: false), at.Use) : []);
             return;
         }
 
@@ -2892,11 +2902,8 @@ public sealed partial class Binding
 
     // SPEC 15.6.4, what a call passes on: where a condition is proven by a premise of the asking body, for a Type of it is abstract, each name of the two may lead to each other one, which that body decides
     // at the call (OriginRelation.Assumed).
-    private List<OriginRelation> AssumedRows(BoundType one, BoundType other, bool identity, Koto use)
-    {
-        var names = this.PremiseNames(one, other, identity);
-        return [.. names.SelectMany(x => names.FindAll(y => !ReferenceEquals(x, y)).ConvertAll(y => AssumedRow(x, y, use)))];
-    }
+    private static List<OriginRelation> AssumedRows(List<BoundOrigin> names, Koto use)
+        => [.. names.SelectMany(x => names.FindAll(y => !ReferenceEquals(x, y)).ConvertAll(y => AssumedRow(x, y, use)))];
 
     private static OriginRelation AssumedRow(BoundOrigin from, BoundOrigin to, Koto use) => new(from, to, false, use, RegionCases.Every, OriginPremiseRule.Evidence) { Assumed = true };
 

@@ -35,18 +35,6 @@ public sealed partial class Binding
             => type.Components.Aggregate(HashCode.Combine(type.Kind, type.Symbol, type.Semantics), (hash, component) => HashCode.Combine(hash, this.ComponentClass(component)));
     }
 
-    // The Type at the root of a subject's chain of projections, and the number of its links.
-    private static (BoundType Root, int Links) Chain(BoundType subject)
-    {
-        var links = 0;
-        for (; subject.Kind == BoundTypeKind.AssociatedProjection; links++)
-        {
-            subject = subject.Components[0];
-        }
-
-        return (subject, links);
-    }
-
     // The Origins that a Type names itself: its arguments, then its layer's.
     private static List<BoundOrigin> OwnOrigins(BoundType type)
     {

@@ -107,6 +107,9 @@ public sealed partial class Binding
     // none beyond the value it moves (Shared); the HIR publisher's need and a take's claim (Claimed) read it.
     private static PlaceUse Capability(PlaceUse use) => use == PlaceUse.Consuming ? PlaceUse.Shared : use;
 
+    // The use that a Borrow of `semantics` makes of its Place, by which a user index on its path selects its call (SelectionMode).
+    private static PlaceUse LendingUse(SemanticsKind semantics) => IsExclusive(semantics) ? PlaceUse.Exclusive : PlaceUse.Shared;
+
     // A user index's selection by the capability its use needs (SPEC 4.7.1, 8.14, 13.5.5; DECISIONS BU-8; R7 plan Z23), its plan row's
     // Mode: 0 index, for a shared use or where indexUniq is not bound (a by-case use is then the uniq case's Language error); 1 indexUniq,
     // for an exclusive use; 2 by case, for a use that needs exclusive capability only in the admitted cases where its take Reborrows, each

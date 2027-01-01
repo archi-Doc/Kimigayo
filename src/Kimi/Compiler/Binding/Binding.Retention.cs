@@ -2131,8 +2131,8 @@ public sealed partial class Binding
     // (RecordOf's lift: 1 or 0), Row, which reading RecordOf took (HandedRow), and Relates, whether its implementation may relate the fixed
     // Origins of its inputs (ErasedCallee.Relates), both decided for every entry it reads, also one with no record. Function: the Member
     // where it names a function; a Property's accessor has no declaration that a direct call's contract reads, so its Member is its erased
-    // signature's substitution alone (ErasedCallee.Types). Names: what a nested callable names of the bodies around it (NamesAround),
-    // each with its node in the contract that hands it (FormContract).
+    // signature's substitution alone (ErasedCallee.Types). Given: what the
+    // callable's own Type has of the calling body (NamesGiven), each with its node in the contract that hands it (FormContract).
     // HandedSignatures lists the Callable bounds and requirements and the Function parts of the declared Types and of the bounds, in the callee's terms, which TyCtxt instantiates
     // (HandedInstances); TyCtxt.InstanceParts then adds the Function parts of the instance's Types that no entry's Signature is, Declared
     // null: a part only the instance shows (`T := (A) -> B`), which the body cannot call by its declaration; a Closure's own (PLAN
@@ -2142,9 +2142,6 @@ public sealed partial class Binding
     {
         internal Subst? Function => this.Member is { Target.Property: null } ? this.Member : null;
 
-        internal (BoundOrigin Name, short Node)[]? Names { get; init; }
-
-        // What the callable's own Type has of the calling body (NamesGiven), each with its node.
         internal (BoundOrigin Name, short Node)[]? Given { get; init; }
     }
 

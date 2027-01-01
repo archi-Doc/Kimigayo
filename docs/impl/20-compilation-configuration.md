@@ -205,7 +205,7 @@ Each selected case runs once, in its own process of its Project's test executabl
 - The working directory is the Project directory and standard input is closed. Each case gets synchronous standard output and error handles, logged separately.
 - The environment adds `Test.Environment` and sets `TMP` and `TEMP` to the case's new temporary directory, whose absolute path `Kimi.Test.tempDirectory()` returns ([§17.6.1](../spec/17-failure-handling.md#1761-forms-and-placement)). The directory is removed after every outcome.
 - The deadline runs from launch to exit. After any outcome the runner stops the case's remaining processes.
-- An Abort ends only its case ([§17.6.2](../spec/17-failure-handling.md#1762-evaluation-and-failure)). A case that Aborts is reported once, as failed when the Abort is that of a false `$require` and as aborted otherwise; later output from its other threads never changes that result.
+- An Abort ends only its case ([§17.6.2](../spec/17-failure-handling.md#1762-evaluation-and-failure)). A case that Aborts is reported once, with the Abort's location ([§22.5.1](../spec/22-core-execution-and-foreign-functions.md#2251-abort-location)), as failed when the Abort is that of a false `$require` and as aborted otherwise; later output from its other threads never changes that result.
 - The protocol between `test` and a case process is implementation-defined. A case passes only when its process completes normally and reports no failure; a lost or malformed report is a runner failure.
 
 ### 20.6.4. Results and exit codes
