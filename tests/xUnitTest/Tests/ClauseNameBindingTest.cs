@@ -103,7 +103,8 @@ public class ClauseNameBindingTest
         }
     }
 
-    // SPEC 8.3.2, 15.4.3: a nested Type in an open list asks what its bases supply, `s is ref` among it, which the callback's result default behind it reads (the review of PLAN G3441).
+    // SPEC 8.3.2, 15.4.3: the lookup of a nested Type in an open list supplies what the Contracts of the clauses before it say, here `s is ref` of Lends, and the callback's
+    // result default behind it reads that. In the other orders of the clauses the default is a limit (PLAN G4382).
     [Fact]
     public void ANestedTypeInAnOpenListSuppliesThePairOfTheCallbackBehindIt()
         => Assert.Empty(DiagnosticCorpus.Check(
