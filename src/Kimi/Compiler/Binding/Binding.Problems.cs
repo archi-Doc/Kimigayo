@@ -299,6 +299,10 @@ public sealed partial class Binding
                     note: "Loan<T> keeps the dependency of a borrow value, so T must be a complete ref, uniq, objref or objuniq borrow Type",
                     condition: problem.Condition);
                 break;
+            case BindingRequirement.InvalidTypeFormation when this.report.Facts(index) is [{ Kind: ProblemFactKind.Related, Value: 3 }]:
+                // The Type of a named term that is no `s/D` (JudgeTestTarget): role 3, "target", read here and not shown.
+                node.ReportIn(store, problem.Requirement, problem.Code, note: "a Type is written here only to cast an object", condition: problem.Condition);
+                break;
             case BindingRequirement.Capture or BindingRequirement.TransferRequired or BindingRequirement.InvalidAssignment or BindingRequirement.Duplicate
                 when this.FactOf(index, ProblemFactKind.Span) is not null && this.FactOf(index, ProblemFactKind.Reason) is not null:
                 // A capture record (RecordCapture), ahead of these requirements' other rows: no other recorder of the four records a Span with

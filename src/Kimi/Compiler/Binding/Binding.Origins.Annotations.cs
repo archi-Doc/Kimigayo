@@ -105,6 +105,17 @@ public sealed partial class Binding
         return -1;
     }
 
+    // The safe-borrow layer that a written Type begins with, or null: grouping and `owner/` are no layer (SPEC 15.3.4), and what a pair's is, its Type says (SPEC 8.2.3).
+    private static TypeSemanticsKoto? WrittenBorrow(Koto written)
+    {
+        while (TypeKoto.TransparentInner(written) is { } inner)
+        {
+            written = inner;
+        }
+
+        return written is TypeSemanticsKoto { SemanticsParameter: null } layer && IsBorrow(layer.SemanticsKind) ? layer : null;
+    }
+
     // SPEC 8.13.1: whether a node is one of a `specialize func` header's Type arguments.
     private static bool IsSpecializationArgument(FunctionKoto function, Koto node)
     {
@@ -665,6 +676,20 @@ public sealed partial class Binding
             carrier = this.BoundInputType(signature, target.Input);
             if (carrier is null && syntax is not null)
             {
+                // SPEC 15.3.4: the bare Name reaches the borrow layer that the input writes, whatever stands below it, so a clause does not ask for the Type: it may stand before what says that Type, a
+                // conformance or another clause (SPEC 7.5). A written Origin is bound here once: its node keeps the answer. Where it has none, or the layer names itself, the Type has the record.
+                if (this.ClausesOpen && use is not MemberAccessKoto && WrittenBorrow(syntax) is { } layer && this.resolvingTypes.Add(syntax))
+                {
+                    scalar = layer.OriginEntries?.Items[0] is not { } entry ? this.OmittedOrigin(syntax, current, this.TypeContext(syntax), IsExclusive(layer.SemanticsKind), -1)
+                        : HirTables.State(entry.Value) == BindingState.Unvisited ? this.WrittenOrigin(entry, current)
+                        : HirTables.State(entry.Value) == BindingState.Resolved ? HirTables.Meaning(entry.Value) as BoundOrigin : null;
+                    this.resolvingTypes.Remove(syntax);
+                    if (scalar is not null)
+                    {
+                        return true;
+                    }
+                }
+
                 carrier = this.BindType(syntax, current);
                 if (this.bindingConstraintTypes && carrier?.NamesAssociatedProjection == true)
                 {
