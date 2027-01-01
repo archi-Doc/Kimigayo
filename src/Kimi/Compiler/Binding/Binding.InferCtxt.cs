@@ -98,8 +98,6 @@ public sealed partial class Binding
         internal bool Holds(int slot) => this.Since != 0 && this.store.FixedSince(this.id, slot) >= this.Since;
 
         // SPEC 10.8, 15.3.6 (J2, G1128 R1.3 (f)): whether every binding of the slot in this solve is at a covariant position.
-        internal bool BindsCovariantly(int slot) => this.store.BindsCovariantly(this.id, slot);
-
         // G1128 R1.3 (e), F's ruling 38: whether the slot holds two distinct bindings, so that slot variables would add something. The
         // bindings are formed in the solve's view (Infer's head, R7-C3), where identical Types are one object (ClassForm's invariant
         // (2)), so reference identity is the identity judge's verdict.
@@ -343,19 +341,6 @@ public sealed partial class Binding
         internal int FixedSince(int id, int slot) => this.since[id][slot];
 
         internal Koto Node(int id) => this.nodes[id]!;
-
-        internal bool BindsCovariantly(int id, int slot)
-        {
-            for (var node = this.marks[id][slot] as SlotBinding; node is not null; node = node.Next)
-            {
-                if (node.Polarity != 1)
-                {
-                    return false;
-                }
-            }
-
-            return true;
-        }
 
         internal PendingJudgment? EnvironmentJudgment(int id, int slot) => this.environments[id][slot];
 
