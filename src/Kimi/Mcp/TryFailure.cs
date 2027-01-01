@@ -113,7 +113,7 @@ internal sealed record FailedEdit(int? Proposal, int Edit, TryFailureKind Failur
     {
         EditReason.NoPlace => $"In state {number} {text} does not have this quotation. It must stand there character by character, blanks too; only the kinds of line ends count as one. No similar place was looked for.",
         EditReason.SeveralPlaces => Invariant($"{text} has this quotation {x.Found} times, and it must stand there exactly once. Quote more of the text around the place that you mean."),
-        EditReason.NoDeclaration => $"No declaration {name} {(x.Search!.Gaps.Length == 0 ? "stands" : "could be read")} in {searched}. {(x.Search.Gaps.Length == 0 ? string.Empty : "That does not say that there is none: what is listed here could not be read whole. ")}A name begins at the outermost declaration, as in Group.Type.member; no similar name was looked for.",
+        EditReason.NoDeclaration => $"No declaration {name} {(x.Search!.Gaps.Length == 0 ? "stands" : "could be read")} in {searched}. {(x.Search.Gaps.Length == 0 ? string.Empty : $"That does not say that there is none: {AnswerText.Number(x.Search.Gaps.Length, "source")} could not be read whole. ")}A name begins at the outermost declaration, as in Group.Type.member; no similar name was looked for.",
         EditReason.SeveralDeclarations => Invariant($"{x.Found} declarations in {searched} have{(x.Search!.Gaps.Length == 0 ? string.Empty : ", or may have,")} the name {name}. Send the one that you mean as it is written behind its place."),
         EditReason.StartShared => $"Something else stands in front of {name} on its first line, so it has no whole lines of its own.{Others(x.Parts!)}",
         EditReason.EndUnsure => $"Where {name} ends is not sure: the line shown may belong to another declaration.{Others(x.Parts!)}",
@@ -141,9 +141,9 @@ internal sealed record FailedEdit(int? Proposal, int Edit, TryFailureKind Failur
         _ => $"The state that \"as\" names does not tell whether {file} was there.",
     };
 
-    // What of a declaration can be edited in place of the part that was asked for.
+    // What of a declaration can be used in place of the part that was asked for.
     private static string Others(DeclarationPart[] parts)
-        => Array.ConvertAll(parts, static x => $"\"{WrittenEdit.Parts[(int)x]}\"") is [.. var first, var last] ? $" Its {string.Join(", ", first)}{(first.Length == 0 ? string.Empty : " and ")}{last} can be edited; else quote the text that you mean, without \"declaration\"." :
+        => Array.ConvertAll(parts, static x => $"\"{WrittenEdit.Parts[(int)x]}\"") is [.. var first, var last] ? $" Its {string.Join(", ", first)}{(first.Length == 0 ? string.Empty : " and ")}{last} can be used; else quote the text that you mean, without \"declaration\"." :
             " Quote the text that you mean, without \"declaration\".";
 }
 

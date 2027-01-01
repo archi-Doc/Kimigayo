@@ -293,7 +293,7 @@
                       }
                     }
                   },
-                  "parts": { "type": "array", "items": { "enum": ["whole", "signature", "body", "before", "after", "end"] }, "description": "The parts of the declaration that can be edited in place of the one asked for." },
+                  "parts": { "type": "array", "items": { "enum": ["whole", "signature", "body", "before", "after", "end"] }, "description": "The parts of the declaration that can be used in place of the one asked for." },
                   "gaps": {
                     "description": "Of NoDeclaration: the searched documents that could not be read whole, so it may stand there all the same.",
                     "type": "object",
