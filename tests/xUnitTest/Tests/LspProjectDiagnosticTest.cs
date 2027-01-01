@@ -44,11 +44,13 @@ public sealed class LspProjectDiagnosticTest : IDisposable
 
     // DECISIONS R7-M160, its guard: a changed document is parsed again (CodeContext.Parse), so no change reaches an edit entry or
     // HirTables.Revoke; after the open, a change to a second text and the change back, each text's diagnostics are a fresh session's.
-    [Fact]
-    public async Task EachChangeIsCheckedAsAFreshSessionChecksItsText()
+    [Theory]
+    [InlineData(Broken, "func one() -> i32 => true\n")]
+    [InlineData("func one() -> i32 => true\n#if linux\nstruct Handle\n    let value: i32\n#if macos\nstruct Handle\n    let state: i32\n", "func one() -> i32 => true\n#if linux\nstruct Handle\n    let value: i32\n#if macos\nenum Handle\n    Closed\n")]
+    public async Task EachChangeIsCheckedAsAFreshSessionChecksItsText(string first, string second)
     {
         var path = Path.Combine(this.directory, "Hello.kimi");
-        string[] texts = [Broken, "func one() -> i32 => true\n", Broken];
+        string[] texts = [first, second, first];
         await using var client = new LspTestClient();
         await client.InitializeAsync($"{{\"checkQuietPeriodMs\":0,\"target\":\"{TargetProfile.Windows.Target}\"}}");
         await client.OpenAsync(path, texts[0]);
@@ -70,7 +72,7 @@ public sealed class LspProjectDiagnosticTest : IDisposable
             await fresh.InitializeAsync($"{{\"checkQuietPeriodMs\":0,\"target\":\"{TargetProfile.Windows.Target}\"}}");
             await fresh.OpenAsync(path, text);
             var diagnostics = (await fresh.ReceiveAsync(x => LspTestClient.IsPublish(x, LspTestClient.Uri(path)))).GetProperty("params").GetProperty("diagnostics");
-            Assert.NotEqual(0, diagnostics.GetArrayLength());
+            Assert.Equal(2, diagnostics.GetArrayLength());
             return diagnostics.ToString();
         }
     }

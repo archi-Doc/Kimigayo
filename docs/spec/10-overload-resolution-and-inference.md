@@ -181,7 +181,7 @@ let e = double(n)          // T = i32; n is value-read.
 
 ```kimi
 // g<T>(a: ref/i32, b: ref/i32) -> T: its result is a returned value (item 2).
-let h: (ref/i32, ref/i32) -> ref/i32 = func (a, b) => g(a, b) // Error: T = i32; the body returns a borrow of g's temporary.
+let h: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32 = func (a, b) => g(a, b) // Error: T = i32; the body returns a borrow of g's temporary.
 ```
 
 Adaptations are ranked by class, best first, with no preference within a class:
