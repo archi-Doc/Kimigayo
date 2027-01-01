@@ -64,7 +64,8 @@ public static partial class Parser
         /// <summary>Gets a value indicating whether each indented list of this category needs a source item before selection (SPEC 14.2.1).</summary>
         bool RequiresItem { get; }
 
-        /// <summary>Parses one item of this category at the reader, its prefixes consumed.</summary>
+        /// <summary>Parses one item of this category at the reader, its prefixes consumed, and ends its line: a NEWLINE separates the
+        /// items of a list (SPEC F.4.2 ItemList), so what is left there is reported and skipped (<see cref="TokenReader.ExpectLineEnd"/>).</summary>
         /// <param name="reader">The token reader.</param>
         void ParseItem(ref TokenReader reader);
 

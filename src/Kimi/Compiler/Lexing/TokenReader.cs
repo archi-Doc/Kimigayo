@@ -915,6 +915,9 @@ public ref partial struct TokenReader
                 case TokenKind.Comma or TokenKind.Exclamation when angles == 0:
                     return; // A comma ends the item; so does a parameter list's '!' boundary, which is no operator elsewhere.
 
+                case TokenKind.Separator or TokenKind.StartBlock or TokenKind.EqualsGreaterThan when typeArguments:
+                    return; // No list of Types holds a body, and the tokenizer joins the lines of a closed one (SPEC F.4.3).
+
                 case TokenKind.If or TokenKind.Require or TokenKind.Else when angles == 0 && this.EndsBranch(this.currentToken.Kind, ref open) && this.Position > start:
                     return;
 

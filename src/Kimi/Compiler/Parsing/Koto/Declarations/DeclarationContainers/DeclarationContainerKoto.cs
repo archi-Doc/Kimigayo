@@ -865,7 +865,6 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
             !(token.Kind is TokenKind.Computed or TokenKind.Property && reader.PeekKind(1).IsIdentifierOrContextualKeyword()))
         {
             this.AddLast(Parser.ParseEnumCase(ref reader));
-            reader.ExpectLineEnd();
             return true;
         }
 
@@ -1154,7 +1153,6 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
                 }
 
                 this.AddLast(new SyntaxFormKoto(ref reader, span, KotoKind.ConditionalConformance, string.Empty, [constraint, premises], separator: " when "));
-                reader.ExpectLineEnd();
                 return;
             }
 
@@ -1292,6 +1290,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
         public void ParseItem(ref TokenReader reader)
         {
             this.owner.Of(ref reader).ParseMemberItem(ref reader, ref this.state, this.owner.Container);
+            reader.ExpectLineEnd();
             this.owner.Release(ref reader);
         }
 
