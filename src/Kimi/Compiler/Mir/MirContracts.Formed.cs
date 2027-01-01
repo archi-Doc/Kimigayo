@@ -597,9 +597,14 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
             }
         }
 
-        // A relation of the body between what two Origins mean: no Loan moves by it (ContractFlow.Relations).
+        // A relation of the body between what two Origins mean: no Loan moves by it (ContractFlow.Relations). A name around the body that it alone has is a node too, here and in each body around (Around).
         internal void Relate(BoundOrigin longer, BoundOrigin shorter, bool equality)
         {
+            foreach (var origin in new[] { longer, shorter }.Where(x => types.IsAround(x, key.Decl!)))
+            {
+                _ = this.Node(origin, Name);
+            }
+
             foreach (var (from, to) in equality ? [(longer, shorter), (shorter, longer)] : new[] { (longer, shorter) })
             {
                 if (from.Kind != OriginKind.Static && to.Kind != OriginKind.Static)
@@ -665,7 +670,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
             return flow;
         }
 
-        // The relations closed over the body's own regions, which may have no node: from each node to the names that its Origin outlives, those that a body around has and those of a node. One walk up from each name.
+        // The relations closed over the body's own regions, which may have no node: from each node to each name of a node that its Origin outlives. One walk up from each name.
         private List<(short From, short To)> Related()
         {
             var origins = new List<BoundOrigin>(this.atoms.Keys);
@@ -687,7 +692,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
             var related = new List<(short From, short To)>();
             for (var name = 0; name < origins.Count; name++)
             {
-                if (!this.index.ContainsKey((origins[name], Name)) && !types.IsAround(origins[name], key.Decl!))
+                if (!this.index.TryGetValue((origins[name], Name), out var at))
                 {
                     continue;
                 }
@@ -707,7 +712,6 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
                     }
                 }
 
-                var at = this.Node(origins[name], Name);
                 for (var node = 0; node < this.Origins.Count; node++)
                 {
                     if (this.atoms.TryGetValue(this.Origins[node], out var own) && met.Contains(own))
