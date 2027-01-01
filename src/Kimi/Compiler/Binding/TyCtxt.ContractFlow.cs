@@ -81,7 +81,7 @@ internal sealed partial class TyCtxt
     /// <param name="subst">What the call gives the contract; null for a part that is the asking body's own.</param>
     /// <returns>Whether one can.</returns>
     internal bool Carries(BoundType hidden, BindingScope premises, Subst? subst)
-        => binding.ProveOwned(subst is null ? hidden : binding.PartAtCall(hidden, subst), premises, Binding.QuerySite.AfterPass) != ConstraintProof.Proven;
+        => binding.ProveOwned(binding.PartAtCall(hidden, subst), premises, Binding.QuerySite.AfterPass) != ConstraintProof.Proven;
 
     /// <summary>Gets what the declarations say of a call's contract (<see cref="ContractFlow"/>): a direct call's, or a function's own where
     /// it has no Subst. A requirement at a Self that is known is read as the function that its call runs (SPEC 8.15).</summary>
@@ -570,7 +570,8 @@ internal sealed partial class TyCtxt
         // SPEC 15.6.4: what a projection holds comes to each call but one whose body proves it Owned, which the shared graph cannot see. No lambda: it would allocate at every call.
         for (var i = 0; subst is not null && asker is null && i < flow.Held.Length; i++)
         {
-            if (flow.Held[i].CarriesOrigin && !this.Carries(flow.Held[i], scope, subst))
+            var part = flow.Held[i];
+            if (part.CarriesOrigin && (!this.Carries(part, scope, subst) || binding.Opens(ref part, scope, subst)))
             {
                 return this.Contract(callee, subst, held, premises, cases, taken, subst);
             }

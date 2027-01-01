@@ -287,7 +287,7 @@ public sealed partial class MirBorrowsTest
 
     // Who states what the item of a list is, and what (PLAN G4178): each cell of the table `artifacts/units/repairs/g4178/table`. `job` keeps the label of a cursor after what its list borrows at `w` has
     // a new value. The Loan is in the label unless `job` proves the item Owned, by its own Constraint or a Contract's; whatever else is stated, a callee's own Constraint too, takes none away: `ref{v}/i32`
-    // may be `ref{w}/i32`, since `v` and `w` may be one. Two of these are harmless always, and refused: Copy, which a borrow is too, and `Fixed<T>`, which gives the lists at every Origin one item.
+    // may be `ref{w}/i32`, since `v` and `w` may be one. One of these is harmless always, and refused: Copy, which a borrow is too.
     public static TheoryData<string, string, string, bool> ItemStatements
     {
         get
@@ -315,10 +315,13 @@ public sealed partial class MirBorrowsTest
                 }
             }
 
-            foreach (var (family, more, owned) in new[] { ("Plain", string.Empty, true), ("Kept", string.Empty, true), ("Fixed<T>", "T is Owned", true), ("Copied", string.Empty, false), ("Twin", string.Empty, false), ("Fixed<T>", string.Empty, false) })
+            foreach (var (family, more, owned) in new[] { ("Plain", string.Empty, true), ("Kept", string.Empty, true), ("Fixed<T>", "T is Owned", true), ("Copied", string.Empty, false), ("Twin", string.Empty, false) })
             {
                 Array.ForEach(doors, door => rows.Add(family, more, door, !owned)); // The Contract's.
             }
+
+            // One item for the lists at every Origin: none of it is `w`'s (AnArgumentThatNoItemOfAFamilyNamesBringsNothing). A requirement tells its caller of it all the same.
+            Array.ForEach(doors, door => rows.Add("Fixed<T>", string.Empty, door, door == doors[0] || door == doors[3]));
 
             return rows;
         }
@@ -462,6 +465,137 @@ public sealed partial class MirBorrowsTest
 
             """;
     }
+
+    // SPEC 15.6.4 (PLAN G4178): an Origin argument brings nothing where the callee's premises or those of the asking body prove the projection one Type whatever Origin stands in its place: `Texts<V>` for a
+    // whole family says so. Not where the family's Type names the argument, nor where the body states it of one list. `fill` may hand its list to a body that no one sees, which may
+    // store there what the argument lends: that is none of the items either.
+    [Theory]
+    [InlineData("Texts<V>", "", "h = best(t@ref, page)", "")]
+    [InlineData("Texts<V>", "", "fill(t@uniq, hs@uniq)", "")]
+    [InlineData("Texts<ref{i}/i32>", "", "h = best(t@ref, page)", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("Texts<ref{i}/i32>", "", "fill(t@uniq, hs@uniq)", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("Listing", "D.(Maker<ref{w}/i32>).E{w} is Texts<ref{w}/i32>", "h = best(t@ref, page)", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("Listing", "D.(Maker<ref{w}/i32>).E{w} is Texts<ref{w}/i32>", "fill(t@uniq, hs@uniq)", "ComparisonLoanConflict_Kd y@follow = 5")]
+    public void AnArgumentThatNoItemOfAFamilyNamesBringsNothing(string family, string stated, string call, string records)
+        => Assert.Equal(records, Records($$"""
+            contract Listing
+                associate Item
+            contract Texts<V>: Listing
+                Self.Item is V
+            contract Maker<V>
+                associate E{origin i} is {{family}}
+                func make(self: ref/Self, x: ref{origin i}/i32) -> Self.E{i}
+            func best<L, V>(list: ref/L, page: V) -> V
+                L is Texts<V>
+                return page@move
+            func fill<L, V>(list: uniq/L, into: uniq/Array<V>) -> ()
+                L is Texts<V>
+                ()
+            func use<X>(x: X) -> () => ()
+            func job<D>(d: ref/D, page: ref{w}/i32, y: uniq{origin w}/i32) -> ()
+                D is Maker<ref{w}/i32>
+                {{stated}}
+                var h = page
+                var hs: Array<ref{w}/i32> = []
+                do
+                    var t: D.(Maker<ref{w}/i32>).E{w} = d.make(y@follow@ref)
+                    {{call}}
+                y@follow = 5
+                use(h)
+                use(hs@move)
+            public func main() => ()
+
+            """));
+
+    // The same where the list comes from a list of another family: its items name the first one's argument, `i`, and none names `j`. Each argument of the two has a position of its own in the list.
+    [Theory]
+    [InlineData("", "page", "y@follow@ref", "")]
+    [InlineData("{w}", "y@follow@ref", "page", "ComparisonLoanConflict_Kd y@follow = 5")]
+    public void AnItemNamesTheFamilyThatItsListComesFrom(string page, string first, string second, string records)
+        => Assert.Equal(records, Records($$"""
+            contract Listing
+                associate Item
+            contract Texts<V>: Listing
+                Self.Item is V
+            contract Inner<V>
+                associate F{origin j} is Texts<V>
+                func open(self: ref/Self, n: ref{origin j}/i32) -> Self.F{j}
+            contract Maker
+                associate E{origin i} is Inner<ref{i}/i32>
+                func make(self: ref/Self, x: ref{origin i}/i32) -> Self.E{i}
+            func best<L, V>(list: ref/L, page: V) -> V
+                L is Texts<V>
+                return page@move
+            func use<X>(x: X) -> () => ()
+            func job<D>(d: ref/D, page: ref{{page}}/i32, y: uniq{origin w}/i32) -> ()
+                D is Maker
+                var h = page
+                do
+                    let s = d.make({{first}})
+                    let t = s.open({{second}})
+                    h = best(t@ref, page)
+                y@follow = 5
+                use(h)
+            public func main() => ()
+
+            """));
+
+    // The same paragraph, what a caller keeps: a title that a helper chose by a number, which changes, or before a page is added; an answer about a list of (fixed kind, text); the label of a cursor over a list
+    // that is stated Owned, and over a known one, whose items are numbers.
+    [Theory]
+    [InlineData("", "h = titleOr(c@follow@ref, y@follow@ref, page)", "y@follow = 5")]
+    [InlineData("", "h = titleOr(c@follow@ref, page, page)", "c@follow.add(page)")]
+    [InlineData("C.(Catalogue<ref{w}/i32>).E{w}.(Listing).Item is (ref{static}/i32, ref{w}/i32)", "let t: C.(Catalogue<ref{w}/i32>).E{w} = c@follow.make(y@follow@ref); n = width(t@ref, page)", "y@follow = 5")]
+    [InlineData("C.(Catalogue<ref{w}/i32>).E{w} is Owned", "let t: C.(Catalogue<ref{w}/i32>).E{w} = c@follow.make(y@follow@ref); h = start(t@ref, page).label", "y@follow = 5")]
+    [InlineData("", "let t = Widths.init(y@follow@ref); h = start(t@ref, page).label", "y@follow = 5")]
+    public void WhatNoItemHoldsIsKept(string stated, string keeps, string then)
+        => Assert.Equal(string.Empty, Records($$"""
+            contract Listing
+                associate Item
+            contract Titles<V>: Listing
+                Self.Item is V
+            contract Catalogue<V>
+                associate View{origin i} is Titles<V>
+                associate E{origin i} is Listing
+                func view(self: ref/Self, mark: ref{origin i}/i32) -> Self.View{i}
+                func make(self: ref/Self, x: ref{origin i}/i32) -> Self.E{i}
+                func add(self: uniq/Self, page: V) -> ()
+            struct Widths {origin b}
+                Self is Listing
+                associate Listing.Item is i32
+                public let text: ref{b}/i32
+                public init(text: ref{b}/i32) => self.text = text
+            struct Cursor<L> {origin at}
+                L is Listing
+                public var label: ref{at}/i32
+                public var current: Option<ref{at}/L.(Listing).Item>
+                public init(label: ref{at}/i32)
+                    self.label = label
+                    self.current = .None
+            func start<L>(list: ref/L, page: ref{origin p}/i32) -> Cursor<L>{p}
+                L is Listing
+                return Cursor<L>.init(page)
+            func titleOr<C>(c: ref/C, mark: ref/i32, page: ref{origin t}/i32) -> ref{t}/i32
+                C is Catalogue<ref{t}/i32>
+                return page
+            func width<L>(list: ref/L, page: ref{origin v}/i32) -> bool
+                L is Listing
+                L.(Listing).Item is (ref{static}/i32, ref{v}/i32)
+                return page@follow == 1
+            func use<X>(x: X) -> () => ()
+            func job<C>(c: uniq/C, page: ref{w}/i32, y: uniq{origin w}/i32) -> ()
+                C is Catalogue<ref{w}/i32>
+                {{stated}}
+                var h = page
+                var n = false
+                do
+                    {{keeps.Replace("; ", "\n        ")}}
+                {{then}}
+                use(h)
+                use(n)
+            public func main() => ()
+
+            """));
 
     // SPEC 8.2.3, 15.6.4 (PLAN G4178): an item whose subject an identity makes a declared Type is what that Type states, and no body knows it better: Kv's is its first Type argument. Before the
     // rule read the subject so, the first row had a record.
