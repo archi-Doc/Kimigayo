@@ -58,6 +58,26 @@ public class OperandTypeTest
 
         """;
 
+    private const string Borrows = """
+        func back<T>(a: ref/T) -> ref{a}/T => a
+        func one<T>(a: ref/T) -> T
+            T is Copy
+            return a@follow
+        func lone<T>(a: ref/T) -> T => $abort("later")
+        func both<T>(a: ref/T, b: ref/T) -> i32 => 1
+        func same<s/T>(a: s/T, b: s/T) -> i32 => 1
+        func beside<T>(a: ref/T, b: T) -> i32 => 1
+        func tupled(a: (ref/i64, i32)) -> i32 => 1
+        func held(a: Option<ref/i64>) -> i32 => 1
+        func byte(a: ref/u8) -> i32 => 1
+        func up(a: uniq/i64) -> () => ()
+        func deep(a: ref/(ref/i64)) -> i32 => 1
+        func chosen(a: ref/i32) -> i32 => 1
+        func chosen(a: ref/i64) -> i32 => 2
+        func h(c: bool, n: i64, small: i32, text: string, r: ref/i64, g: (ref/i64) -> i64, table: ref/Dictionary<i64, string>)
+
+        """;
+
     // One operand has no Type of its own, the other has one: it is checked at the other's, on either side.
     [Theory]
     [InlineData("1")]
@@ -623,6 +643,105 @@ public class OperandTypeTest
             Console.writeLine("\(first) \(second) \(third) \(fourth)")
             """;
         ScalarEmissionTest.EmitFixture("OperandTypedFromTheRight", Source, "1\n2\n3\n4\n5\n6\n7\n8\n9\n5000000001 15000000000 5999999999 8\n");
+    }
+
+    // SPEC 10.8 Semantics, 10.5.1, 10.2.1 (PLAN G3910): `n@ref` of a literal, or of a selection, `do` or `loop` of literals, has no Type of its
+    // own: it is checked at each position's `ref/T` as the literal is at T, whatever gives T, and takes its default after selection.
+    [Theory]
+    [InlineData("5@ref")]
+    [InlineData("(1 + 2)@ref")]
+    [InlineData("(-1)@ref")]
+    [InlineData("(1 << 3)@ref")]
+    [InlineData("(if c => 1 else => 2)@ref")]
+    [InlineData("(if c => 1 else => stop())@ref")]
+    [InlineData("(do => (do => 1))@ref")]
+    public void AWrittenBorrowOfALiteralTakesItsPositionsType(string borrow)
+    {
+        foreach (var statement in new[]
+        {
+            $"let k: ref/i64 = {borrow}", $"takeRef({borrow})", $"takeRef(back({borrow}))", $"let k = beside({borrow}, n)", $"let k = both({borrow}, r)", $"let k = both(r, {borrow})",
+            $"let k: i64 = one({borrow})", $"let k = one<i64>({borrow})", $"let k = tupled(({borrow}, 1))", $"let k = held(.Some({borrow}))", $"let k = held(Option.Some({borrow}))",
+            $"let k = g({borrow})", $"let k = table.tryGet({borrow})", $"let k = [r, {borrow}]", $"let k: i64 = lone({borrow})", $"let k = one({borrow})\n    let t: i32 = k",
+            $"let k = same({borrow}, small@ref)", $"let k = same(small@ref, {borrow})", $"let k = same({borrow}, {borrow})",
+        })
+        {
+            Assert.Empty(Records(statement, Borrows));
+        }
+
+        Assert.Equal(["AmbiguousBinding_Kd chosen(" + borrow + ")"], Records($"let k = chosen({borrow})", Borrows));
+        Assert.Equal(["NoApplicableOverload_Kd takeText(" + borrow + ")"], Records($"takeText({borrow})", Borrows));
+    }
+
+    // Its twins that are refused: a literal that does not fit, a borrow of other Semantics, an operand with a Type of its own, a Type that the
+    // borrow's own value is not, and the borrow of a temporary that has ended.
+    [Theory]
+    [InlineData("let k = byte(300@ref)", "NoApplicableOverload_Kd byte(300@ref)")]
+    [InlineData("let k = byte((if c => 1 else => 300)@ref)", "NoApplicableOverload_Kd byte((if c => 1 else => 300)@ref)")]
+    [InlineData("let k = beside(5@ref, text)", "NoApplicableOverload_Kd beside(5@ref, text)")]
+    [InlineData("takeRef(5@uniq)", "NoApplicableOverload_Kd takeRef(5@uniq)")]
+    [InlineData("up(5@ref)", "NoApplicableOverload_Kd up(5@ref)")]
+    [InlineData("takeRef((if c => small else => 1)@ref)", "NoApplicableOverload_Kd takeRef((if c => small else => 1)@ref)")]
+    [InlineData("take(5@ref + 1)", "NoApplicableOverload_Kd take(5@ref + 1)")]
+    [InlineData("let k = both(5@ref, 1.5@ref)", "NoApplicableOverload_Kd both(5@ref, 1.5@ref)")]
+    [InlineData("let k = one(5000000000@ref)", "InvalidNumericLiteral_Kd 5000000000")]
+    [InlineData("let k: ref/i64 = back(5@ref)\n    takeRef(k)", "ComparisonLoanConflict_Kd 5")]
+    [InlineData("takeRef(if c => 5@ref else => r)", "ComparisonLoanConflict_Kd 5")]
+    [InlineData("let k = deep(5@ref)", "NoApplicableOverload_Kd deep(5@ref)")]
+    [InlineData("let k = beside(5@ref, r)", "NoApplicableOverload_Kd beside(5@ref, r)")]
+    [InlineData("let k: ref/(ref/i64) = 5@ref", "TypeMismatch_Kd 5@ref")]
+    [InlineData("let k: ref/(ref/i64) = (if c => 1 else => 2)@ref", "TypeMismatch_Kd (if c => 1 else => 2)@ref")]
+    public void AWrittenBorrowOfALiteralIsRefused(string statement, string record)
+        => Assert.Equal([record], Records(statement, Borrows));
+
+    // The literal is stored at the Type that its position gives: each value needs more than 32 bits.
+    [Fact]
+    public void AWrittenBorrowOfALiteralIsReadAtItsPositionsWidth()
+    {
+        const string Source = """
+            contract Taker
+                func take(self: ref/Self, a: ref/i64) -> i64
+            struct S
+                Self is Taker
+                public init() => ()
+                public func take(self: ref/Self, a: ref/i64) -> i64 => a@follow
+            func f(a: ref/i64) -> i64 => a@follow
+            func up(a: uniq/i64) -> i64
+                a@follow += 1
+                return a@follow
+            func one<T>(a: ref/T) -> T
+                T is Copy
+                return a@follow
+            func beside<T>(b: T, a: ref/T) -> T
+                T is Copy
+                return a@follow
+            func back<T>(a: ref/T) -> ref{a}/T => a
+            func pair(q: (ref/i64, i32)) -> i64 => q.0@follow
+            func some(o: Option<ref/i64>) -> i64
+                match o
+                    .Some(let v) => return v@follow
+                    .None => return 0
+            func through<T>(t: ref/T) -> i64
+                T is Taker
+                return t.take(5000000007@ref)
+            func yes(text: string) -> bool
+                Console.writeLine(text)
+                return true
+            func sum(a: ref/i64, b: ref/i64) -> i64 => a@follow + b@follow
+            let k: i64 = 1
+            let r: i64 = one(5000000001@ref)
+            let g: (ref/i64) -> i64 = f
+            let table: Dictionary<i64, string> = [5000000008: "found"]
+            Console.writeLine("\(f(5000000000@ref)) \(r) \(up(5000000001@uniq)) \(beside(k, 5000000003@ref)) \(f(back(5000000004@ref)))")
+            Console.writeLine("\(pair((5000000005@ref, 1))) \(some(.Some(5000000006@ref))) \(through(S.init())) \(g((4000000000 + 1000000008)@ref))")
+            Console.writeLine("\(sum((if yes("1") => 9000000000 else => 0)@ref, (if yes("2") => 1 else => 5000000000)@ref)) \(one(5@ref))")
+            match table.tryGet(5000000008@ref)
+                .Some(let text) => Console.writeLine("\(text)")
+                .None => Console.writeLine("none")
+            """;
+        ScalarEmissionTest.EmitFixture(
+            "BorrowedLiteralWidth",
+            Source,
+            "5000000000 5000000001 5000000002 5000000003 5000000004\n5000000005 5000000006 5000000007 5000000008\n1\n2\n9000000001 5\nfound\n");
     }
 
     // The codes of a statement's Errors, each once.
