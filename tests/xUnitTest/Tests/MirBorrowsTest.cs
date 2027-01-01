@@ -4057,6 +4057,17 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
         Assert.True(Grows(bytes, dense ? 5 : 2), $"bytes {string.Join(", ", bytes)}");
     }
 
+    // V16: a state that crosses a block has a bit for the paths of locals whose Type has a position alone (MirMoveData.CarrierCount), wherever those are
+    // declared: here behind N loops, each with a state of its own for a path that can carry nothing.
+    [Fact]
+    public void AStateEndsBehindTheLocalsThatCarry()
+    {
+        const string Late = "func shape(flag: bool)\n    var z = 0\n«N:    while flag\n        z = {0}\n»    let x = 1\n    let r = x@ref\n    while flag\n        inspect(r)\n";
+        long[] work = [.. new[] { 32, 64, 128 }.Select(n => Measured(Prelude + Expand(Late, n, 0)).Work)];
+        output.WriteLine($"work {string.Join(", ", work)}");
+        Assert.True(Grows(work, 2), $"work {string.Join(", ", work)}");
+    }
+
     // V16 and A3 E13 (5) (G135): a location reads each (holder, node) entry once however many operands take it, its entries by holder, and
     // each set's content and an output's referents once, so N copies of a holder carrying K Loans in one operation, a call moving N
     // arguments with K holders live across it, N retention rows of one argument carrying K Loans and N rows into one output carrying K cost

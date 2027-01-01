@@ -159,6 +159,108 @@ public sealed class WrittenDeclarationsTest
         Assert.Equal(expected, written.Directives.Select(x => $"[{Text(source, SourceSpan.FromBounds(x.Start, x.ConditionEnd))}] {{{Text(source, SourceSpan.FromBounds(x.ConditionEnd, x.End))}}}"));
     }
 
+    // What a declaration's use may rely on, in the order of the text: Name: access | comment | Attributes | {clauses}. The access is `-` where the
+    // production takes none and `default` where none is written; a conditional conformance has its members' premise before the end of its block.
+    [Theory]
+    [InlineData("/// B's\n/// too\n#Test\npublic struct B\n    private var a: i32\n    /* p */\n    protected internal let b: i32\n    private protected func c()\n    func d()\n    open struct E", "B: Public | /// B's / /// too | #Test", "a: Private", "b: ProtectedOrInternal", "c: ProtectedAndInternal", "d: default", "E: default")]
+    [InlineData("enum E\n    /// r's\n    Red\n    Green(i32)\n    public func f(self) => ()", "E: default", "Red: - | /// r's", "Green: -", "f: Public")]
+    [InlineData("contract C\n    property x: i32 has get\n    func f(self)\n        Self is Copy\n    associate T is Copy\nopen struct A\n    virtual func g(self) => ()\nstruct B : A\n    override func g(self) => ()\n    drop => ()\n    public init() => ()", "C: default", "x: -", "f: - | {Self is Copy}", "T: -", "A: default", "g: default", "B: default", "g: -", "drop: -", "init: Public")]
+    [InlineData("func f()\n    func g() => ()\npublic func main() => ()\nalias Kimi.Text\npublic alias T = Kimi.Text\nalias U = Kimi.Text\nspecialize func f<i32>() => ()", "f: -", "g: -", "main: Public", "T: Public", "U: default", "f: -")]
+    [InlineData("public group A\n    group B\n        func f() => ()\nrootgroup A.B\n    func g() => ()", "A: Public", "B: default", "f: default", "A.B: default", "g: default")]
+    [InlineData("struct S<T, U>\n    T is Copy\n    Self is Copy when T is Copy, U is Copy\n        associate Item is i32\n        func f(self)\n            T is Equatable\n            ()\n    U is (func () -> i32)\n        effect confined\n    let x: T", "S: default | {T is Copy; Self is Copy when T is Copy, U is Copy [ / associate Item is i32 / func f(self) / T is Equatable / ()]; U is (func () -> i32) / effect confined}", "Item: -", "f: default | {T is Equatable}", "x: default")]
+    [InlineData("struct S\n    public var x: i32\n        get\n        private set\n    computed y: ref/i32\n        get(self: ref{a}/Self)\n            a outlives static\n            self.x\n        private set(self, value) => ()", "S: default", "x: Public | {get; private set}", "y: default | {get(self: ref{a}/Self); a outlives static; private set(self, value)}")]
+    [InlineData("func f<T, U>(x: T) -> i32\n    T is Copy\n    #if linux\n        U is Copy\n    #if windows\n    U is Equatable\n    #switch\n        #case linux\n            T is Equatable\n        #case _\n            U is Hashable\n    let t = x is i32\n    if x is i32 => 1\n    else => 2", "f: - | {T is Copy; U is Copy; U is Equatable; T is Equatable; U is Hashable}")]
+    [InlineData("group G\n    #if linux\n        /// s's\n        #Test\n        private struct S<T>\n            T is Copy\n            #if debug\n            T is Equatable", "G: default", "S: Private | /// s's | #Test | {T is Copy; T is Equatable}")]
+    [InlineData("struct S<T>\n    T is Copy\n    let a: i32\nprivate struct S<T>\n    Self is Copy when T is Copy\n        let b: i32\nstruct S<T>\n    let c: i32", "S: default | {T is Copy}", "a: default", "S: Private | {Self is Copy when T is Copy [ / let b: i32]}", "b: default", "S: default", "c: default")]
+    [InlineData("/// far\n\n/// f's\n#Test\n#Test(1)\nfunc f() => ()\n/// g's\n#if linux\nfunc g() => ()", "f: - | /// f's | #Test #Test(1)", "g: -")]
+    [InlineData("struct S<T>\n    Self is Stream when T is Copy\n        associate Item is T\n    Self is Show when T is Equatable\n        associate Item is i32\n    private\n        #Test\n        let a: T", "S: default | {Self is Stream when T is Copy [ / associate Item is T]; Self is Show when T is Equatable [ / associate Item is i32]}", "Item: -", "Item: -", ": -")]
+    [InlineData("struct S\n    private #Test func f(\n        self,\n        x: i32\n    ) -> i32 => 1", "S: default", "f: Private")]
+    [InlineData("struct S\n    public func f(x i32) -> i32\n        1\n    /// y's\n    private let y: i32", "S: default", "f: Public", "y: Private | /// y's")]
+    [InlineData("func f<T>(x: T)\n    T is Copy\n    #if T is i32\n        g()\n    #if T is\n        h()", "f: - | {T is Copy}")]
+    [InlineData("struct S<T>\n    #if T is i32\n        let a: T\n    #if Self is Copy\n    func b(self) => ()\n    #if linux\n        #if Self is Copy\n            T is Copy", "S: default | {T is Copy}", "a: default", "b: default")]
+    [InlineData("func f<T>(x: T)\n    #switch\n        #case T is i32\n            g()\n        #case _\n            T is Copy\n    #case T is u8\n        h()", "f: - | {T is Copy}")]
+    [InlineData("struct S{origin a, origin b}\n    #if linux\n        a outlives b\n    #switch\n        #case linux\n            Self is Copy when i32 is Copy\n                func f(self) => ()\n    b outlives static", "S: default | {a outlives b; Self is Copy when i32 is Copy [ / func f(self) => ()]; b outlives static}", "f: default")]
+    [InlineData("func f{origin a}(x: ref{a}/i32)\n    #if linux\n        a outlives static\n    g()\n    #if linux\n        g(x) is i32", "f: - | {a outlives static}")]
+    [InlineData("struct S\n    computed y: i32\n        get(self: ref{a}/Self)\n            #if linux\n                a outlives static\n            1", "S: default", "y: default | {get(self: ref{a}/Self); a outlives static}")]
+    [InlineData("struct S\n    associate P.C.Item{origin a} is ref{a}/i32\n        a outlives static\n    associate Made is (func () -> i32)\n        effect confined", "S: default", "P.C.Item: - | {a outlives static}", "Made: - | {effect confined}")]
+    [InlineData("func f<T is Copy>(x: T)\n    ()\nfunc g<T>(x: T)\n    T is Copy\n    ()\nfunc h<T is Copy>(x: T)\n    T is Equatable\n    ()", "f: -", "g: - | {T is Copy}", "h: - | {T is Equatable}")]
+    [InlineData("struct Box<T is Copy and P,\n    U is not Q> : B\n    T is Equatable\n    let x: T\nfunc f<V is P and\n    Copy>(x: V)\n    V is Equatable\n    ()", "Box: default | {T is Equatable}", "x: default", "f: - | {V is Equatable}")]
+    [InlineData("struct A<T is Copy>\nstruct B<T>\n    T is Copy\nstruct C<T is Copy, U>\n    T is Equatable\n    Self is Copy when U is Copy", "A: default", "B: default | {T is Copy}", "C: default | {T is Equatable; Self is Copy when U is Copy}")]
+    [InlineData("")]
+    [InlineData("/// nobody's")]
+    [InlineData("struct S\n    private /* x */ func\n    public let y i32", "S: default", ": -", "y: Public")]
+    public void EachPartOfTheContractIsListed(string source, params string[] expected)
+    {
+        Assert.Equal(expected, WrittenDeclarations.Of(Service, new("p.kimi", source)).Items.Select(x => $"{Text(source, x.Name)}: " + string.Join(" | ", new[]
+        {
+            x.Access is { } access ? access == ModifierKind.NoModifier ? "default" : access.ToString() : "-",
+            Text(source, x.Comment),
+            string.Join(' ', x.Attributes.Select(y => Text(source, y))),
+            x.Clauses.Length == 0 ? string.Empty : $"{{{string.Join("; ", x.Clauses.Select(y => Text(source, SourceSpan.FromBounds(y.Start, y.End)) + (y.BlockEnd == y.End ? string.Empty : $" [{Text(source, SourceSpan.FromBounds(y.End, y.BlockEnd))}]")))}}}",
+        }.Where(static x => x.Length != 0))));
+    }
+
+    // Each declaration with the innermost directive that excludes it, and why: its Condition is False (or an earlier arm was selected), or an Error keeps it from selecting.
+    [Theory]
+    [InlineData("#if linux\nfunc f() => 1\nfunc g() => 2", "f: False by linux", "g")]
+    [InlineData("#if os == \"linux\"\n    func f() => 1\n\n    #if windows\n    func g() => 2", "f: False by os == \"linux\"", "g: False by os == \"linux\"")]
+    [InlineData("#if windows\n    func f() => 1\n    #if linux\n        func g() => 2\nfunc h() => 3", "f", "g: False by linux", "h")]
+    [InlineData("#if linux\n    #if debugg\n        func f() => 1\n    func g() => 2", "f: Error by debugg", "g: False by linux")]
+    [InlineData("#if debugg\n    func f() => 1\n    #if windows\n        func g() => 2", "f: Error by debugg", "g: Error by debugg")]
+    [InlineData("#if windows and 1\nfunc f() => 1", "f: Error by windows and 1")]
+    [InlineData("#if windows junk\nfunc f() => 1\nfunc g() => 2", "f: Error by windows", "g")]
+    [InlineData("#switch\n    #case linux\n        func f() => 1\n    #case windows\n        func g() => 2\n    #case _\n        func h() => 3", "f: False by #case linux", "g", "h: False by #case _")]
+    [InlineData("#switch\n    #case linux\n        func f() => 1\n    #case windowz\n        func g() => 2\n    #case _\n        func h() => 3", "f: Error by #case linux", "g: Error by #case windowz", "h: Error by #case _")]
+    [InlineData("#switch\n    #case linux\n        func f() => 1", "f: Error by #case linux")]
+    [InlineData("#case windows\n    func f() => 1\nfunc g() => 2", "f: Error by #case windows", "g")]
+    [InlineData("func f() => 1\n#if linux\nfunc f() => 2\nfunc f() => 3", "f", "f: False by linux", "f")]
+    [InlineData("struct S\n    #if linux\n    private let s: string = \"open\n    let t: i32", "S", "s: False by linux", "t")]
+    public void WhatTheConditionsExcludeIsTold(string source, params string[] expected)
+    {
+        var document = new SourceDocument("p.kimi", source);
+        var code = WrittenDeclarations.Excluded(Service, document, Of(source, TargetProfile.Windows.Target).Compilation.Variables);
+        Assert.Equal(expected, WrittenDeclarations.Of(Service, document).Items.Select(x => Text(source, x.Name) +
+            (code.At(x.Header) is { } part ? $": {(part.InError ? "Error" : "False")} by {Text(source, part.Directive)}" : string.Empty)));
+    }
+
+    // Over the stored programs: a declaration is excluded where only the source slots of the tree that a check with the same values makes hold its node.
+    [Theory]
+    [InlineData("x86_64-pc-windows-msvc")]
+    [InlineData("x86_64-unknown-linux-gnu")]
+    public void WhatIsExcludedEqualsTheTree(string target)
+    {
+        var excluded = 0;
+        var differences = Programs().AsParallel().SelectMany(program =>
+        {
+            var (compilation, written) = Of(program.Source, target);
+            var code = WrittenDeclarations.Excluded(Service, new("p.kimi", program.Source), compilation.Variables);
+            var selected = KotoTree.Walk(compilation.Kotonoha.RootKoto).ToHashSet(ReferenceEqualityComparer.Instance);
+            var found = new List<string>();
+            foreach (var node in KotoTree.WalkWithSource(compilation.Kotonoha.RootKoto).Where(static x => x is not DeclarationContainerKoto && Named.Contains(x.Akind)))
+            {
+                if (NameOf(program.Source, node) is { } name && written.Items.FirstOrDefault(x => x.Name == name) is { } record)
+                {
+                    var without = code.At(record.Header) is not null;
+                    _ = without ? Interlocked.Increment(ref excluded) : 0;
+                    if (without == selected.Contains(node))
+                    {
+                        found.Add($"{program.Name}: {Text(program.Source, name)} is {(without ? "not " : string.Empty)}excluded");
+                    }
+                }
+            }
+
+            // What the valueless parse says: nothing is excluded whatever the values.
+            if (!WrittenDeclarations.Of(Service, new("p.kimi", program.Source)).Excludes && code.Parts.Any())
+            {
+                found.Add($"{program.Name}: excludes");
+            }
+
+            return found;
+        }).Order(StringComparer.Ordinal).ToArray();
+        Assert.True(differences.Length == 0, string.Join('\n', differences.Take(50)));
+        Assert.True(excluded > 50, $"{excluded} excluded declarations.");
+    }
+
     // Declarations of the library and of an example by the lines of their parts, counted from the first line of the whole.
     [Theory]
     [InlineData("Time.kimi", "let counterFrequency", 1, 1, 0)]
@@ -282,6 +384,40 @@ public sealed class WrittenDeclarationsTest
                 // Behind an entry the next one begins, the list ends, or the slot's requirement does ("is").
                 Check((item.Generics ?? []).All(static x => x.Length != 0) && (item.Generics ?? []).All(x => Edge(x, "<,", ",>i")), $"a generic list of {Text(item.Name)}");
                 Check((item.Parameters ?? []).All(x => Edge(x, "(,:!", ",)=!")), $"a parameter list of {Text(item.Name)}");
+            }
+        }
+
+        // What a use may rely on: the tree's access and comments, and each clause of the tree at the innermost record around it, and no other.
+        if (written.Complete)
+        {
+            var nodes = KotoTree.WalkWithSource(compilation.Kotonoha.RootKoto).ToArray();
+            foreach (var node in nodes)
+            {
+                if (NameOf(source, node) is { } name && written.Items.FirstOrDefault(x => x.Name == name) is { } record)
+                {
+                    var access = node switch { FunctionKoto x => x.Modifier, PropertyKoto x => x.Modifier, AliasKoto x => x.Modifier, _ => ModifierKind.NoModifier };
+                    Check((record.Access ?? ModifierKind.NoModifier) == access.ExtractAccessibilityModifiers(), $"another access of {Text(name)}: {record.Access} for {access}");
+                    Check(node.AttributeChain is null ? record.Attributes.Length == 0 : record.Attributes.Contains(node.AttributeChain.Span), $"other Attributes of {Text(name)}");
+                }
+
+                if (node is OriginRelationKoto or EffectBoundKoto or IsKoto { IsRuntimeTest: false, IsAssociatedConstraint: false, IsSlotConstraint: false } or { Akind: KotoKind.ConditionalConformance })
+                {
+                    var around = written.Items.Last(x => x.Header <= node.Span.Start && node.Span.End <= x.End);
+                    Check(around.Clauses.Any(x => x.Start == node.Span.Start ? node.Span.End == x.BlockEnd || node.Span.End <= x.End : x.Start < node.Span.Start && node.Span.End <= x.End), $"no clause of {Text(around.Name)}: {Text(node.Span)}");
+                }
+            }
+
+            var clauses = nodes.Where(static x => x is OriginRelationKoto or EffectBoundKoto or IsKoto or PropertyAccessorKoto or { Akind: KotoKind.ConditionalConformance }).Select(static x => x.Span.Start).ToHashSet();
+            foreach (var item in written.Items)
+            {
+                Check(item.Clauses.All(x => clauses.Contains(x.Start) && item.SignatureEnd <= x.Start && x.Start < x.End && x.End <= x.BlockEnd && x.BlockEnd <= item.End), $"a clause too many of {Text(item.Name)}");
+                Check(item.Clauses.Zip(item.Clauses.Skip(1)).All(static x => x.First.End <= x.Second.Start), $"clauses of {Text(item.Name)} out of order");
+                Check(item.Comment.Length == 0 || (item.Start <= item.Comment.Start && item.Comment.End <= item.Header), $"another comment of {Text(item.Name)}");
+            }
+
+            foreach (var comment in compilation.Kotonoha.DocumentationSources.SelectMany(static x => x.Comments).Where(static x => x.Declaration is not null && x.Declaration is not FieldKoto))
+            {
+                Check(written.Items.Any(x => x.Comment == comment.Span && x.Header == comment.DeclarationSpan.Start), $"no comment at {comment.Span}");
             }
         }
 

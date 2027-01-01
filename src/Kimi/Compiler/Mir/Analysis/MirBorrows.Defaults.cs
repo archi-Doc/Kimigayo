@@ -83,10 +83,10 @@ internal sealed partial class MirBorrows
         this.stamp++;
         this.candidateCount = 0;
         this.Pass(Based);
-        this.Read(state, Reading(Escaped, shared: false), Escaped);
+        this.Read(state, Reading(Escaped, shared: false), Outside);
         foreach (var reading in this.ReadingsOf(this.current[0]))
         {
-            this.Read(state, reading, this.holders[0]);
+            this.Read(state, reading, this.PathOf(0));
         }
 
         MirDataflow.Grow(ref this.defaulted, this.loanCount);
