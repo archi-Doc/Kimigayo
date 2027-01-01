@@ -106,8 +106,7 @@ internal sealed class Session(SourceIdentity input)
     /// <returns>The changes with the candidate: the kept Snapshot with these inputs, or a new one; or the failed edits without one.</returns>
     public (ChangeSet Changes, Snapshot? Candidate) Prepare(Snapshot @base, IReadOnlyList<DocumentEdit> edits)
     {
-        _ = this.Load(null, new(@base.Read), out var project);
-        var changes = ChangeSet.Decide(@base, new(@base, !this.IsProjectFile, project), edits);
+        var changes = ChangeSet.Decide(@base, this.SourcesOf(@base), edits);
         if (changes.Failures.Count != 0)
         {
             return (changes, null);
@@ -115,6 +114,19 @@ internal sealed class Session(SourceIdentity input)
 
         var states = changes.States(@base);
         return (changes, this.KeptOr(Snapshot.Close(this.kimigayo, input, key => states.GetValueOrDefault(key) ?? @base.Read(key))));
+    }
+
+    /// <summary>Gives the changes that make one state of the project from another, whatever lies between the two.</summary>
+    /// <param name="before">The state that is changed.</param>
+    /// <param name="after">The state that the changes make: <see cref="Prepare"/> with each as a <see cref="DocumentEdit.Put"/> gives its identity.</param>
+    /// <returns>The changes; or, without one, why there are none: a file that differs and may not be edited, or that the later state could not read, or an input
+    /// that differs beside them.</returns>
+    public ChangeSet Diff(Snapshot before, Snapshot after)
+    {
+        var changes = ChangeSet.Decide(before, this.SourcesOf(before), [.. after.Since(before).Select(static x => new DocumentEdit.Put(new(x.File, x.Was, x.Is, PathChange.Between(x.Was, x.Is))))]);
+        var states = changes.States(before);
+        var others = after.States.Where(x => (states.GetValueOrDefault(x.Key) ?? before.States.GetValueOrDefault(x.Key))?.SameIdentity(x.Value) != true);
+        return changes.Failures.Count != 0 ? changes : others.Select(static x => new EditFailure(0, EditReason.AnotherState, x.Key.Identity)).ToArray() is { Length: > 0 } failures ? new([], failures) : changes;
     }
 
     /// <summary>Keeps a Snapshot of the project, with the results that it gives, until <see cref="Release"/>.</summary>
@@ -200,6 +212,13 @@ internal sealed class Session(SourceIdentity input)
     // The kept Snapshot with the inputs of another one, or that one.
     private Snapshot KeptOr(Snapshot other)
         => this.Kept.FirstOrDefault(x => x.States.Count == other.States.Count && x.Gives(other.States!)) ?? other;
+
+    // What may be edited on a state.
+    private EditableSources SourcesOf(Snapshot snapshot)
+    {
+        _ = this.Load(null, new(snapshot.Read), out var project);
+        return new(snapshot, !this.IsProjectFile, project);
+    }
 
     private CheckOutput? Load(string? target, UnitInputs reader, out Project? project)
         => Project.Load(this.kimigayo, null, input.Value, reader, target, out project);

@@ -91,6 +91,7 @@ internal sealed record FailedEdit(int Edit, TryFailureKind Failure, EditReason R
         EditReason.SeveralPlaces => Invariant($"{file} has this quotation {x.Found} times, and it must stand there exactly once. Quote more of the text around the place that you mean."),
         EditReason.AlreadyThere => $"{file} is there already. \"create\" makes a new document; to replace this one whole send \"content\".",
         EditReason.NotThere => $"{file} is not there. \"create\" makes a new document.",
+        EditReason.AnotherState => $"{file} is another in this state than the change was made from.",
         EditReason.NotRead => $"{file} could not be read in this state, so what stands there is not known. \"content\" gives it a whole new text.",
         EditReason.ProjectNotLoaded => "The project does not load in this state, so which files are its sources is not known. Mend it on the disk, then call try without \"base\".",
         EditReason.ConfigurationRefused => "The configuration of the project is refused in this state, so its sources were not read. Mend it on the disk, then call try without \"base\".",

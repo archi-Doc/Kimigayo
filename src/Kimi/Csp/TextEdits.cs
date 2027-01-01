@@ -14,6 +14,13 @@ internal readonly record struct TextEdit(int Start, int Length, string Text)
     public int End => this.Start + this.Length;
 }
 
+/// <summary>Neighboring lines in which two texts differ.</summary>
+/// <param name="Line">The first line in the one text, counted from 0.</param>
+/// <param name="Count">How many lines of it.</param>
+/// <param name="Later">The first line in the other text.</param>
+/// <param name="LaterCount">How many lines of that one.</param>
+internal readonly record struct LineBlock(int Line, int Count, int Later, int LaterCount);
+
 /// <summary>Texts and their edits. Where a line ends is <see cref="SourceDocument"/>'s to say (SPEC 2.1): at LF, CRLF or CR.</summary>
 internal static class TextEdits
 {
@@ -69,6 +76,123 @@ internal static class TextEdits
         return edited.Append(text, done, text.Length - done).ToString();
     }
 
+    /// <summary>Finds where the lines of two texts differ. Of a line's end counts whether it has one, and not of which kind it is; behind a line end at the end of a
+    /// text stands no line.</summary>
+    /// <param name="before">The one text.</param>
+    /// <param name="after">The other text.</param>
+    /// <returns>The blocks in order, with equal lines between them. No line stands on both sides of one.</returns>
+    public static List<LineBlock> Blocks(SourceDocument before, SourceDocument after)
+    {
+        var (lines, later, blocks) = (Told(before), Told(after), new List<LineBlock>());
+        Compare(0, lines.Length, 0, later.Length);
+        return blocks;
+
+        void Compare(int from, int to, int laterFrom, int laterTo)
+        {
+            for (; from < to && laterFrom < laterTo && lines[from] == later[laterFrom]; from++, laterFrom++)
+            {
+            }
+
+            for (; from < to && laterFrom < laterTo && lines[to - 1] == later[laterTo - 1]; to--, laterTo--)
+            {
+            }
+
+            var equal = Equal(from, to, laterFrom, laterTo);
+            foreach (var (line, other) in equal)
+            {
+                Compare(from, line, laterFrom, other);
+                (from, laterFrom) = (line + 1, other + 1);
+            }
+
+            if (equal.Length != 0)
+            {
+                Compare(from, to, laterFrom, laterTo);
+            }
+            else if (from < to || laterFrom < laterTo)
+            {
+                blocks.Add(new(from, to - from, laterFrom, laterTo - laterFrom));
+            }
+        }
+
+        // Of the lines that both parts have, those that are rarest there, since a blank line says little of what stands around it: the k-th with the k-th, and of
+        // these pairs the most that stand in one order.
+        (int Line, int Later)[] Equal(int from, int to, int laterFrom, int laterTo)
+        {
+            var others = Enumerable.Range(laterFrom, laterTo - laterFrom).ToLookup(x => later[x]);
+            var rarest = Enumerable.Range(from, to - from).GroupBy(x => lines[x]).Where(x => others.Contains(x.Key)).GroupBy(x => Math.Max(x.Count(), others[x.Key].Count())).MinBy(static x => x.Key);
+            (int Line, int Later)[] pairs = rarest is null ? [] : [.. rarest.SelectMany(x => x.Zip(others[x.Key])).OrderBy(static x => x.First)];
+
+            // For each length the chain whose last later line is the first: the pair at its end, and this line.
+            var (ends, last, previous) = (new List<int>(), new List<int>(), new int[pairs.Length]);
+            for (var i = 0; i < pairs.Length; i++)
+            {
+                var length = ~last.BinarySearch(pairs[i].Later);
+                previous[i] = length == 0 ? -1 : ends[length - 1];
+                if (length == ends.Count)
+                {
+                    ends.Add(i);
+                    last.Add(pairs[i].Later);
+                }
+
+                (ends[length], last[length]) = (i, pairs[i].Later);
+            }
+
+            var chain = new (int Line, int Later)[ends.Count];
+            for (var (i, pair) = (chain.Length - 1, ends.LastOrDefault()); i >= 0; i--, pair = previous[pair])
+            {
+                chain[i] = pairs[pair];
+            }
+
+            return chain;
+        }
+
+        static string[] Told(SourceDocument text) => [.. Enumerable.Range(0, Count(text)).Select(x => string.Concat(text.GetLineSpan(x), x + 1 < text.LineCount ? "\n" : string.Empty))];
+    }
+
+    /// <summary>Finds edits that make one text from another: for each block of lines that differ (<see cref="Blocks"/>) the one that is left without the common
+    /// beginning and end, and one for each other line whose end is of another kind.</summary>
+    /// <param name="before">The text that is edited.</param>
+    /// <param name="after">The text that the edits make.</param>
+    /// <returns>The edits in the order of their places; none divides a CRLF or a character, in either text.</returns>
+    public static TextEdit[] Between(SourceDocument before, SourceDocument after)
+    {
+        var edits = new List<TextEdit>();
+        var (line, later) = (0, 0);
+        foreach (var block in Blocks(before, after).Append(new(Count(before), 0, Count(after), 0)))
+        {
+            for (; line < block.Line; line++, later++)
+            {
+                var length = before.GetLineSpan(line).Length;
+                Add(before.LineStarts[line] + length, before.SourceText[(before.LineStarts[line] + length)..Start(before, line + 1)], after.SourceText[(after.LineStarts[later] + length)..Start(after, later + 1)]);
+            }
+
+            (line, later) = (block.Line + block.Count, block.Later + block.LaterCount);
+            Add(Start(before, block.Line), before.SourceText[Start(before, block.Line)..Start(before, line)], after.SourceText[Start(after, block.Later)..Start(after, later)]);
+        }
+
+        return [.. edits];
+
+        void Add(int start, string taken, string given)
+        {
+            var first = taken.AsSpan().CommonPrefixLength(given);
+            first -= Divides(taken, first) || Divides(given, first) ? 1 : 0;
+            var (last, most) = (0, Math.Min(taken.Length, given.Length) - first);
+            while (last < most && taken[^(last + 1)] == given[^(last + 1)])
+            {
+                last++;
+            }
+
+            last -= Divides(taken, taken.Length - last) || Divides(given, given.Length - last) ? 1 : 0;
+            if (taken != given)
+            {
+                edits.Add(new(start + first, taken.Length - first - last, given[first..^last]));
+            }
+        }
+
+        static bool Divides(string text, int offset)
+            => DiagnosticText.HeadLength(text, offset) != offset || (offset > 0 && offset < text.Length && text[offset - 1] == '\r' && text[offset] == '\n');
+    }
+
     /// <summary>Leaves out the lines at both ends of two texts that are equal; of its end counts whether a line has one, and not of which kind it is.</summary>
     /// <param name="before">The one text.</param>
     /// <param name="after">The other text.</param>
@@ -91,10 +215,6 @@ internal static class TextEdits
         return (first, before[Start(one, first)..Start(one, count - last)], after[Start(other, first)..Start(other, otherCount - last)]);
 
         bool Same(int x, int y) => one.GetLineSpan(x).SequenceEqual(other.GetLineSpan(y)) && (x + 1 < one.LineCount) == (y + 1 < other.LineCount);
-
-        static int Count(SourceDocument text) => text.LineCount - (text.LineStarts[^1] == text.SourceText.Length ? 1 : 0);
-
-        static int Start(SourceDocument text, int line) => line < text.LineCount ? text.LineStarts[line] : text.SourceText.Length;
     }
 
     /// <summary>Gets the first lines of a text, as many as fit, each whole; of a first line that is too long by itself, the part around a place.</summary>
@@ -117,4 +237,9 @@ internal static class TextEdits
         var to = DiagnosticText.HeadLength(text, Math.Min(ends[0], from + length));
         return ((from == 0 ? string.Empty : DiagnosticText.Elision) + text[from..to] + (to == ends[0] ? string.Empty : DiagnosticText.Elision), ends.Length);
     }
+
+    // The lines of a text, without the empty one behind a line end at its end.
+    private static int Count(SourceDocument text) => text.LineCount - (text.LineStarts[^1] == text.SourceText.Length ? 1 : 0);
+
+    private static int Start(SourceDocument text, int line) => line < text.LineCount ? text.LineStarts[line] : text.SourceText.Length;
 }

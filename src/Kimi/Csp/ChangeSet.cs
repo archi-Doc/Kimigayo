@@ -28,6 +28,7 @@ internal enum EditReason : byte
     SeveralPlaces,
     AlreadyThere,
     NotThere,
+    AnotherState,
     NotRead,
     ProjectNotLoaded,
     ConfigurationRefused,
@@ -69,6 +70,9 @@ internal abstract record DocumentEdit(SourceIdentity File, string Text)
 
     /// <summary>The document gets the content, or the absence, that it has in another state.</summary>
     internal sealed record Restore(SourceIdentity File, Snapshot State) : DocumentEdit(File, string.Empty);
+
+    /// <summary>The document gets the later state of a change that was made elsewhere, where it has the earlier one.</summary>
+    internal sealed record Put(PathChange Change) : DocumentEdit(Change.File, string.Empty);
 }
 
 /// <summary>A place where a quotation was found, with the line on which it begins.</summary>
@@ -92,7 +96,7 @@ internal sealed record ChangedLines(string? Text);
 /// <param name="File">The document, as its project spells it.</param>
 /// <param name="Before">The base's state.</param>
 /// <param name="After">The later state.</param>
-/// <param name="Edits">The edits of the text that made it, in the order of their places; null for a change of the whole document.</param>
+/// <param name="Edits">The edits of the text that make it, in the order of their places; null for a change of the whole document.</param>
 internal sealed record PathChange(SourceIdentity File, InputState Before, InputState After, TextEdit[]? Edits)
 {
     /// <summary>Gets the text of a content.</summary>
@@ -100,6 +104,13 @@ internal sealed record PathChange(SourceIdentity File, InputState Before, InputS
     /// <returns>The text, or null where there is no content or its bytes are not UTF-8.</returns>
     public static SourceDocument? TextOf(SourceContent? content)
         => content is null || (content.Text is null && !Utf8.IsValid(content.GetBytes())) ? null : content.CreateDocument(string.Empty);
+
+    /// <summary>Finds the edits that make one state of a document from another.</summary>
+    /// <param name="before">The state that is edited.</param>
+    /// <param name="after">The state that the edits make.</param>
+    /// <returns>The edits (<see cref="TextEdits.Between"/>), or null where one of the two is no text.</returns>
+    public static TextEdit[]? Between(InputState before, InputState after)
+        => TextOf(before.Content) is { } text && TextOf(after.Content) is { } later ? TextEdits.Between(text, later) : null;
 
     /// <summary>Tells the change in whole lines, as a difference of texts does: the document's, or that of the lines which edits touch, neighboring ones as one;
     /// the equal lines at both ends are left out.</summary>
@@ -110,7 +121,7 @@ internal sealed record PathChange(SourceIdentity File, InputState Before, InputS
         var document = TextOf(this.Before.Content);
         if (this.Edits is null)
         {
-            var change = this.Before.SameIdentity(this.After) || (this.Before.Absent && this.After.Absent) ? DocumentChange.Unchanged :
+            var change = Same(this.Before, this.After) ? DocumentChange.Unchanged :
                 this.After.Absent ? DocumentChange.Deleted : this.Before.Absent ? DocumentChange.Created : DocumentChange.ReplacedWhole;
             return
             [
@@ -138,6 +149,12 @@ internal sealed record PathChange(SourceIdentity File, InputState Before, InputS
 
         return parts;
     }
+
+    /// <summary>Tells whether two states of a document are one: the same content or the same failure, or no file in both.</summary>
+    /// <param name="state">The one state.</param>
+    /// <param name="other">The other state.</param>
+    /// <returns><see langword="true"/> where they are.</returns>
+    public static bool Same(InputState state, InputState other) => state.SameIdentity(other) || (state.Absent && other.Absent);
 
     private static (DocumentChange Change, SourceRange? At, int Line, ChangedLines? Taken, ChangedLines? Given) Part(DocumentChange change, SourceRange? at, int line, ChangedLines? taken, ChangedLines? given)
     {
@@ -199,7 +216,7 @@ internal sealed record ChangeSet(IReadOnlyList<PathChange> Changes, IReadOnlyLis
             var (number, _, edit, before, _) = all[0];
             if (all.Length == 1 && all[0].Part is null)
             {
-                changes.Add(new(group.Key, before!, Whole(edit, group.Key, before!), null));
+                changes.Add(new(group.Key, before!, Whole(edit, group.Key, before!), (edit as DocumentEdit.Put)?.Change.Edits));
             }
             else if (Array.FindIndex(all, static x => x.Part is null) is >= 0 and var whole)
             {
@@ -261,7 +278,11 @@ internal sealed record ChangeSet(IReadOnlyList<PathChange> Changes, IReadOnlyLis
             _ when before is null => EditReason.NotRead,
             DocumentEdit.Create => absent ? null : EditReason.AlreadyThere,
             DocumentEdit.Restore x => x.State.StateOf(x.File) switch { null => EditReason.NotKnownThere, { Established: false } => EditReason.NotReadThere, _ => null },
+            DocumentEdit.Put { Change: var x } when !x.After.Established => EditReason.NotReadThere,
+            DocumentEdit.Put { Change: var x } when PathChange.Same(before, x.Before) => null,
+            DocumentEdit.Put { Change.Before.Absent: true } when before.Content is not null => EditReason.AlreadyThere,
             _ when absent => EditReason.NotThere,
+            DocumentEdit.Put => EditReason.AnotherState,
             _ => edit is DocumentEdit.Write || before.Content is not null ? null : EditReason.NotRead,
         };
     }
@@ -304,6 +325,8 @@ internal sealed record ChangeSet(IReadOnlyList<PathChange> Changes, IReadOnlyLis
                 return Content(edit.Text, false);
             case DocumentEdit.Restore x when x.State.StateOf(file) is { Content: not null } state:
                 return state;
+            case DocumentEdit.Put x:
+                return x.Change.After;
             case DocumentEdit.Restore when before.Absent:
                 return before;
             default:

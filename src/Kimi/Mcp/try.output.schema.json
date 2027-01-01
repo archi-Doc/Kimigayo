@@ -180,7 +180,7 @@
                 "properties": {
                   "edit": { "type": "integer", "minimum": 1, "description": "The number of the edit in the proposal." },
                   "failure": { "$ref": "#/$defs/failureKind" },
-                  "reason": { "enum": ["NoPlace", "SeveralPlaces", "AlreadyThere", "NotThere", "NotRead", "ProjectNotLoaded", "ConfigurationRefused", "ProjectOrLockFile", "DependencyFile", "OutsideTheProject", "NoSource", "SecondFileOfALoneSource", "BehindALink", "DiskNotAsked", "NoFileName", "NotUtf8", "SplitCharacter", "Overlap", "EditedTwice", "NotReadThere", "NotKnownThere"] },
+                  "reason": { "enum": ["NoPlace", "SeveralPlaces", "AlreadyThere", "NotThere", "AnotherState", "NotRead", "ProjectNotLoaded", "ConfigurationRefused", "ProjectOrLockFile", "DependencyFile", "OutsideTheProject", "NoSource", "SecondFileOfALoneSource", "BehindALink", "DiskNotAsked", "NoFileName", "NotUtf8", "SplitCharacter", "Overlap", "EditedTwice", "NotReadThere", "NotKnownThere"] },
                   "file": { "type": "string" },
                   "message": { "type": "string" },
                   "searched": { "$ref": "#/$defs/place", "description": "Where the quotation was looked for." },
