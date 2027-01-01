@@ -173,12 +173,13 @@ public sealed partial class SnapshotTest
         }
     }
 
-    // Before the first document is written every one is prepared and compared on the disk once more. What is met there is told with what stands now.
+    // Before the first document is written every one is prepared and compared on the disk once more. What is met there is told with what stands now, of every document: the
+    // user has changed the one that is to be deleted, too, which its writer never came to.
     [Theory]
-    [InlineData("changed", "main.kimi Changed/Conflict")]
-    [InlineData("read-only", "main.kimi ReadOnly")]
-    [InlineData("in use", "main.kimi InUse/Conflict")]
-    [InlineData("a folder takes the new name", "late.kimi Failed")]
+    [InlineData("changed", "gone.kimi Conflict, late.kimi Write, main.kimi Conflict Changed, t.kimi Write")]
+    [InlineData("read-only", "gone.kimi Write, late.kimi Write, main.kimi Write ReadOnly, t.kimi Write")]
+    [InlineData("in use", "gone.kimi Write, late.kimi Write, main.kimi Conflict InUse, t.kimi Write")]
+    [InlineData("a folder takes the new name", "gone.kimi Write, late.kimi Write Failed, main.kimi Write, t.kimi Write")]
     public void WhatIsMetBeforeTheFirstWriteKeepsAllFromBeingWritten(string change, string told)
     {
         var (session, from) = this.Applied();
@@ -190,8 +191,7 @@ public sealed partial class SnapshotTest
         {
             var refused = session.Apply(from, candidate, from.StateOf, Writer, TestContext.Current.CancellationToken);
             Assert.False(refused.Begun);
-            Assert.Equal(told, string.Join(", ", refused.Documents.Where(static x => x.Result is not null).Select(x =>
-                $"{Path.GetFileName(x.File.Value)} {x.Result!.Problem}{(x.Decision == ApplyDecision.Conflict ? "/Conflict" : string.Empty)}")));
+            Assert.Equal(told, string.Join(", ", refused.Documents.Select(static x => $"{Path.GetFileName(x.File.Value)} {x.Decision} {x.Result?.Problem}".TrimEnd())));
             Assert.All(refused.Documents, static x => Assert.Empty(x.Kept));
             Assert.Same(session.Take(), refused.Standing);
         }
@@ -204,7 +204,7 @@ public sealed partial class SnapshotTest
             }
         }
 
-        Assert.Equal($"gone.kimi=// gone, main.kimi={(change == "changed" ? "// user" : Twofold)}, other.kimi=// other", this.Sources());
+        Assert.Equal(change == "changed" ? "gone.kimi=// user, main.kimi=// user, other.kimi=// other" : $"gone.kimi=// gone, main.kimi={Twofold}, other.kimi=// other", this.Sources());
 
         // The writers are made after the state was read.
         DiskWriter Writer(string file, InputState before, InputState after)
@@ -216,6 +216,7 @@ public sealed partial class SnapshotTest
                 {
                     case "changed":
                         File.WriteAllText(path, "// user");
+                        File.WriteAllText(this.In("gone.kimi").Value, "// user");
                         break;
                     case "read-only":
                         File.SetAttributes(path, FileAttributes.ReadOnly);
@@ -277,6 +278,27 @@ public sealed partial class SnapshotTest
                 }
             }
         }
+    }
+
+    // A fault of ours between two documents is told like one of the host's, and nothing that was written is lost with it.
+    [Fact]
+    public void WhatNobodyExpectedEndsItToo()
+    {
+        var (session, from) = this.Applied();
+        var candidate = this.Candidate(session, from);
+        var begun = false;
+        var stopped = session.Apply(from, candidate, from.StateOf, Writer, TestContext.Current.CancellationToken);
+        Assert.Equal("gone.kimi Write, late.kimi Written, main.kimi NotKnown, sub/t.kimi Written", this.Told(stopped));
+        var failed = Assert.Single(stopped.Documents, static x => x.Result?.Outcome == WriteOutcome.NotKnown);
+        Assert.IsType<InvalidOperationException>(failed.Result!.Failure);
+        Assert.Single(failed.Kept);
+        Assert.NotNull(stopped.Standing);
+
+        DiskWriter Writer(string path, InputState before, InputState after) => new DiskWriterTest.MeddledWriter(path, before, after, OperatingSystem.IsWindows())
+        {
+            BeforeIn = _ => begun = true,
+            Asked = () => _ = begun && Path.GetFileName(path) == "main.kimi" ? throw new InvalidOperationException() : false,
+        };
     }
 
     // Cancelled before the first write, while the first or the last document is prepared or the last one is held: nothing is written, and no file of ours is left.

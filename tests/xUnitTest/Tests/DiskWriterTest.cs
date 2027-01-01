@@ -345,6 +345,20 @@ public sealed class DiskWriterTest : IDisposable
         Assert.Equal(change is "gone" or "a folder" or "a folder has the new name" ? 0 : 1, Directory.GetFiles(this.directory).Length);
     }
 
+    // On the way by moves a document that is gone when it is prepared has nothing to copy and nothing to link: that is no failure of its volume.
+    [Theory]
+    [InlineData(New)]
+    [InlineData(null)]
+    public void ADocumentThatIsGoneBeforeItIsPreparedHasChanged(string? text)
+    {
+        var path = Path.Combine(this.directory, "A.kimi");
+        using var writer = Writer(path, Old, text, false);
+        File.Delete(path);
+        Assert.Equal((WriteOutcome.NotWritten, WriteProblem.Changed), writer.Prepare() is { } told ? (told.Outcome, told.Problem) : default);
+        writer.Dispose();
+        Assert.Empty(Directory.GetFiles(this.directory));
+    }
+
     // A read-only file would be moved like any other.
     [Theory]
     [InlineData(New)]
