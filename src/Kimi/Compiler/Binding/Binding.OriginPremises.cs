@@ -1253,7 +1253,8 @@ public sealed partial class Binding
             this.AddAssociatedRequirementPremises(environment, node);
             var signature = node is FunctionKoto or FunctionTypeKoto or PropertyAccessorKoto ? node : HeaderGetter(node, previous);
             var header = signature is FunctionKoto specialized && this.specializations.TryGetValue(specialized, out var entry) ? entry : null;
-            if (signature is not null && (header is null || previous is null || !IsSpecializationArgument((FunctionKoto)signature, previous)))
+            // What the header of a specialization owes is judged at a Type argument or, for a Function Type there, at the header (JudgedAt): its own Types give nothing to either (SPEC 8.13.2).
+            if (signature is not null && (header is null || (previous is not null && !IsSpecializationArgument((FunctionKoto)signature, previous))))
             {
                 // A Function Type quantifies well-formed inputs just as a declaration does. Their intrinsic
                 // relations are assumptions only while checking that signature, never in the enclosing body.

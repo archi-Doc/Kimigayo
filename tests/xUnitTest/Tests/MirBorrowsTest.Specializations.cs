@@ -127,6 +127,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("func mv<X>(d: uniq/X) -> ()\n    X is K\n    ()\nspecialize func mv<S>(d: uniq/S) -> () => d.y = d.x", "d.lend(n@follow[0]@ref)", "e@move", "UnprovenOriginRelation_Kd S; UnprovenOriginRelation_Kd d.x")]
     [InlineData("func mv<X>(d: uniq/Bx<X>) -> ()\n    X is K\n    ()\nspecialize func mv<S>(d: uniq/Bx<S>) -> () => d.w.y = d.w.x", "Bx.init(d.lend(n@follow[0]@ref))", "e.w@move", "UnprovenOriginRelation_Kd S")]
     [InlineData("func mv<T>(d: uniq/T) -> () => ()\nspecialize func mv<Bx<S>>(d: uniq/Bx<S>) -> () => d.w.y = d.w.x", "Bx.init(d.lend(n@follow[0]@ref))", "e.w@move", "UnprovenOriginRelation_Kd Bx<S>")]
+    [InlineData("func at<F, X>(f: F, d: uniq/Bx<X>) -> ()\n    X is K\n    ()\nspecialize func at<(i32) -> i32, S>(f: (i32) -> i32, d: uniq/Bx<S>) -> () => d.w.y = d.w.x\nfunc same(n: i32) -> i32 => n\nfunc mv<X>(d: uniq/Bx<X>) -> ()\n    X is K\n    let f: (i32) -> i32 = same\n    at(f@move, d)", "Bx.init(d.lend(n@follow[0]@ref))", "e.w@move", "UnprovenOriginRelation_Kd S")]
     public void ASpecializationStoresByNoRelationThatItsCallersDoNotSee(string mover, string item, string back, string records)
         => Assert.Equal(
             records,
