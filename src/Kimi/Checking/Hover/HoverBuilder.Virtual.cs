@@ -15,14 +15,22 @@ internal sealed partial class HoverBuilder
             this.TypeIdentity(call.VirtualBaseLookupType), this.BinderIdentity(call.VirtualImplementation), this.TypeIdentity(call.VirtualImplementingType)]);
 
     private HoverDispatch? Dispatch(CallPlan call, Koto syntax)
-        => call.Kind != CalleeKind.Virtual ? null : new(
+    {
+        if (call.Kind != CalleeKind.Virtual)
+        {
+            return null;
+        }
+
+        var erased = query.TryGetObjectErasure(syntax, out var erasure)
+            ? this.TypeName(erasure.Source) + " -> " + this.TypeName(erasure.Target) + (erasure.Entry is null ? " (Owned proven)" : " (inherited override-entry evidence)") : null;
+        return new(
             this.TypeName(call.VirtualSlot.DeclaringType) + "." + call.VirtualSlot.Original.Name,
             call.VirtualIsDirect,
             call.VirtualBaseLookupType is { } lookup ? this.TypeName(lookup) : null,
             call is { VirtualImplementation: { } implementation, VirtualImplementingType: { } implementing } ? this.TypeName(implementing) + "." + implementation.Name : null,
             call.ReceiverOperation is { SourceType: { } source, ParameterType: { } target } receiver ? new(this.TypeName(source), this.TypeName(target), receiver.ObjectCompatibility.ToString()) : null,
-            query.TryGetObjectErasure(syntax, out var erasure)
-                ? this.TypeName(erasure.Source) + " -> " + this.TypeName(erasure.Target) + (erasure.Entry is null ? " (Owned proven)" : " (inherited override-entry evidence)") : null);
+            erased);
+    }
 
     // A virtual function as a value, or a call of one (`result`).
     private HoverCall VirtualItem(BoundType? result, BoundType item, FunctionKoto original)

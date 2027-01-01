@@ -41,6 +41,12 @@ internal sealed class SemanticQuery(Compilation compilation, Binding binding, Li
 
     internal CallPlan? ValueCallOf(InvocationKoto node) => binding.ValueCallOf(node);
 
+    // The function that a call selected, also where a part failed afterwards, so that it has no plan.
+    internal BindingSymbol? SelectedBy(InvocationKoto node) => binding.SelectionOf(node)?.Target;
+
+    // The functions that a use's Name denotes, whatever it selected.
+    internal IReadOnlyList<BindingSymbol> FunctionsAt(Koto use) => binding.FunctionsAt(use);
+
     internal BindingState StateOf(Koto node) => HirTables.State(node);
 
     internal BindingRequirement FailureOf(Koto node) => binding.RecordedFailure(node);

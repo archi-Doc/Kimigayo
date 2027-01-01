@@ -1,0 +1,440 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+using Kimi;
+using Kimi.Checking;
+using Kimi.Compiler;
+using Kimi.Compiler.Parsing;
+using Kimi.Diagnostics;
+using Xunit;
+
+namespace XunitTest;
+
+// The rule of a written use (WrittenNames; PLAN Q-1936). A program marks every Name that the list holds, and the list holds no other:
+//   ⟦1 x⟧ declares declaration 1 (twice: two places), ⟦2>1 x⟧ a specialization of 1;
+//   ⟨1 x⟩ a use of 1, ⟨2>1 x⟩ of the alias 2, which stands for 1, ⟨1|3 x⟩ not decided, one of these, ⟨1.init init⟩ what the language makes at 1's place;
+//   ⟨* x⟩ of a declaration of the library, ⟨: Kimi⟩ of a module;
+//   ⟨? x⟩ given by the language, ⟨! x⟩ not resolved, ⟨~ x⟩ a syntax error.
+public sealed partial class WrittenNamesTest
+{
+    private const string App = "main.kimi";
+    private const string Windows = "x86_64-pc-windows-msvc";
+
+    // SPEC 6.1, 6.2, 6.3, 7.2, 9.5: declarations, their members and the uses in bodies; a local that shadows; one Name as a Field and a parameter.
+    [Fact]
+    public void ANameMeansTheDeclarationThatItsPlaceTells()
+        => Assert.Empty(Differences(
+            """
+            struct ⟦1 Box⟧
+                public let ⟦2 n⟧: i32
+                public ⟦3 init⟧(⟦4 n⟧: i32) => ⟨3.self self⟩.⟨2 n⟩ = ⟨4 n⟩
+                public func ⟦5 add⟧(⟦6 self⟧: ref/⟨1 Self⟩, ⟦7 count⟧ as ⟦7 by⟧: i32) -> i32 => ⟨6 self⟩.⟨2 n⟩ + ⟨7 by⟩
+            func ⟦8 twice⟧(⟦9 n⟧: i32) -> i32
+                if ⟨9 n⟩ > 0
+                    let ⟦10 n⟧ = ⟨9 n⟩ + ⟨9 n⟩
+                    return ⟨10 n⟩
+                return ⟨9 n⟩
+            public func ⟦11 main⟧()
+                let ⟦12 box⟧ = ⟨1 Box⟩.⟨3 init⟩(n: ⟨8 twice⟩(1))
+                let ⟦13 xs⟧ = [⟨12 box⟩.⟨5 add⟩(count: 2)]
+                for ⟦14 xs⟧ in ⟨13 xs⟩
+                    _ = ⟨14 xs⟩
+                _ = ⟨13 xs⟩.⟨? length⟩
+            """));
+
+    // SPEC 6.1.2: a struct and a group in two files are one declaration with two places, in whatever order the files come.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EveryPartOfADeclarationDeclaresIt(bool turned)
+    {
+        const string First = """
+            public struct ⟦1 Order⟧
+                public var ⟦2 fee⟧: i32 = 0
+                public ⟦3 init⟧(⟦4 fee⟧: i32) => ⟨3.self self⟩.⟨2 fee⟩ = ⟨4 fee⟩
+            group ⟦5 Tax⟧
+                public let ⟦6 rate⟧: i32 = 3
+            public func ⟦7 main⟧()
+                let ⟦8 o⟧ = ⟨1 Order⟩.⟨3 init⟩(fee: ⟨5 Tax⟩.⟨9 half⟩())
+                _ = ⟨8 o⟩.⟨10 twice⟩()
+            """;
+        const string Second = """
+            public struct ⟦1 Order⟧
+                public func ⟦10 twice⟧(⟦11 self⟧: ref/⟨1 Self⟩) -> i32 => ⟨11 self⟩.⟨2 fee⟩ * 2
+            group ⟦5 Tax⟧
+                public func ⟦9 half⟧() -> i32 => ⟨5 Tax⟩.⟨6 rate⟩ / 2
+            """;
+        Assert.Empty(turned ? Differences(Second, First) : Differences(First, Second));
+    }
+
+    // SPEC 9.4, 18.2.1: a use through an alias is the alias's, and through it that of what it stands for, also at the end of a path: in a call, a Type, a Type
+    // argument and a pattern. A tuple has no declaration.
+    [Fact]
+    public void AQualifiedAliasIsUsedItself()
+        => Assert.Empty(Differences(
+            """
+            alias ⟦1 Rows⟧ = ⟨* Array⟩<⟨2 Shop⟩.⟨3 Price⟩>
+            alias ⟦4 Pair⟧ = (⟨2 Shop⟩.⟨3 Price⟩, i32)
+            group ⟦2 Shop⟧
+                public struct ⟦3 Price⟧
+                    public let ⟦5 n⟧: i32
+                    public ⟦6 init⟧(⟦7 n⟧: i32) => ⟨6.self self⟩.⟨5 n⟩ = ⟨7 n⟩
+                public group ⟦8 Tools⟧
+                    public func ⟦9 half⟧(⟦10 n⟧: i32) -> i32 => ⟨10 n⟩ / 2
+                public alias ⟦11 Cost⟧ = ⟨3 Price⟩
+                public alias ⟦12 Kit⟧ = ⟨8 Tools⟩
+                public alias ⟦13 Maybe⟧ = ⟨* Option⟩<i32>
+            func ⟦14 rows⟧(⟦22 r⟧: ref/⟨1>* Rows⟩) -> isize => ⟨22 r⟩.⟨? length⟩
+            func ⟦15 pair⟧(⟦16 p⟧: ref/⟨4 Pair⟩) -> i32 => ⟨16 p⟩.1
+            public func ⟦17 main⟧()
+                let ⟦18 a⟧: ⟨2 Shop⟩.⟨11>3 Cost⟩ = ⟨2 Shop⟩.⟨11>3 Cost⟩.⟨6 init⟩(⟨2 Shop⟩.⟨12>8 Kit⟩.⟨9 half⟩(4))
+                let ⟦19 b⟧ = ⟨* Option⟩<⟨2 Shop⟩.⟨11>3 Cost⟩>.⟨* None⟩
+                let ⟦20 c⟧ = ⟨2 Shop⟩.⟨13>* Maybe⟩.⟨* Some⟩(⟨18 a⟩.⟨5 n⟩)
+                match ⟨20 c⟩
+                    ⟨2 Shop⟩.⟨13>* Maybe⟩.⟨* Some⟩(let ⟦21 v⟧) => _ = ⟨21 v⟩
+                    ⟨2 Shop⟩.⟨13>* Maybe⟩.⟨* None⟩ => ()
+            """));
+
+    // SPEC 10.1, 7.4.3: the call or the expected Type selects one function of a group, and the Name means that one.
+    [Fact]
+    public void ASelectedFunctionIsTheOneThatItsNameMeans()
+        => Assert.Empty(Differences(
+            """
+            func ⟦1 show⟧(⟦2 x⟧: i32) -> i32 => ⟨2 x⟩
+            func ⟦3 show⟧(⟦4 x⟧: string) -> i32 => 1
+            func ⟦5 show⟧<⟦6 T⟧>(⟦7 x⟧: ref/⟨* Array⟩<⟨6 T⟩>) -> i32 => 2
+            public func ⟦8 main⟧()
+                let ⟦9 xs⟧ = [1, 2]
+                let ⟦10 f⟧: (string) -> i32 = ⟨3 show⟩
+                _ = ⟨1 show⟩(1) + ⟨3 show⟩("a") + ⟨5 show⟩(⟨9 xs⟩@ref) + ⟨10 f⟩("z") + (⟨3 show⟩)("b")
+            """));
+
+    // A Name whose selection failed means one of the group, or the one where there is only one. What was found beside it keeps its answer.
+    [Fact]
+    public void AFunctionThatWasNotSelectedIsNotDecided()
+        => Assert.Empty(DifferencesBesideErrors(
+            """
+            alias ⟦27 Bad⟧ = ⟨! Missing⟩
+            contract ⟦31 Odd⟧
+                effect ⟨! Missing⟩.⟨! take⟩ confined
+            func ⟦28 takes⟧(⟦29 b⟧: ⟨27 Bad⟩) => ()
+            struct ⟦1 Box⟧
+                public let ⟦2 n⟧: i32
+                public ⟦3 init⟧(⟦4 n⟧: i32) => ⟨3.self self⟩.⟨2 n⟩ = ⟨4 n⟩
+                public func ⟦5 add⟧(⟦6 self⟧: ref/⟨1 Self⟩, ⟦7 by⟧: i32) -> i32 => ⟨7 by⟩
+                public func ⟦8 add⟧(⟦9 self⟧: ref/⟨1 Self⟩, ⟦10 word⟧: string) -> i32 => 1
+            func ⟦11 show⟧(⟦12 x⟧: i32) -> i32 => ⟨12 x⟩
+            func ⟦13 show⟧(⟦14 x⟧: string) -> i32 => 1
+            func ⟦15 once⟧(⟦16 x⟧: i32) -> i32 => ⟨16 x⟩
+            public func ⟦17 main⟧()
+                let ⟦18 a⟧ = ⟨1 Box⟩.⟨3 init⟩(n: 1)
+                let ⟦19 bad⟧ = ⟨11|13 show⟩(true)
+                let ⟦20 worse⟧ = ⟨18 a⟩.⟨5|8 add⟩(by: "t")
+                let ⟦21 rests⟧ = ⟨11|13 show⟩(⟨! absent⟩)
+                let ⟦22 alone⟧ = ⟨11|13 show⟩
+                let ⟦23 odd⟧ = ⟨15 once⟩("a")
+                let ⟦24 none⟧ = ⟨18 a⟩.⟨! missing⟩
+                let ⟦25 gone⟧ = ⟨! absent⟩(⟨18 a⟩.⟨2 n⟩)
+                let ⟦26 good⟧ = ⟨11 show⟩(1) + ⟨18 a⟩.⟨8 add⟩(word: "q")
+                match ⟨! absent⟩
+                    .⟨! Some⟩(let ⟦30 v⟧) => _ = ⟨30 v⟩
+            """));
+
+    // SPEC 6.3.6, 6.3.7, 7.5: a constructor that no text declares is its struct's; a base call names the base's; `f` of `base.f()` names the slot.
+    [Fact]
+    public void ConstructorsAndSlotsAreNamedWhereTheyAreDeclared()
+        => Assert.Empty(Differences(
+            """
+            struct ⟦1 Plain⟧
+                public let ⟦2 n⟧: i32 = 1
+            open struct ⟦3 Animal⟧
+                public ⟦4 init⟧(⟦5 age⟧: i32) => ()
+                public virtual func ⟦6 sound⟧(⟦7 self⟧: objref/⟨3 Self⟩) -> i32 => 1
+            struct ⟦8 Dog⟧ : ⟨3 Animal⟩
+                public ⟦9 init⟧() : ⟨4 base⟩(3) => ()
+                override func ⟦10 sound⟧(⟦11 self⟧: objref/⟨8 Self⟩) -> i32 => base.⟨6 sound⟩() + 1
+            open struct ⟦13 Root⟧
+                public ⟦14 init⟧() => ()
+            struct ⟦15 Leaf⟧ : ⟨13 Root⟩
+                public ⟦16 init⟧() => ()
+            public func ⟦12 main⟧()
+                _ = ⟨1 Plain⟩.⟨1.init init⟩().⟨2 n⟩
+                _ = ⟨8 Dog⟩.⟨9 init⟩()
+            """));
+
+    // SPEC 11.3: an accessor's head names its inputs; without one the language does, each accessor its own.
+    [Fact]
+    public void AnAccessorsInputsAreNamedByItsHeadOrByItsWord()
+        => Assert.Empty(Differences(
+            """
+            struct ⟦1 Shelf⟧
+                var ⟦2 held⟧: i32
+                public ⟦3 init⟧(⟦4 held⟧: i32) => ⟨3.self self⟩.⟨2 held⟩ = ⟨4 held⟩
+                public computed ⟦5 item⟧: i32
+                    get(⟦6 self⟧: ref/⟨1 Self⟩) => ⟨6 self⟩.⟨2 held⟩
+                    set(⟦7 self⟧: uniq/⟨1 Self⟩, ⟦8 value⟧: i32) => ⟨7 self⟩.⟨2 held⟩ = ⟨8 value⟩
+            func ⟦9 read⟧(⟦10 shelf⟧: ref/⟨1 Shelf⟩) -> i32 => ⟨10 shelf⟩.⟨5 item⟩
+            """));
+
+    // SPEC 7.7.2: inside a function expression a captured variable's Name is the outer variable's, two functions deep and as a callee too.
+    [Fact]
+    public void ACapturedVariableIsTheOuterOne()
+        => Assert.Empty(Differences(
+            """
+            func ⟦1 twice⟧(⟦2 x⟧: i32) -> i32 => ⟨2 x⟩ + ⟨2 x⟩
+            func ⟦3 run⟧(⟦4 a⟧: i32) -> i32
+                let ⟦5 b⟧ = ⟨4 a⟩
+                let ⟦6 f⟧ = func [b] (⟦7 x⟧: i32) -> i32 => ⟨7 x⟩ + ⟨5 b⟩
+                let ⟦8 g⟧ = func [a, f@move] () -> i32
+                    let ⟦9 h⟧ = func [a] () -> i32 => ⟨4 a⟩
+                    return ⟨6 f⟩(⟨9 h⟩()) + ⟨1 twice⟩(⟨4 a⟩)
+                return ⟨8 g⟩()
+            """));
+
+    // SPEC 8.13.3: a specialization declares itself and names its original; a call names the original alone.
+    [Fact]
+    public void ASpecializationReachesItsOriginal()
+        => Assert.Empty(Differences(
+            """
+            struct ⟦1 Coin⟧
+                public ⟦2 init⟧() => ()
+            func ⟦3 kind⟧<⟦4 T⟧>(⟦5 x⟧: ref/⟨4 T⟩) -> i32 => 1
+            specialize func ⟦6>3 kind⟧<⟨1 Coin⟩>(⟦7 x⟧: ref/⟨1 Coin⟩) -> i32 => 2
+            public func ⟦8 main⟧()
+                let ⟦9 c⟧ = ⟨1 Coin⟩.⟨2 init⟩()
+                _ = ⟨3 kind⟩<⟨1 Coin⟩>(⟨9 c⟩@ref) + ⟨3 kind⟩(⟨9 c⟩@ref)
+            """));
+
+    // SPEC 8.1.2, 8.2, 8.6, 8.11.4, 6.2: Type parameters, a pair's two Names, a length, associated Types, Contracts and the Names of an effect's selector.
+    [Fact]
+    public void GenericNamesAndContractsAreNamesAsAllOthers()
+        => Assert.Empty(Differences(
+            """
+            contract ⟦1 Source⟧
+                associate ⟦2 Item⟧
+                func ⟦3 take⟧(⟦4 self⟧: uniq/⟨1 Self⟩) -> ⟨1 Self⟩.⟨2 Item⟩
+            contract ⟦19 Quiet⟧: ⟨1 Source⟩
+                associate ⟦20 Kept⟧ is ⟨* Copy⟩
+                effect ⟨1 Source⟩.⟨3 take⟩ confined
+            struct ⟦5 Numbers⟧
+                ⟨5 Self⟩ is ⟨19 Quiet⟩
+                associate ⟨2 Item⟩ is i32
+                associate ⟨19 Quiet⟩.⟨20 Kept⟩ is i32
+                public var ⟦6 at⟧: i32 = 0
+                public func ⟦7 take⟧(⟦8 self⟧: uniq/⟨5 Self⟩) -> i32 => ⟨8 self⟩.⟨6 at⟩
+            func ⟦9 first⟧<⟦10 S⟧>(⟦11 s⟧: uniq/⟨10 S⟩) -> ⟨10 S⟩.(⟨1 Source⟩).⟨2 Item⟩
+                ⟨10 S⟩ is ⟨1 Source⟩
+                return ⟨11 s⟩.⟨3 take⟩()
+            func ⟦12 sum⟧<length ⟦13 N⟧>(⟦14 xs⟧: ref/[⟨13 N⟩ of i32]) -> isize => ⟨13 N⟩
+            func ⟦15 keep⟧<⟦16 s⟧/⟦17 U⟧>(⟦18 x⟧: ⟨16 s⟩/⟨17 U⟩) -> ⟨16 s⟩/⟨17 U⟩
+                ⟨16 s⟩ is owner or ref
+                return ⟨18 x⟩@move
+            """));
+
+    // Product and Test of one unit, each with its own source objects: the same declarations by module, place and word.
+    [Fact]
+    public void TwoUnitsAgreeOnADeclaration()
+    {
+        const string text = "struct Box\n    public let n: i32 = 1\nfunc f(count as n: i32) -> i32 => n\n#Test\nfunc t()\n    $expect(f(count: Box.init().n) == 1)\n";
+        var product = new WrittenNames(Create(false, text).Semantics).Declarations.Where(static x => x.Module.EndsWith(".kimiproj", StringComparison.Ordinal) || !x.Places.IsEmpty).ToArray();
+        var test = new WrittenNames(Create(true, text).Semantics).Declarations;
+        Assert.Equal(["Box", "f", "init@Box", "n", "n", "t"], product.Where(Own).Select(x => Spelled(text, x)).Order(StringComparer.Ordinal));
+        Assert.All(product.Where(Own), x => Assert.Single(test, x.IsSame));
+
+        static bool Own(NameDeclaration x) => x.Places is [{ Document.IsBuiltIn: false }, ..];
+    }
+
+    // SPEC 18.2: two packages with a struct of one Name hold two declarations, and a package's reference Name is its module, which has no place. The paths of the
+    // setting `Alias` are uses too, in a document that is no file (SPEC 18.2.3).
+    [Fact]
+    public void APackageIsAModuleOfItsOwn()
+    {
+        const string Target = $"Targets={{\"{Windows}\"}}";
+        const string Point = "public struct Point\n    public init() => ()\n";
+        const string Main = "group Shop\n    public group Tools\npublic func main()\n    _ = Shape.Point.init()\n    _ = Maths.Point.init()\n";
+        var folder = Path.GetFullPath("packages");
+        var root = Path.Combine(folder, "App", "App.kimiproj");
+        var files = new Dictionary<string, byte[]>(SourceIdentity.PathComparer)
+        {
+            [root] = Encoding.UTF8.GetBytes($"OutputKind=\"Application\" {Target} Alias={{\"Shop.Tools\"}} Dependencies={{{Reference("Shape", "geo")} {Reference("Maths", "calc")}}}"),
+            [Path.Combine(folder, "App", "main.kimi")] = Encoding.UTF8.GetBytes(Main),
+        };
+        foreach (var id in new[] { "geo", "calc" })
+        {
+            files.Add(Path.Combine(folder, id, id + ".kimiproj"), Encoding.UTF8.GetBytes($"OutputKind=\"Library\" PackageId=\"{id}\" PackageVersion=\"1\" {Target}"));
+            files.Add(Path.Combine(folder, id, id + ".kimi"), Encoding.UTF8.GetBytes(Point));
+        }
+
+        var cancellation = TestContext.Current.CancellationToken;
+        files.Add(DependencyLock.PathForProject(root), DependencyLock.Serialize(DependencyResolver.Resolve(root, new MemoryInputSource(files), Windows, Compilation.CurrentLanguageVersion, cancellation, null, false)));
+        var inputs = new MemoryInputSource(files);
+        Assert.True(Project.TryCreate(Kimigayo.CreateSilent(), null, root, inputs, out var project, out _));
+        project.KimiOptions = new() { Target = Windows };
+        var context = new CheckContext(inputs, true);
+        Assert.True(project.Check(context, cancellation));
+        var written = new WrittenNames(context.Compilation!.Semantics);
+        var uses = written.Names.Where(static x => x.State == NameState.Uses).ToArray();
+        NameDeclaration At(string text) => written.Declarations[Assert.Single(uses, x => x.Place == new NamePlace(SourceIdentity.FromPath(Path.Combine(folder, "App", "main.kimi")), new(Main.IndexOf(text, StringComparison.Ordinal) + text.Length - text.Split('.')[^1].Length, text.Split('.')[^1].Length))).Names];
+        var (geo, calc) = (At("Shape.Point"), At("Maths.Point"));
+        Assert.Equal((NameKind.Struct, NameKind.Struct), (geo.Kind, calc.Kind));
+        Assert.Equal((Path.Combine(folder, "geo", "geo.kimi"), Path.Combine(folder, "calc", "calc.kimi")), (geo.Places[0].Document.Value, calc.Places[0].Document.Value));
+        Assert.False(geo.IsSame(calc));
+        var (shape, maths) = (At("Shape"), At("Maths"));
+        Assert.Equal((NameKind.Module, NameKind.Module, true, true), (shape.Kind, maths.Kind, shape.Places.IsEmpty, maths.Places.IsEmpty));
+        Assert.Equal((geo.Module, calc.Module), (shape.Module, maths.Module));
+        Assert.False(shape.IsSame(maths));
+        Assert.Equal(["Shop", "Tools"], uses.Where(static x => x.Place.Document.Value.Contains("#Alias[", StringComparison.Ordinal)).Select(x => Spelled(Main, written.Declarations[x.Names])));
+
+        static string Reference(string name, string id) => $"{name}={{PackageId=\"{id}\" PackageVersion=\"1\" Project=\"../{id}/{id}.kimiproj\"}}";
+    }
+
+    // The rule beside Hover, and by itself, over whole texts: where Hover names a declaration with a place, one of its places is the rule's; a Name stands at one place of the
+    // list but for the functions of a failed selection; a use and the place that it names are spelled alike, but for words, aliases and specializations' originals.
+    [Fact]
+    public void TheListHoldsOverTheExamplesAndTheSpecification()
+    {
+        var wrong = new StringBuilder();
+        var asked = 0;
+        var texts = Directory.GetFiles(Path.Combine(Repository.Root, "docs", "examples"), "*.kimi").Select(static x => (Name: Path.GetFileName(x), Source: File.ReadAllText(x)))
+            .Concat(DiagnosticCorpus.SpecBlocks.Select(static x => (x.Name, x.Source)));
+        foreach (var (name, source) in texts)
+        {
+            var c = Create(false, source.Replace("\r\n", "\n", StringComparison.Ordinal));
+            var document = c.Kotonoha.SourceDocuments.First();
+            var text = document.SourceText;
+            var written = new WrittenNames(c.Semantics);
+            var identity = SourceIdentity.FromPath(document.Path);
+            var declared = written.Names.Where(static x => x.State == NameState.Declares).Select(static x => x.Place).ToHashSet();
+            var at = written.Names.ToLookup(static x => x.Place);
+            foreach (var place in at)
+            {
+                var states = place.Select(static x => x.State).Distinct().ToArray();
+                Check(place.Count() == 1 || states is [NameState.OneOf], "several answers", place.Key);
+                foreach (var entry in place.Where(static x => x.Names >= 0))
+                {
+                    var row = written.Declarations[entry.Names];
+                    var own = row.Places.ToArray().Where(x => x.Document == identity).ToArray();
+                    Check(row.Word is not null || own.All(declared.Contains), "a place that does not declare", place.Key);
+                    Check(!row.Places.IsEmpty || row.Kind == NameKind.Module || row.Word is ['$', ..], "a declaration without a place", place.Key); // `$abort` is the language's.
+                    var word = text.Substring(place.Key.Name.Start, place.Key.Name.Length);
+                    Check(
+                        own.Length == 0 || row.Word is not null || word is "Self" or "base" or "init" || own.Any(x => text.Substring(x.Name.Start, x.Name.Length) == word),
+                        "spelled otherwise",
+                        place.Key);
+                }
+            }
+
+            foreach (var entry in HoverBuilder.Create(c).Documents[identity].Entries)
+            {
+                var places = entry.Info.Declarations.SelectMany(static x => x.Origins).Concat(entry.Info.Variable?.Declaration.Origins ?? [])
+                    .Select(static x => new NamePlace(SourceIdentity.FromPath(x.Source), x.Name)).ToHashSet();
+                var rows = at[new(identity, entry.Span)].SelectMany(static x => new[] { x.Names, x.Through }).Where(static x => x >= 0).Select(x => written.Declarations[x]).ToArray();
+                var found = rows.SelectMany(static x => x.Places.ToArray()).ToArray();
+
+                // At a pair's first Name Hover shows the pair, at an associated Type's specification the specification itself.
+                if (places.Count != 0 && found.Length != 0 && !rows.Any(static x => x.Kind is NameKind.SemanticsParameter or NameKind.AssociatedType))
+                {
+                    asked++;
+                    Check(found.Any(x => places.Any(y => y.Document == x.Document && y.Name.Start <= x.Name.Start && y.Name.End >= x.Name.End)), "another declaration than Hover's", new(identity, entry.Span));
+                }
+            }
+
+            void Check(bool holds, string what, NamePlace place)
+            {
+                if (!holds && place.Document == identity)
+                {
+                    wrong.AppendLine(CultureInfo.InvariantCulture, $"{name}: {what}: {text.Substring(place.Name.Start, place.Name.Length)} at {document.GetSourceRange(place.Name).Start}");
+                }
+            }
+        }
+
+        Assert.True(wrong.Length == 0, wrong.ToString());
+        Assert.True(asked > 2_000, asked.ToString(CultureInfo.InvariantCulture));
+    }
+
+    [GeneratedRegex("[⟦⟨]([^ ⟧⟩]+) ([^⟧⟩]+)[⟧⟩]")]
+    private static partial Regex Mark();
+
+    // The text without its marks, the marks by the start of the Name, and every place of each declaration.
+    private static IEnumerable<string> Differences(params string[] marked) => Differences(true, marked);
+
+    private static IEnumerable<string> DifferencesBesideErrors(params string[] marked) => Differences(false, marked);
+
+    private static IEnumerable<string> Differences(bool accepted, string[] marked)
+    {
+        var texts = new string[marked.Length];
+        var expected = new SortedDictionary<(int File, int Start), (string Name, string Means)>();
+        var places = new Dictionary<string, List<NamePlace>>(StringComparer.Ordinal);
+        for (var i = 0; i < marked.Length; i++)
+        {
+            var file = i;
+            var removed = 0;
+            var source = marked[i].Replace("\r\n", "\n", StringComparison.Ordinal);
+            texts[i] = Mark().Replace(
+                source,
+                match =>
+                {
+                    var (means, name, start) = (match.Groups[1].Value, match.Groups[2].Value, match.Index - removed);
+                    removed += match.Length - name.Length;
+                    expected.Add((file, start), (name, (match.Value[0] == '⟦' ? "declares " : string.Empty) + means));
+                    if (match.Value[0] == '⟦')
+                    {
+                        var number = means.Split('>')[0];
+                        (places.TryGetValue(number, out var list) ? list : places[number] = []).Add(new(SourceIdentity.FromPath(PathOf(file)), new(start, name.Length)));
+                    }
+
+                    return name;
+                }) + "\n";
+        }
+
+        var c = Create(false, texts);
+        Assert.True(accepted == (c.Binding.Issues.Count == 0 && !c.Diagnostics.HasErrors), string.Join('\n', c.Binding.Issues));
+        var written = new WrittenNames(c.Semantics);
+        var actual = new SortedDictionary<(int File, int Start), (string Name, string Means)>();
+        foreach (var token in written.Names.GroupBy(static x => x.Place))
+        {
+            var file = Enumerable.Range(0, texts.Length).Single(x => SourceIdentity.FromPath(PathOf(x)) == token.Key.Document);
+            var first = token.First();
+            var means = first.State switch
+            {
+                NameState.Given => "?",
+                NameState.Failed => "!",
+                NameState.Syntax => "~",
+                NameState.OneOf => string.Join('|', token.Select(x => Number(x.Names)).OrderBy(static x => int.Parse(x, CultureInfo.InvariantCulture))),
+                _ => (first.State == NameState.Declares ? "declares " : string.Empty) + Number(first.Names) + (first.Through < 0 ? string.Empty : ">" + Number(first.Through)),
+            };
+            actual.Add((file, token.Key.Name.Start), (texts[file].Substring(token.Key.Name.Start, token.Key.Name.Length), means));
+        }
+
+        return expected.Except(actual).Select(static x => "expected " + x).Concat(actual.Except(expected).Select(static x => "found " + x)).Order(StringComparer.Ordinal);
+
+        string Number(int number)
+        {
+            var row = written.Declarations[number];
+            return row.Places.IsEmpty ? row.Kind == NameKind.Module ? ":" : "without a place"
+                : row.Places[0].Document.IsBuiltIn ? "*"
+                : places.Where(x => x.Value.Count == row.Places.Length && x.Value.TrueForAll(y => row.Places.Contains(y))).Select(static x => x.Key).SingleOrDefault("another place") + (row.Word is { } word ? "." + word : string.Empty);
+        }
+    }
+
+    private static string PathOf(int file) => file == 0 ? App : "part" + file.ToString(CultureInfo.InvariantCulture) + ".kimi";
+
+    private static string Spelled(string text, NameDeclaration x) => (x.Word is { } word ? word + "@" : string.Empty) + text.Substring(x.Places[0].Name.Start, x.Places[0].Name.Length);
+
+    private static Compilation Create(bool tests, params string[] texts)
+    {
+        var c = Compilation.CreateForTest();
+        c.IsTestBuild = tests;
+        Assert.True(c.Prepare(Windows));
+        c.CollectHover = true;
+        for (var i = 0; i < texts.Length; i++)
+        {
+            c.Kotonoha.AddSource(new(PathOf(i), texts[i]));
+        }
+
+        c.Bind();
+        return c;
+    }
+}

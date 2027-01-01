@@ -18,7 +18,7 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
     private readonly Dictionary<Koto, HoverDeclaration> declarations = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<Koto, HoverInfo?> descriptions = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<Koto, List<DocumentationComment>> comments = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<Koto, List<HoverOrigin>> origins = new(ReferenceEqualityComparer.Instance);
+    private readonly WrittenNames written = new(query);
     private readonly Dictionary<Kotonoha, HoverPlacement> placements = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<(BoundType Type, BindingScope Scope), ConstraintProof> copies = new();
     private readonly Dictionary<BoundType, HoverDeclaration> builtinTypes = new(ReferenceEqualityComparer.Instance);
@@ -117,47 +117,30 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
             }
         }
 
-        foreach (var anchor in compilation.HoverAnchors)
-        {
-            if (IsDeclaration(anchor.Syntax))
-            {
-                var declaration = this.Canonical(anchor.Syntax);
-                if (!this.origins.TryGetValue(declaration, out var list))
-                {
-                    this.origins.Add(declaration, list = []);
-                }
-
-                list.Add(this.Origin(anchor.Syntax.CodeContext.SourceModule, anchor.Source, anchor.Token));
-            }
-        }
-
         // Explicit parser positions own their tokens. References supply names; selected direct calls augment those names.
         foreach (var anchor in compilation.HoverAnchors)
         {
-            this.Add(anchor.Source, anchor.Token, Effective(anchor.Syntax), anchor.Syntax is ConversionKoto ? 4 : 2);
+            this.Add(anchor.Source, anchor.Token, WrittenNames.Effective(anchor.Syntax), anchor.Syntax is ConversionKoto ? 4 : 2);
         }
 
         this.IndexVariables();
 
-        var nodes = query.BoundNodes;
-        for (var n = 0; n < nodes.Count; n++)
+        foreach (var name in this.written.Names)
         {
-            var node = nodes[n];
-            if (node.CodeContext.SourceDocument is not { } source || !this.documents.ContainsKey(source))
+            if (name.Node is not { CodeContext.SourceDocument: { } source } node || !this.documents.ContainsKey(source))
             {
                 continue;
             }
 
-            // A synthesized call names no token: a pinned call (a range's, a formatting write's) has no Method, and an unpinned one's (a
-            // loop's entry and step) spans its consumer, which owns no hover of its own. The base call that a constructor omits spans its
-            // signature, whose Name is the constructor's.
-            if (node is IdentifierNameKoto identifier && Written(source, identifier))
+            // A written callee shows its call; any other Name owns no token of the parser's but an expression's.
+            var path = WrittenNames.Effective(node);
+            if (name.Call is { } call && ReferenceEquals(path.Parent, call))
             {
-                this.Add(source, node.Span, Effective(node), 1);
+                this.Add(source, name.Place.Name, call, 3);
             }
-            else if (node is InvocationKoto call && Name(call.Method) is { } name && (name is IdentifierNameKoto named ? Written(source, named) : name is not SyntaxFormKoto || name.Span.Length == "base".Length))
+            else if (node is IdentifierNameKoto)
             {
-                this.Add(source, name.Span, call, 3);
+                this.Add(source, name.Place.Name, path, 1);
             }
         }
 
@@ -208,22 +191,6 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
         GenericsKoto { Identifier: var identifier } => Name(identifier),
         _ => null,
     };
-
-    private static bool Written(SourceDocument source, IdentifierNameKoto name)
-        => source.SourceText.AsSpan(name.Span.Start, name.Span.Length).SequenceEqual(name.IdentifierName);
-
-    private static Koto Effective(Koto syntax)
-    {
-        while (syntax.Parent is { } parent && ((parent is GenericsKoto generic && ReferenceEquals(generic.Identifier, syntax)) ||
-            (parent is MemberAccessKoto member && ReferenceEquals(member.Right, syntax)) ||
-            (parent is TypeSemanticsKoto { IsTransparentWrapper: true } wrapper && ReferenceEquals(wrapper.Type, syntax)) ||
-            (parent is OriginApplicationKoto application && ReferenceEquals(application.Type, syntax))))
-        {
-            syntax = parent;
-        }
-
-        return syntax;
-    }
 
     private BindingSymbol? ReferenceSymbol(Koto syntax) => syntax switch
     {
@@ -415,8 +382,8 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
         var owner = this.Owner(syntax);
         var source = syntax.CodeContext.SourceDocument;
         var generated = syntax is FunctionKoto { IsGenerated: true } or FunctionKoto { IsImplicitConstructor: true };
-        var origins = generated ? [] : this.origins.TryGetValue(syntax, out var fragments)
-            ? fragments.ToArray()
+        var origins = generated ? [] : this.written.Fragments(query.SymbolOf(syntax)) is { Count: > 0 } fragments
+            ? fragments.Select(x => this.Origin(x.Syntax.CodeContext.SourceModule, x.Source, x.Token)).ToArray()
             : source is null ? [] : new HoverOrigin[] { this.Origin(syntax.CodeContext.SourceModule, source, syntax.Span) };
         Array.Sort(origins, static (a, b) =>
         {
@@ -511,7 +478,7 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
     // A document's project and name are its own module's, the module it came from (CodeContext.SourceModule), which a cross-module
     // move keeps; a split declaration's fragment keeps its own document.
     private string Project(Kotonoha module)
-        => module.Url.Length != 0 ? module.Url : query.Compilation.Project.FilePath ?? query.Compilation.Project.Directory;
+        => WrittenNames.ModuleOf(query.Compilation, module);
 
     private HoverOrigin Origin(Kotonoha module, SourceDocument source, SourceSpan span)
         => new(this.Project(module), source.Path, span, module.HoverSourceName(source));

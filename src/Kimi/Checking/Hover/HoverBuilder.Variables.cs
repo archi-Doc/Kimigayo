@@ -14,46 +14,25 @@ internal sealed partial class HoverBuilder
     {
         foreach (var symbol in query.Declarations)
         {
-            if (symbol.Kind is not (BindingSymbolKind.Local or BindingSymbolKind.Parameter) || symbol.Type is not { } type ||
+            if (symbol.Kind is not (BindingSymbolKind.Local or BindingSymbolKind.Parameter) || symbol.Type is not { } type || symbol.Declaration is PropertyAccessorKoto ||
                 symbol.Declaration.CodeContext.SourceDocument is not { } source || !this.documents.TryGetValue(source, out var entries))
             {
                 continue;
             }
 
             // A parameter's symbol is declared by its function at its slot (Binding.DeclareParameter).
-            SourceSpan span;
-            Koto context;
-            FunctionParameterKoto? parameter = null;
-            if (symbol is { Kind: BindingSymbolKind.Parameter, Declaration: FunctionKoto function, Slot: var slot } && (uint)slot < (uint)function.Parameters.Count)
-            {
-                parameter = function.Parameters[slot];
-                context = parameter.Type;
-                span = parameter.InternalNameSpan;
-            }
-            else
-            {
-                context = symbol.Declaration;
-                span = context switch
-                {
-                    VariableKoto variable => variable.NameKoto.Span,
-                    SyntaxFormKoto { Akind: KotoKind.BindingPattern, Operands: [IdentifierNameKoto name, ..] } => name.Span,
-                    IdentifierNameKoto name => name.Span,
-                    _ => default,
-                };
-            }
-
+            var context = symbol is { Kind: BindingSymbolKind.Parameter, Declaration: FunctionKoto function, Slot: var slot } && (uint)slot < (uint)function.Parameters.Count
+                ? function.Parameters[slot].Type : symbol.Declaration;
             this.budget.Charge();
-            if (span.Length == 0 || query.StateOf(context) != BindingState.Resolved || query.IsRecovery(context) ||
-                !source.AsSpan().Slice(span.Start, span.Length).SequenceEqual(symbol.Name))
+            if (this.written.DeclarationOf(symbol) is not { Word: null, Places: { Length: > 0 } places } || query.StateOf(context) != BindingState.Resolved || query.IsRecovery(context))
             {
                 continue;
             }
 
             var info = this.Variable(symbol, type, context);
-            entries[span] = new(context, info, 2);
-            if (parameter is { ExternalNameSpan: { Length: > 0 } external } && external != span)
+            foreach (var place in places)
             {
-                entries[external] = new(context, info, 2);
+                entries[place.Name] = new(context, info, 2);
             }
         }
     }
@@ -146,7 +125,7 @@ internal sealed partial class HoverBuilder
 
     private HoverInfo? VariableCall(InvocationKoto syntax, HoverInfo? call)
     {
-        if (call is null || Name(syntax.Method) is not { } name || this.ReferenceSymbol(Effective(name)) is not { Kind: BindingSymbolKind.Local or BindingSymbolKind.Parameter, Type: { } type } symbol ||
+        if (call is null || Name(syntax.Method) is not { } name || this.ReferenceSymbol(WrittenNames.Effective(name)) is not { Kind: BindingSymbolKind.Local or BindingSymbolKind.Parameter, Type: { } type } symbol ||
             this.Variable(symbol, query.TypeOf(name) ?? type, syntax) is not { } variable)
         {
             return call;
