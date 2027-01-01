@@ -16,17 +16,17 @@ namespace XunitTest;
 // relation with both ends, instead of NoApplicableOverload_Kd.
 public class CallableConstraintRecordTest(ITestOutputHelper output)
 {
-    private const string Apply = "func apply<F>(f: ref/F) -> i32\n    F is Callable<() -> ref/i32>\n    let r = f()\n    return r@follow\n";
+    private const string Apply = "func apply<F is Callable<() -> ref/i32>>(f: ref/F) -> i32\n    let r = f()\n    return r@follow\n";
 
-    private const string ApplyInput = "func apply<F>(f: ref/F, x: ref/i32) -> i32\n    F is Callable<(ref/i32) -> ref/i32>\n    let r = f(x)\n    return r@follow\n";
+    private const string ApplyInput = "func apply<F is Callable<(ref/i32) -> ref/i32>>(f: ref/F, x: ref/i32) -> i32\n    let r = f(x)\n    return r@follow\n";
 
     [Theory]
     [InlineData("EnvironmentResult", Apply + "public func main() -> ()\n    let n = 7\n    let f = func [n] () => n@ref\n    let v = apply(f@ref)\n", "f@ref", "the result", "closure", "call receiver", "static", "hidden environment receiver (SPEC 8.10)")]
     [InlineData("CapturedBorrow", Apply + "public func main() -> ()\n    let n = 7\n    let f = func [n@ref] () => n\n    let v = apply(f@ref)\n", "f@ref", "the result", "borrow", "n", "static", "judged from the premises alone")]
     [InlineData("EnvironmentOverInput", ApplyInput + "public func main() -> ()\n    let n = 7\n    let f = func [n] (x: ref/i32) => n@ref\n    let m = 1\n    let v = apply(f@ref, m@ref)\n", "f@ref", "the result", "closure", "call receiver", "ref/i32", "hidden environment receiver (SPEC 8.10)")]
-    [InlineData("FixedInput", "func callIt<F>(f: uniq/F, x: ref/i32) -> i32\n    F is Callable<uniq, (ref/i32) -> ref/i32>\n    let r = f(x)\n    return r@follow\nfunc use(x: ref/i32) -> i32\n    let start: ref{x}/i32 = x\n    var c = func [var start] (n: ref{x}/i32) -> ref{x}/i32\n        let old = start\n        start = n\n        return old\n    return callIt(c@uniq, x)\npublic func main() -> ()\n    let a: i32 = 3\n    Console.writeLine(\"\\(use(a@ref))\")\n", "c@uniq", "the 1st parameter", "omitted", "ref/i32", "x", "judged from the premises alone")]
-    [InlineData("FixedParameter", "func apply<F>(f: ref/F, x: ref/i32) -> i32\n    F is Callable<(ref/i32) -> i32>\n    return f(x)\nfunc pick(x: ref{static}/i32) -> i32 => x@follow\npublic func main() -> ()\n    let m = 1\n    let v = apply(pick, m@ref)\n", "pick", "the 1st parameter", "omitted", "ref/i32", "static", "judged from the premises alone")]
-    [InlineData("FixedResult", "func callIt<F>(f: ref/F, y: ref/i32) -> i32\n    F is Callable<(ref/i32) -> ref/i32>\n    let r = f(y)\n    return r@follow\nfunc use(x: ref/i32) -> i32\n    let c = func (n: ref/i32) -> ref{x}/i32 => x\n    let local: i32 = 4\n    return callIt(c@ref, local@ref)\npublic func main() -> ()\n    let a: i32 = 3\n    Console.writeLine(\"\\(use(a@ref))\")\n", "c@ref", "the result", "expression", "x", "ref/i32", "judged from the premises alone")]
+    [InlineData("FixedInput", "func callIt<F is Callable<uniq, (ref/i32) -> ref/i32>>(f: uniq/F, x: ref/i32) -> i32\n    let r = f(x)\n    return r@follow\nfunc use(x: ref/i32) -> i32\n    let start: ref{x}/i32 = x\n    var c = func [var start] (n: ref{x}/i32) -> ref{x}/i32\n        let old = start\n        start = n\n        return old\n    return callIt(c@uniq, x)\npublic func main() -> ()\n    let a: i32 = 3\n    Console.writeLine(\"\\(use(a@ref))\")\n", "c@uniq", "the 1st parameter", "omitted", "ref/i32", "x", "judged from the premises alone")]
+    [InlineData("FixedParameter", "func apply<F is Callable<(ref/i32) -> i32>>(f: ref/F, x: ref/i32) -> i32\n    return f(x)\nfunc pick(x: ref{static}/i32) -> i32 => x@follow\npublic func main() -> ()\n    let m = 1\n    let v = apply(pick, m@ref)\n", "pick", "the 1st parameter", "omitted", "ref/i32", "static", "judged from the premises alone")]
+    [InlineData("FixedResult", "func callIt<F is Callable<(ref/i32) -> ref/i32>>(f: ref/F, y: ref/i32) -> i32\n    let r = f(y)\n    return r@follow\nfunc use(x: ref/i32) -> i32\n    let c = func (n: ref/i32) -> ref{x}/i32 => x\n    let local: i32 = 4\n    return callIt(c@ref, local@ref)\npublic func main() -> ()\n    let a: i32 = 3\n    Console.writeLine(\"\\(use(a@ref))\")\n", "c@ref", "the result", "expression", "x", "ref/i32", "judged from the premises alone")]
     [InlineData("Condition", "contract C\n    func go(self: ref/Self) -> i32\nstruct S<F>\n    public init() => ()\n    Self is C when F is Callable<() -> ref/i32>\n        public func go(self: ref/Self) -> i32 => 1\nfunc wrap<F>(f: ref/F) -> S<F> => S<F>.init()\npublic func main() -> ()\n    let n = 7\n    let f = func [n] () => n@ref\n    let v = wrap(f@ref).go()\n", "wrap(f@ref).go()", "the result", "closure", "call receiver", "static", "hidden environment receiver (SPEC 8.10)")]
     public void AnOriginOnlyCallableFailureIsTheConstraintRecord(string name, string source, string at, string member, string longerKind, string longer, string shorter, string note)
     {
@@ -70,11 +70,11 @@ public class CallableConstraintRecordTest(ITestOutputHelper output)
     [InlineData("Shelf.init(Job.init(bounded))", "Job.init(bounded)")]
     public void AnOriginOfAKeptFunctionIsNamedAtItsHolder(string use, string holder)
     {
-        const string Clause = "F is Callable<(ref/i32) -> T>\n", End = "return $abort(\"never\")\n";
-        var source = "struct Job<F>\n    public let work: F\n    public init(work: F) => self.work = work@move\n    public func lend<T>(self: ref/Self) -> T\n        " + Clause + "        " + End +
-            "struct Shelf<T, F>\n    " + Clause + "    public let job: Job<F>\n    public init(job: Job<F>) => self.job = job@move\n" +
-            "func give<T, F>(job: ref/Job<F>) -> T\n    " + Clause + "    " + End + "func take<T, F>(job: F) -> T\n    " + Clause + "    " + End +
-            "func bounded(n: ref/i32) -> ref{origin s}/i32\n    n outlives s\n    return n\npublic func main() -> ()\n    let r = " + use + "\n";
+        const string Clause = "F is Callable<(ref/i32) -> T>", End = "return $abort(\"never\")\n";
+        var source = "struct Job<F>\n    public let work: F\n    public init(work: F) => self.work = work@move\n    public func lend<T>(self: ref/Self) -> T\n        " + Clause + "\n        " + End +
+            "struct Shelf<T, " + Clause + ">\n    public let job: Job<F>\n    public init(job: Job<F>) => self.job = job@move\n" +
+            "func give<T, " + Clause + ">(job: ref/Job<F>) -> T\n    " + End + "func take<T, " + Clause + ">(job: F) -> T\n    " + End +
+            "func bounded {origin s} (n: ref/i32) -> ref{s}/i32\n    n outlives s\n    return n\npublic func main() -> ()\n    let r = " + use + "\n";
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal(nameof(DiagnosticCode.UnprovenConstraint_Kd), error.Code);
         Assert.Contains($"outlives the omitted Origin of {holder};", error.Note, StringComparison.Ordinal);
@@ -86,7 +86,7 @@ public class CallableConstraintRecordTest(ITestOutputHelper output)
     [Fact]
     public void AnUnknownCallableProofNeverSelectsAnotherCandidate()
     {
-        var source = "alias One\nalias Two\ninternal group One\n    internal func apply<F>(f: ref/F) -> i32\n        F is Callable<() -> ref/i32>\n        let r = f()\n        return r@follow\ninternal group Two\n    internal func apply<F>(f: ref/F, extra: i32 = 0) -> i32 => 0\npublic func main() -> ()\n    let n = 7\n    let f = func [n] () => n@ref\n    let v = apply(f@ref)\n";
+        var source = "alias One\nalias Two\ninternal group One\n    internal func apply<F is Callable<() -> ref/i32>>(f: ref/F) -> i32\n        let r = f()\n        return r@follow\ninternal group Two\n    internal func apply<F>(f: ref/F, extra: i32 = 0) -> i32 => 0\npublic func main() -> ()\n    let n = 7\n    let f = func [n] () => n@ref\n    let v = apply(f@ref)\n";
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.UnprovenConstraint_Kd), "f@ref"), (error.Code, Text(source, error.Span)));
     }
@@ -97,10 +97,10 @@ public class CallableConstraintRecordTest(ITestOutputHelper output)
     // evidence, and the candidate stays inapplicable (10.8 Solving). A written header is judged the same (an1-i; dev dropped it). A header
     // whose result leaves V unbound is refused for that slot alone (10.6, 10.8), with no header record of its own.
     [Theory]
-    [InlineData("struct H<U>\n    public func each<F>(f: ref/F) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\nfunc go<T>() -> i32\n    let g = func (x: B) -> i32 => 1\n    return H<T>.each(g@ref)\n", "H<T>.each(g@ref)", nameof(DiagnosticCode.UnprovenConstraint_Kd))]
-    [InlineData("func each<V, F>(v: ref/V, f: ref/F) -> i32\n    F is Callable<ref, (V) -> i32>\n    return 1\nfunc go<T>(t: ref/T) -> i32\n    let g = func (x: B) -> i32 => 1\n    return each(t, g@ref)\n", "each(t, g@ref)", nameof(DiagnosticCode.NoApplicableOverload_Kd))]
-    [InlineData("struct H<U>\n    public func each<F>(f: ref/F) -> i32\n        F is Callable<ref, (U) -> i32>\n        return 1\nfunc go<T>() -> i32\n    return H<T>.each(func (x: B) -> i32 => 1)\n", "H<T>.each(func (x: B) -> i32 => 1)", nameof(DiagnosticCode.UnprovenConstraint_Kd))]
-    [InlineData("struct H<U>\n    public func each<F, V>(f: ref/F) -> i32\n        F is Callable<ref, (U) -> V>\n        return 1\nfunc go<T>() -> i32\n    return H<T>.each(func (x: B) => 1)\n", "H<T>.each(func (x: B) => 1)", nameof(DiagnosticCode.UnboundTypeArgument_Kd))]
+    [InlineData("struct H<U>\n    public func each<F is Callable<ref, (U) -> i32>>(f: ref/F) -> i32\n        return 1\nfunc go<T>() -> i32\n    let g = func (x: B) -> i32 => 1\n    return H<T>.each(g@ref)\n", "H<T>.each(g@ref)", nameof(DiagnosticCode.UnprovenConstraint_Kd))]
+    [InlineData("func each<V, F is Callable<ref, (V) -> i32>>(v: ref/V, f: ref/F) -> i32\n    return 1\nfunc go<T>(t: ref/T) -> i32\n    let g = func (x: B) -> i32 => 1\n    return each(t, g@ref)\n", "each(t, g@ref)", nameof(DiagnosticCode.NoApplicableOverload_Kd))]
+    [InlineData("struct H<U>\n    public func each<F is Callable<ref, (U) -> i32>>(f: ref/F) -> i32\n        return 1\nfunc go<T>() -> i32\n    return H<T>.each(func (x: B) -> i32 => 1)\n", "H<T>.each(func (x: B) -> i32 => 1)", nameof(DiagnosticCode.UnprovenConstraint_Kd))]
+    [InlineData("struct H<U>\n    public func each<F is Callable<ref, (U) -> V>, V>(f: ref/F) -> i32\n        return 1\nfunc go<T>() -> i32\n    return H<T>.each(func (x: B) => 1)\n", "H<T>.each(func (x: B) => 1)", nameof(DiagnosticCode.UnboundTypeArgument_Kd))]
     public void ALoneCandidatesUnknownPartIsItsObligation(string program, string at, string code)
     {
         var source = "struct B\n    public init() => ()\n" + program + "public func main() => ()\n";
@@ -134,7 +134,7 @@ public class CallableConstraintRecordTest(ITestOutputHelper output)
     [Fact]
     public void ADeferredSelectionBoundAgainKeepsItsRecord()
     {
-        var source = "func apply2<F, G>(f: ref/F, g: ref/G, extra: i32 = 0) -> i32\n    F is Callable<() -> ref/i32>\n    G is Callable<(i32) -> i32>\n    let r = f()\n    return g(r@follow)\npublic func main() -> ()\n    let n = 7\n    let f = func [n] () => n@ref\n    let v = apply2(f@ref, func (k: i32) -> i32 => k + 1)\n    let w = apply2(f@ref, func (k: i32) -> i32 => k + 2)\n    Console.writeLine(\"\\(v) \\(w)\")\n";
+        var source = "func apply2<F is Callable<() -> ref/i32>, G is Callable<(i32) -> i32>>(f: ref/F, g: ref/G, extra: i32 = 0) -> i32\n    let r = f()\n    return g(r@follow)\npublic func main() -> ()\n    let n = 7\n    let f = func [n] () => n@ref\n    let v = apply2(f@ref, func (k: i32) -> i32 => k + 1)\n    let w = apply2(f@ref, func (k: i32) -> i32 => k + 2)\n    Console.writeLine(\"\\(v) \\(w)\")\n";
         var output = DiagnosticCorpus.Check(source);
         Assert.False(output.Accepted);
         Assert.Equal(2, output.Diagnostics.Length);
@@ -148,7 +148,7 @@ public class CallableConstraintRecordTest(ITestOutputHelper output)
     [InlineData(", extra: i32 = 0, more: i32 = 0", true)]
     public void AnUnknownOwnedProofIsOwedByTheSelectedCandidate(string defaults, bool owed)
     {
-        var source = "alias One\nalias Two\ninternal group One\n    internal func apply<T, G>(v: T, g: ref/G, extra: i32 = 0) -> i32\n        T is Owned\n        G is Callable<(i32) -> i32>\n        return g(1)\ninternal group Two\n    internal func apply<T, G>(v: T, g: ref/G" + defaults + ") -> i32 => 0\n" +
+        var source = "alias One\nalias Two\ninternal group One\n    internal func apply<T is Owned, G is Callable<(i32) -> i32>>(v: T, g: ref/G, extra: i32 = 0) -> i32\n        return g(1)\ninternal group Two\n    internal func apply<T, G>(v: T, g: ref/G" + defaults + ") -> i32 => 0\n" +
             "func caller(p: ref/i32) -> i32 => apply(p, func (k: i32) -> i32 => k + 1)\npublic func main() => ()\n";
         var output = DiagnosticCorpus.Check(source);
         Assert.Equal(!owed, output.Accepted);
@@ -175,8 +175,8 @@ public class CallableConstraintRecordTest(ITestOutputHelper output)
     // written Type (f2-3) and at a Function Item reference (f2-4, whose record named only the clause before: a SPEC-faithful change of
     // evidence, the more precise record, not a weakening); each twin binds F to a signature that fits.
     [Theory]
-    [InlineData("struct H<F>\n    F is Callable<(ref/i32) -> i32>\n    public init() => ()\nfunc use(h: ref/{0}) -> i32 => 0\npublic func main() => ()\n", "H<{0}>")]
-    [InlineData("func pick<F>() -> i32\n    F is Callable<(ref/i32) -> i32>\n    return 0\npublic func main() -> ()\n    let p = {0}\n", "pick<{0}>")]
+    [InlineData("struct H<F is Callable<(ref/i32) -> i32>>\n    public init() => ()\nfunc use(h: ref/{0}) -> i32 => 0\npublic func main() => ()\n", "H<{0}>")]
+    [InlineData("func pick<F is Callable<(ref/i32) -> i32>>() -> i32\n    return 0\npublic func main() -> ()\n    let p = {0}\n", "pick<{0}>")]
     public void ACallableClauseIsRecordedFromItsProof(string template, string form)
     {
         var use = string.Format(CultureInfo.InvariantCulture, form, "(ref{static}/i32) -> i32");
@@ -193,12 +193,12 @@ public class CallableConstraintRecordTest(ITestOutputHelper output)
     // the clause list's combined verdict: the first Unknown clause F, whose U fact gives the member, also when a later clause is Unknown
     // (G, another Callable clause; T, an Owned clause without a U fact). Before, the later clause's record replaced F's.
     [Theory]
-    [InlineData("    G is Callable<(ref/i32) -> i32>\n", "(ref{static}/i32) -> i32")]
-    [InlineData("    G is Owned\n", "T")]
+    [InlineData("G is Callable<(ref/i32) -> i32>", "(ref{static}/i32) -> i32")]
+    [InlineData("G is Owned", "T")]
     public void AReferencesRecordIsItsFirstClauseAtTheVerdict(string second, string argument)
     {
         var use = $"pick<(ref{{static}}/i32) -> i32, {argument}>";
-        var source = "func pick<F, G>() -> i32\n    F is Callable<(ref/i32) -> i32>\n" + second + "    return 0\n" +
+        var source = "func pick<F is Callable<(ref/i32) -> i32>, " + second + ">() -> i32\n    return 0\n" +
             "func use<T>(x: T) -> i32\n    let p = " + use + "\n    return 0\npublic func main() => ()\n";
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.UnprovenConstraint_Kd), DiagnosticCategory.Proof, use), (error.Code, error.Category, Text(source, error.Span)));
@@ -233,10 +233,10 @@ public class CallableConstraintRecordTest(ITestOutputHelper output)
 
     // SPEC 8.10, 10.7: the counterparts whose contracts hold run: a Copied result, and a result over the per-call input.
     [Theory]
-    [InlineData("Copied", "func apply<F>(f: ref/F) -> i32\n    F is Callable<() -> i32>\n    return f()\nlet n = 7\nlet f = func [n] () => n\nrequire apply(f@ref) == 7 else => $abort(\"copied\")")]
+    [InlineData("Copied", "func apply<F is Callable<() -> i32>>(f: ref/F) -> i32\n    return f()\nlet n = 7\nlet f = func [n] () => n\nrequire apply(f@ref) == 7 else => $abort(\"copied\")")]
     [InlineData("PerCallInput", ApplyInput + "let m = 5\nlet f = func (x: ref/i32) => x\nrequire apply(f@ref, m@ref) == 5 else => $abort(\"input\")")]
-    [InlineData("AnyBorrowParameter", "func apply<F>(f: ref/F, x: ref/i32) -> i32\n    F is Callable<(ref/i32) -> i32>\n    return f(x)\nfunc pick(x: ref/i32) -> i32 => x@follow\nlet m = 4\nrequire apply(pick, m@ref) == 4 else => $abort(\"parameter\")")]
-    [InlineData("Waiting", "func apply2<F, G>(f: ref/F, g: ref/G) -> i32\n    F is Callable<() -> i32>\n    G is Callable<(i32) -> i32>\n    return g(f())\nlet n = 7\nlet f = func [n] () => n\nrequire apply2(f@ref, func (k: i32) -> i32 => k + 1) + apply2(f@ref, func (k) => k + 2) == 17 else => $abort(\"waiting\")")]
+    [InlineData("AnyBorrowParameter", "func apply<F is Callable<(ref/i32) -> i32>>(f: ref/F, x: ref/i32) -> i32\n    return f(x)\nfunc pick(x: ref/i32) -> i32 => x@follow\nlet m = 4\nrequire apply(pick, m@ref) == 4 else => $abort(\"parameter\")")]
+    [InlineData("Waiting", "func apply2<F is Callable<() -> i32>, G is Callable<(i32) -> i32>>(f: ref/F, g: ref/G) -> i32\n    return g(f())\nlet n = 7\nlet f = func [n] () => n\nrequire apply2(f@ref, func (k: i32) -> i32 => k + 1) + apply2(f@ref, func (k) => k + 2) == 17 else => $abort(\"waiting\")")]
     public void ContractsThatHoldRun(string name, string source)
         => ScalarEmissionTest.EmitFixture("CallableConstraintRecord" + name, source, string.Empty);
 
@@ -246,7 +246,7 @@ public class CallableConstraintRecordTest(ITestOutputHelper output)
     [Fact]
     public void WarmWaitingCallableSelectionAllocatesNothing()
     {
-        var c = MinimalEmissionTest.Analyze("alias One\nalias Two\ninternal group One\n    internal func apply2<F, G>(f: ref/F, g: ref/G) -> i32\n        F is Callable<() -> i32>\n        G is Callable<(i32) -> i32>\n        return g(f())\ninternal group Two\n    internal func apply2<F, G>(f: ref/F, g: ref/G, extra: i32 = 0) -> i32\n        F is Callable<() -> i32>\n        G is Callable<(i32) -> i32>\n        return 0\nlet n = 7\nlet f = func [n] () => n\nrequire apply2(f@ref, func (k: i32) -> i32 => k + 1) + apply2(f@ref, func (k) => k + 2) == 17 else => $abort(\"warm\")");
+        var c = MinimalEmissionTest.Analyze("alias One\nalias Two\ninternal group One\n    internal func apply2<F is Callable<() -> i32>, G is Callable<(i32) -> i32>>(f: ref/F, g: ref/G) -> i32\n        return g(f())\ninternal group Two\n    internal func apply2<F is Callable<() -> i32>, G is Callable<(i32) -> i32>>(f: ref/F, g: ref/G, extra: i32 = 0) -> i32\n        return 0\nlet n = 7\nlet f = func [n] () => n\nrequire apply2(f@ref, func (k: i32) -> i32 => k + 1) + apply2(f@ref, func (k) => k + 2) == 17 else => $abort(\"warm\")");
         var valid = true;
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete));
         Assert.True(c.Binding.CheckStartup(OutputKind.Application).IsComplete);
@@ -255,7 +255,7 @@ public class CallableConstraintRecordTest(ITestOutputHelper output)
     }
 
     private static string Apply2(string other, string waiting)
-        => "alias One\nalias Two\ninternal group One\n    internal func apply2<F, G>(f: ref/F, g: ref/G, extra: i32 = 0) -> i32\n        F is Callable<() -> ref/i32>\n        G is Callable<(i32) -> i32>\n        let r = f()\n        return g(r@follow)\n" + other +
+        => "alias One\nalias Two\ninternal group One\n    internal func apply2<F is Callable<() -> ref/i32>, G is Callable<(i32) -> i32>>(f: ref/F, g: ref/G, extra: i32 = 0) -> i32\n        let r = f()\n        return g(r@follow)\n" + other +
             "public func main() -> ()\n    let n = 7\n    let f = func [n] () => n@ref\n    let v = apply2(f@ref, " + waiting + ")\n    Console.writeLine(\"\\(v)\")\n";
 
     private static string Text(string source, SourceSpan? span) => span is { } value ? source.Substring(value.Start, value.Length) : string.Empty;

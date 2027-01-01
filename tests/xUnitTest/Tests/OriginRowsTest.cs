@@ -20,22 +20,22 @@ public sealed partial class OriginRowsTest
 
     private const string Main = "public func main() => ()\n";
 
-    private const string Pick = "func pick(x: ref{origin s}/i32, y: ref{s}/i32) -> i32 => x@follow\n";
+    private const string Pick = "func pick {origin s} (x: ref{s}/i32, y: ref{s}/i32) -> i32 => x@follow\n";
 
     // A default whose Type is well formed only when `b outlives a` (PLAN G277 (1)).
-    private const string Put2 = "func put2(slot: uniq/ref{origin a}/i32, v: ref{origin b}/i32, w: Option<ref{a}/ref{b}/i32> = .None)\n" +
+    private const string Put2 = "func put2 {origin a, origin b} (slot: uniq/ref{a}/i32, v: ref{b}/i32, w: Option<ref{a}/ref{b}/i32> = .None)\n" +
         "    slot@follow = v\n";
 
     // Pick in a group, for callers a top-level function does not reach (a group's or struct's member).
-    private const string Util = "group Util\n    public func pick(x: ref{origin s}/i32, y: ref{s}/i32) -> i32 => x@follow\n";
+    private const string Util = "group Util\n    public func pick {origin s} (x: ref{s}/i32, y: ref{s}/i32) -> i32 => x@follow\n";
 
     // A Closure storing a Borrow of an environment binding through a captured exclusive reference (2a0-D's rv/env-store), under an
     // Exclusive receiver and, consuming another capture, under `owner/Self`.
-    private const string EnvStore = "func store(target: uniq/ref{origin t}/i32, value: ref{t}/i32) -> ()\n    target@follow = value\n" +
-        "func g(x: i32, target: uniq/ref{origin t}/i32) -> ()\n    var f = func [x, target] () => store(target, value: x@ref)\n    f()\n";
+    private const string EnvStore = "func store {origin t} (target: uniq/ref{t}/i32, value: ref{t}/i32) -> ()\n    target@follow = value\n" +
+        "func g(x: i32, target: uniq/ref/i32) -> ()\n    var f = func [x, target] () => store(target, value: x@ref)\n    f()\n";
 
-    private const string EnvStoreConsuming = "func store(target: uniq/ref{origin t}/i32, value: ref{t}/i32) -> ()\n    target@follow = value\n" +
-        "func consume(s: string) => ()\nfunc g(x: i32, target: uniq/ref{origin t}/i32, s: string) -> ()\n    let f = func [x, target, s@move] ()\n" +
+    private const string EnvStoreConsuming = "func store {origin t} (target: uniq/ref{t}/i32, value: ref{t}/i32) -> ()\n    target@follow = value\n" +
+        "func consume(s: string) => ()\nfunc g(x: i32, target: uniq/ref/i32, s: string) -> ()\n    let f = func [x, target, s@move] ()\n" +
         "        consume(s@move)\n        store(target, value: x@ref)\n    f@move()\n";
 
     // A struct whose Field initializer forms rows, with two constructors (2a0-D F2; the review's f2-init-two-ctors).
@@ -53,7 +53,7 @@ public sealed partial class OriginRowsTest
     private const string AtU = "    let u = two(t, wo)\n    let g: Option<ref{u}/i32> = .Some(wy)\n    return 0\n";
 
     // m0 of ring has the lower end x0 alone, so t gives u nothing and is read as what the call recorded.
-    private const string Ring = "func ring(wb: ref{origin x0}/i32) -> ref{origin m0}/i32\n    m0 outlives x0\n    return $abort(\"no\")\nfunc two(p: ref{origin w0}/i32, q: ref{w0}/i32) -> ref{w0}/i32 => p\nfunc f(wb: ref{origin b}/i32, wo: ref{origin o}/i32, wy: ref{origin y}/i32) -> i32\n#    let t = ring(wb)\n" +
+    private const string Ring = "func ring {origin m0} (wb: ref/i32) -> ref{m0}/i32\n    m0 outlives wb\n    return $abort(\"no\")\nfunc two {origin w0} (p: ref{w0}/i32, q: ref{w0}/i32) -> ref{w0}/i32 => p\nfunc f(wb: ref/i32, wo: ref/i32, wy: ref/i32) -> i32\n#    let t = ring(wb)\n" +
         AtU;
 
     // SPEC 15.6.1: in the library, the milestones, the goldens and the accepting SPEC variants, each Origin row lies once in the slice of the
@@ -61,7 +61,8 @@ public sealed partial class OriginRowsTest
     // body's slice builds, so no contract breaks (the view throws, BU-102), and no row names another declaration's universal atom (+cen: I-1's
     // shape, closed by G216 (a) U3a-r, and a Value call's `null`, closed by PLAN G584, were its producers; neither occurs in them). A row's
     // ends are read as the view reads them, at the row's Condition (Binding.RowEndAtomIn): where a `let` region has a value per Semantics case
-    // (RS-7f c1b-2), a row whose two ends read as one Origin there is no row (golden/cases' wPartial, `w outlives x` where s is uniq).
+    // (RS-7f c1b-2), a row whose two ends read as one Origin there is no row (golden/cases' wPartial, `w outlives x` where s is uniq). Nor is
+    // one of the call that an index's use does not select (DECISIONS R7-M604, Rule 3: Milestone27's `counts[0] = ..`).
     [Fact]
     public void EachCensusRowLiesOnceInTheSliceOfItsBody()
     {
@@ -81,7 +82,7 @@ public sealed partial class OriginRowsTest
                 var shorter = slice.Atoms[c.Binding.RowEndAtomIn(o, o.Shorter!)];
                 var count = slice.Rows.Take(slice.LayerStart).Count(x => x.Site == SourceRef.Of(o.Site ?? o.Use) && slice.Atoms[x.Longer] == longer &&
                     slice.Atoms[x.Shorter] == shorter && x.Equality == o.Equality && ReferenceEquals(x.Destination, o.Type));
-                Assert.True(count == (ReferenceEquals(longer.Atom, shorter.Atom) ? 0 : 1), $"{name}: {count} rows at {o.Use}");
+                Assert.True(count == (ReferenceEquals(longer.Atom, shorter.Atom) || c.Binding.IsUnselected(o.Use) ? 0 : 1), $"{name}: {count} rows at {o.Use}");
             }
 
             // PLAN G215: every layer with rows has a constructor whose slice includes them.
@@ -131,8 +132,8 @@ public sealed partial class OriginRowsTest
     // formation, so the declaration alone is complete; a use proves it.
     [InlineData("struct Pair {origin a, origin b}\n    public let x: ref{a}/ref{b}/i32\n    public init(x: ref{a}/ref{b}/i32) => self.x = x\n", true)]
     [InlineData("struct Pair {origin a, origin b}\n    public let p: ref{a}/i32\n    public init(p: ref{a}/i32) => self.p = p\n    public computed y: Option<ref{a}/ref{b}/i32>\n        get() => Option.None\n", true)]
-    [InlineData("contract C\n    func f(x: ref{origin a}/ref{origin b}/i32) -> i32\n", true)]
-    [InlineData("open struct Base\n    public init() => ()\n    public virtual func f(self: objref/Self, x: ref{origin a}/ref{origin b}/i32) -> i32 => 0\nstruct Derived : Base\n    public init() : base() => ()\n    override func f(self: objref/Self, x: ref{a}/ref{b}/i32) -> i32 => 1\n", true)]
+    [InlineData("contract C\n    func f(x: ref/ref/i32) -> i32\n", true)]
+    [InlineData("open struct Base\n    public init() => ()\n    public virtual func f(self: objref/Self, x: ref/ref/i32) -> i32 => 0\nstruct Derived : Base\n    public init() : base() => ()\n    override func f(self: objref/Self, x: ref/ref/i32) -> i32 => 1\n", true)]
     [InlineData("func leak(a: ref/i32) -> i32\n    func put(slot: uniq/Array<ref{a}/i32>) -> i32 => 0\n    return 0\n", true)]
     [InlineData("func leak(a: ref/i32) -> i32\n    func k(cb: (ref/ref{a}/i32) -> Option<ref/ref{a}/i32>) -> i32 => 0\n    return 0\n", true)]
     [InlineData("func leak(a: ref/i32) -> i32\n    func k(cb: (ref/i32) -> Option<ref/ref{a}/i32>) -> i32 => 0\n    return 0\n", false)]
@@ -150,8 +151,8 @@ public sealed partial class OriginRowsTest
     [Fact]
     public void ASpecializationsSignatureRowsAreADeclarations()
     {
-        var c = MirBuildTest.Compile("func f<T>(x: ref{origin a}/ref{origin b}/T) -> i32 => 0\n" +
-            "specialize func f<i32>(x: ref{a}/ref{b}/i32) -> i32 => 1\n" + Main);
+        var c = MirBuildTest.Compile("func f<T>(x: ref/ref/T) -> i32 => 0\n" +
+            "specialize func f<i32>(x: ref/ref/i32) -> i32 => 1\n" + Main);
         Assert.True(c.Binding.Result.IsComplete);
         Assert.DoesNotContain(Rows(c, false), static x => Within(x.Use, static y => y is FunctionKoto { IsSpecialization: true }));
         TheViewBuilds(c);
@@ -221,7 +222,7 @@ public sealed partial class OriginRowsTest
     [Fact]
     public void ALayersIdentityPremiseHoldsInEachOfItsCases()
     {
-        var c = MirBuildTest.Compile("struct D<s/T, U> {origin c, origin q}\n    s is owner or ref\n    U is s{c}/i32\n    public let z: Option<ref{q}/s{c}/i32>\n" +
+        var c = MirBuildTest.Compile("struct D<s/T, U is s{c}/i32> {origin c, origin q}\n    s is owner or ref\n    public let z: Option<ref{q}/s{c}/i32>\n" +
             "    public let n: i32 = 0\n    public init(z: Option<ref{q}/s{c}/i32>) => self.z = z@move\n" + Main);
         Assert.True(c.Binding.Result.IsComplete, string.Join(", ", c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}")));
         var init = Bodies(c).Single(IsProgramConstructor);
@@ -401,7 +402,7 @@ public sealed partial class OriginRowsTest
         var compared = 0;
         foreach (var (name, c, library) in Census().Append(("layer", MirBuildTest.Compile(InitPremise + Main), false)))
         {
-            foreach (var o in Rows(c, library).Where(static x => x.Body.IsBody))
+            foreach (var o in Rows(c, library).Where(x => x.Body.IsBody && !c.Binding.IsUnselected(x.Use)))
             {
                 var slice = c.Types.OriginRows(o.Body);
                 var (longer, shorter) = (Atom(c, o.Body, o.Longer!, o.Use), Atom(c, o.Body, o.Shorter!, o.Use));
@@ -410,7 +411,7 @@ public sealed partial class OriginRowsTest
                     continue;
                 }
 
-                var row = slice.Rows.First(x => x.Site == SourceRef.Of(o.Use) && slice.Atoms[x.Longer] == longer && slice.Atoms[x.Shorter] == shorter);
+                var row = slice.Rows.First(x => x.Site == SourceRef.Of(o.Site ?? o.Use) && slice.Atoms[x.Longer] == longer && slice.Atoms[x.Shorter] == shorter);
                 var oracle = Entails(c, o.Body, longer.Atom, shorter.Atom, row.Cases.Fixed) &&
                     (!o.Equality || Entails(c, o.Body, shorter.Atom, longer.Atom, row.Cases.Fixed));
                 Assert.True(oracle == c.Binding.IsVerifiedOriginObligation(o), $"{name}: {o.Use} {longer.Atom.Name} >= {shorter.Atom.Name}");
@@ -601,14 +602,14 @@ public sealed partial class OriginRowsTest
     // (The blind reader names g, the chain's first relation.) From a lower bound alone it is recorded as nothing: u is wo's o, neither wb's b nor less, and wy needs `y outlives o`.
     // Labels, blind: .85 / .85, .85 (1225-m-rc), .78, .86, .87, .78 / .70 (1225-m-ru, recorded-both-v 1225ds).
     [Theory]
-    [InlineData("open-v", CallOriginRelationTest.Takes + "struct Two {origin p, origin q}\n    public let u: Option<ref{p}/i32>\n    public let w: Option<ref{q}/i32>\nfunc two<s2/U>(wa: s2{origin a0}/U) -> Two{p: a0, q: origin r}\n    s2 is owner or ref\n    a0 outlives r\n    return $abort(\"no\")\nfunc f<s/T>(wa: s{origin a}/i32, wy: ref{origin y}/i32, hc: C{origin c}, k: Option<ref{c}/s{a}/i32>) -> i32\n    s is owner or ref\n    y outlives a\n#    let t: Two{p: origin hP, q: origin hQ} = two(wa@move)\n    let z: Option<ref{hP}/i32> = .None\n    let u: Option<ref{c}/i32> = z\n    let g: Option<ref{hQ}/i32> = .Some(wy)\n    return 0\n", "    y outlives c\n", "")]
-    [InlineData("open-i", CallOriginRelationTest.Takes + "struct Two {origin p, origin q}\n    public let u: Option<ref{p}/i32>\n    public let w: Option<ref{q}/i32>\nfunc two<s2/U>(wa: s2{origin a0}/U) -> Two{p: a0, q: origin r}\n    s2 is owner or ref\n    a0 outlives r\n    return $abort(\"no\")\nfunc f<s/T>(wa: s{origin a}/i32, wy: ref{origin y}/i32, hc: C{origin c}, k: Option<ref{c}/s{a}/i32>) -> i32\n    s is owner or ref\n    y outlives a\n#    let t: Two{p: origin hP, q: origin hQ} = two(wa@move)\n    let z: Option<ref{hP}/i32> = .None\n    let u: Option<ref{c}/i32> = z\n    let g: Option<ref{hQ}/i32> = .Some(wy)\n    return 0\n", "", "UnprovenOriginRelation_Kd: let u: Option<ref{c}/i32> = z")]
-    [InlineData("open-let-i", CallOriginRelationTest.Waits + CallOriginRelationTest.Takes + "func pick<s2/U>(wa: s2{origin a0}/U, we: Option<ref{a0}/i32>) -> ref{origin x0}/i32\n    s2 is owner or ref\n    a0 outlives x0\n    return $abort(\"no\")\nfunc f<s/T>(wa: s{origin a}/i32, wy: ref{origin y}/i32, hc: C{origin c}) -> i32\n    s is owner or ref\n    y outlives a\n    let b: Option<D{origin q}> = .None\n    let e: Option<ref{q}/i32> = .None\n    let t = pick(wa@move, e)\n    let u: Option<ref{c}/i32> = e\n" + CallOriginRelationTest.SomeWy, "", "UnprovenOriginRelation_Kd: let u: Option<ref{c}/i32> = e")]
-    [InlineData("recorded-v", Ring, "    y outlives o\n", "")]
-    [InlineData("recorded-both-v", Ring, "    y outlives o\n    b outlives o\n", "")]
-    [InlineData("recorded-through-v", Ring, "    y outlives b\n    b outlives o\n", "")]
-    [InlineData("recorded-case-v", "func ring<s2/U>(wa: s2{origin x0}/U, wb: ref{x0}/i32) -> ref{origin m0}/i32\n    s2 is owner or ref\n    m0 outlives x0\n    return $abort(\"no\")\nfunc two(p: ref{origin w0}/i32, q: ref{w0}/i32) -> ref{w0}/i32 => p\nfunc f<s/T>(wa: s{origin a}/i32, wb: ref{origin b}/i32, wo: ref{origin o}/i32, wy: ref{origin y}/i32) -> i32\n    s is owner or ref\n#    let t = ring(wa@move, wb)\n" + AtU, "    y outlives o\n", "")]
-    [InlineData("recorded-i", Ring, "    y outlives b\n", "UnprovenOriginRelation_Kd: let g: Option<ref{u}/i32> = .Some(wy)")]
+    [InlineData("open-v", CallOriginRelationTest.Takes + "struct Two {origin p, origin q}\n    public let u: Option<ref{p}/i32>\n    public let w: Option<ref{q}/i32>\nfunc two<s2/U> {origin a0, origin r} (wa: s2{a0}/U) -> Two{p: a0, q: r}\n    s2 is owner or ref\n    a0 outlives r\n    return $abort(\"no\")\nfunc f<s/T> {origin a, origin c} (wa: s{a}/i32, wy: ref/i32, hc: C{c}, k: Option<ref{c}/s{a}/i32>) -> i32\n    s is owner or ref\n    wy outlives a\n#    let t: Two{p: origin hP, q: origin hQ} = two(wa@move)\n    let z: Option<ref{hP}/i32> = .None\n    let u: Option<ref{c}/i32> = z\n    let g: Option<ref{hQ}/i32> = .Some(wy)\n    return 0\n", "    wy outlives c\n", "")]
+    [InlineData("open-i", CallOriginRelationTest.Takes + "struct Two {origin p, origin q}\n    public let u: Option<ref{p}/i32>\n    public let w: Option<ref{q}/i32>\nfunc two<s2/U> {origin a0, origin r} (wa: s2{a0}/U) -> Two{p: a0, q: r}\n    s2 is owner or ref\n    a0 outlives r\n    return $abort(\"no\")\nfunc f<s/T> {origin a, origin c} (wa: s{a}/i32, wy: ref/i32, hc: C{c}, k: Option<ref{c}/s{a}/i32>) -> i32\n    s is owner or ref\n    wy outlives a\n#    let t: Two{p: origin hP, q: origin hQ} = two(wa@move)\n    let z: Option<ref{hP}/i32> = .None\n    let u: Option<ref{c}/i32> = z\n    let g: Option<ref{hQ}/i32> = .Some(wy)\n    return 0\n", "", "UnprovenOriginRelation_Kd: let u: Option<ref{c}/i32> = z")]
+    [InlineData("open-let-i", CallOriginRelationTest.Waits + CallOriginRelationTest.Takes + "func pick<s2/U> {origin a0, origin x0} (wa: s2{a0}/U, we: Option<ref{a0}/i32>) -> ref{x0}/i32\n    s2 is owner or ref\n    a0 outlives x0\n    return $abort(\"no\")\nfunc f<s/T> {origin a} (wa: s{a}/i32, wy: ref/i32, hc: C) -> i32\n    s is owner or ref\n    wy outlives a\n    let b: Option<D{origin q}> = .None\n    let e: Option<ref{q}/i32> = .None\n    let t = pick(wa@move, e)\n    let u: Option<ref{hc.s}/i32> = e\n" + CallOriginRelationTest.SomeWy, "", "UnprovenOriginRelation_Kd: let u: Option<ref{hc.s}/i32> = e")]
+    [InlineData("recorded-v", Ring, "    wy outlives wo\n", "")]
+    [InlineData("recorded-both-v", Ring, "    wy outlives wo\n    wb outlives wo\n", "")]
+    [InlineData("recorded-through-v", Ring, "    wy outlives wb\n    wb outlives wo\n", "")]
+    [InlineData("recorded-case-v", "func ring<s2/U> {origin x0, origin m0} (wa: s2{x0}/U, wb: ref{x0}/i32) -> ref{m0}/i32\n    s2 is owner or ref\n    m0 outlives x0\n    return $abort(\"no\")\nfunc two {origin w0} (p: ref{w0}/i32, q: ref{w0}/i32) -> ref{w0}/i32 => p\nfunc f<s/T>(wa: s/i32, wb: ref/i32, wo: ref/i32, wy: ref/i32) -> i32\n    s is owner or ref\n#    let t = ring(wa@move, wb)\n" + AtU, "    wy outlives wo\n", "")]
+    [InlineData("recorded-i", Ring, "    wy outlives wb\n", "UnprovenOriginRelation_Kd: let g: Option<ref{u}/i32> = .Some(wy)")]
     public void ARegionWithoutACandidateIsReadAsRecordedInEachCase(string form, string program, string given, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program.Replace("#", given, StringComparison.Ordinal) + Main, records);
 
@@ -665,13 +666,13 @@ public sealed partial class OriginRowsTest
             "    let e2: Option<t{r}/ref{b}/i32> = .None\n    let d = func [r@move] () -> ref{x}/i32 => r\n    return 0\n" + Main,
         "same-up-v" => "func f<s/T>(a: ref/i32, b: ref/i32, x: ref/i32) -> i32\n    s is owner or ref\n    a outlives x\n    var r: ref/i32 = a\n" +
             "    let d = func [r@move] () -> ref{x}/i32 => r\n    return 0\n" + Main,
-        "id-pair-v" => "func f<s/T, U>(t: ref{origin b}/T, x: ref{origin c}/i32) -> i32\n    s is owner or ref\n    U is s{c}/T\n    c outlives b\n" +
-            "    let d = func () -> i32\n        let w: Option<ref{b}/U> = .None\n        return 0\n    return 0\n" + Main,
+        "id-pair-v" => "func f<s/T, U is s{x}/T>(t: ref/T, x: ref/i32) -> i32\n    s is owner or ref\n    x outlives t\n" +
+            "    let d = func () -> i32\n        let w: Option<ref{t}/U> = .None\n        return 0\n    return 0\n" + Main,
         _ when program.StartsWith("taken ", StringComparison.Ordinal) => "func f<s/T, t/U>() -> i32\n    s is owner or ref\n    t is owner or ref\n    var c: Option<ref{origin y}/i32> = .None\n" +
             $"    let cc: {program[6..]} = .None\n    let d = func [cc@move] () -> i32 => 0\n    return 0\n" + Main,
         "owner-case-v" => "func f<s/T>(x: s/T) -> i32\n    s is owner or ref\n    let d = func () -> i32 => 0\n    return 0\n" + Main,
-        _ => "func g5<s2/U>(x: Option<ref{origin q}/i32>, y: s2{q}/U) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\n" +
-            "func k<s/T>(p: ref/i32, z: s{origin m}/i32) -> i32\n    s is owner or ref\n    m outlives p\n    var lv: s/i32 = z@move\n" +
+        _ => "func g5<s2/U> {origin q} (x: Option<ref{q}/i32>, y: s2{q}/U) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\n" +
+            "func k<s/T> {origin m} (p: ref/i32, z: s{m}/i32) -> i32\n    s is owner or ref\n    m outlives p\n    var lv: s/i32 = z@move\n" +
             "    let t = g5<s/i32>(.Some(p), lv@move)\n    let d = func [t@move] () -> ref{p}/i32 => t\n    return 0\n" + Main,
     };
 

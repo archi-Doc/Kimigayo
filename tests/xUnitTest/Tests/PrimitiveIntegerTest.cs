@@ -12,16 +12,16 @@ namespace XunitTest;
 public class PrimitiveIntegerTest
 {
     private const string Operations =
-        "func sum<T>(values: Slice<T>) -> T\n    T is PrimitiveInteger\n    var total: T = 0\n    for value in values\n        total += value\n    return total\n" +
-        "func clamp<T>(value: T, low: T, high: T) -> T\n    T is PrimitiveInteger\n    if value < low => return low\n    if value > high => return high\n    return value\n" +
-        "func widen<T>(value: T) -> i64\n    T is PrimitiveInteger\n    return value@i64\n" +
-        "func narrow<T>(value: i64) -> T\n    T is PrimitiveInteger\n    return value@T\n" +
-        "func mix<T>(value: T) -> T\n    T is PrimitiveInteger\n    var x = value\n    x += 1\n    x = (x << 1) | 1\n    x = x & 127\n    x += 1\n    return +x % 100\n" +
-        "func describe<T>(value: T) -> string\n    T is PrimitiveInteger\n    return \"value \\(value)\"\n" +
-        "func same<T>(a: T, b: T) -> bool\n    T is PrimitiveInteger\n    return a == b and not (a != b) and a <= b and a >= b\n" +
-        "func largest<T>(a: T, b: T) -> T\n    T is Comparable and Copy\n    return if a < b => b else => a\n" +
-        "func forward<T>(a: T, b: T) -> T\n    T is PrimitiveInteger\n    return largest(a, b)\n" +
-        "func pick<T>(value: T) -> i32\n    T is PrimitiveInteger\n    return match value\n        5 => 1\n        127 => 2\n        -0 => 3\n        _ => 4\n" +
+        "func sum<T is PrimitiveInteger>(values: Slice<T>) -> T\n    var total: T = 0\n    for value in values\n        total += value\n    return total\n" +
+        "func clamp<T is PrimitiveInteger>(value: T, low: T, high: T) -> T\n    if value < low => return low\n    if value > high => return high\n    return value\n" +
+        "func widen<T is PrimitiveInteger>(value: T) -> i64\n    return value@i64\n" +
+        "func narrow<T is PrimitiveInteger>(value: i64) -> T\n    return value@T\n" +
+        "func mix<T is PrimitiveInteger>(value: T) -> T\n    var x = value\n    x += 1\n    x = (x << 1) | 1\n    x = x & 127\n    x += 1\n    return +x % 100\n" +
+        "func describe<T is PrimitiveInteger>(value: T) -> string\n    return \"value \\(value)\"\n" +
+        "func same<T is PrimitiveInteger>(a: T, b: T) -> bool\n    return a == b and not (a != b) and a <= b and a >= b\n" +
+        "func largest<T is Comparable and Copy>(a: T, b: T) -> T\n    return if a < b => b else => a\n" +
+        "func forward<T is PrimitiveInteger>(a: T, b: T) -> T\n    return largest(a, b)\n" +
+        "func pick<T is PrimitiveInteger>(value: T) -> i32\n    return match value\n        5 => 1\n        127 => 2\n        -0 => 3\n        _ => 4\n" +
         "let bytes: [3 of u8] = [1, 2, 3]\nlet wide: [3 of i64] = [100, 200, 300]\nlet big: [2 of i128] = [1, 2]\n" +
         "require sum(bytes[..]) == 6 and sum(wide[..]) == 600 and sum(big[..]) == 3 else => $abort(\"sum\")\n" +
         "require clamp(-5, 0, 10) == 0 and clamp(15@u16, 0, 10) == 10 and clamp(7@isize, 0, 10) == 7 else => $abort(\"clamp\")\n" +
@@ -40,20 +40,20 @@ public class PrimitiveIntegerTest
     public void NarrowingAnInstanceChecksItsRange()
         => ScalarEmissionTest.EmitFixture(
             "PrimitiveIntegerNarrowAbort",
-            "func narrow<T>(value: i64) -> T\n    T is PrimitiveInteger\n    return value@T\nConsole.writeLine(\"before\")\nlet x = narrow<u8>(256)\nConsole.writeLine(\"after\")",
+            "func narrow<T is PrimitiveInteger>(value: i64) -> T\n    return value@T\nConsole.writeLine(\"before\")\nlet x = narrow<u8>(256)\nConsole.writeLine(\"after\")",
             "before\n",
             1,
-            "Hello.kimi:3:12: abort KIMI_E_INT_CONVERSION: Integer conversion out of range\n");
+            "Hello.kimi:2:12: abort KIMI_E_INT_CONVERSION: Integer conversion out of range\n");
 
     [Theory]
-    [InlineData("func negate<T>(value: T) -> T\n    T is PrimitiveInteger\n    return -value")]
-    [InlineData("func big<T>() -> T\n    T is PrimitiveInteger\n    return 128")]
-    [InlineData("func negative<T>() -> T\n    T is PrimitiveInteger\n    return -1")]
-    [InlineData("func fraction<T>() -> T\n    T is PrimitiveInteger\n    return 1.5")]
+    [InlineData("func negate<T is PrimitiveInteger>(value: T) -> T\n    return -value")]
+    [InlineData("func big<T is PrimitiveInteger>() -> T\n    return 128")]
+    [InlineData("func negative<T is PrimitiveInteger>() -> T\n    return -1")]
+    [InlineData("func fraction<T is PrimitiveInteger>() -> T\n    return 1.5")]
     [InlineData("func twice<T>(value: T) -> T\n    return value + value")]
-    [InlineData("func twice<T>(value: T) -> T\n    T is i8 or u8\n    return value + value")]
-    [InlineData("func keep<T>(value: T) -> T\n    T is PrimitiveInteger\n    return value\nlet x = keep(1.5)")]
-    [InlineData("func keep<T>(value: T) -> T\n    T is PrimitiveInteger\n    return value\nlet x = keep(true)")]
+    [InlineData("func twice<T is i8 or u8>(value: T) -> T\n    return value + value")]
+    [InlineData("func keep<T is PrimitiveInteger>(value: T) -> T\n    return value\nlet x = keep(1.5)")]
+    [InlineData("func keep<T is PrimitiveInteger>(value: T) -> T\n    return value\nlet x = keep(true)")]
     [InlineData("struct Number\n    Self is PrimitiveInteger\n    public let value: i32 = 0")]
     public void RejectsWhatTheRequirementDoesNotProve(string source)
     {
@@ -64,17 +64,17 @@ public class PrimitiveIntegerTest
     // SPEC 14.8.1, 12.4.3, 8.7.4 (PLAN G661): an integer Literal Pattern or literal Dictionary key at a proven-PrimitiveInteger T, also
     // below Wrapping<T> or ref/T, fits exactly the generic literals 0 through 127 (-0 is 0); equal fitted keys are duplicates.
     [Theory]
-    [InlineData("func f<T>(x: T) -> i32\n    T is PrimitiveInteger\n    return match x\n        5 => 1\n        127 => 2\n        -0 => 3\n        _ => 0", "")]
-    [InlineData("func f<T>(x: Wrapping<T>) -> i32\n    T is PrimitiveInteger\n    return match x\n        5 => 1\n        _ => 0", "")]
-    [InlineData("func f<T>(x: ref/T) -> i32\n    T is PrimitiveInteger\n    return match x\n        5 => 1\n        _ => 0", "")]
-    [InlineData("func f<T>(x: T) -> Dictionary<T, i32>\n    T is PrimitiveInteger\n    return [5: 1, 6: 2]", "")]
-    [InlineData("func f<T>(x: T) -> i32\n    T is PrimitiveInteger\n    return match x\n        128 => 1\n        _ => 0", "InvalidPattern_Kd 128")]
-    [InlineData("func f<T>(x: T) -> i32\n    T is PrimitiveInteger\n    return match x\n        -1 => 1\n        _ => 0", "InvalidPattern_Kd -1")]
-    [InlineData("func f<T>(x: Wrapping<T>) -> i32\n    T is PrimitiveInteger\n    return match x\n        128 => 1\n        _ => 0", "InvalidPattern_Kd 128")]
-    [InlineData("func f<T>(x: ref/T) -> i32\n    T is PrimitiveInteger\n    return match x\n        -1 => 1\n        _ => 0", "InvalidPattern_Kd -1")]
-    [InlineData("func f<T>(x: T) -> Dictionary<T, i32>\n    T is PrimitiveInteger\n    return [5: 1, 5: 2]", "DuplicateDictionaryKey_Kd 5")]
-    [InlineData("func f<T>(x: T) -> Dictionary<T, i32>\n    T is PrimitiveInteger\n    return [5: 1, (5): 2]", "DuplicateDictionaryKey_Kd (5)")]
-    [InlineData("func f<T>(x: T) -> i32\n    T is PrimitiveInteger\n    return match x\n        5 => 1\n        127 => 2", "NonExhaustiveMatch_Kd match x\n        5 => 1\n        127 => 2")]
+    [InlineData("func f<T is PrimitiveInteger>(x: T) -> i32\n    return match x\n        5 => 1\n        127 => 2\n        -0 => 3\n        _ => 0", "")]
+    [InlineData("func f<T is PrimitiveInteger>(x: Wrapping<T>) -> i32\n    return match x\n        5 => 1\n        _ => 0", "")]
+    [InlineData("func f<T is PrimitiveInteger>(x: ref/T) -> i32\n    return match x\n        5 => 1\n        _ => 0", "")]
+    [InlineData("func f<T is PrimitiveInteger>(x: T) -> Dictionary<T, i32>\n    return [5: 1, 6: 2]", "")]
+    [InlineData("func f<T is PrimitiveInteger>(x: T) -> i32\n    return match x\n        128 => 1\n        _ => 0", "InvalidPattern_Kd 128")]
+    [InlineData("func f<T is PrimitiveInteger>(x: T) -> i32\n    return match x\n        -1 => 1\n        _ => 0", "InvalidPattern_Kd -1")]
+    [InlineData("func f<T is PrimitiveInteger>(x: Wrapping<T>) -> i32\n    return match x\n        128 => 1\n        _ => 0", "InvalidPattern_Kd 128")]
+    [InlineData("func f<T is PrimitiveInteger>(x: ref/T) -> i32\n    return match x\n        -1 => 1\n        _ => 0", "InvalidPattern_Kd -1")]
+    [InlineData("func f<T is PrimitiveInteger>(x: T) -> Dictionary<T, i32>\n    return [5: 1, 5: 2]", "DuplicateDictionaryKey_Kd 5")]
+    [InlineData("func f<T is PrimitiveInteger>(x: T) -> Dictionary<T, i32>\n    return [5: 1, (5): 2]", "DuplicateDictionaryKey_Kd (5)")]
+    [InlineData("func f<T is PrimitiveInteger>(x: T) -> i32\n    return match x\n        5 => 1\n        127 => 2", "NonExhaustiveMatch_Kd match x\n        5 => 1\n        127 => 2")]
     public void LiteralPatternsAndKeysFitTheGenericLiterals(string source, string errors)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -95,7 +95,7 @@ public class PrimitiveIntegerTest
     [InlineData("Wrapping<T>", "ref/Wrapping<u64>", "both(n, m)", "1*NoApplicableOverload_Kd")]
     public void AReferenceArgumentInfersTheIntegerType(string parameter, string argument, string call, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(
-            $"func keep<T>(value: {parameter})\n    T is PrimitiveInteger\n    return\nfunc both<T>(a: {parameter}, b: {parameter})\n    T is PrimitiveInteger\n    return\nfunc go(n: {argument}, m: Wrapping<u32>) => {call}"));
+            $"func keep<T is PrimitiveInteger>(value: {parameter})\n    return\nfunc both<T is PrimitiveInteger>(a: {parameter}, b: {parameter})\n    return\nfunc go(n: {argument}, m: Wrapping<u32>) => {call}"));
 
     // SPEC 10.4 (PLAN G3952): with the hash borrowed or owned the general function reads it as the fixed one does and takes the borrowed number
     // as it is, so it is the better one; a literal that is `i64` in one and `u32` in the other leaves neither better.
@@ -103,8 +103,8 @@ public class PrimitiveIntegerTest
     public void ABorrowedHashSelectsAsAnOwnedOne()
     {
         const string Fixed = "func mix(v: Wrapping<u32>, n: i64) -> i32 => 1\n";
-        const string Every = Fixed + "func mix<T, U>(v: Wrapping<T>, n: U) -> string\n    T is PrimitiveInteger\n    return \"every\"\n";
-        const string Same = Fixed + "func mix<T>(v: Wrapping<T>, n: T) -> i32\n    T is PrimitiveInteger\n    return 2\n";
+        const string Every = Fixed + "func mix<T is PrimitiveInteger, U>(v: Wrapping<T>, n: U) -> string\n    return \"every\"\n";
+        const string Same = Fixed + "func mix<T is PrimitiveInteger>(v: Wrapping<T>, n: T) -> i32\n    return 2\n";
         Assert.Equal("clean", DiagnosticCorpus.RecordProfile(Every + "func go(h: ref/Wrapping<u32>, n: ref/i64) -> string => mix(h, n)"));
         Assert.Equal("clean", DiagnosticCorpus.RecordProfile(Every + "func go(h: Wrapping<u32>, n: ref/i64) -> string => mix(h, n)"));
         Assert.Equal("1*AmbiguousBinding_Kd", DiagnosticCorpus.RecordProfile(Same + "func go(h: ref/Wrapping<u32>) -> i32 => mix(h, 1)"));
@@ -116,7 +116,7 @@ public class PrimitiveIntegerTest
     {
         // SPEC 8.7.4: the generic body is valid; the initial profile refuses its 128-bit instance before optimization, at check,
         // at the body's operation (DECISIONS R5-M54, R5-M156).
-        const string Source = "func half<T>(value: T) -> T\n    T is PrimitiveInteger\n    return value / 2\nlet a = half(10)\nlet b = half(10@i128)";
+        const string Source = "func half<T is PrimitiveInteger>(value: T) -> T\n    return value / 2\nlet a = half(10)\nlet b = half(10@i128)";
         var c = MinimalEmissionTest.Analyze(Source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.Equal("Unsupported_Kd value / 2", MinimalEmissionTest.Problems(c));
@@ -135,7 +135,7 @@ public class PrimitiveIntegerTest
     public void AProvenPrimitiveIntegerSuppliesItsContracts(string contract, bool supplied)
     {
         var c = MinimalEmissionTest.Analyze(
-            $"func need<U>(value: ref/U) -> i32\n    U is {contract}\n    return 1\nfunc pass<T>(value: T) -> i32\n    T is PrimitiveInteger\n    return need(value@ref)");
+            $"func need<U is {contract}>(value: ref/U) -> i32\n    return 1\nfunc pass<T is PrimitiveInteger>(value: T) -> i32\n    return need(value@ref)");
         Assert.Equal(supplied, c.Binding.Result.IsComplete);
     }
 

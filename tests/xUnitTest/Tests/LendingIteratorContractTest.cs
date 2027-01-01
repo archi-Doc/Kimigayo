@@ -6,7 +6,7 @@ namespace XunitTest;
 
 public class LendingIteratorContractTest
 {
-    private const string Counter = "struct Counter\n    Self is LendingIterator\n    var value: i32 = 0\n    public init() => ()\n    associate LendingIterator.LentItem{origin step} is ref{step}/i32\n    public func next(self: uniq{origin step}/Self) -> Option<ref{step}/i32>\n        if self.value == 2 => return .None\n        self.value += 1\n        return .Some(self.value@ref)\nfunc advance<T>(iterator: uniq{origin step}/T) -> Option<T.(LendingIterator).LentItem{step}>\n    T is LendingIterator\n    return iterator.next()\n";
+    private const string Counter = "struct Counter\n    Self is LendingIterator\n    var value: i32 = 0\n    public init() => ()\n    associate LendingIterator.LentItem{origin step} is ref{step}/i32\n    public func next(self: uniq/Self) -> Option<ref{self}/i32>\n        if self.value == 2 => return .None\n        self.value += 1\n        return .Some(self.value@ref)\nfunc advance<T is LendingIterator>(iterator: uniq/T) -> Option<T.(LendingIterator).LentItem{iterator}>\n    return iterator.next()\n";
 
     [Theory]
     [InlineData(false)]
@@ -33,8 +33,8 @@ public class LendingIteratorContractTest
     [Fact]
     public void AWrapperForwardsTheLendingFamilyOfItsParameter()
     {
-        const string Wrapper = "struct Wrapper<I>\n    I is LendingIterator\n    Self is LendingIterator\n    associate LendingIterator.LentItem{origin step} is I.(LendingIterator).LentItem{step}\n    var inner: I\n" +
-            "    public init(inner: I) => self.inner = inner@move\n    public func next(self: uniq{origin step}/Self) -> Option<I.(LendingIterator).LentItem{step}>\n        return self.inner.next()\n";
+        const string Wrapper = "struct Wrapper<I is LendingIterator>\n    Self is LendingIterator\n    associate LendingIterator.LentItem{origin step} is I.(LendingIterator).LentItem{step}\n    var inner: I\n" +
+            "    public init(inner: I) => self.inner = inner@move\n    public func next(self: uniq/Self) -> Option<I.(LendingIterator).LentItem{self}>\n        return self.inner.next()\n";
         var source = Counter + Wrapper + "var wrapper = Wrapper<Counter>.init(Counter.init())\nvar sum: i32 = 0\nloop\n    match wrapper.next()\n        .Some(let n) => sum += n\n        .None => exit\n" +
             "require sum == 3 else => $abort(\"wrapper\")\nConsole.writeLine(\"forwarded\")";
         ScalarEmissionTest.EmitFixture("LendingIteratorWrapper", source, "forwarded\n");

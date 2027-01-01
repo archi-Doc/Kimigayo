@@ -45,7 +45,7 @@ public class UnsafeBlockTest
     [InlineData("func f(p: raw/i32) -> i32\n    let v: i32 = unsafe\n        let q = p\n        return *q\n    ()")]
     // A Place is taken inside, a borrow of a raw Place leaves the Body.
     [InlineData("func f(p: raw/Node) -> i32\n    let r = unsafe => (*p)@ref\n    return r.n + unsafe => (*p).n")]
-    [InlineData("func f<T>(p: raw/T, r: ref{origin a}/i32) -> ref{a}/T => unsafe => (*p)@ref")]
+    [InlineData("func f<T>(p: raw/T, r: ref/i32) -> ref{r}/T => unsafe => (*p)@ref")]
     // An `exit` goes to the construct around the block: a `do`, whose value it gives, or a loop.
     [InlineData("func f(p: raw/i32, c: bool) -> i32\n    let v = do\n        if c => exit 1\n        unsafe\n            let q = p\n            exit *q\n    return v")]
     [InlineData("func f(p: raw/i32) -> isize\n    var n: isize = 0\n    loop\n        unsafe\n            if p[n] == 0 => exit\n        n += 1\n    return n")]

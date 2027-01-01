@@ -37,12 +37,12 @@ public sealed partial class MirEffectsTest
     [InlineData("Option<T> = .Some(T.make())", "            .Some(_) => exit to result 1\n", "U is Copy and Maker", Unconfined)]
     public void ARequirementOnAClosedSelfRunsItsWitness(string pending, string arms, string held, string expected)
     {
-        var (header, type) = held.StartsWith("U is ", StringComparison.Ordinal) ? ($"struct Worker<U>\n    {held}\n", "U") : ("struct Worker\n", held);
+        var (header, type) = held.StartsWith("U is ", StringComparison.Ordinal) ? ($"struct Worker<{held}>\n", "U") : ("struct Worker\n", held);
         Assert.Equal(
             Expected(expected),
             Problems(Makers + "contract Runner\n    func run(self: ref/Self) -> i32\n        effect confined\ngroup Helpers\n" +
-                "    public func evaluate<T>(sample: ref/T, marker: i32 = label result: do\n        let pending: " + pending + "\n" +
-                "        match pending@move\n" + arms + "            .None => exit to result 0\n    ) -> i32\n        T is Maker\n        return marker\n" +
+                "    public func evaluate<T is Maker>(sample: ref/T, marker: i32 = label result: do\n        let pending: " + pending + "\n" +
+                "        match pending@move\n" + arms + "            .None => exit to result 0\n    ) -> i32\n        return marker\n" +
                 header + $"    Self is Runner\n    public var held: {type}\n    public init(held: {type}) => self.held = held@move\n" +
                 "    public func run(self: ref/Self) -> i32 => Helpers.evaluate(self.held@ref)\n"));
     }
@@ -60,7 +60,7 @@ public sealed partial class MirEffectsTest
             Expected(expected),
             Problems(contract + $"struct S\n    Self is {reference}\n    public var n: i32\n    public init(n: i32) => self.n = n\n" + member +
                 "contract Runner\n    func run(self: ref/Self) -> i32\n        effect confined\ngroup Helpers\n" +
-                $"    public func evaluate<T>(sample: ref/T, marker: i32 = {marker}) -> i32\n        T is {reference}\n        return marker\n" +
+                $"    public func evaluate<T is {reference}>(sample: ref/T, marker: i32 = {marker}) -> i32\n        return marker\n" +
                 "struct Worker\n    Self is Runner\n    public var held: S\n    public init(held: S) => self.held = held@move\n" +
                 "    public func run(self: ref/Self) -> i32 => Helpers.evaluate(self.held@ref)\n"));
 
@@ -76,7 +76,7 @@ public sealed partial class MirEffectsTest
                 $"    public init() => ()\n    public virtual func speak(self: objref/Self) -> i32\n{bound}        return 1\nstruct Derived : Base\n" +
                 "    public init() : base() => ()\n    override func speak(self: objref/Self) -> i32 => 2\ncontract Runner\n" +
                 "    func run(self: ref/Self) -> i32\n        effect confined\ngroup Helpers\n" +
-                "    public func evaluate<T>(sample: objref/T, marker: i32 = sample.speak()) -> i32\n        T is Speaker\n        return marker\n" +
+                "    public func evaluate<T is Speaker>(sample: objref/T, marker: i32 = sample.speak()) -> i32\n        return marker\n" +
                 "struct Worker\n    Self is Runner\n    public var held: obj/Base\n    public init(held: obj/Base) => self.held = held@move\n" +
                 "    public func run(self: ref/Self) -> i32 => Helpers.evaluate(self.held@objref)\n"));
 }

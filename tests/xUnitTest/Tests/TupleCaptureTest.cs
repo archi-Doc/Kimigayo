@@ -64,8 +64,7 @@ public class TupleCaptureTest
     public void TupleMutationUsesTheGenericCallableReceiver()
     {
         const string Source = """
-            func advance<F>(action: uniq/F) -> i32
-                F is Callable<uniq, () -> i32>
+            func advance<F is Callable<uniq, () -> i32>>(action: uniq/F) -> i32
                 return action()
             let pair = (2, 3)
             var next = func [var pair] () -> i32

@@ -36,7 +36,7 @@ public class CompilerFunctionReferenceTest
     [Fact]
     public void AnOriginlessRawResultKeepsNoLoanOfAFunctionReferencesTemporary()
     {
-        var c = MinimalEmissionTest.Analyze("func make<F>(f: ref/F) -> raw/u8\n    F is Callable<(isize) -> raw/u8>\n    return f(2)\nlet p = make(Raw.allocate<u8>)\nunsafe => Raw.release(p)");
+        var c = MinimalEmissionTest.Analyze("func make<F is Callable<(isize) -> raw/u8>>(f: ref/F) -> raw/u8\n    return f(2)\nlet p = make(Raw.allocate<u8>)\nunsafe => Raw.release(p)");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.True(c.Accepts, MinimalEmissionTest.Describe(c));
         Assert.True(c.Generate(TextWriter.Null));

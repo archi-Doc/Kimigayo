@@ -22,6 +22,7 @@ public class OriginSchemaEditTest
         var donor = Function(MinimalEmissionTest.Analyze("\n" + Source(after)));
         var expectedSpan = Assert.Single(donor.SymbolOf()!.Schema!.Origins).Span;
         var replacement = ParseTestHelper.Detach(donor.ReturnType!, new CodeBlockKoto(donor.CodeContext));
+        function.SetOriginHeader(donor.OriginHeader);
         Assert.True(KotoHelper.Replace(function, function.ReturnType!, replacement));
         Assert.False(c.Binding.Result.IsComplete);
 
@@ -67,6 +68,7 @@ public class OriginSchemaEditTest
         var function = Function(c);
         var donor = Function(MinimalEmissionTest.Analyze(Source("after")));
         var replacement = ParseTestHelper.Detach(donor.ReturnType!, new CodeBlockKoto(donor.CodeContext));
+        function.SetOriginHeader(donor.OriginHeader);
         Assert.True(KotoHelper.Replace(function, function.ReturnType!, replacement));
         Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
         var schema = function.SymbolOf()!.Schema;
@@ -128,7 +130,7 @@ public class OriginSchemaEditTest
             => [.. c.Binding.NamedOrigins(signature.TypeOf()).ToArray().Select(x => $"{x.Kind} {ReferenceEquals(x.Binder, signature)} {x.Slot} {x.InputIndex} {x.TargetSlot} {x.Occurrence?.Akind}")];
     }
 
-    private static string Source(string origin) => $"func f() -> ref{{origin {origin}}}/i32 => $abort(\"unused\")";
+    private static string Source(string origin) => $"func f {{origin {origin}}} () -> ref{{{origin}}}/i32 => $abort(\"unused\")";
 
     private static FunctionKoto Function(Compilation c) => c.Kotonoha.GeneratedFunction!.Body!.Items.OfType<FunctionKoto>().Single();
 }

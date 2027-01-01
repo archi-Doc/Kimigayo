@@ -99,7 +99,7 @@ public class Utf8ConsoleTest
     [InlineData("F32", "let v = 1.5@f32", "f=", "1.5")]
     [InlineData("F64", "let v = 2.5", "d=", "2.5")]
     [InlineData("Wrapping", "let v: Wrapping<u8> = 200", "w=", "200")]
-    [InlineData("Generic", "func show<T>(value: ref/T)\n    T is Utf8Format\n    Console.writeLine(\"b=\\(value)\")\nshow(true)", "", "b=true")]
+    [InlineData("Generic", "func show<T is Utf8Format>(value: ref/T)\n    Console.writeLine(\"b=\\(value)\")\nshow(true)", "", "b=true")]
     public void AFixedRegionPrependsAPendingLiteralBeforeEachKind(string kind, string prefix, string literal, string text)
     {
         var source = literal.Length == 0 ? prefix : prefix + "\nConsole.writeLine(\"" + literal + "\\(v)\")";
@@ -138,8 +138,7 @@ public class Utf8ConsoleTest
     public void GenericConcreteBoundedValuesUseTheStack()
     {
         const string Source = """
-            func print<T>(value: ref/T)
-                T is Utf8Format
+            func print<T is Utf8Format>(value: ref/T)
                 Console.writeLine("value=\(value)")
             print(42)
             print("abc")

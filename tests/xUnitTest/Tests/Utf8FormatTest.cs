@@ -45,8 +45,7 @@ public class Utf8FormatTest
     {
         const string Prefix = """
             group Helpers
-                public func append<T>(value: ref/T, writer: uniq/Utf8Writer) -> Result<(), BufferFull>
-                    T is Utf8Format
+                public func append<T is Utf8Format>(value: ref/T, writer: uniq/Utf8Writer) -> Result<(), BufferFull>
                     return value.format(writer)
             """;
         NativeAllocationAudit.WriteFixture("Utf8FormatRequirement" + name, Prefix + "\n" + Program("try Helpers.append(" + value + ", writer@uniq)"), 0, 0, 0, expected + "\n");
@@ -89,8 +88,7 @@ public class Utf8FormatTest
     public void ADirectFormatOfEmptyOutputOnAFailedWriterReturnsOk()
     {
         const string Source = """
-            func put<T>(value: ref/T, writer: uniq/Utf8Writer) -> Result<(), BufferFull>
-                T is Utf8Format
+            func put<T is Utf8Format>(value: ref/T, writer: uniq/Utf8Writer) -> Result<(), BufferFull>
                 return value.format(writer)
             var bytes = [1 of 0@u8]
             var buffer = Text.fixed(bytes@uniq)

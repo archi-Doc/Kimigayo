@@ -53,17 +53,17 @@ public partial class RawPointerSyntaxTest
     [InlineData("func f(b: ref/i32, p: raw{b}/i32) => ()", "InvalidOriginBinding_Kd 1:23")] // i11-o
     [InlineData("struct Lit\n    let bytes: raw{static}/u8\nfunc f(q: raw/u8)\n    let p: raw{static}/u8 = q", "InvalidOriginBinding_Kd 2:16 | InvalidOriginBinding_Kd 4:12")] // i11-static
     [InlineData("struct View {origin source}\n    let loan: Loan<ref{source}/i32>\n    let at: raw{source}/i32", "InvalidOriginBinding_Kd 3:13")] // i11-source
-    [InlineData("func put<target>(t: uniq{origin target}/u8, p: raw{target}/u8) => ()", "InvalidOriginBinding_Kd 1:48")] // i11-target
+    [InlineData("func put<target> {origin target} (t: uniq{target}/u8, p: raw{target}/u8) => ()", "InvalidOriginBinding_Kd 1:58")] // i11-target
     [InlineData("struct B\n    let data: raw{own}/i32\n    public init() => self.data = null\n    public func at(self: ref/Self) -> raw{own}/i32 => self.data\n    public func local(self: ref/Self) -> raw/i32\n        let q: raw{own}/i32 = self.data\n        return q", "InvalidOriginBinding_Kd 2:15 | UnresolvedBinding_Kd 3:34 | InvalidOriginBinding_Kd 4:39 | InvalidOriginBinding_Kd 6:16")] // i11-mself
     [InlineData("struct V {origin source}\n    let at: raw{source}/i32", "InvalidOriginBinding_Kd 2:13")] // i11-phantom
     [InlineData("func f(p: raw{own}/i32) => ()", "InvalidOriginBinding_Kd 1:11")] // i11b-free
     [InlineData("func f(a: ref/i32, b: ref/i32, p: raw{a and b}/i32) => ()", "InvalidOriginBinding_Kd 1:35")]
     [InlineData("func f(x: i32, p: raw{x}/i32) => ()", "InvalidOriginBinding_Kd 1:19")]
     [InlineData("func f<T>(p: raw{d}/T) => ()", "InvalidOriginBinding_Kd 1:14")]
-    [InlineData("func f<s/T>(x: s{origin a}/T, p: raw{a}/T)\n    s is value or ref\n    ()", "InvalidOriginBinding_Kd 1:34")]
-    [InlineData("func f<s/T>(x: s{origin a}/T, p: raw{a}/T)\n    s is ref\n    ()", "InvalidOriginBinding_Kd 1:34")]
+    [InlineData("func f<s/T> {origin a} (x: s{a}/T, p: raw{a}/T)\n    s is value or ref\n    ()", "InvalidOriginBinding_Kd 1:39")]
+    [InlineData("func f<s/T> {origin a} (x: s{a}/T, p: raw{a}/T)\n    s is ref\n    ()", "InvalidOriginBinding_Kd 1:39")]
     [InlineData("func f(a: ref/i32, b: ref/i32, p: raw{a}/i32, q: raw{b}/i32)\n    var x = p\n    x = q", "InvalidOriginBinding_Kd 1:35 | InvalidOriginBinding_Kd 1:50")]
-    [InlineData(PhantomW + "func h<o>(a: ref{origin o}/i32, w: ref/W{o}, p: raw{w.s}/i32) => ()", "InvalidOriginBinding_Kd 4:49")]
+    [InlineData(PhantomW + "func h<o> {origin o} (a: ref{o}/i32, w: ref/W{o}, p: raw{w.s}/i32) => ()", "InvalidOriginBinding_Kd 4:54")]
     [InlineData(PhantomW + "struct Box<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\nfunc f(w: ref/W)\n    var b = Box<raw{w.s}/i32>.init(null)\n    unsafe => *b.v = 1", "InvalidOriginBinding_Kd 8:17")]
     [InlineData(PhantomW + PairHolder + "func f(w: ref/W)\n    var b = Holder<raw{w.s}/i32>.init(v: null)\n    unsafe => *b.value = 1", "InvalidOriginBinding_Kd 8:20")]
     [InlineData(PhantomW + "func f(w: ref/W)\n    let g = func (l: ref/W, p: raw{l.s}/i32)\n        unsafe => *p = 1", "InvalidOriginBinding_Kd 5:32")]
@@ -96,7 +96,7 @@ public partial class RawPointerSyntaxTest
         "struct W<T> {origin s}\n    internal let at: raw{s}/T\nstruct X<T> {origin a}\n    internal let w: W<T>{a}\nfunc use(x: ref/X<i32>) -> raw/i32 => x.w.at",
         "InvalidOriginBinding_Kd: raw{s}/T")]
     [InlineData(
-        "struct V {origin s}\n    internal let n: i32\nfunc h(v: V{origin a}, p: raw{a}/i32) -> raw{a}/i32 => p\nfunc k(v: V{origin b}, q: raw{b}/i32) -> raw/i32 => h(v@move, q)",
+        "struct V {origin s}\n    internal let n: i32\nfunc h {origin a} (v: V{a}, p: raw{a}/i32) -> raw{a}/i32 => p\nfunc k {origin b} (v: V{b}, q: raw{b}/i32) -> raw/i32 => h(v@move, q)",
         "InvalidOriginBinding_Kd: raw{a}/i32 | InvalidOriginBinding_Kd: raw{a}/i32 | InvalidOriginBinding_Kd: raw{b}/i32")]
     public void ARejectedRawLayerHasOneRecord(string declarations, string records)
         => Assert.Equal(records, string.Join(" | ", Records(declarations)));
@@ -146,7 +146,7 @@ public partial class RawPointerSyntaxTest
     [InlineData("func use2<T>(x: T, y: T) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/ref{b}/i32, q: raw/ref{c}/i32)\n    use2(p@raw/ref/i32, q)", "UnprovenOriginRelation_Kd: q")] // rev4
     [InlineData("func takeR2(c: ref/i32, q: raw/ref{c}/Option<ref{static}/i32>) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/ref{b}/Option<ref{static}/i32>)\n    let p2 = p\n    takeR2(c, p2@raw/(ref/Option<ref{static}/i32>))", "UnprovenOriginRelation_Kd: c")] // l1
     [InlineData("func takeR2(c: ref/i32, q: raw/ref{c}/Option<ref{static}/i32>) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/ref{b}/Option<ref{static}/i32>)\n    takeR2(c, p@raw/(ref/Option<ref{static}/i32>))", "UnprovenOriginRelation_Kd: c")] // l1d
-    [InlineData("struct Cursor {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nfunc takeR2(b: ref/i32, c: ref/i32, q: raw/ref{c}/Option<ref{b}/i32>) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/ref{b}/Option<ref{b}/i32>, k0: Cursor{origin k})\n    k outlives b\n    b outlives k\n    let p2: raw/ref{b}/Option<ref{k}/i32> = p\n    takeR2(b, c, p2@raw/(ref/Option<ref{b}/i32>))", "UnprovenOriginRelation_Kd: c")] // ne1
+    [InlineData("struct Cursor {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nfunc takeR2(b: ref/i32, c: ref/i32, q: raw/ref{c}/Option<ref{b}/i32>) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/ref{b}/Option<ref{b}/i32>, k0: Cursor)\n    k0.at outlives b\n    b outlives k0.at\n    let p2: raw/ref{b}/Option<ref{k0.at}/i32> = p\n    takeR2(b, c, p2@raw/(ref/Option<ref{b}/i32>))", "UnprovenOriginRelation_Kd: c")] // ne1
     [InlineData("func take(p: raw/(ref/i32)) => ()\nfunc f(b: ref/i32, p: raw/ref{b}/i32)\n    take(p@raw/ref/i32)", null)] // a1
     [InlineData("func takeR2(c: ref/i32, q: raw/ref{c}/Option<ref{static}/i32>) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/ref{b}/Option<ref{static}/i32>)\n    var p2 = p\n    takeR2(c, p2@raw/(ref/Option<ref{static}/i32>))", "UnprovenOriginRelation_Kd: p")] // r3-vl1
     [InlineData("func takeR2(c: ref/i32, q: raw/ref{c}/Option<ref{static}/i32>) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/ref{b}/Option<ref{static}/i32>)\n    let p2 = p\n    let g = func () => takeR2(c, p2@raw/(ref/Option<ref{static}/i32>))\n    g()", "UnprovenOriginRelation_Kd: c")] // r3-vl1c
@@ -157,7 +157,7 @@ public partial class RawPointerSyntaxTest
     [InlineData("func g(b: ref/i32, c: ref/i32, p: raw/ref{b}/i32, takeC: (ref/i32, raw/ref{c}/i32) -> ())\n    let q = p@raw/ref/i32\n    takeC(c, q)", "UnprovenOriginRelation_Kd: q")] // d3-q2 C
     [InlineData("func takeR2(c: ref/i32, q: raw/ref{c}/Option<ref{static}/i32>) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/ref{b}/Option<ref{static}/i32>)\n    let p2 = p\n    let q = p2@raw/(ref/Option<ref{static}/i32>)\n    takeR2(c, q)", "UnprovenOriginRelation_Kd: c")] // l1l
     [InlineData("func takeC(c: ref/i32, p: raw/ref{c}/i32) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/ref{b}/i32)\n    let q: raw/(ref/i32) = p@raw/ref/i32\n    takeC(c, q)", "UnprovenOriginRelation_Kd: c")] // x6l
-    [InlineData("struct Cursor {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nfunc takeR2(b: ref/i32, c: ref/i32, q: raw/ref{c}/Option<ref{b}/i32>) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/ref{b}/Option<ref{b}/i32>, k0: Cursor{origin k})\n    k outlives b\n    b outlives k\n    let p2: raw/ref{b}/Option<ref{k}/i32> = p\n    let q = p2@raw/(ref/Option<ref{b}/i32>)\n    takeR2(b, c, q)", "UnprovenOriginRelation_Kd: c")] // ne1l
+    [InlineData("struct Cursor {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\nfunc takeR2(b: ref/i32, c: ref/i32, q: raw/ref{c}/Option<ref{b}/i32>) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/ref{b}/Option<ref{b}/i32>, k0: Cursor)\n    k0.at outlives b\n    b outlives k0.at\n    let p2: raw/ref{b}/Option<ref{k0.at}/i32> = p\n    let q = p2@raw/(ref/Option<ref{b}/i32>)\n    takeR2(b, c, q)", "UnprovenOriginRelation_Kd: c")] // ne1l
     [InlineData("func takeC64(c: ref/i32, p: raw/ref{c}/i64) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/ref{b}/i32)\n    let q = p@raw/ref/i64\n    takeC64(c, q)", null)] // x4l
     [InlineData("func take(b: ref/i32, p: raw/ref{b}/i32) => ()\nfunc f(b: ref/i32, p: raw/ref{b}/i32, flag: bool)\n    let q = if flag => p@raw/ref/i32 else => p\n    take(b, q)", null)] // rev6l
     [InlineData("func use2<T>(x: T, y: T) => ()\nfunc f(b: ref/i32, c: ref/i32, p: raw/ref{b}/i32, s: raw/ref{c}/i64)\n    let n = use2(p@raw/ref/i64, s)", null)] // k1l
@@ -166,9 +166,9 @@ public partial class RawPointerSyntaxTest
     [InlineData("func f(b: ref/i32, c: ref/i32, p: raw/ref{b}/Option<ref{static}/i32>)\n    var p2 = p\n    let q = p2@raw/(ref/Option<ref{static}/i32>)", null)] // sib
     [InlineData("func hand(b: ref/i32, p: raw/ref{b}/i32) -> i32\n    let q = p@raw/(ref/i32)\n    let f = func [q] () -> ref{b}/i32\n        unsafe => return *q\n    return f()@follow", null)] // o-capture
     [InlineData("func hand(b: ref/i32, p: raw/ref{b}/i32) -> raw/ref{b}/i32\n    let q = p@raw/(ref/i32)\n    let f = func [q] () -> raw/ref{b}/i32 => q\n    return f()", null)] // o-capture-raw
-    [InlineData("func keep<T>(value: T)\n    T is Owned\n    _ = value@move\nfunc hand(p: raw/ref{static}/i32)\n    let q = p@raw/(ref/i32)\n    keep(q)", null)] // o-static
+    [InlineData("func keep<T is Owned>(value: T)\n    _ = value@move\nfunc hand(p: raw/ref{static}/i32)\n    let q = p@raw/(ref/i32)\n    keep(q)", null)] // o-static
     [InlineData("func hand(p: raw/ref{static}/i32) -> () -> bool\n    let q = p@raw/(ref/i32)\n    return func [q] () -> bool => q == null", null)] // o-erase
-    [InlineData("func put(p: raw/ref{origin a}/i32, v: ref{a}/i32)\n    unsafe => *p = v\nfunc shape(target: uniq/ref{origin a}/i32, q: ref{a}/i32)\n    var local: i32 = 7\n    var x0: ref{a}/i32 = q\n    var p = x0@raw@raw/(ref/i32)\n    var r = local@ref\n    put(p, r)\n    target@follow = x0\n    local = 2", "UnsatisfiedOriginRelation_Kd: x0@raw@raw/(ref/i32)")] // same-i
+    [InlineData("func put {origin a} (p: raw/ref{a}/i32, v: ref{a}/i32)\n    unsafe => *p = v\nfunc shape {origin a} (target: uniq/ref{a}/i32, q: ref{a}/i32)\n    var local: i32 = 7\n    var x0: ref{a}/i32 = q\n    var p = x0@raw@raw/(ref/i32)\n    var r = local@ref\n    put(p, r)\n    target@follow = x0\n    local = 2", "UnsatisfiedOriginRelation_Kd: x0@raw@raw/(ref/i32)")] // same-i
     public void APointerTargetTakesTheOperandsOrigins(string declarations, string? record)
         => Assert.Equal(record is null ? [] : [record], Records(declarations));
 

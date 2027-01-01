@@ -368,9 +368,9 @@ public sealed partial class FunctionCodegenTest
         { "RvalueString", "let t = \"moved\"\nlet u = t@move\nConsole.writeLine(u)\n", "moved\n" },
         {
             "RvalueKeyedStorage",
-            "func h<R>(v: ref/Array<i32>, r: R, n: i32 = v[r][0]) -> i32\n    R is PositionRange\n    return n\n" +
-            "func k<R>(v: ref/Array<i32>, r: R) -> i32\n    R is PositionRange\n    return v[r][0]\n" +
-            "func g<Q>(v: ref/Array<i32>, q: Q) -> i32\n    Q is PositionRange\n    return h(v, q)\n" +
+            "func h<R is PositionRange>(v: ref/Array<i32>, r: R, n: i32 = v[r][0]) -> i32\n    return n\n" +
+            "func k<R is PositionRange>(v: ref/Array<i32>, r: R) -> i32\n    return v[r][0]\n" +
+            "func g<Q is PositionRange>(v: ref/Array<i32>, q: Q) -> i32\n    return h(v, q)\n" +
             "func w(v: ref/Array<i32>) -> i32 => v.slice(..)[0] + v.slice(1..3)[0]\n" +
             "let a: Array<i32> = [10, 20, 30]\nlet x1 = h(a, 1..)\nlet x2 = h(a, ..)\nlet x3 = g(a, 2..)\nlet x4 = g(a, ..)\nlet x5 = k(a, 1..3)\n" +
             "let x6 = k(a, ..2)\nlet x7 = h(a, (1..).resolve(a.length))\nlet x8 = h(a, (..).resolve(a.length))\nlet x9 = w(a)\n" +
@@ -398,15 +398,15 @@ public sealed partial class FunctionCodegenTest
         "    public init(side: i32) => self.side = side\n    public func area(self: ref/Self) -> i32 => self.side * self.side\n" +
         "public open struct Base\n    public var side: i32 = 2\n    public func area(self: ref/Self) -> i32 => self.side\npublic struct Leaf : Base\n" +
         "    Self is Shape\n    public init() => ()\nstruct Box<T>\n    Self is Shape when T is Copy\n    public var value: T\n" +
-        "    public init(value: T) => self.value = value@move\n    public func area(self: ref/Self) -> i32 => 4\nfunc measure<T>(x: ref/T) -> i32\n" +
-        "    T is Shape\n    return x.area()\nlet square = Square.init(3)\nlet leaf = Leaf.init()\nlet box = Box<i64>.init(5)\nvar bad: i32 = 0\n" +
+        "    public init(value: T) => self.value = value@move\n    public func area(self: ref/Self) -> i32 => 4\nfunc measure<T is Shape>(x: ref/T) -> i32\n" +
+        "    return x.area()\nlet square = Square.init(3)\nlet leaf = Leaf.init()\nlet box = Box<i64>.init(5)\nvar bad: i32 = 0\n" +
         "if measure(square) != 9 or measure(leaf) != 2 or measure(box) != 4 => bad = 1\nlet check = 1 / (1 - bad)\n";
 
     // A Contract property a computed property's accessors witness (SPEC 8.6.4; DECISIONS R5-M93).
     private const string RequirementAccessors =
         "contract Counted\n    property count: i32 has get, set\nstruct Gauge\n    Self is Counted\n    var stored: i32 = 2\n    public computed count: i32\n" +
         "        get() => self.stored\n        set(value: i32) => self.stored = value\n    public init() => ()\n" +
-        "func bump<T>(x: uniq/T) -> i32\n    T is Counted\n    x.count = x.count + 1\n    return x.count\nvar gauge = Gauge.init()\nvar bad: i32 = 0\n" +
+        "func bump<T is Counted>(x: uniq/T) -> i32\n    x.count = x.count + 1\n    return x.count\nvar gauge = Gauge.init()\nvar bad: i32 = 0\n" +
         "if bump(gauge@uniq) != 3 or gauge.count != 3 => bad = 1\nlet check = 1 / (1 - bad)\n";
 
     // A caller-location library function's call (SPEC 22.5.1; DECISIONS R5-M93): Range.iterate, which RangeIterator.starting's Fail follows.
@@ -438,7 +438,7 @@ public sealed partial class FunctionCodegenTest
         { "CallString", "func echo(s: string) -> string => s@move\nlet t = echo(\"called\")\nConsole.writeLine(t)\n", "called\n", string.Empty },
         {
             "CallGeneric",
-            "func pick<T>(flag: bool, a: T, b: T) -> T\n    T is Copy\n    if flag => return a\n    return b\nvar bad: i32 = 0\n" +
+            "func pick<T is Copy>(flag: bool, a: T, b: T) -> T\n    if flag => return a\n    return b\nvar bad: i32 = 0\n" +
             "if pick(true, 1, 2) != 1 or pick(false, 1.5, 2.5) != 2.5 or pick(true, (1, 2), (3, 4)).1 != 2 => bad = 1\nlet check = 1 / (1 - bad)\n",
             string.Empty,
             string.Empty
@@ -866,7 +866,7 @@ public sealed partial class FunctionCodegenTest
     [Fact]
     public void AGenericConversionChecksItsInstancesRange()
     {
-        var source = "func widen<T>(value: T) -> i64\n    T is PrimitiveInteger\n    return value@i64\nlet a = widen(5@i32)\nlet b = widen(5@u64)\n";
+        var source = "func widen<T is PrimitiveInteger>(value: T) -> i64\n    return value@i64\nlet a = widen(5@i32)\nlet b = widen(5@u64)\n";
         var texts = ItemTexts(Analyze(source), "widen");
         Assert.Equal(2, texts.Length);
         Assert.Single(texts, static x => x.Contains("sext i32 %t0 to i64\n", StringComparison.Ordinal) && !x.Contains("__kimi_abort", StringComparison.Ordinal));
@@ -879,7 +879,7 @@ public sealed partial class FunctionCodegenTest
     [Fact]
     public void AKeyedStorageDisplacesWhereItsInstancesKeyDoes()
     {
-        var source = "func h<R>(v: ref/Array<i64>, r: R) -> isize\n    R is PositionRange\n    return v[r].length\n" +
+        var source = "func h<R is PositionRange>(v: ref/Array<i64>, r: R) -> isize\n    return v[r].length\n" +
             "let a: Array<i64> = [1, 2, 3]\nlet x = h(a, ..)\nlet y = h(a, 1..)\n";
         var texts = ItemTexts(Analyze(source), "h");
         Assert.Equal(2, texts.Length);
@@ -898,7 +898,7 @@ public sealed partial class FunctionCodegenTest
     [InlineData(true)]
     public void AStorageOverARawPointerIsItsValue(bool keyed)
     {
-        var source = "func h<R>(p: raw/i64, r: R, start: isize) -> raw/i64\n    R is PositionRange\n    unsafe => return p + start\n" +
+        var source = "func h<R is PositionRange>(p: raw/i64, r: R, start: isize) -> raw/i64\n    unsafe => return p + start\n" +
             "func x(p: raw/i64) -> raw/i64 => h(p, .., 0)\nfunc y(p: raw/i64) -> raw/i64 => h(p, 1.., 1)\n";
         var c = Analyze(source, OutputKind.Library);
         var body = c.BuildMir().Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "h");
@@ -1646,7 +1646,7 @@ public sealed partial class FunctionCodegenTest
     [InlineData("func keep<T>(value: T) => ()\nkeep(1)\n", OutputKind.Application)]
     [InlineData("func name() -> string => \"x\"\nfunc show() => Console.writeLine(name())\n", OutputKind.Library)]
     [InlineData(
-        "func same<T>(a: T, b: T) -> bool\n    T is Equatable\n    return a == b\nfunc use() -> bool => same(1, 2)\n",
+        "func same<T is Equatable>(a: T, b: T) -> bool\n    return a == b\nfunc use() -> bool => same(1, 2)\n",
         OutputKind.Library)]
     [InlineData("func show(text: Text.Utf8Slice) => Console.writeLine(text)\n", OutputKind.Library)]
     [InlineData("func show(x: i32) -> string => Text.toString(x)\n", OutputKind.Library)]
@@ -1654,7 +1654,7 @@ public sealed partial class FunctionCodegenTest
     [InlineData("func show(s: ref/string) -> string => \"\\(s)\"\n", OutputKind.Library)]
     [InlineData("func show(s: ref/string) -> string => \"x=\\(s)\"\n", OutputKind.Library)]
     [InlineData(
-        "func show<T>(value: ref/T)\n    T is Utf8Format\n    Console.writeLine(\"x=\\(value)\")\nfunc use() -> ()\n    show(1)\n    show(\"s\")\n",
+        "func show<T is Utf8Format>(value: ref/T)\n    Console.writeLine(\"x=\\(value)\")\nfunc use() -> ()\n    show(1)\n    show(\"s\")\n",
         OutputKind.Library)]
     [InlineData(ForLoop, OutputKind.Library)]
     [InlineData(DictionaryLoop, OutputKind.Library)]

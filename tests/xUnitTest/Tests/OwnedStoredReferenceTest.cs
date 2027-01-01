@@ -20,12 +20,12 @@ public class OwnedStoredReferenceTest
     [InlineData("Read", "var value = 42\nlet item = (value@uniq, 7)\nlet read: i32 = item.0@follow\nrequire read == 42 else => $abort(\"read\")")]
     [InlineData("Reborrow", "var value = 42\nlet item = (value@uniq, 7)\nlet target = item.0@follow@uniq\ntarget@follow = 99\nrequire value == 99 else => $abort(\"changed\")")]
     [InlineData("DisjointRead", "var value = 42\nlet item = (value@uniq, 7)\nlet child = item.0@follow@ref\nlet other = item.1\nrequire child == 42 and other == 7 else => $abort(\"child\")")]
-    [InlineData("Parameter", "func run(value: uniq{origin a}/i32)\n    let item = (value@move, 7)\n    item.0@follow = 99\nvar value = 42\nrun(value@uniq)\nrequire value == 99 else => $abort(\"changed\")")]
-    [InlineData("Nested", "func run(value: uniq{origin a}/i32)\n    let nested = ((value@move, 1), 2)\n    nested.0.0@follow = 99\nvar value = 42\nrun(value@uniq)\nrequire value == 99 else => $abort(\"changed\")")]
-    [InlineData("OptionPayload", "func run(value: uniq{origin a}/i32)\n    let item = Option.Some((value@move, 7))\n    match item@move\n        .Some(let pair) => pair.0@follow = 99\n        .None => ()\nvar value = 42\nrun(value@uniq)\nrequire value == 99 else => $abort(\"changed\")")]
-    [InlineData("DictionaryRemoved", "func run(value: uniq{origin a}/i32)\n    var entries = [1: (value@move, 7)]\n    match entries.remove(1)\n        .Some((let key, let item)) => item.0@follow = 99\n        .None => $abort(\"missing\")\nvar value = 42\nrun(value@uniq)\nrequire value == 99 else => $abort(\"changed\")")]
-    [InlineData("StructField", Holder + "func run(value: uniq{origin a}/i32)\n    let holder = Holder.init(value@move, 7)\n    holder.item@follow += 57\n    let child = holder.item@follow@ref\n    require child == 99 and holder.extra == 7 else => $abort(\"child\")\nvar value = 42\nrun(value@uniq)\nrequire value == 99 else => $abort(\"changed\")")]
-    [InlineData("DictionaryRemovedStruct", Holder + "func run(value: uniq{origin a}/i32)\n    var entries = [1: Holder.init(value@move, 7)]\n    match entries.remove(1)\n        .Some((let key, let holder)) => holder.item@follow = 99\n        .None => $abort(\"missing\")\nvar value = 42\nrun(value@uniq)\nrequire value == 99 else => $abort(\"changed\")")]
+    [InlineData("Parameter", "func run(value: uniq/i32)\n    let item = (value@move, 7)\n    item.0@follow = 99\nvar value = 42\nrun(value@uniq)\nrequire value == 99 else => $abort(\"changed\")")]
+    [InlineData("Nested", "func run(value: uniq/i32)\n    let nested = ((value@move, 1), 2)\n    nested.0.0@follow = 99\nvar value = 42\nrun(value@uniq)\nrequire value == 99 else => $abort(\"changed\")")]
+    [InlineData("OptionPayload", "func run(value: uniq/i32)\n    let item = Option.Some((value@move, 7))\n    match item@move\n        .Some(let pair) => pair.0@follow = 99\n        .None => ()\nvar value = 42\nrun(value@uniq)\nrequire value == 99 else => $abort(\"changed\")")]
+    [InlineData("DictionaryRemoved", "func run(value: uniq/i32)\n    var entries = [1: (value@move, 7)]\n    match entries.remove(1)\n        .Some((let key, let item)) => item.0@follow = 99\n        .None => $abort(\"missing\")\nvar value = 42\nrun(value@uniq)\nrequire value == 99 else => $abort(\"changed\")")]
+    [InlineData("StructField", Holder + "func run(value: uniq/i32)\n    let holder = Holder.init(value@move, 7)\n    holder.item@follow += 57\n    let child = holder.item@follow@ref\n    require child == 99 and holder.extra == 7 else => $abort(\"child\")\nvar value = 42\nrun(value@uniq)\nrequire value == 99 else => $abort(\"changed\")")]
+    [InlineData("DictionaryRemovedStruct", Holder + "func run(value: uniq/i32)\n    var entries = [1: Holder.init(value@move, 7)]\n    match entries.remove(1)\n        .Some((let key, let holder)) => holder.item@follow = 99\n        .None => $abort(\"missing\")\nvar value = 42\nrun(value@uniq)\nrequire value == 99 else => $abort(\"changed\")")]
     public void StoredReferencesInOwnedPathsLendTheirCapability(string name, string source)
         => ScalarEmissionTest.EmitFixture("OwnedStoredReference" + name, source, string.Empty);
 
@@ -39,7 +39,7 @@ public class OwnedStoredReferenceTest
     [InlineData("DictionaryMoved", "var entries = [1: (value@move, 7)]\n    for (key, item) in entries@move\n        let pair = item@move\n        pair.0@follow += 57\n        pair.0@follow -= 57\n        pair.0@follow = 99")]
     public void OwningIterationItemsLendTheirStoredReferences(string name, string body)
     {
-        var source = "func run(value: uniq{origin a}/i32)\n    " + body + "\nvar value = 42\nrun(value@uniq)\nrequire value == 99 else => $abort(\"changed\")";
+        var source = "func run(value: uniq/i32)\n    " + body + "\nvar value = 42\nrun(value@uniq)\nrequire value == 99 else => $abort(\"changed\")";
         ScalarEmissionTest.EmitFixture("OwnedStoredReferenceIteration" + name, source, string.Empty);
     }
 
@@ -50,8 +50,8 @@ public class OwnedStoredReferenceTest
     [InlineData("LetExclusive", "var value = 42\nlet item = (value@uniq, 7)\nchange(item.0)\nrequire value == 99 else => $abort(\"changed\")")]
     [InlineData("VarExclusive", "var value = 42\nvar item = (value@uniq, 7)\nchange(item.0)\nrequire value == 99 else => $abort(\"changed\")")]
     [InlineData("Shared", "var value = 42\nlet item = (value@uniq, 7)\nrequire inspect(item.0) == 42 else => $abort(\"read\")")]
-    [InlineData("Field", Holder + "func run(value: uniq{origin a}/i32)\n    let holder = Holder.init(value@move, 7)\n    require inspect(holder.item) == 42 else => $abort(\"read\")\n    change(holder.item)\nvar value = 42\nrun(value@uniq)\nrequire value == 99 else => $abort(\"changed\")")]
-    [InlineData("Iteration", "func run(value: uniq{origin a}/i32)\n    var items = [(value@move, 7)]\n    for item in items@move\n        require inspect(item.0) == 42 else => $abort(\"read\")\n        change(item.0)\nvar value = 42\nrun(value@uniq)\nrequire value == 99 else => $abort(\"changed\")")]
+    [InlineData("Field", Holder + "func run(value: uniq/i32)\n    let holder = Holder.init(value@move, 7)\n    require inspect(holder.item) == 42 else => $abort(\"read\")\n    change(holder.item)\nvar value = 42\nrun(value@uniq)\nrequire value == 99 else => $abort(\"changed\")")]
+    [InlineData("Iteration", "func run(value: uniq/i32)\n    var items = [(value@move, 7)]\n    for item in items@move\n        require inspect(item.0) == 42 else => $abort(\"read\")\n        change(item.0)\nvar value = 42\nrun(value@uniq)\nrequire value == 99 else => $abort(\"changed\")")]
     public void StoredReferenceArgumentsReborrowThroughTheSlot(string name, string source)
         => ScalarEmissionTest.EmitFixture("OwnedStoredReferenceArgument" + name, Calls + source, string.Empty);
 
@@ -75,7 +75,7 @@ public class OwnedStoredReferenceTest
     [InlineData("Let", "var value = 42\nlet item = (value@uniq, 7)\nchange3(item.0, inspect(item.0))\nrequire value == 43 else => $abort(\"changed\")")]
     [InlineData("Var", "var value = 42\nvar item = (value@uniq, 7)\nchange3(item.0, inspect(item.0))\nrequire value == 43 else => $abort(\"changed\")")]
     [InlineData("Sibling", "var value = 42\nlet item = (value@uniq, 7)\nchange3(item.0, item.1)\nrequire value == 8 else => $abort(\"changed\")")]
-    [InlineData("Iteration", "func run(value: uniq{origin a}/i32)\n    var items = [(value@move, 7)]\n    for item in items@move\n        change3(item.0, inspect(item.0))\nvar value = 42\nrun(value@uniq)\nrequire value == 43 else => $abort(\"changed\")")]
+    [InlineData("Iteration", "func run(value: uniq/i32)\n    var items = [(value@move, 7)]\n    for item in items@move\n        change3(item.0, inspect(item.0))\nvar value = 42\nrun(value@uniq)\nrequire value == 43 else => $abort(\"changed\")")]
     public void AReservedStoredReferenceStaysInspectableUntilActivation(string name, string source)
         => ScalarEmissionTest.EmitFixture("OwnedStoredReferenceReserved" + name, Reserved + source, string.Empty);
 
@@ -85,7 +85,7 @@ public class OwnedStoredReferenceTest
     public void DeclaredOriginReservationsPermitReadsButStillRejectWrites(bool write)
     {
         var source = Reserved + "func poke(target: uniq/i32) -> i32\n    target@follow = 3\n    return 1\n" +
-            "func run(value: uniq{origin a}/i32)\n    var items = [(value@move, 7)]\n    for item in items@move\n        change3(item.0, " +
+            "func run(value: uniq/i32)\n    var items = [(value@move, 7)]\n    for item in items@move\n        change3(item.0, " +
             (write ? "poke" : "inspect") + "(item.0))\nvar value = 42\nrun(value@uniq)";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
@@ -111,7 +111,7 @@ public class OwnedStoredReferenceTest
     [InlineData("let child = item.0@follow@ref\nchange3(item.0, inspect(item.0))\nrequire child == 1 else => $abort(\"child\")", DiagnosticCode.CallActivationConflict_Kd, "change3(item.0, inspect(item.0))", null, "borrow 10:13 item.0@follow@ref | loan 12:9 child == 1 | reservation 11:9 item.0")]
     public void AReservedStoredReferenceActivatesExclusively(string body, DiagnosticCode code, string text, string? at, string related)
     {
-        const string helpers = "func twice(target: uniq/i32, other: uniq/i32) => target@follow = 1\nfunc take(t: (uniq{origin a}/i32, i32)) -> i32 => 1\nfunc poke(t: uniq/i32) -> i32\n    t@follow = 3\n    return 1\n";
+        const string helpers = "func twice(target: uniq/i32, other: uniq/i32) => target@follow = 1\nfunc take(t: (uniq/i32, i32)) -> i32 => 1\nfunc poke(t: uniq/i32) -> i32\n    t@follow = 3\n    return 1\n";
         var c = CallReservationTest.AssertMirRecord(Reserved + helpers + "var value = 42\nlet item = (value@uniq, 7)\n" + body, code, text, related, at);
         Assert.False(c.Generate(TextWriter.Null));
     }
@@ -141,7 +141,7 @@ public class OwnedStoredReferenceTest
     [InlineData("let first = (value@follow@uniq, 1)\n    value@follow = 5\n    first.0@follow = 99", "value@follow = 5")]
     public void ChildrenOfTheItemStillSuspendItsParent(string body, string conflict)
     {
-        var c = MinimalEmissionTest.Analyze("func run(value: uniq{origin a}/i32)\n    " + body);
+        var c = MinimalEmissionTest.Analyze("func run(value: uniq/i32)\n    " + body);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.DoesNotContain(c.Problems, static x => x.Code == DiagnosticCode.Unsupported_Kd);
         Assert.Contains(c.Problems, x => x.Code.IsLoanConflict() && c.SyntaxOf(x.Subject).ToString() == conflict);
@@ -195,7 +195,7 @@ public class OwnedStoredReferenceTest
     [InlineData("Parameter", "let t = (value@uniq, 2)\nrequire read(t.0@ref) == 1 else => $abort(\"read\")")]
     public void AReferenceToAStoredReferenceFollowsBothLayers(string name, string body)
     {
-        const string Read = "func read(p: ref/uniq{origin inner}/i32) -> i32 => p@follow@follow\n";
+        const string Read = "func read(p: ref/uniq/i32) -> i32 => p@follow@follow\n";
         ScalarEmissionTest.EmitFixture("OwnedStoredReferenceLayered" + name, Read + "var value = 1\n" + body, string.Empty);
     }
 
@@ -253,7 +253,7 @@ public class OwnedStoredReferenceTest
     [Fact]
     public void OwnedStoredReferenceAnalysisReusesItsStorage()
     {
-        var c = MinimalEmissionTest.Analyze("func run(value: uniq{origin a}/i32)\n    let item = (value@move, 7)\n    item.0@follow += 1\n    let child = item.0@follow@ref\n    require child == 43 else => $abort(\"value\")");
+        var c = MinimalEmissionTest.Analyze("func run(value: uniq/i32)\n    let item = (value@move, 7)\n    item.0@follow += 1\n    let child = item.0@follow@ref\n    require child == 43 else => $abort(\"value\")");
         Assert.True(c.Analyze().IsVerified);
         Assert.Equal(0, AllocationMeasurement.Measure(() => c.Analyze()));
     }

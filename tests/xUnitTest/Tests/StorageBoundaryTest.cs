@@ -16,7 +16,7 @@ public class StorageBoundaryTest
     internal const string OnceCell = "struct Once {origin source}\n    Self is Iterator\n    associate Iterator.Item is uniq{source}/i32\n    var slot: Option<uniq{source}/i32>\n" +
         "    public init(r: uniq{source}/i32) => self.slot = .Some(r@move)\n    public func next(self: uniq/Self) -> Option<uniq{source}/i32>\n        return self.slot@exchange(.None)\n" +
         "struct Cell\n    Self is UniqIterable\n    associate UniqIterable.IteratorType{origin a} is Once{a}\n    public var value: i32 = 1\n    public init() => ()\n" +
-        "    public func iterateUniq(self: uniq{origin a}/Self) -> Once{a}\n        return Once.init(self.value@uniq)\n";
+        "    public func iterateUniq(self: uniq/Self) -> Once{self}\n        return Once.init(self.value@uniq)\n";
 
     private const string Values = "var values: Array<i32> = [1, 2, 3]\n";
 

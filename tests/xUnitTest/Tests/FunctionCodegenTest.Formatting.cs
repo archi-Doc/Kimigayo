@@ -67,8 +67,8 @@ public sealed partial class FunctionCodegenTest
     // call at i128, which reach IntegerFormat's specializations (R8-S2b2); GenerationIsDeterministic and WarmGenerationAllocatesNothing
     // (FunctionCodegenTest.cs) generate it, so it covers the specializations' warm generation path.
     private const string FormatShims =
-        "func apAppend<T>(value: ref/T, writer: uniq/Utf8Writer) -> Result<(), BufferFull>\n    T is Utf8Format\n    return value.format(writer)\n" +
-        "func apItem<T>(value: ref/T, writer: uniq/Utf8Writer) -> Result<(), BufferFull>\n    T is Utf8Format\n    let show = T.format\n" +
+        "func apAppend<T is Utf8Format>(value: ref/T, writer: uniq/Utf8Writer) -> Result<(), BufferFull>\n    return value.format(writer)\n" +
+        "func apItem<T is Utf8Format>(value: ref/T, writer: uniq/Utf8Writer) -> Result<(), BufferFull>\n    let show = T.format\n" +
         "    return show(value, writer)\n" +
         "func apHuge(n: ref/i128, w: uniq/Utf8Writer) -> Result<(), BufferFull> => apAppend(n, w)\n" +
         "func apWide(x: ref/u128, w: uniq/Utf8Writer) -> Result<(), BufferFull> => apAppend(x, w)\n" +
@@ -89,7 +89,7 @@ public sealed partial class FunctionCodegenTest
         "func wrItemFixed(buffer: uniq/Text.FixedBuffer)\n    let make = Text.writer<Text.FixedBuffer>\n    _ = make(buffer)\n" +
         "func wrErased() -> (uniq/Sink) -> Utf8Writer => Text.writer<Sink>\n" +
         "func wrErasedHeap() -> (uniq/Text.HeapBuffer) -> Utf8Writer => Text.writer<Text.HeapBuffer>\n" +
-        "func wrWrap<W>(w: uniq/W) -> Utf8Writer\n    W is BufferWriter\n    return Text.writer(w)\n" +
+        "func wrWrap<W is BufferWriter>(w: uniq/W) -> Utf8Writer\n    return Text.writer(w)\n" +
         "func wrForward(buffer: uniq/Text.FixedBuffer)\n    _ = wrWrap(buffer)\n";
 
     // SPEC 22.7, 22.9 (DECISIONS R5-M128): the buffers, windows, views, validation and a view's writeLine natively,
@@ -287,9 +287,9 @@ public sealed partial class FunctionCodegenTest
     [InlineData("i128")]
     public void ARequirementItemAtAnIntegerReachesItsTableBody(string type)
     {
-        var source = "func apAppend<T>(value: ref/T, writer: uniq/Utf8Writer) -> Result<(), BufferFull>\n    T is Utf8Format\n" +
+        var source = "func apAppend<T is Utf8Format>(value: ref/T, writer: uniq/Utf8Writer) -> Result<(), BufferFull>\n" +
             "    return value.format(writer)\n" +
-            "func apItem<T>(value: ref/T, writer: uniq/Utf8Writer) -> Result<(), BufferFull>\n    T is Utf8Format\n    let show = T.format\n" +
+            "func apItem<T is Utf8Format>(value: ref/T, writer: uniq/Utf8Writer) -> Result<(), BufferFull>\n    let show = T.format\n" +
             "    return show(value, writer)\n" +
             $"func apOne(n: ref/{type}, w: uniq/Utf8Writer) -> Result<(), BufferFull> => apAppend(n, w)\n" +
             $"func apItemOf(n: ref/{type}, w: uniq/Utf8Writer) -> Result<(), BufferFull> => apItem(n, w)\n";

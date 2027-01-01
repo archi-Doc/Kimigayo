@@ -81,7 +81,7 @@ public class ConstraintProjectionCertificateBindingTest
     [Fact]
     public void DependentQualifiersUseTheDeclaringEnvironment()
     {
-        var c = MinimalEmissionTest.Analyze("contract Origin\n    associate Item\nstruct Source<T>\n    T is Copy\n    Self is Origin\n    associate Origin.Item is i32\ncontract C\nstruct S<T, U>\n    T is Copy\n    U is Source<T>.(Origin).Item\n    Self is C");
+        var c = MinimalEmissionTest.Analyze("contract Origin\n    associate Item\nstruct Source<T is Copy>\n    Self is Origin\n    associate Origin.Item is i32\ncontract C\nstruct S<T is Copy, U is Source<T>.(Origin).Item>\n    Self is C");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         AssertCertificate(c, 1, true);
     }
@@ -130,9 +130,9 @@ public class ConstraintProjectionCertificateBindingTest
 
     private static string Consumer(int form) => form switch
     {
-        0 => "group G\n    func take<T>(value: T)\n        T is Source.(Origin).Item\n        ()",
-        1 => "contract C\nstruct S<T>\n    T is Source.(Origin).Item\n    Self is C",
-        2 => "contract C\nenum S<T>\n    T is Source.(Origin).Item\n    A\n    Self is C",
+        0 => "group G\n    func take<T is Source.(Origin).Item>(value: T)\n        ()",
+        1 => "contract C\nstruct S<T is Source.(Origin).Item>\n    Self is C",
+        2 => "contract C\nenum S<T is Source.(Origin).Item>\n    A\n    Self is C",
         _ => "contract C\n    associate Item\n    Self.Item is Source.(Origin).Item\nstruct S\n    Self is C\n    associate C.Item is i32",
     };
 

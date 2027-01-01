@@ -50,14 +50,14 @@ public class UserArithmeticOperatorTest
     [InlineData("$abort(\"no\") + v", "")]
     [InlineData("v + $abort(\"no\")", "")]
     [InlineData("$abort(\"no\") + v", "", "V is LeftAddable<V>")]
-    [InlineData("$abort(\"no\") + v", "", "V is Addable<T>\n    V is Addable<V>")]
-    [InlineData("v + $abort(\"no\")", "", "V is Addable<V>\n    V is Addable<T>")]
+    [InlineData("$abort(\"no\") + v", "", "V is Addable<T> and Addable<V>")]
+    [InlineData("v + $abort(\"no\")", "", "V is Addable<V> and Addable<T>")]
     [InlineData("$abort(\"no\") + v", "UnprovenConstraint_Kd", "V is LeftAddable<T>")]
     [InlineData("$abort(\"no\") + v", "UnprovenConstraint_Kd", "V is Addable<T>")]
     [InlineData("v + $abort(\"no\")", "UnprovenConstraint_Kd", "V is LeftAddable<T>")]
     [InlineData("v + $abort(\"no\")", "UnprovenConstraint_Kd", "V is Addable<T>")]
     public void ANeverOperandFitsTheOtherOperandsType(string operation, string record, string premises = "V is Addable<V>")
-        => OriginRelationDiagnosticTest.AssertRecords($"{premises}: {operation}", $"func f<T, V>(t: ref/T, v: ref/V) -> ()\n    {premises}\n    let x = {operation}\n", record.Length == 0 ? string.Empty : $"{record} {operation}", null);
+        => OriginRelationDiagnosticTest.AssertRecords($"{premises}: {operation}", $"func f<T, {premises}>(t: ref/T, v: ref/V) -> ()\n    let x = {operation}\n", record.Length == 0 ? string.Empty : $"{record} {operation}", null);
 
     // The same where the operand's Type is the provider, in an operator and in a compound assignment: `Addable<f64>` alone gives nothing beside a Never operand.
     [Theory]
@@ -129,8 +129,7 @@ public class UserArithmeticOperatorTest
                 Self is {{contract}}<i32>
                 associate Output is i32
                 public func {{method}}(self: ref/Self, right: ref/i32) -> i32 => 1
-            func apply<T>(left: ref/T, right: ref/i32) -> T.({{contract}}<i32>).Output
-                T is {{contract}}<i32>
+            func apply<T is {{contract}}<i32>>(left: ref/T, right: ref/i32) -> T.({{contract}}<i32>).Output
                 return left {{op}} right
             let result = Value.init() {{op}} 2
             """;
@@ -213,14 +212,14 @@ public class UserArithmeticOperatorTest
     [Fact]
     public void PublishedContractsFixGenericOperatorsBeforeInstantiation()
     {
-        const string Generic = "\nfunc sum<L, R>(left: ref/L, right: ref/R) -> L.(Addable<R>).Output\n    L is Addable<R>\n    return left + right\nlet value = Value.init()\nrequire sum(value, 2) == 42 and sum(40, 2) == 42 else => $abort(\"generic\")";
+        const string Generic = "\nfunc sum<L is Addable<R>, R>(left: ref/L, right: ref/R) -> L.(Addable<R>).Output\n    return left + right\nlet value = Value.init()\nrequire sum(value, 2) == 42 and sum(40, 2) == 42 else => $abort(\"generic\")";
         ScalarEmissionTest.EmitFixture("UserArithmeticGeneric", Declarations + Generic, string.Empty);
     }
 
     [Fact]
     public void KnownReferenceLayersUseTheSameSharedAcquisition()
     {
-        const string Program = "\nfunc inspect(value: ref/ref{origin b}/Value) -> i32 => value + 2\nlet value = Value.init()\nlet inner = value@ref\nlet outer = inner@ref\nrequire inspect(outer) == 42 else => $abort(\"layers\")";
+        const string Program = "\nfunc inspect(value: ref/ref/Value) -> i32 => value + 2\nlet value = Value.init()\nlet inner = value@ref\nlet outer = inner@ref\nrequire inspect(outer) == 42 else => $abort(\"layers\")";
         ScalarEmissionTest.EmitFixture("UserArithmeticLayers", Declarations + Program, string.Empty);
     }
 
@@ -251,18 +250,18 @@ public class UserArithmeticOperatorTest
     [Fact]
     public void PrimitiveIntegerCounterpartCanGuideASharedLiteral()
     {
-        const string Program = "func increment<L, R>(left: ref/L) -> L.(Addable<R>).Output\n    L is Addable<R>\n    R is PrimitiveInteger\n    return left + 1\nrequire increment<i32, i32>(41) == 42 else => $abort(\"generic literal\")";
+        const string Program = "func increment<L is Addable<R>, R is PrimitiveInteger>(left: ref/L) -> L.(Addable<R>).Output\n    return left + 1\nrequire increment<i32, i32>(41) == 42 else => $abort(\"generic literal\")";
         ScalarEmissionTest.EmitFixture("UserArithmeticGenericLiteral", Program, string.Empty);
     }
 
     // SPEC 13.3.4: the record relates both premises; its pair is read from their Contract instances (R7-E3 E3c-1): the right from the
     // ordinary premise's argument, the left from the reverse premise's, spelled as that premise writes it (`M`, one Type with `L`).
     [Theory]
-    [InlineData("<L, R>", "R is LeftAddable<L>", "L")]
-    [InlineData("<L, R, M>", "R is LeftAddable<M>\n    M is L", "M")]
+    [InlineData("<L is Addable<R>, R is LeftAddable<L>>", "", "L")]
+    [InlineData("<L is Addable<R>, R is LeftAddable<M>, M is L>", "", "M")]
     public void OppositeProviderPremisesConflictWithoutAnOperatorUse(string parameters, string reverse, string left)
     {
-        var program = "func conflict" + parameters + "(left: ref/L, right: ref/R)\n    L is Addable<R>\n    " + reverse + "\n    ()\n()";
+        var program = "func conflict" + parameters + "(left: ref/L, right: ref/R)\n" + reverse + "    ()\n()";
         var result = DiagnosticCorpus.Check(program);
         var error = Assert.Single(result.Diagnostics, static x => x.Code == nameof(DiagnosticCode.ArithmeticDirection_Kd));
         Assert.Contains("opposite providers", error.Message, StringComparison.Ordinal);
@@ -276,8 +275,8 @@ public class UserArithmeticOperatorTest
     [Fact]
     public void ASuppliedOrdinaryPremiseConflictsWithAnOppositeProvider()
         => Assert.Equal(
-            "ArithmeticDirection_Kd 1:6 f<T>(x: T)\n    T is PrimitiveInteger\n    T is LeftAddable<T>\n    (), Addable, LeftAddable",
-            string.Join(" | ", DiagnosticCorpus.LocatedRecords("func f<T>(x: T)\n    T is PrimitiveInteger\n    T is LeftAddable<T>\n    ()\n" + MainLine)));
+            "ArithmeticDirection_Kd 1:6 f<T is PrimitiveInteger and LeftAddable<T>>(x: T)\n    (), Addable, LeftAddable",
+            string.Join(" | ", DiagnosticCorpus.LocatedRecords("func f<T is PrimitiveInteger and LeftAddable<T>>(x: T)\n    ()\n" + MainLine)));
 
     // x41n's contracts (design-x41n §2, §6; each valid alone). X41: `L is Z` supplies `L.(Z).E is W` (depth 1), W's Addable premise on
     // D (depth 2) and, through `associate C is K1`, K1's Left premise on C.A (depth 3). X41m (design-x41n §6.3, no user generic Contract):
@@ -303,7 +302,7 @@ public class UserArithmeticOperatorTest
 
     // `T is P` supplies `T.X.Child.Child.L is LeftAddable<T.X.Child.Child.N>` at Tree's third unrolling (SPEC 8.3.2); Deep's operands are
     // those two projections.
-    private const string Tree3 = "contract Tree[4]\n    associate Child is Tree\n    associate N\n    associate L is LeftAddable<Self.(Tree).N>\ncontract Via<A>\n    A is Tree\n    A.(Tree).Child is Tree\ncontract P\n    associate X is Tree\ncontract Q: P, Via<Self.(P).X>\n";
+    private const string Tree3 = "contract Tree[4]\n    associate Child is Tree\n    associate N\n    associate L is LeftAddable<Self.(Tree).N>\ncontract Via<A is Tree>\n    A.(Tree).Child is Tree\ncontract P\n    associate X is Tree\ncontract Q: P, Via<Self.(P).X>\n";
     private const string Deep = "u: ref/T.(P).X.(Tree).Child.(Tree).Child.(Tree).N, v: ref/T.(P).X.(Tree).Child.(Tree).Child.(Tree).L";
     private const string LeftValue = "struct Value\n    Self is LeftAddable<i32>\n    associate Output is i32\n    public func addedFrom(left: ref/i32, self: ref/Self) -> i32 => left + 1\n";
 
@@ -337,98 +336,98 @@ public class UserArithmeticOperatorTest
     // (written spellings, d5s; spellings that only a supply forms, x41p by projection subjects and x41c by Contract arguments under
     // `V is i32`), and a pair the scope writes and its Contract premise supplies is not met again by a later walk (k2w).
     [Theory]
-    [InlineData("a0n", "func f<L, R>(left: ref/L, right: ref/R)\n    L is Addable<R>\n    R is LeftAddable<L>\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
-    [InlineData("a0r", "func f<L, R>(left: ref/L, right: ref/R)\n    R is LeftAddable<L>\n    L is Addable<R>\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
-    [InlineData("a0v", "func f<L, R, M>(left: ref/L, right: ref/R)\n    L is Addable<R>\n    R is LeftAddable<M>\n    ()\npublic func main() => ()\n", "clean", null)]
-    [InlineData("a1n", "func f<L, R, S>(left: ref/L, right: ref/R)\n    L is Addable<R>\n    S is LeftAddable<L>\n    R is S\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
-    [InlineData("a1o", "func f<L, R, S>(left: ref/L, right: ref/R)\n    L is Addable<R>\n    S is LeftAddable<L>\n    S is R\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
-    [InlineData("a1r", "func f<L, R, S>(left: ref/L, right: ref/R)\n    S is LeftAddable<L>\n    L is Addable<R>\n    R is S\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
-    [InlineData("a1v", "func f<L, R, S>(left: ref/L, right: ref/R)\n    L is Addable<R>\n    S is LeftAddable<L>\n    ()\npublic func main() => ()\n", "clean", null)]
-    [InlineData("a1w", "func f<L, R, S, M>(left: ref/L, right: ref/R)\n    L is Addable<R>\n    S is LeftAddable<M>\n    R is S\n    ()\npublic func main() => ()\n", "clean", null)]
-    [InlineData("a2n", "func f<L, R, M>(left: ref/L, right: ref/R)\n    L is Addable<R>\n    R is LeftAddable<M>\n    M is L\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
-    [InlineData("a9n", "func f<L, R, S, M>(left: ref/L, right: ref/R)\n    L is Addable<R>\n    S is LeftAddable<M>\n    R is S\n    M is L\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
-    [InlineData("a4n", "func f<L, R>(left: ref/L, right: ref/R)\n    L is Addable<R>\n    L is LeftAddable<R>\n    L is R\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
-    [InlineData("a4v", "func f<L, R>(left: ref/L, right: ref/R)\n    L is Addable<R>\n    L is LeftAddable<R>\n    ()\npublic func main() => ()\n", "clean", null)]
-    [InlineData("a5n", "func f<L, R, S, W>(left: ref/L, right: ref/R)\n    L is Addable<R>\n    S is LeftAddable<L>\n    W is Option<R>\n    W is Option<S>\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
-    [InlineData("a5v", "func f<L, R, S, W, V>(left: ref/L, right: ref/R)\n    L is Addable<R>\n    S is LeftAddable<L>\n    W is Option<R>\n    V is Option<S>\n    ()\npublic func main() => ()\n", "clean", null)]
-    [InlineData("a7n", "contract Q\n    associate A\n    associate B\n    Self.(Q).A is Self.(Q).B\nfunc f<L, T>(left: ref/L)\n    T is Q\n    L is Addable<T.(Q).A>\n    T.(Q).B is LeftAddable<L>\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
-    [InlineData("a7v", "contract Q\n    associate A\n    associate B\nfunc f<L, T>(left: ref/L)\n    T is Q\n    L is Addable<T.(Q).A>\n    T.(Q).B is LeftAddable<L>\n    ()\npublic func main() => ()\n", "clean", null)]
-    [InlineData("a3n", "contract P\n    associate A\n    Self.(P).A is LeftAddable<Self>\nfunc f<L>(left: ref/L)\n    L is P\n    L is Addable<L.(P).A>\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
-    [InlineData("a3v", "contract P\n    associate A\n    Self.(P).A is LeftAddable<i32>\nfunc f<L>(left: ref/L)\n    L is P\n    L is Addable<L.(P).A>\n    ()\npublic func main() => ()\n", "clean", null)]
-    [InlineData("a3i", "contract P\n    associate A\n    Self.(P).A is LeftAddable<Self>\nfunc f<L, R>(left: ref/L, right: ref/R)\n    L is P\n    L is Addable<R>\n    R is L.(P).A\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
-    [InlineData("a3iv", "contract P\n    associate A\n    Self.(P).A is LeftAddable<i32>\nfunc f<L, R>(left: ref/L, right: ref/R)\n    L is P\n    L is Addable<R>\n    R is L.(P).A\n    ()\npublic func main() => ()\n", "clean", null)]
-    [InlineData("d2r", "contract P\n    associate A\n    Self.(P).A is LeftAddable<Self>\ncontract P2\n    associate B is P\nfunc f<L>(left: ref/L)\n    L is P2\n    L.(P2).B is Addable<L.(P2).B.(P).A>\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
-    [InlineData("d2n", "contract P\n    associate A\n    Self.(P).A is LeftAddable<Self>\ncontract P2\n    associate B is P\nfunc f<L, R>(left: ref/L, right: ref/R)\n    L is P2\n    L.(P2).B is Addable<R>\n    R is L.(P2).B.(P).A\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
-    [InlineData("a6n", "func f<L, R>(left: ref/L, right: ref/R)\n    L is Addable<Option<i32>>\n    R is LeftAddable<L>\n    R is Option<i32>\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd 1*InvalidConstraint_Kd", "f<")]
-    [InlineData("a6k", "func f<L, R, K>(left: ref/L, right: ref/R)\n    L is Addable<R>\n    R is LeftAddable<K>\n    L is Option<i32>\n    K is Option<i32>\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd 1*InvalidConstraint_Kd", "f<")]
-    [InlineData("a6v", "func f<L, R>(left: ref/L, right: ref/R)\n    L is Addable<Option<i32>>\n    R is LeftAddable<L>\n    R is Option<u8>\n    ()\npublic func main() => ()\n", "1*InvalidConstraint_Kd", null)]
-    [InlineData("n1n", "struct Box<L, R, S>\n    L is Addable<R>\n    S is LeftAddable<L>\n    public func g(self)\n        R is S\n        ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "g(self)")]
-    [InlineData("n1v", "struct Box<L, R, S>\n    L is Addable<R>\n    S is LeftAddable<L>\n    public func g(self)\n        ()\npublic func main() => ()\n", "clean", null)]
-    [InlineData("n2n", "struct Box<L, R, S>\n    L is Addable<R>\n    public func g(self)\n        S is LeftAddable<L>\n        R is S\n        ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "g(self)")]
-    [InlineData("n2v", "struct Box<L, R, S>\n    L is Addable<R>\n    public func g(self)\n        S is LeftAddable<L>\n        ()\npublic func main() => ()\n", "clean", null)]
-    [InlineData("o2v", "func f<L, R, S>(left: ref/L, right: ref/R)\n    L is Addable<R>\n    S is LeftAddable<L>\n    R is S or i32\n    ()\npublic func main() => ()\n", "clean", null)]
-    [InlineData("e1n", "func f<L, R, S>(left: ref/L, right: ref/R)\n    L is Addable<R>\n    S is LeftAddable<L>\n    R is S\n    S is Option<R>\n    ()\npublic func main() => ()\n", "1*InvalidConstraint_Kd", null)]
-    [InlineData("e0n", "func f<L, R, T, U>(left: ref/L, right: ref/R)\n    L is Addable<R>\n    R is LeftAddable<L>\n    T is Option<U>\n    T is Array<U>\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd 1*InvalidConstraint_Kd", "f<")]
-    [InlineData("e2n", "func f<L, R, S, T, U>(left: ref/L, right: ref/R)\n    L is Addable<R>\n    S is LeftAddable<L>\n    R is S\n    T is Option<U>\n    T is Array<U>\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd 1*InvalidConstraint_Kd", "f<")]
-    [InlineData("x22n", "func f<L, R, S, T>(left: ref/L, right: ref/R)\n    T is Copy\n    T is not Copy\n    L is Addable<R>\n    S is LeftAddable<L>\n    R is S\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd 1*InvalidConstraint_Kd", "f<")]
-    [InlineData("x22s", "struct Box<L, R, S, T>\n    T is Copy\n    T is not Copy\n    L is Addable<R>\n    S is LeftAddable<L>\n    R is S\npublic func main() => ()\n", "1*ArithmeticDirection_Kd 1*InvalidConstraint_Kd", "struct Box")]
-    [InlineData("x22r", "func f<L, R, T>(left: ref/L, right: ref/R)\n    T is Copy\n    T is not Copy\n    L is Addable<R>\n    R is LeftAddable<L>\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd 1*InvalidConstraint_Kd", "f<")]
-    [InlineData("x40n", "contract K1\n    associate A\n    Self.(K1).A is LeftAddable<Self>\ncontract W\n    associate C is K1\n    associate D\n    Self.(W).D is Addable<Self.(W).C.(K1).A>\nfunc f<L>(left: ref/L)\n    L is W\n    L.(W).D is L.(W).C\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
-    [InlineData("k2w", "contract K1\n    associate A\n    Self.(K1).A is LeftAddable<Self>\ncontract W\n    associate C is K1\n    associate D\n    Self.(W).D is Addable<Self.(W).C.(K1).A>\nfunc f<L>(left: ref/L)\n    L is W\n    L.(W).D is L.(W).C\n    L.(W).D is Addable<L.(W).C.(K1).A>\n    L.(W).C.(K1).A is LeftAddable<L.(W).C>\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
-    [InlineData("d5s", "func f<L, R, S>(left: ref/L, right: ref/R)\n    L is Addable<R>\n    R is LeftAddable<L>\n    L is Addable<S>\n    S is LeftAddable<L>\n    R is S\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
-    [InlineData("d5p", "func f<L, R>(left: L, right: R) -> i32\n    L is Addable<R>\n    R is LeftAddable<L>\n    L is Subtractable<R>\n    R is LeftSubtractable<L>\n    return 0\npublic func main() => ()\n", "2*ArithmeticDirection_Kd", "f<")]
-    [InlineData("d5d", "func f<L, R, S>(left: ref/L, right: ref/R)\n    L is Addable<R>\n    R is LeftAddable<L>\n    L is Addable<S>\n    S is LeftAddable<L>\n    ()\npublic func main() => ()\n", "2*ArithmeticDirection_Kd", "f<")]
-    [InlineData("d5o", "func f<L, R>(left: ref/L, right: ref/R)\n    L is Addable<R>\n    R is LeftAddable<L>\n    R is Addable<L>\n    L is LeftAddable<R>\n    ()\npublic func main() => ()\n", "2*ArithmeticDirection_Kd", "f<")]
+    [InlineData("a0n", "func f<L is Addable<R>, R is LeftAddable<L>>(left: ref/L, right: ref/R)\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("a0r", "func f<R is LeftAddable<L>, L is Addable<R>>(left: ref/L, right: ref/R)\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("a0v", "func f<L is Addable<R>, R is LeftAddable<M>, M>(left: ref/L, right: ref/R)\n    ()\npublic func main() => ()\n", "clean", null)]
+    [InlineData("a1n", "func f<L is Addable<R>, R is S, S is LeftAddable<L>>(left: ref/L, right: ref/R)\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("a1o", "func f<L is Addable<R>, R, S is LeftAddable<L> and R>(left: ref/L, right: ref/R)\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("a1r", "func f<S is LeftAddable<L>, L is Addable<R>, R is S>(left: ref/L, right: ref/R)\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("a1v", "func f<L is Addable<R>, R, S is LeftAddable<L>>(left: ref/L, right: ref/R)\n    ()\npublic func main() => ()\n", "clean", null)]
+    [InlineData("a1w", "func f<L is Addable<R>, R is S, S is LeftAddable<M>, M>(left: ref/L, right: ref/R)\n    ()\npublic func main() => ()\n", "clean", null)]
+    [InlineData("a2n", "func f<L is Addable<R>, R is LeftAddable<M>, M is L>(left: ref/L, right: ref/R)\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("a9n", "func f<L is Addable<R>, R is S, S is LeftAddable<M>, M is L>(left: ref/L, right: ref/R)\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("a4n", "func f<L is Addable<R> and LeftAddable<R> and R, R>(left: ref/L, right: ref/R)\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("a4v", "func f<L is Addable<R> and LeftAddable<R>, R>(left: ref/L, right: ref/R)\n    ()\npublic func main() => ()\n", "clean", null)]
+    [InlineData("a5n", "func f<L is Addable<R>, R, S is LeftAddable<L>, W is Option<R> and Option<S>>(left: ref/L, right: ref/R)\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("a5v", "func f<L is Addable<R>, R, S is LeftAddable<L>, W is Option<R>, V is Option<S>>(left: ref/L, right: ref/R)\n    ()\npublic func main() => ()\n", "clean", null)]
+    [InlineData("a7n", "contract Q\n    associate A\n    associate B\n    Self.(Q).A is Self.(Q).B\nfunc f<L is Addable<T.(Q).A>, T is Q>(left: ref/L)\n    T.(Q).B is LeftAddable<L>\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("a7v", "contract Q\n    associate A\n    associate B\nfunc f<L is Addable<T.(Q).A>, T is Q>(left: ref/L)\n    T.(Q).B is LeftAddable<L>\n    ()\npublic func main() => ()\n", "clean", null)]
+    [InlineData("a3n", "contract P\n    associate A\n    Self.(P).A is LeftAddable<Self>\nfunc f<L is P and Addable<L.(P).A>>(left: ref/L)\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("a3v", "contract P\n    associate A\n    Self.(P).A is LeftAddable<i32>\nfunc f<L is P and Addable<L.(P).A>>(left: ref/L)\n    ()\npublic func main() => ()\n", "clean", null)]
+    [InlineData("a3i", "contract P\n    associate A\n    Self.(P).A is LeftAddable<Self>\nfunc f<L is P and Addable<R>, R is L.(P).A>(left: ref/L, right: ref/R)\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("a3iv", "contract P\n    associate A\n    Self.(P).A is LeftAddable<i32>\nfunc f<L is P and Addable<R>, R is L.(P).A>(left: ref/L, right: ref/R)\n    ()\npublic func main() => ()\n", "clean", null)]
+    [InlineData("d2r", "contract P\n    associate A\n    Self.(P).A is LeftAddable<Self>\ncontract P2\n    associate B is P\nfunc f<L is P2>(left: ref/L)\n    L.(P2).B is Addable<L.(P2).B.(P).A>\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("d2n", "contract P\n    associate A\n    Self.(P).A is LeftAddable<Self>\ncontract P2\n    associate B is P\nfunc f<L is P2, R is L.(P2).B.(P).A>(left: ref/L, right: ref/R)\n    L.(P2).B is Addable<R>\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("a6n", "func f<L is Addable<Option<i32>>, R is LeftAddable<L> and Option<i32>>(left: ref/L, right: ref/R)\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd 1*InvalidConstraint_Kd", "f<")]
+    [InlineData("a6k", "func f<L is Addable<R> and Option<i32>, R is LeftAddable<K>, K is Option<i32>>(left: ref/L, right: ref/R)\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd 1*InvalidConstraint_Kd", "f<")]
+    [InlineData("a6v", "func f<L is Addable<Option<i32>>, R is LeftAddable<L> and Option<u8>>(left: ref/L, right: ref/R)\n    ()\npublic func main() => ()\n", "1*InvalidConstraint_Kd", null)]
+    [InlineData("n1n", "struct Box<L is Addable<R>, R, S is LeftAddable<L>>\n    public func g(self)\n        R is S\n        ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "g(self)")]
+    [InlineData("n1v", "struct Box<L is Addable<R>, R, S is LeftAddable<L>>\n    public func g(self)\n        ()\npublic func main() => ()\n", "clean", null)]
+    [InlineData("n2n", "struct Box<L is Addable<R>, R, S>\n    public func g(self)\n        S is LeftAddable<L>\n        R is S\n        ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "g(self)")]
+    [InlineData("n2v", "struct Box<L is Addable<R>, R, S>\n    public func g(self)\n        S is LeftAddable<L>\n        ()\npublic func main() => ()\n", "clean", null)]
+    [InlineData("o2v", "func f<L is Addable<R>, R is S or i32, S is LeftAddable<L>>(left: ref/L, right: ref/R)\n    ()\npublic func main() => ()\n", "clean", null)]
+    [InlineData("e1n", "func f<L is Addable<R>, R is S, S is LeftAddable<L> and Option<R>>(left: ref/L, right: ref/R)\n    ()\npublic func main() => ()\n", "1*InvalidConstraint_Kd", null)]
+    [InlineData("e0n", "func f<L is Addable<R>, R is LeftAddable<L>, T is Option<U> and Array<U>, U>(left: ref/L, right: ref/R)\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd 1*InvalidConstraint_Kd", "f<")]
+    [InlineData("e2n", "func f<L is Addable<R>, R is S, S is LeftAddable<L>, T is Option<U> and Array<U>, U>(left: ref/L, right: ref/R)\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd 1*InvalidConstraint_Kd", "f<")]
+    [InlineData("x22n", "func f<L is Addable<R>, R is S, S is LeftAddable<L>, T is Copy and not Copy>(left: ref/L, right: ref/R)\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd 1*InvalidConstraint_Kd", "f<")]
+    [InlineData("x22s", "struct Box<L is Addable<R>, R is S, S is LeftAddable<L>, T is Copy and not Copy>\npublic func main() => ()\n", "1*ArithmeticDirection_Kd 1*InvalidConstraint_Kd", "struct Box")]
+    [InlineData("x22r", "func f<L is Addable<R>, R is LeftAddable<L>, T is Copy and not Copy>(left: ref/L, right: ref/R)\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd 1*InvalidConstraint_Kd", "f<")]
+    [InlineData("x40n", "contract K1\n    associate A\n    Self.(K1).A is LeftAddable<Self>\ncontract W\n    associate C is K1\n    associate D\n    Self.(W).D is Addable<Self.(W).C.(K1).A>\nfunc f<L is W>(left: ref/L)\n    L.(W).D is L.(W).C\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("k2w", "contract K1\n    associate A\n    Self.(K1).A is LeftAddable<Self>\ncontract W\n    associate C is K1\n    associate D\n    Self.(W).D is Addable<Self.(W).C.(K1).A>\nfunc f<L is W>(left: ref/L)\n    L.(W).D is L.(W).C\n    L.(W).D is Addable<L.(W).C.(K1).A>\n    L.(W).C.(K1).A is LeftAddable<L.(W).C>\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("d5s", "func f<L is Addable<R> and Addable<S>, R is LeftAddable<L> and S, S is LeftAddable<L>>(left: ref/L, right: ref/R)\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("d5p", "func f<L is Addable<R> and Subtractable<R>, R is LeftAddable<L> and LeftSubtractable<L>>(left: L, right: R) -> i32\n    return 0\npublic func main() => ()\n", "2*ArithmeticDirection_Kd", "f<")]
+    [InlineData("d5d", "func f<L is Addable<R> and Addable<S>, R is LeftAddable<L>, S is LeftAddable<L>>(left: ref/L, right: ref/R)\n    ()\npublic func main() => ()\n", "2*ArithmeticDirection_Kd", "f<")]
+    [InlineData("d5o", "func f<L is Addable<R> and LeftAddable<R>, R is LeftAddable<L> and Addable<L>>(left: ref/L, right: ref/R)\n    ()\npublic func main() => ()\n", "2*ArithmeticDirection_Kd", "f<")]
     [InlineData("e1", "struct Box<L, R>\n    public virtual func f(self: objref/Self, left: ref/L, right: ref/R)\n        L is Addable<R>\n        R is LeftAddable<L>\n        ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd 1*InvalidVirtualDeclaration_Kd", "f(self")]
     [InlineData("k2n", "contract K: ObjectPayload\n    associate A\n    associate B\n    Self.(K).A is Addable<Self.(K).B>\n    Self.(K).B is LeftAddable<Self.(K).A>\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "contract K")]
-    [InlineData("k2r", "contract K: ObjectPayload\n    associate A\n    associate B\n    Self.(K).A is Addable<Self.(K).B>\n    Self.(K).B is LeftAddable<Self.(K).A>\n    func r<M>(self: ref/Self, m: ref/M)\n        M is Copy\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "contract K")]
+    [InlineData("k2r", "contract K: ObjectPayload\n    associate A\n    associate B\n    Self.(K).A is Addable<Self.(K).B>\n    Self.(K).B is LeftAddable<Self.(K).A>\n    func r<M is Copy>(self: ref/Self, m: ref/M)\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "contract K")]
     [InlineData("k2v", "contract K: ObjectPayload\n    associate A\n    associate B\n    Self.(K).A is Addable<Self.(K).B>\npublic func main() => ()\n", "clean", null)]
-    [InlineData("t1i", "contract P\n    associate A\n    Self.(P).A is Addable<Self>\nfunc f<L, M>(left: ref/L)\n    L is P\n    L is LeftAddable<M>\n    M is L.(P).A\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
-    [InlineData("t1v", "contract P\n    associate A\n    Self.(P).A is Addable<i32>\nfunc f<L>(left: ref/L)\n    L is P\n    L is LeftAddable<L.(P).A>\n    ()\npublic func main() => ()\n", "clean", null)]
-    [InlineData("t2n", "contract Q\n    associate A\nfunc f<L, R, T>(left: ref/L)\n    T is Q\n    L is Addable<T.(Q).A>\n    R is LeftAddable<L>\n    R is T.(Q).A\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
-    [InlineData("t2d", "contract Q\n    associate A\nfunc f<L, R, T, W>(left: ref/L)\n    T is Q\n    L is Addable<T.(Q).A>\n    R is LeftAddable<L>\n    W is Option<T.(Q).A>\n    W is Option<R>\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
-    [InlineData("t2v", "contract Q\n    associate A\nfunc f<L, R, T, W, V>(left: ref/L)\n    T is Q\n    L is Addable<T.(Q).A>\n    R is LeftAddable<L>\n    W is Option<T.(Q).A>\n    V is Option<R>\n    ()\npublic func main() => ()\n", "clean", null)]
-    [InlineData("t3m", "struct Box<L, R, S>\n    S is LeftAddable<L>\n    public func g(self)\n        L is Addable<R>\n        R is S\n        ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "g(self)")]
-    [InlineData("t3x", "struct Box<L, R, S>\n    R is S\n    L is Addable<R>\n    public func g(self)\n        S is LeftAddable<L>\n        ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "g(self)")]
-    [InlineData("t3c", "struct Box<L, R, S>\n    L is Addable<R>\n    S is LeftAddable<L>\n    R is S\n    public func g(self)\n        R is S\n        ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "struct Box")]
-    [InlineData("t7n", "contract P\n    associate A\n    Self.(P).A is Addable<Self>\ncontract P2\n    associate B is P\nfunc f<L>(left: ref/L)\n    L is P2\n    L.(P2).B is LeftAddable<L.(P2).B.(P).A>\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
-    [InlineData("t5a", "func f<L, R>(left: ref/L, right: ref/R)\n    L is Addable<R>\n    R is LeftSubtractable<L>\n    ()\npublic func main() => ()\n", "clean", null)]
-    [InlineData("t5b", "func f<L, R>(left: ref/L, right: ref/R)\n    L is Addable<R>\n    R is LeftAddable<Option<L>>\n    ()\npublic func main() => ()\n", "clean", null)]
-    [InlineData("t5c", "func f<L, R>(left: ref/L, right: ref/R)\n    L is Addable<R>\n    ()\nfunc g<L, R>(left: ref/L, right: ref/R)\n    R is LeftAddable<L>\n    ()\npublic func main() => ()\n", "clean", null)]
-    [InlineData("t5d", "contract K<X>\nfunc f<L, R, S, T>(left: ref/L, right: ref/R)\n    L is Addable<R>\n    S is LeftAddable<L>\n    T is K<R>\n    T is K<S>\n    ()\npublic func main() => ()\n", "clean", null)]
-    [InlineData("t5e", "struct Box<L, R>\n    L is Addable<R>\nstruct Box2<L, R>\n    R is LeftAddable<L>\npublic func main() => ()\n", "clean", null)]
-    [InlineData("t5f", "func f<L, R, S, W>(left: ref/L, right: ref/R)\n    L is Addable<R>\n    S is LeftAddable<L>\n    W is Option<R>\n    S is Option<W>\n    ()\npublic func main() => ()\n", "1*InvalidConstraint_Kd", null)]
-    [InlineData("t5g", "func f<L, R>(left: ref/L, right: ref/R)\n    L is Addable<R>\n    R is LeftAddable<L> or Copy\n    ()\npublic func main() => ()\n", "clean", null)]
-    [InlineData("x41n", X41 + "func f<L>(left: ref/L)\n    L is Z\n    L.(Z).E.(W).D is L.(Z).E.(W).C\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd", "f<")]
-    [InlineData("x41o", "contract Z\n    associate E is W\ncontract W\n    associate C is K1\n    associate D\n    Self.(W).D is Addable<Self.(W).C.(K1).A>\ncontract K1\n    associate A\n    Self.(K1).A is LeftAddable<Self>\nfunc f<L>(left: ref/L)\n    L.(Z).E.(W).C is L.(Z).E.(W).D\n    L is Z\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd", "f<")]
-    [InlineData("x41t", X41 + "contract Y\n    associate G is Z\nfunc f<L>(left: ref/L)\n    L is Y\n    L.(Y).G.(Z).E.(W).D is L.(Y).G.(Z).E.(W).C\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd", "f<")]
-    [InlineData("x41m", X41m + "func f<L>(left: ref/L)\n    L is Zm\n    L.(Zm).E.(Wm).H is L.(Zm).E.(Wm).C.(K1).A\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd", "f<")]
-    [InlineData("x41md", X41m + "func f<L>(left: ref/L)\n    L is Zm\n    L.(Zm).E.(Wm).C.(K1).A is L.(Zm).E.(Wm).H\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd", "f<")]
-    [InlineData("x41mv", X41m + "func f<L>(left: ref/L)\n    L is Zm\n    L.(Zm).E.(Wm).H is L.(Zm).E.(Wm).C\n    ()\n" + MainLine, "clean", null)]
-    [InlineData("x41c", "contract K1<X>\n    associate A\n    Self.(K1<X>).A is LeftAddable<Self>\ncontract W<X>\n    associate C is K1<X>\n    associate D\n    Self.(W<X>).D is Addable<Self.(W<X>).C.(K1<X>).A>\ncontract Z<X>\n    associate E is W<X>\nfunc f<L, M, V>(left: ref/L, right: ref/M)\n    L is Z<V>\n    M is Z<i32>\n    V is i32\n    L.(Z<V>).E is M.(Z<i32>).E\n    L.(Z<V>).E.(W<V>).D is M.(Z<i32>).E.(W<i32>).C\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd", "f<")]
-    [InlineData("x41p", X41 + "func f<L, M>(left: ref/L, right: ref/M)\n    L is Z\n    M is Z\n    L.(Z).E is M.(Z).E\n    L.(Z).E.(W).D is M.(Z).E.(W).C\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd", "f<")]
-    [InlineData("x41s", X41 + "struct Box<L>\n    L is Z\n    public func g(self)\n        L.(Z).E.(W).D is L.(Z).E.(W).C\n        ()\n" + MainLine, "1*ArithmeticDirection_Kd", "g(self)")]
-    [InlineData("x41s2", X41 + "struct Box<L>\n    L is Z\n    L.(Z).E.(W).D is L.(Z).E.(W).C\n    public func g(self)\n        ()\n" + MainLine, "1*ArithmeticDirection_Kd", "struct Box")]
-    [InlineData("x41sv", X41 + "struct Box<L>\n    L is Z\n    public func g(self)\n        L.(Z).E.(W).D is Copy\n        ()\n" + MainLine, "clean", null)]
-    [InlineData("x41v", X41 + "func f<L>(left: ref/L)\n    L is Z\n    ()\n" + MainLine, "clean", null)]
-    [InlineData("x41u", "contract K1\n    associate A\n    Self.(K1).A is LeftMultipliable<Self>\ncontract W\n    associate C is K1\n    associate D\n    Self.(W).D is Addable<Self.(W).C.(K1).A>\ncontract Z\n    associate E is W\nfunc f<L>(left: ref/L)\n    L is Z\n    L.(Z).E.(W).D is L.(Z).E.(W).C\n    ()\n" + MainLine, "clean", null)]
-    [InlineData("x41x", "contract K1\n    associate A\n    Self.(K1).A is LeftAddable<Self>\ncontract W\n    associate C is K1\n    associate D\n    Self.(W).D is Addable<Self.(W).C>\ncontract Z\n    associate E is W\nfunc f<L>(left: ref/L)\n    L is Z\n    L.(Z).E.(W).D is L.(Z).E.(W).C\n    ()\n" + MainLine, "clean", null)]
-    [InlineData("x41e", X41 + "func f<L, T, U>(left: ref/L)\n    L is Z\n    L.(Z).E.(W).D is L.(Z).E.(W).C\n    T is Option<U>\n    T is Array<U>\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd 1*InvalidConstraint_Kd", "f<")]
-    [InlineData("x41f", X41 + "func f<L, T>(left: ref/L)\n    T is Copy\n    T is not Copy\n    L is Z\n    L.(Z).E.(W).D is L.(Z).E.(W).C\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd 1*InvalidConstraint_Kd", "f<")]
-    [InlineData("x41i", X41i + "func f<M>(value: ref/M)\n    M is Gi\n    M.(G0).G.(Z0).B is Addable<M.(G0).G.(Z0).A>\n    M.(G0).G.(Z0).A is LeftAddable<M.(G0).G.(Z0).C>\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd", "f<")]
-    [InlineData("x41d", X41i + "func f<M>(value: ref/M)\n    M is Gi\n    M.(G0).G.(Z0).B is Addable<M.(G0).G.(Z0).A>\n    M.(G0).G.(Z0).A is LeftAddable<M.(G0).G.(Z0).B>\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd", "f<")]
-    [InlineData("x41w", X41i + "func f<M>(value: ref/M)\n    M is Gi\n    M.(G0).G.(Z0).B is Addable<M.(G0).G.(Z0).A>\n    M.(G0).G.(Z0).A is LeftMultipliable<M.(G0).G.(Z0).C>\n    ()\n" + MainLine, "clean", null)]
-    [InlineData("x41iv", X41i + "func f<M>(value: ref/M)\n    M is G0\n    M.(G0).G.(Z0).B is Addable<M.(G0).G.(Z0).A>\n    M.(G0).G.(Z0).A is LeftAddable<M.(G0).G.(Z0).C>\n    ()\n" + MainLine, "clean", null)]
-    [InlineData("y4n", X41 + "func f<L, T>(left: ref/L, value: T)\n    L is Z\n    T is Option<L.(Z).E.(W).D>\n    T is Option<L.(Z).E.(W).C>\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd", "f<")]
-    [InlineData("y1n", Y1 + "struct Box<M>\n    M is G0\n    M.(G0).G.(Z0).B is Addable<M.(G0).G.(Z0).A>\n    public func g(self)\n        M is Gq\n        ()\n" + MainLine, "1*ArithmeticDirection_Kd", "g(self)")]
-    [InlineData("y1m", Y1 + "struct Box<M>\n    M is Gq\n    public func g(self)\n        M.(G0).G.(Z0).B is Addable<M.(G0).G.(Z0).A>\n        ()\n" + MainLine, "1*ArithmeticDirection_Kd", "g(self)")]
-    [InlineData("y1f", Y1 + "func f<M>(value: ref/M)\n    M is G0\n    M.(G0).G.(Z0).B is Addable<M.(G0).G.(Z0).A>\n    M is Gq\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd", "f<")]
-    [InlineData("y1v", "contract Z0\n    associate A\n    associate B\ncontract Zq: Z0\n    Self.(Z0).A is LeftMultipliable<Self.(Z0).B>\ncontract G0\n    associate G is Z0\ncontract Gq: G0\n    Self.(G0).G is Zq\nstruct Box<M>\n    M is G0\n    M.(G0).G.(Z0).B is Addable<M.(G0).G.(Z0).A>\n    public func g(self)\n        M is Gq\n        ()\n" + MainLine, "clean", null)]
-    [InlineData("y1d", Y1 + "struct Box<M>\n    M is Z0\n    M.(Z0).B is Addable<M.(Z0).A>\n    public func g(self)\n        M is Zq\n        ()\n" + MainLine, "1*ArithmeticDirection_Kd", "g(self)")]
-    [InlineData("y3n", Y3 + "func f<M>(value: ref/M)\n    M is Ga\n    M is Gb\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd", "f<")]
-    [InlineData("y3s", Y3 + "struct Box<M>\n    M is Ga\n    public func g(self)\n        M is Gb\n        ()\n" + MainLine, "1*ArithmeticDirection_Kd", "g(self)")]
-    [InlineData("y3d", Y3 + "func f<M>(value: ref/M)\n    M is Za\n    M is Zb\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd", "f<")]
-    [InlineData("y3v", "contract Z0\n    associate A\n    associate B\ncontract Za: Z0\n    Self.(Z0).B is Addable<Self.(Z0).A>\ncontract Zb: Z0\n    Self.(Z0).A is LeftMultipliable<Self.(Z0).B>\ncontract G0\n    associate G is Z0\ncontract Ga: G0\n    Self.(G0).G is Za\ncontract Gb: G0\n    Self.(G0).G is Zb\nfunc f<M>(value: ref/M)\n    M is Ga\n    M is Gb\n    ()\n" + MainLine, "clean", null)]
+    [InlineData("t1i", "contract P\n    associate A\n    Self.(P).A is Addable<Self>\nfunc f<L is P and LeftAddable<M>, M is L.(P).A>(left: ref/L)\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("t1v", "contract P\n    associate A\n    Self.(P).A is Addable<i32>\nfunc f<L is P and LeftAddable<L.(P).A>>(left: ref/L)\n    ()\npublic func main() => ()\n", "clean", null)]
+    [InlineData("t2n", "contract Q\n    associate A\nfunc f<L is Addable<T.(Q).A>, R is LeftAddable<L> and T.(Q).A, T is Q>(left: ref/L)\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("t2d", "contract Q\n    associate A\nfunc f<L is Addable<T.(Q).A>, R is LeftAddable<L>, T is Q, W is Option<T.(Q).A> and Option<R>>(left: ref/L)\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("t2v", "contract Q\n    associate A\nfunc f<L is Addable<T.(Q).A>, R is LeftAddable<L>, T is Q, W is Option<T.(Q).A>, V is Option<R>>(left: ref/L)\n    ()\npublic func main() => ()\n", "clean", null)]
+    [InlineData("t3m", "struct Box<L, R, S is LeftAddable<L>>\n    public func g(self)\n        L is Addable<R>\n        R is S\n        ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "g(self)")]
+    [InlineData("t3x", "struct Box<L is Addable<R>, R is S, S>\n    public func g(self)\n        S is LeftAddable<L>\n        ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "g(self)")]
+    [InlineData("t3c", "struct Box<L is Addable<R>, R is S, S is LeftAddable<L>>\n    public func g(self)\n        R is S\n        ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "struct Box")]
+    [InlineData("t7n", "contract P\n    associate A\n    Self.(P).A is Addable<Self>\ncontract P2\n    associate B is P\nfunc f<L is P2>(left: ref/L)\n    L.(P2).B is LeftAddable<L.(P2).B.(P).A>\n    ()\npublic func main() => ()\n", "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("t5a", "func f<L is Addable<R>, R is LeftSubtractable<L>>(left: ref/L, right: ref/R)\n    ()\npublic func main() => ()\n", "clean", null)]
+    [InlineData("t5b", "func f<L is Addable<R>, R is LeftAddable<Option<L>>>(left: ref/L, right: ref/R)\n    ()\npublic func main() => ()\n", "clean", null)]
+    [InlineData("t5c", "func f<L is Addable<R>, R>(left: ref/L, right: ref/R)\n    ()\nfunc g<L, R is LeftAddable<L>>(left: ref/L, right: ref/R)\n    ()\npublic func main() => ()\n", "clean", null)]
+    [InlineData("t5d", "contract K<X>\nfunc f<L is Addable<R>, R, S is LeftAddable<L>, T is K<R> and K<S>>(left: ref/L, right: ref/R)\n    ()\npublic func main() => ()\n", "clean", null)]
+    [InlineData("t5e", "struct Box<L is Addable<R>, R>\nstruct Box2<L, R is LeftAddable<L>>\npublic func main() => ()\n", "clean", null)]
+    [InlineData("t5f", "func f<L is Addable<R>, R, S is LeftAddable<L> and Option<W>, W is Option<R>>(left: ref/L, right: ref/R)\n    ()\npublic func main() => ()\n", "1*InvalidConstraint_Kd", null)]
+    [InlineData("t5g", "func f<L is Addable<R>, R is LeftAddable<L> or Copy>(left: ref/L, right: ref/R)\n    ()\npublic func main() => ()\n", "clean", null)]
+    [InlineData("x41n", X41 + "func f<L is Z>(left: ref/L)\n    L.(Z).E.(W).D is L.(Z).E.(W).C\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("x41o", "contract Z\n    associate E is W\ncontract W\n    associate C is K1\n    associate D\n    Self.(W).D is Addable<Self.(W).C.(K1).A>\ncontract K1\n    associate A\n    Self.(K1).A is LeftAddable<Self>\nfunc f<L is Z>(left: ref/L)\n    L.(Z).E.(W).C is L.(Z).E.(W).D\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("x41t", X41 + "contract Y\n    associate G is Z\nfunc f<L is Y>(left: ref/L)\n    L.(Y).G.(Z).E.(W).D is L.(Y).G.(Z).E.(W).C\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("x41m", X41m + "func f<L is Zm>(left: ref/L)\n    L.(Zm).E.(Wm).H is L.(Zm).E.(Wm).C.(K1).A\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("x41md", X41m + "func f<L is Zm>(left: ref/L)\n    L.(Zm).E.(Wm).C.(K1).A is L.(Zm).E.(Wm).H\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("x41mv", X41m + "func f<L is Zm>(left: ref/L)\n    L.(Zm).E.(Wm).H is L.(Zm).E.(Wm).C\n    ()\n" + MainLine, "clean", null)]
+    [InlineData("x41c", "contract K1<X>\n    associate A\n    Self.(K1<X>).A is LeftAddable<Self>\ncontract W<X>\n    associate C is K1<X>\n    associate D\n    Self.(W<X>).D is Addable<Self.(W<X>).C.(K1<X>).A>\ncontract Z<X>\n    associate E is W<X>\nfunc f<L is Z<V>, M is Z<i32>, V is i32>(left: ref/L, right: ref/M)\n    L.(Z<V>).E is M.(Z<i32>).E\n    L.(Z<V>).E.(W<V>).D is M.(Z<i32>).E.(W<i32>).C\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("x41p", X41 + "func f<L is Z, M is Z>(left: ref/L, right: ref/M)\n    L.(Z).E is M.(Z).E\n    L.(Z).E.(W).D is M.(Z).E.(W).C\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("x41s", X41 + "struct Box<L is Z>\n    public func g(self)\n        L.(Z).E.(W).D is L.(Z).E.(W).C\n        ()\n" + MainLine, "1*ArithmeticDirection_Kd", "g(self)")]
+    [InlineData("x41s2", X41 + "struct Box<L is Z>\n    L.(Z).E.(W).D is L.(Z).E.(W).C\n    public func g(self)\n        ()\n" + MainLine, "1*ArithmeticDirection_Kd", "struct Box")]
+    [InlineData("x41sv", X41 + "struct Box<L is Z>\n    public func g(self)\n        L.(Z).E.(W).D is Copy\n        ()\n" + MainLine, "clean", null)]
+    [InlineData("x41v", X41 + "func f<L is Z>(left: ref/L)\n    ()\n" + MainLine, "clean", null)]
+    [InlineData("x41u", "contract K1\n    associate A\n    Self.(K1).A is LeftMultipliable<Self>\ncontract W\n    associate C is K1\n    associate D\n    Self.(W).D is Addable<Self.(W).C.(K1).A>\ncontract Z\n    associate E is W\nfunc f<L is Z>(left: ref/L)\n    L.(Z).E.(W).D is L.(Z).E.(W).C\n    ()\n" + MainLine, "clean", null)]
+    [InlineData("x41x", "contract K1\n    associate A\n    Self.(K1).A is LeftAddable<Self>\ncontract W\n    associate C is K1\n    associate D\n    Self.(W).D is Addable<Self.(W).C>\ncontract Z\n    associate E is W\nfunc f<L is Z>(left: ref/L)\n    L.(Z).E.(W).D is L.(Z).E.(W).C\n    ()\n" + MainLine, "clean", null)]
+    [InlineData("x41e", X41 + "func f<L is Z, T is Option<U> and Array<U>, U>(left: ref/L)\n    L.(Z).E.(W).D is L.(Z).E.(W).C\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd 1*InvalidConstraint_Kd", "f<")]
+    [InlineData("x41f", X41 + "func f<L is Z, T is Copy and not Copy>(left: ref/L)\n    L.(Z).E.(W).D is L.(Z).E.(W).C\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd 1*InvalidConstraint_Kd", "f<")]
+    [InlineData("x41i", X41i + "func f<M is Gi>(value: ref/M)\n    M.(G0).G.(Z0).B is Addable<M.(G0).G.(Z0).A>\n    M.(G0).G.(Z0).A is LeftAddable<M.(G0).G.(Z0).C>\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("x41d", X41i + "func f<M is Gi>(value: ref/M)\n    M.(G0).G.(Z0).B is Addable<M.(G0).G.(Z0).A>\n    M.(G0).G.(Z0).A is LeftAddable<M.(G0).G.(Z0).B>\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("x41w", X41i + "func f<M is Gi>(value: ref/M)\n    M.(G0).G.(Z0).B is Addable<M.(G0).G.(Z0).A>\n    M.(G0).G.(Z0).A is LeftMultipliable<M.(G0).G.(Z0).C>\n    ()\n" + MainLine, "clean", null)]
+    [InlineData("x41iv", X41i + "func f<M is G0>(value: ref/M)\n    M.(G0).G.(Z0).B is Addable<M.(G0).G.(Z0).A>\n    M.(G0).G.(Z0).A is LeftAddable<M.(G0).G.(Z0).C>\n    ()\n" + MainLine, "clean", null)]
+    [InlineData("y4n", X41 + "func f<L is Z, T is Option<L.(Z).E.(W).D> and Option<L.(Z).E.(W).C>>(left: ref/L, value: T)\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("y1n", Y1 + "struct Box<M is G0>\n    M.(G0).G.(Z0).B is Addable<M.(G0).G.(Z0).A>\n    public func g(self)\n        M is Gq\n        ()\n" + MainLine, "1*ArithmeticDirection_Kd", "g(self)")]
+    [InlineData("y1m", Y1 + "struct Box<M is Gq>\n    public func g(self)\n        M.(G0).G.(Z0).B is Addable<M.(G0).G.(Z0).A>\n        ()\n" + MainLine, "1*ArithmeticDirection_Kd", "g(self)")]
+    [InlineData("y1f", Y1 + "func f<M is G0 and Gq>(value: ref/M)\n    M.(G0).G.(Z0).B is Addable<M.(G0).G.(Z0).A>\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("y1v", "contract Z0\n    associate A\n    associate B\ncontract Zq: Z0\n    Self.(Z0).A is LeftMultipliable<Self.(Z0).B>\ncontract G0\n    associate G is Z0\ncontract Gq: G0\n    Self.(G0).G is Zq\nstruct Box<M is G0>\n    M.(G0).G.(Z0).B is Addable<M.(G0).G.(Z0).A>\n    public func g(self)\n        M is Gq\n        ()\n" + MainLine, "clean", null)]
+    [InlineData("y1d", Y1 + "struct Box<M is Z0>\n    M.(Z0).B is Addable<M.(Z0).A>\n    public func g(self)\n        M is Zq\n        ()\n" + MainLine, "1*ArithmeticDirection_Kd", "g(self)")]
+    [InlineData("y3n", Y3 + "func f<M is Ga and Gb>(value: ref/M)\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("y3s", Y3 + "struct Box<M is Ga>\n    public func g(self)\n        M is Gb\n        ()\n" + MainLine, "1*ArithmeticDirection_Kd", "g(self)")]
+    [InlineData("y3d", Y3 + "func f<M is Za and Zb>(value: ref/M)\n    ()\n" + MainLine, "1*ArithmeticDirection_Kd", "f<")]
+    [InlineData("y3v", "contract Z0\n    associate A\n    associate B\ncontract Za: Z0\n    Self.(Z0).B is Addable<Self.(Z0).A>\ncontract Zb: Z0\n    Self.(Z0).A is LeftMultipliable<Self.(Z0).B>\ncontract G0\n    associate G is Z0\ncontract Ga: G0\n    Self.(G0).G is Za\ncontract Gb: G0\n    Self.(G0).G is Zb\nfunc f<M is Ga and Gb>(value: ref/M)\n    ()\n" + MainLine, "clean", null)]
     public void ADirectionContradictionIsOnePairUpToIdentity(string name, string program, string records, string? at)
     {
         _ = name;
@@ -442,8 +441,8 @@ public class UserArithmeticOperatorTest
     public void ADirectionBelowAContractIsMet()
         => CompilationTestHelper.AssertRecordsAtLines(
             "direction",
-            "contract Two<A, C>\n    A is Three<A, C>\ncontract Three<A, C>\n    A is Addable<C>\nfunc f<T, U>(x: ref/T, y: ref/U) -> i32\n    T is Two<T, U>\n    U is LeftAddable<T>\n    return 0\npublic func main() => ()\n",
-            "ArithmeticDirection_Kd: func f<T, U>(x: ref/T, y: ref/U) -> i32");
+            "contract Two<A is Three<A, C>, C>\ncontract Three<A is Addable<C>, C>\nfunc f<T is Two<T, U>, U is LeftAddable<T>>(x: ref/T, y: ref/U) -> i32\n    return 0\npublic func main() => ()\n",
+            "ArithmeticDirection_Kd: func f<T is Two<T, U>, U is LeftAddable<T>>(x: ref/T, y: ref/U) -> i32");
 
     // PLAN G882's scaling row: the direction check asks the rows once per written arithmetic premise of a view (OppositeRow), so the
     // pairs Closure(view) indexes grow linearly in one declaration's premises and in the declarations. Valid (SPEC 13.3.4, 8.2.3): each
@@ -459,9 +458,8 @@ public class UserArithmeticOperatorTest
         static int Work(string grown, int n)
         {
             var (declarations, premises) = grown == "declarations" ? (n, 4) : (1, n);
-            var parameters = string.Join(", ", Enumerable.Range(0, premises).Select(static i => $"L{i}, R{i}, S{i}, M{i}"));
-            var clauses = string.Concat(Enumerable.Range(0, premises).Select(static i => $"    L{i} is Addable<R{i}>\n    S{i} is LeftAddable<M{i}>\n    R{i} is S{i}\n"));
-            return Closure(string.Concat(Enumerable.Range(0, declarations).Select(j => $"func f{j}<{parameters}>(left: ref/L0)\n{clauses}    ()\n"))) - Closure(string.Empty);
+            var parameters = string.Join(", ", Enumerable.Range(0, premises).Select(static i => $"L{i} is Addable<R{i}>, R{i} is S{i}, S{i} is LeftAddable<M{i}>, M{i}"));
+            return Closure(string.Concat(Enumerable.Range(0, declarations).Select(j => $"func f{j}<{parameters}>(left: ref/L0)\n    ()\n"))) - Closure(string.Empty);
         }
 
         static int Closure(string source)
@@ -505,14 +503,14 @@ public class UserArithmeticOperatorTest
             {
                 var contracts = string.Concat(Enumerable.Range(0, n).Select(static i => $"contract C{i}\n    associate N is C{i + 1}\n")) + $"contract C{n}: Addable<i32>\n";
                 var projection = "L" + string.Concat(Enumerable.Range(0, n).Select(static i => $".(C{i}).N"));
-                return contracts + $"func f<L>(left: ref/L)\n    L is C0\n    {projection} is Copy\n    ()\n" + string.Concat(Enumerable.Range(0, premiseless).Select(static j => $"func h{j}<T>(value: ref/T) => ()\n"));
+                return contracts + $"func f<L is C0>(left: ref/L)\n    {projection} is Copy\n    ()\n" + string.Concat(Enumerable.Range(0, premiseless).Select(static j => $"func h{j}<T>(value: ref/T) => ()\n"));
             }
 
             var members = grown.StartsWith("members", StringComparison.Ordinal) ? n : 4;
             var enclosing = grown.StartsWith("members", StringComparison.Ordinal) ? 4 : n;
             var contract = grown.EndsWith("-derived", StringComparison.Ordinal) ? "contract K: Addable<i32>\n    associate A\n    associate B\n    Self.(K).A is Self.(K).B\n" : "contract K: Addable<i32>\n";
-            var parameters = string.Join(", ", Enumerable.Range(0, enclosing).Select(static i => $"L{i}").Concat(Enumerable.Range(0, 2 * members).Select(static i => $"U{i}")));
-            return contract + $"struct Box<{parameters}>\n" + string.Concat(Enumerable.Range(0, enclosing).Select(static i => $"    L{i} is K\n")) +
+            var parameters = string.Join(", ", Enumerable.Range(0, enclosing).Select(static i => $"L{i} is K").Concat(Enumerable.Range(0, 2 * members).Select(static i => $"U{i}")));
+            return contract + $"struct Box<{parameters}>\n" +
                 string.Concat(Enumerable.Range(0, members).Select(static j => $"    public func g{j}(self)\n        U{2 * j} is K\n        U{(2 * j) + 1} is K\n        ()\n")) +
                 string.Concat(Enumerable.Range(0, premiseless).Select(static j => $"    public func h{j}(self)\n        ()\n"));
         }
@@ -563,14 +561,14 @@ public class UserArithmeticOperatorTest
     [Fact]
     public void AFixedProviderGuidesOneNestedCall()
     {
-        var source = Declarations + "\nfunc make<T>() -> T\n    T is PrimitiveInteger\n    return 2@T\nlet value = Value.init()\nrequire value + make() == 42 else => $abort(\"expected counterpart\")";
+        var source = Declarations + "\nfunc make<T is PrimitiveInteger>() -> T\n    return 2@T\nlet value = Value.init()\nrequire value + make() == 42 else => $abort(\"expected counterpart\")";
         ScalarEmissionTest.EmitFixture("UserArithmeticNested", source, string.Empty);
     }
 
     [Fact]
     public void LeftPremiseKeepsItsDirectionAndNoncommutativeArgumentOrder()
     {
-        const string Program = "struct Difference\n    Self is LeftSubtractable<i32>\n    associate Output is i32\n    public func subtractedFrom(left: ref/i32, self: ref/Self) -> i32 => left - 2\nfunc subtract<L, R>(left: ref/L, right: ref/R) -> R.(LeftSubtractable<L>).Output\n    R is LeftSubtractable<L>\n    return left - right\nlet value = Difference.init()\nrequire subtract(44, value) == 42 else => $abort(\"left direction\")";
+        const string Program = "struct Difference\n    Self is LeftSubtractable<i32>\n    associate Output is i32\n    public func subtractedFrom(left: ref/i32, self: ref/Self) -> i32 => left - 2\nfunc subtract<L, R is LeftSubtractable<L>>(left: ref/L, right: ref/R) -> R.(LeftSubtractable<L>).Output\n    return left - right\nlet value = Difference.init()\nrequire subtract(44, value) == 42 else => $abort(\"left direction\")";
         ScalarEmissionTest.EmitFixture("UserArithmeticLeftGeneric", Program, string.Empty);
     }
 
@@ -584,7 +582,7 @@ public class UserArithmeticOperatorTest
     [Fact]
     public void OriginsCannotChooseBetweenStructurallyEqualCounterparts()
     {
-        const string Program = "struct View {origin source}\n    let value: ref{source}/i32\nfunc select<L>(left: ref/L, right: ref/View{origin a}, marker: ref{origin b}/i32) -> i32\n    L is Addable<View{a}> and Addable<View{b}>\n    return left + right\n()";
+        const string Program = "struct View {origin source}\n    let value: ref{source}/i32\nfunc select<L is Addable<View{right.source}> and Addable<View{marker}>>(left: ref/L, right: ref/View, marker: ref/i32) -> i32\n    return left + right\n()";
         var result = DiagnosticCorpus.Check(Program);
         var error = Assert.Single(result.Diagnostics, static x => x.Code == nameof(DiagnosticCode.ArithmeticSelection_Kd));
         Assert.Equal(new DiagnosticValue("cause", DiagnosticValueKind.Enumeration, "Ambiguous"), error.Reason![4]);
@@ -637,19 +635,19 @@ public class UserArithmeticOperatorTest
     // `Addable<T.(Lender).Item>` of the declared Counter too (8.5.3), which `T.(Lender).Item is i32` makes the declared `Addable<i32>`, also where a
     // block asks about Counter before anything asks about an abstract Type (ar-family, ar-family-r: the clauses in the other order).
     [Theory]
-    [InlineData("ar-inh", MyNum + "func sum<T>(a: ref/T, b: ref/T) -> T.(Addable<T>).Output\n    T is MyNum\n    return a + b\n", "clean")]
-    [InlineData("ar-inh-dup", MyNum + "func sum<T>(a: ref/T, b: ref/T) -> T.(Addable<T>).Output\n    T is MyNum\n    T is Addable<T>\n    return a + b\n", "clean")]
-    [InlineData("ar-str-n", MyNum + "func sum<T>(a: ref/T, b: ref/T) -> T.(Addable<T>).Output\n    T is MyNum\n    T is string\n    return a + b\n", "1*InvalidConstraint_Kd")]
-    [InlineData("ar-proj", MyNum + HasNum + "func sum<T>(a: ref/T.(HasNum).N, b: ref/T.(HasNum).N) -> T.(HasNum).N.(Addable<T.(HasNum).N>).Output\n    T is HasNum\n    return a + b\n", "clean")]
-    [InlineData("ar-proj2", MyNum + HasNum + "contract HasHas\n    associate H is HasNum\nfunc sum<T>(a: ref/T.(HasHas).H.(HasNum).N, b: ref/T.(HasHas).H.(HasNum).N) -> T.(HasHas).H.(HasNum).N.(Addable<T.(HasHas).H.(HasNum).N>).Output\n    T is HasHas\n    return a + b\n", "clean")]
-    [InlineData("ar-mul-ref2", "contract MyMul: Multipliable<Self>\ncontract MyMul2: MyMul\ncontract HasM\n    associate M is MyMul2\nfunc mul<T>(a: ref/T.(HasM).M, b: ref/T.(HasM).M) -> T.(HasM).M.(Multipliable<T.(HasM).M>).Output\n    T is HasM\n    return a * b\n", "clean")]
-    [InlineData("ar-neg-proj2", "contract MyNeg: Negatable\ncontract HasNeg\n    associate N is MyNeg\ncontract HasHas\n    associate H is HasNeg\nfunc neg<T>(a: ref/T.(HasHas).H.(HasNeg).N) -> T.(HasHas).H.(HasNeg).N.(Negatable).Output\n    T is HasHas\n    return -a\n", "clean")]
-    [InlineData("ar-left-d1", "contract HasL\n    associate U\n    associate V is LeftAddable<Self.(HasL).U>\nfunc addFrom<T>(u: ref/T.(HasL).U, v: ref/T.(HasL).V) -> T.(HasL).V.(LeftAddable<T.(HasL).U>).Output\n    T is HasL\n    return u + v\n", "clean")]
-    [InlineData("al-u", "func f<T, U, V>(a: ref/T, b: ref/U) -> T.(Addable<U>).Output\n    T is Addable<U>\n    T is Addable<V>\n    U is V\n    return a + b\n", "clean")]
-    [InlineData("al-v", "func f<T, U, V>(a: ref/T, b: ref/V) -> T.(Addable<V>).Output\n    T is Addable<U>\n    T is Addable<V>\n    U is V\n    return a + b\n", "clean")]
-    [InlineData("al-lit", "func f<T, U, V>(a: ref/T, b: ref/U) -> T.(Addable<U>).Output\n    T is Addable<U>\n    T is Addable<V>\n    U is V\n    U is PrimitiveInteger\n    return a + 1\n", "clean")]
-    [InlineData("ar-family", Counter + "func total<T>(lender: ref{origin a}/T, counter: ref/Counter, more: ref/i32, wanted: bool) -> i32\n    T is Lender\n    T.(Lender).Item is i32\n    T.(Lender).Lent{a} is Counter\n    if wanted\n        return counter + more\n    return 0\n", "clean")]
-    [InlineData("ar-family-r", Counter + "func total<T>(lender: ref{origin a}/T, counter: ref/Counter, more: ref/i32, wanted: bool) -> i32\n    T.(Lender).Lent{a} is Counter\n    T.(Lender).Item is i32\n    T is Lender\n    if wanted\n        return counter + more\n    return 0\n", "clean")]
+    [InlineData("ar-inh", MyNum + "func sum<T is MyNum>(a: ref/T, b: ref/T) -> T.(Addable<T>).Output\n    return a + b\n", "clean")]
+    [InlineData("ar-inh-dup", MyNum + "func sum<T is MyNum and Addable<T>>(a: ref/T, b: ref/T) -> T.(Addable<T>).Output\n    return a + b\n", "clean")]
+    [InlineData("ar-str-n", MyNum + "func sum<T is MyNum and string>(a: ref/T, b: ref/T) -> T.(Addable<T>).Output\n    return a + b\n", "1*InvalidConstraint_Kd")]
+    [InlineData("ar-proj", MyNum + HasNum + "func sum<T is HasNum>(a: ref/T.(HasNum).N, b: ref/T.(HasNum).N) -> T.(HasNum).N.(Addable<T.(HasNum).N>).Output\n    return a + b\n", "clean")]
+    [InlineData("ar-proj2", MyNum + HasNum + "contract HasHas\n    associate H is HasNum\nfunc sum<T is HasHas>(a: ref/T.(HasHas).H.(HasNum).N, b: ref/T.(HasHas).H.(HasNum).N) -> T.(HasHas).H.(HasNum).N.(Addable<T.(HasHas).H.(HasNum).N>).Output\n    return a + b\n", "clean")]
+    [InlineData("ar-mul-ref2", "contract MyMul: Multipliable<Self>\ncontract MyMul2: MyMul\ncontract HasM\n    associate M is MyMul2\nfunc mul<T is HasM>(a: ref/T.(HasM).M, b: ref/T.(HasM).M) -> T.(HasM).M.(Multipliable<T.(HasM).M>).Output\n    return a * b\n", "clean")]
+    [InlineData("ar-neg-proj2", "contract MyNeg: Negatable\ncontract HasNeg\n    associate N is MyNeg\ncontract HasHas\n    associate H is HasNeg\nfunc neg<T is HasHas>(a: ref/T.(HasHas).H.(HasNeg).N) -> T.(HasHas).H.(HasNeg).N.(Negatable).Output\n    return -a\n", "clean")]
+    [InlineData("ar-left-d1", "contract HasL\n    associate U\n    associate V is LeftAddable<Self.(HasL).U>\nfunc addFrom<T is HasL>(u: ref/T.(HasL).U, v: ref/T.(HasL).V) -> T.(HasL).V.(LeftAddable<T.(HasL).U>).Output\n    return u + v\n", "clean")]
+    [InlineData("al-u", "func f<T is Addable<U> and Addable<V>, U is V, V>(a: ref/T, b: ref/U) -> T.(Addable<U>).Output\n    return a + b\n", "clean")]
+    [InlineData("al-v", "func f<T is Addable<U> and Addable<V>, U is V, V>(a: ref/T, b: ref/V) -> T.(Addable<V>).Output\n    return a + b\n", "clean")]
+    [InlineData("al-lit", "func f<T is Addable<U> and Addable<V>, U is V and PrimitiveInteger, V>(a: ref/T, b: ref/U) -> T.(Addable<U>).Output\n    return a + 1\n", "clean")]
+    [InlineData("ar-family", Counter + "func total<T is Lender>(lender: ref/T, counter: ref/Counter, more: ref/i32, wanted: bool) -> i32\n    T.(Lender).Item is i32\n    T.(Lender).Lent{lender} is Counter\n    if wanted\n        return counter + more\n    return 0\n", "clean")]
+    [InlineData("ar-family-r", Counter + "func total<T is Lender>(lender: ref/T, counter: ref/Counter, more: ref/i32, wanted: bool) -> i32\n    T.(Lender).Lent{lender} is Counter\n    T.(Lender).Item is i32\n    if wanted\n        return counter + more\n    return 0\n", "clean")]
     public void AnOperatorSelectsAmongTheRowsThePremisesSupply(string name, string program, string records)
     {
         _ = name;
@@ -662,21 +660,20 @@ public class UserArithmeticOperatorTest
     [Fact]
     public void APremiseNoOperandFitsLeavesTheBuiltInVerdict()
     {
-        const string Program = MyNum + HasNum + "func sum<T>(a: ref/T.(HasNum).N, c: ref/i64) -> T.(HasNum).N.(Addable<T.(HasNum).N>).Output\n    T is HasNum\n    return a + c\n" + MainLine;
-        Assert.Equal(["UnprovenConstraint_Kd 6:12 a + c"], DiagnosticCorpus.LocatedRecords(Program));
+        const string Program = MyNum + HasNum + "func sum<T is HasNum>(a: ref/T.(HasNum).N, c: ref/i64) -> T.(HasNum).N.(Addable<T.(HasNum).N>).Output\n    return a + c\n" + MainLine;
+        Assert.Equal(["UnprovenConstraint_Kd 5:12 a + c"], DiagnosticCorpus.LocatedRecords(Program));
     }
 
-    private const string Step = "func step<T>(x: T) -> T\n    T is PrimitiveInteger\n";
-    private const string Mix = "func mix<T>(x: T, y: i32) -> T\n    T is PrimitiveInteger\n";
-    private const string Shift = "func shift<T>(x: T) -> T\n    T is PrimitiveInteger\n";
-    private const string Flow = "func step<T>(x: T, c: bool) -> T\n    T is PrimitiveInteger\n";
-    private const string Scale = "func scale<S, V>(s: ref/S, v: ref/V) -> V.(LeftMultipliable<S>).Output\n    S is PrimitiveInteger\n";
-    private const string Make = "func make<U>() -> U\n    U is PrimitiveInteger\n    return 1\n";
+    private const string Step = "func step<T is PrimitiveInteger>(x: T) -> T\n";
+    private const string StepT = "func step<T is PrimitiveInteger and Addable<T>>(x: T) -> T\n" + AddableT;
+    private const string StepOption = "func step<T is PrimitiveInteger and Addable<Option<i32>>>(x: T) -> T\n" + AddableOption;
+    private const string StepNegatable = "func step<T is PrimitiveInteger and Negatable>(x: T) -> T\n    T.(Negatable).Output is T\n";
+    private const string FlowOption = "func step<T is PrimitiveInteger and Addable<Option<i32>>>(x: T, c: bool) -> T\n" + AddableOption;
+    private const string Make = "func make<U is PrimitiveInteger>() -> U\n    return 1\n";
     private const string None = "func none<U>() -> Option<U>\n    return Option<U>.None\n";
-    private const string Negatable = "    T is Negatable\n    T.(Negatable).Output is T\n";
-    private const string AddableT = "    T is Addable<T>\n    T.(Addable<T>).Output is T\n";
-    private const string AddableOption = "    T is Addable<Option<i32>>\n    T.(Addable<Option<i32>>).Output is T\n";
-    private const string LeftBox = "struct Box<T>\n    T is PrimitiveInteger\n    Self is LeftAddable<T>\n    associate LeftAddable<T>.Output is T\n    public let value: T\n    public init(value: T)\n        self.value = value\n    public func addedFrom(left: ref/T, self: ref/Self) -> T\n        return left + self.value\nfunc g<T>(x: T, b: ref/Box<T>) -> T\n    T is PrimitiveInteger\n";
+    private const string AddableT = "    T.(Addable<T>).Output is T\n";
+    private const string AddableOption = "    T.(Addable<Option<i32>>).Output is T\n";
+    private const string LeftBox = "struct Box<T is PrimitiveInteger>\n    Self is LeftAddable<T>\n    associate LeftAddable<T>.Output is T\n    public let value: T\n    public init(value: T)\n        self.value = value\n    public func addedFrom(left: ref/T, self: ref/Self) -> T\n        return left + self.value\n";
 
     // SPEC 13.3.4 (PLAN G1802): the route reads row 1 (both operands built-in numeric, a numeric literal-only operand counted) before
     // any premise, and a premise fixes a Contract route only as directly applicable evidence for the pair, read by the fit selection
@@ -692,36 +689,36 @@ public class UserArithmeticOperatorTest
     // rejected (were accepted through the premise's `negated`); s1n-t, s1n-id and s1n-proj are guards.
     [Theory]
     [InlineData("s1-rt", Step + "    var y = x + 1\n    y += 1\n    return y\n", "none none; clean")]
-    [InlineData("s1-rt-p", Step + AddableT + "    var y = x + 1\n    y += 1\n    return y\n", "none none; clean")]
-    [InlineData("s1-rt-mix", Mix + "    return x + y\n", "none; TypeMismatch_Kd 3:16 y")]
-    [InlineData("s1-rt-mix-p", Mix + "    T is Addable<i32>\n    T.(Addable<i32>).Output is T\n    return x + y\n", "none; TypeMismatch_Kd 5:16 y")]
-    [InlineData("s1-rt-mix-t", Mix + AddableT + "    return x + y\n", "none; TypeMismatch_Kd 5:16 y")]
+    [InlineData("s1-rt-p", StepT + "    var y = x + 1\n    y += 1\n    return y\n", "none none; clean")]
+    [InlineData("s1-rt-mix", "func mix<T is PrimitiveInteger>(x: T, y: i32) -> T\n    return x + y\n", "none; TypeMismatch_Kd 2:16 y")]
+    [InlineData("s1-rt-mix-p", "func mix<T is PrimitiveInteger and Addable<i32>>(x: T, y: i32) -> T\n    T.(Addable<i32>).Output is T\n    return x + y\n", "none; TypeMismatch_Kd 3:16 y")]
+    [InlineData("s1-rt-mix-t", "func mix<T is PrimitiveInteger and Addable<T>>(x: T, y: i32) -> T\n" + AddableT + "    return x + y\n", "none; TypeMismatch_Kd 3:16 y")]
     [InlineData("s1r-call", Make + Step + "    return x + make()\n", "none; clean")]
-    [InlineData("s1r-call-p", Make + Step + AddableT + "    return x + make()\n", "none; clean")]
-    [InlineData("s1rc-call-i32", Make + Step + "    T is Addable<i32>\n    T.(Addable<i32>).Output is T\n    return x + make()\n", "none; clean")]
-    [InlineData("s1f-call-o", None + Step + AddableOption + "    return x + none()\n", "Addable; clean")]
-    [InlineData("s1f-call-o2", None + Step + AddableT + AddableOption + "    return x + none()\n", "Addable; clean")]
-    [InlineData("s1f-rev-b", "func h<T, U>(x: T, u: U) -> bool\n    T is PrimitiveInteger\n    U is PrimitiveInteger\n    U is LeftAddable<T>\n    U.(LeftAddable<T>).Output is bool\n    return x + u\n", "none; TypeMismatch_Kd 6:16 u")]
-    [InlineData("s1f-lit-left-b", "func g<U>(u: U) -> bool\n    U is PrimitiveInteger\n    U is LeftAddable<i32>\n    U.(LeftAddable<i32>).Output is bool\n    return 1 + u\n", "none; TypeMismatch_Kd 5:12 1 + u")]
-    [InlineData("s1r-left", LeftBox + "    return x + b\n", "none LeftAddable; clean")]
-    [InlineData("s1r-left-p", LeftBox + AddableT + "    return x + b\n", "none LeftAddable; clean")]
-    [InlineData("s1f-sv", Scale + "    V is LeftMultipliable<S>\n    return s * v\n", "LeftMultipliable; clean")]
-    [InlineData("s1f-sv-p", Scale + "    S is Multipliable<S>\n    S.(Multipliable<S>).Output is S\n    V is LeftMultipliable<S>\n    return s * v\n", "LeftMultipliable; clean")]
-    [InlineData("s1f-bool-p", "func f<T>(t: T, b: bool) -> T\n    T is PrimitiveInteger\n" + AddableT + "    return t + b\n", "none; NonNumericOperand_Kd 5:12 t + b")]
-    [InlineData("s1r-range", Shift + "    return x + (0..5)\n", "none; TypeMismatch_Kd 3:16 (0..5)")]
-    [InlineData("s1r-range-p", Shift + "    T is Addable<Range<i32, i32>>\n    T.(Addable<Range<i32, i32>>).Output is T\n    return x + (0..5)\n", "Addable; clean")]
-    [InlineData("s1f-cf-mix", Flow + AddableOption + "    return x + (if c => 1 else => null)\n", "none; UnresolvedBinding_Kd 5:35 null")]
-    [InlineData("s1r-cf-o", Flow + AddableOption + "    return x + (if c => 1 else => 2)\n", "none; clean")]
-    [InlineData("s1f-cf-o", None + Flow + AddableOption + "    return x + (if c => none() else => none())\n", "Addable; clean")]
-    [InlineData("s1rc-cf-range", Flow + "    return x + (if c => 0..5 else => 1..3)\n", "none; ArithmeticSelection_Kd 3:12 x + (if c => 0..5 else => 1..3)")]
-    [InlineData("s1rc-left-nofit", "func f<T, V>(x: T, v: ref/V) -> T\n    T is PrimitiveInteger\n    V is LeftAddable<i64>\n    V.(LeftAddable<i64>).Output is T\n    return x + v\n", "none; UnprovenConstraint_Kd 5:12 x + v")]
-    [InlineData("s1rc-neg-p", Step + Negatable + "    return -x\n", "none; OperatorNotDefined_Kd 5:12 -x")]
-    [InlineData("s1n-out", "func neg<T>(x: T) -> i64\n    T is PrimitiveInteger\n    T is Negatable\n    T.(Negatable).Output is i64\n    return -x\n", "none; OperatorNotDefined_Kd 5:12 -x")]
-    [InlineData("s1n-nest", Step + Negatable + "    return -x + x\n", "none none; OperatorNotDefined_Kd 5:12 -x")]
-    [InlineData("s1n-ref", "contract MyNeg: Negatable\n" + Step + "    T is MyNeg\n    T.(Negatable).Output is T\n    return -x\n", "none; OperatorNotDefined_Kd 6:12 -x")]
-    [InlineData("s1n-t", "func step<T>(x: ref/T) -> T.(Negatable).Output\n    T is Negatable\n    return -x\n", "Negatable; clean")]
-    [InlineData("s1n-id", "func step<T>(a: T) -> T\n    T is i32\n    return -a\n", "none; clean")]
-    [InlineData("s1n-proj", "contract K\n    associate N\nfunc step<T>(a: T.(K).N) -> T.(K).N\n    T is K\n    T.(K).N is i32\n    return -a\n", "none; clean")]
+    [InlineData("s1r-call-p", Make + StepT + "    return x + make()\n", "none; clean")]
+    [InlineData("s1rc-call-i32", Make + "func step<T is PrimitiveInteger and Addable<i32>>(x: T) -> T\n    T.(Addable<i32>).Output is T\n    return x + make()\n", "none; clean")]
+    [InlineData("s1f-call-o", None + StepOption + "    return x + none()\n", "Addable; clean")]
+    [InlineData("s1f-call-o2", None + "func step<T is PrimitiveInteger and Addable<T> and Addable<Option<i32>>>(x: T) -> T\n" + AddableT + AddableOption + "    return x + none()\n", "Addable; clean")]
+    [InlineData("s1f-rev-b", "func h<T is PrimitiveInteger, U is PrimitiveInteger and LeftAddable<T>>(x: T, u: U) -> bool\n    U.(LeftAddable<T>).Output is bool\n    return x + u\n", "none; TypeMismatch_Kd 3:16 u")]
+    [InlineData("s1f-lit-left-b", "func g<U is PrimitiveInteger and LeftAddable<i32>>(u: U) -> bool\n    U.(LeftAddable<i32>).Output is bool\n    return 1 + u\n", "none; TypeMismatch_Kd 3:12 1 + u")]
+    [InlineData("s1r-left", LeftBox + "func g<T is PrimitiveInteger>(x: T, b: ref/Box<T>) -> T\n    return x + b\n", "none LeftAddable; clean")]
+    [InlineData("s1r-left-p", LeftBox + "func g<T is PrimitiveInteger and Addable<T>>(x: T, b: ref/Box<T>) -> T\n" + AddableT + "    return x + b\n", "none LeftAddable; clean")]
+    [InlineData("s1f-sv", "func scale<S is PrimitiveInteger, V is LeftMultipliable<S>>(s: ref/S, v: ref/V) -> V.(LeftMultipliable<S>).Output\n    return s * v\n", "LeftMultipliable; clean")]
+    [InlineData("s1f-sv-p", "func scale<S is PrimitiveInteger and Multipliable<S>, V is LeftMultipliable<S>>(s: ref/S, v: ref/V) -> V.(LeftMultipliable<S>).Output\n    S.(Multipliable<S>).Output is S\n    return s * v\n", "LeftMultipliable; clean")]
+    [InlineData("s1f-bool-p", "func f<T is PrimitiveInteger and Addable<T>>(t: T, b: bool) -> T\n" + AddableT + "    return t + b\n", "none; NonNumericOperand_Kd 3:12 t + b")]
+    [InlineData("s1r-range", "func shift<T is PrimitiveInteger>(x: T) -> T\n    return x + (0..5)\n", "none; TypeMismatch_Kd 2:16 (0..5)")]
+    [InlineData("s1r-range-p", "func shift<T is PrimitiveInteger and Addable<Range<i32, i32>>>(x: T) -> T\n    T.(Addable<Range<i32, i32>>).Output is T\n    return x + (0..5)\n", "Addable; clean")]
+    [InlineData("s1f-cf-mix", FlowOption + "    return x + (if c => 1 else => null)\n", "none; UnresolvedBinding_Kd 3:35 null")]
+    [InlineData("s1r-cf-o", FlowOption + "    return x + (if c => 1 else => 2)\n", "none; clean")]
+    [InlineData("s1f-cf-o", None + FlowOption + "    return x + (if c => none() else => none())\n", "Addable; clean")]
+    [InlineData("s1rc-cf-range", "func step<T is PrimitiveInteger>(x: T, c: bool) -> T\n    return x + (if c => 0..5 else => 1..3)\n", "none; ArithmeticSelection_Kd 2:12 x + (if c => 0..5 else => 1..3)")]
+    [InlineData("s1rc-left-nofit", "func f<T is PrimitiveInteger, V is LeftAddable<i64>>(x: T, v: ref/V) -> T\n    V.(LeftAddable<i64>).Output is T\n    return x + v\n", "none; UnprovenConstraint_Kd 3:12 x + v")]
+    [InlineData("s1rc-neg-p", StepNegatable + "    return -x\n", "none; OperatorNotDefined_Kd 3:12 -x")]
+    [InlineData("s1n-out", "func neg<T is PrimitiveInteger and Negatable>(x: T) -> i64\n    T.(Negatable).Output is i64\n    return -x\n", "none; OperatorNotDefined_Kd 3:12 -x")]
+    [InlineData("s1n-nest", StepNegatable + "    return -x + x\n", "none none; OperatorNotDefined_Kd 3:12 -x")]
+    [InlineData("s1n-ref", "contract MyNeg: Negatable\nfunc step<T is PrimitiveInteger and MyNeg>(x: T) -> T\n    T.(Negatable).Output is T\n    return -x\n", "none; OperatorNotDefined_Kd 4:12 -x")]
+    [InlineData("s1n-t", "func step<T is Negatable>(x: ref/T) -> T.(Negatable).Output\n    return -x\n", "Negatable; clean")]
+    [InlineData("s1n-id", "func step<T is i32>(a: T) -> T\n    return -a\n", "none; clean")]
+    [InlineData("s1n-proj", "contract K\n    associate N\nfunc step<T is K>(a: T.(K).N) -> T.(K).N\n    T.(K).N is i32\n    return -a\n", "none; clean")]
     public void TheRouteReadsRowOneThenApplicableEvidence(string name, string program, string expected)
     {
         var c = MinimalEmissionTest.Analyze(program + MainLine);
@@ -741,7 +738,7 @@ public class UserArithmeticOperatorTest
     [Theory]
     [InlineData("t0-main", V2 + UseV2)]
     [InlineData("t5-sw", UseV2 + "struct V2\n    Self is MyNum\n    associate Addable<V2>.Output is V2\n" + V2Members + MyNum)]
-    [InlineData("t8-gcall", V2 + "func twice<T>(x: ref/T) -> T.(Addable<T>).Output\n    T is Addable<T>\n    return x + x\nfunc use(a: ref/V2) -> V2\n    return twice(a)\n")]
+    [InlineData("t8-gcall", V2 + "func twice<T is Addable<T>>(x: ref/T) -> T.(Addable<T>).Output\n    return x + x\nfunc use(a: ref/V2) -> V2\n    return twice(a)\n")]
     [InlineData("t10-ownslot", MyNum + "struct W<T>\n    Self is MyNum\n    public func added(self: ref/Self, right: ref/Self) -> i32 => 0\n    public func g(self: ref/Self, a: ref/W<Option<T>>, b: ref/W<Option<T>>) -> i32\n        return a + b\n")]
     [InlineData("t11-redund", MyNum + "struct V2\n    Self is MyNum\n    Self is Addable<V2>\n    associate Addable<V2>.Output is V2\n" + V2Members + UseV2)]
     [InlineData("t3-gen", "contract MyNum<R>: Addable<R>\nstruct V2\n    Self is MyNum<V2>\n    associate Addable<V2>.Output is V2\n" + V2Members + UseV2)]
@@ -774,14 +771,14 @@ public class UserArithmeticOperatorTest
     // record was ArithmeticSelection_Kd), and a built-in numeric left needs none beside a provider (rev-wp-v). A string literal left has
     // no Type and names no counterpart (lp-str-i, 13.3.3; its record at the premise is the premise's own).
     [Theory]
-    [InlineData("rest-lp", "func f<T, U>(u: ref/T, v: ref/U) -> ()\n    U is LeftAddable<T>\n    let x = u + missing\n    return ()\n", "UnprovenConstraint_Kd 3:13 u + missing | UnresolvedBinding_Kd 3:17 missing")]
+    [InlineData("rest-lp", "func f<T, U is LeftAddable<T>>(u: ref/T, v: ref/U) -> ()\n    let x = u + missing\n    return ()\n", "UnprovenConstraint_Kd 2:13 u + missing | UnresolvedBinding_Kd 2:17 missing")]
     [InlineData("rest-np", "func f<T, U>(u: ref/T, v: ref/U) -> ()\n    let x = u + missing\n    return ()\n", "UnprovenConstraint_Kd 2:13 u + missing | UnresolvedBinding_Kd 2:17 missing")]
-    [InlineData("rest-deep", Tree3 + "func add<T>(" + Deep + ") -> ()\n    T is P\n    let x = u + missing\n    return ()\n", "UnprovenConstraint_Kd 21:13 u + missing | UnresolvedBinding_Kd 21:17 missing")]
-    [InlineData("sh-pq-3", Tree3 + "func add<T>(" + Deep + ") -> T.(P).X.(Tree).Child.(Tree).Child.(Tree).L.(LeftAddable<T.(P).X.(Tree).Child.(Tree).Child.(Tree).N>).Output\n    T is P\n    return u + v\n", "")]
-    [InlineData("rev-w", "func f<T, U, W>(u: ref/T, v: ref/U) -> ()\n    W is LeftAddable<T>\n    U is LeftAddable<i32>\n    let x = u + v\n    return ()\n", "UnprovenConstraint_Kd 4:13 u + v")]
-    [InlineData("rev-wp-i", LeftValue + "func f<T, W>(u: ref/T, v: Value) -> ()\n    W is LeftAddable<T>\n    let x = u + v\n    return ()\n", "UnprovenConstraint_Kd 7:13 u + v")]
-    [InlineData("rev-wp-v", LeftValue + "func f<T, W>(u: i32, v: Value) -> ()\n    W is LeftAddable<T>\n    let x = u + v\n    return ()\n", "")]
-    [InlineData("lp-str-i", "func f<V>(v: ref/V) -> ()\n    V is LeftAddable<string>\n    let x = \"a\" + v\n    return ()\n", "InvalidConstraint_Kd 1:6 f<V>(v: ref/V) -> ()\n    V is LeftAddable<string>\n    let x = \"a\" + v\n    return () | NonNumericOperand_Kd 3:13 \"a\" + v")]
+    [InlineData("rest-deep", Tree3 + "func add<T is P>(" + Deep + ") -> ()\n    let x = u + missing\n    return ()\n", "UnprovenConstraint_Kd 19:13 u + missing | UnresolvedBinding_Kd 19:17 missing")]
+    [InlineData("sh-pq-3", Tree3 + "func add<T is P>(" + Deep + ") -> T.(P).X.(Tree).Child.(Tree).Child.(Tree).L.(LeftAddable<T.(P).X.(Tree).Child.(Tree).Child.(Tree).N>).Output\n    return u + v\n", "")]
+    [InlineData("rev-w", "func f<T, U is LeftAddable<i32>, W is LeftAddable<T>>(u: ref/T, v: ref/U) -> ()\n    let x = u + v\n    return ()\n", "UnprovenConstraint_Kd 2:13 u + v")]
+    [InlineData("rev-wp-i", LeftValue + "func f<T, W is LeftAddable<T>>(u: ref/T, v: Value) -> ()\n    let x = u + v\n    return ()\n", "UnprovenConstraint_Kd 6:13 u + v")]
+    [InlineData("rev-wp-v", LeftValue + "func f<T, W is LeftAddable<T>>(u: i32, v: Value) -> ()\n    let x = u + v\n    return ()\n", "")]
+    [InlineData("lp-str-i", "func f<V is LeftAddable<string>>(v: ref/V) -> ()\n    let x = \"a\" + v\n    return ()\n", "InvalidConstraint_Kd 1:6 f<V is LeftAddable<string>>(v: ref/V) -> ()\n    let x = \"a\" + v\n    return () | NonNumericOperand_Kd 2:13 \"a\" + v")]
     public void ALeftRoutesByItsOwnTypeOrTheRightsEvidence(string form, string program, string records)
         => Assert.Equal($"{form}: {records}", $"{form}: {string.Join(" | ", DiagnosticCorpus.LocatedRecords(ContractChain.Expand(program + MainLine)))}");
 
@@ -790,16 +787,16 @@ public class UserArithmeticOperatorTest
     // route. The valid rows were UnprovenConstraint_Kd or OperatorNotDefined_Kd unless another premise named the left.
     // A literal that its operation bound before its call (inline-i) is judged as the same value in a local is (inline-let-i, 15.6.5).
     [Theory]
-    [InlineData("lp-id-v", "func f<T, U, V>(t: ref/T, v: ref/V) -> ()\n    T is U\n    V is LeftAddable<U>\n    let x = t + v\n    return ()\n" + MainLine, "")]
-    [InlineData("lp-id-out-v", "func f<T, U, V>(t: ref/T, v: ref/V) -> V.(LeftAddable<T>).Output\n    T is U\n    V is LeftAddable<U>\n    return t + v\n" + MainLine, "")]
-    [InlineData("lp-id-run-v", LeftValue + "func f<T, U, V>(t: ref/T, v: ref/V) -> V.(LeftAddable<U>).Output\n    T is U\n    V is LeftAddable<U>\n    return t + v\nfunc g(v: ref/Value, n: i32) -> i32 => f<i32, i32, Value>(n, v)\n" + MainLine, "")]
-    [InlineData("lp-id-w-i", "func f<T, U, V, W>(t: ref/T, v: ref/V) -> ()\n    T is U\n    V is LeftAddable<W>\n    let x = t + v\n" + MainLine, "UnprovenConstraint_Kd: let x = t + v")]
-    [InlineData("lp-id-two-v", "func f<T, U, V>(t: ref/T, v: ref/V) -> ()\n    T is U\n    V is LeftAddable<U> and LeftAddable<T>\n    let x = t + v\n" + MainLine, "")]
-    [InlineData("o1-v", "func f<V>(u: ref/(ref{origin y}/i32, i32), v: ref/V, n: ref{origin z}/i32) -> ()\n    y outlives z\n    V is LeftAddable<(ref{z}/i32, i32)>\n    let x = u + v\n" + MainLine, "")]
-    [InlineData("o1-i", "func f<V>(u: ref/(ref{origin y}/i32, i32), v: ref/V, n: ref{origin z}/i32) -> ()\n    V is LeftAddable<(ref{z}/i32, i32)>\n    let x = u + v\n" + MainLine, "UnprovenOriginRelation_Kd: let x = u + v")]
-    [InlineData("compound-v", "func f<T, U, V>(t: T, v: ref/V) -> T\n    T is Copy\n    T is U\n    V is LeftAddable<U>\n    V.(LeftAddable<U>).Output is T\n    var a = t\n    a += v\n    return a\n" + MainLine, "")]
-    [InlineData("inline-let-i", "func f<V>(v: ref/V, n: ref{origin z}/i32) -> ()\n    V is LeftAddable<(ref{z}/i32, i32)>\n    let a = 1\n    let t = (a@ref, 2)\n    let x = t + v\n" + MainLine, "UnsatisfiedOriginRelation_Kd: let x = t + v")]
-    [InlineData("inline-i", "func f<V>(v: ref/V, n: ref{origin z}/i32) -> ()\n    V is LeftAddable<(ref{z}/i32, i32)>\n    let a = 1\n    let x = (a@ref, 2) + v\n" + MainLine, "UnsatisfiedOriginRelation_Kd: let x = (a@ref, 2) + v")]
+    [InlineData("lp-id-v", "func f<T is U, U, V is LeftAddable<U>>(t: ref/T, v: ref/V) -> ()\n    let x = t + v\n    return ()\n" + MainLine, "")]
+    [InlineData("lp-id-out-v", "func f<T is U, U, V is LeftAddable<U>>(t: ref/T, v: ref/V) -> V.(LeftAddable<T>).Output\n    return t + v\n" + MainLine, "")]
+    [InlineData("lp-id-run-v", LeftValue + "func f<T is U, U, V is LeftAddable<U>>(t: ref/T, v: ref/V) -> V.(LeftAddable<U>).Output\n    return t + v\nfunc g(v: ref/Value, n: i32) -> i32 => f<i32, i32, Value>(n, v)\n" + MainLine, "")]
+    [InlineData("lp-id-w-i", "func f<T is U, U, V is LeftAddable<W>, W>(t: ref/T, v: ref/V) -> ()\n    let x = t + v\n" + MainLine, "UnprovenConstraint_Kd: let x = t + v")]
+    [InlineData("lp-id-two-v", "func f<T is U, U, V is LeftAddable<U> and LeftAddable<T>>(t: ref/T, v: ref/V) -> ()\n    let x = t + v\n" + MainLine, "")]
+    [InlineData("o1-v", "func f<V is LeftAddable<(ref{n}/i32, i32)>> {origin y} (u: ref/(ref{y}/i32, i32), v: ref/V, n: ref/i32) -> ()\n    y outlives n\n    let x = u + v\n" + MainLine, "")]
+    [InlineData("o1-i", "func f<V is LeftAddable<(ref{n}/i32, i32)>>(u: ref/(ref/i32, i32), v: ref/V, n: ref/i32) -> ()\n    let x = u + v\n" + MainLine, "UnprovenOriginRelation_Kd: let x = u + v")]
+    [InlineData("compound-v", "func f<T is Copy and U, U, V is LeftAddable<U>>(t: T, v: ref/V) -> T\n    V.(LeftAddable<U>).Output is T\n    var a = t\n    a += v\n    return a\n" + MainLine, "")]
+    [InlineData("inline-let-i", "func f<V is LeftAddable<(ref{n}/i32, i32)>>(v: ref/V, n: ref/i32) -> ()\n    let a = 1\n    let t = (a@ref, 2)\n    let x = t + v\n" + MainLine, "UnsatisfiedOriginRelation_Kd: let x = t + v")]
+    [InlineData("inline-i", "func f<V is LeftAddable<(ref{n}/i32, i32)>>(v: ref/V, n: ref/i32) -> ()\n    let a = 1\n    let x = (a@ref, 2) + v\n" + MainLine, "UnsatisfiedOriginRelation_Kd: let x = (a@ref, 2) + v")]
     public void TheRightsEvidenceHoldsForTheLeftItNames(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [c3-3 b1a]", program, records);
 
@@ -813,9 +810,9 @@ public class UserArithmeticOperatorTest
 
         static int Work(int n)
         {
-            var parameters = string.Concat(Enumerable.Range(0, n).Select(static i => $", V{i}"));
+            var parameters = string.Concat(Enumerable.Range(0, n).Select(static i => $", V{i} is LeftAddable<T>"));
             var values = string.Concat(Enumerable.Range(0, n).Select(static i => $", v{i}: ref/V{i}"));
-            var c = MinimalEmissionTest.Analyze($"func f<T{parameters}>(u: ref/T{values}) -> ()\n" + string.Concat(Enumerable.Range(0, n).Select(static i => $"    V{i} is LeftAddable<T>\n")) +
+            var c = MinimalEmissionTest.Analyze($"func f<T{parameters}>(u: ref/T{values}) -> ()\n" +
                 string.Concat(Enumerable.Range(0, n).Select(static i => $"    let x{i} = u + v{i}\n")) + "    return ()\n" + MainLine);
             Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
             return c.Binding.ClosureIndexWork;
@@ -851,7 +848,7 @@ public class UserArithmeticOperatorTest
     [InlineData(true)]
     public void GenericOperatorEffectsUseOnlyPublishedBounds(bool bounded)
     {
-        var source = "contract ConfinedAdd<T>: Addable<T>\n    effect (Addable<T>).added confined\ncontract Operation<T>\n    func run(self: ref/Self, left: ref/T, right: ref/T) -> i32\n        effect confined\nstruct Forward<T>\n    T is " + (bounded ? "ConfinedAdd<T>" : "Addable<T>") + "\n    T.(Addable<T>).Output is i32\n    Self is Operation<T>\n    public func run(self: ref/Self, left: ref/T, right: ref/T) -> i32 => left + right\npublic func main() => ()";
+        var source = "contract ConfinedAdd<T>: Addable<T>\n    effect (Addable<T>).added confined\ncontract Operation<T>\n    func run(self: ref/Self, left: ref/T, right: ref/T) -> i32\n        effect confined\nstruct Forward<T is " + (bounded ? "ConfinedAdd<T>" : "Addable<T>") + ">\n    T.(Addable<T>).Output is i32\n    Self is Operation<T>\n    public func run(self: ref/Self, left: ref/T, right: ref/T) -> i32 => left + right\npublic func main() => ()";
         EffectBoundImplementationTest.AssertBound(MinimalEmissionTest.Analyze(source), bounded, "Self is Operation<T>"); // A4's record (R6-check H3b T40)
     }
 
@@ -900,7 +897,7 @@ public class UserArithmeticOperatorTest
     [Fact]
     public void WarmOperatorPlansReuseTheirStorage()
     {
-        var c = MinimalEmissionTest.Analyze(Declarations + "\nlet value = Value.init()\nlet added = value + 2\nlet scaled = 2.0 * value\nlet negative = -value\nfunc left<T, V>(u: ref/T, v: ref/V) -> ()\n    V is LeftAddable<T>\n    let sum = u + v");
+        var c = MinimalEmissionTest.Analyze(Declarations + "\nlet value = Value.init()\nlet added = value + 2\nlet scaled = 2.0 * value\nlet negative = -value\nfunc left<T, V is LeftAddable<T>>(u: ref/T, v: ref/V) -> ()\n    let sum = u + v");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var valid = true;
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete));

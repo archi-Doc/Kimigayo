@@ -14,7 +14,7 @@ public partial class OriginRelationDiagnosticTest
     private const string RawHeld = "    unsafe\n        let u = (*p)@ref\n        let m: ref{u}/i32 = x\n";
     private const string RawMeet = "    unsafe\n        let u = (*p)@ref\n        let m: ref{u and a}/i32 = x\n";
     private const string RawPair = "    unsafe\n        let a1 = (*p)@ref\n        let a2 = (*p)@ref\n        var r1: ref{a1}/i32 = a1@follow@ref\n        var r2: ref{a2}/i32 = a2@follow@ref\n";
-    private const string RawMaker = "func id(v: ref{origin k}/i32) -> ref{k}/i32 => v\nfunc mk<T>(v: ref{origin k}/T) -> ((ref{k}/i32) -> ref{k}/i32) => id\n";
+    private const string RawMaker = "func id(v: ref/i32) -> ref{v}/i32 => v\nfunc mk<T>(v: ref/T) -> ((ref{v}/i32) -> ref{v}/i32) => id\n";
 
     // Each program relates x and t through a raw borrow alone, so x may be a caller's own local: an error, and valid with `premise`. The
     // borrow's two modes (c1), a Place below the pointer (pay, slot), a pointer in a Field (with), a pair layer (pair2), two raw borrows
@@ -35,7 +35,7 @@ public partial class OriginRelationDiagnosticTest
     // outlives t`, which nothing proves: a genuine record at c(x) beside x's, kept by the premise twin (pair2-v is I), and 8:18 the counted
     // record at x (ruling 12.3: counted, its producer O-747's reader).
     [InlineData("pair2", RawMaker + "func f<s/T>(x: ref/i32, t: ref/i32, p: raw/T) -> ref{t}/i32\n    s is ref or uniq\n    unsafe\n        let u = (*p)@s\n        let c = mk(u@follow@ref)\n        return c(x)\n", "x outlives t", "UnprovenOriginRelation@8:16 UnprovenOriginRelation@8:16", "UnprovenOriginRelation@9:16")]
-    [InlineData("store", "func f(x: ref/i32, target: uniq/ref{origin t}/i32, p: raw/i32)\n" + RawHeld + "        target@follow = m\n", "x outlives t", "UnprovenOriginRelation@5:25")]
+    [InlineData("store", "func f(x: ref/i32, t: ref/i32, target: uniq/ref{t}/i32, p: raw/i32)\n" + RawHeld + "        target@follow = m\n", "x outlives t", "UnprovenOriginRelation@5:25")]
     [InlineData("arr", RawHead + RawHeld + "        let q: [1 of ref{t}/i32] = [m]\n        return q[0]\n", "x outlives t", "UnprovenOriginRelation@5:37")]
     [InlineData("opt", "func f(x: ref/i32, t: ref/i32, p: raw/i32) -> Option<ref{t}/i32>\n" + RawHeld + "        return .Some(m)\n", "x outlives t", "UnprovenOriginRelation@5:22")]
     [InlineData("ifx", RawHead + RawHeld + "        return if t@follow > 0 => m else => t\n", "x outlives t", "UnprovenOriginRelation@5:35")]
@@ -43,7 +43,7 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("meth", "struct CellM {origin o}\n    var v: ref{o}/i32\n    public init(v: ref{o}/i32) => self.v = v\n    public func set(self: uniq/Self, v: ref{o}/i32) => self.v = v\n    public func get(self: ref/Self) -> ref{o}/i32 => self.v\n" + RawHead + "    unsafe\n        let u = (*p)@ref\n        var c: CellM{u} = CellM.init(v: u@follow@ref)\n        c.set(x)\n        return c.get()\n", "x outlives t", "UnprovenOriginRelation@11:16")]
     [InlineData("fnc6", RawMaker + RawHead + "    unsafe\n        let u = (*p)@ref\n        let c = mk(u@follow@ref)\n        return c(x)\n", "x outlives t", "UnprovenOriginRelation@7:16")]
     [InlineData("fnc9", RawMaker + RawHead + "    unsafe\n        return mk((*p)@ref@follow@ref)(x)\n", "x outlives t", "UnprovenOriginRelation@5:16")]
-    [InlineData("eqcall", "func exch(a: uniq/ref{origin k}/i32, b: uniq/ref{k}/i32)\n    let h = a@follow\n    a@follow = b@follow\n    b@follow = h\n" + RawHead + "    unsafe\n        let a1 = (*p)@ref\n        let a2 = (*p)@ref\n        var r1: ref{a1}/i32 = x\n        var r2: ref{a2}/i32 = a2@follow@ref\n        exch(r1@uniq, r2@uniq)\n        return r2\n", "x outlives t", "UnprovenOriginRelation@12:16")]
+    [InlineData("eqcall", "func exch {origin k} (a: uniq/ref{k}/i32, b: uniq/ref{k}/i32)\n    let h = a@follow\n    a@follow = b@follow\n    b@follow = h\n" + RawHead + "    unsafe\n        let a1 = (*p)@ref\n        let a2 = (*p)@ref\n        var r1: ref{a1}/i32 = x\n        var r2: ref{a2}/i32 = a2@follow@ref\n        exch(r1@uniq, r2@uniq)\n        return r2\n", "x outlives t", "UnprovenOriginRelation@12:16")]
     [InlineData("gen2", "func same<T>(a: T, b: T) -> T => b@move\n" + RawHead + "    unsafe\n        let a1 = (*p)@ref\n        let a2 = (*p)@ref\n        let m: ref{a1}/i32 = x\n        let j = same(a2@follow@ref, m)\n        return j\n", "x outlives t", "UnprovenOriginRelation@8:16")]
     [InlineData("joinuniq", RawHead + RawPair + "        let j = if t@follow > 0 => r1@uniq else => r2@uniq\n        j@follow = x\n        return r2\n", "x outlives t", "UnprovenOriginRelation@8:20 UnprovenOriginRelation@9:16")]
     [InlineData("joinuniq-u", RawHead + "    unsafe\n        let a1 = (*p)@uniq\n        let a2 = (*p)@uniq\n        var r1: ref{a1}/i32 = a1@follow@ref\n        var r2: ref{a2}/i32 = a2@follow@ref\n        let j = if t@follow > 0 => r1@uniq else => r2@uniq\n        j@follow = x\n        return r2\n", "x outlives t", "UnprovenOriginRelation@8:20 UnprovenOriginRelation@9:16")]

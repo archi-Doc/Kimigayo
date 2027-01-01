@@ -14,8 +14,8 @@ public partial class ClosureResultOriginTest
     private const string Unproven = nameof(DiagnosticCode.UnprovenOriginRelation_Kd);
 
     private const string NestedCell = Inspect + "struct Outer<T> {origin a}\n    public struct Cell\n        let value: ref{a}/T\n" +
-        "        public init(value: ref{a}/T) => self.value = value\nfunc f(value: ref{origin x}/i32)\n" +
-        "    let cell = Outer<i32>{x}.Cell.init(value)\n    var other: i32 = 2\n    let r = other@ref\n";
+        "        public init(value: ref{a}/T) => self.value = value\nfunc f(value: ref/i32)\n" +
+        "    let cell = Outer<i32>{value}.Cell.init(value)\n    var other: i32 = 2\n    let r = other@ref\n";
 
     private const string HpQ = "func h(p: ref/i32, q: ref/i32) -> ref{q}/i32\n";
 

@@ -18,7 +18,7 @@ public sealed partial class Binding
 
     // The layers whose rows wait for clause binding to end (SPEC 15.6.1, 15.6.5; DECISIONS R7-M348).
     // - Contract: RetainLayerOutlives, while clauses are open (ClausesOpen), appends its layer here in place of forming the rows (no
-    //   Condition is formed from an admitted set whose clauses are not all bound, PairSlotCondition), with the body it is formed in
+    //   row has a Condition from an admitted set whose clauses are not all bound, AddRow), with the body it is formed in
     //   (formingBody); FormDeferredLayers forms them, in order, each in its body, where the clauses' Types are published (PublishStatedTypes:
     //   before PublishFormations and after each rank of BindBodyFunctionConstraints): the same formation moved in time, never in site (its body is carried).
     // - Invariants: a selection query appends none (querying); ResetPass clears it.

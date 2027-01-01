@@ -14,7 +14,7 @@ namespace Soundness;
 // and a long borrow of the caller's; $(ov) $(short) $(lent) $(long) $(locals) $(outer) $(get) $(call): what a caller passes. The holes of a Use's text are
 // composed in TwinWriter.DeclareLender. $(+name) alone on a line is a block at that indentation.
 //
-// The Type of an input, of a named signature's Type in $(w) too, only names its Origins: Origins.Declare writes `origin` at the first mention of each.
+// The Types of a signature that has a hole, or that a hole goes into, only name their Origins: Headers declares them. A whole declaration is written with its header.
 
 /// <summary>The tables of frame P.</summary>
 internal static partial class FrameP

@@ -36,7 +36,7 @@ public class GenericCaptureLifecycleTest
     [Fact]
     public void ZeroSizedOwnedErasureStillRunsItsDestructor()
     {
-        const string Source = "struct Zero\n    drop => Console.writeLine(\"zero\")\nfunc keep<T>(value: T) -> () -> i32\n    T is Owned\n    let action = func [value@move] () -> i32 => 7\n    return action@move\nlet result = keep(Zero.init())\nrequire result() == 7 else => $abort(\"zero\")";
+        const string Source = "struct Zero\n    drop => Console.writeLine(\"zero\")\nfunc keep<T is Owned>(value: T) -> () -> i32\n    let action = func [value@move] () -> i32 => 7\n    return action@move\nlet result = keep(Zero.init())\nrequire result() == 7 else => $abort(\"zero\")";
         ScalarEmissionTest.EmitFixture("GenericCaptureLifecycleZeroErasure", Source, "zero\n");
     }
 

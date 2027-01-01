@@ -21,7 +21,7 @@ public class GenericClosureDispatchTest
     [Fact]
     public void AClosureInAContainerSpecializationIsGenericInTheContainersSlot()
     {
-        const string Source = "struct Box<T>\n    T is Copy\n    public var value: T\n    public init(value: T) => self.value = value\n" +
+        const string Source = "struct Box<T is Copy>\n    public var value: T\n    public init(value: T) => self.value = value\n" +
             "    public func f<U>(x: U) -> i32 => 1\n    specialize func f<i32>(x: i32) -> i32\n        let g = func [] (y: i32) -> i32 => y\n" +
             "        return g(2)\nrequire Box<i32>.f(5) == 2 and Box<bool>.f(5) == 2 and Box<i32>.f(true) == 1 else => $abort(\"spec3\")";
         var c = MinimalEmissionTest.Analyze(Source);

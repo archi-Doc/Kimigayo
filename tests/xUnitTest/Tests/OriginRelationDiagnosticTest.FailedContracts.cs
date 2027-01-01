@@ -177,12 +177,12 @@ public partial class OriginRelationDiagnosticTest
             "struct D {origin a, origin b}\n    b outlives a\n    a outlives zz\n    public let ra: ref{a}/i32\n" +
             "    public let rb: ref{b}/i32\n    public init(ra: ref{a}/i32, rb: ref{b}/i32)\n" +
             "        self.ra = ra\n        self.rb = rb\n" +
-            "func h(other: ref/D{a: origin y}) -> ref{y}/i32 => other.rb\n",
+            "func h(other: ref/D) -> ref{other.a}/i32 => other.rb\n",
             [],
             "struct D {origin a, origin b}\n    b outlives a\n    public let ra: ref{a}/i32\n" +
             "    public let rb: ref{b}/i32\n    public init(ra: ref{a}/i32, rb: ref{b}/i32)\n" +
             "        self.ra = ra\n        self.rb = rb\n" +
-            "func h(other: ref/D{a: origin y}) -> ref{y}/i32 => other.rb\n",
+            "func h(other: ref/D) -> ref{other.a}/i32 => other.rb\n",
             []
         },
         // t2-same (twin t2-same-noclause)
@@ -190,12 +190,12 @@ public partial class OriginRelationDiagnosticTest
             "struct D {origin a, origin b}\n    b outlives a\n    a outlives zz\n    public let ra: ref{a}/i32\n" +
             "    public let rb: ref{b}/i32\n    public init(ra: ref{a}/i32, rb: ref{b}/i32)\n" +
             "        self.ra = ra\n        self.rb = rb\n" +
-            "func h(o: ref/D{a: origin y}, p: ref/D) -> ref{y}/i32 => o.rb\n",
+            "func h(o: ref/D, p: ref/D) -> ref{o.a}/i32 => o.rb\n",
             [],
             "struct D {origin a, origin b}\n    b outlives a\n    public let ra: ref{a}/i32\n" +
             "    public let rb: ref{b}/i32\n    public init(ra: ref{a}/i32, rb: ref{b}/i32)\n" +
             "        self.ra = ra\n        self.rb = rb\n" +
-            "func h(o: ref/D{a: origin y}, p: ref/D) -> ref{y}/i32 => o.rb\n",
+            "func h(o: ref/D, p: ref/D) -> ref{o.a}/i32 => o.rb\n",
             []
         },
         // t2-static (twin t2-static-r)
@@ -203,21 +203,21 @@ public partial class OriginRelationDiagnosticTest
             "struct D {origin a, origin b}\n    a outlives zz\n    public let ra: ref{a}/i32\n" +
             "    public let rb: ref{b}/i32\n    public init(ra: ref{a}/i32, rb: ref{b}/i32)\n" +
             "        self.ra = ra\n        self.rb = rb\n" +
-            "func h(o: ref/D, p: ref/D{b: origin w}) -> ref{w}/i32 => o.ra\n",
+            "func h(o: ref/D, p: ref/D) -> ref{p.b}/i32 => o.ra\n",
             ["UnprovenOriginRelation_Kd o.ra"],
             "struct D {origin a, origin b}\n    a outlives static\n    public let ra: ref{a}/i32\n" +
             "    public let rb: ref{b}/i32\n    public init(ra: ref{a}/i32, rb: ref{b}/i32)\n" +
             "        self.ra = ra\n        self.rb = rb\n" +
-            "func h(o: ref/D, p: ref/D{b: origin w}) -> ref{w}/i32 => o.ra\n",
+            "func h(o: ref/D, p: ref/D) -> ref{p.b}/i32 => o.ra\n",
             []
         },
         // as-fail (twin as-valid)
         {
             "contract K\n    associate Item{origin a, origin b}\n        b outlives a\n        a outlives zz\n" +
-            "func use<T>(v: T.Item{p, q}, w: ref{origin q}/i32) -> ref{origin p}/i32\n    T is K\n    return w\n",
+            "func use<T is K> {origin q, origin p} (v: T.Item{p, q}, w: ref{q}/i32) -> ref{p}/i32\n    return w\n",
             [],
             "contract K\n    associate Item{origin a, origin b}\n        b outlives a\n" +
-            "func use<T>(v: T.Item{p, q}, w: ref{origin q}/i32) -> ref{origin p}/i32\n    T is K\n    return w\n",
+            "func use<T is K> {origin q, origin p} (v: T.Item{p, q}, w: ref{q}/i32) -> ref{p}/i32\n    return w\n",
             []
         },
         // a-fn-dep (twin a-fn-dep-valid)
@@ -259,12 +259,12 @@ public partial class OriginRelationDiagnosticTest
             "struct D {origin a, origin b}\n    b outlives a\n    a outlives zz\n    public let ra: ref{a}/i32\n" +
             "    public let rb: ref{b}/i32\n    public init(ra: ref{a}/i32, rb: ref{b}/i32)\n" +
             "        self.ra = ra\n        self.rb = rb\n" +
-            "    public func m(self: ref/Self, other: ref/D{a: origin y}) -> ref{y}/i32 => other.rb\n",
+            "    public func m(self: ref/Self, other: ref/D) -> ref{other.a}/i32 => other.rb\n",
             [],
             "struct D {origin a, origin b}\n    b outlives a\n    a outlives a\n    public let ra: ref{a}/i32\n" +
             "    public let rb: ref{b}/i32\n    public init(ra: ref{a}/i32, rb: ref{b}/i32)\n" +
             "        self.ra = ra\n        self.rb = rb\n" +
-            "    public func m(self: ref/Self, other: ref/D{a: origin y}) -> ref{y}/i32 => other.rb\n",
+            "    public func m(self: ref/Self, other: ref/D) -> ref{other.a}/i32 => other.rb\n",
             []
         },
         // r-m-other-repair (twin r-m-other-repair-valid)
@@ -272,12 +272,12 @@ public partial class OriginRelationDiagnosticTest
             "struct D {origin a, origin b}\n    b outlives zz\n    public let ra: ref{a}/i32\n" +
             "    public let rb: ref{b}/i32\n    public init(ra: ref{a}/i32, rb: ref{b}/i32)\n" +
             "        self.ra = ra\n        self.rb = rb\n" +
-            "    public func m(self: ref/Self, other: ref/D{a: origin y}) -> ref{y}/i32 => other.rb\n",
+            "    public func m(self: ref/Self, other: ref/D) -> ref{other.a}/i32 => other.rb\n",
             ["UnprovenOriginRelation_Kd other.rb"],
             "struct D {origin a, origin b}\n    b outlives a\n    public let ra: ref{a}/i32\n" +
             "    public let rb: ref{b}/i32\n    public init(ra: ref{a}/i32, rb: ref{b}/i32)\n" +
             "        self.ra = ra\n        self.rb = rb\n" +
-            "    public func m(self: ref/Self, other: ref/D{a: origin y}) -> ref{y}/i32 => other.rb\n",
+            "    public func m(self: ref/Self, other: ref/D) -> ref{other.a}/i32 => other.rb\n",
             []
         },
         // r-m-self
@@ -346,12 +346,12 @@ public partial class OriginRelationDiagnosticTest
             "struct D {origin a, origin b}\n    b outlives a\n    a outlives zz\n    public let ra: ref{a}/i32\n" +
             "    public let rb: ref{b}/i32\n    public init(ra: ref{a}/i32, rb: ref{b}/i32)\n" +
             "        self.ra = ra\n        self.rb = rb\n" +
-            "func h(o: ref/D, p: ref/D{a: origin w}) -> ref{w}/i32 => o.rb\n",
+            "func h(o: ref/D, p: ref/D) -> ref{p.a}/i32 => o.rb\n",
             ["UnprovenOriginRelation_Kd o.rb"],
             "struct D {origin a, origin b}\n    b outlives a\n    a outlives static\n    static outlives a\n" +
             "    public let ra: ref{a}/i32\n    public let rb: ref{b}/i32\n" +
             "    public init(ra: ref{a}/i32, rb: ref{b}/i32)\n        self.ra = ra\n" +
-            "        self.rb = rb\nfunc h(o: ref/D, p: ref/D{a: origin w}) -> ref{w}/i32 => o.rb\n",
+            "        self.rb = rb\nfunc h(o: ref/D, p: ref/D) -> ref{p.a}/i32 => o.rb\n",
             []
         },
         // t2-cross-repair (twin t2-cross-repair-r)
@@ -359,12 +359,12 @@ public partial class OriginRelationDiagnosticTest
             "struct D {origin a, origin b}\n    zz outlives a\n    public let ra: ref{a}/i32\n" +
             "    public let rb: ref{b}/i32\n    public init(ra: ref{a}/i32, rb: ref{b}/i32)\n" +
             "        self.ra = ra\n        self.rb = rb\n" +
-            "func h(o: ref/D, p: ref/D{a: origin w}) -> ref{w}/i32 => o.rb\n",
+            "func h(o: ref/D, p: ref/D) -> ref{p.a}/i32 => o.rb\n",
             ["UnprovenOriginRelation_Kd o.rb"],
             "struct D {origin a, origin b}\n    b outlives a\n    public let ra: ref{a}/i32\n" +
             "    public let rb: ref{b}/i32\n    public init(ra: ref{a}/i32, rb: ref{b}/i32)\n" +
             "        self.ra = ra\n        self.rb = rb\n" +
-            "func h(o: ref/D, p: ref/D{a: origin w}) -> ref{w}/i32 => o.rb\n",
+            "func h(o: ref/D, p: ref/D) -> ref{p.a}/i32 => o.rb\n",
             ["UnprovenOriginRelation_Kd o.rb"]
         },
 
@@ -398,7 +398,7 @@ public partial class OriginRelationDiagnosticTest
     [Trait("Purpose", "Allocation")]
     [InlineData("struct D {origin a, origin b}\n    b outlives a\n    a outlives zz\n    public let ra: ref{a}/i32\n" +
         "    public let rb: ref{b}/i32\n    public init(ra: ref{a}/i32, rb: ref{b}/i32)\n        self.ra = ra\n        self.rb = rb\n" +
-        "    public func m(self: ref/Self, other: ref/D{a: origin y}) -> ref{y}/i32 => other.rb\n")]
+        "    public func m(self: ref/Self, other: ref/D) -> ref{other.a}/i32 => other.rb\n")]
     [InlineData("func g(a: ref/i32, b: ref/i32, l: ref/i32) -> ref{a}/i32\n    b outlives zz\n    return l\n")]
     public void AWarmRebindDecidesAFailedContractsDependentsWithoutAllocating(string source)
     {
@@ -416,7 +416,7 @@ public partial class OriginRelationDiagnosticTest
     // PLAN G2342), so that form keeps no record (CallOriginRelationTest's p2bv-v row).
     [Theory]
     [InlineData("p2a", "func k(a: ref/i32, b: ref/i32, f: (ref{a}/i32) -> ref{a}/i32) -> i32\n    let g: (ref{a}/i32) -> ref{b}/i32 = f\n    return 0\n", "UnprovenOriginContract_Kd f")]
-    [InlineData("p2bv-u2", "func h(y: ref/i32, z: ref/i32) -> ref{y}/i32 => y\nfunc apply(f: (ref{a}/i32, ref{b}/i32) -> ref{b}/i32, ra: uniq/ref{origin a}/i32, rb: uniq/ref{origin b}/i32) -> i32 => 0\nfunc k(a: uniq/ref{origin x}/i32, b: uniq/ref{origin w}/i32) -> i32\n    return apply(h, a, b)\n", "UnprovenOriginContract_Kd h")]
+    [InlineData("p2bv-u2", "func h(y: ref/i32, z: ref/i32) -> ref{y}/i32 => y\nfunc apply {origin a, origin b} (f: (ref{a}/i32, ref{b}/i32) -> ref{b}/i32, ra: uniq/ref{a}/i32, rb: uniq/ref{b}/i32) -> i32 => 0\nfunc k(a: uniq/ref/i32, b: uniq/ref/i32) -> i32\n    return apply(h, a, b)\n", "UnprovenOriginContract_Kd h")]
     public void AContractsFirstRecordIsItsNodesSlotProblem(string form, string body, string records)
     {
         AssertRecords(form, body, records, null);
@@ -433,7 +433,7 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("def", BoxOf + DeferredC + "Box = $abort(\"no\")\n    let d: " + DeferredOf + "Box{static} = c@move\n" + DeferredEnd, "UnprovenOriginContract_Kd", "the result|outlives|s/i32|static")]
     [InlineData("eq", InvOf + DeferredC + "Inv = $abort(\"no\")\n    let d: " + DeferredOf + "Inv{static} = c@move\n" + DeferredEnd, "UnprovenOriginContract_Kd", "the result|==|s/i32|static")]
     [InlineData("con", BoxOf + DeferredFrame + "    let c: (" + DeferredOf + "Box{static}) -> i32 = $abort(\"no\")\n    let d: (" + DeferredOf + "Box) -> i32 = c@move\n" + DeferredEnd, "UnprovenOriginContract_Kd", "the 1st parameter's result|outlives|s/i32|static")]
-    [InlineData("call", BoxOf + "func need<F, A, B, V>(h: ref/F, w: A, k: B, v: uniq/V) -> i32\n    F is Callable<(A, B) -> V>\n    return 0\n" + DeferredC + "Box = $abort(\"no\")\n    let n = need(c@ref, x@move, k@move, b)\n" + DeferredEnd, "UnprovenOriginRelation_Kd", "x|static|fit|{static}")] // SPEC 15.6.1: the body's relation (the owner's O-1243 (A)); where s is a borrow, x's Origin is below c's result
+    [InlineData("call", BoxOf + "func need<F is Callable<(A, B) -> V>, A, B, V>(h: ref/F, w: A, k: B, v: uniq/V) -> i32\n    return 0\n" + DeferredC + "Box = $abort(\"no\")\n    let n = need(c@ref, x@move, k@move, b)\n" + DeferredEnd, "UnprovenOriginRelation_Kd", "x|static|fit|{static}")] // SPEC 15.6.1: the body's relation (the owner's O-1243 (A)); where s is a borrow, x's Origin is below c's result
     [InlineData("cond", "func g<s/T>(d: ref/i32, e: ref/i32, z: ref/i32, y: ref{e}/s{d}/T, f: (i32) -> s{d and z}/i32) -> i32\n    s is owner or ref\n    let h: (i32) -> s{e}/i32 = f@move\n    return 0\n", "UnprovenOriginContract_Kd", "the result|outlives|(d and z)|e")]
     [InlineData("rest-two", "func f(r: ref/i32, q: ref/i32, h: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32) -> i32\n    let k: ref/i32 = nosuch()\n    let g: (ref{k}/i32, ref{r}/i32) -> ref{q}/i32 = h@move\n    return 0\n", "UnprovenOriginContract_Kd", "the result|outlives|r|q")]
     [InlineData("rest-one", "func f(r: ref/i32, q: ref/i32, h: (ref/i32) -> ref/i32) -> i32\n    let k: ref/i32 = nosuch()\n    let g: (ref{k and r}/i32) -> ref{q}/i32 = h@move\n    return 0\n", "UnprovenOriginContract_Kd", "the result|outlives|r|q")]
@@ -454,7 +454,7 @@ public partial class OriginRelationDiagnosticTest
     {
         foreach (var (bound, records) in new[] { ("p", string.Empty), ("q", $"UnprovenOriginRelation_Kd need({arguments}, b)") })
         {
-            var body = BoxOf + $"func need<F, A, V>({parameters}, v: uniq/V) -> i32\n    F is Callable<(A) -> V>\n    return 0\n" +
+            var body = BoxOf + $"func need<F is Callable<(A) -> V>, A, V>({parameters}, v: uniq/V) -> i32\n    return 0\n" +
                 $"func g<s/T>(p: ref{{static}}/i32, q: ref/i32, x: {input}, b: uniq/Box{{static}}, d: ({input}) -> Box{{static}}) -> i32\n    s is owner or ref\n    T is Owned\n" +
                 $"    var r = p\n    let c: ({input}) -> Box{{r}} = d@move\n    let n = need({arguments}, b)\n    r = {bound}\n    return 0\n";
             AssertRecords(form + "-" + bound, body, records, null);

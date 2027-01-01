@@ -22,7 +22,7 @@ public class EnumGenericConstraintBindingTest
     [InlineData("raw/Box<string>", ".Empty", 1, true)]
     public void AnInvalidNestedArgumentIsRecordedAtItsWrittenSites(string argument, string expression, int sites, bool published)
     {
-        var c = MinimalEmissionTest.Analyze("struct Box<T>\n    T is i32\nenum E<T>\n    Empty\ngroup Consumer\n    func make() -> E<" + argument + "> => " + expression);
+        var c = MinimalEmissionTest.Analyze("struct Box<T is i32>\nenum E<T>\n    Empty\ngroup Consumer\n    func make() -> E<" + argument + "> => " + expression);
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Equal(sites, c.Binding.Issues.Count(static x => x.Code == DiagnosticCode.UnsatisfiedConstraint_Kd));
@@ -37,7 +37,7 @@ public class EnumGenericConstraintBindingTest
     [Fact]
     public void InvalidPayloadTypeCannotPublishConstruction()
     {
-        var c = MinimalEmissionTest.Analyze("struct Box<T>\n    T is i32\nenum E\n    Value(Box<string>)\ngroup Consumer\n    func make(value: Box<string>) -> E => .Value(value)");
+        var c = MinimalEmissionTest.Analyze("struct Box<T is i32>\nenum E\n    Value(Box<string>)\ngroup Consumer\n    func make(value: Box<string>) -> E => .Value(value)");
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);
         Assert.False(c.Binding.TryGetEnumConstruction(Use(c), out _));
@@ -48,7 +48,7 @@ public class EnumGenericConstraintBindingTest
     [InlineData("(i32, i32)")]
     public void ValidNestedArgumentsStillPublishPlans(string argument)
     {
-        var c = MinimalEmissionTest.Analyze("struct Box<T>\n    T is " + argument + "\nenum E<T>\n    Empty\ngroup Consumer\n    func make() -> E<Box<" + argument + ">> => .Empty");
+        var c = MinimalEmissionTest.Analyze("struct Box<T is " + argument + ">\nenum E<T>\n    Empty\ngroup Consumer\n    func make() -> E<Box<" + argument + ">> => .Empty");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.True(c.Binding.TryGetEnumConstruction(Use(c), out _));
         var restored = CompilationTestHelper.Reload(c);
@@ -59,7 +59,7 @@ public class EnumGenericConstraintBindingTest
     [Fact]
     public void DependentArgumentsRetainDefinitionEvidence()
     {
-        var c = MinimalEmissionTest.Analyze("struct Box<T>\n    T is Copy\nenum E<T>\n    Empty\ngroup Consumer\n    func make<U>() -> E<Box<U>>\n        U is Copy\n        return .Empty");
+        var c = MinimalEmissionTest.Analyze("struct Box<T is Copy>\nenum E<T>\n    Empty\ngroup Consumer\n    func make<U is Copy>() -> E<Box<U>>\n        return .Empty");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.True(CompilationTestHelper.Reload(c).Bind().IsComplete);
     }
@@ -67,7 +67,7 @@ public class EnumGenericConstraintBindingTest
     [Fact]
     public void RebindingReturnArgumentReusesThePlanAfterRecovery()
     {
-        const string source = "struct Box<T>\n    T is i32\nenum E<T>\n    Empty\ngroup Consumer\n    func make() -> E<Box<i32>> => .Empty";
+        const string source = "struct Box<T is i32>\nenum E<T>\n    Empty\ngroup Consumer\n    func make() -> E<Box<i32>> => .Empty";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete);
         Assert.True(c.Binding.TryGetEnumConstruction(Use(c), out var initial));
@@ -88,7 +88,7 @@ public class EnumGenericConstraintBindingTest
     [Fact]
     public void WarmNestedEnumChecksAllocateNothing()
     {
-        var c = MinimalEmissionTest.Analyze("struct Box<T>\n    T is i32\nenum E<T>\n    Empty\ngroup Consumer\n    func make() -> E<Box<i32>> => .Empty");
+        var c = MinimalEmissionTest.Analyze("struct Box<T is i32>\nenum E<T>\n    Empty\ngroup Consumer\n    func make() -> E<Box<i32>> => .Empty");
         Assert.True(c.Bind().IsComplete);
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {

@@ -39,7 +39,7 @@ public partial class ModuleBindingTest
         {
             library = "public group Api\n    " + (valid ? "public" : "internal") + " contract Hidden\n        associate Item\n    public struct Local\n        Self is Hidden\n        associate Hidden.Item is i32\n    public contract Origin\n        associate Item\n        func f(self: ref/Self, x: i32) -> i32\n    public struct Source\n        Self is Origin\n        associate Origin.Item is i32\n        public func f(self: ref/Self, x: Local.(Hidden).Item) -> i32 => x";
             consumer = form == 0
-                ? "group Consumer\n    func take<T>()\n        T is Source.(Origin).Item\n        ()\n    func call() => take<i32>()"
+                ? "group Consumer\n    func take<T is Source.(Origin).Item>()\n        ()\n    func call() => take<i32>()"
                 : "contract C\nstruct S<T>\n    Self is C when T is Source.(Origin).Item";
         }
         else if (form < 4)
@@ -49,7 +49,7 @@ public partial class ModuleBindingTest
         }
         else
         {
-            library = "public group Api\n    public contract Origin\n        associate Item\n    public struct Source\n        Self is Origin\n        associate Origin.Item is " + (valid ? "i32" : "string") + "\n    public struct Box<T>\n        T is Origin\n        T.(Origin).Item is i32";
+            library = "public group Api\n    public contract Origin\n        associate Item\n    public struct Source\n        Self is Origin\n        associate Origin.Item is " + (valid ? "i32" : "string") + "\n    public struct Box<T is Origin>\n        T.(Origin).Item is i32";
             consumer = "group Consumer\n    func take<T>() => ()\n    func call() => take<Box<Source>>()";
         }
 
@@ -109,7 +109,7 @@ public partial class ModuleBindingTest
         var library = form switch
         {
             0 => "public struct Target\n    " + item + " is Copy",
-            1 => "public struct Target<T>\n    T is Copy",
+            1 => "public struct Target<T is Copy>",
             2 => "public struct Target<T>\n    i32 is T",
             _ => "public contract Origin\n    associate Item\npublic struct Source\n    Self is Origin\n    associate Origin.Item is " + item + "\npublic contract R\n    Source.(Origin).Item is Copy\npublic struct Target\n    Self is R",
         };
@@ -149,7 +149,7 @@ public partial class ModuleBindingTest
         const string contract = "public contract Fits: Scalable\n    Self.(Scalable).Output is Meter\n";
         var library = "public contract Scalable\n    associate Output is Self\npublic struct Meter\n    Self is Scalable\n    associate Scalable.Output is Meter\n" + (imported ? contract : string.Empty);
         library = "public group Api\n    " + library.TrimEnd().Replace("\n", "\n    ", StringComparison.Ordinal);
-        var root = "alias Lib.Api\n" + (imported ? string.Empty : contract) + "struct Rod<T>\n    T is Fits\n";
+        var root = "alias Lib.Api\n" + (imported ? string.Empty : contract) + "struct Rod<T is Fits>\n";
         var c = Create(root, library);
         Assert.False(c.Bind().IsComplete);
         c.Binding.ReportDiagnostics();
@@ -196,7 +196,7 @@ public partial class ModuleBindingTest
     [InlineData(true, "() -> bool", false)]
     public void ImportedFunctionRequirementsPreserveParameterListIdentity(bool defaults, string argument, bool valid)
     {
-        const string library = "public group Api\n    public func take<T>()\n        T is (i32) -> bool\n        ()";
+        const string library = "public group Api\n    public func take<T is (i32) -> bool>()\n        ()";
         var consumer = "group Consumer\n    func call() => take<" + argument + ">()";
         var c = Create((defaults ? string.Empty : "alias Lib.Api\n") + consumer, library, configure: (root, _) => root.Alias = defaults ? ["Lib.Api"] : []);
         VerifyImportedProjectionCertificate(c, false, valid);
@@ -209,7 +209,7 @@ public partial class ModuleBindingTest
     [InlineData(true, true)]
     public void ImportedClosedFunctionIdentityControlsTypeFormation(bool defaults, bool valid)
     {
-        const string library = "public group Api\n    public struct Target<T>\n        T is () -> bool";
+        const string library = "public group Api\n    public struct Target<T is () -> bool>";
         var consumer = "group Consumer\n    func take<T>() => ()\n    func call() => take<Target<" + (valid ? "()" : "(())") + " -> bool>>()";
         var c = Create((defaults ? string.Empty : "alias Lib.Api\n") + consumer, library, configure: (root, _) => root.Alias = defaults ? ["Lib.Api"] : []);
         VerifyImportedProjectionCertificate(c, false, valid);
@@ -223,7 +223,7 @@ public partial class ModuleBindingTest
     public void ImportedLateContractFailuresRevokeExpandedPremises(bool defaults, bool valid)
     {
         var library = "public group Api\n    public contract Marker: Copy\n        string is " + (valid ? "not Copy" : "Copy");
-        const string consumer = "group Consumer\n    func take<T>()\n        T is Copy\n        ()\n    func call<T>(value: T)\n        T is Marker\n        take<T>()";
+        const string consumer = "group Consumer\n    func take<T is Copy>()\n        ()\n    func call<T is Marker>(value: T)\n        take<T>()";
         var c = Create((defaults ? string.Empty : "alias Lib.Api\n") + consumer, library, configure: (root, _) => root.Alias = defaults ? ["Lib.Api"] : []);
         for (var pass = 0; pass < 2; pass++)
         {
@@ -246,7 +246,7 @@ public partial class ModuleBindingTest
     public void AppendedDependencyContractsResolveProvisionalConsumerConditions(bool defaults)
     {
         const string library = "public group Api\n    public struct Source\n        Self is Future";
-        const string consumer = "group Consumer\n    func take<T>()\n        T is Future\n        ()\n    func call() => take<Source>()";
+        const string consumer = "group Consumer\n    func take<T is Future>()\n        ()\n    func call() => take<Source>()";
         var c = Create((defaults ? string.Empty : "alias Lib.Api\n") + consumer, library, configure: (root, _) => root.Alias = defaults ? ["Lib.Api"] : []);
         Assert.Equal(0, c.Binding.Bind(BindingMode.Provisional).InvalidCount);
         var function = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "Consumer").Members.OfType<FunctionKoto>().Single(x => x.Name == "call");
@@ -264,7 +264,7 @@ public partial class ModuleBindingTest
     public void ImportedPendingRefinementsPreserveIndependentEvidence(bool defaults, bool independent)
     {
         const string library = "public group Api\n    public contract Origin\n    public struct Source\n    public contract Marker: Copy\n        Source is Origin\n    public contract Child: Marker";
-        var consumer = "group Consumer\n    func take<T>()\n        T is Copy\n        ()\n    func call<T>(value: T)\n        T is Child" + (independent ? "\n        T is Copy" : string.Empty) + "\n        take<T>()";
+        var consumer = "group Consumer\n    func take<T is Copy>()\n        ()\n    func call<T is Child" + (independent ? " and Copy" : string.Empty) + ">(value: T)\n        take<T>()";
         var c = Create((defaults ? string.Empty : "alias Lib.Api\n") + consumer, library, configure: (root, _) => root.Alias = defaults ? ["Lib.Api"] : []);
         Assert.Equal(0, c.Binding.Bind(BindingMode.Provisional).InvalidCount);
         var function = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "Consumer").Members.OfType<FunctionKoto>().Single(x => x.Name == "call");
@@ -289,7 +289,7 @@ public partial class ModuleBindingTest
     [InlineData("::Lib.Api.Future")]
     public void AppendedImportedParentsCompleteConsumerConformances(string parent)
     {
-        var consumer = "alias Lib.Api\npublic contract Child: " + parent + "\npublic struct Target\n    Self is Child\ngroup Consumer\n    func take<T>()\n        T is Child\n        ()\n    func call() => take<Target>()";
+        var consumer = "alias Lib.Api\npublic contract Child: " + parent + "\npublic struct Target\n    Self is Child\ngroup Consumer\n    func take<T is Child>()\n        ()\n    func call() => take<Target>()";
         var c = Create(consumer, "public group Api");
         Assert.Equal(0, c.Binding.Bind(BindingMode.Provisional).InvalidCount);
         var child = c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "Child");
@@ -325,7 +325,7 @@ public partial class ModuleBindingTest
     public void ImportedAssociatedRefinementsSupplyIntrinsicCallEvidence(bool defaults, string capability)
     {
         var library = "public group Api\n    public contract Trait: " + capability + "\n    public contract Elements\n        associate Item is Trait";
-        var consumer = "group Consumer\n    func take<U>()\n        U is " + capability + "\n        ()\n    func call<T>(value: T.Item)\n        T is Elements\n        take<T.Item>()";
+        var consumer = "group Consumer\n    func take<U is " + capability + ">()\n        ()\n    func call<T is Elements>(value: T.Item)\n        take<T.Item>()";
         var c = Create((defaults ? string.Empty : "alias Lib.Api\n") + consumer, library, configure: (root, _) => root.Alias = defaults ? ["Lib.Api"] : []);
         for (var pass = 0; pass < 2; pass++)
         {

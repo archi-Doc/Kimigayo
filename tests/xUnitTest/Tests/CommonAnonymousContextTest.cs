@@ -13,8 +13,8 @@ namespace XunitTest;
 public class CommonAnonymousContextTest(ITestOutputHelper output)
 {
     private const string Opened = "alias One\nalias Two\n";
-    private const string First = "internal group One\n    internal func apply<F>(action: F) -> i32\n        F is Callable<owner, (i32) -> i32>\n        return action@move(42)\n";
-    private const string Second = "internal group Two\n    internal func apply<G>(action: G, extra: i32 = 0) -> i32\n        G is Callable<owner, (i32) -> i32>\n        return 0\n";
+    private const string First = "internal group One\n    internal func apply<F is Callable<owner, (i32) -> i32>>(action: F) -> i32\n        return action@move(42)\n";
+    private const string Second = "internal group Two\n    internal func apply<G is Callable<owner, (i32) -> i32>>(action: G, extra: i32 = 0) -> i32\n        return 0\n";
     private const string Overloads = Opened + First + Second;
 
     [Theory]
@@ -55,8 +55,8 @@ public class CommonAnonymousContextTest(ITestOutputHelper output)
     [Fact]
     public void NamedArgumentsCompareTheirOwnPositions()
     {
-        const string Source = "alias One\nalias Two\ninternal group One\n    internal func apply<F>(value: i32, action: F) -> i32\n        F is Callable<owner, (i32) -> i32>\n        return action@move(value)\n" +
-            "internal group Two\n    internal func apply<G>(value: i32, action: G, extra: i32 = 0) -> i32\n        G is Callable<owner, (i32) -> i32>\n        return 0\n" +
+        const string Source = "alias One\nalias Two\ninternal group One\n    internal func apply<F is Callable<owner, (i32) -> i32>>(value: i32, action: F) -> i32\n        return action@move(value)\n" +
+            "internal group Two\n    internal func apply<G is Callable<owner, (i32) -> i32>>(value: i32, action: G, extra: i32 = 0) -> i32\n        return 0\n" +
             "require apply(action: func [] (x) => x, value: 42) == 42 else => $abort(\"named\")";
         ScalarEmissionTest.EmitFixture("CommonAnonymousNamed", Source, string.Empty);
     }
@@ -164,7 +164,7 @@ public class CommonAnonymousContextTest(ITestOutputHelper output)
         Assert.Equal("no unique best candidate among 2 candidates", error.Label);
         Assert.NotNull(error.Label);
         Assert.Equal("2", Assert.Single(error.Reason!).Value);
-        Assert.Equal([3, 7], error.Related!.Select(x => x.Range!.Value.Start.Line));
+        Assert.Equal([3, 6], error.Related!.Select(x => x.Range!.Value.Start.Line));
         Assert.Null(error.Repairs);
         Assert.Null(Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>(), x => x.IsAnonymous).ClosureOf());
         var console = new DiagnosticContractTest.DiagnosticConsole();
@@ -231,8 +231,8 @@ public class CommonAnonymousContextTest(ITestOutputHelper output)
     [Fact]
     public void EachAnonymousArgumentUsesItsOwnCommonSignature()
     {
-        const string Source = "alias One\nalias Two\ninternal group One\n    internal func apply<F, G>(first: F, second: G) -> i32\n        F is Callable<owner, (i32) -> i32>\n        G is Callable<owner, (bool) -> bool>\n        require second@move(true) else => $abort(\"second\")\n        return first@move(42)\n" +
-            "internal group Two\n    internal func apply<F, G>(first: F, second: G, extra: i32 = 0) -> i32\n        F is Callable<owner, (i32) -> i32>\n        G is Callable<owner, (bool) -> bool>\n        return 0\n" +
+        const string Source = "alias One\nalias Two\ninternal group One\n    internal func apply<F is Callable<owner, (i32) -> i32>, G is Callable<owner, (bool) -> bool>>(first: F, second: G) -> i32\n        require second@move(true) else => $abort(\"second\")\n        return first@move(42)\n" +
+            "internal group Two\n    internal func apply<F is Callable<owner, (i32) -> i32>, G is Callable<owner, (bool) -> bool>>(first: F, second: G, extra: i32 = 0) -> i32\n        return 0\n" +
             "require apply(func [] (x) => x, func [] (x) => x) == 42 else => $abort(\"first\")";
         ScalarEmissionTest.EmitFixture("CommonAnonymousMultiple", Source, string.Empty);
     }

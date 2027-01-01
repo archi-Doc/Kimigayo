@@ -17,9 +17,9 @@ public class CaptureDiagnosticTest
 
     private const string Holder = "struct Holder {origin a}\n    public let item: ref{a}/i32\n\n    public init(item: ref{a}/i32) => self.item = item\n\n    public func twice(value: ref{a}/i32) -> i32 => value@follow * 2\n";
 
-    private const string Apply = "func apply<F>(f: uniq/F) -> string\n    F is Callable<uniq, () -> string>\n    return f()\n";
+    private const string Apply = "func apply<F is Callable<uniq, () -> string>>(f: uniq/F) -> string\n    return f()\n";
 
-    private const string Run = "func run<F>(f: ref/F) -> i32\n    F is Callable<() -> i32>\n    return f()\n";
+    private const string Run = "func run<F is Callable<() -> i32>>(f: ref/F) -> i32\n    return f()\n";
 
     private const string Count = "let start = 0\nvar count = func [var start] () -> i32\n    start += 1\n    return start\n";
 
@@ -37,14 +37,14 @@ public class CaptureDiagnosticTest
     private const string StructOfT = "struct S<T>\n    var v: i32\n";
 
     // A Non-Copy struct without Fields, a Non-Copy struct with a Copy Field and a fixed common Function parameter.
-    private const string Boxes = "struct Bx<T>\n    T is i32\nstruct By\n    public var x: i32 = 1\nfunc ap(f: () -> ()) -> () => ()\n";
+    private const string Boxes = "struct Bx<T is i32>\nstruct By\n    public var x: i32 = 1\nfunc ap(f: () -> ()) -> () => ()\n";
 
     // A method whose own premise validates the projection it captures; the capture is Unsupported for its own reason.
     private const string ValidatedCapture = "    public func good(self: ref/Self, t: T.(Iter<i32>).Tag) -> ()\n        T is Iter<i32>\n        let c = func [t@move] () -> () => ()\n        return";
 
     // A function whose parameter x, a pair layer whose owner case Reborrows its target beside an invariant case, a capture entry holds only as a
     // located limit (SPEC 23.1.1; Captures' interim row, PLAN G1355).
-    private const string LimitedLayer = "func f<s/T>(m: s/T, x: s{origin a}/uniq{origin b}/i32, w: ref{a}/i32, z: ref{b}/i32) -> i32\n    s is owner or uniq\n";
+    private const string LimitedLayer = "func f<s/T> {origin a, origin b} (m: s/T, x: s{a}/uniq{b}/i32, w: ref{a}/i32, z: ref{b}/i32) -> i32\n    s is owner or uniq\n";
 
     // SPEC 7.7.2: a capture name that a later entry, or a parameter, repeats is one DuplicateBinding_Kd at the later name, with the
     // entry it repeats related; it was located at the whole closure. A later call of the closure rests on it.
@@ -300,11 +300,11 @@ public class CaptureDiagnosticTest
     // gives `a outlives static` proves nothing of its captures, and proves the Copies of its own body (body) and of the entries that
     // body evaluates (inner entry). Each row is valid with `premise` at the mark. The first two were InternalInvariant_Kd.
     [Theory]
-    [InlineData("entry", "func k(x: ref{origin a}/i32) -> i32\n§    let c = C<ref{a}/i32>.init(x)\n    let f = func [c] (p: Option<ref{static}/ref{a}/i32>) -> i32 => 0\n    return 0", "    a outlives static\n", "TransferRequired_Kd c")]
-    [InlineData("omitted", "func k(x: ref{origin a}/i32) -> i32\n§    let c = C<ref{a}/i32>.init(x)\n    let f = func (p: Option<ref{static}/ref{a}/i32>) -> i32 => peek(c@ref)\n    return 0", "    a outlives static\n", "TransferRequired_Kd func (p: Option<ref{static}/ref{a}/i32>) -> i32 => peek(c@ref)")]
-    [InlineData("inner entry", "func k(x: ref{origin a}/i32) -> i32\n    let c = C<ref{a}/i32>.init(x)\n    let f = func [c@move] (n: i32§) -> i32\n        let g = func [c] () -> i32 => 0\n        let h = func [c] () -> i32 => 0\n        return 0\n    return 0", ", p: Option<ref{static}/ref{a}/i32>", "TransferRequired_Kd c | TransferRequired_Kd c")]
-    [InlineData("body", "func k(x: ref{origin a}/i32) -> i32\n    let c = C<ref{a}/i32>.init(x)\n    let f = func [c@move] (n: i32§) -> i32\n        let g = c\n        let h = c\n        return 0\n    return 0", ", p: Option<ref{static}/ref{a}/i32>", "TransferRequired_Kd c | TransferRequired_Kd c")]
-    [InlineData("value", "func k(x: ref{origin a}/i32) -> i32\n§    let c = C<ref{a}/i32>.init(x)\n    let f = func [c@move] (p: Option<ref{static}/ref{a}/i32>) -> i32 => 0\n    let g = f\n    let h = f\n    return 0", "    a outlives static\n", "TransferRequired_Kd f | TransferRequired_Kd f")]
+    [InlineData("entry", "func k(x: ref/i32) -> i32\n§    let c = C<ref{x}/i32>.init(x)\n    let f = func [c] (p: Option<ref{static}/ref{x}/i32>) -> i32 => 0\n    return 0", "    x outlives static\n", "TransferRequired_Kd c")]
+    [InlineData("omitted", "func k(x: ref/i32) -> i32\n§    let c = C<ref{x}/i32>.init(x)\n    let f = func (p: Option<ref{static}/ref{x}/i32>) -> i32 => peek(c@ref)\n    return 0", "    x outlives static\n", "TransferRequired_Kd func (p: Option<ref{static}/ref{x}/i32>) -> i32 => peek(c@ref)")]
+    [InlineData("inner entry", "func k(x: ref/i32) -> i32\n    let c = C<ref{x}/i32>.init(x)\n    let f = func [c@move] (n: i32§) -> i32\n        let g = func [c] () -> i32 => 0\n        let h = func [c] () -> i32 => 0\n        return 0\n    return 0", ", p: Option<ref{static}/ref{x}/i32>", "TransferRequired_Kd c | TransferRequired_Kd c")]
+    [InlineData("body", "func k(x: ref/i32) -> i32\n    let c = C<ref{x}/i32>.init(x)\n    let f = func [c@move] (n: i32§) -> i32\n        let g = c\n        let h = c\n        return 0\n    return 0", ", p: Option<ref{static}/ref{x}/i32>", "TransferRequired_Kd c | TransferRequired_Kd c")]
+    [InlineData("value", "func k(x: ref/i32) -> i32\n§    let c = C<ref{x}/i32>.init(x)\n    let f = func [c@move] (p: Option<ref{static}/ref{x}/i32>) -> i32 => 0\n    let g = f\n    let h = f\n    return 0", "    x outlives static\n", "TransferRequired_Kd f | TransferRequired_Kd f")]
     public void ACapturesCopyReadsThePremisesOfTheBodyThatEvaluatesTheLiteral(string form, string program, string premise, string records)
     {
         const string C = "struct C<T>\n    Self is Copy when T is Owned\n    public let n: i32\n    public init(v: T) => self.n = 0\nfunc peek<T>(c: ref/C<T>) -> i32 => 0\n";
@@ -327,7 +327,7 @@ public class CaptureDiagnosticTest
     public void ACapturesCopyIsJudgedAgainOnceItsBodyIsBound(string form, string closure, string records)
     {
         const string Head = "struct C<T>\n    Self is Copy when T is Owned\n    public let n: i32\n    public init(v: T) => self.n = 0\nfunc peek<T>(c: ref/C<T>) -> i32 => 0\n" +
-            "func take(f: () -> i32) -> i32 => f()\nfunc id2(x: Option<ref{origin q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc k(p: ref{static}/i32) -> i32\n    let n: i32 = 1\n    var b = p\n    let t = id2(.Some(b))\n    let c = C<ref{t}/i32>.init(t)\n";
+            "func take(f: () -> i32) -> i32 => f()\nfunc id2 {origin q} (x: Option<ref{q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc k(p: ref{static}/i32) -> i32\n    let n: i32 = 1\n    var b = p\n    let t = id2(.Some(b))\n    let c = C<ref{t}/i32>.init(t)\n";
         Assert.Equal((form, records), (form, Records(Head + closure + "    b = n@ref\n    return 0" + Main)));
         Assert.Equal((form, string.Empty), (form, Records(Head + closure + "    b = p\n    return 0" + Main)));
     }
@@ -340,7 +340,7 @@ public class CaptureDiagnosticTest
     public void ACapturesCopyRestsOnTheRegionAHeldClosuresSignatureNames(string form, string captures)
     {
         const string Head = "struct C<T>\n    Self is Copy when T is Owned\n    public let n: i32\n    public init(v: T) => self.n = 0\n" +
-            "func id2(x: Option<ref{origin q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc k(p: ref{static}/i32) -> i32\n    let n: i32 = 1\n    var b = p\n    let t = id2(.Some(b))\n    let g = func ";
+            "func id2 {origin q} (x: Option<ref{q}/i32>) -> ref{q}/i32 => $abort(\"no\")\nfunc k(p: ref{static}/i32) -> i32\n    let n: i32 = 1\n    var b = p\n    let t = id2(.Some(b))\n    let g = func ";
         const string Capture = " (x: ref{t}/i32) -> i32 => 0\n    let c = C.init(g)\n    let f = func [c] () -> i32 => 0\n    b = ";
         Assert.Equal((form, "TransferRequired_Kd c"), (form, Records(Head + captures + Capture + "n@ref\n    return 0" + Main)));
     }
@@ -383,21 +383,21 @@ public class CaptureDiagnosticTest
     [InlineData("func f(t: HOLE) -> ()\n    let u = t\n    let c = func [u@move] () -> () => ()\n    return", "B.(Iter<u8>).Tag", "B.(Iter<i32>).Tag", "UnsatisfiedConstraint_Kd B.(Iter<u8>).Tag | TransferRequired_Kd t", "")]
     [InlineData("func f(t: HOLE) -> ()\n    let c = func [t@move] () -> () => ()\n    return", "i32.(Iter<i32>).Tag", "B.(Iter<i32>).Tag", "UnsatisfiedConstraint_Kd i32.(Iter<i32>).Tag", "")]
     [InlineData("func f(t: HOLE) -> ()\n    let c = func [t@move] () -> () => ()\n    return", "(i32, u8).(Iter<i32>).Tag", "B.(Iter<i32>).Tag", "UnsatisfiedConstraint_Kd (i32, u8).(Iter<i32>).Tag", "")]
-    [InlineData("func f<T>(t: HOLE) -> ()\n    T is Iter<i32>\n    let c = func [t@move] () -> () => ()\n    return", "T.(Iter<u8>).Tag", "T.(Iter<i32>).Tag", "UnprovenConstraint_Kd T.(Iter<u8>).Tag", "")]
-    [InlineData("func f<T>(t: HOLE, x: T.Tag) -> ()\n    T is Iter<i32>\n    let c = func [x@move, t@move] () -> () => ()\n    return", "B.(Iter<u8>).Tag", "B.(Iter<i32>).Tag", "UnsatisfiedConstraint_Kd B.(Iter<u8>).Tag", "")]
-    [InlineData("func f<T>(t: HOLE, x: T.Tag) -> ()\n    T is Iter<i32>\n    let c = func [t@move] () -> () => ()\n    let d = func [x@move] () -> () => ()\n    return", "B.(Iter<u8>).Tag", "B.(Iter<i32>).Tag", "UnsatisfiedConstraint_Kd B.(Iter<u8>).Tag", "")]
-    [InlineData("func f<T>(y: T.Tag) -> ()\n    T is Iter<i32>\n    let x: T.Tag = HOLE\n    let c = func [x@move] () -> () => ()\n    return", "1", "y", "TypeMismatch_Kd 1", "TransferRequired_Kd y")]
-    [InlineData("func f<T>(y: T.Tag) -> ()\n    T is Iter<i32>\n    let x: T.Tag = HOLE\n    let c = func [x@move] () -> () => ()\n    return", "missing", "y", "UnresolvedBinding_Kd missing", "TransferRequired_Kd y")]
-    [InlineData("func h<T>(a: T.Tag) -> T.Tag\n    T is Iter<i32>\n    return a\nfunc f<T>(y: T.Tag) -> ()\n    T is Iter<i32>\n    let x: T.Tag = HOLE\n    let c = func [x@move] () -> () => ()\n    return", "h<T>(y, y)", "h<T>(y@move)", "TransferRequired_Kd a | NoApplicableOverload_Kd h<T>(y, y)", "TransferRequired_Kd a")]
-    [InlineData("func f<T>(y: T.Tag) -> ()\n    T is Iter<i32>\n    let x: T.Tag = HOLE\n    let c = func [x@move] () -> () => ()\n    return", "y.missing", "y", "UnresolvedBinding_Kd y.missing", "TransferRequired_Kd y")]
+    [InlineData("func f<T is Iter<i32>>(t: HOLE) -> ()\n    let c = func [t@move] () -> () => ()\n    return", "T.(Iter<u8>).Tag", "T.(Iter<i32>).Tag", "UnprovenConstraint_Kd T.(Iter<u8>).Tag", "")]
+    [InlineData("func f<T is Iter<i32>>(t: HOLE, x: T.Tag) -> ()\n    let c = func [x@move, t@move] () -> () => ()\n    return", "B.(Iter<u8>).Tag", "B.(Iter<i32>).Tag", "UnsatisfiedConstraint_Kd B.(Iter<u8>).Tag", "")]
+    [InlineData("func f<T is Iter<i32>>(t: HOLE, x: T.Tag) -> ()\n    let c = func [t@move] () -> () => ()\n    let d = func [x@move] () -> () => ()\n    return", "B.(Iter<u8>).Tag", "B.(Iter<i32>).Tag", "UnsatisfiedConstraint_Kd B.(Iter<u8>).Tag", "")]
+    [InlineData("func f<T is Iter<i32>>(y: T.Tag) -> ()\n    let x: T.Tag = HOLE\n    let c = func [x@move] () -> () => ()\n    return", "1", "y", "TypeMismatch_Kd 1", "TransferRequired_Kd y")]
+    [InlineData("func f<T is Iter<i32>>(y: T.Tag) -> ()\n    let x: T.Tag = HOLE\n    let c = func [x@move] () -> () => ()\n    return", "missing", "y", "UnresolvedBinding_Kd missing", "TransferRequired_Kd y")]
+    [InlineData("func h<T is Iter<i32>>(a: T.Tag) -> T.Tag\n    return a\nfunc f<T is Iter<i32>>(y: T.Tag) -> ()\n    let x: T.Tag = HOLE\n    let c = func [x@move] () -> () => ()\n    return", "h<T>(y, y)", "h<T>(y@move)", "TransferRequired_Kd a | NoApplicableOverload_Kd h<T>(y, y)", "TransferRequired_Kd a")]
+    [InlineData("func f<T is Iter<i32>>(y: T.Tag) -> ()\n    let x: T.Tag = HOLE\n    let c = func [x@move] () -> () => ()\n    return", "y.missing", "y", "UnresolvedBinding_Kd y.missing", "TransferRequired_Kd y")]
     [InlineData(StructOfT + "HOLE" + ValidatedCapture, "    public func bad(self: ref/Self, t: T.(Iter<i32>).Tag) -> ()\n        return\n", "", "UnprovenConstraint_Kd T.(Iter<i32>).Tag", "")]
     [InlineData(StructOfT + ValidatedCapture + "\nHOLE", "    public func bad(self: ref/Self, t: T.(Iter<i32>).Tag) -> ()\n        return", "", "UnprovenConstraint_Kd T.(Iter<i32>).Tag", "")]
     [InlineData(StructOfT + "HOLE" + ValidatedCapture, "    public func bad(self: ref/Self) -> T.(Iter<i32>).Tag\n        return self.bad()\n", "", "UnprovenConstraint_Kd T.(Iter<i32>).Tag", "")]
     [InlineData("struct S<T>\nHOLE" + ValidatedCapture, "    var v: T.(Iter<i32>).Tag\n", "    var v: i32\n", "UnprovenConstraint_Kd T.(Iter<i32>).Tag", "")]
-    [InlineData("struct S<T>\nHOLE    var v: T.(Iter<i32>).Tag\n    public func good(self: ref/Self) -> ()\n        T is Iter<i32>\n        let t = self.v\n        let c = func [t@move] () -> () => ()\n        return", "", "    T is Iter<i32>\n", "UnprovenConstraint_Kd T.(Iter<i32>).Tag | TransferRequired_Kd self.v", "TransferRequired_Kd self.v")]
-    [InlineData("struct S<T>\nHOLE    var v: T.(Iter<i32>).Tag\n    public func good(self: ref/Self) -> ()\n        T is Iter<i32>\n        let t: T.(Iter<i32>).Tag = self.v\n        let c = func [t@move] () -> () => ()\n        return", "", "    T is Iter<i32>\n", "UnprovenConstraint_Kd T.(Iter<i32>).Tag | TransferRequired_Kd self.v", "TransferRequired_Kd self.v")]
-    [InlineData("struct S<T>\n    T is Iter<i32>\n    var v: T.(Iter<i32>).Tag\n    public func good(self: ref/Self) -> ()\nHOLE        let t = self.v\n        let c = func [t@move] () -> () => ()\n        return", "", "        T is Iter<i32>\n", "TransferRequired_Kd self.v", "TransferRequired_Kd self.v")]
-    [InlineData("contract Named\n    func name(self: ref/Self) -> string\nstruct S<T>\nHOLE    var w: T.(Iter<i32>).Tag\n    Self is Named when T is Iter<i32>\n        public func name(self: ref/Self) -> string => \"s\"\n        public func good(self: ref/Self) -> ()\n            let t = self.w\n            let c = func [t@move] () -> () => ()\n            return", "", "    T is Iter<i32>\n", "UnprovenConstraint_Kd T.(Iter<i32>).Tag | TransferRequired_Kd self.w", "TransferRequired_Kd self.w")]
+    [InlineData("struct S<HOLE>\n    var v: T.(Iter<i32>).Tag\n    public func good(self: ref/Self) -> ()\n        T is Iter<i32>\n        let t = self.v\n        let c = func [t@move] () -> () => ()\n        return", "T", "T is Iter<i32>", "UnprovenConstraint_Kd T.(Iter<i32>).Tag | TransferRequired_Kd self.v", "TransferRequired_Kd self.v")]
+    [InlineData("struct S<HOLE>\n    var v: T.(Iter<i32>).Tag\n    public func good(self: ref/Self) -> ()\n        T is Iter<i32>\n        let t: T.(Iter<i32>).Tag = self.v\n        let c = func [t@move] () -> () => ()\n        return", "T", "T is Iter<i32>", "UnprovenConstraint_Kd T.(Iter<i32>).Tag | TransferRequired_Kd self.v", "TransferRequired_Kd self.v")]
+    [InlineData("struct S<T is Iter<i32>>\n    var v: T.(Iter<i32>).Tag\n    public func good(self: ref/Self) -> ()\nHOLE        let t = self.v\n        let c = func [t@move] () -> () => ()\n        return", "", "        T is Iter<i32>\n", "TransferRequired_Kd self.v", "TransferRequired_Kd self.v")]
+    [InlineData("contract Named\n    func name(self: ref/Self) -> string\nstruct S<HOLE>\n    var w: T.(Iter<i32>).Tag\n    Self is Named when T is Iter<i32>\n        public func name(self: ref/Self) -> string => \"s\"\n        public func good(self: ref/Self) -> ()\n            let t = self.w\n            let c = func [t@move] () -> () => ()\n            return", "T", "T is Iter<i32>", "UnprovenConstraint_Kd T.(Iter<i32>).Tag | TransferRequired_Kd self.w", "TransferRequired_Kd self.w")]
     public void ACaptureOfAProjectionAddsNoRecordOfItsOwn(string body, string bad, string good, string records, string twin)
     {
         const string Tag = "contract Iter<T>\n    associate Tag\nstruct B\n    Self is Iter<i32>\n    associate Tag is bool\n";
@@ -411,7 +411,7 @@ public class CaptureDiagnosticTest
     [Theory]
     [InlineData(Apply + "let text = \"abc\"\nvar take = func [text@move] () => text@move\nConsole.writeLine(apply(take@uniq))", "apply(take@uniq)", "apply: closure requires owner; Callable requires uniq", "The closure argument of f needs a Consuming call, and the Callable Constraint of F permits Shared and Exclusive calls only (SPEC 7.7.3, 8.10)")]
     [InlineData(Run + Count + "Console.writeLine(\"\\(run(count@ref))\")", "run(count@ref)", "run: closure requires uniq; Callable requires ref", "The closure argument of f needs an Exclusive call, and the Callable Constraint of F permits Shared calls only (SPEC 7.7.3, 8.10)")]
-    [InlineData("func run<T, F>(f: F) -> i32\n    F is Callable<(i32) -> T>\n    return 1\n" + Halt + "Console.writeLine(\"\\(run(c@move))\")", "run(c@move)", "run: closure requires uniq; Callable requires ref", "The closure argument of f needs an Exclusive call, and the Callable Constraint of F permits Shared calls only (SPEC 7.7.3, 8.10)")]
+    [InlineData("func run<T, F is Callable<(i32) -> T>>(f: F) -> i32\n    return 1\n" + Halt + "Console.writeLine(\"\\(run(c@move))\")", "run(c@move)", "run: closure requires uniq; Callable requires ref", "The closure argument of f needs an Exclusive call, and the Callable Constraint of F permits Shared calls only (SPEC 7.7.3, 8.10)")]
     public void AClosureReceiverMismatchNamesBothReceivers(string source, string text, string label, string note)
     {
         var output = DiagnosticCorpus.Check(source);
@@ -429,11 +429,11 @@ public class CaptureDiagnosticTest
     // condition is SPEC 7.7.4), so no Callable receiver is claimed for it (it named one). A receiver refused while S keeps T unbound
     // refutes F's own clause (SPEC 10.8), named beside G's, which is only Unknown for Q, and beside a second such receiver.
     [Theory]
-    [InlineData(Run + "func run<F>(f: ref/F, n: i32) -> i32\n    F is Callable<() -> i32>\n    return f() + n\n" + Count + "Console.writeLine(\"\\(run(count@ref))\")", "run(count@ref)", new[] { "run: closure requires uniq; Callable requires ref", "run" }, "run: closure requires uniq; Callable requires ref. The closure argument of f needs an Exclusive call, and the Callable Constraint of F permits Shared calls only (SPEC 7.7.3, 8.10)")]
-    [InlineData("func run<F>(f: ref/F, n: i32) -> i32\n    F is Callable<() -> i32>\n    return f() + n\n" + Count + "Console.writeLine(\"\\(run(count@ref, true))\")", "run(count@ref, true)", new[] { "run" }, null)]
-    [InlineData(Run + "func run<F>(f: ref/F, n: i32) -> i32\n    F is Callable<() -> i32>\n    return f() + n\n" + Text + "Console.writeLine(\"\\(run(text@ref))\")", "run(text@ref)", new[] { Refuted, "run", Refuted }, Refuted)]
-    [InlineData("func stop() -> Never => $abort(\"s\")\nfunc run<T, F, G>(g: F, h: G) -> i32\n    F is Callable<(i32) -> T>\n    G is Callable<(bool) -> i32>\n    return 1\nfunc use<Q>(q: Q) -> i32\n    Q is Callable<(i64) -> i32>\n    var u = 0\n    let e = func [var u] (n: i32) -> Never\n        u = u + n\n        stop()\n    return run(e@move, q@move)" + Main, "run(e@move, q@move)", new[] { HaltRefuted, HaltRefuted }, HaltRefuted)]
-    [InlineData("func run<T, F, G>(g: F, h: G) -> i32\n    F is Callable<(i32) -> T>\n    G is Callable<(i32) -> T>\n    return 1\n" + Halt + "let d = func [var t] (n: i32) -> Never\n    t = t + n\n    stop()\nConsole.writeLine(\"\\(run(c@move, d@move))\")", "run(c@move, d@move)", new[] { HaltRefuted, HaltRefuted }, HaltRefuted)]
+    [InlineData(Run + "func run<F is Callable<() -> i32>>(f: ref/F, n: i32) -> i32\n    return f() + n\n" + Count + "Console.writeLine(\"\\(run(count@ref))\")", "run(count@ref)", new[] { "run: closure requires uniq; Callable requires ref", "run" }, "run: closure requires uniq; Callable requires ref. The closure argument of f needs an Exclusive call, and the Callable Constraint of F permits Shared calls only (SPEC 7.7.3, 8.10)")]
+    [InlineData("func run<F is Callable<() -> i32>>(f: ref/F, n: i32) -> i32\n    return f() + n\n" + Count + "Console.writeLine(\"\\(run(count@ref, true))\")", "run(count@ref, true)", new[] { "run" }, null)]
+    [InlineData(Run + "func run<F is Callable<() -> i32>>(f: ref/F, n: i32) -> i32\n    return f() + n\n" + Text + "Console.writeLine(\"\\(run(text@ref))\")", "run(text@ref)", new[] { Refuted, "run", Refuted }, Refuted)]
+    [InlineData("func stop() -> Never => $abort(\"s\")\nfunc run<T, F is Callable<(i32) -> T>, G is Callable<(bool) -> i32>>(g: F, h: G) -> i32\n    return 1\nfunc use<Q is Callable<(i64) -> i32>>(q: Q) -> i32\n    var u = 0\n    let e = func [var u] (n: i32) -> Never\n        u = u + n\n        stop()\n    return run(e@move, q@move)" + Main, "run(e@move, q@move)", new[] { HaltRefuted, HaltRefuted }, HaltRefuted)]
+    [InlineData("func run<T, F is Callable<(i32) -> T>, G is Callable<(i32) -> T>>(g: F, h: G) -> i32\n    return 1\n" + Halt + "let d = func [var t] (n: i32) -> Never\n    t = t + n\n    stop()\nConsole.writeLine(\"\\(run(c@move, d@move))\")", "run(c@move, d@move)", new[] { HaltRefuted, HaltRefuted }, HaltRefuted)]
     public void AClosureReceiverIsNamedOnlyWhereItIsTheFailure(string source, string text, string[] labels, string? note)
     {
         var output = DiagnosticCorpus.Check(source);
@@ -449,7 +449,7 @@ public class CaptureDiagnosticTest
     [Fact]
     public void AnErasedArgumentsEnvironmentIsItsOwnRecord()
     {
-        const string Source = "func run<G>(g: (i32) -> i32, h: G) -> i32\n    G is Callable<(bool) -> i32>\n    return 1\nfunc use<Q>(q: Q, y: i32) -> i32\n    Q is Callable<(i64) -> i32>\n    let e = func [y@ref] (n: i32) -> i32 => n\n    return run(e@move, q@move)" + Main;
+        const string Source = "func run<G is Callable<(bool) -> i32>>(g: (i32) -> i32, h: G) -> i32\n    return 1\nfunc use<Q is Callable<(i64) -> i32>>(q: Q, y: i32) -> i32\n    let e = func [y@ref] (n: i32) -> i32 => n\n    return run(e@move, q@move)" + Main;
         var errors = DiagnosticCorpus.Check(Source).Diagnostics;
         Assert.Equal([nameof(DiagnosticCode.UnprovenConstraint_Kd), nameof(DiagnosticCode.UnsatisfiedConstraint_Kd)], errors.Select(static x => x.Code));
         Assert.Equal("Call run requires G is Callable<(bool) -> i32>; this condition cannot be proven for Q", errors[0].Note);
@@ -498,7 +498,7 @@ public class CaptureDiagnosticTest
     // ...>, and an Exclusive closure passed with @uniq to Callable<uniq, ...>.
     [Theory]
     [InlineData("Forwarded", Inspect + "let text = \"abc\"\nlet outer = func [text@move] () -> i32\n    let inner = func [text@move] () => inspect(text@ref)\n    return inner@move()\nrequire outer@move() == 3 else => $abort(\"outer\")", "")]
-    [InlineData("Receivers", "func apply<F>(f: F) -> string\n    F is Callable<owner, () -> string>\n    return f@move()\nfunc count<F>(f: uniq/F) -> i32\n    F is Callable<uniq, () -> i32>\n    return f()\nlet text = \"abc\"\nlet take = func [text@move] () => text@move\nConsole.writeLine(apply(take@move))\nlet start = 0\nvar step = func [var start] () -> i32\n    start += 1\n    return start\nlet first = count(step@uniq)\nlet second = count(step@uniq)\nrequire first == 1 and second == 2 else => $abort(\"count\")", "abc\n")]
+    [InlineData("Receivers", "func apply<F is Callable<owner, () -> string>>(f: F) -> string\n    return f@move()\nfunc count<F is Callable<uniq, () -> i32>>(f: uniq/F) -> i32\n    return f()\nlet text = \"abc\"\nlet take = func [text@move] () => text@move\nConsole.writeLine(apply(take@move))\nlet start = 0\nvar step = func [var start] () -> i32\n    start += 1\n    return start\nlet first = count(step@uniq)\nlet second = count(step@uniq)\nrequire first == 1 and second == 2 else => $abort(\"count\")", "abc\n")]
     public void PermittedCapturesAndReceiversRun(string name, string source, string stdout)
         => ScalarEmissionTest.EmitFixture("CaptureDiagnostic" + name, source, stdout);
 

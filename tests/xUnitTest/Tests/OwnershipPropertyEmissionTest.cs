@@ -35,7 +35,7 @@ public class OwnershipPropertyEmissionTest
 
     [Fact]
     public void SetterInputRunsBeforeReceiverAndConstructionBypassesSetter()
-        => ScalarEmissionTest.EmitFixture("OwnershipPropertyOrder", Resource + Holder + "func receiver(h: uniq{origin source}/Holder) -> uniq{source}/Holder\n    Console.writeLine(\"receiver\")\n    return h\nfunc input() -> Resource\n    Console.writeLine(\"input\")\n    return Resource.init(2)\nvar h = Holder.init(Resource.init(1))\nreceiver(h@uniq).item = input()", "input\nreceiver\nset\n1\n2\n");
+        => ScalarEmissionTest.EmitFixture("OwnershipPropertyOrder", Resource + Holder + "func receiver(h: uniq/Holder) -> uniq{h}/Holder\n    Console.writeLine(\"receiver\")\n    return h\nfunc input() -> Resource\n    Console.writeLine(\"input\")\n    return Resource.init(2)\nvar h = Holder.init(Resource.init(1))\nreceiver(h@uniq).item = input()", "input\nreceiver\nset\n1\n2\n");
 
     [Fact]
     public void ComputedSetterAcceptsItsOwnNonCopyInputType()

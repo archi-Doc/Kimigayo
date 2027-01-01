@@ -99,29 +99,26 @@ public sealed class TestRunTest : IDisposable
     [Fact]
     public async Task APassingCasesOutputIsItsReaders()
     {
-        Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
-        Assert.SkipUnless(TargetProfile.Host == TargetProfile.Windows, "The run needs a host that runs the Windows target.");
         var c = TestExecutionAnalysisTest.Analyze("#Test\nfunc passes()\n    Console.writeLine(\"heard\")\n    $expect(true)\n#Test\nfunc passes_not() => $expect(false)\n#Test\nfunc other() => ()");
-        c.Tests.Discover(c);
-        c.Project.Directory = this.directory;
-        var paths = ArtifactPaths.Create(Path.Combine(this.directory, "tests.ll"), "O0", TargetProfile.Windows);
-        Assert.True(EmissionArtifacts.Publish(c, paths), MinimalEmissionTest.Describe(c));
-        await NativeToolchain.Build(c.Project, paths, static (_, _) => { }, TestContext.Current.CancellationToken);
-
-        var outcomes = TestRun.Choose(c.Tests, null, "passes").ToArray();
-        Assert.Equal([("other", false), ("passes", true), ("passes_not", true)], outcomes.Select(static x => (x.Test.Name, x.Selected)));
         var heard = new List<(string Name, int Exit, string Text)>();
-        await TestRun.Run(
-            [.. outcomes.Where(static x => x.Selected)],
-            new Dictionary<TestCatalog, TestProgram> { [c.Tests] = new(paths.Executable, this.directory, new()) },
-            new() { Jobs = 1 },
-            this.directory,
-            this.directory,
-            TestProcess.Inherited(),
-            x => heard.Add((x.Test.Name, x.ExitCode, File.ReadAllText(x.Stdout!))),
-            TestContext.Current.CancellationToken);
+        var outcomes = await this.BuildAndRun(c, "passes", x => heard.Add((x.Test.Name, x.ExitCode, File.ReadAllText(x.Stdout!))));
+        Assert.Equal([("other", false), ("passes", true), ("passes_not", true)], outcomes.Select(static x => (x.Test.Name, x.Selected)));
         Assert.Equal([("passes", 0, "heard\n"), ("passes_not", 1, string.Empty)], heard);
         Assert.Equal("heard\n", File.ReadAllText(outcomes[1].Stdout!));
+    }
+
+    // A record's payload has at most 65,504 bytes: an Abort whose place is a longer text is told without it, and is an Abort all the same.
+    [Theory]
+    [InlineData(65504, true)]
+    [InlineData(65505, false)]
+    public async Task AnAbortWhosePlaceIsTooLongIsToldWithoutIt(int bytes, bool told)
+    {
+        var name = new string('a', bytes - ":2:18".Length);
+        var c = TestExecutionAnalysisTest.Analyze("#Test\nfunc aborts() => $abort(\"x\")", name);
+        var outcome = Assert.Single(await this.BuildAndRun(c, null, static _ => { }));
+        Assert.Empty(outcome.Errors);
+        Assert.Equal("abort", outcome.Termination);
+        Assert.Equal(told ? (name, 2, 18) : null, outcome.TerminationLocation);
     }
 
     // A case of a catalog of its own, named by its function, so that each has its own settings.
@@ -138,6 +135,29 @@ public sealed class TestRunTest : IDisposable
         var executable = Path.ChangeExtension(typeof(TestProcessRecoveryTest).Assembly.Location, ".exe");
         var programs = chosen.ToDictionary(static x => x.Catalog, x => new TestProgram(executable, this.directory, x == chosen[0] ? settings : new()));
         return TestRun.Run(chosen, programs, new() { Jobs = 1 }, this.directory, this.directory, environment, ended, cancellationToken);
+    }
+
+    // Builds a test program without optimization and runs the cases that the filter chooses, one after the other.
+    private async Task<TestOutcome[]> BuildAndRun(Compilation c, string? filter, Action<TestOutcome> ended)
+    {
+        Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
+        Assert.SkipUnless(TargetProfile.Host == TargetProfile.Windows, "The run needs a host that runs the Windows target.");
+        c.Tests.Discover(c);
+        c.Project.Directory = this.directory;
+        var paths = ArtifactPaths.Create(Path.Combine(this.directory, "tests.ll"), "O0", TargetProfile.Windows);
+        Assert.True(EmissionArtifacts.Publish(c, paths), MinimalEmissionTest.Describe(c));
+        await NativeToolchain.Build(c.Project, paths, static (_, _) => { }, TestContext.Current.CancellationToken);
+        var outcomes = TestRun.Choose(c.Tests, null, filter).ToArray();
+        await TestRun.Run(
+            [.. outcomes.Where(static x => x.Selected)],
+            new Dictionary<TestCatalog, TestProgram> { [c.Tests] = new(paths.Executable, this.directory, new() { Timeout = "10m" }) }, // No case loops; a busy machine starts one late.
+            new() { Jobs = 1 },
+            this.directory,
+            this.directory,
+            TestProcess.Inherited(),
+            ended,
+            TestContext.Current.CancellationToken);
+        return outcomes;
     }
 
     // The probe's environment, and the event that it sets before it ends.

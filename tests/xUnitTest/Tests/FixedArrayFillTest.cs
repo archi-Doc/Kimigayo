@@ -36,8 +36,7 @@ public class FixedArrayFillTest
     [Fact]
     public void FillWorksInGenericBodiesAndCandidateLocalArguments()
         => ScalarEmissionTest.EmitFixture("Utf8FillGeneric", """
-            func filled<length N, T>(value: T) -> [N of T]
-                T is Copy
+            func filled<length N, T is Copy>(value: T) -> [N of T]
                 return [N of value]
             func count<length N>(values: [N of u8]) -> isize => values.length
             func identity<T>(value: T) -> T => value@move
@@ -80,8 +79,7 @@ public class FixedArrayFillTest
             func inTable(x: Dictionary<string, [2 of i32]>) -> () => ()
             func beside(x: [2 of i32]) -> () => ()
             func beside(x: [2 of bool]) -> () => ()
-            func generic<T, length N>(x: [N of T]) -> T
-                T is Copy
+            func generic<T is Copy, length N>(x: [N of T]) -> T
                 return x[0]
             func same<T>(x: T) -> T => x@move
             func stop() -> Never => $abort("stop")
@@ -125,7 +123,7 @@ public class FixedArrayFillTest
     [InlineData("n", "")]
     [InlineData("a@ref", "UnsatisfiedOriginRelation_Kd: let x = v + [2 of a@ref]")]
     public void AFillsValueReachesTheExpectedElementTypesOrigins(string value, string records)
-        => CompilationTestHelper.AssertRecordsAtLines(value, $"func f<V>(v: ref/V, n: ref{{origin z}}/i32) -> ()\n    V is Addable<[2 of ref{{z}}/i32]>\n    let a = 1\n    let x = v + [2 of {value}]\npublic func main() => ()\n", records);
+        => CompilationTestHelper.AssertRecordsAtLines(value, $"func f<V is Addable<[2 of ref{{n}}/i32]>>(v: ref/V, n: ref/i32) -> ()\n    let a = 1\n    let x = v + [2 of {value}]\npublic func main() => ()\n", records);
 
     [Fact]
     public void FillCodeSizeDoesNotDependOnTheLength()

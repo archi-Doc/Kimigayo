@@ -103,11 +103,11 @@ public class BitConversionTest
     [InlineData("let y = 1.5@bits<f32>", "InvalidBitConversion_Kd")] // A literal of the target's own kind.
     [InlineData("let y = 1@bits<u32>", "InvalidBitConversion_Kd")]
     [InlineData("let y = 1.5@bits<isize>", "InvalidBitConversion_Kd")]
-    [InlineData("func f<T>(x: T) -> f32\n    T is PrimitiveInteger\n    return x@bits<f32>", "GenericBitConversion_Kd")]
-    [InlineData("func f<T>(x: f32) -> Wrapping<T>\n    T is PrimitiveInteger\n    return x@bits<Wrapping<T>>", "GenericBitConversion_Kd")]
-    [InlineData("func f<T>(x: f32) -> T\n    T is PrimitiveInteger\n    return 1@bits<T>", "GenericBitConversion_Kd")]
+    [InlineData("func f<T is PrimitiveInteger>(x: T) -> f32\n    return x@bits<f32>", "GenericBitConversion_Kd")]
+    [InlineData("func f<T is PrimitiveInteger>(x: f32) -> Wrapping<T>\n    return x@bits<Wrapping<T>>", "GenericBitConversion_Kd")]
+    [InlineData("func f<T is PrimitiveInteger>(x: f32) -> T\n    return 1@bits<T>", "GenericBitConversion_Kd")]
     [InlineData("contract Source\n    associate Item\nfunc f<s/T>(x: T.(Source).Item) -> u32\n    T is Source\n    T.(Source).Item is Copy\n    return x@bits<u32>", "GenericBitConversion_Kd")] // A projection of a pair's target.
-    [InlineData("func f<T>(x: T) -> T\n    T is u64\n    return 1.5@f32@bits<T>", "InvalidBitConversion_Kd")] // SPEC 8.2.3: T is u64, a width mismatch.
+    [InlineData("func f<T is u64>(x: T) -> T\n    return 1.5@f32@bits<T>", "InvalidBitConversion_Kd")] // SPEC 8.2.3: T is u64, a width mismatch.
     public void InvalidFormsAreRejectedWithTheirExplanation(string source, string code)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -120,7 +120,7 @@ public class BitConversionTest
     [Fact]
     public void FixedTypesInsideAGenericBodyAreAccepted()
     {
-        var c = MinimalEmissionTest.Analyze("func f<T>(x: T, f: f32) -> u32\n    T is PrimitiveInteger\n    return f@bits<u32>\nlet r = f(1@u8, 1.5)");
+        var c = MinimalEmissionTest.Analyze("func f<T is PrimitiveInteger>(x: T, f: f32) -> u32\n    return f@bits<u32>\nlet r = f(1@u8, 1.5)");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 
@@ -131,7 +131,7 @@ public class BitConversionTest
     [InlineData("    return 1.5@bits<T>")]
     public void IdentityPremiseTargetsAreTheirType(string body)
     {
-        var c = MinimalEmissionTest.Analyze($"func f<T>(x: T) -> T\n    T is u32\n{body}\nlet r = f(1@u32)");
+        var c = MinimalEmissionTest.Analyze($"func f<T is u32>(x: T) -> T\n{body}\nlet r = f(1@u32)");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.True(c.Generate(TextWriter.Null), MinimalEmissionTest.Describe(c));
     }

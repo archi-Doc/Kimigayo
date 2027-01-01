@@ -73,7 +73,7 @@ public sealed partial class TyCtxtTest
             "contract HasItem\n    associate Item\n    func take(self: ref/Self, item: Self.Item) -> i32\n" +
             "struct IntItem\n    Self is HasItem\n    associate HasItem.Item is i32\n    public func take(self: ref/Self, item: i32) -> i32 => item\n" +
             "struct TextItem\n    Self is HasItem\n    associate HasItem.Item is string\n    public func take(self: ref/Self, item: string) -> i32 => 0\n" +
-            "func h<S>(x: S.Item, a: IntItem, b: TextItem) -> i32\n    S is HasItem\n    return 0\n" + BoundSource);
+            "func h<S is HasItem>(x: S.Item, a: IntItem, b: TextItem) -> i32\n    return 0\n" + BoundSource);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var types = c.Types;
         var nodes = KotoTree.Walk(c.Kotonoha.RootKoto).ToArray();

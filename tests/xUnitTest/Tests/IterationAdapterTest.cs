@@ -12,13 +12,13 @@ public class IterationAdapterTest
     private const string Counter = "struct Counter\n    Self is Iterator\n    associate Iterator.Item is i32\n    var value: i32 = 0\n    public init() => ()\n" +
         "    public func next(self: uniq/Self) -> Option<i32>\n        if self.value == 3 => return .None\n        self.value += 1\n        return .Some(self.value)\n";
 
-    private const string NextPair = "func nextPair<I>(iterator: uniq/I) -> (Option<I.Item>, Option<I.Item>)\n    I is Iterator\n    let first = iterator.next()\n" +
+    private const string NextPair = "func nextPair<I is Iterator>(iterator: uniq/I) -> (Option<I.Item>, Option<I.Item>)\n    let first = iterator.next()\n" +
         "    let second = iterator.next() // The published effect bound permits retaining first.\n    return (first@move, second@move)\n" +
         "func sum(pair: (Option<i32>, Option<i32>)) -> i32\n    var total: i32 = 0\n    match pair.0\n        .Some(let n) => total += n\n        .None => ()\n" +
         "    match pair.1\n        .Some(let n) => total += n\n        .None => ()\n    return total\n";
 
     private const string Cursor = "struct Cursor\n    Self is LendingIterator\n    associate LentItem{origin step} is ref{step}/i32\n    var value: i32 = 0\n    public init() => ()\n" +
-        "    public func next(self: uniq{origin step}/Self) -> Option<ref{step}/i32>\n        if self.value == 2 => return .None\n        self.value += 1\n        return .Some(self.value@ref)\n";
+        "    public func next(self: uniq/Self) -> Option<ref{self}/i32>\n        if self.value == 2 => return .None\n        self.value += 1\n        return .Some(self.value@ref)\n";
 
     // The SPEC 22.2.1 example: one item through the borrowed entry, then the rest by value.
     [Fact]
@@ -28,7 +28,7 @@ public class IterationAdapterTest
             "    associate IntoIterable.IteratorType is Self\n    associate UniqIterable.IteratorType{origin a} is Kimi.Iteration.BorrowingIterator<Self>{a}\n    var remaining: i32 = 3\n    public init() => ()\n" +
             "    public func next(self: uniq/Self) -> Option<i32>\n        if self.remaining == 0 => return .None\n        self.remaining -= 1\n        return .Some(self.remaining)\n" +
             "    public func intoIterator(self: Self) -> Self\n        return self@move\n" +
-            "    public func iterateUniq(self: uniq{origin source}/Self) -> Kimi.Iteration.BorrowingIterator<Self>{source}\n        return Kimi.Iteration.borrowing(self)\n" +
+            "    public func iterateUniq(self: uniq/Self) -> Kimi.Iteration.BorrowingIterator<Self>{self}\n        return Kimi.Iteration.borrowing(self)\n" +
             "var total: i32 = 0\nvar countdown = Countdown.init()\nfor number in countdown@uniq\n    total += number\n    exit\nfor number in countdown@move\n    total += number\n" +
             "require total == 3 else => $abort(\"total\")\nConsole.writeLine(\"countdown\")";
         ScalarEmissionTest.EmitFixture("IterationAdapterCountdown", Source, "countdown\n");
@@ -71,9 +71,9 @@ public class IterationAdapterTest
     [Fact]
     public void AUserWrapperDeclaresTheConditionalIterator()
     {
-        const string Wrapper = "struct Wrapper<I>\n    I is LendingIterator\n    Self is LendingIterator\n    associate LendingIterator.LentItem{origin step} is I.(LendingIterator).LentItem{step}\n" +
+        const string Wrapper = "struct Wrapper<I is LendingIterator>\n    Self is LendingIterator\n    associate LendingIterator.LentItem{origin step} is I.(LendingIterator).LentItem{step}\n" +
             "    var inner: I\n\n    Self is Iterator when I is Iterator\n        associate Iterator.Item is I.(Iterator).Item\n    public init(inner: I) => self.inner = inner@move\n" +
-            "    public func next(self: uniq{origin step}/Self) -> Option<I.(LendingIterator).LentItem{step}>\n        return self.inner.next()\n";
+            "    public func next(self: uniq/Self) -> Option<I.(LendingIterator).LentItem{self}>\n        return self.inner.next()\n";
         var source = Counter + NextPair + Wrapper + "var wrapper = Wrapper<Counter>.init(Counter.init())\nrequire sum(nextPair(wrapper@uniq)) == 3 else => $abort(\"wrapper\")\n" +
             "Console.writeLine(\"conditional\")";
         ScalarEmissionTest.EmitFixture("IterationAdapterConditionalWrapper", source, "conditional\n");
