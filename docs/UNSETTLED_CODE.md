@@ -3918,3 +3918,11 @@ public func main()
 
 - **Program:** `func apply<F (i32) => i32>(f: F) -> i32 => absent` (`artifacts/units/f-repairs/q1947/rv/j/c01`), `func apply<(i32) => i32>(x: i32) -> i32 => absent` (`c02`). Right by SPEC: invalid (F.5), one record at the `(`. Today: five and two records, and the body is not read. Cause: a `(` behind a Name is where the header goes on when the `>` is missing, the commoner slip (`func id<T(x: T) => ..`), so the `=>` counts as the body's.
 - **Why it is not fixed:** two slips in one header, refused either way, no harm. (Q-1947, 2027-01-01)
+
+## UC312 A meet of regions that all lack a position in a Semantics case is proven there by nothing
+
+- **Program:** `artifacts/units/f-repairs/g2017/slotopen/rv/p/lets-i` (accepted on dev 26242eaa0 already), `artifacts/units/f-repairs/g2017/slotopen/rv/p/optc-i` (since Q-1967).
+- **Right by SPEC:** refused at the Closure's result, since the two regions have no candidate where `s` is owner (15.6.5).
+- **Today:** accepted; it runs and prints `0 0` at O0 and O2.
+- **Cause:** the meet arm of `UniversalRelations.Outlives` (`Binding.OriginRows.Oracle.cs`) asks an operand only in the cases where its row has a position.
+- **Why it is not fixed:** no harm, for nothing bounds the regions there, so the callee can give `.None` or a `static` borrow alone, and no ordinary program has such a callee. What is bounded in every case is refused (`hrm-i`, `clh-i`). (Q-1967, 2027-01-01)
