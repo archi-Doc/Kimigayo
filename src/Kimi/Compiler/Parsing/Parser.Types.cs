@@ -451,24 +451,25 @@ public static partial class Parser
 
     /// <summary>Parses a declaration's Type parameters at their <c>&lt;</c> (SPEC F.5 GenericParameters).</summary>
     /// <param name="reader">The token reader.</param>
+    /// <param name="constraints">The Constraint Clauses written on the slots, in their order, or <see langword="null"/> when there is none.</param>
     /// <param name="allowLength">Whether the declaration takes length slots: a function does (SPEC 4.4), a Container does not.</param>
     /// <returns>The parameters read, or <see langword="null"/> when there is none; a failed parameter is reported and left out.</returns>
-    private static List<TypeKoto>? ParseGenericParameters(ref TokenReader reader, bool allowLength = false)
+    private static List<TypeKoto>? ParseGenericParameters(ref TokenReader reader, out List<IsKoto>? constraints, bool allowLength = false)
     {
+        constraints = null;
         Debug.Assert(reader.CurrentTokenKind == TokenKind.LessThan);
-        reader.Advance();
+        var open = reader.Read();
 
         List<TypeKoto>? list = default;
         var skipped = false;
         while (reader.CanRead)
         {
-            var itemStart = reader.Position;
             if (TryEndGenericList(ref reader, list is null && !skipped ? SyntaxForm.Name : null))
             {
                 return list;
             }
 
-            if (ParseGenericParameter(ref reader) is not { } parameter)
+            if (ParseGenericParameter(ref reader, ref constraints) is not { } parameter)
             {
                 // The failed parameter is skipped within the list, which continues after its comma.
                 reader.SkipListItem(typeArguments: true);
@@ -484,12 +485,10 @@ public static partial class Parser
                 }
 
                 (list ??= new(2)).Add(parameter);
-                ContinueGenericList(ref reader);
-            }
-
-            if (reader.Position == itemStart)
-            {
-                break; // A token that neither starts nor ends a parameter, such as '!'.
+                if (!ContinueGenericList(ref reader, open))
+                {
+                    break;
+                }
             }
         }
 
@@ -497,9 +496,12 @@ public static partial class Parser
         return list;
     }
 
-    /// <summary>Parses one Type parameter (SPEC F.5 GenericParameter): a Name, a pair <c>Name / Name</c> or a length slot <c>length Name</c>.</summary>
+    /// <summary>Parses one Type parameter (SPEC F.5 GenericParameter): a Name with its requirement, a pair <c>Name / Name</c> or a length slot
+    /// <c>length Name</c>.</summary>
+    /// <param name="reader">The token reader.</param>
+    /// <param name="constraints">The list's Constraint Clauses so far, to which a slot's are added.</param>
     /// <returns>The parameter, or <see langword="null"/> where its Name is missing (reported here, by the Name read); the list skips the item.</returns>
-    private static TypeKoto? ParseGenericParameter(ref TokenReader reader)
+    private static TypeKoto? ParseGenericParameter(ref TokenReader reader, ref List<IsKoto>? constraints)
     {
         if (reader.IsCurrentIdentifier("length") && reader.PeekKind(1).IsIdentifierOrContextualKeyword())
         {
@@ -525,6 +527,11 @@ public static partial class Parser
 
         var parameter = new GenericParameterKoto(ref reader, SourceSpan.FromBounds(first.Start, reader.PreviousSyntaxEnd), name, semantics);
         reader.Hover(parameter, nameSpan);
+        if (semantics is null && reader.CurrentTokenKind == TokenKind.Is)
+        {
+            ParseSlotConstraints(ref reader, parameter, constraints ??= []);
+        }
+
         return parameter;
     }
 
@@ -536,12 +543,11 @@ public static partial class Parser
     private static List<TypeKoto>? ParseSpecializationArguments(ref TokenReader reader)
     {
         Debug.Assert(reader.CurrentTokenKind == TokenKind.LessThan);
-        reader.Advance();
+        var open = reader.Read();
 
         List<TypeKoto>? list = default;
         while (reader.CanRead)
         {
-            var itemStart = reader.Position;
             if (TryEndGenericList(ref reader, list is null ? SyntaxForm.Type : null))
             {
                 return list;
@@ -549,10 +555,9 @@ public static partial class Parser
 
             var argument = ParseType(ref reader, TypeContext.Argument);
             (list ??= new(2)).Add(argument as TypeKoto ?? new TypeSemanticsKoto(ref reader, argument.Span, argument));
-            ContinueGenericList(ref reader);
-            if (reader.Position == itemStart)
+            if (!ContinueGenericList(ref reader, open))
             {
-                break; // A token that neither starts nor ends an argument, such as '!'.
+                break;
             }
         }
 
@@ -597,20 +602,50 @@ public static partial class Parser
     }
 
     /// <summary>
-    /// Reads what follows an item of a declaration header's generic list: its comma, or nothing before the closer; anything else is
-    /// reported and skipped with the next comma.
+    /// Reads what follows an item of a declaration header's generic list: its comma, or nothing before the closer. Anything else is
+    /// reported as a missing comma and skipped with the next one where the list goes on behind it.
     /// </summary>
-    private static void ContinueGenericList(ref TokenReader reader)
+    /// <param name="reader">The token reader.</param>
+    /// <param name="open">The list's <c>&lt;</c>.</param>
+    /// <returns><see langword="false"/> where neither a comma nor the closer follows in the list: it ends here, unclosed.</returns>
+    private static bool ContinueGenericList(ref TokenReader reader, in Token open)
     {
-        if (reader.CurrentTokenKind == TokenKind.Comma)
+        if (!IsTypeClose(reader.CurrentTokenKind) && !reader.TryConsume(TokenKind.Comma))
         {
-            reader.Advance();
-        }
-        else if (!IsTypeClose(reader.CurrentTokenKind))
-        {
+            // A '=>' is the declaration's body only where its header can go on at this token, else a part of what does not belong here
+            // (`<F: (i32) => i32>`); so is a deeper line where the tokenizer found the list's '>'.
+            var header = reader.CurrentTokenKind is TokenKind.OpenParenthesis or TokenKind.OpenBrace;
+            var lines = open.OpensTypeArguments;
+            var rest = reader;
+            SkipRest(ref rest, header, lines);
+            if (rest.CurrentTokenKind != TokenKind.Comma && !IsTypeClose(rest.CurrentTokenKind))
+            {
+                return false;
+            }
+
             reader.Expect(SyntaxForm.Comma);
-            reader.SkipListItem(typeArguments: true);
+            SkipRest(ref reader, header, lines);
             reader.TryConsume(TokenKind.Comma);
+        }
+
+        return true;
+
+        static void SkipRest(ref TokenReader reader, bool header, bool lines)
+        {
+            reader.SkipListItem(typeArguments: true);
+            while (reader.CurrentTokenKind switch { TokenKind.EqualsGreaterThan => !header, TokenKind.Separator or TokenKind.StartBlock => lines, _ => false })
+            {
+                if (reader.CurrentTokenKind == TokenKind.StartBlock)
+                {
+                    reader.SkipCurrentBlock();
+                }
+                else
+                {
+                    reader.Advance();
+                }
+
+                reader.SkipListItem(typeArguments: true);
+            }
         }
     }
 

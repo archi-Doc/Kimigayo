@@ -32,8 +32,8 @@ A reading aid, sorted alphabetically. The linked section owns each definition.
 | Conflicting access | Two accesses to overlapping Places or to one object's reference counts, at least one a write, not both atomic implementation accesses. | [§22.3.7](../22-core-execution-and-foreign-functions.md#2237-data-races) |
 | Conformance | A Type's fulfillment of a Contract. | [§8.6.1](../08-generics-constraints-and-contracts.md#861-conformance-declarations-and-identity) |
 | Conformance Identity | Complete conforming Type plus bound Contract reference. | [§8.6.1](../08-generics-constraints-and-contracts.md#861-conformance-declarations-and-identity) |
-| Constraint / Constraint Clause | A condition on a Type or Semantics / its clause `subject is requirement`. | [§8.2.1](../08-generics-constraints-and-contracts.md#821-constraint-clauses) |
-| Constraint region | Where a declaration's Constraint Clauses and Origin clauses are written: a body's leading region, a struct or enum fragment's leading Constraint items or a function requirement's indented region. | [§8.2.1](../08-generics-constraints-and-contracts.md#821-constraint-clauses) |
+| Constraint / Constraint Clause | A condition on a Type or Semantics / its clause `subject is requirement`; for a declaration's own Type slot it is written there, `<T is requirement>`. | [§8.2.1](../08-generics-constraints-and-contracts.md#821-constraint-clauses) |
+| Constraint region | Where a declaration's Origin clauses and those Constraint Clauses are written that stand on no slot: a body's leading region, a struct or enum fragment's leading Constraint items, a Contract's clauses among its items or a function requirement's indented region. | [§8.2.1](../08-generics-constraints-and-contracts.md#821-constraint-clauses) |
 | Constructed Type / head | A Type whose form fixes its structure (not a Type parameter, pair target, Contract `Self` or unresolved projection) / what identifies that form: a declaration, Semantics, element count or the like. | [§8.2.3](../08-generics-constraints-and-contracts.md#823-type-identity-and-identity-premises) |
 | Consume | The static Eligibility and Legality check of an access operation. | [§15.1.4](../15-ownership-and-lifetime-analysis.md#1514-consume-checks) |
 | Contract | A Container declaring requirements, without implementations or storage. | [§8.4.1](../08-generics-constraints-and-contracts.md#841-contract-declarations) |
@@ -74,7 +74,6 @@ A reading aid, sorted alphabetically. The linked section owns each definition.
 | Named condition | A condition of `if`, `while` or `require` that names what it finds: `E as x`, `E as x: T`. | [§14.10.1](../14-control-flow.md#14101-named-terms) |
 | `noinit` | Unsafe fixed-array construction that skips initial stores. | [§4.3.4](../04-arrays-indexing-and-slices.md#434-noinit) |
 | Object Target | A Type over which object forms may be formed. | [§8.7.3](../08-generics-constraints-and-contracts.md#873-objectpayload) |
-| ObjectCallCompatible | The receiver-preservation guarantee of calls through object borrows. | [§12.7](../12-expressions.md#127-object-receiver-compatibility) |
 | ObjectPayload | Lets a value become an object's payload; `Self is not ObjectPayload` opts out. | [§8.7.3](../08-generics-constraints-and-contracts.md#873-objectpayload) |
 | ObjectViewCompatible | A Contract usable as an object View Target. | [§8.12](../08-generics-constraints-and-contracts.md#812-runtime-contracts) |
 | Origin | A symbolic lifetime denoting a region. | [§15.2.1](../15-ownership-and-lifetime-analysis.md#1521-origin-expressions) |

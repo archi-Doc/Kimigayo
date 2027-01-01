@@ -79,35 +79,61 @@ internal sealed record TryFailure(TryFailureKind Failure, string Message, Refusa
     public TryArguments? Next { get; init; }
 }
 
-internal readonly record struct PlaceItem(Place At, DiagnosticExcerptLine Excerpt);
+/// <summary>A place that an edit may mean.</summary>
+/// <param name="At">The place.</param>
+/// <param name="Excerpt">The line on which it begins.</param>
+/// <param name="Document">Of a declaration, the document without which <paramref name="Declaration"/> does not mean it alone; null where it does.</param>
+/// <param name="Declaration">The shortest name of the declaration that decides; null where none does.</param>
+internal readonly record struct PlaceItem(Place At, DiagnosticExcerptLine Excerpt, string? Document = null, string? Declaration = null);
+
+/// <summary>A searched document that could not be read whole.</summary>
+/// <param name="File">The document.</param>
+/// <param name="Unread">How many of its declarations have no name that could be read; null where it is no text that could be read.</param>
+internal readonly record struct GapItem(string File, int? Unread);
 
 /// <summary>An edit that cannot be made, by its number in the proposal, and the proposal's where the call has several.</summary>
-internal sealed record FailedEdit(int? Proposal, int Edit, TryFailureKind Failure, EditReason Reason, string File, string Message, Place? Searched, AnswerList<PlaceItem>? Places)
+internal sealed record FailedEdit(int? Proposal, int Edit, TryFailureKind Failure, EditReason Reason, string File, string Message, Place? Searched, AnswerList<PlaceItem>? Places, string[]? Parts, AnswerList<GapItem>? Gaps)
 {
     /// <summary>Forms the entry of a failure.</summary>
     /// <param name="x">The failure.</param>
-    /// <param name="folder">The project's folder.</param>
+    /// <param name="project">The project.</param>
     /// <param name="number">The number of the state that is edited.</param>
     /// <param name="proposal">The number of the proposal; null for the only one.</param>
     /// <returns>The entry.</returns>
-    public static FailedEdit Create(EditFailure x, string folder, string number, int? proposal)
+    public static FailedEdit Create(EditFailure x, SourceIdentity project, string number, int? proposal)
     {
-        var file = DiagnosticText.Bound(TryAnswer.Name(x.File.Value, folder), DiagnosticLimits.NoteLength).Text;
+        var folder = Path.GetDirectoryName(project.Value)!;
+        var file = Name(x.File);
+
+        // The client's own words, which may be long; the text in which a quotation was looked for, and the documents in which a name was.
+        var name = DiagnosticText.Bound(x.Name ?? string.Empty).Text;
+        var text = x.Name is null ? file : $"{file}, in the part of {name} that was searched,";
+        var searched = x.Search is { } search && x.File == project ? $"the {AnswerText.Number(search.Files, "source")} of {file}" : file;
         return new(
             proposal,
             x.Edit,
-            x.Reason switch { <= EditReason.SeveralPlaces => TryFailureKind.PlaceNotDecided, <= EditReason.NotRead => TryFailureKind.Conflict, _ => TryFailureKind.InvalidChangeSet },
+            x.Reason switch { <= EditReason.PartNotThere => TryFailureKind.PlaceNotDecided, <= EditReason.NotRead => TryFailureKind.Conflict, _ => TryFailureKind.InvalidChangeSet },
             x.Reason,
             file,
-            Sentence(x, file, SourceIdentity.Spelling(folder), number),
+            Sentence(x, file, SourceIdentity.Spelling(folder), number, name, text, searched),
             x.Searched is { } range ? Place.Of(file, range) : null,
-            x.Found == 0 ? null : new(x.Found, Array.ConvertAll(x.Places!, y => new PlaceItem(Place.Of(file, y.Range), y.Line))));
+            x.Found == 0 ? null : new(x.Found, Array.ConvertAll(x.Places!, y => new PlaceItem(Place.Of(Name(y.File), y.Range), y.Line, y is { Name: not null, InDocument: true } ? Name(y.File) : null, y.Name))),
+            x.Parts is null ? null : Array.ConvertAll(x.Parts, static y => WrittenEdit.Parts[(int)y]),
+            x is { Reason: EditReason.NoDeclaration, Search.Gaps: { Length: > 0 } gaps } ? AnswerList<GapItem>.Of(gaps.Select(y => new GapItem(Name(y.File), y.Unread))) : null);
+
+        string Name(SourceIdentity document) => DiagnosticText.Bound(TryAnswer.Name(document.Value, folder), DiagnosticLimits.NoteLength).Text;
     }
 
-    private static string Sentence(EditFailure x, string file, string folder, string number) => x.Reason switch
+    private static string Sentence(EditFailure x, string file, string folder, string number, string name, string text, string searched) => x.Reason switch
     {
-        EditReason.NoPlace => $"In state {number} {file} does not have this quotation. It must stand there character by character, blanks too; only the kinds of line ends count as one. No similar place was looked for.",
-        EditReason.SeveralPlaces => Invariant($"{file} has this quotation {x.Found} times, and it must stand there exactly once. Quote more of the text around the place that you mean."),
+        EditReason.NoPlace => $"In state {number} {text} does not have this quotation. It must stand there character by character, blanks too; only the kinds of line ends count as one. No similar place was looked for.",
+        EditReason.SeveralPlaces => Invariant($"{text} has this quotation {x.Found} times, and it must stand there exactly once. Quote more of the text around the place that you mean."),
+        EditReason.NoDeclaration => $"No declaration {name} {(x.Search!.Gaps.Length == 0 ? "stands" : "could be read")} in {searched}. {(x.Search.Gaps.Length == 0 ? string.Empty : $"That does not say that there is none: {AnswerText.Number(x.Search.Gaps.Length, "source")} could not be read whole. ")}A name begins at the outermost declaration, as in Group.Type.member; no similar name was looked for.",
+        EditReason.SeveralDeclarations => Invariant($"{x.Found} declarations in {searched} have{(x.Search!.Gaps.Length == 0 ? string.Empty : ", or may have,")} the name {name}. Send the one that you mean as it is written behind its place."),
+        EditReason.StartShared => $"Something else stands in front of {name} on its first line, so it has no whole lines of its own.{Others(x.Parts!)}",
+        EditReason.EndUnsure => $"Where {name} ends is not sure: the line shown, or what stands at its end, may be part of it or not.{Others(x.Parts!)}",
+        EditReason.PartGuessed => $"The header of {name} has a syntax error, so where its signature ends and its body begins is a guess.{Others(x.Parts!)}",
+        EditReason.PartNotThere => $"{name} does not have this part: \"body\" needs a body, and \"end\" one that stands on lines of its own.{Others(x.Parts!)}",
         EditReason.AlreadyThere => $"{file} is there already. \"create\" makes a new document; to replace this one whole send \"content\".",
         EditReason.NotThere => $"{file} is not there. \"create\" makes a new document.",
         EditReason.AnotherState => $"{file} is another in this state than the change was made from.",
@@ -124,11 +150,16 @@ internal sealed record FailedEdit(int? Proposal, int Edit, TryFailureKind Failur
         EditReason.NoFileName => $"No file on this machine can have the name {file}.",
         EditReason.NotUtf8 => $"{file} is no UTF-8 text in this state, so no part of it can be edited. \"content\" gives it a whole new text.",
         EditReason.SplitCharacter => $"The edit of {file} would divide a character that is two UTF-16 units.",
-        EditReason.Overlap => Invariant($"Its place in {file} overlaps that of edit {x.Other}. All places are those of the base: quote once what both change, or make one of them and edit its candidate."),
+        EditReason.Overlap => Invariant($"Its place in {file} overlaps that of edit {x.Other}. All places are those of the base: send one edit for what both change, or make one of them and edit its candidate."),
         EditReason.EditedTwice => Invariant($"Edit {x.Other} changes {file}, too, and one of the two changes it as a whole: send one edit for it."),
         EditReason.NotReadThere => $"{file} could not be read in the state that \"as\" names.",
         _ => $"The state that \"as\" names does not tell whether {file} was there.",
     };
+
+    // What of a declaration can be used in place of the part that was asked for.
+    private static string Others(DeclarationPart[] parts)
+        => Array.ConvertAll(parts, static x => $"\"{WrittenEdit.Parts[(int)x]}\"") is [.. var first, var last] ? $" Its {string.Join(", ", first)}{(first.Length == 0 ? string.Empty : " and ")}{last} can be used; else quote the text that you mean, without \"declaration\"." :
+            " Quote the text that you mean, without \"declaration\".";
 }
 
 /// <summary>Ends a call with a failure.</summary>

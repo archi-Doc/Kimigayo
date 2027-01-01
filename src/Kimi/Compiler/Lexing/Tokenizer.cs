@@ -109,7 +109,8 @@ internal ref struct Tokenizer
 
     internal bool CollectDocumentation { get; set; }
 
-    internal Compilation? OptionalHoverOwner { get; set; }
+    /// <summary>Gets or sets the compilation that the source is read for, or null where nobody asks it for more than the tokens.</summary>
+    internal Compilation? Compilation { get; set; }
 
     internal bool DocumentationFailed { get; private set; }
 
@@ -119,6 +120,8 @@ internal ref struct Tokenizer
     /// Gets the character following the current one, or NUL at the end of the source.
     /// </summary>
     private readonly char NextChar => this.span.Length > 1 ? this.span[1] : '\0';
+
+    private readonly Compilation? OptionalHoverOwner => this.Compilation is { CollectHover: true } asked ? asked : null;
 
     #endregion
 
@@ -1192,13 +1195,19 @@ EndOfFile:
 
                 default:
                     var word = this.span.Slice(i, TokenHelper.WordLength(this.span[i..]));
+                    var kind = TokenHelper.GetKeywordOrIdentifierKind(word);
                     if (ended && word is "of" && nesting > 0)
                     {
                         c = Constants.CommaChar; // The element Type follows the length.
                     }
+                    else if (kind is TokenKind.Is or TokenKind.Not or TokenKind.And or TokenKind.Or && this.tokenCount > 1 &&
+                        this.tokens[this.tokenCount - 2].Kind is TokenKind.Func or TokenKind.Struct or TokenKind.Enum or TokenKind.Contract)
+                    {
+                        c = Constants.CommaChar; // A requirement follows, in a declaration's list alone (SPEC F.5): a labeled `a<b and c>(d)` compares.
+                    }
                     else if (char.IsAsciiDigit(c)
                         ? ended || last is Constants.DotChar or Constants.ColonChar || (last == Constants.SlashChar && nesting == 0)
-                        : (ended && !this.span[..i].TrimEnd(Constants.SpaceChar).EndsWith("length")) || !IsTypeName(TokenHelper.GetKeywordOrIdentifierKind(word)))
+                        : (ended && !this.span[..i].TrimEnd(Constants.SpaceChar).EndsWith("length")) || !IsTypeName(kind))
                     {
                         return false;
                     }
@@ -1558,7 +1567,7 @@ EndOfFile:
         {
             var opening = this.NewRange(1);
             this.Report(opening, DiagnosticCode.MissingCharLiteralEnd_Kd);
-            this.RecoverLexicalToken(opening, length);
+            this.RecoverLiteral(opening, length);
         }
     }
 
@@ -1602,8 +1611,14 @@ EndOfFile:
                     break;
             }
 
-            this.RecoverLexicalToken(opening, stringLiteralLength);
+            this.RecoverLiteral(opening, stringLiteralLength);
         }
+    }
+
+    private void RecoverLiteral(SourceSpan opening, int consumed)
+    {
+        this.Compilation?.Declarations?.Unclosed(opening, new(this.position, consumed));
+        this.RecoverLexicalToken(opening, consumed);
     }
 
     // The scan consumed text that may have contained the enclosing closers. Keep one invalid token at its lexical
@@ -1635,6 +1650,7 @@ EndOfFile:
             {
                 var opening = this.NewRange(Math.Min(2, this.span.Length));
                 this.Report(opening, DiagnosticCode.MissingBlockCommentEnd_Kd);
+                this.Compilation?.Declarations?.Unclosed(opening, new(this.tokenCount == 0 ? this.position : this.tokens[this.tokenCount - 1].Span.End, 0));
                 this.RecoverLexicalToken(opening, this.span.Length);
                 return true;
             }

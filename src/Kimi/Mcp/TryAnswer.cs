@@ -234,22 +234,37 @@ internal sealed record AnswerList<T>(int Count, T[]? Items, int? First = null, s
 /// <param name="ShownFrom">The base's line at which the lines shown begin; null where it is the first one of the place.</param>
 /// <param name="Taken">The base's lines that differ; null for none.</param>
 /// <param name="Given">The candidate's lines that differ; null for none.</param>
+/// <param name="LeftAbove">What stays directly above the places of its edits by name; null for none.</param>
 /// <param name="Since">The state whose lines are taken, where it is not the one that the list names.</param>
-internal sealed record EditedItem(Place At, DocumentChange Change, int? ShownFrom, ShownText? Taken, ShownText? Given, string? Since = null)
+internal sealed record EditedItem(Place At, DocumentChange Change, int? ShownFrom, ShownText? Taken, ShownText? Given, LeftItem[]? LeftAbove, string? Since = null)
 {
     /// <summary>Forms the entries of the changes.</summary>
     /// <param name="changes">The changes.</param>
     /// <param name="folder">The project's folder.</param>
     /// <returns>The entries.</returns>
-    public static IEnumerable<EditedItem> Of(IEnumerable<PathChange> changes, string folder)
-        => changes.SelectMany(x => x.Parts().Select(y =>
+    public static IEnumerable<EditedItem> Of(ChangeSet changes, string folder)
+        => changes.Changes.Select(static x => (Change: x, Parts: x.Parts().ToArray())).SelectMany(z => z.Parts.Select((y, i) =>
         {
+            var x = z.Change;
+
             // A line that is too long is shown around the first difference.
             var place = y.Taken?.Text.AsSpan().CommonPrefixLength(y.Given?.Text) ?? 0;
             var from = (y.Taken ?? y.Given) is null || y.Line == (y.At?.Start.Line ?? 0) ? (int?)null : y.Line + 1;
-            return new EditedItem(Place.Of(TryAnswer.Name(x.File.Value, folder), y.At), y.Change, from, ShownText.Of(y.Taken, place), ShownText.Of(y.Given, place));
+            var file = TryAnswer.Name(x.File.Value, folder);
+
+            // It ends where the place of its edit begins, or within it; told by the first piece of that edit.
+            var told = i != 0 && z.Parts[i - 1].At == y.At;
+            LeftItem[] left = [.. changes.LeftAbove.Where(v => !told && v.Place.File == x.File && y.At?.Start.CompareTo(v.Place.Range.End) <= 0 && y.At?.End.CompareTo(v.Place.Range.End) >= 0).Select(v => new LeftItem(v.Edit, v.Kind, Place.Of(file, v.Place.Range), v.Place.Line))];
+            return new EditedItem(Place.Of(file, y.At), y.Change, from, ShownText.Of(y.Taken, place), ShownText.Of(y.Given, place), left is [] ? null : left);
         }));
 }
+
+/// <summary>Lines that stay directly above the place of an edit by name.</summary>
+/// <param name="Edit">The edit's number.</param>
+/// <param name="What">What they are.</param>
+/// <param name="At">The lines.</param>
+/// <param name="Excerpt">The first one.</param>
+internal readonly record struct LeftItem(int Edit, LeftKind What, Place At, DiagnosticExcerptLine Excerpt);
 
 /// <summary>A text of an answer, as many of its first lines as an entry shows.</summary>
 /// <param name="Text">The lines with their ends; null for what is not UTF-8 or could not be read.</param>

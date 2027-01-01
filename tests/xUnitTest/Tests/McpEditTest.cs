@@ -171,10 +171,10 @@ public sealed partial class McpEditTest : IDisposable
     [Fact]
     public void EachReasonHasItsKindAndItsSentence()
     {
-        var failures = Array.ConvertAll(Enum.GetValues<EditReason>(), x => FailedEdit.Create(new(1, x, SourceIdentity.FromPath(this.At("App/main.kimi")), 2), this.At("App"), "0123456789ab", null));
-        Assert.Equal(["NoPlace", "SeveralPlaces"], failures.Where(static x => x.Failure == TryFailureKind.PlaceNotDecided).Select(static x => x.Reason.ToString()));
+        var failures = Array.ConvertAll(Enum.GetValues<EditReason>(), x => FailedEdit.Create(new(1, x, SourceIdentity.FromPath(this.At("App/main.kimi")), 2) { Name = "G.one", Search = new(1, []), Parts = [] }, SourceIdentity.FromPath(this.At("App/App.kimiproj")), "0123456789ab", null));
+        Assert.Equal(["NoPlace", "SeveralPlaces", "NoDeclaration", "SeveralDeclarations", "StartShared", "EndUnsure", "PartGuessed", "PartNotThere"], failures.Where(static x => x.Failure == TryFailureKind.PlaceNotDecided).Select(static x => x.Reason.ToString()));
         Assert.Equal(["AlreadyThere", "NotThere", "AnotherState", "NotRead"], failures.Where(static x => x.Failure == TryFailureKind.Conflict).Select(static x => x.Reason.ToString()));
-        Assert.All(failures.Skip(6), static x => Assert.Equal(TryFailureKind.InvalidChangeSet, x.Failure));
+        Assert.All(failures.Skip(12), static x => Assert.Equal(TryFailureKind.InvalidChangeSet, x.Failure));
         Assert.Equal(failures.Length, failures.Select(static x => x.Message).Distinct().Count());
     }
 
@@ -200,7 +200,20 @@ public sealed partial class McpEditTest : IDisposable
     [InlineData("[[{\"document\":\"a\",\"delete\":false}]]", "BadArgument", "Edit 1 has \"delete\":false: send \"delete\":true, or leave it out.")]
     [InlineData("[[{\"document\":\"a\",\"as\":\"1\"}]]", "BadArgument", "the number of a state")]
     [InlineData("[[{\"document\":1,\"delete\":true}]]", "BadArgument", "needs a text in \"document\"")]
-    [InlineData("[[{\"document\":\"a\",\"declaration\":\"G.one\",\"new\":\"\"}]]", "UnknownArgument", "Edit 1 has a member \"declaration\", which try does not know")]
+    [InlineData("[[{\"document\":\"a\",\"name\":\"G.one\",\"new\":\"\"}]]", "UnknownArgument", "Edit 1 has a member \"name\", which try does not know; an edit has document with quote and new, content, create, delete or as; or declaration with new, and where they are wanted part, quote and document; or repair alone.")]
+    [InlineData("[[{\"declaration\":\"\",\"new\":\"\"}]]", "BadArgument", "Edit 1 has an empty \"declaration\": name one from the outermost on, as in Group.Type.member.")]
+    [InlineData("[[{\"declaration\":\"G.one\"}]]", "BadArgument", "Edit 1 has \"declaration\" without \"new\": say what takes its place, an empty text to delete it.")]
+    [InlineData("[[{\"declaration\":\"G.one\",\"document\":\"\",\"new\":\"\"}]]", "BadArgument", "Edit 1 names no \"document\".")]
+    [InlineData("[[{\"declaration\":\"G.one\",\"delete\":true}]]", "BadArgument", "Edit 1 has \"declaration\" with \"content\", \"create\", \"delete\" or \"as\", which are of a whole document: \"new\" takes the place of a declaration, and an empty one deletes it.")]
+    [InlineData("[[{\"declaration\":\"G.one\",\"new\":\"\",\"content\":\"\"}]]", "BadArgument", "which are of a whole document")]
+    [InlineData("[[{\"declaration\":\"G.one\",\"content\":\"\"}]]", "BadArgument", "which are of a whole document")]
+    [InlineData("[[{\"declaration\":\"G.one\",\"new\":\"\",\"part\":\"Body\"}]]", "BadArgument", "Edit 1 needs in \"part\" one of whole, signature, body, before, after, end.")]
+    [InlineData("[[{\"document\":\"a\",\"quote\":\"b\",\"new\":\"\",\"part\":\"body\"}]]", "BadArgument", "Edit 1 has \"part\" without \"declaration\", of which it is a part.")]
+    [InlineData("[[{\"declaration\":\"G.one\",\"part\":\"before\",\"quote\":\"a\",\"new\":\"\"}]]", "BadArgument", "Edit 1 has \"quote\" with \"part\":\"before\", which is a place between lines, without a text.")]
+    [InlineData("[[{\"declaration\":\"G.one\",\"part\":\"after\",\"quote\":\"a\",\"new\":\"\"}]]", "BadArgument", "\"part\":\"after\", which is a place between lines")]
+    [InlineData("[[{\"declaration\":\"G.one\",\"part\":\"end\",\"quote\":\"a\",\"new\":\"\"}]]", "BadArgument", "\"part\":\"end\", which is a place between lines")]
+    [InlineData("[[{\"declaration\":\"G.one\",\"quote\":\"\",\"new\":\"\"}]]", "BadArgument", "has an empty \"quote\"")]
+    [InlineData("[[{\"repair\":\"0123456789ab:t:false:Product:1:1\",\"declaration\":\"G.one\"}]]", "BadArgument", "has \"repair\" with another member")]
     [InlineData("[[{\"document\":\"a\",\"start\":3}]]", "UnknownArgument", "has a member \"start\"")]
     [InlineData("[[{\"repair\":\"0123456789ab:t:false:Product:1:1\",\"document\":\"a\"}]]", "BadArgument", "Edit 1 has \"repair\" with another member: a repair holds its document, its places and its texts.")]
     [InlineData("[[{\"repair\":1}]]", "BadArgument", "Edit 1 needs a text in \"repair\".")]

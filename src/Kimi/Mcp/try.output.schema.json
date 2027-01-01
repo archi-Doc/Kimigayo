@@ -56,7 +56,13 @@
                   "change": { "enum": ["Edited", "ReplacedWhole", "Created", "Deleted", "Unchanged"] },
                   "shownFrom": { "type": "integer", "minimum": 1, "description": "The line of the state that was edited at which taken and given begin; absent where it is the first line of at, or of the document." },
                   "taken": { "$ref": "#/$defs/shownText", "description": "The lines that stood there, without those at both ends that given has too, whatever their line ends. Absent where none is left." },
-                  "given": { "$ref": "#/$defs/shownText", "description": "The lines that stand there in the candidate, likewise. Edited or ReplacedWhole without taken and given: only line ends or the byte order mark differ." }
+                  "given": { "$ref": "#/$defs/shownText", "description": "The lines that stand there in the candidate, likewise. Edited or ReplacedWhole without taken and given: only line ends or the byte order mark differ." },
+                  "leftAbove": {
+                    "description": "Lines that stay directly above what an edit by declaration took; excerpt is the first one. Comment: line comments above the declaration that it deletes, replaces or puts a text before. Directive: the #if lines of the declaration that it replaces, which control only the first item of the new text.",
+                    "type": "array",
+                    "minItems": 1,
+                    "items": { "type": "object", "required": ["edit", "what", "at", "excerpt"], "additionalProperties": false, "properties": { "edit": { "type": "integer", "minimum": 1 }, "what": { "enum": ["Comment", "Directive"] }, "at": { "$ref": "#/$defs/place" }, "excerpt": { "$ref": "#/$defs/excerptLine" } } }
+                  }
                 }
               }
             }
@@ -291,12 +297,12 @@
                   "proposal": { "type": "integer", "minimum": 1, "description": "The number of the proposal, where the call has several." },
                   "edit": { "type": "integer", "minimum": 1, "description": "The number of the edit in the proposal." },
                   "failure": { "$ref": "#/$defs/failureKind" },
-                  "reason": { "enum": ["NoPlace", "SeveralPlaces", "AlreadyThere", "NotThere", "AnotherState", "NotRead", "ProjectNotLoaded", "ConfigurationRefused", "ProjectOrLockFile", "DependencyFile", "OutsideTheProject", "NoSource", "SecondFileOfALoneSource", "BehindALink", "DiskNotAsked", "NoFileName", "NotUtf8", "SplitCharacter", "Overlap", "EditedTwice", "NotReadThere", "NotKnownThere"] },
-                  "file": { "type": "string" },
+                  "reason": { "enum": ["NoPlace", "SeveralPlaces", "NoDeclaration", "SeveralDeclarations", "StartShared", "EndUnsure", "PartGuessed", "PartNotThere", "AlreadyThere", "NotThere", "AnotherState", "NotRead", "ProjectNotLoaded", "ConfigurationRefused", "ProjectOrLockFile", "DependencyFile", "OutsideTheProject", "NoSource", "SecondFileOfALoneSource", "BehindALink", "DiskNotAsked", "NoFileName", "NotUtf8", "SplitCharacter", "Overlap", "EditedTwice", "NotReadThere", "NotKnownThere"] },
+                  "file": { "type": "string", "description": "The document; where a declaration was looked for in every source, the project's own file." },
                   "message": { "type": "string" },
                   "searched": { "$ref": "#/$defs/place", "description": "Where the quotation was looked for." },
                   "places": {
-                    "description": "Where it stands: how often, and the first places.",
+                    "description": "Where the quotation or the name stands: how often, and the first places; of a declaration without the part, the line that shows why.",
                     "type": "object",
                     "required": ["count", "items"],
                     "additionalProperties": false,
@@ -304,7 +310,21 @@
                       "count": { "$ref": "#/$defs/count" },
                       "items": {
                         "type": "array",
-                        "items": { "type": "object", "required": ["at", "excerpt"], "additionalProperties": false, "properties": { "at": { "$ref": "#/$defs/place" }, "excerpt": { "$ref": "#/$defs/excerptLine" } } }
+                        "items": { "type": "object", "required": ["at", "excerpt"], "additionalProperties": false, "properties": { "at": { "$ref": "#/$defs/place" }, "excerpt": { "$ref": "#/$defs/excerptLine" }, "document": { "type": "string" }, "declaration": { "type": "string", "description": "Of SeveralDeclarations: what to send, with document where it stands here, to mean this one alone. Absent where no name does: then quote its text." } } }
+                      }
+                    }
+                  },
+                  "parts": { "type": "array", "items": { "enum": ["whole", "signature", "body", "before", "after", "end"] }, "description": "The parts of the declaration that can be used in place of the one asked for." },
+                  "gaps": {
+                    "description": "Of NoDeclaration: the searched documents that could not be read whole, so it may stand there all the same.",
+                    "type": "object",
+                    "required": ["count", "items"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "count": { "$ref": "#/$defs/count" },
+                      "items": {
+                        "type": "array",
+                        "items": { "type": "object", "required": ["file"], "additionalProperties": false, "properties": { "file": { "type": "string" }, "unread": { "$ref": "#/$defs/count", "description": "How many of its declarations have no name that could be read. Absent where it is no text that could be read." } } }
                       }
                     }
                   }
@@ -317,7 +337,7 @@
       }
     },
     "outcome": { "enum": ["Completed", "Blocked", "Faulted"], "description": "Of a unit, Completed: it was checked; Blocked: an input or the configuration could not be established, so it was not; Faulted: the compiler failed, which says nothing about its code. Of the answer: Faulted or else Blocked where a unit is, so the other unit may have been checked." },
-    "failureKind": { "enum": ["InvalidRequest", "NoLongerKept", "TooLarge", "PlaceNotDecided", "Conflict", "InvalidChangeSet"], "description": "PlaceNotDecided: a quotation does not stand there exactly once. Conflict: a document is there, or is not, against what the edit needs. InvalidChangeSet: the edit may not be made, or does not go together with another one." },
+    "failureKind": { "enum": ["InvalidRequest", "NoLongerKept", "TooLarge", "PlaceNotDecided", "Conflict", "InvalidChangeSet"], "description": "PlaceNotDecided: a quotation does not stand there exactly once, or a name does not mean exactly one declaration, or its part is not there or not sure. Conflict: a document is there, or is not, against what the edit needs. InvalidChangeSet: the edit may not be made, or does not go together with another one." },
     "mode": { "enum": ["Product", "Test"] },
     "modes": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/mode" } },
     "count": { "type": "integer", "minimum": 0 },

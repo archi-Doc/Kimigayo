@@ -195,7 +195,7 @@ internal sealed record ApplyAnswer
             var known = client.Known.StateOf(x.File);
             var (before, since) = known is null || x.Standing?.SameDocument(known) == true ? (x.Before, from) : (known, null);
             return before is null || x.Standing is null || PathChange.Same(before, x.Standing) ? [] :
-                EditedItem.Of([new(x.File, before, x.Standing, null)], folder).Select(y => y with { Change = y.Change == DocumentChange.ReplacedWhole ? DocumentChange.Edited : y.Change, Since = since });
+                EditedItem.Of(new([new(x.File, before, x.Standing, null)], []), folder).Select(y => y with { Change = y.Change == DocumentChange.ReplacedWhole ? DocumentChange.Edited : y.Change, Since = since });
         }
 
         string Counts()

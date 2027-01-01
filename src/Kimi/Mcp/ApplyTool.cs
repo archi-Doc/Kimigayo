@@ -178,7 +178,7 @@ internal sealed class ApplyTool(ClientStates client)
         }
 
         var folder = Path.GetDirectoryName(project.Input.Value)!;
-        return documents.FirstOrDefault(static x => x.Refused is not null) is { } refused ? new(new(TryFailureKind.InvalidChangeSet, FailedEdit.Create(new(0, refused.Refused!.Value, refused.File), folder, from, null).Message, null, "candidate")) :
+        return documents.FirstOrDefault(static x => x.Refused is not null) is { } refused ? new(new(TryFailureKind.InvalidChangeSet, FailedEdit.Create(new(0, refused.Refused!.Value, refused.File), project.Input, from, null).Message, null, "candidate")) :
             documents.FirstOrDefault(static x => x.Result?.Problem is WriteProblem.ReadOnly or WriteProblem.NoLinks) is { } unable ? new(new(
                 TryFailureKind.UnsupportedCapability,
                 TryAnswer.Name(unable.File.Value, folder) is var name && unable.Result!.Problem == WriteProblem.ReadOnly ? $"{name} is read-only." : $"The volume of {name}, or the file, takes no hard link, without which it cannot be written safely here.")) : null;

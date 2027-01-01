@@ -166,36 +166,6 @@ public sealed partial class Binding
     private static int ComposePolarity(int polarity, OriginVariance variance)
         => variance == OriginVariance.Covariant ? polarity : variance == OriginVariance.Contravariant ? -polarity : 0;
 
-    // Whether an Origin the evidence of `call` supplied at a position of `polarity` is opened there as a slot variable (BecomesSlotVariable):
-    // a fixed Origin (static, a parameter's or an input's, a local's region, a borrow's), or a meet; an open stand-in is kept (BU-223).
-    // At a covariant position a meet is opened unless it holds a region of this call: its candidate is the meet of every binding's Origin
-    // (SPEC 10.8, 15.3.6), so a region that another call opened and its `let` fixed is an operand like any other (PLAN G2000: kept, it
-    // left a binding's Origin out). Elsewhere a meet is opened only where each operand is: the other candidates compare bounds by premises,
-    // which relate no region, so two bindings `(p and r1)` and `(p and r2)` with r1 = r2 = p would give none (conc2-v, pc2-v). Removed
-    // when that comparison reads a region fixed at its call as its value; PLAN G1921's fixing alone does not (conc2-v, conc2m-v, pc2-v).
-    private static bool OpensAsSlotRegion(BoundOrigin origin, int polarity, Koto call)
-    {
-        switch (origin.Kind)
-        {
-            case OriginKind.Static or OriginKind.Parameter or OriginKind.Input or OriginKind.Inference or OriginKind.Projection:
-                return !origin.Open;
-            case OriginKind.Intersection when polarity == 1:
-                return !HoldsOpenFrom(origin, call);
-            case OriginKind.Intersection:
-                for (var i = 0; i < origin.Operands.Count; i++)
-                {
-                    if (!OpensAsSlotRegion(origin.Operands[i], polarity, call))
-                    {
-                        return false;
-                    }
-                }
-
-                return origin.Operands.Count != 0;
-            default:
-                return false;
-        }
-    }
-
     // Whether `origin` is an open region that `source` supplied or a meet holding one.
     private static bool HoldsOpenFrom(BoundOrigin origin, Koto source)
     {

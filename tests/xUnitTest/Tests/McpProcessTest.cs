@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Xunit;
@@ -11,6 +12,8 @@ namespace XunitTest;
 // folder, says, and of its tests what the preparation of `kimi test` says; standard output carries the protocol alone, and the end of the input ends the process with 0.
 public sealed partial class McpProcessTest : IDisposable
 {
+    private static readonly Encoding Utf8 = new UTF8Encoding(false);
+
     private readonly string directory = Path.Combine(Path.GetTempPath(), "kimi-mcp-process-" + Guid.NewGuid().ToString("N"));
 
     public McpProcessTest() => Directory.CreateDirectory(this.directory);
@@ -217,6 +220,8 @@ public sealed partial class McpProcessTest : IDisposable
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            StandardInputEncoding = Utf8, // Else the code page of this process's console, which another process may have set.
+            StandardOutputEncoding = Utf8,
             WorkingDirectory = this.directory,
         })!;
 }

@@ -30,6 +30,7 @@ public sealed partial class Binding
     // reader whose walk appended them (warm 0 B).
     private readonly List<RelationPart> relationParts = new();
     private readonly List<RelationPosition> relationPositions = new();
+    private readonly HashSet<(int Part, BoundType? Pattern, BoundType? Slot, bool Swapped)> fitReadings = []; // FormCallFitRows: the parts of the fit that it has read.
 
     /// <summary>Proves the implemented structural subtype rules without performing a value operation.</summary>
     /// <param name="actual">The supplied complete type.</param>

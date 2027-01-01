@@ -92,6 +92,9 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
 
     private List<IsKoto>? typeConstraints;
 
+    // Whether the body states a Constraint: those of the slots stand first in the list (SPEC 8.2.1).
+    private bool HasRegionConstraints => this.typeConstraints is [.., { IsSlotConstraint: false }];
+
     private Koto[]? bases;
 
     /// <summary>Gets the written base type or parent contracts.</summary>
@@ -143,6 +146,9 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
     private bool hasBindingHeader;
 
     private int fragmentOrdinal;
+
+    // Whether a fragment before the one last read supplied the Constraints or the Origin clauses (AddSlotConstraints; SPEC 6.1.2).
+    private bool constraintsSupplied;
 
     /// <summary>Gets Properties and functions in declaration order.</summary>
     public IReadOnlyList<Koto> Members => (IReadOnlyList<Koto>?)this.kotoList ?? [];
@@ -210,13 +216,28 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
         constraint.Parent = this;
     }
 
-    /// <summary>Applies a parsed declaration header when the corresponding member kind is still empty.</summary>
-    /// <param name="modifier">The written modifiers.</param>
-    /// <param name="genericArguments">The generic parameters, if declared.</param>
-    /// <param name="origins">The origin names, if declared.</param>
-    /// <param name="attributes">The selected fragment's Attribute chain.</param>
-    /// <returns><see langword="true"/> when this header declares the container's modifiers; a later header's must agree with them.</returns>
-    internal bool AddHeader(ModifierKind modifier, List<TypeKoto>? genericArguments, List<string>? origins, AttributeKoto? attributes)
+    // SPEC 6.1.2: one fragment supplies the shared Constraints and Origin clauses, by its header, its body or both. Notes behind each header whether an
+    // earlier one did, for the body too (ParseMembers), and then reports this one's slot clauses at their subjects, a count that excluded syntax
+    // skips (SPEC 19.4); else they come before the body's.
+    private void AddSlotConstraints(ref TokenReader reader, List<IsKoto>? constraints)
+    {
+        this.constraintsSupplied = this.typeConstraints is { Count: > 0 } || OriginClauses.Get(this).Count != 0;
+        for (var i = 0; i < constraints?.Count; i++)
+        {
+            if (this.constraintsSupplied && !reader.InExcludedSyntax)
+            {
+                constraints[i].Left.AddDiagnostic(DiagnosticCode.DuplicateTypeConstraintDefinition_Kd);
+            }
+            else
+            {
+                this.AddTypeConstraint(constraints[i]);
+            }
+        }
+    }
+
+    /// <summary>Begins a fragment of the container (SPEC 6.1.2): its members and Attributes are the fragment's from here on.</summary>
+    /// <param name="attributes">The fragment's Attribute chain.</param>
+    internal void AddFragment(AttributeKoto? attributes)
     {
         this.fragmentOrdinal++;
         if (attributes is not null)
@@ -236,7 +257,16 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
                 previous.Parent = last;
             }
         }
+    }
 
+    /// <summary>Applies a parsed declaration header when the corresponding member kind is still empty. A <c>rootgroup</c> without an access word
+    /// has none: its group takes the access of a declaration that states one (SPEC 6.1.1).</summary>
+    /// <param name="modifier">The written modifiers.</param>
+    /// <param name="genericArguments">The generic parameters, if declared.</param>
+    /// <param name="origins">The origin names, if declared.</param>
+    /// <returns><see langword="true"/> when this header declares the container's modifiers; a later header's must agree with them.</returns>
+    internal bool AddHeader(ModifierKind modifier, List<TypeKoto>? genericArguments, List<string>? origins)
+    {
         if (this.hasBindingHeader)
         {
             // Enums and contracts are closed declarations, even when repeated headers agree.
@@ -434,12 +464,15 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
         }
 
         OriginClauses.Write(this, ref builder, false);
-        if (this.typeConstraints is { Count: > 0 } typeConstraints)
+        if (this.HasRegionConstraints)
         {
-            foreach (var constraint in typeConstraints)
+            foreach (var constraint in this.TypeConstraints)
             {
-                this.WriteTypeConstraintTo(constraint, ref builder);
-                builder.AppendLine();
+                if (!constraint.IsSlotConstraint)
+                {
+                    this.WriteTypeConstraintTo(constraint, ref builder);
+                    builder.AppendLine();
+                }
             }
 
             if (this.kotoList is { Count: > 0 })
@@ -595,7 +628,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
     {
         this.WriteTo(ref builder);
         var containers = this.NestedContainers;
-        if (this.typeConstraints is not { Count: > 0 } && this.kotoList is not { Count: > 0 } && containers.Count == 0 && OriginClauses.Get(this).Count == 0)
+        if (!this.HasRegionConstraints && this.kotoList is not { Count: > 0 } && containers.Count == 0 && OriginClauses.Get(this).Count == 0)
         {
             return;
         }
@@ -613,8 +646,11 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
         {
             foreach (var constraint in this.typeConstraints)
             {
-                WriteSeparator(ref builder, ref hasPrevious);
-                this.WriteTypeConstraintTo(constraint, ref builder);
+                if (!constraint.IsSlotConstraint)
+                {
+                    WriteSeparator(ref builder, ref hasPrevious);
+                    this.WriteTypeConstraintTo(constraint, ref builder);
+                }
             }
         }
 
@@ -671,7 +707,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
             this,
             new MemberParseState(
                 parseDeclarationContainers,
-                this.TakesConstraints && this.typeConstraints is not { Count: > 0 } && OriginClauses.Get(this).Count == 0));
+                this.TakesConstraints && !this.constraintsSupplied));
         reader.Depth++; // The members lie one level below their container (DECISIONS BU-112).
         Parser.ParseItemList(ref reader, ref list, out var markers);
         reader.Depth--;
@@ -738,13 +774,15 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
         }
 
         var container = this.GetOrAddDeclarationContainer(declaration.Name, tokenKind, state, token.Span, declaration.GenericArguments?.Count ?? 0, reader.CodeContext);
-        reader.Document(container, reader.PreviousSyntaxEnd, state.AttributeKoto);
+        reader.Declare(container, declaration.NameSpan, reader.PreviousSyntaxEnd, state.AttributeKoto, declaration.GenericArguments);
         reader.Hover(container, nameSpan);
-        if (container.AddHeader(state.ModifierKind, declaration.GenericArguments, declaration.Origins, state.AttributeKoto))
+        container.AddFragment(state.AttributeKoto);
+        if (container.AddHeader(state.ModifierKind, declaration.GenericArguments, declaration.Origins))
         {
             Parser.JudgeProtectedPlacement(container, (DeclarationContainerKoto)container.Parent!);
         }
 
+        container.AddSlotConstraints(ref reader, declaration.Constraints);
         container.SetBases(declaration.Bases);
 
         if (reader.CurrentTokenKind == TokenKind.StartBlock)
@@ -808,7 +846,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
         var alias = new AliasKoto(ref reader, target, text, start) { NameSpan = name, Modifier = access };
         if (named)
         {
-            reader.Document(alias, reader.PreviousSyntaxEnd);
+            reader.Declare(alias, name, reader.PreviousSyntaxEnd);
             reader.Hover(alias, name);
             Parser.JudgeProtectedPlacement(alias, this);
         }
@@ -865,7 +903,6 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
             !(token.Kind is TokenKind.Computed or TokenKind.Property && reader.PeekKind(1).IsIdentifierOrContextualKeyword()))
         {
             this.AddLast(Parser.ParseEnumCase(ref reader));
-            reader.ExpectLineEnd();
             return true;
         }
 
@@ -924,7 +961,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
             {
                 IsDestructor = true,
             };
-            reader.Document(destructor, token.Span.End);
+            reader.Declare(destructor, token.Span, token.Span.End);
             reader.Hover(destructor, token.Span);
             destructor.Parse(ref reader);
             this.AddLast(destructor);
@@ -1154,7 +1191,6 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
                 }
 
                 this.AddLast(new SyntaxFormKoto(ref reader, span, KotoKind.ConditionalConformance, string.Empty, [constraint, premises], separator: " when "));
-                reader.ExpectLineEnd();
                 return;
             }
 
@@ -1292,6 +1328,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
         public void ParseItem(ref TokenReader reader)
         {
             this.owner.Of(ref reader).ParseMemberItem(ref reader, ref this.state, this.owner.Container);
+            reader.ExpectItemEnd();
             this.owner.Release(ref reader);
         }
 

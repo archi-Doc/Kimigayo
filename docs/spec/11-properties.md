@@ -131,7 +131,7 @@ The receiver of an accessor is fixed by the operation, never by the body. An ins
 
 An operation that needs exclusive access to its receiver or consumes it is a function ([§7.3](07-functions-and-callable-values.md#73-receivers)), named by the pairs of [§4.9.2](04-arrays-indexing-and-slices.md#492-naming-convention).
 
-Calls through object borrows and base-subobject projections require ObjectCallCompatible Proven ([§12.7](12-expressions.md#127-object-receiver-compatibility)); a `ref/Self` accessor is Proven by its shape ([§12.7.1](12-expressions.md#1271-effect-rules)), and a `uniq/Self` receiver alone supplies no proof.
+A setter of an open struct keeps the limit of [§12.7](12-expressions.md#127-exclusive-receivers-of-open-structs).
 
 ```kimi
 struct Meter

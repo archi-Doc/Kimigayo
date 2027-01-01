@@ -18,6 +18,18 @@ public class ContractConstraintSubjectBindingTest
 {
     private const string Head = "public contract Origin\n    associate Item\npublic struct Source\n    Self is Origin\n    associate Origin.Item is i32\n";
 
+    // SPEC 8.2.1, 8.4.1, 8.4.2, 8.5.1: a requirement on a Contract's or a function requirement's slot is asked where its clause would be, and a clause on the
+    // Contract's own associated Type goes on beside it.
+    [Theory]
+    [InlineData("contract Pick\n    func pick<T is Copy>(self: ref/Self, a: T) -> T\nstruct S\n    Self is Pick\n    public func pick<T is Copy>(self: ref/Self, a: T) -> T => a", "")]
+    [InlineData("contract Pick\n    func pick<T is Copy>(self: ref/Self, a: T) -> T\nstruct S\n    Self is Pick\n    public func pick<T>(self: ref/Self, a: T) -> T => a@move", "")]
+    [InlineData("contract Pick\n    func pick<T is Copy>(self: ref/Self, a: T) -> T\nstruct S\n    Self is Pick\n    public func pick<T is Copy and Equatable>(self: ref/Self, a: T) -> T => a", "UnprovenConstraint_Kd")]
+    [InlineData("contract Has<K is Copy>\nstruct S\n    Self is Has<i32>", "")]
+    [InlineData("contract Has<K is Copy>\nstruct S\n    Self is Has<string>", "UnsatisfiedConstraint_Kd UnsatisfiedConstraint_Kd")]
+    [InlineData("contract Shelf<K is Copy>\n    associate Item\n    Item is Equatable\n    func first(self: ref/Self, k: K) -> Item\nfunc same<S is Shelf<i32>>(a: ref/S, b: ref/S) -> bool => a.first(1) == b.first(2)", "")]
+    public void ARequirementOnASlotIsAskedAsItsClause(string source, string codes)
+        => Assert.Equal(codes.Split(' ', StringSplitOptions.RemoveEmptyEntries), DiagnosticCorpus.Check(source + "\nConsole.writeLine(\"ok\")\n").Diagnostics.Select(static x => x.Code));
+
     [Theory]
     [InlineData("i32", true)]
     [InlineData("string", false)]

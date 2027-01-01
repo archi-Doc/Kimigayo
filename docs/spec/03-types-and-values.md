@@ -399,8 +399,7 @@ enum CopyOption<T>
     Some(T)
     None
 
-func duplicate<T>(value: T) -> (T, T)
-    T is Copy
+func duplicate<T is Copy>(value: T) -> (T, T)
     return (value, value)
 ```
 

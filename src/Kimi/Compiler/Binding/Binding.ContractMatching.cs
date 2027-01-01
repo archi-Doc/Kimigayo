@@ -800,11 +800,30 @@ public sealed partial class Binding
     // (ProveSpecification) and the path's column holds what that evidence needs (AddClauseParts).
     // SPEC 8.3.3 Finality (O-639 (e) A1b): a held clause is the specification, and the obligation, of the bindings its grouping names (HeldNames; ResolveAssociated's held arm),
     // never of its bind-time projection's identity alone; while its grouping waits (`waiting`) the check is Unknown, verified again at its next read.
+    // SPEC 8.6.1, 8.6.2 (PLAN G3588): a line of an heir is one of the conformance that the heir declares, else of the one that it inherits: an inherited path answers where no declared
+    // one of the Type does or waits, asked by the same relation, since two references are one once proven identical, whatever their symbols.
     private BoundRequirement? Specified(BoundConformancePath path, IsKoto clause, out bool waiting)
     {
         waiting = false;
-        return clause.IsAssociatedConstraint && HirTables.Constraint(clause) is not null && this.AssociatedIdentity(HirTables.TypeOf(clause.Left)) is { } identity &&
-            (this.HeldClauseOf(path.Type, clause) is { } held ? this.HeldNames(held, path, out waiting) : this.IsPathAssociated(path, identity)) ? identity : null;
+        if (!clause.IsAssociatedConstraint || HirTables.Constraint(clause) is null || this.AssociatedIdentity(HirTables.TypeOf(clause.Left)) is not { } identity ||
+            !(this.HeldClauseOf(path.Type, clause) is { } held ? this.HeldNames(held, path, out waiting) : this.IsPathAssociated(path, identity)))
+        {
+            return null;
+        }
+
+        var conformances = path.InheritedFrom is null ? null : this.impls.OfType(path.Type);
+        for (var i = 0; i < conformances?.Count; i++)
+        {
+            foreach (var declared in this.impls.PathsOf(conformances[i]))
+            {
+                if (declared.InheritedFrom is null && (this.Specified(declared, clause, out waiting) is not null || waiting))
+                {
+                    return null;
+                }
+            }
+        }
+
+        return identity;
     }
 
     // SPEC 8.5.1, 8.6.3: a conforming Type's specification clause, by conjunction elimination (8.3.2). The identity atom the binding is
@@ -1045,6 +1064,11 @@ public sealed partial class Binding
             witness.RequirementReceiver = HirTables.Symbol(requirement)!.ReceiverIndex is var receiverIndex && receiverIndex >= 0 ? this.RequirementPart(HirTables.TypeOf(requirement.Parameters[receiverIndex].Type)!, conformance, premises, self) : null;
             witness.ImplementationReceiver = HirTables.Symbol(implementation)!.ReceiverIndex is var implementationIndex && implementationIndex >= 0 ? this.CallType(HirTables.TypeOf(implementation.Parameters[implementationIndex].Type)!, implementation, arguments, premises, null, origins, inputs, selection.DeclaringType) : null;
             witness.SetOrigins(origins.AsSpan(0, implementation.Origins.Count), inputs.AsSpan(0, InputOriginCount(implementation)));
+            if (witness is { BasePath: not null, RequirementReceiver.IsObjectBorrow: true })
+            {
+                proof = this.JoinPart(proof, this.ProveOwned(self, premises, conformance.Use), ref rests); // SPEC 8.6.2, 6.4.5: its base view of the object is an erasure.
+            }
+
             witness.ObjectCompatibility = selection.Path is not null && receiverIndex >= 0 ? ProjectedReceiverProof(HirTables.Symbol(implementation)!) : ConstraintProof.Proven;
             if (witness.ObjectCompatibility == ConstraintProof.Unknown)
             {
@@ -1114,11 +1138,12 @@ public sealed partial class Binding
     private bool MatchInputOrigins(BoundType pattern, BoundType actual, Koto binder, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Koto? known = null)
     {
         var one = true;
-        if (!pattern.CarriesOrigin || !actual.CarriesOrigin)
+        if (!actual.CarriesOrigin || !this.GivesInputOrigin(pattern, binder))
         {
             return one;
         }
 
+        this.termWalks++;
         if (pattern.Kind == BoundTypeKind.SemanticsApplication)
         {
             // SPEC 8.1.2: the outer slot of s/U binds only when s is a borrow, so s/U is matched only formed (FormedApplication forms every
@@ -1156,6 +1181,20 @@ public sealed partial class Binding
 
         this.matchedPairs.Leave(enclosing);
         return one;
+    }
+
+    // Whether a pattern names an Origin that MatchInputOrigin matches: one of the binder, which a declared Type's own match knows by its schema.
+    private bool GivesInputOrigin(BoundType pattern, Koto binder)
+    {
+        foreach (var origin in this.SummaryOf(pattern).Nodes)
+        {
+            if (binder is DeclarationContainerKoto || IsOwnVariable(origin, binder))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private bool MatchInputOrigin(BoundOrigin pattern, BoundOrigin actual, Koto binder, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Koto? known = null)

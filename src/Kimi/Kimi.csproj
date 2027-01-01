@@ -56,6 +56,7 @@
     <EmbeddedResource Include="..\backend\none-x64\profile.json" LogicalName="Kimi.NoneBackendProfile.json" />
     <EmbeddedResource Include="..\backend\none-x64\kimi_backend_none_x64_v1.a;..\backend\none-x64\kimi_backend_none_x64_v1.a.facts;..\backend\none-x64\LICENSE-compiler-rt.txt;..\backend\none-x64\kernel.ld" LogicalName="Kimi.None.%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\Tatara\tatara.h" LogicalName="Kimi.Tatara.h" />
+    <EmbeddedResource Include="..\..\docs\GUIDE.md;..\..\docs\spec\**\*.md" LogicalName="Kimi.Guide.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Mcp\*.schema.json" LogicalName="Kimi.Mcp.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Misc\Language\strings-en.tinyhand" />
     <EmbeddedResource Include="Misc\Language\strings-ja.tinyhand" />
