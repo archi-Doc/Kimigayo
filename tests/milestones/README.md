@@ -61,7 +61,7 @@ tests and plan references use the new IDs; there are no compatibility aliases. P
 | [39](Milestone39.kimi) | 33 | Exclusive objects, base views, runtime Type tests and checked casts, complete Sealed payload exchange and dynamic layered destruction |
 | [40](Milestone40.kimi) | 34 | rc/arc creation, clone, shared access and final strong release |
 | [41](Milestone41.kimi) | 35 | Weak downgrade/upgrade, expiration and cyclic construction |
-| [42](Milestone42.kimi) | 36 | Static initialization, generic storage keys and shutdown |
+| [42](Milestone42.kimi) | 36 | Static initialization and generic storage keys |
 | [43](Milestone43.kimi) | 38 | Integrated Properties, inheritance, objects, static state and formatting |
 | [44](Milestone44.kimi) | — | Virtual slots, overrides, direct base calls and dispatch by Dynamic Type through views, Items, erased values and handles |
 
@@ -121,7 +121,7 @@ any explicitly recorded owner decision. The pending diagnostic baselines remain 
 | 39 | YES | PASS | PASS (O0/O2) | PASS (O0/O2) | DONE | Original-source O0/O2 evidence; `ObjectRuntimeTest`, `RuntimeTypeTest` and `NamedConditionTest` cover neighboring forms. |
 | 40 | YES | PASS | PASS (O0/O2) | PASS (O0/O2) | IN_PROGRESS | Original-source O0/O2 passes; U7 defects and completion audit remain in PLAN's [U7 row](../../docs/dev/PLAN.md#shared-object-track-alternating-sessions). |
 | 41 | YES | FAIL | NOT_RUN | NOT_RUN | TODO | Binding: `Unsupported_Kd` at `Weak`; Weak and the cyclic factories are declared `#Unsupported` and not implemented (G4). |
-| 42 | YES | PASS | PASS (O0/O2) | PASS (O0/O2) | DONE | First-access initialization, one slot for each storage key and the two phases of shutdown (SPEC §22.4.3, §22.4.4); `StaticInitializationTest` and `FunctionCodegenTest.Statics` cover neighboring forms. |
+| 42 | YES | PASS | PASS (O0/O2) | PASS (O0/O2) | DONE | First-access initialization, one slot for each storage key and no destruction at the end of the program (SPEC §22.4.3, §22.4.4); `StaticInitializationTest` and `FunctionCodegenTest.Statics` cover neighboring forms. |
 | 43 | YES | FAIL | NOT_RUN | NOT_RUN | TODO | Binding: `Unsupported_Kd` at `Weak`; also depends on the exclusive witnesses reached through a base (G2608, unit 4). |
 | 44 | YES | PASS | PASS (O0/O2) | PASS (O0/O2) | DONE | Shared `objref` dispatch within the STATUS "Virtual calls" boundary; `Virtual*Test` cover neighboring forms. |
 
@@ -796,7 +796,7 @@ Node destroyed.
 
 ### Milestone 42
 
-[Source](Milestone42.kimi) — Static initialization, generic storage keys and shutdown.
+[Source](Milestone42.kimi) — Static initialization and generic storage keys.
 
 ```text
 Main started.
@@ -809,8 +809,6 @@ Static resource 2 destroyed.
 Replaced the second resource.
 Generic keys are distinct.
 Main finished.
-Static resource 3 destroyed.
-Static resource 1 destroyed.
 ```
 
 ### Milestone 43
