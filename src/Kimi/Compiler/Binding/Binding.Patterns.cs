@@ -103,7 +103,7 @@ public sealed partial class Binding
             if (!whole)
             {
                 var first = (int)patterns[0];
-                var lack = cases[i]!.Payload.Length == 1 ? Cover(positions, positions[first].SelectedType!, patterns[..count], positions[first - 1].Source) : new(MatchCoverageState.NonExhaustive);
+                var lack = cases[i]!.Payload.Length == 1 ? Cover(positions, BelowSubjectLayers(positions[first].MatchedType!), patterns[..count], positions[first - 1].Source) : new(MatchCoverageState.NonExhaustive);
                 if (lack.State != MatchCoverageState.Exhaustive)
                 {
                     return lack.Requirement == MatchCoverageReason.CatchAllRequired ? new(MatchCoverageState.NonExhaustive, MatchCoverageReason.WholePayloadRequired, i, within) : lack;
