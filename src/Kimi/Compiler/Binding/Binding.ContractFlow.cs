@@ -1021,8 +1021,8 @@ public sealed partial class Binding
     }
 
     // SPEC 15.2.3, 15.6.4 (PLAN G4178, G4259): the body that runs may be a requirement's implementation or a specialization, or call one, and that knows what a projection is: a Borrow that its
-    // subject holds. So wherever the projection outlives an Origin, a Loan of its subject and of its arguments comes there (rule Held), by an identity that the contract states as by any
-    // other relation: it tells which Type the projection is, and not which of its Origins are one. Two things take a Loan away: that the body that asks proves the projection Owned
+    // subject holds. So wherever the projection outlives an Origin, a Loan of its subject and of its arguments comes there (rule Held), by an identity that the contract states or that its
+    // premises supply at any depth (CalleeForms.Supplied; PLAN G4343) as by any other relation: it tells which Type the projection is, and not which of its Origins are one. Two things take a Loan away: that the body that asks proves the projection Owned
     // (TyCtxt.Carries; `asker`: the call's Subst, null in the graph that every call of the shape shares), and for an argument's that it proves it one Type whatever that is (Opens). Whether an edge was added. No declaration states any of this, so it comes last, for a
     // caller alone (ContractFlow.EndTold). One whose subject, the identities applied, declares the conformance is no such projection: it is
     // what the conformance states (KnownForm).
@@ -1037,6 +1037,22 @@ public sealed partial class Binding
             if (closure.Origin(shorter) is not { Kind: OriginKind.Static } && this.StoredProjection(environment, edge) is { } projection)
             {
                 due.Push((projection, projection, shorter, rule, cases.Fixed));
+            }
+        }
+
+        var view = this.retentionViews.Instantiated;
+        foreach (var (type, form) in view.Callee?.Supplied ?? [])
+        {
+            // The projection stands at no node of the graph, for no Type of the contract names it.
+            if (this.Instantiated(type, view.Callee!.Types) is { Kind: BoundTypeKind.AssociatedProjection } projection && this.Instantiated(form, view.Callee.Types) is { } other)
+            {
+                foreach (var stored in new StoredOrigins(this, this.InView(other, view), ref environment.At, environment.Comparison))
+                {
+                    if (stored.Origin is { Kind: not OriginKind.Static } shorter)
+                    {
+                        due.Push((projection, projection, this.PremiseNode(environment, shorter), OriginPremiseRule.Identity, stored.Case));
+                    }
+                }
             }
         }
 

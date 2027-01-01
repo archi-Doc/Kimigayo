@@ -919,11 +919,23 @@ public sealed partial class Binding
             }
 
             // Its form names a deep pattern, with its subject as written or as that one's family gives it.
+            if (this.DeepForm(type) is { } form)
+            {
+                return form;
+            }
+
             if (this.deep.Count != 0 && this.IsApplied(type) && this.Applied(type.Components[0]) is var subject && !ReferenceEquals(subject, type.Components[0]))
             {
                 type = binding.types.Rebuild(type, [subject, type.Components[1]], type.Origin, (BoundOrigin[])type.OriginArguments);
+                return this.DeepForm(type) ?? type;
             }
 
+            return type;
+        }
+
+        // What a deep pattern that an application is one of gives it, at the Origins of `type`; null where none does.
+        private BoundType? DeepForm(BoundType type)
+        {
             for (var link = this.IsApplied(type) ? this.DeepLink(type) : -1; link >= 0; link = this.deepLinks[link].Next)
             {
                 var (pattern, prefix, _) = this.deepLinks[link];
@@ -934,7 +946,7 @@ public sealed partial class Binding
                 }
             }
 
-            return type;
+            return null;
         }
 
         // What the class of the family `family` gives its application `type`, at the Origins of `type`; the Type itself where it gives none.
