@@ -137,10 +137,10 @@ public sealed partial class SnapshotTest
         Assert.Equal(["1:0-2:0|two\\n|ab2c\\nx\\n", "4:0-4:4|five\\n|5\\n"], Assert.Single(changes.Changes).Parts().Select(static x => $"{Ranged(x.At!.Value)}|{Shown(x.Taken?.Text)}|{Shown(x.Given?.Text)}"));
 
         // A line that is only added takes none.
-        Assert.Equal("0:0-0:0||x\\n", Told(new DocumentEdit.Splice(main, new(0, 0), "x\n")));
-        Assert.Equal("5:0-5:0||x", Told(new DocumentEdit.Splice(main, new(24, 0), "x")));
+        Assert.Equal("0:0-0:0|-|x\\n", Told(new DocumentEdit.Splice(main, new(0, 0), "x\n")));
+        Assert.Equal("5:0-5:0|-|x", Told(new DocumentEdit.Splice(main, new(24, 0), "x")));
 
-        string Told(DocumentEdit edit) => string.Join(' ', Assert.Single(session.Prepare(state, [edit]).Changes.Changes).Parts().Select(static x => $"{Ranged(x.At!.Value)}|{Shown(x.Taken?.Text)}|{Shown(x.Given?.Text)}"));
+        string Told(DocumentEdit edit) => string.Join(' ', Assert.Single(session.Prepare(state, [edit]).Changes.Changes).Parts().Select(static x => $"{Ranged(x.At!.Value)}|{(x.Taken is null ? "-" : Shown(x.Taken.Text))}|{(x.Given is null ? "-" : Shown(x.Given.Text))}"));
     }
 
     // Told are the lines that differ, from the line of the base at which they begin; the equal ones at both ends are not. An empty document is told as one, and

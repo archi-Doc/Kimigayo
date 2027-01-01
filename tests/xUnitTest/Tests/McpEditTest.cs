@@ -301,7 +301,7 @@ public sealed class McpEditTest : IDisposable
         // Written with LF into a document with CRLF.
         this.Write("App/main.kimi", Main.Replace("=> 2", "=> 3", StringComparison.Ordinal));
         var (json, text) = await client.TryAsync(new { project = "App" });
-        Assert.Contains($"\nState {Number(json)}: the files on the disk now; they are not candidate {number}.\n", text, StringComparison.Ordinal);
+        Assert.Contains($"\nState {Number(json)}: the files on the disk now; they are not candidate {number}, which was made last.\n", text, StringComparison.Ordinal);
         Assert.Equal(number, json.GetProperty("state").GetProperty("notCandidate").GetString());
         Assert.False((await client.TryAsync(new { project = "App", @base = Number(json) })).Json.GetProperty("state").TryGetProperty("notCandidate", out _));
 
@@ -314,6 +314,87 @@ public sealed class McpEditTest : IDisposable
         Assert.Equal(newest, Number((await client.TryAsync(new { project = "App" })).Json));
         this.Write("App/main.kimi", main);
         Assert.False((await client.TryAsync(new { project = "App" })).Json.GetProperty("state").TryGetProperty("notCandidate", out _));
+    }
+
+    // The disk is a candidate, too, but not the one made last: a client that forgot to write its last edit reads which it is not. It is said until the disk is that
+    // one, whatever is asked for by its number meanwhile, and no more afterwards.
+    [Fact]
+    public async Task ADiskThatIsAnEarlierCandidateIsNotTheLast()
+    {
+        await using var client = this.Client();
+        var first = await this.Take(client);
+        var earlier = Number((await Edit(client, first, new { document = "main.kimi", quote = "=> 2", @new = "=> 3" })).Json);
+        var last = Number((await Edit(client, earlier, new { document = "Util.kimi", create = Util })).Json);
+        this.Write("App/main.kimi", Main.Replace("=> 2", "=> 3", StringComparison.Ordinal));
+        foreach (var asked in (string[])[earlier, last])
+        {
+            var (json, text) = await client.TryAsync(new { project = "App" });
+            Assert.Contains($"\nState {earlier}: the files on the disk now, the same as the candidate of this number; they are not candidate {last}, which was made last.\n", text, StringComparison.Ordinal);
+            Assert.Equal($$"""{"number":"{{earlier}}","now":true,"candidate":true,"notCandidate":"{{last}}"}""", json.GetProperty("state").GetRawText());
+            Assert.Null(NotCandidate((await client.TryAsync(new { project = "App", @base = asked })).Json));
+        }
+
+        Assert.Equal(last, NotCandidate((await client.TryAsync(new { project = "App" })).Json));
+        this.Write("App/Util.kimi", Util);
+        Assert.Contains($"\nState {last}: the files on the disk now, the same as the candidate of this number.\n", (await client.TryAsync(new { project = "App" })).Text, StringComparison.Ordinal);
+        File.Delete(this.At("App/Util.kimi"));
+        Assert.Contains($"\nState {earlier}: the files on the disk now, the same as the candidate of this number.\n", (await client.TryAsync(new { project = "App" })).Text, StringComparison.Ordinal);
+    }
+
+    // An edit is taken back by "as": the candidate is a state that was on the disk before, and is named where the disk is not it again.
+    [Fact]
+    public async Task AnUndoThatIsWrittenOtherwiseSaysSo()
+    {
+        await using var client = this.Client();
+        var first = await this.Take(client);
+        this.Write("App/main.kimi", Main + "// more\n");
+        var second = await this.Take(client);
+        Assert.Equal(first, Number((await Edit(client, second, new { document = "main.kimi", @as = first })).Json));
+        this.Write("App/main.kimi", Main.ReplaceLineEndings("\r\n"));
+        var (json, text) = await client.TryAsync(new { project = "App" });
+        Assert.Contains($"\nState {Number(json)}: the files on the disk now; they are not candidate {first}, which was made last.\n", text, StringComparison.Ordinal);
+        Assert.Equal(first, NotCandidate(json));
+    }
+
+    // A candidate that another one was made from is not meant any more, and once the later one was written, none is.
+    [Fact]
+    public async Task ARejectedCandidateIsForgottenWithItsMend()
+    {
+        await using var client = this.Client();
+        var rejected = Number((await Edit(client, await this.Take(client), new { document = "main.kimi", quote = "=> 2", @new = "=> none" })).Json);
+        var mended = Number((await Edit(client, rejected, new { document = "main.kimi", quote = "=> none", @new = "=> 3" })).Json);
+        Assert.Equal(mended, NotCandidate((await client.TryAsync(new { project = "App" })).Json));
+        this.Write("App/main.kimi", Main.Replace("=> 2", "=> 3", StringComparison.Ordinal));
+        Assert.Equal(mended, await this.Take(client));
+        this.Write("App/main.kimi", Main + "// by hand\n");
+        Assert.Null(NotCandidate((await client.TryAsync(new { project = "App" })).Json));
+        Assert.Contains($"state {rejected} of ", (await client.TryAsync(new { project = "App", @base = "0123456789ab" })).Text, StringComparison.Ordinal); // It is still kept.
+    }
+
+    // A candidate is its project's, also where another one has the same files and so the same numbers; one that is not kept any more is not named.
+    [Fact]
+    public async Task ACandidateOfAnotherProjectIsNotNamed()
+    {
+        this.WriteApp("Copy/App");
+        await using var client = this.Client();
+        var first = await this.Take(client);
+        var made = Number((await Edit(client, first, new { document = "main.kimi", content = Main + "// more\n" })).Json);
+        var (copy, _) = await client.TryAsync(new { project = "Copy/App" });
+        Assert.Equal((first, null), (Number(copy), NotCandidate(copy)));
+        Assert.Equal(made, NotCandidate((await client.TryAsync(new { project = "App" })).Json));
+
+        Assert.Equal(made, Number((await EditCopy(first, "// more\n")).Json));
+        for (var i = 0; i < 4; i++)
+        {
+            Assert.False((await EditCopy(made, $"// {i}\n")).Json.TryGetProperty("released", out _));
+        }
+
+        var gone = Assert.Single((await EditCopy(made, "// 4\n")).Json.GetProperty("released").EnumerateArray());
+        Assert.Equal((this.At("App/App.kimiproj").Replace('\\', '/'), made), (gone.GetProperty("project").GetString(), gone.GetProperty("number").GetString()));
+        var (json, _) = await client.TryAsync(new { project = "App" });
+        Assert.Equal((first, null), (Number(json), NotCandidate(json)));
+
+        Task<(JsonElement Json, string Text)> EditCopy(string state, string more) => client.TryAsync(new { project = "Copy/App", @base = state, edits = new object[][] { [new { document = "main.kimi", content = Main + more }] } });
     }
 
     // A quotation or a whole text of many lines is told by the lines that differ, however many equal ones stand before them, with the line at which they begin.
@@ -337,6 +418,10 @@ public sealed class McpEditTest : IDisposable
         Assert.Equal(
             """[{"at":{"file":"long.kimi","line":11,"character":1,"endLine":31,"endCharacter":1},"change":"Edited","shownFrom":28,"taken":{"text":"// line 28\n"},"given":{"text":"// row 28\n"}},{"at":{"file":"whole.kimi"},"change":"ReplacedWhole","shownFrom":33,"taken":{"text":"// line 33\n"},"given":{"text":"// row 33\n// more\n"}},{"at":{"file":"ends.kimi"},"change":"ReplacedWhole"}]""",
             json.GetProperty("edited").GetProperty("items").GetRawText());
+
+        // The new text of a quotation takes the document's first line end.
+        (_, answer) = await Edit(client, state, new { document = "ends.kimi", quote = "// 2\n", @new = "// 2\n" });
+        Assert.Contains("\nends.kimi:2:1 to 3:1: edited\n\\ No line differs: only line ends or the byte order mark do\n", answer, StringComparison.Ordinal);
     }
 
     // Among the eight states a request keeps what it names: the candidate first, then its base, so a base that was asked for longest ago does not go; then the states
@@ -384,6 +469,8 @@ public sealed class McpEditTest : IDisposable
         Assert.Contains("bytes.kimi: replaced whole\n\\ -: not shown: it is not UTF-8, or could not be read\n+ // 2\n", text, StringComparison.Ordinal);
         Assert.Contains("empty.kimi: deleted\n\\ -: an empty file\nnew.kimi: created\n\\ +: an empty file\n", text, StringComparison.Ordinal);
         Assert.Equal(1_489, json.GetProperty("edited").GetProperty("items")[0].GetProperty("taken").GetProperty("linesLeftOut").GetInt32());
+        (_, text) = await Edit(client, Number(json), new { document = "bytes.kimi", @as = state });
+        Assert.Contains("bytes.kimi: replaced whole\n- // 2\n\\ +: not shown: it is not UTF-8, or could not be read\n", text, StringComparison.Ordinal);
     }
 
     // An answer about many edits is cut as any other is, and goes on with the candidate's number; so are the failures of many edits.
@@ -441,6 +528,24 @@ public sealed class McpEditTest : IDisposable
         Assert.False(failed);
         var (_, asked, _, _) = tool.Call(JsonElement.Parse($"{{\"project\":\"App\",\"base\":\"{Number(JsonElement.Parse(candidate))}\"}}"), CancellationToken.None);
         Assert.Equal([state], JsonElement.Parse(asked).GetProperty("states").EnumerateArray().Select(static x => x.GetProperty("number").GetString()));
+
+        // Nor does it change which candidate was made last, or that the disk has been it.
+        var (one, two) = (Made("1", true), Made("2", true));
+        Assert.Equal(one, Made("1", false));
+        Assert.Equal("PlaceNotDecided", JsonElement.Parse(Call($"\"project\":\"App\",\"base\":\"{one}\",\"edits\":[[{{\"document\":\"main.kimi\",\"quote\":\"2\",\"new\":\"\"}}]]", true)).GetProperty("failure").GetString());
+        this.Write("App/main.kimi", "// 2");
+        Assert.Equal(two, Number(JsonElement.Parse(Call("\"project\":\"App\"", false))));
+        this.Write("App/main.kimi", Main);
+        Assert.Equal((state, two), (Number(JsonElement.Parse(Call("\"project\":\"App\"", false))), NotCandidate(JsonElement.Parse(Call("\"project\":\"App\"", true)))));
+
+        string Made(string text, bool send) => Number(JsonElement.Parse(Call($"\"project\":\"App\",\"base\":\"{state}\",\"edits\":[[{{\"document\":\"main.kimi\",\"content\":\"// {text}\"}}]]", send)));
+
+        string Call(string arguments, bool send)
+        {
+            var (_, json, _, remember) = tool.Call(JsonElement.Parse($"{{{arguments}}}"), CancellationToken.None);
+            (send ? remember : null)?.Invoke();
+            return json;
+        }
     }
 
     // A lone .kimi is edited, too, and is its project's only source.
@@ -459,6 +564,8 @@ public sealed class McpEditTest : IDisposable
 
     private static string Number(JsonElement json) => json.GetProperty("state").GetProperty("number").GetString()!;
 
+    private static string? NotCandidate(JsonElement json) => json.GetProperty("state").TryGetProperty("notCandidate", out var other) ? other.GetString() : null;
+
     private static Task<(JsonElement Json, string Text)> Edit(McpTestClient client, string state, params object[] edits) => client.TryAsync(new { project = "App", @base = state, edits = new[] { edits } });
 
     private McpTestClient Client()
@@ -468,11 +575,11 @@ public sealed class McpEditTest : IDisposable
     }
 
     // App has a source and one of its tests.
-    private void WriteApp()
+    private void WriteApp(string folder = "App")
     {
-        this.Write("App/App.kimiproj", "OutputKind=\"Library\" Targets={\"x86_64-pc-windows-msvc\"} TestSources={\"t.kimi\"}");
-        this.Write("App/main.kimi", Main);
-        this.Write("App/t.kimi", Tests);
+        this.Write(folder + "/App.kimiproj", "OutputKind=\"Library\" Targets={\"x86_64-pc-windows-msvc\"} TestSources={\"t.kimi\"}");
+        this.Write(folder + "/main.kimi", Main);
+        this.Write(folder + "/t.kimi", Tests);
     }
 
     private async Task<string> Take(McpTestClient client) => Number((await client.TryAsync(new { project = "App" })).Json);

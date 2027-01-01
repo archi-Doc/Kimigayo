@@ -130,7 +130,7 @@ internal sealed record AnswerPart(string From, TryArguments? Next);
 /// <param name="Candidate">Whether it was made by edits, by this request or by an earlier one; null for no.</param>
 /// <param name="From">The state that this request edited; null without edits.</param>
 /// <param name="Seen">Of a candidate, whether an earlier answer showed it as the disk's; null for no.</param>
-/// <param name="NotCandidate">Of the disk's state, the newest kept candidate that was never seen on the disk, and which it is not; null for none.</param>
+/// <param name="NotCandidate">Of the disk's state, the candidate made last, which the files on the disk have not been since; null for none.</param>
 internal readonly record struct CheckedState(string Number, bool Now, bool? Candidate = null, string? From = null, bool? Seen = null, string? NotCandidate = null);
 
 internal readonly record struct StateName(string Project, string Number);

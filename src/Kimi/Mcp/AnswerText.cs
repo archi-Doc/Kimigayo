@@ -158,8 +158,7 @@ internal static class AnswerText
     {
         return (state.Now, state.Candidate, state.From) switch
         {
-            (true, null, _) => "the files on the disk now" + (state.NotCandidate is { } other ? $"; they are not candidate {other}" : string.Empty),
-            (true, _, _) => "the files on the disk now, the same as the candidate of this number",
+            (true, var same, _) => $"the files on the disk now{(same is null ? string.Empty : ", the same as the candidate of this number")}{(state.NotCandidate is { } other ? $"; they are not candidate {other}, which was made last" : string.Empty)}",
             (_, _, { } from) => $"a candidate made from state {from}; no file was changed{Seen()}",
             (_, null, _) => "as you saw it before; its files were not read again, so a later change is not in it",
             _ => $"a candidate that you made before; no file was changed for it{Seen()}",

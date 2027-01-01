@@ -32,7 +32,7 @@
             "candidate": { "const": true, "description": "The state was made by edits. With now: the disk is the same as that candidate." },
             "from": { "$ref": "#/$defs/number", "description": "The state that this call edited." },
             "seen": { "const": true, "description": "An earlier answer showed the same files as the disk's." },
-            "notCandidate": { "$ref": "#/$defs/number", "description": "With now: the newest kept candidate that was never seen on the disk. The files on the disk are not it, and this answer is not about it." }
+            "notCandidate": { "$ref": "#/$defs/number", "description": "With now: the candidate made last, which the files on the disk have not been since. This answer is not about it." }
           }
         },
         "project": { "type": "string", "description": "The full path. Files below its folder are named from there, others by their full path or as compiler://..." },
@@ -91,8 +91,8 @@
                 "properties": {
                   "at": { "$ref": "#/$defs/place", "description": "The exact place in the state that was edited." },
                   "change": { "enum": ["Edited", "ReplacedWhole", "Created", "Deleted", "Unchanged"] },
-                  "shownFrom": { "type": "integer", "minimum": 1, "description": "The line of the edited state at which taken and given begin; absent where it is the first line of at, or of the document." },
-                  "taken": { "$ref": "#/$defs/shownText", "description": "The lines that stood there, without those at both ends that are equal in given. Absent where none is left." },
+                  "shownFrom": { "type": "integer", "minimum": 1, "description": "The line of the state that was edited at which taken and given begin; absent where it is the first line of at, or of the document." },
+                  "taken": { "$ref": "#/$defs/shownText", "description": "The lines that stood there, without those at both ends that given has too, whatever their line ends. Absent where none is left." },
                   "given": { "$ref": "#/$defs/shownText", "description": "The lines that stand there in the candidate, likewise. Edited or ReplacedWhole without taken and given: only line ends or the byte order mark differ." }
                 }
               }

@@ -20,6 +20,9 @@ internal sealed class OpenedProject(SourceIdentity input)
 
     /// <summary>Gets or sets the state that an answer last showed as the disk's, with which the next one compares.</summary>
     public Snapshot? Shown { get; set; }
+
+    /// <summary>Gets or sets the identity of the candidate that was made last, until an answer shows it as the disk's state; null for none.</summary>
+    public string? Made { get; set; }
 }
 
 /// <summary>A state that a client can name by its number.</summary>
@@ -91,7 +94,8 @@ internal sealed class TryTool(string folder)
             "The answer gives the verdict, what was not checked, each diagnostic with its place and source line, and a state number. " +
             "Send that number as \"base\" to check the same files again with another target, mode or debug setting, whatever changed since. " +
             "With \"base\" and \"edits\" it checks edits before they are written: they are made in memory, no file is changed, and the answer shows the edited lines and the number of the candidate, which you can edit further. " +
-            "When you have written a candidate with your own editor, a call without \"base\" tells whether the disk is the same as it. The eight states last asked for are kept.")}},"inputSchema":{{Schema("input")}},"outputSchema":{{Schema("output")}},"annotations":{"readOnlyHint":true,"openWorldHint":false} }
+            "When you have written a candidate with your own editor, a call without \"base\" tells whether the disk is the same as it. " +
+            Invariant($"The {HeldStates.Maximum} states last asked for are kept, over all projects."))}},"inputSchema":{{Schema("input")}},"outputSchema":{{Schema("output")}},"annotations":{"readOnlyHint":true,"openWorldHint":false} }
         """;
 
     /// <summary>Answers one call.</summary>
@@ -131,8 +135,8 @@ internal sealed class TryTool(string folder)
             var candidate = state.Candidate || changes is not null;
 
             // One who mends a candidate must not take the disk's verdict for the candidate's.
-            var unwritten = now && !candidate ? Array.Find(after.States, x => x.Project == project && x.Candidate && !x.Seen) : null;
-            var stated = new CheckedState(number, now, candidate ? true : null, edited, candidate && !now && state.Seen ? true : null, unwritten is null ? null : after.Number(project, unwritten.Id));
+            var unwritten = now && project.Made != state.Id && Array.Exists(after.States, x => x.Project == project && x.Id == project.Made) ? after.Number(project, project.Made!) : null;
+            var stated = new CheckedState(number, now, candidate ? true : null, edited, candidate && !now && state.Seen ? true : null, unwritten);
             var (text, json) = AnswerPage.Cut(whole with { State = stated, Released = released.Length == 0 ? null : after.Names(released) }, asked with { Project = whole.Project, Base = number });
             return (text, json, false, () =>
             {
@@ -142,6 +146,7 @@ internal sealed class TryTool(string folder)
                 state.Begun[key] = whole;
                 (state.Candidate, state.Seen) = (candidate, state.Seen || now);
                 project.Shown = now ? snapshot : project.Shown;
+                project.Made = changes is not null ? state.Id : now && project.Made == state.Id ? null : project.Made;
                 foreach (var gone in released)
                 {
                     gone.Project.Session.Release(gone.Snapshot);

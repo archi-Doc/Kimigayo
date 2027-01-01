@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Kimi.Checking;
 using Kimi.Csp;
 using Kimi.Diagnostics;
@@ -173,6 +174,7 @@ public sealed class McpAnswerTest
         Assert.Empty(new JsonSchema(schema.GetRawText()).Errors(edits));
         Assert.Equal([new("a", "b", "c"), new("a", Content: "b"), new("a", Create: "b"), new("a", Delete: true), new("a", As: "0123456789ab")], TryArguments.Read(JsonElement.Parse(edits)).Edits!);
         Assert.Equal(["document", "quote", "new", "content", "create", "delete", "as"], schema.GetProperty("properties").GetProperty("edits").GetProperty("items").GetProperty("items").GetProperty("properties").EnumerateObject().Select(static x => x.Name));
+        Assert.Single(Regex.Matches(TryTool.Description, $"The {HeldStates.Maximum} states last asked for are kept, over all projects\\.")); // Said once, where a client reads first.
         foreach (var list in (string[])["notChecked", "edited", "diagnostics", "changed", "files"])
         {
             Assert.Equal(list + ":7", AnswerPlace.Read(list + ":7").ToString());
