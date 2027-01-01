@@ -190,7 +190,7 @@ public sealed partial class Binding
         try
         {
             this.CollectOnce(pattern, read, inference, inference.Use, result: true);
-            this.CollectProjections(declared, type, read, ref solution, scope, result: true);
+            this.CollectProjections(declared, type, read, null, ref solution, scope, result: true);
         }
         finally
         {
