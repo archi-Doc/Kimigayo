@@ -66,7 +66,7 @@ tests and plan references use the new IDs; there are no compatibility aliases. P
 | [44](Milestone44.kimi) | — | Virtual slots, overrides, direct base calls and dispatch by Dynamic Type through views, Items, erased values and handles |
 
 Programs 1–37, 39, 42 and 44 are complete within their recorded boundaries. The remaining main track is
-**38 (inheritance) → 41 (Weak) → G2608 (units 3 and 4) → 43 (integration)**.
+**38 (inheritance) → 41 (Weak) → G2608 (unit 4) → 43 (integration)**.
 Program **40 (shared objects)** is the alternating track; its strong ownership and nonnull
 Option prerequisites precede Weak. The compiler reduction and owner holds in PLAN still govern
 when implementation resumes. Renumbering does not start or complete any compiler work.
@@ -117,12 +117,12 @@ any explicitly recorded owner decision. The pending diagnostic baselines remain 
 | 35 | YES | PASS | PASS (O0/O2) | PASS (O0/O2) | DONE | Integrated workload; `WorkloadCostTest` retains allocation and scaling checks. |
 | 36 | YES | PASS | PASS (O0/O2) | PASS (O0/O2) | DONE | Non-Copy setter, borrowed getter, standard witness and consuming function; SPEC §11.3. |
 | 37 | YES | PASS | PASS (O0/O2) | PASS (O0/O2) | DONE | Arithmetic completion is recorded in [PLAN_HISTORY](../../docs/archive/PLAN_HISTORY.md#arithmetic-completion); G10/G83 and native 128-bit division remain separate limits. |
-| 38 | YES | PASS | PASS (O0/O2) | PASS (O0/O2) | IN_PROGRESS | O0/O2 target passes; exclusive receiver projections belong to G2608 (units 3 and 4). Completion review remains with the owner. |
+| 38 | YES | PASS | PASS (O0/O2) | PASS (O0/O2) | IN_PROGRESS | O0/O2 target passes. Completion review remains with the owner. |
 | 39 | YES | PASS | PASS (O0/O2) | PASS (O0/O2) | DONE | Original-source O0/O2 evidence; `ObjectRuntimeTest`, `RuntimeTypeTest` and `NamedConditionTest` cover neighboring forms. |
 | 40 | YES | PASS | PASS (O0/O2) | PASS (O0/O2) | IN_PROGRESS | Original-source O0/O2 passes; U7 defects and completion audit remain in PLAN's [U7 row](../../docs/dev/PLAN.md#shared-object-track-alternating-sessions). |
 | 41 | YES | FAIL | NOT_RUN | NOT_RUN | TODO | Binding: `Unsupported_Kd` at `Weak`; Weak and the cyclic factories are declared `#Unsupported` and not implemented (G4). |
 | 42 | YES | PASS | PASS (O0/O2) | PASS (O0/O2) | DONE | First-access initialization, one slot for each storage key and the two phases of shutdown (SPEC §22.4.3, §22.4.4); `StaticInitializationTest` and `FunctionCodegenTest.Statics` cover neighboring forms. |
-| 43 | YES | FAIL | NOT_RUN | NOT_RUN | TODO | Binding: `Unsupported_Kd` at `Weak`; also depends on object accessors and G2608 (units 3 and 4). |
+| 43 | YES | FAIL | NOT_RUN | NOT_RUN | TODO | Binding: `Unsupported_Kd` at `Weak`; also depends on the exclusive witnesses reached through a base (G2608, unit 4). |
 | 44 | YES | PASS | PASS (O0/O2) | PASS (O0/O2) | DONE | Shared `objref` dispatch within the STATUS "Virtual calls" boundary; `Virtual*Test` cover neighboring forms. |
 
 `MilestoneSourcesTest` checks the exact 44-file set, these Binding results and every pending

@@ -29,7 +29,7 @@ $null = Invoke-KimiVerificationGit $work @('config', 'user.name', 'Verification 
 $null = Invoke-KimiVerificationGit $work @('config', 'user.email', 'verification@example.invalid')
 $null = Invoke-KimiVerificationGit $work @('config', 'commit.gpgsign', 'false')
 Put '.gitattributes' "* text=auto eol=lf`n"
-Put '.gitignore' "bin/`nobj/`nartifacts/`n"
+Put '.gitignore' "bin/`nobj/`nartifacts/`ntoolchain/`n"
 Put 'src/App.cs' "class App {}`r`n"
 Put 'src/space 日.cs' "class Space {}`n"
 Put 'src/App.csproj' "<Project />`n"
@@ -122,6 +122,52 @@ Put 'docs/spec/01-rules.md' "Changed behavior`n"
 Reject { Assert-KimiVerificationInputsStable $deleted (Get-KimiVerificationInputs $work) } 'docs/spec/01-rules.md'
 Put 'docs/spec/01-rules.md' "Required behavior`n"
 Reject { Assert-KimiVerificationCommit $work @{ schema = 1; policy = $current.ToUpperInvariant() } } 'Unknown verification input policy'
+# A build is used again by a Unit run while its inputs, its outputs, the configuration and the target are the same and its run ended
+# with stable inputs; the newest such record decides, and the reason against it is told.
+$project = 'tests/xUnitTest/xUnitTest.csproj'
+$same = Get-KimiVerificationInputs $work
+function Build([string] $Run, [string] $Stability = 'passed', [string] $Configuration = 'Release') {
+    Put "artifacts/verify/$Run/inputs-before.json" ($same | ConvertTo-Json -Depth 5)
+    Put "artifacts/verify/$Run/build.json" ([ordered]@{ of = "$project, $Configuration"; builtBy = $Run; outputs = @(Get-KimiBuildOutputs $work $Configuration) } | ConvertTo-Json -Depth 4)
+    Put "artifacts/verify/$Run/summary.json" "{`"inputStability`":`"$Stability`",`"steps`":[{`"result`":`"PASS`"}]}"
+}
+function Found([string] $Configuration = 'Release', $Inputs = $same) { Find-KimiBuild $work "$project, $Configuration" $Configuration $Inputs }
+Put 'src/Kimi/bin/Release/net11.0/Kimi.dll' 'compiler'
+Put 'tests/xUnitTest/bin/Release/net11.0/xUnitTest.dll' 'tests'
+Put 'tests/xUnitTest/bin/Release/net11.0/ja/Words.dll' 'words'
+Expect ((Found) -ceq "no earlier build of $project, Release") 'Without a record there is no build to use.'
+Build '20270101-000000-000-unit'
+Expect ((Found).builtBy -ceq '20270101-000000-000-unit' -and (Found).outputs.Count -eq 3) 'An unchanged build must be used again.'
+Expect ((Found 'Debug') -ceq "no earlier build of $project, Debug") 'Another configuration, target or SDK must not use it.'
+Put 'src/App.cs' "class Changed {}`n"
+Expect ((Found -Inputs (Get-KimiVerificationInputs $work)) -clike '*files changed: src/App.cs.') 'A changed source must be named.'
+Put 'src/App.cs' "class App {}`r`n"
+Put 'src/obj/project.assets.json' '{"changed":true}'
+Expect ((Found -Inputs (Get-KimiVerificationInputs $work)) -clike '*dependencies changed: src/obj/project.assets.json.') 'A changed NuGet input must be named.'
+Put 'src/obj/project.assets.json' '{}'
+Put 'toolchain/tatara.dll' 'another toolchain'
+Expect ((Found -Inputs (Get-KimiVerificationInputs $work)) -clike '*dependencies changed: toolchain/tatara.dll.') 'A changed toolchain must be named.'
+Remove-Item -LiteralPath (Join-Path $work 'toolchain/tatara.dll')
+foreach ($output in @('src/Kimi/bin/Release/net11.0/Kimi.dll', 'tests/xUnitTest/bin/Release/net11.0/xUnitTest.dll', 'tests/xUnitTest/bin/Release/net11.0/ja/Words.dll')) {
+    $text = [IO.File]::ReadAllText((Join-Path $work $output))
+    Put $output 'another build'
+    Expect ((Found) -clike "*a file of the build changed: $output.") "A changed output must be named: $output."
+    Put $output $text
+}
+Put 'tests/xUnitTest/bin/Release/net11.0/New.dll' 'new'
+Expect ((Found) -clike '*differ in number.') 'An added output must be seen.'
+Remove-Item -LiteralPath (Join-Path $work 'tests/xUnitTest/bin/Release/net11.0/New.dll')
+Expect ((Found).builtBy -ceq '20270101-000000-000-unit') 'The restored tree must use the build again.'
+Build '20270101-000001-000-unit' 'failed'
+Build '20270101-000002-000-unit'
+Remove-Item -LiteralPath (Join-Path $work 'artifacts/verify/20270101-000002-000-unit/summary.json')
+Build '20270101-000003-000-unit' 'passed' 'Debug'
+Expect ((Found).builtBy -ceq '20270101-000000-000-unit') 'A later run that was stopped, had changing inputs or another configuration must not hide it.'
+Put 'artifacts/verify/20270101-000004-000-unit/build.json' '{"of":"tests'
+Expect ((Found) -clike '20270101-000004-000-unit: *') 'A record that was cut off must be told, not end the run.'
+Remove-Item -Recurse -LiteralPath (Join-Path $work 'artifacts/verify/20270101-000004-000-unit')
+Remove-Item -Recurse -LiteralPath (Join-Path $work 'artifacts/verify/20270101-000000-000-unit')
+Expect ((Found) -ceq "no earlier build of $project, Release") 'A run that was stopped or had changing inputs must not serve.'
 # The public association entry needs only successful evidence and exact inputs, without retired analyzer files.
 $evidence = Join-Path $work 'artifacts/verify'
 Put 'artifacts/verify/inputs-before.json' ($deleted | ConvertTo-Json -Depth 5)
