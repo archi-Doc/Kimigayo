@@ -2,6 +2,7 @@
 
 using Kimi.Checking;
 using Kimi.Compiler.Helper;
+using Kimi.Execution;
 
 #pragma warning disable SA1402 // A session and its results are one vocabulary.
 
@@ -241,21 +242,67 @@ internal sealed class Session(SourceIdentity input)
     /// <returns>The result.</returns>
     public CheckedUnit Check(Snapshot snapshot, string target, CheckMode mode, bool debug, CancellationToken cancellationToken = default)
     {
-        if (this.results.Find(x => x.Target == target && x.Mode == mode && x.Debug == debug && snapshot.Gives(x.Inputs)) is { } standing)
+        if (this.Standing(snapshot, target, mode, debug) is { } standing)
         {
             return standing;
         }
 
-        // A check writes into its project, so each loads its own from the Snapshot.
-        var reader = new UnitInputs(snapshot.Read);
-        var output = this.Load(target, reader, out var project) ?? CheckService.Run(project!, target, mode, debug, reader, cancellationToken);
-        var result = new CheckedUnit(target, mode, debug, output, reader.Recorded);
-        if (output.Outcome != CheckOutcome.Faulted)
+        var (unit, _) = this.Analyze(snapshot, target, mode, debug, cancellationToken);
+        this.Record(unit);
+        return unit;
+    }
+
+    /// <summary>Checks the test unit of a target on a Snapshot, as <see cref="Check"/> does, and makes a program of it, which the host runs anywhere.</summary>
+    /// <param name="snapshot">The Snapshot of the project.</param>
+    /// <param name="target">The unit's target, or empty where none could be selected.</param>
+    /// <param name="debug">The unit's <c>Debug</c> setting.</param>
+    /// <param name="choice">The cases that are wanted; where there is none, nothing is generated.</param>
+    /// <param name="host">The server's host.</param>
+    /// <param name="cancellationToken">Cancels it: a check that has ended keeps its result, and no folder stays.</param>
+    /// <returns>The program, or why there is none, and the unit's result; no result where this host does not run the target, which is asked first.</returns>
+    public (Preparation Preparation, CheckedUnit? Unit) PrepareRun(Snapshot snapshot, string target, bool debug, TestChoice choice, ExecutionHost host, CancellationToken cancellationToken)
+    {
+        if (this.Load(target, new(snapshot.Read), out var project) is null && !ExecutionHost.Runs(project!, target))
         {
-            this.results.Add(result);
+            return (new(PreparationEnd.NoHost), null);
         }
 
-        return result;
+        var standing = this.Standing(snapshot, target, CheckMode.Test, debug);
+        if (standing is { Output.Accepted: false })
+        {
+            return (new(PreparationEnd.Rejected), standing);
+        }
+
+        // An accepted unit whose result stands is checked once more: its compilation is gone.
+        var (unit, context) = this.Analyze(snapshot, target, CheckMode.Test, debug, cancellationToken);
+        if (standing is null)
+        {
+            this.Record(unit);
+        }
+
+        return (unit.Output.Accepted ? host.Prepare(context, choice, cancellationToken) : new(PreparationEnd.Rejected), unit);
+    }
+
+    // The result of a check whose every input the Snapshot gives.
+    private CheckedUnit? Standing(Snapshot snapshot, string target, CheckMode mode, bool debug)
+        => this.results.Find(x => x.Target == target && x.Mode == mode && x.Debug == debug && snapshot.Gives(x.Inputs));
+
+    // Checks a unit in a context of its own, which holds the compilation of an accepted one. A check writes into its project, so each loads its own.
+    private (CheckedUnit Unit, CheckContext Context) Analyze(Snapshot snapshot, string target, CheckMode mode, bool debug, CancellationToken cancellationToken)
+    {
+        var reader = new UnitInputs(snapshot.Read);
+        var context = new CheckContext(reader);
+        var output = this.Load(target, reader, out var project) ?? CheckService.Run(project!, target, mode, debug, context, cancellationToken);
+        return (new(target, mode, debug, output, reader.Recorded), context);
+    }
+
+    // A Faulted result stands for no check.
+    private void Record(CheckedUnit unit)
+    {
+        if (unit.Output.Outcome != CheckOutcome.Faulted)
+        {
+            this.results.Add(unit);
+        }
     }
 
     // The kept Snapshot with the inputs of another one, or that one.
