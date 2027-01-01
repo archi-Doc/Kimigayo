@@ -94,6 +94,7 @@ public class ErasureOwnedDiagnosticTest
     // alone nothing is left to fail.
     [Theory]
     [InlineData("Option<ref{h and o}/i32>", "InvalidOriginBinding_Kd x.q | UnprovenConstraint_Kd func [e] () => (): the capture e depends on o, which is not static")]
+    [InlineData("Option<Option<ref{h and o}/i32>>", "InvalidOriginBinding_Kd x.q | UnprovenConstraint_Kd func [e] () => (): the capture e depends on o, which is not static")]
     [InlineData("Option<ref{h and m}/i32>", "InvalidOriginBinding_Kd x.q | UnsatisfiedConstraint_Kd func [e] () => (): the capture e depends on the borrow n, which is not static")]
     [InlineData("Option<(i32, Option<ref{h and m}/i32>)>", "InvalidOriginBinding_Kd x.q | UnsatisfiedConstraint_Kd func [e] () => (): the capture e depends on the borrow n, which is not static")]
     [InlineData("Option<ref{h}/i32>", "InvalidOriginBinding_Kd x.q")]

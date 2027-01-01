@@ -340,22 +340,14 @@ public sealed partial class Binding
             return CalleeOutcome.Write;
         }
 
-        var unsupported = this.IndirectObjectCallee(handle) || (!view && this.OwnedLending(handle, scope, receiver == SemanticsKind.Uniq, false, receiver: true, fixedExpectation: false) != BindingRequirement.None);
-        var adapted = (BoundType?)null;
-        if (!unsupported && receiver == SemanticsKind.Ref)
-        {
-            adapted = this.types.Reference(SemanticsKind.Ref, payload, this.PlaceOrigin(handle));
-        }
-        else if (!unsupported && !this.TryPayloadProjection(handle, this.types.Reference(receiver, payload), handleType, scope, out adapted))
-        {
-            unsupported = true;
-        }
-
-        if (unsupported)
+        if (this.IndirectObjectCallee(handle) ||
+            (!view && this.OwnedLending(handle, scope, receiver == SemanticsKind.Uniq, false, receiver: true, fixedExpectation: false) != BindingRequirement.None) ||
+            (receiver == SemanticsKind.Uniq && (this.ProveSealed(payload, scope, handle) != ConstraintProof.Proven || !this.ExclusivelyAcquirable(handle))))
         {
             return CalleeOutcome.Located;
         }
 
+        var adapted = this.types.Reference(receiver, payload, this.PlaceOrigin(handle));
         operation = new(handle, handleType, adapted, ArgumentOperationKind.PayloadProjection, ArgumentAdaptation.CrossSemanticsBorrow, AdaptedType: adapted);
         return CalleeOutcome.Formed;
     }

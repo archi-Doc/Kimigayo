@@ -1141,7 +1141,7 @@ public sealed partial class Binding
             return closed; // A projection at rest whose form is known rests no more: the rested form holds a projection alone (TyCtxt.Rested).
         }
 
-        if (form is not { Kind: BoundTypeKind.AssociatedProjection, Symbol: { } associated, Components: [var self, var reference] })
+        if (form is not { Kind: BoundTypeKind.AssociatedProjection, Components: [var self, _] })
         {
             return form;
         }
@@ -1151,35 +1151,45 @@ public sealed partial class Binding
             return this.ProjectionSpecification(form, premises, QuerySite.Nested) is { Subject: null, Type: { } item } ? item : form; // A built-in one declares none.
         }
 
-        self = this.OwnerTarget(self, premises);
+        BoundType? one = null;
+        foreach (var item in this.PathItems(form, premises))
+        {
+            if (item is null || (one is not null && !this.SameCompleteType(one, item)))
+            {
+                return form;
+            }
+
+            one = item;
+        }
+
+        return one is null ? form : parts.Part(one, OriginVariance.Covariant);
+    }
+
+    // What a projection is by each path of its Self that `premises` does not refute, none where the Self declares no conformance; null for a path that names no Type.
+    private BoundType?[] PathItems(BoundType projection, BindingScope premises)
+    {
+        var self = this.OwnerTarget(projection.Components[0], premises);
         if (self.Symbol is not { } owner || this.ConformancesOf(owner) is null)
         {
-            return form;
+            return [];
         }
 
         List<(BoundConformance Identity, BoundType Reference)> known = [];
-        this.KnownConformance(self, reference, default, known);
-        BoundType? one = null;
+        List<BoundType?> items = [];
+        this.KnownConformance(self, projection.Components[1], default, known);
         foreach (var (identity, _) in known)
         {
             foreach (var path in this.impls.PathsOf(identity))
             {
-                if (this.Unavailable(path, self, premises))
+                if (!this.Unavailable(path, self, premises))
                 {
-                    continue;
+                    items.Add(this.FormedBinding(path, new(projection.Symbol!, path.Contract)) is { } binding
+                        ? this.StoredType(this.SubstituteStoredOrigins(binding, projection.Symbol!.Declaration, (BoundOrigin[])projection.OriginArguments), self) : null);
                 }
-
-                var instance = this.FormedBinding(path, new(associated, path.Contract)) is { } binding ? this.StoredType(this.SubstituteStoredOrigins(binding, associated.Declaration, (BoundOrigin[])form.OriginArguments), self) : null;
-                if (instance is null || (one is not null && !this.SameCompleteType(one, instance)))
-                {
-                    return form;
-                }
-
-                one = instance;
             }
         }
 
-        return one is null ? form : parts.Part(one, OriginVariance.Covariant);
+        return [.. items];
     }
 
     // CalleeForm's rewrite of each part; an Origin stays as it is.

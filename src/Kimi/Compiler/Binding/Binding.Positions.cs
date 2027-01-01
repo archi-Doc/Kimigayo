@@ -460,11 +460,14 @@ public sealed partial class Binding
                     Reach(Part(part, i));
                 }
 
-                // SPEC 8.9.2 (PLAN G4280): a projection that only Origins keep from its form leads on as the form does, which has one shape whichever path gives it.
-                if (part is { Kind: BoundTypeKind.AssociatedProjection, Components: [{ IsAbstract: false }, ..] } && this.DeclaredItem(part) is { } item)
+                // SPEC 8.9.2 (PLAN G4280, G4307): a projection that its Self's paths leave open, for the Origins or for what a path waits for, leads on as each one gives it.
+                foreach (var item in part.Kind == BoundTypeKind.AssociatedProjection ? this.PathItems(part, this.EffectPremises(null)) : [])
                 {
-                    grows = item.Height > TyCtxt.KeyHeightLimit;
-                    Reach(this.WithRawLayers(item, BoundTypeKind.KeptPointer));
+                    if (item is not null)
+                    {
+                        grows |= item.Height > TyCtxt.KeyHeightLimit;
+                        Reach(this.WithRawLayers(item, BoundTypeKind.KeptPointer));
+                    }
                 }
 
                 if (this.Keeper(part) is { } schema)

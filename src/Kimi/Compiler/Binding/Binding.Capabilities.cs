@@ -578,7 +578,9 @@ public sealed partial class Binding
         }
 
         this.assumptionQueue.Clear();
-        for (var i = 0; i < evaluated.Count; i++)
+
+        // A part comes before the Type that read it first, whose record names the part's Origin.
+        for (var i = evaluated.Count - 1; i >= 0; i--)
         {
             var work = evaluated[i];
             if (!work.Coinductive || work.Result != ConstraintProof.Unknown || work.Depends)
@@ -721,30 +723,23 @@ public sealed partial class Binding
                     return CombineProof(shape.DestructorKoto is not null ? ConstraintProof.Refuted : ConstraintProof.Proven, this.StoredCapability(work, shape), true);
                 }
 
-                return this.InstanceCapability(work, this.NominalCopy(work, container));
+                // SPEC 8.6.1, 8.3.3: an opt-in holds for the arguments that its declaration's Constraints allow, so it rests on them.
+                var nominal = this.NominalCopy(work, container);
+                return nominal == ConstraintProof.Proven ? CombineProof(nominal, this.InstanceFormation(type, work.Scope, QuerySite.Nested), true) : nominal;
             }
         }
         else
         {
-            if (work.Derivation)
-            {
-                return this.StorageFormation(work, type.Symbol!);
-            }
-
+            // SPEC 8.3.3, 15.2.3, 15.3.5: a fact of structure, which waits for no Constraint of a Type it meets; a broken one has its record where it is written.
             // A layer's own Origin is its first Origin part (CapabilityPart), judged in the cases of the slot it stands at.
             var own = work.Row.StaticOrigins ? type.Origin : null;
             var origin = own is null ? ConstraintProof.Proven : this.StaticOrigin(own, work.Scope, work.Slot);
             this.ScopeReads.Origin = work.Part(type.Components.Count, origin, own, this.ScopeReads.Origin, null);
-            return this.InstanceCapability(work, CombineProof(origin, this.StructuralCapability(work), true));
+            return CombineProof(origin, this.StructuralCapability(work), true);
         }
 
-        return this.InstanceCapability(work, this.StructuralCapability(work));
+        return this.StructuralCapability(work);
     }
-
-    // The capability engine stays coinductive over structure (SPEC 15.3.5); the formation of an instance it reads is a
-    // nominal judgment, read inductively through the solver's re-entry rule (InstanceFormation, SPEC 8.6.1, 8.3.3).
-    private ConstraintProof InstanceCapability(CapabilityWork work, ConstraintProof result)
-        => result == ConstraintProof.Proven ? CombineProof(result, this.InstanceFormation(work.Type, work.Scope, QuerySite.Nested), true) : result;
 
     // A use's Copy by every opt-in of its declaration, a failed one too, with the cause its reader rests on.
     private ConstraintProof NominalCopy(CapabilityWork work, DeclarationContainerKoto container)

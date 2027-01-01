@@ -50,15 +50,20 @@ internal static partial class MirTypes
         return Destruction(types, type, cases, ref any) || MirDepths.StaysPast(entered);
     }
 
-    /// <summary>Gets whether shutdown passes over a static slot of a Type (SPEC 22.4.3): its OwnedOrigins are empty (<see cref="TyCtxt.OwnsOrigin"/>,
-    /// SPEC 15.2.3) and it holds plain values alone (<see cref="HoldsPlain"/>). Not <see cref="MayNeedDrop"/>: a raw pointer, a stored borrow and
-    /// `[0 of string]` destroy nothing, yet shutdown finishes them.</summary>
+    /// <summary>Gets a <c>drop</c> declared outside Kimi that destroying a value of a Type can run (SPEC 17.5.5), the first that its
+    /// <see cref="Destruction"/> meets, a handle's payload walked on as its View Target whatever its Dynamic Type is (SPEC 16.3.3); what
+    /// the Type does not show runs none: a Function value's environment, an abstract part and a part past the walk's bound.</summary>
     /// <param name="types">The Type context, whose instances' stored Types the walk reads.</param>
-    /// <param name="type">The Type, closed; null for a Field Binding did not substitute, a dependent of its rejection.</param>
-    /// <param name="entered">The Types met, cleared by the caller.</param>
-    /// <returns>Whether shutdown passes over the slot.</returns>
-    internal static bool PassesOver(TyCtxt types, BoundType? type, Dictionary<BoundType, byte> entered)
-        => HoldsPlain(types, type, entered) && (type is null || type.IsScalar || !types.OwnsOrigin(type));
+    /// <param name="type">The Type, as its declaration states it.</param>
+    /// <param name="entered">Scratch for the depth each Type was entered at (<see cref="MirDepths"/>), cleared first.</param>
+    /// <returns>The declaration, or null.</returns>
+    internal static Parsing.FunctionKoto? DeclaredDrop(TyCtxt types, BoundType? type, Dictionary<BoundType, byte> entered)
+    {
+        entered.Clear();
+        var finder = new DropFinder(types, entered);
+        _ = Destruction(types, type, [], ref finder);
+        return finder.Found;
+    }
 
     /// <summary>Gets what destroying a value of a Type may observe of the Origins and Loans it holds (SPEC 15.6.6, 16.3.3), as the walks'
     /// answer (<see cref="MirOutcome"/>): its <see cref="Destruction"/> reaches a struct that declares a drop, which observes all it reaches
@@ -143,7 +148,8 @@ internal static partial class MirTypes
 
     /// <summary>Gets whether a Type is a library one that declares a `drop`, which is not user-defined (SPEC 15.6.6): all it does with user
     /// values is to destroy those of the Type's arguments (SPEC 4.9.6), which its Fields hold behind raw pointers. So the
-    /// <see cref="Destruction"/> walk goes on into the arguments, and its visitors take the `drop` itself for no user-defined body.</summary>
+    /// <see cref="Destruction"/> walk goes on into the arguments, and its visitors take the `drop` itself for no user-defined body.
+    /// Kimi's `Weak`, which declares no `drop` yet, will destroy no value of its argument (SPEC 13.6.3): none of these then.</summary>
     /// <param name="type">The Type.</param>
     /// <returns>Whether it is one.</returns>
     internal static bool LibraryDrop(BoundType type) => AdtDef.Destructor(type) is { Kotonoha.Syntax.IsLibrary: true };
@@ -205,51 +211,6 @@ internal static partial class MirTypes
         return AdtDef.Base(types, type) is { } parent && Destruction(types, parent, cases, ref visitor, depth + 1);
     }
 
-    /// <summary>Gets whether a Type is a Scalar, Unit, Never or a Function Item Type, or a struct, enum, Tuple, fixed array (of any length) or
-    /// Closure without a drop whose bases, Fields, payloads, components, elements and captures all are such Types (SPEC 22.4.3), whatever their
-    /// depth: each is stored inline, so the walk ends.</summary>
-    /// <param name="types">The Type context, whose instances' stored Types the walk reads.</param>
-    /// <param name="type">The Type, closed; null for a Field Binding did not substitute, a dependent of its rejection.</param>
-    /// <param name="entered">The Types met, cleared by the caller.</param>
-    /// <returns>Whether the Type is one.</returns>
-    private static bool HoldsPlain(TyCtxt types, BoundType? type, Dictionary<BoundType, byte> entered)
-    {
-        if (type is null || type.IsScalar || !entered.TryAdd(type, 0))
-        {
-            return true;
-        }
-
-        if (AdtDef.IsInlineStorage(type) || AdtDef.Destructor(type) is not null)
-        {
-            return false;
-        }
-
-        var parts = type.Kind is BoundTypeKind.Tuple or BoundTypeKind.FixedArray or BoundTypeKind.Closure
-            ? (IReadOnlyList<BoundType?>)type.Components : AdtDef.CaseTypes(types, type);
-        if (parts is null && !AdtDef.IsStruct(type))
-        {
-            return type.Kind == BoundTypeKind.FunctionItem || ReferenceEquals(type, BoundType.Unit) || ReferenceEquals(type, BoundType.Never);
-        }
-
-        for (var i = 0; i < parts?.Count; i++)
-        {
-            if (!HoldsPlain(types, parts[i], entered))
-            {
-                return false;
-            }
-        }
-
-        for (var i = 0; AdtDef.IsStruct(type) && i < AdtDef.Count(type); i++)
-        {
-            if (!HoldsPlain(types, AdtDef.FieldType(types, type, i), entered))
-            {
-                return false;
-            }
-        }
-
-        return HoldsPlain(types, AdtDef.Base(types, type), entered);
-    }
-
     // An Array or a Dictionary: a collection, whose elements live in managed storage (the drop glue's DropGlueRow.Collection).
     private static bool Collection(BoundType type) => type.Kind is BoundTypeKind.Array or BoundTypeKind.Dictionary;
 
@@ -266,6 +227,23 @@ internal static partial class MirTypes
             MirDepths.Meet(entered, type);
             return false;
         }
+    }
+
+    // DeclaredDrop's visitor: the walk stops at the first `drop` declared outside Kimi and goes on into a handle's payload.
+    private struct DropFinder(TyCtxt types, Dictionary<BoundType, byte> entered) : IMirDestruction
+    {
+        internal Parsing.FunctionKoto? Found { get; private set; }
+
+        public readonly bool First(BoundType type, int depth) => MirDepths.Enter(entered, type, depth);
+
+        public bool Visit(BoundType type, int depth)
+        {
+            this.Found = LibraryDrop(type) ? null : AdtDef.Destructor(type);
+            return this.Found is not null ||
+                (type.Kind == BoundTypeKind.Semantics && !type.IsAbstract && Destruction(types, type.Components[0], [], ref this, depth + 1));
+        }
+
+        public readonly bool Deep(BoundType type) => false;
     }
 
     // Observation's visitor: the Join of the reported parts' outcomes, a part that may observe decided (the walk stops), an abstract part

@@ -276,6 +276,21 @@ public sealed partial class DocumentationSource
 
         // Header/Attribute-interior comments cannot become a later declaration's prelude.
         this.Suppress(SourceSpan.FromBounds(headerStart, headerEnd));
+        if (this.CommentOf(headerPosition, attributes, tokens) is { Declaration: null } comment)
+        {
+            comment.Declaration = declaration;
+            comment.DeclarationSpan = SourceSpan.FromBounds(headerStart, headerEnd);
+        }
+    }
+
+    /// <summary>Finds the comment that documents the declaration of a header (SPEC 2.3), whether or not the parser associates it.</summary>
+    /// <param name="headerPosition">The position in tokens where the header starts.</param>
+    /// <param name="attributes">The declaration's attributes.</param>
+    /// <param name="tokens">The tokens.</param>
+    /// <returns>The comment, or null.</returns>
+    internal DocumentationComment? CommentOf(int headerPosition, AttributeKoto? attributes, ReadOnlySpan<Token> tokens)
+    {
+        var headerStart = tokens[headerPosition].Span.Start;
         var candidateIndex = this.FindBefore(headerStart);
         while (candidateIndex >= 0 && (!this.comments[candidateIndex].IsRecognized || this.comments[candidateIndex].IsSuppressed))
         {
@@ -284,20 +299,15 @@ public sealed partial class DocumentationSource
 
         if (candidateIndex < 0)
         {
-            return;
+            return null;
         }
 
         var candidate = this.comments[candidateIndex];
-        if (candidate.Declaration is not null)
-        {
-            return;
-        }
-
         var headerLine = this.Source.GetPosition(headerStart).Line;
         var indent = BaseHelper.CountLeadingSpaces(this.Source.GetLineSpan(headerLine));
         if (candidate.Indent != indent)
         {
-            return;
+            return null;
         }
 
         for (var i = headerPosition - 1; i >= 0 && tokens[i].Span.End > candidate.Span.End; i--)
@@ -321,12 +331,11 @@ public sealed partial class DocumentationSource
 
             if (!inAttribute)
             {
-                return;
+                return null;
             }
         }
 
-        candidate.Declaration = declaration;
-        candidate.DeclarationSpan = SourceSpan.FromBounds(headerStart, headerEnd);
+        return candidate;
     }
 
     /// <summary>Gets optional documentation diagnostics, independently of language diagnostics.</summary>

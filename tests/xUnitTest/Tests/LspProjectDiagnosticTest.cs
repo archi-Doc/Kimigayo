@@ -504,6 +504,37 @@ public sealed class LspProjectDiagnosticTest : IDisposable
         Assert.DoesNotContain(client.Received, x => LspTestClient.IsLog(x, $"{library} (Product"));
     }
 
+    // SPEC 17.5.5, 23.4: a static whose `drop` the end of the program does not run is warned about with that `drop` as its related location: in a file
+    // alone, in a project, once for its Product and its Test unit, and in a dependency built from its sources, by its consumer's check.
+    [Fact]
+    public async Task AStaticThatIsNotDestroyedIsWarnedAboutOnce()
+    {
+        const string Source = "public struct Log\n    public init() => ()\n    drop => ()\npublic group Held\n    public let log: Log = Log.init()\n";
+        const string Tested = Source + "#Test\nfunc check()\n    _ = Held.log@ref\n    $expect(true)\n";
+        this.WriteProject("Lib", ("lib.kimi", Source), "PackageId=\"lib\" PackageVersion=\"1\"");
+        var project = this.WriteProject("App", ("main.kimi", Tested), string.Empty, "Lib={PackageId=\"lib\" PackageVersion=\"1\" Project=\"../Lib/Lib.kimiproj\"}");
+        var resolution = DependencyResolver.Resolve(project, TestInputs.Disk(), TargetProfile.Windows.Target, Compilation.CurrentLanguageVersion, TestContext.Current.CancellationToken);
+        DependencyLock.Update(DependencyLock.PathForProject(project), resolution, TestContext.Current.CancellationToken); // A check never restores.
+        var (alone, main, library) = (this.PathOf("Alone.kimi"), this.PathOf("App", "main.kimi"), this.PathOf("Lib", "lib.kimi"));
+        await using var client = new LspTestClient();
+        await client.InitializeAsync(capabilities: Related);
+        await client.OpenAsync(alone, Source + "public func main() => ()\n");
+        await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{alone} (Product {TargetProfile.Windows.Target}): Completed"));
+        await client.OpenAsync(main, Tested);
+        await client.ReceiveAsync(x => LspTestClient.IsLog(x, $"{project} (Test {TargetProfile.Windows.Target}): Completed"));
+        await client.HoverAsync(main, 0, 0); // Its answer follows every list of the results adopted before it.
+        foreach (var path in new[] { alone, main, library })
+        {
+            var list = client.Received.Last(x => LspTestClient.IsPublish(x, LspTestClient.Uri(path))).GetProperty("params").GetProperty("diagnostics");
+            var record = Assert.Single(list.EnumerateArray());
+            Assert.Equal((nameof(DiagnosticCode.StaticNotDestroyed_Kd), 2), (record.GetProperty("code").GetString(), record.GetProperty("severity").GetInt32()));
+            Assert.Equal(4, record.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32());
+            var related = Assert.Single(record.GetProperty("relatedInformation").EnumerateArray());
+            Assert.Equal("declaration: this `drop` does not run", related.GetProperty("message").GetString());
+            Assert.Equal(2, related.GetProperty("location").GetProperty("range").GetProperty("start").GetProperty("line").GetInt32());
+        }
+    }
+
     // SPEC 23.4: a document of two projects has one list, in which an error of both stands once beside an error of one; when a project goes,
     // the other's list stays.
     [Fact]

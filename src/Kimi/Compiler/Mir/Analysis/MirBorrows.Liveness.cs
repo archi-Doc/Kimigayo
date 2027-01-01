@@ -42,7 +42,7 @@ internal sealed partial class MirBorrows
     {
         var statements = this.body.Statements;
         MirDataflow.Grow(ref this.touched, statements.Length + this.body.Blocks.Length);
-        (this.touchCount, this.asks) = (0, false);
+        (this.touchCount, this.asks, this.lanes) = (0, false, 1);
         MirDataflow.Grow(ref this.asked, (moves.Paths.Length + 63) >> 6);
         this.asked.AsSpan(0, (moves.Paths.Length + 63) >> 6).Clear();
         MirDataflow.Grow(ref this.unsure, (moves.Paths.Length + 63) >> 6);
@@ -102,6 +102,7 @@ internal sealed partial class MirBorrows
         {
             if (delivery.Deep || delivery.Spots < delivery.End)
             {
+                this.lanes = 2;
                 this.Touched(use.First, use.End, Drops);
                 this.asks |= use.Asks;
                 MirDataflow.Apply(this.asked, 1, use.First, use.End, set: use.Asks ? 1 : 0, clear: 0);

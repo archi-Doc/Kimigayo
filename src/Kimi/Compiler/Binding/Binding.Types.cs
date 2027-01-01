@@ -574,7 +574,7 @@ public sealed partial class Binding
             }
 
             HirTables.WriteSymbol(syntax, symbol);
-
+            this.projectionUses.Add((syntax, self, search.Reference!, false));
             return this.ApplyFamily(syntax, this.ProjectionIdentity(self, symbol, search.Reference!), scope) is { } applied ? this.NormalizedProjection(applied, scope) : null;
         }
 
