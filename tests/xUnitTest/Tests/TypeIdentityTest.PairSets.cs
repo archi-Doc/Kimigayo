@@ -42,10 +42,10 @@ public partial class TypeIdentityTest
     public void WhatIsSaidOfAnElementIsSaidOfItsPair(string signature, string body)
         => Assert.Equal(string.Empty, PairSetCodes($"func f{signature}\n    {body}\n"));
 
-    // SPEC 8.3.4: only what is said counts; that `s/U` is `U` never proves its own ground (`V is U`, `V` a whole thing), the head of a constructed Type (a
-    // struct's, also as the Element that a binding selects, or another pair's) is a compared attribute (8.2.3), and a set that two Contracts empty is the declaration's Error.
+    // SPEC 8.3.4: only what is said counts; that `s/U` is `U` never proves its own ground (`V is U`, `V` a whole thing), an identity with a constructed Type (a
+    // struct, also as the Element that a binding selects, or another pair) gives `s` no premise (8.2.3, Compared attributes), and a set that two Contracts empty is the declaration's Error.
     // The third row from the end is one of the Errors that nothing tells since DECISIONS Q170 (UC265): what is said of `V` leaves `ref`, so `Stock<s/U>` is read as `Stock<ref/U>`.
-    // Fail-before: the fourth row from the end was accepted. The rows of Card and Shelf<i32> pass before and must: an earlier form of the rule accepted them.
+    // Fail-before: the fourth and the second row from the end were accepted. The rows of Card and Shelf<i32> pass before and must: an earlier form of the rule accepted them.
     [Theory]
     [InlineData("<s/U, S, V>(source: ref/S, viewer: ref/V) -> (s/U, s/U)", "S is Source\n    S.(Source).Element is s/U\n    V is Lent<S.(Source).Element>\n    let item: s/U = source.read()\n    return (item, item)", "ComparisonLoanConflict_Kd")]
     [InlineData("<s/U, S, V>(source: ref/S, viewer: ref/V)", ViewedElement + "var item: s/U = source.read()\n    let below: uniq/U = item@follow@uniq\n    _ = below", "SharedPathAccess_Kd")]

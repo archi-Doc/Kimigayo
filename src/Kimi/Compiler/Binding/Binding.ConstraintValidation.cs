@@ -102,8 +102,8 @@ public sealed partial class Binding
     private static SemanticsMask CasesOf(SemanticsMask admitted) => admitted == SemanticsMask.None ? SemanticsMask.All : admitted;
 
     // SPEC 8.2.3, 8.3.4: whether a Semantics fact speaks of the pair `whole`: it is about it, or about an abstract Type that `classes` make one with it
-    // (SemanticsClasses, MakesOne). The head of a constructed Type, another pair's among them, is a compared attribute: it agrees without that identity
-    // (PairHead) or not at all, so a fact about it says nothing of the pair.
+    // (SemanticsClasses, MakesOne). An identity with a constructed Type, another pair among them, gives the pair's Semantics no premise: their heads agree
+    // without that identity (PairHead) or not at all.
     private static bool SpeaksOf(BoundConstraint fact, BoundType whole, IdentityClasses? classes)
         => SemanticsSubject(fact) is { } subject && (ReferenceEquals(subject, whole) || classes?.MakesOne(subject, whole) == true);
 

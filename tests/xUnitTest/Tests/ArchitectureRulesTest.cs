@@ -342,7 +342,7 @@ public class ArchitectureRulesTest
         "Binding.ContractSolver.Rows.cs:IndexNormalized=1 key", // Q-1666: a leaf row whose subject the view reads as it is written is filed already
         "Binding.ContractSolver.cs:AddRows=1 key", // Q-1666: a subject that is its class's key has one key
         "Binding.ContractSolver.cs:SameClass=1 key",
-        "Binding.ContractSolver.cs:SpokenVerdict=1 declared", // PLAN G4070: SemanticsPremise's comparison, moved: the pair binder that a failed premise names
+        "Binding.ContractSolver.cs:SpokenVerdict=1 declared", // PLAN G4070: the pair binder that a failed premise names
         "Binding.ContractSolver.cs:SpokenVerdict=1 key",
         "Binding.ContractSolver.cs:SpokenVerdict=1 sufficient", // PLAN G4070: an identity whose two sides the view's form made one, which reads no set
         "Binding.ContractSolver.cs:Supply=1 sufficient", // Q-1666: an identity whose two sides the view's form made one

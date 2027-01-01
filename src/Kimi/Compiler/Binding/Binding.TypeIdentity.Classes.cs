@@ -77,7 +77,7 @@ public sealed partial class Binding
         private bool meetProvisional;
         private (BoundType X, BoundType Y, int First) innermost; // the innermost walked Function pair and the start of its own entries in `correspondence`
         private bool closed; // Close ended: the congruence index holds the final partition (ClassOf reads it)
-        private int reading; // the meets of its readers in progress (Reading)
+        private int reading; // the meets of its readers and its own questions about a pair in progress (Reading)
         private Koto? rests; // what the first pair of Origins that Same passed because one of them rests, rests on (Rests)
         private bool freeAside; // whether two Origins that no Function Type quantifies count as one (SameButForFreeOrigins)
         private int restTest = -1; // the projection node RestingPass tests (RestingClass records it as a reader), else -1
@@ -1919,7 +1919,8 @@ public sealed partial class Binding
         // disjoint outer Semantics (`owner` for a Type that is no Semantics layer, another pair's admitted set; an empty set is disjoint
         // from every one) differ; where the heads
         // may agree the components decide in that case: one head on both sides decomposes, and a head that varies compares them too
-        // while the identity stays Unproven (the premise-error row 4). A pair layer admitting one Semantics never meets (Add, Target).
+        // while the identity stays Unproven (the premise-error row 4). A pair layer admitting one Semantics
+        // is its target (Add, Target) and meets only until PairGrounds asked.
         // Every pair layer reaches it, the original `s/T` included (its one component is its target, Arity).
         private byte PairMeet(BoundType x, BoundType y)
         {
@@ -1932,7 +1933,7 @@ public sealed partial class Binding
         // no form of 8.2.3's table (Unsupported). An empty admitted set on either side is 8.3.4's Error (8.3.1's contradictory
         // evidence) and disjoint from every set, and a pair differs from another form where its admitted set is disjoint from the other's
         // outer Semantics (8.2.3): Conflict, decided before the other tests read the sets (one binder's shared head, MayBeItsTarget). A layer whose binder
-        // admits one Semantics is no pair here (Target).
+        // admits one Semantics is a pair here only until PairGrounds asked (PairMeet).
         private (byte Head, BoundType Pair, BoundType Other, BoundType Target, BoundType? Component) PairHead(BoundType x, BoundType y)
         {
             var (pair, other) = x.IsPairLayer ? (x, y) : (y, x);
@@ -2351,8 +2352,8 @@ public sealed partial class Binding
         private int ListedRoot(BoundType type)
             => this.ClassOf(type) is var root && root >= 0 && this.PremiseError(root) == One && !this.incompleteClass[root] ? root : -1;
 
-        // A node is added with its subterms; one that is read as another Type (Target) is that one from the start: joined with it, a node too,
-        // and no constructor (no head, no proper part, no cycle edge).
+        // A node is added with its subterms; one that is read as another Type (Target) is that one from the start, a pair layer
+        // under `pairGrounds` from PairGrounds on: joined with it, a node too, and no constructor (no head, no proper part, no cycle edge).
         private int Add(BoundType type)
         {
             if (this.node.TryGetValue(type, out var n))
