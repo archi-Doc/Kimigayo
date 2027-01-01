@@ -42,10 +42,10 @@ internal static class AnswerText
             var (here, elsewhere) = (new List<string>(), new List<string>());
             Tell("NOT CHECKED", answer.NotChecked, here, elsewhere);
             Tell("EDITED", answer.Edited, here, elsewhere);
+            Tell("CHANGED", answer.Changed, here, elsewhere);
             Tell("DIAGNOSTICS", answer.Diagnostics, here, elsewhere);
             Tell("NO LONGER REPORTED", answer.Gone, here, elsewhere);
             Tell("REPAIRED", answer.Repaired, here, elsewhere);
-            Tell("CHANGED", answer.Changed, here, elsewhere);
             Tell("FILES READ", answer.Files, here, elsewhere);
             Line($"{(part.From == new AnswerPlace(0, 1).ToString() ? "PART" : "NEXT PART")} of an answer, cut at {Number(maximum, "character")}. Here: {string.Join(", ", here)}. Not here: {string.Join(", ", elsewhere)}.");
             Line(part.Next is { } next ? $"For the rest call try with {Request(next)}\n" : "This is the last part.\n");
@@ -88,6 +88,11 @@ internal static class AnswerText
             List(text, edited, Invariant($"EDITED ({edited.Count}), places and - lines are those of state {edited.Since}, + lines the candidate's:"), string.Empty, static (x, _) => Of(x));
         }
 
+        if (answer.Changed is { } changed)
+        {
+            List(text, changed, Invariant($"CHANGED ({changed.Count}) on the disk since you were last told of each:"), "CHANGED on the disk since you were last told: none.", static (x, _) => $"{x.File}: {(x.Change == FileChange.Added ? "new" : x.Change == FileChange.Removed ? "gone" : "changed")}");
+        }
+
         var found = answer.Diagnostics;
         List(text, found, Invariant($"DIAGNOSTICS ({found.Count}){(answer.Units.Length == 1 ? string.Empty : ", each once, with the units that gave it")}:"), "DIAGNOSTICS: none.", (x, i) => Invariant($"{(i == (found.First ?? 1) ? string.Empty : "\n")}{i}. {Of(x)}"));
         if (answer.Gone is { } gone)
@@ -98,12 +103,6 @@ internal static class AnswerText
         if (answer.Repaired is { } repaired)
         {
             List(text, repaired, Invariant($"REPAIRED ({repaired.Count}), each as state {repaired.Since} offers it; what it requires was open there, and the check above is its only proof:"), string.Empty, static (x, _) => Of(x));
-        }
-
-        if (answer.Changed is { } changed)
-        {
-            var since = $"since state {changed.Since}, the last one shown as the disk's now";
-            List(text, changed, Invariant($"CHANGED ({changed.Count}) {since}:"), $"CHANGED {since}: none.", static (x, _) => $"{x.File}: {(x.Change == FileChange.Added ? "new" : x.Change == FileChange.Removed ? "gone" : "changed")}");
         }
 
         if (answer.Files is { } files)

@@ -103,13 +103,13 @@ public sealed class McpAnswerTest
     {
         var records = Enumerable.Range(0, 40).Select(static i => Record("E" + i) with { Note = new string('n', (i * 7) % 200) }).ToArray();
         var changed = Enumerable.Range(0, 30).Select(static i => (Path.Combine(Folder, $"changed{i:00}.kimi"), true, i % 2 == 0)).ToArray();
-        var whole = Create(Unit(CheckMode.Product, records)) with { Changed = TryAnswer.Create(Check(Unit(CheckMode.Product)), "0123456789ab", App, null, ("0123456789ab", changed), null).Changed };
+        var whole = Create(Unit(CheckMode.Product, records)) with { Changed = TryAnswer.Create(Check(Unit(CheckMode.Product)), "0123456789ab", App, null, changed, null).Changed };
         List<string> codes = [], files = [];
         TryArguments? next = new(whole.Project, Base: "0123456789ab");
         for (var parts = 0; next is not null; parts++)
         {
             Assert.InRange(parts, 0, 60);
-            var (text, json) = AnswerPage.Cut(whole with { State = new("0123456789ab", true) }, next, maximum);
+            var (text, json) = AnswerPage.Cut(whole with { State = new("0123456789ab", true) }, next, out _, maximum);
             var part = JsonSerializer.Deserialize(json, McpJsonContext.Plain.TryAnswer)!;
             McpTestClient.AssertForms(JsonElement.Parse(json), text, maximum);
             codes.AddRange((part.Diagnostics.Items ?? []).Select(static x => x.Code));
@@ -130,12 +130,12 @@ public sealed class McpAnswerTest
     {
         var whole = Create(Unit(CheckMode.Product, Record("A"), Record("B") with { Note = new string('n', 5_000) }, Record("C"))) with { State = new("0123456789ab", true) };
         var asked = new TryArguments(whole.Project, Base: "0123456789ab");
-        Assert.Contains("\"start\":\"diagnostics:2\"", AnswerPage.Cut(whole, asked, 2_000).Json, StringComparison.Ordinal);
-        var failure = Assert.Throws<TryException>(() => AnswerPage.Cut(whole, asked with { Start = "diagnostics:2" }, 2_000)).Failure;
+        Assert.Contains("\"start\":\"diagnostics:2\"", AnswerPage.Cut(whole, asked, out _, 2_000).Json, StringComparison.Ordinal);
+        var failure = Assert.Throws<TryException>(() => AnswerPage.Cut(whole, asked with { Start = "diagnostics:2" }, out _, 2_000)).Failure;
         Assert.Equal((TryFailureKind.TooLarge, "diagnostics:3"), (failure.Failure, failure.Next!.Start));
         var (text, json) = AnswerPage.Cut(failure);
         McpTestClient.AssertForms(JsonElement.Parse(json), text, AnswerPage.Maximum);
-        Assert.Contains("\"code\":\"C\"", AnswerPage.Cut(whole, failure.Next, 2_000).Json, StringComparison.Ordinal);
+        Assert.Contains("\"code\":\"C\"", AnswerPage.Cut(whole, failure.Next, out _, 2_000).Json, StringComparison.Ordinal);
     }
 
     // Of several proposals every one shows its verdict, its counts and its request, and as many diagnostics as its share holds: one that is too large leaves the
@@ -176,7 +176,7 @@ public sealed class McpAnswerTest
     {
         var users = Enumerable.Range(0, 190).Select(static i => new NotCheckedItem(UncheckedKind.Project, $"C:/{new string('u', 50)}/{i:000}.kimiproj", null));
         var whole = Create(Unit(CheckMode.Product)) with { State = new("0123456789ab", true), NotChecked = AnswerList<NotCheckedItem>.Of(users) };
-        var (text, json) = AnswerPage.Cut(whole, new(whole.Project, Base: "0123456789ab"));
+        var (text, json) = AnswerPage.Cut(whole, new(whole.Project, Base: "0123456789ab"), out _);
         McpTestClient.AssertForms(JsonElement.Parse(json), text, AnswerPage.Maximum);
         Assert.InRange(text.Length, AnswerPage.Maximum - 200, AnswerPage.Maximum);
     }
@@ -250,8 +250,9 @@ public sealed class McpAnswerTest
         Assert.Equal([new("a", "b", "c"), new("a", Content: "b"), new("a", Create: "b"), new("a", Delete: true), new("a", As: "0123456789ab"), new(Repair: new("0123456789ab", "t", true, CheckMode.Test, 17, 1)), new(New: "b", Declaration: "G.a"), new("c", "d", string.Empty, Declaration: "G.a", Part: DeclarationPart.Body)], Assert.Single(TryArguments.Read(JsonElement.Parse(edits)).Edits!));
         Assert.Equal(TryArguments.MaximumProposals, schema.GetProperty("properties").GetProperty("edits").GetProperty("maxItems").GetInt32());
         Assert.Equal(["document", "declaration", "part", "quote", "new", "content", "create", "delete", "as", "repair"], schema.GetProperty("properties").GetProperty("edits").GetProperty("items").GetProperty("items").GetProperty("properties").EnumerateObject().Select(static x => x.Name));
+        Assert.Equal(WrittenEdit.Parts, schema.GetProperty("properties").GetProperty("edits").GetProperty("items").GetProperty("items").GetProperty("properties").GetProperty("part").GetProperty("enum").EnumerateArray().Select(static x => x.GetString()));
         Assert.Single(Regex.Matches(TryTool.Description, $"The {HeldStates.Maximum} states last asked for are kept, over all projects\\.")); // Said once, where a client reads first.
-        foreach (var list in (string[])["notChecked", "edited", "diagnostics", "gone", "repaired", "changed", "files"])
+        foreach (var list in (string[])["notChecked", "edited", "changed", "diagnostics", "gone", "repaired", "files"])
         {
             Assert.Equal(list + ":7", AnswerPlace.Read(list + ":7").ToString());
         }
@@ -271,7 +272,7 @@ public sealed class McpAnswerTest
 
     private static string AssertForms(TryAnswer answer)
     {
-        var (text, json) = AnswerPage.Cut(answer with { State = new("0123456789ab", true) }, new(answer.Project, Base: "0123456789ab"));
+        var (text, json) = AnswerPage.Cut(answer with { State = new("0123456789ab", true) }, new(answer.Project, Base: "0123456789ab"), out _);
         McpTestClient.AssertForms(JsonElement.Parse(json), text, AnswerPage.Maximum);
         return text;
     }

@@ -12,7 +12,7 @@ using Xunit;
 namespace XunitTest;
 
 // SPEC 23.4, 23.5: the tool `try` as an AI client uses it: which project, which state, what it says of the check, of what was not checked and of what changed.
-public sealed class McpTryTest : IDisposable
+public sealed partial class McpTryTest : IDisposable
 {
     private const string Target = "x86_64-pc-windows-msvc";
     private const string Linux = "x86_64-unknown-linux-musl";
@@ -183,13 +183,13 @@ public sealed class McpTryTest : IDisposable
         this.Write("App/new.kimi", "func three() -> i32 => 3\n");
         var (second, _) = await client.TryAsync(new { project = "App" });
         Assert.False(second.GetProperty("accepted").GetBoolean());
-        Assert.Equal((Number(first), 2), (second.GetProperty("changed").GetProperty("since").GetString(), second.GetProperty("changed").GetProperty("count").GetInt32()));
+        Assert.Equal(2, second.GetProperty("changed").GetProperty("count").GetInt32());
         Assert.Equal(["main.kimi Changed", "new.kimi Added"], Changed(second));
 
         var (third, thirdText) = await client.TryAsync(new { project = "App" });
         Assert.Equal(Number(second), Number(third));
         Assert.Empty(Changed(third));
-        Assert.Contains($"\nCHANGED since state {Number(second)}, the last one shown as the disk's now: none.\n", thirdText, StringComparison.Ordinal);
+        Assert.Contains("\nCHANGED on the disk since you were last told: none.\n", thirdText, StringComparison.Ordinal);
 
         // An earlier state is what it was, and what was asked for in between is no state of the disk to compare with.
         var (old, oldText) = await client.TryAsync(new { project = "App", @base = Number(first) });
@@ -199,7 +199,7 @@ public sealed class McpTryTest : IDisposable
         this.Write("App/main.kimi", Valid);
         File.Delete(this.At("App/new.kimi"));
         var (back, _) = await client.TryAsync(new { project = "App" });
-        Assert.Equal((Number(first), Number(second)), (Number(back), back.GetProperty("changed").GetProperty("since").GetString()));
+        Assert.Equal(Number(first), Number(back));
         Assert.Equal(["main.kimi Changed", "new.kimi Removed"], Changed(back));
         Assert.True(back.GetProperty("accepted").GetBoolean());
     }
@@ -336,6 +336,8 @@ public sealed class McpTryTest : IDisposable
         var (again, _) = await client.TryAsync(new { project = "A" });
         Assert.Equal(Number(first), Number(again));
         Assert.False(again.TryGetProperty("changed", out _));
+        this.Write("A/main.kimi", Valid + "// 2\n");
+        Assert.Equal(["main.kimi Changed"], await Told(client, "A"));
     }
 
     // A state outlives its files: its answers go on, by the request that an answer named, when the folder is gone.
@@ -378,7 +380,7 @@ public sealed class McpTryTest : IDisposable
         await client.TryAsync(new { project = "App" });
         this.Write("App/main.kimi", string.Concat(Enumerable.Range(0, errors).Select(static i => $"func f{i}(value: i32) -> bool => value + {i}\n")));
         var (part, text) = await client.TryAsync(new { project = "App" });
-        Assert.StartsWith("PART of an answer, cut at 20,000 characters. Here: NOT CHECKED (all 1), DIAGNOSTICS (1 to ", text, StringComparison.Ordinal);
+        Assert.StartsWith("PART of an answer, cut at 20,000 characters. Here: NOT CHECKED (all 1), CHANGED (all 1), DIAGNOSTICS (1 to ", text, StringComparison.Ordinal);
         this.Write("App/main.kimi", Valid);
         var lines = new List<int>();
         var changed = new List<string>();
@@ -428,7 +430,7 @@ public sealed class McpTryTest : IDisposable
         Assert.Equal(
             """
             REJECTED: 3 errors, 0 warnings.
-            State #2: the files on the disk now.
+            State #1: the files on the disk now.
             Project C:/work/App/App.kimiproj, target x86_64-pc-windows-msvc, Debug false. Files are named from C:/work/App.
             Product: rejected, 2 errors, 0 warnings.
             Test: rejected, 3 errors, 0 warnings.
@@ -437,6 +439,9 @@ public sealed class McpTryTest : IDisposable
             - Target x86_64-unknown-linux-musl.
             - Nothing was built or run.
             Looked for projects that use this one below C:/work (without bin, obj, links and names that begin with '.'), to the end: 1 project file looked at.
+
+            CHANGED (1) on the disk since you were last told of each:
+            App.kimiproj: changed
 
             DIAGNOSTICS (3), each once, with the units that gave it:
             1. error ComparisonLoanConflict_Kd, Language, in Product and Test
@@ -461,7 +466,7 @@ public sealed class McpTryTest : IDisposable
               main.kimi:7:20 to 7:20: insert '@move'
               verified: Take
               requires: UsageLegality, the edited operation and every later use of name satisfy the initialization, Loan and lifetime conditions
-              as an edit: {"repair":"#2:x86_64-pc-windows-msvc:false:Product:2:1"}
+              as an edit: {"repair":"#1:x86_64-pc-windows-msvc:false:Product:2:1"}
 
             3. error TypeMismatch_Kd, Language, in Test
             t.kimi:3:13 to 3:14
@@ -470,10 +475,7 @@ public sealed class McpTryTest : IDisposable
               |             ^ expected bool, found integer literal
             facts: actual = integer literal, expected = bool
 
-            CHANGED (1) since state #1, the last one shown as the disk's now:
-            App.kimiproj: changed
-
-            FILES READ (3): not listed. For their names and SHA-256 call try with {"project":"C:/work/App/App.kimiproj","target":"x86_64-pc-windows-msvc","base":"#2","start":"files:1"}
+            FILES READ (3): not listed. For their names and SHA-256 call try with {"project":"C:/work/App/App.kimiproj","target":"x86_64-pc-windows-msvc","base":"#1","start":"files:1"}
 
             """.ReplaceLineEndings("\n"),
             this.Neutral(text));
@@ -540,13 +542,9 @@ public sealed class McpTryTest : IDisposable
     private static void DependencyLock(string project)
         => Kimi.DependencyLock.Update(Kimi.DependencyLock.PathForProject(project), Kimi.DependencyResolver.Resolve(project, TestInputs.Disk(), Target, Compilation.CurrentLanguageVersion), TestContext.Current.CancellationToken);
 
-    // The folder as C:/work, and each state by the order in which the text's client met it.
+    // The folder as C:/work, and the one state that the text names as #1.
     private string Neutral(string text)
-    {
-        var numbers = Regex.Matches(text, "\\b[0-9a-f]{12}\\b").Select(static x => x.Value).Distinct().ToList();
-        numbers.Sort((x, y) => text.LastIndexOf(x, StringComparison.Ordinal).CompareTo(text.LastIndexOf(y, StringComparison.Ordinal))); // The state compared with stands above the last request.
-        return numbers.Select(static (x, i) => (x, i)).Aggregate(text.Replace(this.Spelled(string.Empty), "C:/work", StringComparison.Ordinal), static (x, y) => x.Replace(y.x, "#" + (y.i + 1), StringComparison.Ordinal));
-    }
+        => text.Replace(this.Spelled(string.Empty), "C:/work", StringComparison.Ordinal).Replace(Assert.Single(Regex.Matches(text, "\\b[0-9a-f]{12}\\b").Select(static x => x.Value).Distinct()), "#1", StringComparison.Ordinal);
 
     private string At(string file) => Path.GetFullPath(Path.Combine(this.directory, file));
 

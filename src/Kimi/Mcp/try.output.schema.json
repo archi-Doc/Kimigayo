@@ -57,12 +57,31 @@
                   "taken": { "$ref": "#/$defs/shownText", "description": "The lines that stood there, without those at both ends that given has too, whatever their line ends. Absent where none is left." },
                   "given": { "$ref": "#/$defs/shownText", "description": "The lines that stand there in the candidate, likewise. Edited or ReplacedWhole without taken and given: only line ends or the byte order mark differ." },
                   "leftAbove": {
-                    "description": "Lines that stay directly above what an edit by declaration took; excerpt is the first one. Comment: line comments above a declaration that it deletes. Directive: the #if lines of the declaration that it replaces, which control only the first item of the new text.",
+                    "description": "Lines that stay directly above what an edit by declaration took; excerpt is the first one. Comment: line comments above the declaration that it deletes, replaces or puts a text before. Directive: the #if lines of the declaration that it replaces, which control only the first item of the new text.",
                     "type": "array",
                     "minItems": 1,
                     "items": { "type": "object", "required": ["edit", "what", "at", "excerpt"], "additionalProperties": false, "properties": { "edit": { "type": "integer", "minimum": 1 }, "what": { "enum": ["Comment", "Directive"] }, "at": { "$ref": "#/$defs/place" }, "excerpt": { "$ref": "#/$defs/excerptLine" } } }
                   }
                 }
+              }
+            }
+          }
+        },
+        "changed": {
+          "description": "The files that stand otherwise on the disk than you were last told, each since the answer that told it: one that no answer named yet stays in the list. Absent where there is nothing to compare with, which is the first answer on a project and the first one after its last kept state was released, and where base was named without start.",
+          "type": "object",
+          "required": ["count"],
+          "additionalProperties": false,
+          "properties": {
+            "count": { "$ref": "#/$defs/count" },
+            "first": { "$ref": "#/$defs/first" },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["file", "change"],
+                "additionalProperties": false,
+                "properties": { "file": { "type": "string" }, "change": { "enum": ["Changed", "Added", "Removed"] } }
               }
             }
           }
@@ -81,26 +100,6 @@
           "required": ["count"],
           "additionalProperties": false,
           "properties": { "count": { "$ref": "#/$defs/count" }, "since": { "$ref": "#/$defs/number", "description": "The state that was edited; it stands with items." }, "first": { "$ref": "#/$defs/first" }, "items": { "type": "array", "items": { "$ref": "#/$defs/repair" } } }
-        },
-        "changed": {
-          "description": "The files that differ from the state that was last shown as the disk's, of those that both states speak of; absent where there is none, and where base was named.",
-          "type": "object",
-          "required": ["count"],
-          "additionalProperties": false,
-          "properties": {
-            "count": { "$ref": "#/$defs/count" },
-            "since": { "$ref": "#/$defs/number", "description": "That state; it stands with items." },
-            "first": { "$ref": "#/$defs/first" },
-            "items": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "required": ["file", "change"],
-                "additionalProperties": false,
-                "properties": { "file": { "type": "string" }, "change": { "enum": ["Changed", "Added", "Removed"] } }
-              }
-            }
-          }
         },
         "files": {
           "description": "The files that were read. Their names and hashes are listed only by the request in next.",
@@ -294,7 +293,7 @@
                       }
                     }
                   },
-                  "parts": { "type": "array", "items": { "enum": ["whole", "signature", "body", "before", "after", "end"] }, "description": "The parts of the declaration that can be edited in place of the one asked for." },
+                  "parts": { "type": "array", "items": { "enum": ["whole", "signature", "body", "before", "after", "end"] }, "description": "The parts of the declaration that can be used in place of the one asked for." },
                   "gaps": {
                     "description": "Of NoDeclaration: the searched documents that could not be read whole, so it may stand there all the same.",
                     "type": "object",
