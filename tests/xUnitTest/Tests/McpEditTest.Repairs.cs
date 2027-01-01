@@ -106,7 +106,7 @@ public sealed partial class McpEditTest
 
             DIAGNOSTICS: none.
 
-            NO LONGER REPORTED (1), as state #1 has them, at their places there:
+            NO LONGER REPORTED (1), as state #1 has them, at their places there, without repairs, notes and related places:
             1. error TransferRequired_Kd, Language, in Product and Test
             main.kimi:2:16 to 2:20
             A bare Place is never moved; @move is the only spelling that transfers it
@@ -379,7 +379,7 @@ public sealed partial class McpEditTest
                 this.Write("there/" + name, Apply(programs[i], repair.GetProperty("edits")));
                 var (candidate, said) = Call(here, new { project = name, target = Windows, @base = state, edits = new object[][] { [new { repair = text }] } });
                 var (written, _) = Call(there, new { project = name, target = Windows });
-                Assert.Equal((Number(written), written.GetProperty("units").GetRawText(), written.GetProperty("diagnostics").GetRawText()), (Number(candidate), candidate.GetProperty("units").GetRawText(), Regex.Replace(candidate.GetProperty("diagnostics").GetRawText(), "\"(stayed|new)\":\\[[^]]*\\],", string.Empty)));
+                Assert.Equal((Number(written), written.GetProperty("units").GetRawText(), Listed(written)), (Number(candidate), candidate.GetProperty("units").GetRawText(), Listed(candidate)));
                 Assert.Equal(repair.GetRawText(), Assert.Single(candidate.GetProperty("repaired").GetProperty("items").EnumerateArray()).GetRawText());
                 Assert.Contains($"\n  as an edit: {{\"repair\":\"{text}\"}}\n", said, StringComparison.Ordinal);
                 Assert.StartsWith("RepairOfAnotherCheck: ", Refused(Call(here, new { project = name, target = Linux, @base = state, edits = new object[][] { [new { repair = text }] } })), StringComparison.Ordinal);
@@ -399,6 +399,10 @@ public sealed partial class McpEditTest
             sent?.Invoke();
             return (JsonElement.Parse(json), text);
         }
+
+        // Every diagnostic in full, without the words of a comparison and without the order that they give.
+        static string Listed(JsonElement json) => json.GetProperty("diagnostics").GetProperty("count").GetRawText() +
+            (json.GetProperty("diagnostics").TryGetProperty("items", out var items) ? string.Join('\n', items.EnumerateArray().Select(static x => Regex.Replace(x.GetRawText(), "\"(stayed|new)\":\\[[^]]*\\],", string.Empty)).Order(StringComparer.Ordinal)) : string.Empty);
 
         // The places are lines and characters of the program; the edits stand in their order.
         static string Apply(string program, JsonElement edits)

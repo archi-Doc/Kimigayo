@@ -145,11 +145,12 @@ internal sealed record TryAnswer
             }
         }
 
-        return merged;
+        // What is new is what a comparison is asked for, and a part or a proposal's share may hold few.
+        return [.. merged.OrderBy(static x => x.New is null)];
     }
 }
 
-/// <summary>The answer to several proposals: what is the same for all, once, and each with its state, its verdict and its counts, and the first of its diagnostics
+/// <summary>The answer to several proposals: what is the same for all, once, and each with its state, its verdict and its counts, and its diagnostics, the new ones first
 /// (<see cref="AnswerPage"/>).</summary>
 /// <param name="From">The state on which each was made, by itself.</param>
 /// <param name="NotChecked">What no check looked at; what only some left out stands with them.</param>

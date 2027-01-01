@@ -52,7 +52,7 @@ internal static class AnswerPage
             throw TryException.Refuse(RefusalReason.StartPastTheEnd, "start", Invariant($"The answer has no place {start}: that list has {counts[start.List]} entries."));
         }
 
-        var (shown, best) = Fill(1, counts[start.List..].Sum() - start.Item + 1, maximum, Form) ?? throw new TryException(new(TryFailureKind.TooLarge, Invariant($"The entry {start} alone makes an answer longer than {maximum} characters.")) { Next = At(1).Next });
+        var (shown, best) = Fill(1, counts[start.List..].Sum() - start.Item + 1, (maximum, maximum), Form) ?? throw new TryException(new(TryFailureKind.TooLarge, Invariant($"The entry {start} alone makes an answer longer than {maximum} characters.")) { Next = At(1).Next });
         named = At(shown).Page.Changed?.Items ?? [];
         return best;
 
@@ -108,12 +108,14 @@ internal static class AnswerPage
     public static (string Text, string Json) Cut(ProposalsAnswer whole, int maximum = Maximum)
     {
         var (all, count) = (whole.Proposals, whole.Proposals.Length);
-        var (used, common) = Filled(whole.NotChecked.Count, maximum / (count + 1), x => whole with { NotChecked = First(whole.NotChecked, x), Proposals = [] });
-        var share = ((maximum - used) / count) - 1;
-        return Form(common with { Proposals = Array.ConvertAll(all, x => Filled(x.Diagnostics.Count, used + share, y => common with { Proposals = [x with { Diagnostics = First(x.Diagnostics, y) }] }).Part.Proposals[0]) });
+        var (used, common) = Filled(whole.NotChecked.Count, (maximum / (count + 1), maximum / (count + 1)), x => whole with { NotChecked = First(whole.NotChecked, x), Proposals = [] });
+        var bounds = (WithShare(used.Text), WithShare(used.Json)); // Each form by itself: what they have in common is not of one length in both.
+        return Form(common with { Proposals = Array.ConvertAll(all, x => Filled(x.Diagnostics.Count, bounds, y => common with { Proposals = [x with { Diagnostics = First(x.Diagnostics, y) }] }).Part.Proposals[0]) });
 
-        (int Length, ProposalsAnswer Part) Filled(int most, int bound, Func<int, ProposalsAnswer> part)
-            => Fill(0, most, bound, x => Form(part(x))) is var (taken, (text, json)) ? (Math.Max(text.Length, json.Length), part(taken)) :
+        int WithShare(int length) => length + ((maximum - length) / count) - 1;
+
+        ((int Text, int Json) Lengths, ProposalsAnswer Part) Filled(int most, (int Text, int Json) bounds, Func<int, ProposalsAnswer> part)
+            => Fill(0, most, bounds, x => Form(part(x))) is var (taken, (text, json)) ? ((text.Length, json.Length), part(taken)) :
                 throw new TryException(new(TryFailureKind.TooLarge, Invariant($"What an answer says of {count} proposals in any case is longer than {maximum} characters: send fewer in one call.")));
 
         static (string Text, string Json) Form(ProposalsAnswer part) => (AnswerText.Of(part), JsonSerializer.Serialize(part, McpJsonContext.Plain.ProposalsAnswer));
@@ -127,8 +129,8 @@ internal static class AnswerPage
     {
         var edits = failure.Edits?.Items ?? [];
         var most = Math.Max(failure.Projects?.Items!.Length ?? 0, edits.Max(static x => x.Places?.Items!.Length) ?? 0);
-        return Fill(1, most, Maximum, taken => Form(failure with { Projects = First(failure.Projects, taken), Edits = Shown(edits.Length, taken) }))?.Best ??
-            Fill(1, edits.Length, Maximum, taken => Form(failure with { Projects = null, Edits = Shown(taken, 1) }))?.Best ??
+        return Fill(1, most, (Maximum, Maximum), taken => Form(failure with { Projects = First(failure.Projects, taken), Edits = Shown(edits.Length, taken) }))?.Best ??
+            Fill(1, edits.Length, (Maximum, Maximum), taken => Form(failure with { Projects = null, Edits = Shown(taken, 1) }))?.Best ??
             Form(new(failure.Failure, failure.Message, failure.Reason, failure.Argument));
 
         AnswerList<FailedEdit>? Shown(int count, int places) => failure.Edits is null ? null : failure.Edits with { Items = Array.ConvertAll(edits[..count], x => x with { Places = First(x.Places, places) }) };
@@ -142,7 +144,7 @@ internal static class AnswerPage
 
     // The form with the most entries that fits, and their number, or null where not even the least does. Whole forms are measured: what is behind a cut decides how
     // the cut is told, so no sum of the entries' sizes is the size of the answer.
-    private static (int Taken, (string Text, string Json) Best)? Fill(int least, int most, int maximum, Func<int, (string Text, string Json)> form)
+    private static (int Taken, (string Text, string Json) Best)? Fill(int least, int most, (int Text, int Json) maximum, Func<int, (string Text, string Json)> form)
     {
         var best = form(most);
         if (Fits(best))
@@ -167,6 +169,6 @@ internal static class AnswerPage
 
         return fitting < least ? null : (fitting, best);
 
-        bool Fits((string Text, string Json) x) => x.Text.Length <= maximum && x.Json.Length <= maximum;
+        bool Fits((string Text, string Json) x) => x.Text.Length <= maximum.Text && x.Json.Length <= maximum.Json;
     }
 }

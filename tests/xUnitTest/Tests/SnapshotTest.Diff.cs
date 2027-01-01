@@ -11,8 +11,9 @@ namespace XunitTest;
 // Settled design 6.7: the difference of two states as changes, each with the state that it is made from; and how two texts differ.
 public sealed partial class SnapshotTest
 {
-    // For each block of changed lines the range that is left without the common beginning and end: unchanged lines between two changes are in none, a line that is
-    // added beside an equal one is that line alone, and neither a character nor a CRLF is divided. An unchanged line whose end is of another kind is its end.
+    // For each block of changed lines, or each line of one that has as many as before, the range that is left without the common beginning and end: unchanged lines
+    // between two changes are in none, a line that is added beside an equal one is that line alone, and neither a character nor a CRLF is divided. An unchanged line
+    // whose end is of another kind is its end.
     [Theory]
     [InlineData("a\nb\n", "a\nb\n", "")]
     [InlineData("a\nb\nc\nd\ne\n", "x\nb\nc\nd\ny\n", "0+1=x 8+1=y")]
@@ -25,6 +26,9 @@ public sealed partial class SnapshotTest
     [InlineData("x\nr\n", "r\ny\nr\n", "0+1=r\\ny")]
     [InlineData("r\nr\ns\ns\n", "s\nr\nr\n", "0+0=s\\n 4+4=")]
     [InlineData("x\na\na\ny\n", "z\na\na\nw\n", "0+1=z 6+1=w")]
+    [InlineData("s(x)\ns(1)\n", "s(x + 1)\ns(1 + x)\n", "3+0= + 1 8+0= + x")]
+    [InlineData("s(x)\r\n\ns(1)", "s(y)\n1\ns(2)\n", "2+4=y)\\n 6+0=1 9+2=2)\\n")]
+    [InlineData("s(x)\ns(1)\n", "s(y)\ns(2)\ns(3)\n", "2+6=y)\\ns(2)\\ns(3")]
     [InlineData("x\na\ny\n", "z\na\nv\na\nw\n", "0+1=z 4+1=v\\na\\nw")]
     [InlineData("a\nb\nc\nd\n", "c\nd\na\nb\n", "0+4= 8+0=a\\nb\\n")]
     [InlineData("s = \"😀\"", "s = \"😁\"", "5+2=😁")]
