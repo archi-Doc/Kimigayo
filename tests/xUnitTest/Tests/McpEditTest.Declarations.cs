@@ -82,6 +82,7 @@ public sealed partial class McpEditTest
         Assert.Equal(
             """{"at":{"file":"main.kimi","line":4,"character":6,"endLine":4,"endCharacter":11},"excerpt":{"line":4,"text":"func total(x: i32) -> i32 => x","start":5,"length":5},"document":"main.kimi","declaration":"total(i32)"}""",
             places.GetProperty("items")[2].GetRawText());
+        Assert.Equal(["at", "excerpt"], places.GetProperty("items")[0].EnumerateObject().Select(static x => x.Name));
 
         foreach (var place in places.GetProperty("items").EnumerateArray().Where(static x => x.TryGetProperty("declaration", out _)))
         {
@@ -304,5 +305,13 @@ public sealed partial class McpEditTest
         Assert.Contains("- #if linux\n- // two\n- func a() => 1\n\\ Edit 2 leaves the comment above it: Util.kimi:1:1 to 2:1\n1 | // one\n  | ^^^^^^\n", text, StringComparison.Ordinal);
         Assert.Equal("Comment", json.GetProperty("edited").GetProperty("items")[1].GetProperty("leftAbove")[0].GetProperty("what").GetString());
         Assert.False(json.GetProperty("edited").GetProperty("items")[0].TryGetProperty("leftAbove", out _));
+
+        // Each stands in the entry of its own change, and in no other of the file, nor of another file at the same lines.
+        this.Write("App/Util.kimi", "// one\nfunc a() => 1\nfunc b() => 1\nfunc c() => 1\nfunc d() => 1\nfunc e() => 1\n// two\nfunc f() => 1\n");
+        state = await this.Take(client);
+        (json, _) = await Edit(client, state, new { declaration = "a", @new = string.Empty }, new { declaration = "G.one", @new = string.Empty }, new { declaration = "f", @new = string.Empty });
+        Assert.Equal(
+            ["Util.kimi:2 1:1", "Util.kimi:8 3:7", "main.kimi:2 "],
+            json.GetProperty("edited").GetProperty("items").EnumerateArray().Select(static x => $"{x.GetProperty("at").GetProperty("file")}:{x.GetProperty("at").GetProperty("line")} {(x.TryGetProperty("leftAbove", out var left) ? string.Join(" ", left.EnumerateArray().Select(static y => $"{y.GetProperty("edit")}:{y.GetProperty("at").GetProperty("line")}")) : string.Empty)}").Order(StringComparer.Ordinal));
     }
 }
