@@ -12,24 +12,37 @@ namespace Kimi.Compiler;
 // Where the declarations of one text are written: what the tree cannot say, since a merged container is one node for its fragments and a
 // declaration whose header cannot be read has none. The parser keeps it, asked for alone.
 // Input: the calls while one document is read: the lexer's for each literal or comment that is not closed (Unclosed), then the parser's,
-// which are the hook of every written declaration (TokenReader.Declare), each #if (Control), the end of each item (Parser.ParseItems) and
+// which are the hook of every written declaration (TokenReader.Declare), each access word that no production takes (Bar), each accessor's
+// header (Head), each #if (Control), the end of each item (Parser.ParseItems) and
 // each item that could not be read (Omit). Output: the declarations by Start, and the #if directives by theirs (Directives): an entry for
 // each #if, so two above one item end together; where the item could not be read (Omit), its entry ends with what was skipped for it.
 // A #case has none: without its line another arm would be selected, and a #switch whose arm is emptied is an Error.
 // Invariants: two ranges are apart or one holds the other; a parse that nobody asks (Compilation.Declarations is null) pays nothing.
-// Prohibitions: no node, no kind, no exclusion and no enclosing declaration in a record; a reader asks the tree, or the ranges.
+// Prohibitions: no node, no kind, no exclusion and no enclosing declaration in a record; a reader asks the tree, or the ranges. Until its
+// item ends, and no longer, the list holds a declaration's node beside its record: the node alone knows its clauses (Clauses).
 
 /// <summary>Where one written declaration and its parts stand. <see cref="Start"/>, <see cref="Header"/> and <see cref="End"/> are the
 /// layout's and always exact; the other parts are a recovery's where it is <see cref="Guessed"/>.</summary>
 /// <param name="header">The start of its header's line: the first modifier, or else the introducer.</param>
 /// <param name="name">Its Name.</param>
-internal sealed class WrittenDeclaration(int header, SourceSpan name)
+/// <param name="access">Its access word.</param>
+internal sealed class WrittenDeclaration(int header, SourceSpan name, ModifierKind? access)
 {
     /// <summary>Gets or sets the start of the first token of its item, an Attribute's or a directive's, or of its documentation comment (SPEC 2.3).</summary>
     public int Start { get; set; }
 
+    /// <summary>Gets the documentation comment that stands directly above it, in excluded syntax too, which has no documentation (SPEC 2.3); empty without one.</summary>
+    public SourceSpan Comment { get; init; }
+
+    /// <summary>Gets its Attributes, in the order of the text.</summary>
+    public SourceSpan[] Attributes { get; init; } = [];
+
     /// <summary>Gets the start of its header's line behind Attributes and directives: the first modifier, or else the introducer.</summary>
     public int Header => header;
+
+    /// <summary>Gets the access word that it writes, <see cref="ModifierKind.NoModifier"/> where it writes none and so has the default (SPEC 9.4.1); null where its
+    /// production takes none, such as a Case, a requirement, an override or a local function.</summary>
+    public ModifierKind? Access => access;
 
     /// <summary>Gets its Name as written, a path whole; empty for an item that could not be read as a declaration.</summary>
     public SourceSpan Name => name;
@@ -47,6 +60,10 @@ internal sealed class WrittenDeclaration(int header, SourceSpan name)
     /// empty without one.</summary>
     public SourceSpan Body { get; set; }
 
+    /// <summary>Gets or sets what its body holds of its contract, in the order of the text: its Constraints, Origin clauses, effect bounds and conditional
+    /// conformances, and the header of each accessor. An associated Type is a declaration of its own.</summary>
+    public WrittenClause[] Clauses { get; set; } = [];
+
     /// <summary>Gets or sets the end of its last token.</summary>
     public int End { get; set; }
 
@@ -54,6 +71,12 @@ internal sealed class WrittenDeclaration(int header, SourceSpan name)
     /// is not closed ends it, so that its Name, lists, signature and body are a recovery's.</summary>
     public bool Guessed { get; set; }
 }
+
+/// <summary>Where one clause of a declaration stands: a line of its body that says what its use may rely on, whether or not a directive excludes it.</summary>
+/// <param name="Start">Its start.</param>
+/// <param name="End">Its end, behind its effect bounds; of a conditional conformance, that of its conditions.</param>
+/// <param name="BlockEnd">The end of the block of a conditional conformance, whose members it has as its premise (SPEC 8.8.1); else <paramref name="End"/>.</param>
+internal readonly record struct WrittenClause(int Start, int End, int BlockEnd);
 
 /// <summary>Where one written <c>#if</c> stands, and what it controls: the item or the block below its line (SPEC 19.1).</summary>
 /// <param name="Start">The start of its <c>#</c>.</param>
@@ -65,10 +88,12 @@ internal readonly record struct WrittenDirective(int Start, int ConditionEnd, in
 internal sealed class WrittenDeclarations
 {
     private readonly List<WrittenDeclaration> items = [];
-    private readonly Stack<WrittenDeclaration> open = []; // Each within the one before it.
+    private readonly Stack<(WrittenDeclaration Record, Koto Node)> open = []; // Each within the one before it.
     private readonly List<WrittenDirective> directives = [];
     private readonly Stack<WrittenDirective> controlling = []; // Each within the one before it or above the same item, without its End.
     private readonly Dictionary<int, SourceSpan> unclosed = []; // What each literal that is not closed took, by the end of its one token.
+    private readonly HashSet<int> barred = []; // The headers of the items whose production takes no access word.
+
 
     /// <summary>Gets the declarations, each before those it holds.</summary>
     public IReadOnlyList<WrittenDeclaration> Items => this.items;
@@ -107,21 +132,39 @@ internal sealed class WrittenDeclarations
     /// <param name="reader">The reader, where the body follows or none does.</param>
     /// <param name="declaration">The declaration, a function's for its parameters.</param>
     /// <param name="name">Its Name.</param>
+    /// <param name="modifier">The modifiers that its item took.</param>
+    /// <param name="attributes">Its Attributes.</param>
     /// <param name="generics">Its generic list.</param>
     /// <param name="comment">Its documentation comment.</param>
-    internal void Open(in TokenReader reader, Koto declaration, SourceSpan name, List<TypeKoto>? generics, DocumentationComment? comment)
+    internal void Open(in TokenReader reader, Koto declaration, SourceSpan name, ModifierKind modifier, AttributeKoto? attributes, List<TypeKoto>? generics, DocumentationComment? comment)
     {
         var header = reader.TokenSpanAt(reader.HeaderPosition).Start;
         var ahead = reader;
-        this.open.Push(new(header, name)
+        var written = new List<SourceSpan>();
+        for (; attributes is not null; attributes = attributes.AttributeChain)
         {
+            written.Add(attributes.Span);
+        }
+
+        this.open.Push((new(header, name, this.barred.Contains(header) ? null : modifier.ExtractAccessibilityModifiers())
+        {
+            Comment = comment?.Span ?? default,
+            Attributes = [.. written.OrderBy(static x => x.Start)],
             Start = comment?.Span.Start ?? header,
             Generics = generics?.Select(static x => x.Span).ToArray(),
             Parameters = declaration is FunctionKoto { IsDestructor: false } function ? function.Parameters.Select(static x => x.Type.Span).ToArray() : null,
             SignatureEnd = this.EndOf(reader.PreviousSyntaxEnd),
             Body = ahead.TryConsume(TokenKind.EqualsGreaterThan) || ahead.TrySkipSeparatorsTo(TokenKind.StartBlock) ? new(this.StartOf(ahead.CurrentTokenRange), 0) : default,
-        });
+        }, declaration));
     }
+
+    /// <summary>Takes that the production of the item at the reader has no access word.</summary>
+    /// <param name="reader">The reader, before the item takes its prefix.</param>
+    internal void Bar(in TokenReader reader) => this.barred.Add(reader.TokenSpanAt(reader.HeaderPosition).Start);
+
+    /// <summary>Takes the header of an accessor in the body of the Property that is open.</summary>
+    /// <param name="header">The header.</param>
+    internal void Head(SourceSpan header) => this.open.Peek().Record.Clauses = [.. this.open.Peek().Record.Clauses, new(header.Start, header.End, header.End)];
 
     /// <summary>Opens the entry of an <c>#if</c>; the end of the item in front of which it stands closes it.</summary>
     /// <param name="start">The start of its <c>#</c>.</param>
@@ -138,12 +181,13 @@ internal sealed class WrittenDeclarations
             this.directives.Add(this.controlling.Pop() with { End = this.EndOf(end) });
         }
 
-        if (!this.open.TryPeek(out var item) || item.Header < start)
+        if (!this.open.TryPeek(out var declared) || declared.Record.Header < start)
         {
             return; // It declared nothing; an enclosing declaration's record stays open.
         }
 
         this.open.Pop();
+        var (item, node) = declared;
         item.Start = Math.Min(item.Start, start);
         item.End = this.EndOf(end);
         if (item.Body.Start < item.End && item.Body != default)
@@ -157,14 +201,24 @@ internal sealed class WrittenDeclarations
             (item.SignatureEnd, item.Body) = (item.End, default);
         }
 
+        // The node of a container has the clauses of the fragments before this one, too.
+        item.Clauses = [.. Clauses.Of(node).Concat(Clauses.InDirectives(node))
+            .Where(x => x is not IsKoto { IsAssociatedConstraint: true } && x.Akind != KotoKind.AssociatedType && item.Header <= x.Span.Start)
+            .Select(Place).Concat(item.Clauses).OrderBy(static x => x.Start)];
         this.items.Add(item);
         if (this.open.TryPeek(out var outer))
         {
-            Debug.Assert(outer.Header < start, "An item is at most one declaration.");
-            if (item.Start < outer.Body.Start)
+            Debug.Assert(outer.Record.Header < start, "An item is at most one declaration.");
+            if (item.Start < outer.Record.Body.Start)
             {
-                outer.Body = new(item.Start, 0); // A comment is no token, so the hook did not see the first member's.
+                outer.Record.Body = new(item.Start, 0); // A comment is no token, so the hook did not see the first member's.
             }
+        }
+
+        static WrittenClause Place(Koto clause)
+        {
+            var conditions = clause is SyntaxFormKoto { Akind: KotoKind.ConditionalConformance } conditional ? conditional.Operands[1] : clause;
+            return new(clause.Span.Start, conditions.Span.End, clause.Span.End);
         }
     }
 
@@ -177,7 +231,7 @@ internal sealed class WrittenDeclarations
         if (header < end)
         {
             // Else a closer that the lexer inserted is the whole item, and nothing is written.
-            this.items.Add(new(header, default) { Start = header, SignatureEnd = end, End = end });
+            this.items.Add(new(header, default, null) { Start = header, SignatureEnd = end, End = end });
         }
     }
 
