@@ -24,8 +24,7 @@ struct Pair<T>
         return self.second@uniq
 
 // A generic Constraint borrows the element that indexing selects.
-func firstPlace<S>(items: ref/S) -> ref{items}/S.Element
-    S is Indexable<isize>
+func firstPlace<S is Indexable<isize>>(items: ref/S) -> ref{items}/S.Element
     return items[0]@ref
 
 func show(text: ref/string) => Console.writeLine(text)

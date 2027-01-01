@@ -7,8 +7,7 @@ struct Point
 
 func label(n: i32, name: ref/string) -> string => "n=\(n), name=\(name)!"
 
-func show<T>(value: ref/T) -> string
-    T is Utf8Format
+func show<T is Utf8Format>(value: ref/T) -> string
     return "<\(value)>"
 
 func print(n: i64) => Console.writeLine("My number is \(n)")

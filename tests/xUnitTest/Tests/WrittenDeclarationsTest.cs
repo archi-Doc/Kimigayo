@@ -116,6 +116,7 @@ public sealed class WrittenDeclarationsTest
     [InlineData("struct Account\n    public\n        let id: i32\n        let name: string\n    private\n        let balance: i32\n    /// s\n    #Test\n    func show(self: ref/Self) => ()\n    public\n    func g() => ()", false, "Account: [struct Account] {public / let id: i32 / let name: string / private / let balance: i32 / /// s / #Test / func show(self: ref/Self) => () / public / func g() => ()}", "?: [public / let id: i32 / let name: string]", "?: [private / let balance: i32]", "show(ref/Self): /// s / #Test / [func show(self: ref/Self)] {()}", "g(): public / [func g()] {()}")]
     [InlineData("struct S\n    func g() => )\n    func h() => else\n    let x: i32", false, "S: [struct S] {func g() => ) / func h() => else / let x: i32}", "g()?: [func g() =>]", "?: [)]", "h()?: [func h() =>]", "?: [else]", "x: [let x: i32]")]
     [InlineData("func f(x: (i32), y: ((i32) -> i32), w: (i32)?) -> Box<Box<i32>>=> g(x)", true, "f((i32), ((i32) -> i32), (i32)?): [func f(x: (i32), y: ((i32) -> i32), w: (i32)?) -> Box<Box<i32>>] {g(x)}")]
+    [InlineData("struct Box<T is Copy and P,\n    U is not Q> : B\n    let x: T\nfunc f<s/T, V is P and\n    Copy, length N>(x: V) -> V => x\nenum E<T is P>\n    One(T)", true, "Box<T, U>: [struct Box<T is Copy and P, / U is not Q> : B] {let x: T}", "x: [let x: T]", "f<s/T, V, length N>(V): [func f<s/T, V is P and / Copy, length N>(x: V) -> V] {x}", "E<T>: [enum E<T is P>] {One(T)}", "One: [One(T)]")]
     [InlineData("enum E\n    a\u0301\n    Red junk\n    Blue\n        1", false, "E: [enum E] {a\u0301 / Red junk / Blue / 1}", "?: [a\u0301]", "Red?: [Red junk]", "Blue: [Blue] {1}")]
     [InlineData("func f() =>\nfunc g() => \"\\(func () -> i32\n    func h() => 1\n    h()\n)\"", false, "f()?: [func f() =>]", "g(): [func g()] {\"\\(func () -> i32 / func h() => 1 / h() / )\"}", "h(): [func h()] {1}")]
     public void EachRuleOfTheRecordHolds(string source, bool complete, params string[] expected)
@@ -164,7 +165,7 @@ public sealed class WrittenDeclarationsTest
     [InlineData("Array.kimi", "public init(! repeating: T", 3, 1, 1)]
     [InlineData("Array.kimi", "drop\n        unsafe\n            let storage: raw/T = self.array.data\n            Storage.destroyValues<T>((storage + self.position)", 5, 1, 4)]
     [InlineData("Formatting.kimi", "internal var hint", 2, 1, 1)]
-    [InlineData("Core.kimi", "public struct Range<", 80, 1, 73)]
+    [InlineData("Core.kimi", "public struct Range<", 78, 1, 71)]
     [InlineData("../../../docs/examples/ConstructorInference/ConstructorInference.kimi", "drop =>", 1, 1, 1)]
     public void ARealDeclarationHasItsLines(string file, string header, int whole, int signature, int body)
     {
@@ -275,7 +276,8 @@ public sealed class WrittenDeclarationsTest
             enclosing.Push(item);
             if (written.Complete)
             {
-                Check((item.Generics ?? []).All(static x => x.Length != 0) && (item.Generics ?? []).All(x => Edge(x, "<,", ",>")), $"a generic list of {Text(item.Name)}");
+                // Behind an entry the next one begins, the list ends, or the slot's requirement does ("is").
+                Check((item.Generics ?? []).All(static x => x.Length != 0) && (item.Generics ?? []).All(x => Edge(x, "<,", ",>i")), $"a generic list of {Text(item.Name)}");
                 Check((item.Parameters ?? []).All(x => Edge(x, "(,:!", ",)=!")), $"a parameter list of {Text(item.Name)}");
             }
         }

@@ -56,8 +56,7 @@ struct Job
 A call passes the task of the innermost enclosing function, anonymous functions included, by writing `task;` first in its argument list: `foo(task; x)`, `bar(task;)`. A call writes the task argument exactly when its callee (the selected declaration, Function Type or Callable signature) has a task slot. A construction, a qualified Case construction and a base initializer have a callee without a task slot. The task argument may be written only when the innermost enclosing function has a task slot, and not directly in a default expression or in the body of a Deferred Block that the function registers. A function expression inside them has its own Function Boundary and may pass its own task slot ([§7.7.1](07-functions-and-callable-values.md#771-syntax-and-inference), [§16.1.1](16-scope-exit-and-destruction.md#1611-deferred-control-boundary)). Cleanup therefore never suspends. When the callee has a task slot and the call's first argument is the Name `task` resolving to no binding, as in `foo(task, x)` or `foo(task)`, the call is a missing task argument.
 
 ```kimi
-func runAll<F>(task; jobs: ref/Array<F>) -> ()
-    F is Callable<(task;) -> ()>
+func runAll<F is Callable<(task;) -> ()>>(task; jobs: ref/Array<F>) -> ()
     for job in jobs
         job(task;)
 
@@ -86,8 +85,7 @@ contract Fetcher
 Implementation identification ([§8.6.3](08-generics-constraints-and-contracts.md#863-implementation-matching)), specialization target identification ([§8.13.1](08-generics-constraints-and-contracts.md#8131-declaration-and-target)), callable signature compatibility and common Function Type conversion ([§10.7](10-overload-resolution-and-inference.md#107-callable-signature-compatibility)), known- and fixed-signature matching ([§10.5](10-overload-resolution-and-inference.md#105-inference-boundaries), [§10.8](10-overload-resolution-and-inference.md#108-generic-argument-inference)) and Function Type identity ([§3.2.1](03-types-and-values.md#321-callable-value-types)) require both sides to have a task slot or neither; the remaining parameters compare as before. An implementation that never suspends satisfies a requirement with a task slot by declaring one.
 
 ```kimi
-func runLater<F>(body: F) -> ()
-    F is Callable<owner, (i32) -> ()>
+func runLater<F is Callable<owner, (i32) -> ()>>(body: F) -> ()
     body@move(0)
 
 func caller(task; delay: Time.Duration) -> ()
@@ -113,8 +111,7 @@ contract Source
     func take(task; self: uniq/Self) -> u32
         effect confined
 
-func show<S>(task; source: uniq/S) -> ()
-    S is Source
+func show<S is Source>(task; source: uniq/S) -> ()
     let text = Settings.greeting@ref
     _ = source.take(task;)      // Error: a task call; `confined` does not exclude other tasks.
     inspect(text)
