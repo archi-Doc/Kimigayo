@@ -33,6 +33,6 @@
         }
       }
     },
-    "start": { "type": "string", "pattern": "^(notChecked|edited|diagnostics|gone|repaired|changed|files):[1-9][0-9]*$", "description": "Where an answer goes on, as an answer named it; it needs base and never stands with edits." }
+    "start": { "type": "string", "pattern": "^(notChecked|edited|changed|diagnostics|gone|repaired|files):[1-9][0-9]*$", "description": "Where an answer goes on, as an answer named it; it needs base and never stands with edits." }
   }
 }

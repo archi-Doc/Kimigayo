@@ -54,13 +54,13 @@ internal sealed record TryAnswer
 
     public AnswerList<EditedItem>? Edited { get; init; }
 
+    public AnswerList<ChangedItem>? Changed { get; init; }
+
     public required AnswerList<DiagnosticItem> Diagnostics { get; init; }
 
     public AnswerList<DiagnosticItem>? Gone { get; init; }
 
     public AnswerList<RepairItem>? Repaired { get; init; }
-
-    public AnswerList<ChangedItem>? Changed { get; init; }
 
     public required AnswerList<FileItem>? Files { get; init; }
 
@@ -72,10 +72,10 @@ internal sealed record TryAnswer
     /// <param name="number">The state's number, by which its repairs are asked for.</param>
     /// <param name="project">The project.</param>
     /// <param name="below">The other projects, or null where none can use this one.</param>
-    /// <param name="shown">The state last shown as the disk's, its number and what differs from it; null for an answer that does not tell it.</param>
+    /// <param name="changed">The files that are otherwise on the disk than the client last knew them; null for an answer that does not tell it.</param>
     /// <param name="compared">The state with whose records these are compared, its number and the difference of each unit; null for none.</param>
     /// <returns>The answer, without what the server's own state decides: what the state is, what is released and the requests that go on.</returns>
-    public static TryAnswer Create(SnapshotCheck check, string number, SourceIdentity project, ProjectsBelow? below, (string Number, (string File, bool Was, bool Is)[] Changed)? shown, (string Number, UnitDifference[] Units)? compared)
+    public static TryAnswer Create(SnapshotCheck check, string number, SourceIdentity project, ProjectsBelow? below, (string File, bool Was, bool Is)[]? changed, (string Number, UnitDifference[] Units)? compared)
     {
         var units = check.Document.Units;
         var unit = units[0].Unit;
@@ -96,9 +96,9 @@ internal sealed record TryAnswer
             Tests = check.Tests == TestPresence.Yes ? null : check.Tests,
             NotChecked = AnswerList<NotCheckedItem>.Of(check.NotChecked(below?.UsersOf(project) ?? []).Select(static x => new NotCheckedItem(x.Kind, x.Kind == UncheckedKind.Project ? SourceIdentity.Spelling(x.Name!) : x.Name, x.Known ? null : false))),
             LookedBelow = LookedBelow.Of(below),
+            Changed = changed is null ? null : AnswerList<ChangedItem>.Of(changed.Select(x => new ChangedItem(Name(x.File, folder), !x.Was ? FileChange.Added : x.Is ? FileChange.Changed : FileChange.Removed))),
             Diagnostics = AnswerList<DiagnosticItem>.Of(diagnostics),
             Gone = gone is [] ? null : new(gone.Count, [.. gone], Since: compared?.Number),
-            Changed = shown is not var (since, changed) ? null : AnswerList<ChangedItem>.Of(changed.Select(x => new ChangedItem(Name(x.File, folder), !x.Was ? FileChange.Added : x.Is ? FileChange.Changed : FileChange.Removed))) with { Since = since },
             Files = AnswerList<FileItem>.Of(units.SelectMany(static x => x.Inputs.Select(y => (File: y, x.Unit.Mode))).GroupBy(static x => x.File.Path, SourceIdentity.PathComparer)
                 .Select(x => new FileItem(Name(x.Key, folder), x.First().File.Sha256, [.. x.Select(static y => y.Mode)]))),
         };
@@ -205,7 +205,7 @@ internal readonly record struct UnitVerdict(CheckMode Mode, CheckOutcome Outcome
 /// <param name="Count">The whole number.</param>
 /// <param name="Items">The shown entries; null where this part does not show the list.</param>
 /// <param name="First">The number of the first shown entry, counted from 1; null for 1.</param>
-/// <param name="Since">The state that a list of changed files compares with.</param>
+/// <param name="Since">The earlier state from which a list of edits, of repairs or of records that are no longer reported is told; null for another list.</param>
 /// <param name="Next">The request that shows the list, where no part shows it unasked.</param>
 /// <typeparam name="T">The entries' type.</typeparam>
 internal sealed record AnswerList<T>(int Count, T[]? Items, int? First = null, string? Since = null, TryArguments? Next = null)

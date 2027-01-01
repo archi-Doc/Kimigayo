@@ -68,7 +68,8 @@ internal sealed class TryTool(ClientStates client)
             var (below, earlier) = ((ProjectsBelow?)null, (CheckUnitResult[]?)null);
             var answers = states.ConvertAll(Answer);
             asked = asked with { Project = answers[0].Project, From = compared is null ? null : after.Number(project, compared.Id) };
-            var (text, json) = answers is [var one] ? AnswerPage.Cut(one, asked with { Base = one.State.Number }) : AnswerPage.Cut(ProposalsAnswer.Of([.. answers], asked));
+            ChangedItem[] named = [];
+            var (text, json) = answers is [var one] ? AnswerPage.Cut(one, asked with { Base = one.State.Number }, out named) : AnswerPage.Cut(ProposalsAnswer.Of([.. answers], asked));
             return (text, json, false, () =>
             {
                 client.Keep(project, after, released);
@@ -78,12 +79,12 @@ internal sealed class TryTool(ClientStates client)
                     (state.Candidate, state.Seen) = (state.Candidate || changes is not null, state.Seen || now);
                 }
 
-                project.Shown = now ? basis.Snapshot : project.Shown;
+                project.Known.Tell(basis.Snapshot, now, named.Select(x => SourceIdentity.FromPath(Path.Combine(Path.GetDirectoryName(project.Input.Value)!, x.File))));
                 project.Made = asked.Edits is not null ? [.. states.Select(static x => x.State.Id)] : now && project.Made.Contains(basis.Id) ? [] : project.Made;
             });
 
             // The whole answer on a state. A continuation shows more of the one that was begun, which is not made again. Only an answer about the disk's state
-            // tells what changed: since the one that was last shown as the disk's, also where it is the same.
+            // tells what changed: what is otherwise than the client last knew it, also where that is nothing.
             TryAnswer Answer(AskedState x)
             {
                 var (state, number, edited) = (x.State, after.Number(project, x.State.Id), x.Changes is null ? null : after.Number(project, basis.Id));
@@ -95,7 +96,7 @@ internal sealed class TryTool(ClientStates client)
                         number,
                         project.Input,
                         session.IsProjectFile ? below ??= ProjectsBelow.Look(client.Folder, stop) : null,
-                        now && project.Shown is { } shown ? (after.Number(project, shown.Id), state.Snapshot.ChangedSince(shown)) : null,
+                        now ? project.Known.ChangedIn(state.Snapshot) : null,
                         compared is null ? null : (after.Number(project, compared.Id), UnitDifference.Of(compared.Snapshot, earlier ??= Earlier(compared.Snapshot), state.Snapshot, check.Document.Units, compared == basis ? x.Changes : null))) with
                     {
                         Edited = x.Changes is null ? null : AnswerList<EditedItem>.Of(EditedItem.Of(x.Changes, Path.GetDirectoryName(project.Input.Value)!)) with { Since = edited },

@@ -36,7 +36,7 @@ internal sealed record UnitDifference(CheckMode Mode, NotCompared? Reason, bool[
     /// <returns>The units that one of the two has.</returns>
     public static UnitDifference[] Of(Snapshot from, CheckUnitResult[] before, Snapshot to, CheckUnitResult[] after, IReadOnlyList<PathChange>? made)
     {
-        var (changes, edits) = (made ?? [.. to.Since(from)], new Dictionary<SourceIdentity, TextEdit[]>());
+        var (changes, edits) = (made ?? [.. to.Since(from.States)], new Dictionary<SourceIdentity, TextEdit[]>());
         return [.. before.Concat(after).Select(static x => x.Unit.Mode).Distinct().Order().Select(x => Compare(x, Array.Find(before, y => y.Unit.Mode == x), Array.Find(after, y => y.Unit.Mode == x)))];
 
         UnitDifference Compare(CheckMode mode, CheckUnitResult? earlier, CheckUnitResult? later)

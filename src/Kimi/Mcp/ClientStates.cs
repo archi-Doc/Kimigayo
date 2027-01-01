@@ -17,8 +17,8 @@ internal sealed class OpenedProject(SourceIdentity input)
 
     public Session Session { get; } = new(input);
 
-    /// <summary>Gets or sets the state that an answer last showed as the disk's, with which the next one compares.</summary>
-    public Snapshot? Shown { get; set; }
+    /// <summary>Gets what the client last knew of each file on the disk, with which an answer on the disk's state compares.</summary>
+    public KnownFiles Known { get; } = new();
 
     /// <summary>Gets or sets the identities of the candidates that the last call with edits made, until an answer shows one of them as the disk's state.</summary>
     public string[] Made { get; set; } = [];

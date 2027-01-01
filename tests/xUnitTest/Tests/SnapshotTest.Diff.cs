@@ -136,7 +136,7 @@ public sealed partial class SnapshotTest
         folder.Delete();
         var after = session.Take();
         Assert.NotEqual(before.Id, after.Id);
-        Assert.Empty(after.ChangedSince(before));
+        Assert.Empty(after.ChangedSince(before.States));
         var change = Assert.Single(session.Diff(before, after).Changes);
         Assert.Equal((this.In("sub/t.kimi"), DocumentChange.Unchanged), (change.File, Assert.Single(change.Parts()).Change));
         Assert.Equal(after.Id, session.Prepare(before, [new DocumentEdit.Put(change)]).Candidate!.Id);

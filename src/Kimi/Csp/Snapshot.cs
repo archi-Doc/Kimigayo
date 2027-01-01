@@ -78,9 +78,7 @@ internal sealed class Snapshot
     /// <summary>Tells what the state says of a file: what it holds of it, or that it is absent where the listing of its folder leaves it out.</summary>
     /// <param name="file">The file.</param>
     /// <returns>The state, or null where it does not speak of the file.</returns>
-    public InputState? StateOf(SourceIdentity file)
-        => this.States.GetValueOrDefault(InputKey.File(file)) ??
-            (InputKey.TryGetListing(file, out var listing) && this.States.GetValueOrDefault(listing)?.Names?.Contains(file.Value, SourceIdentity.PathComparer) == false ? Left : null);
+    public InputState? StateOf(SourceIdentity file) => StateOf(this.States, file);
 
     /// <summary>Tells whether the catalogue gives each of the inputs with the same identity, so that a check which read these alone gives the same
     /// result here.</summary>
@@ -99,26 +97,30 @@ internal sealed class Snapshot
         return true;
     }
 
-    /// <summary>Finds the files whose state is another one than in an earlier state of the project, of those that both speak of. A state speaks of a file that it
+    /// <summary>Finds the files whose state is another one than in an earlier catalogue of the project, of those that both speak of. A catalogue speaks of a file that it
     /// holds, and of one that the listing of its folder leaves out; so a project file that breaks does not say that every source is gone.</summary>
-    /// <param name="before">The earlier state.</param>
+    /// <param name="before">The earlier catalogue: a Snapshot's, or what a client last knew (<see cref="KnownFiles"/>).</param>
     /// <returns>Each file's change, of the whole document.</returns>
-    public IEnumerable<PathChange> Since(Snapshot before)
+    public IEnumerable<PathChange> Since(IReadOnlyDictionary<InputKey, InputState> before)
     {
-        foreach (var key in this.States.Keys.Union(before.States.Keys))
+        foreach (var key in this.States.Keys.Union(before.Keys))
         {
-            if (key.Kind == InputKind.File && before.StateOf(key.Identity) is { } was && this.StateOf(key.Identity) is { } now && !was.SameIdentity(now))
+            if (key.Kind == InputKind.File && StateOf(before, key.Identity) is { } was && this.StateOf(key.Identity) is { } now && !was.SameIdentity(now))
             {
                 yield return new(key.Identity, was, now, null);
             }
         }
     }
 
-    /// <summary>Tells which files an earlier state of the project has and this one has otherwise or not, and which are there only now (<see cref="Since"/>).</summary>
-    /// <param name="before">The earlier state.</param>
+    /// <summary>Tells which files an earlier catalogue of the project has and this state has otherwise or not, and which are there only now (<see cref="Since"/>).</summary>
+    /// <param name="before">The earlier catalogue.</param>
     /// <returns>The files' full paths in Unicode scalar order, with what became of each: whether it was there, and whether it is.</returns>
-    public (string File, bool Was, bool Is)[] ChangedSince(Snapshot before)
+    public (string File, bool Was, bool Is)[] ChangedSince(IReadOnlyDictionary<InputKey, InputState> before)
         => [.. this.Since(before).Where(static x => !(x.Before.Absent && x.After.Absent)).Select(static x => (x.File.Value, !x.Before.Absent, !x.After.Absent)).OrderBy(static x => x.Value, UnicodeNameHelper.ScalarOrder)];
+
+    private static InputState? StateOf(IReadOnlyDictionary<InputKey, InputState> states, SourceIdentity file)
+        => states.GetValueOrDefault(InputKey.File(file)) ??
+            (InputKey.TryGetListing(file, out var listing) && states.GetValueOrDefault(listing)?.Names?.Contains(file.Value, SourceIdentity.PathComparer) == false ? Left : null);
 
     // A version tag, then every item in ordinal order of its name: its kind, name and pattern, and its state. Every string has its length before it
     // and is written as its UTF-16 units, since a listed name need not be well-formed.

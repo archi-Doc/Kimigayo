@@ -18,7 +18,7 @@ internal readonly record struct AnswerPlace(int List, int Item)
     public const int Files = 6;
 
     /// <summary>The lists in an answer's order, named as in its JSON.</summary>
-    private static readonly string[] Lists = ["notChecked", "edited", "diagnostics", "gone", "repaired", "changed", "files"];
+    private static readonly string[] Lists = ["notChecked", "edited", "changed", "diagnostics", "gone", "repaired", "files"];
 
     /// <summary>Reads a place.</summary>
     /// <param name="text">The text.</param>
@@ -39,19 +39,22 @@ internal static class AnswerPage
     /// <summary>Forms the part of an answer that begins at a place, with as many entries as fit.</summary>
     /// <param name="whole">The whole answer.</param>
     /// <param name="asked">The request, naming the project and the state, from which those that go on are made.</param>
+    /// <param name="named">The changed files that the part names.</param>
     /// <param name="maximum">The most UTF-16 units of each form.</param>
     /// <returns>Both forms.</returns>
     /// <exception cref="TryException">The place is not in the answer, or its entry does not fit alone.</exception>
-    public static (string Text, string Json) Cut(TryAnswer whole, TryArguments asked, int maximum = Maximum)
+    public static (string Text, string Json) Cut(TryAnswer whole, TryArguments asked, out ChangedItem[] named, int maximum = Maximum)
     {
         var start = asked.Start is { } text ? AnswerPlace.Read(text)!.Value : new(0, 1);
-        int[] counts = [whole.NotChecked!.Count, whole.Edited?.Count ?? 0, whole.Diagnostics.Count, whole.Gone?.Count ?? 0, whole.Repaired?.Count ?? 0, whole.Changed?.Count ?? 0, whole.Files!.Count];
+        int[] counts = [whole.NotChecked!.Count, whole.Edited?.Count ?? 0, whole.Changed?.Count ?? 0, whole.Diagnostics.Count, whole.Gone?.Count ?? 0, whole.Repaired?.Count ?? 0, whole.Files!.Count];
         if (start.Item > counts[start.List])
         {
             throw TryException.Refuse(RefusalReason.StartPastTheEnd, "start", Invariant($"The answer has no place {start}: that list has {counts[start.List]} entries."));
         }
 
-        return Fill(1, counts[start.List..].Sum() - start.Item + 1, maximum, Form)?.Best ?? throw new TryException(new(TryFailureKind.TooLarge, Invariant($"The entry {start} alone makes an answer longer than {maximum} characters.")) { Next = At(1).Next });
+        var (shown, best) = Fill(1, counts[start.List..].Sum() - start.Item + 1, maximum, Form) ?? throw new TryException(new(TryFailureKind.TooLarge, Invariant($"The entry {start} alone makes an answer longer than {maximum} characters.")) { Next = At(1).Next });
+        named = At(shown).Page.Changed?.Items ?? [];
+        return best;
 
         (string Text, string Json) Form(int taken)
         {
@@ -67,10 +70,10 @@ internal static class AnswerPage
                 NotChecked = Slice(0, whole.NotChecked)!,
                 LookedBelow = start.List == 0 ? whole.LookedBelow : null,
                 Edited = Slice(1, whole.Edited),
-                Diagnostics = Slice(2, whole.Diagnostics)!,
-                Gone = Slice(3, whole.Gone),
-                Repaired = Slice(4, whole.Repaired),
-                Changed = Slice(5, whole.Changed),
+                Changed = Slice(2, whole.Changed),
+                Diagnostics = Slice(3, whole.Diagnostics)!,
+                Gone = Slice(4, whole.Gone),
+                Repaired = Slice(5, whole.Repaired),
                 Files = start.List == AnswerPlace.Files ? Slice(AnswerPlace.Files, whole.Files) : whole.Files with { Items = null, Next = asked with { Start = new AnswerPlace(AnswerPlace.Files, 1).ToString() } },
             };
             return (next is null && asked.Start is null ? page : page with { Part = new(start.ToString(), next) }, next);

@@ -289,7 +289,7 @@ public sealed partial class McpEditTest : IDisposable
         this.Write("App/main.kimi", Main + "// more\n");
         var (json, text) = await client.TryAsync(new { project = "App" });
         Assert.StartsWith($"ACCEPTED as far as it was checked, Product and Test: 0 errors, 0 warnings. What NOT CHECKED lists was not looked at.\nState {number}: the files on the disk now, the same as the candidate of this number.\n", text, StringComparison.Ordinal);
-        Assert.Contains($"CHANGED (1) since state {first}, the last one shown as the disk's now:\nmain.kimi: changed\n", text, StringComparison.Ordinal);
+        Assert.Contains($"CHANGED (1) on the disk since you were last told of each:\nmain.kimi: changed\n", text, StringComparison.Ordinal);
         Assert.Equal((true, true), (json.GetProperty("state").GetProperty("now").GetBoolean(), json.GetProperty("state").GetProperty("candidate").GetBoolean()));
         Assert.False(json.TryGetProperty("edited", out _));
         (json, text) = await client.TryAsync(new { project = "App", @base = number });
