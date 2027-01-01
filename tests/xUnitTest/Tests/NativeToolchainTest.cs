@@ -679,6 +679,34 @@ public sealed class NativeToolchainTest : IDisposable
         Assert.DoesNotContain(Path.GetFileName(this.directory), error.Message);
     }
 
+    // A program of which a DLL is missing ends at once with 0xC0000135, whatever error mode Kimi was given: with the mode 0 the system showed a dialog first, behind which a test stood until its
+    // limit. The mode is a process's, so Kimi is the apphost's "run" probe (TestProcessRecoveryTest.ProcessProbe), which takes its own away; the program is a copy of it that asks for another DLL.
+    [Fact]
+    public async Task AProgramOfWhichADllIsMissingEndsAtOnce()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "JobProcess runs on Windows.");
+        var apphost = Path.ChangeExtension(typeof(NativeToolchainTest).Assembly.Location, ".exe");
+        var image = File.ReadAllBytes(apphost);
+        "SHELLno.dll"u8.CopyTo(image.AsSpan(image.AsSpan().IndexOf("SHELL32.dll"u8)));
+        var program = Path.Combine(this.directory, "x.exe");
+        File.WriteAllBytes(program, image);
+        var start = new ProcessStartInfo(apphost) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = this.directory, RedirectStandardError = true };
+        start.Environment["KIMI_TEST_PROCESS_PROBE"] = "run";
+        start.Environment["KIMI_TEST_PROCESS_ACTION"] = "no error mode";
+        start.Environment["KIMI_TEST_PROCESS_EXECUTABLE"] = program;
+        using var kimi = Process.Start(start)!;
+        try
+        {
+            await kimi.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken);
+            Assert.Equal(unchecked((int)0xC0000135), kimi.ExitCode);
+            Assert.Equal($"The program did not start: Windows did not find a DLL that it needs (0xC0000135). Windows looks beside the executable, in the working directory {this.directory} and in PATH.{Environment.NewLine}", await kimi.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken));
+        }
+        finally
+        {
+            kimi.Kill(); // Its program ends with its job, and the dialog with the program.
+        }
+    }
+
     // PLAN G1188: run's program and every descendant end with the run. Kimi is a child process, the test apphost's "run" probe
     // (TestProcessRecoveryTest.ProcessProbe), which runs RunExecutable on the apphost in the row's probe mode; the row writes Kimi's
     // input and reads its output and exit code, which are the run's: each output line the program's TEMP, each error line a process of

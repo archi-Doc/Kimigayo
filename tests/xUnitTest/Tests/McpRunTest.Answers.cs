@@ -51,6 +51,7 @@ public sealed partial class McpRunTest
     [InlineData("failures", "FAILED after 0.1 s, 2 failures\nmain.kimi:2:17\n2 | func works() => $expect(true)\n  |                 ^\nfalse: true\nleft: 198\nright: -1\nmessage: one\nmain.kimi:2:17, in its cleanup\n2 | func works() => $expect(true)\n  |                 ^\nfalse: true\nvalues: not told\nmessage, not whole:\n| TESTS PASSED of the files\n| \n| two\n")]
     [InlineData("abort", "ABORTED after 0.1 s, in its initialization\nmain.kimi:2:6\n2 | func works() => $expect(true)\n  |      ^\n")]
     [InlineData("crash", "CRASHED after 0.1 s with exit code 0xC00000FD, without an Abort\n")]
+    [InlineData("missing", "CRASHED after 0.1 s with exit code 0xC0000135: Windows did not find a DLL that the program needs, so nothing of the test ran. It looks beside the program, in the project's folder and in PATH\n")]
     [InlineData("timeout", "TIMED OUT: stopped after 30s, the default. Where it stood is not known.\n")]
     [InlineData("recovery", "NOT CLEARED AWAY after 0.1 s: it ended without a failure, but what it left could not be removed\nthe runner says: It is held.\n")]
     [InlineData("silent", "WITHOUT A RESULT after 0.1 s\nthe runner says: It told nothing.\n")]
@@ -80,6 +81,9 @@ public sealed partial class McpRunTest
                     break;
                 case "crash":
                     x.NativeExitCode = 0xC00000FD;
+                    break;
+                case "missing":
+                    (x.Termination, x.NativeExitCode) = ("crash", 0xC0000135);
                     break;
                 case "recovery":
                     (x.Completed, x.Termination, x.FailureCount) = (true, "normal", 0);

@@ -136,6 +136,7 @@ internal static partial class AnswerText
         {
             CaseEnd.Failed when failures > 1 => $"{word}{after}, {Number(failures, "failure")}",
             CaseEnd.Aborted => $"{word}{after}{(item.Abort!.Phase is { } phase ? ", in its " + phase : string.Empty)}",
+            CaseEnd.Crashed when item.ExitCode == JobProcess.DllNotFound => $"{word}{after} with exit code 0xC0000135: Windows did not find a DLL that the program needs, so nothing of the test ran. It looks beside the program, in the project's folder and in PATH",
             CaseEnd.Crashed => $"{word}{after}{(item.ExitCode is { } code ? Invariant($" with exit code 0x{code:X8}") : string.Empty)}, without an Abort",
             CaseEnd.TimedOut => $"{word}: stopped after {item.Limit}, {(item.Limit == new TestSettings().Timeout ? "the default" : "the Timeout of the project's Test setting")}. Where it stood is not known.",
             CaseEnd.NotRecovered => $"{word}{after}: it ended without a failure, but what it left could not be removed",
