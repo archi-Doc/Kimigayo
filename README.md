@@ -130,7 +130,7 @@ The [UTF-8 formatting example](docs/examples/Utf8Formatting/README.md) covers ow
 ### Let an AI agent check your project
 
 `kimi csp --Mcp` serves AI agents over the Model Context Protocol (revisions 2026-07-28 and 2025-11-25) on standard input and output. It has one tool, `try`, which checks a project
-as `kimi check` does, with its tests, on the files as they are on the disk at that moment, or with edits that the agent sends along and has not written yet. It only reads: it changes, builds and runs nothing.
+as `kimi check` does, with its tests, on the files as they are on the disk at that moment, or with edits that the agent sends along and has not written yet. It only reads: it changes, builds and runs nothing. What the agent is told of `try` ends with some lines of Kimigayo that are often written wrongly, each beside its wrong form.
 
 Tell the agent's program to start the command in your project's folder. For Claude Code, run there once:
 
@@ -154,7 +154,8 @@ With `base` and `edits` the agent tries a change before it writes it:
 ```
 
 An edit replaces a quotation, which must stand in the document exactly once, by `new`, or it gives a document a whole new text (`content`), makes one (`create`), deletes one (`delete`) or gives it what it has in
-another kept state (`as`). A repair that a diagnostic offers is an edit, too: the answer gives each one the text to send, `{"repair": "0570a0227154:x86_64-pc-windows-msvc:false:Product:17:1"}`, with the `base`, `target` and `debug` that
+another kept state (`as`). In place of a quotation an edit can name a declaration, from the outermost one on, and then quotes nothing: `{"declaration": "Resource.init", "new": "..."}` replaces it, an empty `new` deletes it, and `part` names what of it `new` takes
+(`signature`, `body`) or where `new` is put (`before`, `after`, or at the `end` of its body). Where several declarations have the name, nothing is edited, and the answer gives each one the name that means it alone, where there is one, such as `total(ref/Array<T>)`. A repair that a diagnostic offers is an edit, too: the answer gives each one the text to send, `{"repair": "0570a0227154:x86_64-pc-windows-msvc:false:Product:17:1"}`, with the `base`, `target` and `debug` that
 the text names; what the repair requires is told again with the candidate, and only the check of the candidate says whether it is right. The edits are made in memory. The answer is the verdict on that candidate, with the lines that differ and the candidate's own number, on which the agent can go on; where one edit cannot be made, none is, and
 the answer says why for each. Each diagnostic is marked as one that stayed or is new since the base, and those that are no longer reported are listed; `from` names another kept state to compare with, also without edits.
 Up to four alternatives go in one call, each in a list of its own, `[[a],[b]]`: each is made and checked by itself, and the answer shows their verdicts side by side. Only the project's own sources in its folder can be edited. When the agent has written the change with its own editor, a call without `base` tells whether the disk is the same as the candidate, or is not.

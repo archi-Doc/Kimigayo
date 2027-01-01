@@ -1066,14 +1066,7 @@ public sealed partial class Binding
             witness.SetOrigins(origins.AsSpan(0, implementation.Origins.Count), inputs.AsSpan(0, InputOriginCount(implementation)));
             if (witness is { BasePath: not null, RequirementReceiver.IsObjectBorrow: true })
             {
-                // SPEC 8.6.2, 6.4.5: its base view of the object is an erasure. No answer while D's storage waits for an open conformance (R7-M33): the
-                // located limit (PLAN G1020).
-                var asked = this.BeginAnswer();
-                var owned = this.ProveOwned(self, premises, conformance.Use);
-                var held = owned == ConstraintProof.Unknown && this.dependence < asked.Depth;
-                _ = this.EndAnswer(asked, owned);
-                conformance.Unsupported |= held;
-                proof = held ? proof : this.JoinPart(proof, owned, ref rests);
+                proof = this.JoinPart(proof, this.ProveOwned(self, premises, conformance.Use), ref rests); // SPEC 8.6.2, 6.4.5: its base view of the object is an erasure.
             }
 
             witness.ObjectCompatibility = selection.Path is not null && receiverIndex >= 0 ? ProjectedReceiverProof(HirTables.Symbol(implementation)!) : ConstraintProof.Proven;
@@ -1145,11 +1138,12 @@ public sealed partial class Binding
     private bool MatchInputOrigins(BoundType pattern, BoundType actual, Koto binder, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Koto? known = null)
     {
         var one = true;
-        if (!pattern.CarriesOrigin || !actual.CarriesOrigin)
+        if (!actual.CarriesOrigin || !this.GivesInputOrigin(pattern, binder))
         {
             return one;
         }
 
+        this.termWalks++;
         if (pattern.Kind == BoundTypeKind.SemanticsApplication)
         {
             // SPEC 8.1.2: the outer slot of s/U binds only when s is a borrow, so s/U is matched only formed (FormedApplication forms every
@@ -1187,6 +1181,20 @@ public sealed partial class Binding
 
         this.matchedPairs.Leave(enclosing);
         return one;
+    }
+
+    // Whether a pattern names an Origin that MatchInputOrigin matches: one of the binder, which a declared Type's own match knows by its schema.
+    private bool GivesInputOrigin(BoundType pattern, Koto binder)
+    {
+        foreach (var origin in this.SummaryOf(pattern).Nodes)
+        {
+            if (binder is DeclarationContainerKoto || IsOwnVariable(origin, binder))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private bool MatchInputOrigin(BoundOrigin pattern, BoundOrigin actual, Koto binder, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Koto? known = null)

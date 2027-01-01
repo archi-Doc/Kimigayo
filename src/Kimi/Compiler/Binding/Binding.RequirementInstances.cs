@@ -64,7 +64,7 @@ public sealed partial class Binding
         }
 
         var receiver = operation.ParameterType ?? throw new InvalidOperationException("A base-path witness call has no acquired receiver.");
-        call.SetReceiverProjection(operation with { ParameterType = Projected(declaring), AdaptedType = Projected(this.StoredType(function.DeclaringType, operand)!), Kind = ArgumentOperationKind.BaseBorrow, BasePath = path, ObjectCompatibility = ConstraintProof.Proven }, path);
+        call.SetReceiverProjection(operation with { ParameterType = Projected(declaring), AdaptedType = Projected(this.StoredType(function.DeclaringType, operand)!), Kind = ArgumentOperationKind.BaseBorrow, BasePath = path }, path);
 
         BoundType Projected(BoundType declaration) => this.types.Reference(receiver.Semantics, declaration, receiver.Origin);
     }

@@ -301,9 +301,9 @@ public sealed partial class Binding
     // declaration headers and before every body (BindDeclarations; PLAN G2426); the walk repeats while a formation grew, since a holder's
     // rows read its stored Types' formations. Rule W (O-774 (A)): while the walk builds them no formation is a premise (FormationPublished),
     // so every remaining condition is computed from the declarations' public premises, whatever the Field order; a
-    // formation is a set up to SPEC 15.2.3's implication (Holds: a pass that adds no new row to any set grew nothing) and to the declaration's identities (FormationEndImage). The
-    // projections with evidence are of finitely many classes (HasEvidence), and an occurrence that fails for certain gives none without it (GivesNone; PLAN G2421), so the walk ends but for
-    // an occurrence that gives one without evidence and does not fail so: no Constraint of it names the projection, or the one that fails has a declared Type as its subject (PLAN G4270).
+    // formation is a set up to SPEC 15.2.3's implication (Holds: a pass that adds no new row to any set grew nothing) and to the declaration's identities
+    // (FormationEndImage). Each end is read by the scope where its row is formed (OwnedImage), and no row is over a projection that stays one there without
+    // evidence; those with it are of finitely many classes (HasEvidence; PLAN G2421, G4270), so the walk ends.
     // Then every declaration of the pass publishes its formation at once, the one write of FormationPublished, with one
     // originStateVersion bump, so no premise environment built before is reused after; a frozen library declaration's stays published.
     private void PublishFormations()
@@ -355,7 +355,7 @@ public sealed partial class Binding
     private readonly struct FormationEndImage(Binding binding, Koto declaration) : IOriginImage
     {
         public BoundOrigin? Of(BoundOrigin atom)
-            => atom.Projection is not null && binding.scopes[declaration] is var scope && HasTypeIdentity(scope) && binding.ClassesOf(scope, out _) is { } classes ? binding.KeyAtom(atom, classes) : atom;
+            => atom.Named is not null && binding.scopes[declaration] is var scope && HasTypeIdentity(scope) && binding.ClassesOf(scope, out _) is { } classes ? binding.KeyAtom(atom, classes) : atom;
     }
 
     // Moves each declaration row of a formation root (FormationOwner) whose ends are declaration atoms, neither Unbound, and that is its

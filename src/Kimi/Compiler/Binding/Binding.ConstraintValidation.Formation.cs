@@ -191,34 +191,6 @@ public sealed partial class Binding
         return proof;
     }
 
-    // Whether one of those Constraints fails at `type` for certain (FailsForCertain): a fact of the Type itself, none of its parts'.
-    private bool FailsConstraint(BoundType type, BindingScope scope, QuerySite site)
-    {
-        var fails = false;
-        if (type.Symbol?.Declaration is DeclarationContainerKoto and not ContractKoto)
-        {
-            foreach (var clause in new FormationAtomWalk(this, type))
-            {
-                fails = fails || this.FailsForCertain(this.ContractConstraint(clause, scope, null), scope, site);
-            }
-        }
-
-        return fails;
-    }
-
-    // Whether `clause` is not proven and will not be: a question asked before its proof answers, as at a formation (PublishFormations), is no failure (unreadyReads), and before then a clause of
-    // another kind than a Contract's may still be proven.
-    private bool FailsForCertain(BoundConstraint clause, BindingScope scope, QuerySite site)
-    {
-        if (clause.Kind == ConstraintKind.And)
-        {
-            return this.FailsForCertain(clause.Left!, scope, site) || this.FailsForCertain(clause.Right!, scope, site);
-        }
-
-        var unready = this.unreadyReads;
-        return (clause.Kind == ConstraintKind.Contract || this.ProofsAnswer) && this.ProveConstraint(clause, scope, site) != ConstraintProof.Proven && this.unreadyReads == unready;
-    }
-
     // A component's formation (CheckTypeConstraints), each distinct one with components proven once per query: its proof and the cause it
     // rests on are read again into its own proof scope (ReadVerdict) where it recurs, as EndProof reads a recomputation; a leaf is cheaper
     // to prove again than to record.
