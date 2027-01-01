@@ -271,7 +271,7 @@ public static partial class Parser
             }
 
             var constraint = ParseTypeConstraint(ref reader);
-            EndConstraint(ref reader, constraint);
+            EndConstraint(ref reader, constraint, function.GenericArguments);
             function.AddTypeConstraint(constraint);
         }
     }

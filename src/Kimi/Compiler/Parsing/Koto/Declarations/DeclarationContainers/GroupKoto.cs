@@ -39,7 +39,7 @@ public sealed class GroupKoto : DeclarationContainerKoto
     }
 
     /// <inheritdoc/>
-    public override void Parse(ref TokenReader reader)
+    public override void Parse(ref TokenReader reader, IReadOnlyList<TypeKoto>? slots = null)
     {
         if (ReferenceEquals(this, this.Kotonoha.RootKoto))
         {

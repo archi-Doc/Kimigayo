@@ -156,14 +156,29 @@ public static partial class Parser
         constraints.Insert(first, whole);
     }
 
-    /// <summary>Ends a Constraint Clause that is an item of a Constraint region: its grouping, its line and its effect list.</summary>
+    /// <summary>Ends a Constraint Clause that is an item of a Constraint region: its grouping, its line, its effect list and its place. One on an
+    /// ordinary Type slot of the declaration belongs on the slot (SPEC 8.2.1); only an effect list, or a directive of the region, keeps it here
+    /// (SPEC 8.11.4, 19.1). A misplaced one stays a Constraint of its declaration: it is well formed, and its place has its record.</summary>
     /// <param name="reader">The token reader after the Constraint.</param>
     /// <param name="constraint">The Constraint.</param>
-    internal static void EndConstraint(ref TokenReader reader, IsKoto constraint)
+    /// <param name="slots">The generic parameters of the header above the region; <see langword="null"/> below a directive of the region and where there is no header.</param>
+    internal static void EndConstraint(ref TokenReader reader, IsKoto constraint, IReadOnlyList<TypeKoto>? slots)
     {
         RecoverUngroupedNegation(ref reader, constraint);
         reader.ExpectLineEnd(bodyMayFollow: true);
-        ParseCallableEffects(ref reader, constraint);
+        if (ParseCallableEffects(ref reader, constraint) || constraint.Left is not IdentifierNameKoto subject)
+        {
+            return;
+        }
+
+        for (var i = 0; i < slots?.Count; i++)
+        {
+            if (slots[i] is GenericParameterKoto { SemanticsParameter: null } slot && slot.Identifier == subject.IdentifierName)
+            {
+                reader.Unexpected(SyntaxForm.SlotConstraint, subject.Span, related: [reader.Diagnostic.Relate("slot", slot.Span, slot.CodeContext.SourceDocument, "its requirement stands here")]);
+                return;
+            }
+        }
     }
 
     /// <summary>Judges the IsRequirement of a ConstraintClause, a Type slot or an associated Type's item (SPEC 8.2.2, F.6.2): <c>is not</c> takes one
