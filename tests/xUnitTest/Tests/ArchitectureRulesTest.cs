@@ -973,11 +973,11 @@ public class ArchitectureRulesTest
     // SPEC 23.2.1: a check reads through the source that it is given, and the disk is asked for an input's state where one execution begins
     // alone: a command's ObservedInputs, one a command, and in Kimi.Csp the watch's re-validation and first reads and a Session's taking. A further
     // site is a second observation of an input; the writer's is none: it compares the file that it took away, and tells what stands after a move that failed. The second row counts the host's own reads: DiskReader's, and those of what is no input of a check, the
-    // selection (Solution), the walk for the projects below a folder (ProjectsBelow, whose project files are no input of the check it accompanies), the lock that restore writes (DependencyLock) and artifacts (Build, Testing). A further site is a read past the supplier.
+    // selection (Solution), the walk for the projects below a folder (ProjectsBelow, whose project files are no input of the check it accompanies), the lock that restore writes (DependencyLock) and artifacts (Build, Testing, Execution). A further site is a read past the supplier.
     [InlineData("The disk's observations", "src/Kimi", @"\bDiskReader\.(?:Read|Open)\b", "Checking/DiskWriter.cs=2;Csp/CheckInputs.cs=2;Csp/ProjectsBelow.cs=1;Csp/Session.cs=1;Csp/WorkspaceCheck.cs=2;Unit/Command/BuildCommand.cs=1;Unit/Command/CheckCommand.cs=1;Unit/Command/CheckJsonOutput.cs=1;Unit/Command/EmitCommand.cs=1;Unit/Command/RestoreCommand.cs=1;Unit/Command/RunCommand.cs=1;Unit/Command/TestCommand.cs=1")]
-    [InlineData("The host's reads", "src/Kimi", @"\bFile\.(?:Read|Open)\w*\(|\bnew FileStream\([^;]*\bFileAccess\.Read\b|\bDirectory(?:Info\(\w+\))?\.(?:Get|Enumerate)(?:Files|Directories|FileSystemEntries|FileSystemInfos)\(", "Build/ArtifactFiles.cs=1;Build/NativeToolchain.Build.cs=6;Build/NativeToolchain.cs=1;Checking/DiskReader.cs=3;Checking/DiskWriter.cs=1;Csp/ProjectsBelow.cs=2;SolutionAndProject/DependencyLock.cs=2;SolutionAndProject/Solution.cs=2;Testing/TestCatalog.cs=1;Testing/TestResultStore.cs=1;Unit/Command/TestCommand.cs=1")]
-    // SPEC 23.4, 23.5: a check writes nothing, and the one who writes a user's source is DiskWriter; the others write artifacts, restore's lock and a test run's own files.
-    [InlineData("The host's writes", "src/Kimi", @"\bFile\.(?:Write|Append|Create|Copy|Move|Replace|Delete|Set)\w*\(|\bFileMode\.(?!Open\b)|\bFileAccess\.(?:Read)?Write\b|\bFileSystemRights\.|\bnew StreamWriter\(|\bFileInfo\([^)]*\)\.\w+\(|\bDirectory(?:Info\(\w+\))?\.(?:Create|Move|Delete|Set)\w*\(", "Build/ArtifactFiles.cs=1;Build/EmissionArtifacts.cs=7;Build/NativeToolchain.Build.cs=7;Build/NativeToolchain.Verification.cs=1;Build/NativeToolchain.cs=5;Checking/DiskWriter.cs=15;SolutionAndProject/DependencyLock.cs=5;Testing/TestCatalog.cs=2;Testing/TestResultStore.cs=4;Testing/TestWorker.cs=4;Unit/Command/TestCommand.cs=9")]
+    [InlineData("The host's reads", "src/Kimi", @"\bFile\.(?:Read|Open)\w*\(|\bnew FileStream\([^;]*\bFileAccess\.Read\b|\bDirectory(?:Info\(\w+\))?\.(?:Get|Enumerate)(?:Files|Directories|FileSystemEntries|FileSystemInfos)\(", "Build/ArtifactFiles.cs=1;Build/NativeToolchain.Build.cs=6;Build/NativeToolchain.cs=1;Checking/DiskReader.cs=3;Checking/DiskWriter.cs=1;Csp/ProjectsBelow.cs=2;Execution/ServerFolder.cs=3;SolutionAndProject/DependencyLock.cs=2;SolutionAndProject/Solution.cs=2;Testing/TestCatalog.cs=1;Testing/TestResultStore.cs=1;Unit/Command/TestCommand.cs=1")]
+    // SPEC 23.4, 23.5: a check writes nothing, and the one who writes a user's source is DiskWriter; the others write artifacts, restore's lock and the files of a test run or of a server (Execution).
+    [InlineData("The host's writes", "src/Kimi", @"\bFile\.(?:Write|Append|Create|Copy|Move|Replace|Delete|Set)\w*\(|\bFileMode\.(?!Open\b)|\bFileAccess\.(?:Read)?Write\b|\bFileSystemRights\.|\bnew StreamWriter\(|\bFileInfo\([^)]*\)\.\w+\(|\bDirectory(?:Info\(\w+\))?\.(?:Create|Move|Delete|Set)\w*\(", "Build/ArtifactFiles.cs=1;Build/EmissionArtifacts.cs=7;Build/NativeToolchain.Build.cs=7;Build/NativeToolchain.Verification.cs=1;Build/NativeToolchain.cs=5;Checking/DiskWriter.cs=15;Execution/ServerFolder.cs=8;SolutionAndProject/DependencyLock.cs=5;Testing/TestCatalog.cs=2;Testing/TestResultStore.cs=4;Testing/TestWorker.cs=4;Unit/Command/TestCommand.cs=9")]
     // A source is written by an apply alone (ApplyPlan.Write), which a check never reaches.
     [InlineData("The writer's one site", "src/Kimi", @"\bnew DiskWriter\(|\bApplyPlan\.Decide\(", "Csp/ApplyPlan.cs=1;Csp/Session.cs=2")]
     // DECISIONS BU-88: the proof of a Type's Copy after Binding is the analyses' alone, one question a file; the builder, the validator and the
@@ -1278,7 +1278,7 @@ public class ArchitectureRulesTest
     }
 
     // G668-R c5 (DECISIONS R7-M130; the owner's O-555 (a), 2026-11-28): Mir, and since R9-X1a the folders R9 moved (Build,
-    // Documentation), keep COMPILER_ARCHITECTURE's code rules at zero findings with no baseline, a subset of the rules the analyzer CR-R1
+    // Documentation), and Execution keep COMPILER_ARCHITECTURE's code rules at zero findings with no baseline, a subset of the rules the analyzer CR-R1
     // removed checked (KR2001, KR2002, KR2004, KR2005, KR2007, KR2008, KR2010, KR3002 and KR3003), read by Roslyn from the syntax alone
     // (CodeRuleFindings), so comments and strings do not count. Each finding is `File:line rule`. Not seen, so review reads them: an
     // attribute's argument and every other area.
@@ -1286,6 +1286,7 @@ public class ArchitectureRulesTest
     [InlineData("src/Kimi/Compiler/Mir")]
     [InlineData("src/Kimi/Build")]
     [InlineData("src/Kimi/Documentation")]
+    [InlineData("src/Kimi/Execution")]
     public void FolderKeepsTheCodeRules(string folder)
     {
         var root = Path.Combine(Repository.Root, folder);
