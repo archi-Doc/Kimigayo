@@ -238,6 +238,11 @@ public sealed partial class Binding
             }
 
             var self = this.ConformanceSelf(path);
+            if (this.Unavailable(path, self, this.scopes[path.Type.Declaration!]))
+            {
+                return ConstraintProof.Refuted; // SPEC 8.6.2, 8.8.2: D has no conformance whose P is Refuted at D, and under a false P nothing is compared.
+            }
+
             var scope = path.Scope; // D and the source's P, built once per pass (PrepareInheritedScopes).
             var shape = path.Contract.Contract!;
             foreach (var ancestor in shape.AncestorStorage)
