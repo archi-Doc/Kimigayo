@@ -15,6 +15,7 @@ public class DependencyConfigurationTest
     private const string LlvmBinRemoved = "LlvmBin was removed: Kimi carries its toolchain. Remove the LlvmBin setting.";
     private const string KotonohaArrayRemoved = "KotonohaArray is no longer supported. Replace it with Dependencies using PackageId, PackageVersion and a Project or Package source.";
     private const string OutputKindNote = "OutputKind must be Application or Library.";
+    private const string TargetsNote = "Targets requires nonempty, non-blank target names.";
     private const string SupplyNote = "NativeLibraries requires nonempty logical names; ContractId must be nonempty and Sha256 must be 64 hexadecimal digits when present.";
     private const string RequirementNote = "NativeRequirements entry 'codec' requires Kind \"static\" or \"import\"; ContractId must be nonempty and Sha256 must be 64 hexadecimal digits when present.";
     private const string IdentityNote = "Dependency 'b' requires a valid PackageId and exact PackageVersion.";
@@ -253,6 +254,12 @@ public class DependencyConfigurationTest
     // A native target's name rule (PLAN G1731; nt1, nt2; fail-before: "... target entries must be mappings.", a kind the walk owns).
     [InlineData("NativeRequirements={\" \"={codec={Kind=\"static\"}}}", "NativeRequirements requires nonempty, non-blank target names.")]
     [InlineData("NativeLibraries={\" \"={codec={Kind=\"static\" Input=\"a.lib\"}}}", "NativeLibraries requires nonempty, non-blank target names.")]
+
+    // An empty or blank entry of Targets, the sole one or beside a target, names none (IMPL 20.2, PLAN G4255; fail-before: each loaded, and
+    // the check of a sole one ended in CheckFaulted_Kd).
+    [InlineData("Targets={\"\"}", TargetsNote)]
+    [InlineData("Targets={\"\" \"t\"}", TargetsNote)]
+    [InlineData("Targets={\"t\" \" \" \"\"}", TargetsNote, TargetsNote)]
     public void AnIllTypedOrMiskindedValueFailsTheLoadWithItsOwnNote(string source, params string[] notes)
     {
         Assert.Equal(notes, Assert.Throws<ProjectConfigurationException>(() => ProjectFile.Load(Encoding.UTF8.GetBytes(source))).Failures);
