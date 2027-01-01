@@ -103,6 +103,16 @@ public class ClauseNameBindingTest
         }
     }
 
+    // SPEC 8.3.2, 15.4.3: a nested Type in an open list asks what its bases supply, `s is ref` among it, which the callback's result default behind it reads (the review of PLAN G3441).
+    [Fact]
+    public void ANestedTypeInAnOpenListSuppliesThePairOfTheCallbackBehindIt()
+        => Assert.Empty(DiagnosticCorpus.Check(
+            "contract Step<C>\n    func next(self: ref/Self, c: uniq/C) -> i32\nstruct Rows<V>\n    public var first: V\n    public init(first: V) => self.first = first@move\n    public struct Cursor\n" +
+            "        public var at: i32\n        public init(at: i32) => self.at = at\ncontract Lends<r/V>\n    r is ref\n    func top(self: ref/Self) -> r/V\n" +
+            "func visit<B is Lends<s/N>, W is Step<Rows<i32>.Cursor>, F is Callable<(s/N, i32) -> ref/i32>, s/N>(deck: ref/B, pick: F, last: s/N) -> i32\n" +
+            "    return pick(deck.top(), 1)@follow + pick(last, 2)@follow\n",
+            "Library").Diagnostics);
+
     // SPEC 8.2.3, 8.5.2, 15.6.5 (PLAN G3441): a name asked in an open list reads whether the Origins of two Types that the list makes one agree, and so what the pairs of the
     // declaration give, as far as the clauses say it so far. It was an internal error.
     [Theory]
