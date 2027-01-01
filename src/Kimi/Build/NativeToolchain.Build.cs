@@ -810,26 +810,27 @@ internal static partial class NativeToolchain
         // executable's extension; another format is a broken contract) to Run's private file, so neither a failed link nor any failure
         // before the commit publishes it, then the record's linked state, naming the private file's hash, which Run's commit publishes
         // before the file. LLD opens the held object and each held library by its path, for reading, which the holds admit (StagedHold,
-        // Intermediates). LLD writes the image to a file of the private name in the system's temporary folder, which no other build has and
-        // which ends here: LLVM fills each '%' of an output's path with a digit when it names its temporary file, so LLD cannot write below
-        // a folder such as "100% done" (PLAN G4390). The image is copied, not moved, so the executable has its own folder's access rights.
+        // Intermediates). LLVM fills each '%' of an output's path with a digit when it names its temporary file, those of its folder too, so
+        // LLD cannot write into a folder such as "100% done" (PLAN G4390). The image of such a folder, and of no other, is linked in the
+        // system's temporary folder and copied, not moved, so that it has its own folder's access rights.
         private void Link(Tatara tatara, string obj, string? script, List<StagedLibrary> libraries, string undefined, string executable)
         {
-            var image = Path.Combine(Path.GetTempPath(), Path.GetFileName(executable));
-            var line = this.row.Format switch
+            if (!Path.GetDirectoryName(executable)!.Contains('%'))
             {
-                "COFF" => this.CoffLine(obj, libraries, image),
-                "ELF" => ElfLine(LinkManifest.Text(this.manifest, "entry"), script, obj, libraries, image),
-                _ => throw new InvalidOperationException($"No link writer for the executable format '{this.row.Format}'."),
-            };
-            try
-            {
-                tatara.Link(this.context, line);
-                File.Copy(image, executable);
+                tatara.Link(this.context, Line(executable));
             }
-            finally
+            else
             {
-                File.Delete(image);
+                var image = Path.Combine(Directory.CreateDirectory(Path.GetTempPath()).FullName, Path.GetFileName(executable));
+                try
+                {
+                    tatara.Link(this.context, Line(image));
+                    File.Copy(image, executable);
+                }
+                finally
+                {
+                    Discard(image);
+                }
             }
 
             this.context.CancellationToken.ThrowIfCancellationRequested();
@@ -837,6 +838,13 @@ internal static partial class NativeToolchain
             this.record["executable"] = Path.GetFileName(this.paths.Executable);
             this.record["executableSha256"] = Hash(executable);
             this.record["objectUndefinedSymbols"] = undefined;
+
+            string[] Line(string output) => this.row.Format switch
+            {
+                "COFF" => this.CoffLine(obj, libraries, output),
+                "ELF" => ElfLine(LinkManifest.Text(this.manifest, "entry"), script, obj, libraries, output),
+                _ => throw new InvalidOperationException($"No link writer for the executable format '{this.row.Format}'."),
+            };
         }
 
         // COFF's line (lld-link): the object, the libraries in the manifest's order, the row's entry and subsystem, and no import

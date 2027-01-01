@@ -231,6 +231,43 @@ public sealed class EmissionArtifactsTest : IDisposable
         Assert.False(File.Exists(source));
     }
 
+    // A file of no further use (ArtifactFiles.Discard; PLAN G4390) is deleted once a hold on it has passed, and left where the hold stays,
+    // with no failure; one that is not there is none either.
+    [Theory]
+    [InlineData("passes")]
+    [InlineData("stays")]
+    [InlineData("no file")]
+    public void DiscardWaitsOutATransientHoldAndLeavesAFileThatStaysHeld(string hold)
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows deletion semantics test.");
+        var path = Path.Combine(this.directory, "Hello.exe");
+        if (hold == "no file")
+        {
+            ArtifactFiles.Discard(path);
+            return;
+        }
+
+        File.WriteAllText(path, "image");
+        using var held = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        Assert.Throws<IOException>(() => File.Delete(path));
+        var release = new Thread(() =>
+        {
+            Thread.Sleep(30);
+            held.Dispose();
+        });
+        if (hold == "passes")
+        {
+            release.Start();
+        }
+
+        ArtifactFiles.Discard(path);
+        Assert.Equal(hold == "stays", File.Exists(path));
+        if (hold == "passes")
+        {
+            release.Join();
+        }
+    }
+
     // A replacement that keeps failing (ArtifactFiles.Replace; PLAN G1257) is one IOException naming its destination once, with the
     // system's message and the move's failure inside, and keeps both files: a destination held with or without delete sharing, read-only,
     // a directory, or in a missing directory (the move names no path on Windows, so every caller's message gains it here).

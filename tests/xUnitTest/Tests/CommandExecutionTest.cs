@@ -1874,7 +1874,6 @@ public sealed class CommandExecutionTest : IDisposable
             return project;
         }
 
-        // Whether the process runs the file; one that cannot be read (another user's, or one that ended) does not.
         // A run's folder as one that stored its result at a time leaves it (IMPL 20.6.2).
         private static void Store(DirectoryInfo run, DateTime at)
         {
@@ -1883,6 +1882,7 @@ public sealed class CommandExecutionTest : IDisposable
             File.SetLastWriteTimeUtc(mark, at);
         }
 
+        // Whether the process runs the file; one that cannot be read (another user's, or one that ended) does not.
         private static bool Runs(Process process, string executable)
         {
             try

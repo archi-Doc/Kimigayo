@@ -692,6 +692,38 @@ public sealed class NativeToolchainTest : IDisposable
         Assert.Empty(new FileInfo(paths.Executable).GetAccessControl().GetAccessRules(includeExplicit: true, includeInherited: false, typeof(SecurityIdentifier)));
     }
 
+    // PLAN G4390: such a folder alone asks for the system's temporary folder, which a build makes where it is missing; a build into another
+    // folder, also of a file with a '%' in its name, neither writes there nor needs it. The variable that names that folder is the
+    // process's, so the child BuildsWithoutATemporaryFolder builds under it.
+    [Fact]
+    public async Task OnlyAFolderNamedWithAPercentSignAsksForTheTemporaryFolder()
+    {
+        Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
+        await FreshProcess.RunExplicit(typeof(NativeToolchainTest), nameof(NativeToolchainTest.BuildsWithoutATemporaryFolder));
+    }
+
+    // OnlyAFolderNamedWithAPercentSignAsksForTheTemporaryFolder's child.
+    [Fact(Explicit = true)]
+    public async Task BuildsWithoutATemporaryFolder()
+    {
+        var temporary = Path.Combine(this.directory, "temporary");
+        Environment.SetEnvironmentVariable("TMP", temporary);
+        Assert.Equal(temporary, Path.TrimEndingDirectorySeparator(Path.GetTempPath()));
+        await Build(Path.Combine("plain", "Hello.kimi"));
+        await Build(Path.Combine("plain", "100%.kimi"));
+        Assert.False(Directory.Exists(temporary));
+        await Build(Path.Combine("100% done", "Hello.kimi"));
+        Assert.Empty(Directory.GetFileSystemEntries(temporary));
+
+        async Task Build(string file)
+        {
+            var path = Path.Combine(this.directory, file);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, "::Kimi.Console.writeLine(\"Hello\")");
+            Assert.True(await this.Load(file).Build(TestContext.Current.CancellationToken), this.console.Text);
+        }
+    }
+
     // PLAN G983 (form J): a build record that is not the JSON its reader expects (a field missing or of another kind, or not an object)
     // records no successful build of this executable, so the run is refused with that reason (IMPL 20.3.2), never a JSON accessor's
     // failure printed as the toolchain's.

@@ -6,8 +6,8 @@ using System.Text.Json;
 
 namespace Kimi.Build;
 
-/// <summary>Shared artifact identity and path validation for emission and native builds: an artifact file's replacement, hash and path,
-/// and the toolchain files' JSON reads: one member lookup and the total value readers (<see cref="Member"/>, <see cref="Text"/>,
+/// <summary>Shared artifact identity and path validation for emission and native builds: an artifact file's replacement, deletion, hash
+/// and path, and the toolchain files' JSON reads: one member lookup and the total value readers (<see cref="Member"/>, <see cref="Text"/>,
 /// <see cref="Number"/>), which read a member that is missing, of another kind or not an Int32 as absent, so no JSON accessor's exception
 /// leaves a read and each reader fails with its own InvalidDataException (PLAN G983); and whether a record's JSON restates the strings its
 /// reader expects.</summary>
@@ -26,21 +26,26 @@ internal static class ArtifactFiles
     // failure as its inner exception, for every caller (PLAN G1257); any other exception propagates as itself.
     internal static void Replace(string source, string destination)
     {
-        for (var delay = 1; ; delay *= 2)
+        try
         {
-            try
-            {
-                File.Move(source, destination, overwrite: true);
-                return;
-            }
-            catch (Exception ex) when (delay <= ReplaceDelayLimitMilliseconds && FileFailures.IsTransientReplaceFailure(ex) && !Directory.Exists(destination))
-            {
-                Thread.Sleep(delay);
-            }
-            catch (Exception ex) when (FileFailures.IsOutputFailure(ex))
-            {
-                throw new IOException($"The file could not be replaced: {destination}. {ex.Message}", ex);
-            }
+            Retry(() => File.Move(source, destination, overwrite: true), destination);
+        }
+        catch (Exception ex) when (FileFailures.IsOutputFailure(ex))
+        {
+            throw new IOException($"The file could not be replaced: {destination}. {ex.Message}", ex);
+        }
+    }
+
+    // Deletes a file that is of no use any more, with Replace's patience; one that stays held is left, for no result depends on it.
+    internal static void Discard(string path)
+    {
+        try
+        {
+            Retry(() => File.Delete(path), path);
+        }
+        catch (Exception ex) when (FileFailures.IsOutputFailure(ex))
+        {
+            // Somebody still holds it.
         }
     }
 
@@ -128,6 +133,23 @@ internal static class ArtifactFiles
         if (!DependencyConfiguration.ValidPath(path, null))
         {
             throw new InvalidDataException("Paths must be nonempty file/directory names, without embedded linker options.");
+        }
+    }
+
+    // Repeats a change of a file while a hold on it may pass (Replace).
+    private static void Retry(Action change, string path)
+    {
+        for (var delay = 1; ; delay *= 2)
+        {
+            try
+            {
+                change();
+                return;
+            }
+            catch (Exception ex) when (delay <= ReplaceDelayLimitMilliseconds && FileFailures.IsTransientReplaceFailure(ex) && !Directory.Exists(path))
+            {
+                Thread.Sleep(delay);
+            }
         }
     }
 }
