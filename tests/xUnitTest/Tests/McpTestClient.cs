@@ -176,7 +176,7 @@ internal sealed class McpTestClient : IAsyncDisposable
         {
             switch (value.ValueKind)
             {
-                case JsonValueKind.Object when name is "next" or "apply" or "try" || (name == "documents" && value.TryGetProperty("write", out _)):
+                case JsonValueKind.Object when name is "next" or "apply" or "try" or "run" || (name == "documents" && value.TryGetProperty("write", out _)):
                     Contains(value.GetRawText());
                     break;
                 case JsonValueKind.Object when name == "unit":

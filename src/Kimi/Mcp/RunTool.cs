@@ -1,23 +1,10 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Csp;
-using Kimi.Execution;
-using Kimi.Testing;
 
-#pragma warning disable SA1402 // The tool, what it is asked and what its answer is made of are one unit.
+#pragma warning disable SA1402 // The tool and what its answer is made of are one unit.
 
 namespace Kimi.Mcp;
-
-/// <summary>What a request asks of the runs.</summary>
-/// <param name="Project">The project, or null for what is selected.</param>
-/// <param name="At">The number of the state that is run, or null for the files as they are.</param>
-/// <param name="Target">The target, or null for the default one.</param>
-/// <param name="Debug">The <c>Debug</c> setting.</param>
-/// <param name="Choice">The cases.</param>
-/// <param name="Again">The number of the run whose result is not enough, or null.</param>
-/// <param name="Number">The number of the run that is asked about; null for a request that begins one.</param>
-/// <param name="Stop">Whether that run is to stop.</param>
-internal sealed record RunArguments(string? Project = null, string? At = null, string? Target = null, bool Debug = false, TestChoice Choice = default, string? Again = null, string? Number = null, bool Stop = false);
 
 /// <summary>What a turn found of the state that its request is about. It is the request's own, also where an earlier run answers.</summary>
 /// <param name="State">The state.</param>
@@ -40,6 +27,8 @@ internal sealed record RunAnswer(RunExecution? Run, RunHead? Head, bool TellsCha
 /// <param name="clock">Begins the time that a request waits, for tests; null for half a minute.</param>
 internal sealed class RunTool(ClientStates client, Executions executions, Func<Task>? clock = null)
 {
+    public const string Name = "run";
+
     private static readonly TimeSpan Longest = TimeSpan.FromSeconds(30);
 
     /// <summary>Takes a request as it is read.</summary>
@@ -50,19 +39,19 @@ internal sealed class RunTool(ClientStates client, Executions executions, Func<T
     public LateAnswer Read(RunArguments asked, CancellationToken request, Func<RunAnswer, (string Json, IEnumerable<string> Named)> words)
     {
         var again = asked.Again is null ? null : executions.CountOf(asked.Again);
-        var execution = asked.Number is not null ? executions.Find(asked.Number) : asked.Again is null || again is not null ? executions.Open(request) : null;
+        var execution = asked.Execution is not null ? executions.Find(asked.Execution) : asked.Again is null || again is not null ? executions.Open(request) : null;
         if (execution is null)
         {
             return new(null, Task.CompletedTask, () => words(new(null, null, false)).Json);
         }
 
-        if (asked.Stop)
+        if (asked.Stop == true)
         {
             executions.Stop(execution);
         }
 
         var found = default(Found); // By its turn, which its own waiter reads alone.
-        return new(asked.Number is null ? Turn : null, Task.WhenAny(execution.End, clock?.Invoke() ?? Task.Delay(Longest, CancellationToken.None)), Form);
+        return new(asked.Execution is null ? Turn : null, Task.WhenAny(execution.End, clock?.Invoke() ?? Task.Delay(Longest, CancellationToken.None)), Form);
 
         // Whatever it meets ends the run: who waits for that has nothing else but the clock.
         void Turn()
@@ -112,20 +101,20 @@ internal sealed class RunTool(ClientStates client, Executions executions, Func<T
         var (stop, at, now) = (execution.Stop.Token, DateTimeOffset.UtcNow, asked.At is null); // The time is before the reading: what was changed before it is in the state.
         var project = client.Select(asked.Project, asked.At, stop);
         var state = now ? client.StateOf(client.Read(project), project) : client.Find(asked.At!, "at", project);
-        var target = ClientStates.Target(asked.Target, project, state.Snapshot);
+        var (target, debug) = (ClientStates.Target(asked.Target, project, state.Snapshot), asked.Debug == true);
         Array.ForEach([.. client.Behind(state)], x => x.Runs.Add(execution));
         var kept = client.With([], state);
         var head = new RunHead(ClientStates.Describe(state, kept.Held, now, null), at, now ? client.Known.ChangedIn(state.Snapshot) : null, kept.Held.Names(kept.Released));
         client.Hold(kept, state, now);
         tell(new(head, state, now ? client.Readings : null));
-        if (!executions.Ask(execution, new(new(project.Input, state.Id, target, asked.Debug, asked.Choice), now, at), again))
+        if (!executions.Ask(execution, new(new(project.Input, state.Id, target, debug, asked.Choice), now, at), again))
         {
             return;
         }
 
         if (execution.Program is not { IsWhole: true } program)
         {
-            (var preparation, execution.Check) = project.Session.PrepareRun(state.Snapshot, target, asked.Debug, asked.Choice, executions.Host, stop);
+            (var preparation, execution.Check) = project.Session.PrepareRun(state.Snapshot, target, debug, asked.Choice, executions.Host, stop);
             if (preparation.Program is not { } made)
             {
                 executions.Close(execution, new(preparation));

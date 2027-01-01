@@ -116,6 +116,7 @@ internal static partial class AnswerText
             Line($"\n{(left == 0 ? string.Empty : Number(left, "more diagnostic") + ". ")}For the whole answer call {Request(own)}");
         }
 
+        Line(answer.Run is { } run ? ToRun(run) : answer.NoRun is { } many ? "\n" + many : null);
         Line(answer.Apply is { } apply ? $"\nTo write this candidate to the files call apply with {Request(apply)}" : answer.NoApply is { } none ? "\n" + none : null);
 
         return text.ToString();
@@ -279,6 +280,9 @@ internal static partial class AnswerText
     private static string Verdict(UnitVerdict unit) => unit.Outcome != CheckOutcome.Completed ? unit.Outcome.ToString() : unit.Accepted ? "accepted" : "rejected";
 
     private static string Of(ChangedItem x) => $"{x.File}: {(x.Change == FileChange.Added ? "new" : x.Change == FileChange.Removed ? "gone" : "changed")}";
+
+    // What a request that an answer hands out would run.
+    private static string ToRun(RunArguments request) => $"\nTo run its tests call {Request(request)}";
 
     private static string Of(StateName[]? released)
         => released is null ? string.Empty : $"No longer kept: {string.Join(", ", released.Select(static x => $"state {x.Number} of {x.Project}"))}.\n";

@@ -59,11 +59,11 @@ public sealed partial class McpRunTest : IDisposable
         site.Holds = true;
         await site.Client.SendAsync(site.Client.Try());
         await site.Entered();
-        var asked = await site.Run(new { Number = site.Number(1) });
+        var asked = await site.Run(new { Execution = site.Number(1) });
         site.Clock(asked.Clock).SetResult();
         Assert.Equal((asked.Id, "Building", null), Says(await site.Client.ReceiveAsync()));
         await site.Ping();
-        var stop = await site.Run(new { Number = site.Number(1), Stop = true });
+        var stop = await site.Run(new { Execution = site.Number(1), Stop = true });
         Assert.Equal(new HashSet<(int, string, bool?)> { (1, "Stopped", false), (stop.Id, "Stopped", null) }, new HashSet<(int, string, bool?)> { Says(await site.Client.ReceiveAsync()), Says(await site.Client.ReceiveAsync()) });
         site.Release();
         Assert.Equal(2, (await site.Client.ReceiveAsync()).GetProperty("id").GetInt32());
@@ -262,7 +262,7 @@ public sealed partial class McpRunTest : IDisposable
         await site.Run(new { Again = site.Number(2) });
         AssertRun(await site.Client.ReceiveAsync(), 3, number, now: true);
         await site.Run(new { Again = "none-1" });
-        await site.Run(new { Number = "none-1" });
+        await site.Run(new { Execution = "none-1" });
         Assert.All([await site.Client.ReceiveAsync(), await site.Client.ReceiveAsync()], static x => Assert.Equal("unknown", Says(x).Said));
         Assert.Equal((4, null), (site.Executions.CountOf(site.Number(3)), site.Executions.CountOf(site.Number(4)))); // With the test's own.
 
@@ -297,7 +297,7 @@ public sealed partial class McpRunTest : IDisposable
         Assert.Equal((refused.Id, "Waiting", null), Says(await site.Client.ReceiveAsync()));
         site.Release();
         await site.Client.ReceiveAsync();
-        var asked = await site.Run(new { Number = site.Number(3) });
+        var asked = await site.Run(new { Execution = site.Number(3) });
         Assert.Equal((asked.Id, "TryException", null), Says(await site.Client.ReceiveAsync()));
 
         site.Host.Gives = static (_, _) => throw new InvalidOperationException("The host throws.");
@@ -343,7 +343,7 @@ public sealed partial class McpRunTest : IDisposable
         if (phase is "Waiting" or "Behind")
         {
             // Another run stands before it. Its request is cancelled, so nobody is answered by it.
-            var other = await site.Run(new { Choice = new { Filter = "w" } });
+            var other = await site.Run(new { Filter = "w" });
             standing.Add(await site.Host.At("checking"));
             await site.Cancel(other.Id);
             if (phase == "Behind")
@@ -392,7 +392,7 @@ public sealed partial class McpRunTest : IDisposable
                     Expect(end ??= "Ran");
                     break;
                 case "stop":
-                    var stop = await site.Run(new { Number = number, Stop = true });
+                    var stop = await site.Run(new { Execution = number, Stop = true });
                     expected.Add((stop.Id, end ??= "Stopped", null));
                     Expect(end);
                     break;

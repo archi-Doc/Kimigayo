@@ -979,7 +979,7 @@ public class ArchitectureRulesTest
     // SPEC 23.4, 23.5: a check writes nothing, and the one who writes a user's source is DiskWriter; the others write artifacts, restore's lock and the files of a test run or of a server (Execution).
     [InlineData("The host's writes", "src/Kimi", @"\bFile\.(?:Write|Append|Create|Copy|Move|Replace|Delete|Set)\w*\(|\bFileMode\.(?!Open\b)|\bFileAccess\.(?:Read)?Write\b|\bFileSystemRights\.|\bnew StreamWriter\(|\bFileInfo\([^)]*\)\.\w+\(|\bDirectory(?:Info\(\w+\))?\.(?:Create|Move|Delete|Set)\w*\(", "Build/ArtifactFiles.cs=1;Build/EmissionArtifacts.cs=7;Build/NativeToolchain.Build.cs=7;Build/NativeToolchain.Verification.cs=1;Build/NativeToolchain.cs=5;Checking/DiskWriter.cs=15;Execution/ServerFolder.cs=8;SolutionAndProject/DependencyLock.cs=5;Testing/TestCatalog.cs=2;Testing/TestResultStore.cs=4;Testing/TestWorker.cs=4;Unit/Command/TestCommand.cs=9")]
     // A source is written by an apply alone (ApplyPlan.Write), which a check never reaches, and one tool asks for it. Deciding writes nothing: the windows ask what they may offer.
-    [InlineData("The writer's one site", "src/Kimi", @"\bnew DiskWriter\(|\bApplyPlan\.Decide\(|\bSession\.Apply\(", "Csp/ApplyPlan.cs=1;Csp/Session.cs=2;Mcp/ApplyAnswer.cs=1;Mcp/ApplyTool.cs=2;Mcp/ClientStates.cs=1")]
+    [InlineData("The writer's one site", "src/Kimi", @"\bnew DiskWriter\(|\bApplyPlan\.Decide\(|\bSession\.Apply\(", "Csp/ApplyPlan.cs=1;Csp/Session.cs=2;Mcp/ApplyAnswer.cs=1;Mcp/ApplyTool.cs=2;Mcp/ClientStates.cs=2")]
     // What a run may tell of the files rests on the count of their readings (ClientStates.Readings), so no tool has a session read or write them past it.
     [InlineData("The client's readings", "src/Kimi/Mcp", @"(?i:session)\.(?:Take|Apply)\(", "ApplyTool.cs=1;ClientStates.cs=1")]
     // DECISIONS BU-88: the proof of a Type's Copy after Binding is the analyses' alone, one question a file; the builder, the validator and the
@@ -1041,7 +1041,7 @@ public class ArchitectureRulesTest
     [Theory]
     [InlineData("Kimi.Lsp", "Unit/Command/CspCommand.cs;Unit/CommandUnit.cs")]
     [InlineData("Kimi.Mcp", "Unit/Command/CspCommand.cs")]
-    [InlineData("Kimi.Execution", "Csp/Executions.cs;Csp/Session.cs;Mcp/RunTool.cs")]
+    [InlineData("Kimi.Execution", "Csp/Executions.cs;Csp/Session.cs")]
     public void ANamespaceIsReadOnlyByItsReaders(string name, string readers)
     {
         var last = name["Kimi.".Length..];

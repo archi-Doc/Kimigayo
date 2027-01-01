@@ -1,12 +1,17 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using Kimi.Checking;
+
 namespace Kimi.Csp;
 
 /// <summary>How the states of a project came about for one client (settled design 6.7, rules 1 and 2): which it made from which by edits, which an answer showed as the
-/// disk's, and which an apply brought to the disk whole or found there. It has their identities alone, so it holds no content, and a state that was let go and is made again is known.</summary>
+/// disk's, which an apply brought to the disk whole or found there, and which documents a candidate has otherwise. It has identities alone, so it holds no content, and a state
+/// that was let go and is made again is known.</summary>
 internal sealed class Lineage
 {
     private readonly Dictionary<string, List<string>> bases = []; // Of each candidate; the one from which it was made last comes first.
+    private readonly Dictionary<string, HashSet<SourceIdentity>> documents = []; // Of each candidate.
+    private readonly HashSet<string> edited = []; // The candidates that edits have made since they last stood.
     private readonly List<(string Id, Standing By)> stood = []; // In the order of each one's last time.
 
     private enum Standing : byte
@@ -51,11 +56,24 @@ internal sealed class Lineage
         return chain.Find(since.Contains);
     }
 
+    /// <summary>Gives the documents that a candidate has otherwise than the files had when the client's edits of them began: those of each time that it was made.</summary>
+    /// <param name="candidate">The candidate's identity.</param>
+    /// <returns>The documents; none of a state that no edits made.</returns>
+    public IReadOnlyCollection<SourceIdentity> DocumentsOf(string candidate) => this.documents.GetValueOrDefault(candidate, []);
+
+    /// <summary>Gives those of them that who goes on from the candidate has otherwise, too: none where the files were the candidate after edits last made it.</summary>
+    /// <param name="candidate">The candidate's identity.</param>
+    /// <returns>The documents; none of a state that no edits made.</returns>
+    public IReadOnlyCollection<SourceIdentity> DocumentsSince(string candidate) => this.edited.Contains(candidate) ? this.DocumentsOf(candidate) : [];
+
     /// <summary>Records that edits made a state.</summary>
     /// <param name="base">The identity of the state that was edited.</param>
     /// <param name="candidate">The identity of the state made.</param>
-    public void Make(string @base, string candidate)
+    /// <param name="documents">The documents that it has otherwise, those that were recorded before among them: who allows a run of the candidate is to see each.</param>
+    public void Make(string @base, string candidate, IEnumerable<SourceIdentity> documents)
     {
+        this.documents[candidate] = [.. documents];
+        this.edited.Add(candidate);
         var all = this.bases.GetValueOrDefault(candidate, []);
         all.Remove(@base);
         all.Insert(0, @base);
@@ -73,6 +91,7 @@ internal sealed class Lineage
 
     private void Stand(string id, Standing by)
     {
+        this.edited.Remove(id);
         this.stood.Remove((id, by));
         this.stood.Add((id, by));
     }

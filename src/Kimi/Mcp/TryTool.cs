@@ -37,7 +37,7 @@ internal sealed class TryTool(ClientStates client)
             "The answer gives the verdict, what was not checked, each diagnostic with its place and source line, and a state number. " +
             "Send that number as \"base\" to check the same files again with another target, mode or debug setting, whatever changed since. " +
             "With \"base\" and \"edits\" it checks edits before they are written: they are made in memory, no file is changed, and the answer shows the edited lines and the number of the candidate, which you can edit further. " +
-            "The answer on a candidate ends with the request by which `apply` writes it to the files. " +
+            "The answer on a candidate ends with the requests by which `run` runs its tests, where it is accepted, and `apply` writes it to the files. " +
             "An edit takes the place of a text that you quote or, without a quotation, of a declaration that you name, such as Type.init, or of a part of it. " +
             "A repair that a diagnostic offers is such an edit: send the text that the answer gives with it. " +
             "Alternatives can be sent in one call: each proposal is checked by itself. " +
@@ -114,11 +114,15 @@ internal sealed class TryTool(ClientStates client)
             {
                 var (state, number) = (x.State, after.Number(project, x.State.Id));
                 var described = ClientStates.Describe(state, after, now, x.Changes is null ? null : basis);
-                var (request, none) = described is { Candidate: true, Now: false } ? client.Request(state, after, answer, x.Changes is null ? null : basis, null).For(number) : default;
+                var (edited, offered) = (x.Changes is null ? null : basis, described is { Candidate: true, Now: false });
+                var (request, none) = offered ? client.Request(state, after, answer, edited, null).For(number) : default;
+                var (run, noRun) = offered && whole.Accepted && whole.Tests != TestPresence.No && session.Runs(state.Snapshot, key.Target) ? client.RunRequest(state, after, edited, key.Target, key.Debug) : default;
                 return whole with
                 {
                     Answer = answer,
                     State = described,
+                    Run = run,
+                    NoRun = noRun,
                     Apply = request,
                     NoApply = none,
                     Released = released.Length == 0 ? null : after.Names(released),
