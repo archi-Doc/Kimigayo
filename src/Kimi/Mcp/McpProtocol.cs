@@ -24,7 +24,7 @@ internal sealed class McpProtocol(string folder)
     private const string Meta = "io.modelcontextprotocol/";
 
     // What the server is and offers, for every client and as long as it runs.
-    private const string Offer = "\"capabilities\":{\"tools\":{}},\"instructions\":\"Call try after each change to .kimi or .kimiproj files. It names the project, or lists the projects that you can name.\"";
+    private const string Offer = "\"capabilities\":{\"tools\":{}},\"instructions\":\"Call try after each change to .kimi or .kimiproj files. It names the project, or lists the projects that you can name. To try a change without writing it, send it as edits of a state that an answer showed.\"";
     private const string Lasting = "\"ttlMs\":300000,\"cacheScope\":\"public\"";
 
     private static readonly string Server = $$"""{"name":"kimi","version":{{Json(Workspace.Version)}}}""";

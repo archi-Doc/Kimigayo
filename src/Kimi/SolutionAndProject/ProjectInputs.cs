@@ -95,31 +95,13 @@ internal sealed class ProjectInputs
                 }
             }
         }
-        else
-        {
-            foreach (var path in this.project.KimiFiles)
-            {
-                if (this.testSources?.Contains(Path.GetFullPath(path)) != true)
-                {
-                    Add(path, false);
-                }
-            }
-        }
 
-        if (this.test && this.testSources is not null)
-        {
-            foreach (var path in this.testSources.Order(StringComparer.Ordinal))
-            {
-                Add(path, true);
-            }
-        }
-
-        return reads;
-
-        void Add(string path, bool isTestOnly)
+        foreach (var (path, isTestOnly) in DependencyConfiguration.OwnSources(this.Graph is null ? this.project.KimiFiles : [], this.testSources, this.test))
         {
             var (content, failure) = this.Source.ReadSourceOrFailure(path);
             reads.Add((path, content, failure, 0, isTestOnly));
         }
+
+        return reads;
     }
 }
