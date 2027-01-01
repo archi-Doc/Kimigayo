@@ -554,11 +554,9 @@ public partial class LocalOriginClauseTest
             var construction = $"return Oc<{argument}>.init(self.p, {rest.Replace("«n»", none)}).r";
             foreach (var (result, records) in new[] { ("x and w", string.Empty), ("w", Unproven + construction) })
             {
-                CompilationTestHelper.AssertRecordsAtLines(
-                    $"{form} {premise} {result}",
-                    $"struct Oc<T> {{origin x}}\n    public let r: ref{{x}}/i32\n    public let p: ref{{x}}/i32\n    public init(v: T, o: ref/i32, {input}p: ref{{x}}/i32)\n{clause}        self.r = o\n        self.p = p\n" +
-                    $"    public func mk(self: ref/Self, w: ref/i32) -> ref{{{result}}}/i32\n{local}        {construction}\n" + Main,
-                    records);
+                var program = $"struct Oc<T> {{origin x}}\n    public let r: ref{{x}}/i32\n    public let p: ref{{x}}/i32\n    public init(v: T, o: ref/i32, {input}p: ref{{x}}/i32)\n{clause}        self.r = o\n        self.p = p\n" +
+                    $"    public func mk(self: ref/Self, w: ref/i32) -> ref{{{result}}}/i32\n{local}        {construction}\n";
+                CompilationTestHelper.AssertRecordsAtLines($"{form} {premise} {result}", program + Main, records);
             }
         }
     }
