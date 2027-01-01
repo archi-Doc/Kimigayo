@@ -4,6 +4,7 @@ using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using Kimi.Compiler;
 
 namespace Kimi.Testing;
 
@@ -265,7 +266,9 @@ internal static class TestWorker
                     break;
                 case 4:
                 case 5:
-                    if (payload.Length != 0 || (count != 0 && lastIssue == 0) ||
+                    // The location's text is ASCII: another byte becomes a character that the text never has.
+                    var location = SourceLocationTable.Read(Encoding.Latin1.GetString(payload));
+                    if ((payload.Length != 0 && (kind == 4 || location is null)) || (count != 0 && lastIssue == 0) ||
                         (kind == 4 && (count == 0 || issue > lastIssue || (uint)site >= (uint)outcome.Catalog.Sites.Count)) ||
                         (kind == 5 && (issue != 0 || site != -1)))
                     {
@@ -278,9 +281,15 @@ internal static class TestWorker
                         outcome.Termination = kind == 4 ? "requireAbort" : "abort";
                     }
 
-                    outcome.TerminationSite = site >= 0 ? site : null;
-                    outcome.TerminationPhase = Phase(phase);
+                    if (kind == 4)
+                    {
+                        var required = outcome.Catalog.Sites[site];
+                        outcome.TerminationSite = site;
+                        location = (required.File, required.Line, required.Column);
+                    }
 
+                    outcome.TerminationLocation = location;
+                    outcome.TerminationPhase = Phase(phase);
                     state = 3;
                     break;
                 case 7:

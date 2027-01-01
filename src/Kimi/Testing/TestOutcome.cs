@@ -25,6 +25,9 @@ internal sealed class TestOutcome(TestCase test, TestCatalog catalog)
 
     internal string? TerminationPhase { get; set; }
 
+    // Where the case Aborted (SPEC 22.5.1), a failed $require's too: null where no place was told.
+    internal (string File, int Line, int Column)? TerminationLocation { get; set; }
+
     internal ulong FailureCount { get; set; }
 
     internal string Termination { get; set; } = "notStarted";
@@ -77,6 +80,20 @@ internal sealed class TestOutcome(TestCase test, TestCatalog catalog)
         }
 
         writer.WriteString("terminationPhase", this.TerminationPhase);
+        writer.WritePropertyName("terminationLocation");
+        if (this.TerminationLocation is { } location)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("file", location.File);
+            writer.WriteNumber("line", location.Line);
+            writer.WriteNumber("column", location.Column);
+            writer.WriteEndObject();
+        }
+        else
+        {
+            writer.WriteNullValue();
+        }
+
         writer.WriteBoolean("failureCountIsLowerBound", this.Started && !this.Completed && this.Termination is not ("abort" or "requireAbort"));
         writer.WriteString("durationMicroseconds", this.Microseconds.ToString(CultureInfo.InvariantCulture));
         writer.WriteString("stdout", this.Stdout);

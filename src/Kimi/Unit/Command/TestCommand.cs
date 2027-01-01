@@ -399,6 +399,12 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
                     }
                 }
 
+                // A failed $require has its place among the failures.
+                if (outcome is { TerminationSite: null, TerminationLocation: { } location })
+                {
+                    output.WriteLine($"  {location.File}:{location.Line}:{location.Column}: Abort");
+                }
+
                 foreach (var error in outcome.Errors)
                 {
                     output.WriteLine("  " + error);
