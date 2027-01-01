@@ -22,10 +22,6 @@ public sealed partial class Binding
         return this.IsCurrent(use) && this.objectErasures.TryGetValue(use, out evidence);
     }
 
-    // SPEC 3.4.3: a field access lends the handle's payload in the access mode already checked by Binding.
-    internal BoundType ObjectView(Koto source, BoundType handle, bool exclusive = false)
-        => this.types.Reference(exclusive ? SemanticsKind.ObjUniq : SemanticsKind.ObjRef, handle.Components[0], this.PlaceOrigin(source));
-
     // SPEC 15.8.1: erasing a payload behind a view needs its complete data Type Owned. An Owned proof that read a region with no answer yet
     // (ValueIn's deferral fact, while a body is bound) is the erasure's obligation (BindingObligationKind.Owned), judged once the body is
     // bound (JudgeErasedOwned, the one deferral path; the owner's O-481 (b), R7-O2 A1+A2's D2): the view's evidence stands until then. So is

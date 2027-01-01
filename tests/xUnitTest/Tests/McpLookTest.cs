@@ -327,8 +327,9 @@ public sealed class McpLookTest : IDisposable
         await using var client = new McpTestClient(this.At("Shop"));
         Assert.Contains("\nAnswer 1. State ", (await client.LookAsync(new { })).Text, StringComparison.Ordinal);
         Assert.False((await client.LookAsync(new { project = "No.kimiproj" })).Json.TryGetProperty("answer", out _));
-        Assert.False((await client.LookAsync(new { section = new string('x', 18_500) })).Json.TryGetProperty("answer", out _)); // Too large to be answered, and of no state.
-        var (json, text) = await client.LookAsync(new { place = new { declaration = "Nothing" } });
+        var (json, text) = await client.LookAsync(new { section = new string('x', 18_500) });
+        Assert.Equal(("TooLarge", false), (json.GetProperty("failure").GetString(), json.TryGetProperty("answer", out _))); // Of no state.
+        (json, text) = await client.LookAsync(new { place = new { declaration = "Nothing" } });
         Assert.Equal(2, json.GetProperty("answer").GetInt32());
         Assert.Contains("\nNothing is shown.\nAnswer 2.\n", text, StringComparison.Ordinal);
         this.Write("Shop/Long.kimi", $"// {new string('x', 19_900)}\n");

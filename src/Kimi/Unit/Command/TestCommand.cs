@@ -170,7 +170,7 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
 
                 var stem = Path.Combine(directory, "tests");
                 var paths = ArtifactPaths.Create(stem + ".ll", project.ProjectFile.Optimization, TargetProfile.Host!); // The host rule's row.
-                if (!project.PublishArtifacts(compilation, paths, null))
+                if (project.PublishArtifacts(compilation, paths) is not null)
                 {
                     errors.Add("Test generation failed: " + project.Name); // Its records are rendered, as kimi build's (R5 C0a).
                     exit = 2;
@@ -397,6 +397,12 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
                     {
                         output.WriteLine($"    {(value.Side == 0 ? "left" : "right")}: {value.Width}-bit value 0x{value.Bits}");
                     }
+                }
+
+                // A failed $require has its place among the failures, where that one is kept.
+                if (outcome.TerminationLocation is { } location && !outcome.Failures.Exists(x => x.Site.Id == outcome.TerminationSite))
+                {
+                    output.WriteLine($"  {location.File}:{location.Line}:{location.Column}: Abort");
                 }
 
                 foreach (var error in outcome.Errors)

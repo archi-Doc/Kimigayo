@@ -230,6 +230,22 @@ public sealed partial class CheckServiceTest : IDisposable
         Assert.Equal([SourceIdentity.FromPath(input)], output.Sources.Select(static x => SourceIdentity.FromPath(x.Path)));
     }
 
+    // SPEC 23.2.2: a check in its caller's context leaves there the compilation that an accepted unit is generated from.
+    [Theory]
+    [InlineData(CheckMode.Product)]
+    [InlineData(CheckMode.Test)]
+    public void ACallersContextHoldsTheAcceptedCompilation(CheckMode mode)
+    {
+        var input = this.PathOf("main.kimi");
+        var inputs = new OverlayInputSource(new() { [input] = "#Test\nfunc works() => $expect(true)\n" });
+        Assert.Null(Project.Load(Kimigayo.CreateSilent(), null, input, inputs, TargetProfile.Windows.Target, out var project));
+        var context = new CheckContext(inputs);
+        var output = CheckService.Run(project!, TargetProfile.Windows.Target, mode, false, context, TestContext.Current.CancellationToken);
+        Assert.Equal((CheckOutcome.Completed, mode == CheckMode.Test), (output.Outcome, output.Accepted));
+        Assert.Equal(mode == CheckMode.Test ? 1 : 0, context.Compilation!.Tests.Cases.Count);
+        Assert.Equal(output.Accepted, context.Compilation.Generate(TextWriter.Null));
+    }
+
     // SPEC 23.1.2, 11.6 (DECISIONS G52-1; G812 ruling 174): a Property whose header query failed (its Type names it) still binds its accessor
     // bodies outside its frame, so a getter's own record is reported beside the cycle's and no later phase meets an unbound body.
     [Theory]
