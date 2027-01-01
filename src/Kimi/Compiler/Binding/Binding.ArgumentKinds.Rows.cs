@@ -436,7 +436,7 @@ public sealed partial class Binding
             own = BoundTypeOf(Core(row.Part));
             if (own is not null && pattern.NamesAssociatedProjection)
             {
-                this.CollectProjections(pattern, solution.CalleeImage(pattern), own, ref solution, solution.Scope);
+                this.CollectProjections(pattern, solution.CalleeImage(pattern), own, row.Part, ref solution, solution.Scope);
             }
         }
 
@@ -458,7 +458,8 @@ public sealed partial class Binding
     // associated Type, read where the callee's slots have their Types (`type`; null where one has none yet, which gives nothing). What the application is at every Origin, by the binding that a known subject selects or by what a Contract
     // says (IdentityClasses.Equivalent), takes the evidence at its own positions and variances: `P.Part{s}` read as `Num{s}`. Elsewhere it fits only by a premise:
     // `P.Part{s}` takes a `ref{a}/i32` as `P.Part{a}`, so `s == a`; where several stated applications (NextApplication) fit no one of them is proven, and the other bounds decide.
-    private void CollectProjections(BoundType written, BoundType? type, BoundType actual, ref SlotSolution solution, BindingScope scope, bool result = false)
+    // `source` is the argument part that stands at the place itself, which has there what 10.2 hands over (HandedAt); null below it, where a part of its Type stands as it is, and for a result.
+    private void CollectProjections(BoundType written, BoundType? type, BoundType actual, ArgumentPart? source, ref SlotSolution solution, BindingScope scope, bool result = false)
     {
         if (!written.NamesAssociatedProjection || type is null)
         {
@@ -467,9 +468,9 @@ public sealed partial class Binding
 
         var classes = HasTypeIdentity(scope) ? this.ClassesOf(scope, out _) : null;
         this.projectionsMet.Clear();
-        Part(written, type, actual, result ? OriginVariance.Contravariant : OriginVariance.Covariant, ref solution); // A result is the side that fits.
+        Part(written, type, actual, source, result ? OriginVariance.Contravariant : OriginVariance.Covariant, ref solution); // A result is the side that fits.
 
-        void Part(BoundType written, BoundType type, BoundType own, OriginVariance variance, ref SlotSolution solution)
+        void Part(BoundType written, BoundType type, BoundType own, ArgumentPart? source, OriginVariance variance, ref SlotSolution solution)
         {
             if (!written.NamesAssociatedProjection || !this.projectionsMet.Add((written, type, own, variance)))
             {
@@ -480,21 +481,27 @@ public sealed partial class Binding
             {
                 if ((type.Kind != BoundTypeKind.AssociatedProjection ? type : classes?.Equivalent(type)) is { } form)
                 {
-                    if (new RelationWalk(this, this, solution.Call, OriginPart.Everywhere).Fits(own, form, variance))
+                    var given = source is { } part ? this.HandedAt(part, form, scope) : own;
+                    if (new RelationWalk(this, this, solution.Call, OriginPart.Everywhere).Fits(given, form, variance))
                     {
-                        this.CollectOnce(form, own, solution.BeginInference(), solution.Call, ComposePolarity(result ? -1 : 1, variance), result);
+                        this.CollectOnce(form, given, solution.BeginInference(), solution.Call, ComposePolarity(result ? -1 : 1, variance), result);
                     }
 
-                    Part(form, form, own, variance, ref solution); // The parts of it that a premise alone states.
+                    Part(form, form, own, source, variance, ref solution); // The parts of it that a premise alone states.
                     return;
                 }
 
+                // First as it stands; where no stated Type takes that, an argument as 10.2 hands it over.
                 var (only, taken) = (default(BoundType), 0);
-                for (var at = 0; taken < 2 && classes?.NextApplication(type, ref at) is { } stated;)
+                for (var step = 0; taken == 0 && step < (source is null ? 1 : 2); step++)
                 {
-                    if (new RelationWalk(this, this, solution.Call, OriginPart.Judged).Fits(own, stated, variance))
+                    for (var at = 0; taken < 2 && classes?.NextApplication(type, ref at) is { } stated;)
                     {
-                        only = ++taken == 1 ? stated : null;
+                        if (step == 0 ? new RelationWalk(this, this, solution.Call, OriginPart.Judged).Fits(own, stated, variance)
+                            : this.FitsStated(source!.Value, this.CallableContractType(stated, scope), scope, solution.Call))
+                        {
+                            only = ++taken == 1 ? stated : null;
+                        }
                     }
                 }
 
@@ -504,13 +511,29 @@ public sealed partial class Binding
                 }
             }
 
+            own = source is { } whole ? this.HandedAt(whole, type, scope) : own;
             var (writtenParts, parts, ownParts) = (this.PartsOf(written).Types, this.PartsOf(type).Types, this.PartsOf(own).Types);
             for (var i = 0; type.Kind == own.Kind && i < Math.Min(Math.Min(writtenParts.Count, parts.Count), ownParts.Count); i++)
             {
-                Part(writtenParts[i], parts[i], ownParts[i], ComposeVariance(variance, this.PartVariance(type, i, this, solution.Call, default)), ref solution);
+                Part(writtenParts[i], parts[i], ownParts[i], null, ComposeVariance(variance, this.PartVariance(type, i, this, solution.Call, default)), ref solution);
             }
         }
     }
+
+    // SPEC 10.2, 15.3.6 (PLAN G4268): the Type that a part with a Type of its own has at a place of Type `type`, as the common adaptation hands it there; its own where that forms none. Nothing is recorded.
+    private BoundType HandedAt(in ArgumentPart part, BoundType type, BindingScope scope)
+    {
+        var (core, enclosing) = (Core(part), this.acquisitionFailure);
+        var own = BoundTypeOf(core)!;
+        var adapts = this.AdaptInput(core, FixedPattern.Open(type), own, scope, null, null, out var adapted, out _, out _, recordPair: false, deferAcquisition: true);
+        this.acquisitionFailure = enclosing;
+        return adapts ? adapted : own;
+    }
+
+    // SPEC 15.3.6 Applications (PLAN G4268): whether `part` fits `type`, what a premise says of an application, by its Origins. A callable that is erased there (SPEC 7.7.4) is judged with the call.
+    private bool FitsStated(in ArgumentPart part, BoundType type, BindingScope scope, Koto use)
+        => this.ErasureSignatureFits(BoundTypeOf(Core(part))!, type, use, scope) ||
+            new RelationWalk(this, this, use, OriginPart.Judged).Fits(this.HandedAt(part, type, scope), type);
 
     // C3 (G216 (a) U2.2 U2; SPEC 10.5.1, 15.6.4 step 3; DECISIONS R4-M164, BU-99, BU-104): an argument `at` is judged by its positions'
     // rows, the candidate's retained composition read top-down from its root row at the Type `root.Type` of the operation: each leaf at
