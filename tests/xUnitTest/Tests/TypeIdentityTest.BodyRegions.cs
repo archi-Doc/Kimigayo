@@ -339,7 +339,7 @@ public partial class TypeIdentityTest
     [InlineData("h2-i", "func at(e: ref{origin e1}/i32, f: ref{origin f1}/i32) -> i32\n    let k: i32 = 1\n    var v = e\n    var w = k@ref\n    let m: ref{v and w}/i32 = w\n    return one<One{v}>(One{v}.init()@ref, m)@follow\n", "UnsatisfiedOriginRelation_Kd: return one<One{v}>(One{v}.init()@ref, m)@follow")]
     [InlineData("ov1-v", "func at(e: ref{origin e1}/i32, f: ref{origin f1}/i32) -> i32\n    let k: i32 = 5\n    let s = k@ref\n    var v = f\n    let m: ref{s and v}/i32 = v\n    return pick<One{s}>(One{s}.init()@ref, m)\n", "")]
     [InlineData("or2m-v", "func at(e: ref{origin e1}/i32, f: ref{origin f1}/i32) -> i32\n    var v = f\n    let m: ref{e1 and v}/i32 = v\n    return or2<One{e1}>(One{e1}.init()@ref, m, e)\n", "")]
-    // Nothing is left to the body where the answer would choose: a negation. SPEC 8.2.3 as DECISIONS Q160 has it: the condition of a path is answered at the region's candidate, here at `s`.
+    // Nothing is left to the body where the answer would choose: a negation. A conditional conformance is available where the Origins are equal once each region is read as its candidate (SPEC 8.2.3): v is e1, so the meet is `s`.
     [InlineData("nt-pn-i", "func at(e: ref{origin e1}/i32, f: ref{origin f1}/i32) -> i32\n    let k: i32 = 5\n    let s = k@ref\n    var v = e\n    let m: ref{s and v}/i32 = v\n    return apart<One{s}, One{s}>(One{s}.init()@ref, One{s}.init()@ref, m)\n", "NoApplicableOverload_Kd: return apart<One{s}, One{s}>(One{s}.init()@ref, One{s}.init()@ref, m)")]
     [InlineData("cc1-v", "func at(e: ref{origin e1}/i32, f: ref{origin f1}/i32) -> i32\n    let k: i32 = 5\n    let s = k@ref\n    var v = e\n    let h: Cw<ref{s and v}/i32>{s} = Cw.init()\n    return one<Cw<ref{s and v}/i32>{s}>(h@ref, s)@follow\n", "")]
     public void AMeetWithARegionAgreesOperandByOperand(string form, string body, string records)
@@ -430,13 +430,13 @@ public partial class TypeIdentityTest
     public void AClauseGivesTheCallerWhatNeedsStatic()
         => ScalarEmissionTest.EmitFixture("TypeIdentityBodyDemand", AskedProgram("I", Give, "let r = give(n@move, s@move)\n        return r@move", "G.ten@ref"), "10\n");
 
-    // Two references of one Contract that differ in an Origin, by two conformances or two premises: none is chosen while the body is formed, in every order of the declarations. tw-v: SPEC 8.2.3 as
-    // DECISIONS Q160 has it: the condition is answered at the region's candidate, where the meet is `s`, the Origin that the first conformance names.
+    // Two references of one Contract that differ in an Origin, by two conformances or two premises: one is selected only where its Origin is equal once each region is read as its candidate
+    // (SPEC 8.2.3), in every order of the declarations. tw-v: v is e1, so the meet is `s`, which the first conformance names.
     [Theory]
     [InlineData("tw-i", "contract Eats<A>\ncontract Np<A>: Eats<A>\ncontract Nq<A>: Eats<A>\nstruct Tw {origin a, origin b}\n    Self is Np<ref{a}/i32>\n    Self is Nq<ref{b}/i32>\n    public init() => ()\nfunc want<K, X>(k: ref/K, x: X) -> i32\n    K is Eats<X>\n    return 1\nfunc at(e: ref{origin e1}/i32, f: ref{origin f1}/i32) -> i32\n    let k: i32 = 5\n    let s = k@ref\n    var v = s\n    return want<Tw{a: e1, b: f1}, ref{v}/i32>(Tw{a: e1, b: f1}.init()@ref, v)\npublic func main() => ()\n", "UnprovenConstraint_Kd: return want<Tw{a: e1, b: f1}, ref{v}/i32>(Tw{a: e1, b: f1}.init()@ref, v)")]
     [InlineData("tw-v", "contract Eats<A>\ncontract Np<A>: Eats<A>\ncontract Nq<A>: Eats<A>\nstruct Tw {origin a, origin b}\n    Self is Np<ref{a}/i32>\n    Self is Nq<ref{b}/i32>\n    public init() => ()\nfunc want<K, X>(k: ref/K, x: X) -> i32\n    K is Eats<X>\n    return 1\nfunc at(e: ref{origin e1}/i32, f: ref{origin f1}/i32) -> i32\n    let k: i32 = 5\n    let s = k@ref\n    var v = e\n    let m: ref{s and v}/i32 = v\n    return want<Tw{a: s, b: f1}, ref{s and v}/i32>(Tw{a: s, b: f1}.init()@ref, m)\npublic func main() => ()\n", "")]
     [InlineData("tp", "contract Eats<A>\nfunc want<K, X>(k: ref/K, x: X) -> i32\n    K is Eats<X>\n    return 1\nfunc gen<X>(x: ref/X, p: ref{origin a}/i32, q: ref{origin b}/i32) -> i32\n    X is Eats<ref{a}/i32>\n    X is Eats<ref{b}/i32>\n    let k: i32 = 5\n    let s = k@ref\n    var v = p\n    let m: ref{s and v}/i32 = v\n    return want<X, ref{s and v}/i32>(x, m)\npublic func main() => ()\n", "UnprovenConstraint_Kd: return want<X, ref{s and v}/i32>(x, m)")]
-    public void OfSeveralConformancesNoneIsChosenByARegion(string form, string program, string records)
+    public void OfSeveralConformancesOneIsSelectedAtTheCandidateAlone(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsInEveryOrder($"{form} [G3956]", program, records);
 
     // The values that came in through the regions, natively; a warm rebind of these bodies, whose uses leave their relations again, allocates nothing.
