@@ -308,7 +308,7 @@ public class ComponentSummaryTest
     [InlineData("generic-send-i", "func f<S is Source and Transferable>(p: ref/Peek<Mapped<S>>) -> ()\n    send(p)\n", "UnprovenConstraint_Kd")]
     [InlineData("generic-need-v", "func f<S is Source and Owned>(p: ref/Peek<Mapped<S>>) -> ()\n    S.(Source).Item is Owned\n    need(p)\n", "")]
     [InlineData("generic-need-i", "func f<S is Source and Owned>(p: ref/Peek<Mapped<S>>) -> ()\n    need(p)\n", "UnprovenConstraint_Kd")]
-    [InlineData("named-very-v", "func f<S is Source and Owned, R is Owned>(p: ref/Peek<Mapped<S>>) -> ()\n    R is Option<S.(Source).Item>\n    need(p)\n", "")]
+    [InlineData("named-very-v", "func f<S is Source and Owned, R is Owned and Option<S.(Source).Item>>(p: ref/Peek<Mapped<S>>) => need(p)\n", "")]
     [InlineData("buffer-need-i", "struct Buffers {origin o}\n    Self is Source\n    associate Source.Item is Text.FixedBuffer{o}\n    var at: i32\nfunc f(p: ref/Peek<Mapped<Buffers{static}>>) => need(p)\n", "NoApplicableOverload_Kd")]
     [InlineData("layer-send-v", "func f(b: ref/Keeper<arc/Part, Small>{static}) => send(b)\n", "")]
     [InlineData("layer-send-i", "func f(b: ref/Keeper<rc/Part, Small>{static}) => send(b)\n", "NoApplicableOverload_Kd")]
