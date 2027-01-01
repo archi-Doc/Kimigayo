@@ -425,7 +425,8 @@ public sealed class OriginParameter(string name, int slot, BoundOrigin origin, S
 /// <param name="Projection">The projection, over the declaration's own parameters.</param>
 /// <param name="Variance">Its variance in the storage.</param>
 /// <param name="Layers">What stands above it there.</param>
-internal record struct KeptProjection(BoundType Projection, OriginVariance Variance, PositionLayers Layers);
+/// <param name="Carried">Whether it is only part of what the declaration's premises give (<see cref="Binding"/>.StandsAt).</param>
+internal record struct KeptProjection(BoundType Projection, OriginVariance Variance, PositionLayers Layers, bool Carried);
 
 /// <summary>Shared ordered generic and Origin binders for one declaration.</summary>
 public sealed class DeclarationSchema(GenericSlot[] slots, OriginParameter[] origins)
