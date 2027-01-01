@@ -91,6 +91,16 @@ public partial class LocalRegionInferenceTest
         CompilationTestHelper.AssertRecordsAtLines($"{form}, written again", program + $"    lender = {changed}\n    show(given)\n", $"ComparisonLoanConflict_Kd: lender = {changed}");
     }
 
+    // What is no bound still passes its Loan (SPEC 15.6.1, 15.6.5): what the row names is a local here, lent as long as what the kept function gave back is read.
+    [Theory]
+    [InlineData("show(given)\n    near = 5", "")]
+    [InlineData("near = 5\n    show(given)", "ComparisonLoanConflict_Kd: near = 5")]
+    public void WhatARowNamesStaysLentThroughAKeptFunction(string end, string record)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            end,
+            Keepers + $"func use()\n    var near: i32 = 1\n    let row = Row.init(near@ref, 3)\n    let kept = hold<ref/Row, ref/i32>(func [] (r: ref/Row) -> ref/i32 => r.name)\n    let given = kept.f(row@ref)\n    {end}\n",
+            record);
+
     // The same of a function that stores a fixed borrow in what it is lent: `static outlives` whatever Origin that has, so the store gives it no value either (SPEC 15.3.6, 15.6.5).
     [Theory]
     [InlineData("let kept = hold<uniq/Option<ref/i32>, ()>(func [] (out: uniq/Option<ref/i32>) => out@follow = .Some(Table.zero@ref))")]
