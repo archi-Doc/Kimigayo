@@ -62,13 +62,11 @@ public partial class TypeDagScalingTest
                     {{block}}associate Kind<V>.Item is {{item}}
                     Self is Second<W>{{when}}
                     {{block}}associate Kind<W>.Item is {{item.Replace('V', 'W')}}
-                struct Hold<X, E>
-                    X is Kind<E>
+                struct Hold<X is Kind<E>, E>
                     let item: X.(Kind<E>).Item
                     let count: i32
                     public func seen(self: ref/Self) -> i32 => self.count
-                func count<T>(note: ref{origin a}/string, hold: ref/Hold<Two<{{one}}, {{other}}, {{held}}>, {{one}}>) -> i32
-                    T is Copy
+                func count<T is Copy>(note: ref/string, hold: ref/Hold<Two<{{one}}, {{other}}, {{held}}>, {{one}}>) -> i32
                     return hold.seen()
                 """);
             Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
@@ -77,7 +75,7 @@ public partial class TypeDagScalingTest
             return c.Binding.PositionWork;
         }
 
-        var (types, origins, same) = (Work("i32", "i64"), Work("ref{static}/string", "ref{a}/string"), Work("ref{static}/string", "ref{static}/string"));
+        var (types, origins, same) = (Work("i32", "i64"), Work("ref{static}/string", "ref{note}/string"), Work("ref{static}/string", "ref{static}/string"));
         var text = $"work: by Types {types}, by an Origin {origins}, of one {same}";
         TestContext.Current.TestOutputHelper?.WriteLine(text);
         Assert.True(Math.Max(origins, same) < 2 * types, text);
@@ -90,7 +88,7 @@ public partial class TypeDagScalingTest
     {
         static long Work(string next, int records)
         {
-            const string Says = "    C is Carrier\n    C.(Carrier).Load is Named\n    U is Tagged<E>\n    U.(Tagged<E>).Tag is Sub\n    C.(Carrier).Load.(Named).Label is Wrap<U.(Tagged<E>).Tag>\n";
+            const string Says = "    C.(Carrier).Load is Named\n    U.(Tagged<E>).Tag is Sub\n    C.(Carrier).Load.(Named).Label is Wrap<U.(Tagged<E>).Tag>\n";
             var c = MirBuildTest.Compile($$"""
                 public func main() => ()
                 contract Sub
@@ -101,16 +99,14 @@ public partial class TypeDagScalingTest
                     associate Label
                 contract Carrier
                     associate Load
-                struct Wrap<X>
-                    X is Sub
+                struct Wrap<X is Sub>
                     public let part: X.(Sub).Part
-                struct Tray<Q>
-                    Q is Named
+                struct Tray<Q is Named>
                     public let item: Q.(Named).Label
-                struct Desk<C, U, E>
+                struct Desk<C is Carrier, U is Tagged<E>, E>
                 {{Says}}    public let tray: Tray<C.(Carrier).Load>
                     public let next: Option<rc/Mid<C, U, E>>
-                struct Mid<C, U, E>
+                struct Mid<C is Carrier, U is Tagged<E>, E>
                 {{Says}}    public let next: Option<rc/Desk<C, U, {{next}}>>
 
                 """);
@@ -129,13 +125,13 @@ public partial class TypeDagScalingTest
         var (items, types, holder) = shape switch
         {
             "wide" => (Lines(static i => $"    associate I{i}\n"), string.Empty, $"Desk<Fill{{w}}>"),
-            "nested" => ("    associate I1\n", Lines(static i => $"struct Tray{i}<C>\n    C is Work\n    public let item: {(i == 1 ? "Desk" : $"Tray{i - 1}")}<C>\n"), $"Tray{n}<Fill{{w}}>"),
+            "nested" => ("    associate I1\n", Lines(static i => $"struct Tray{i}<C is Work>\n    public let item: {(i == 1 ? "Desk" : $"Tray{i - 1}")}<C>\n"), $"Tray{n}<Fill{{w}}>"),
             _ => ("    associate I1\n", Lines(static i => $"struct Step{i} {{origin w}}\n{Work}    associate Work.I1 is Option<rc/Desk<{(i == 1 ? "Fill" : $"Step{i - 1}")}{{w}}>>\n    let line: ref{{w}}/string\n"), $"Desk<Step{n}{{w}}>"),
         };
         var fields = shape == "wide" ? Lines(static i => $"    public let item{i}: C.I{i}\n") : "    public let item: C.I1\n";
         var given = shape == "wide" ? Lines(static i => $"    associate Work.I{i} is ref{{w}}/string\n") : "    associate Work.I1 is ref{w}/string\n";
-        return $"contract Work\n{items}struct Fill {{origin w}}\n{Work}{given}    let line: ref{{w}}/string\nstruct Desk<C>\n    C is Work\n{fields}{types}" +
-            $"func pass(desk: {holder.Replace("{w}", "{origin w}", StringComparison.Ordinal)}, line: ref{{w}}/string) -> {holder} => desk@move\n" +
-            $"func again(desk: {holder.Replace("{w}", "{origin w}", StringComparison.Ordinal)}, line: ref{{w}}/string) -> {holder} => pass(desk@move, line)\n{LayerMain}";
+        return $"contract Work\n{items}struct Fill {{origin w}}\n{Work}{given}    let line: ref{{w}}/string\nstruct Desk<C is Work>\n{fields}{types}" +
+            $"func pass {{origin w}} (desk: {holder.Replace("{w}", "{w}", StringComparison.Ordinal)}, line: ref{{w}}/string) -> {holder} => desk@move\n" +
+            $"func again {{origin w}} (desk: {holder.Replace("{w}", "{w}", StringComparison.Ordinal)}, line: ref{{w}}/string) -> {holder} => pass(desk@move, line)\n{LayerMain}";
     }
 }

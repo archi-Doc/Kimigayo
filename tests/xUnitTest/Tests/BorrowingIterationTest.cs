@@ -14,7 +14,7 @@ public class BorrowingIterationTest
         var method = exclusive ? "iterateUniq" : "iterate";
         var mode = exclusive ? "uniq" : "ref";
         var item = lending ? "ref{step}/i32" : "i32";
-        return "struct Cursor {origin source}\n    Self is LendingIterator\n    associate LentItem{" + (lending ? "origin step" : "_") + "} is " + item + "\n    let value: ref{source}/i32\n    var count: i32 = 0\n    public init(value: ref{source}/i32) => self.value = value\n    public func next(self: uniq{origin step}/Self) -> Option<" + item + ">\n        if self.count == 3 => return .None\n        self.count += 1\n        return .Some(self.value)\nstruct Values\n    Self is " + entry + "\n    associate " + entry + ".IteratorType{origin source} is Cursor{source}\n    var value: i32 = 7\n    public init() => ()\n    public func " + method + "(self: " + mode + "{origin source}/Self) -> Cursor{source} => Cursor.init(self.value@ref)\n";
+        return "struct Cursor {origin source}\n    Self is LendingIterator\n    associate LentItem{" + (lending ? "origin step" : "_") + "} is " + item + "\n    let value: ref{source}/i32\n    var count: i32 = 0\n    public init(value: ref{source}/i32) => self.value = value\n    public func next(self: uniq/Self) -> Option<" + (lending ? "ref{self}/i32" : item) + ">\n        if self.count == 3 => return .None\n        self.count += 1\n        return .Some(self.value)\nstruct Values\n    Self is " + entry + "\n    associate " + entry + ".IteratorType{origin source} is Cursor{source}\n    var value: i32 = 7\n    public init() => ()\n    public func " + method + "(self: " + mode + "/Self) -> Cursor{self} => Cursor.init(self.value@ref)\n";
     }
 
     [Theory]
@@ -39,7 +39,7 @@ public class BorrowingIterationTest
     {
         var entry = exclusive ? "UniqIterable" : "Iterable";
         var mode = exclusive ? "uniq" : "ref";
-        var source = Declarations(exclusive) + "func count<T>(values: " + mode + "/T) -> i32\n    T is " + entry + "\n    var result = 0\n    for _ in values\n        result += 1\n    return result\nvar values = Values.init()\nrequire count(values@" + mode + ") == 3 else => $abort(\"count\")\nConsole.writeLine(\"generic loop\")";
+        var source = Declarations(exclusive) + "func count<T is " + entry + ">(values: " + mode + "/T) -> i32\n    var result = 0\n    for _ in values\n        result += 1\n    return result\nvar values = Values.init()\nrequire count(values@" + mode + ") == 3 else => $abort(\"count\")\nConsole.writeLine(\"generic loop\")";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.False(c.Accepts);
@@ -96,15 +96,15 @@ public class BorrowingIterationTest
     // The first row also errs at `var it = local.iterate()` since G264 (S) S2 (ledger f31d4f145503; class 4: both reject, the MIR adds the
     // record), S2's (e)-family record that PLAN G416 removes (H5's (e) list, row "S2's self-row family", the owner's O-9).
     [Theory]
-    [InlineData("<T>(first: T, second: T)\n    T is Iterable", "var it = local.iterate()\n    _ = it.next()", "var it", "var it = local.iterate()")]
-    [InlineData("<T>(first: T, second: T)\n    T is Iterable", "let it = Option.Some(local.iterate())", "let it")]
+    [InlineData("<T is Iterable>(first: T, second: T)", "var it = local.iterate()\n    _ = it.next()", "var it", "var it = local.iterate()")]
+    [InlineData("<T is Iterable>(first: T, second: T)", "let it = Option.Some(local.iterate())", "let it")]
     [InlineData("(first: Values, second: Values)", "var it = local.iterate()\n    _ = it.next()", null)]
-    [InlineData("<T>(first: T, second: T)\n    T is Lens", "let v = local.look()", "let v")]
-    [InlineData("<T>(first: T, second: T)\n    T is CopyLens", "let v = local.look()", null)]
+    [InlineData("<T is Lens>(first: T, second: T)", "let v = local.look()", "let v")]
+    [InlineData("<T is CopyLens>(first: T, second: T)", "let v = local.look()", null)]
     public void AnAbstractHolderMayObserveItsLoansWhenDestroyed(string signature, string hold, string? loan, string g416 = "")
     {
-        var source = Declarations(false) + "contract Lens\n    associate View{origin source}\n    func look(self: ref{origin source}/Self) -> Self.View{source}\n" +
-            "contract CopyLens\n    associate View{origin source} is Copy\n    func look(self: ref{origin source}/Self) -> Self.View{source}\n" +
+        var source = Declarations(false) + "contract Lens\n    associate View{origin source}\n    func look(self: ref/Self) -> Self.View{self}\n" +
+            "contract CopyLens\n    associate View{origin source} is Copy\n    func look(self: ref/Self) -> Self.View{self}\n" +
             "func hold" + signature + "\n    var local = first@move\n    " + hold + "\n    local = second@move\npublic func main() => ()\n";
         AssertSourceReplacement(source, loan, g416);
     }
@@ -122,7 +122,7 @@ public class BorrowingIterationTest
     [InlineData("(first: Values, second: Values, third: Values)", true, "local = second@move\n    it = other.iterate()", "it = other.iterate()")]
     [InlineData("(first: Values, second: Values, third: Values, c: bool)", true, "if c => sink(it@move)\n    local = second@move\n    it = other.iterate()", "it = other.iterate()")]
     [InlineData("(first: Values, second: Values, third: Values, c: bool)", true, "if c => sink(it@move)\n    it = other.iterate()\n    local = second@move", null)]
-    [InlineData("<T>(first: T, second: T, third: T)\n    T is Iterable", false, "local = second@move\n    it = other.iterate()", "it = other.iterate()", "var it = local.iterate()|it = other.iterate()")]
+    [InlineData("<T is Iterable>(first: T, second: T, third: T)", false, "local = second@move\n    it = other.iterate()", "it = other.iterate()", "var it = local.iterate()|it = other.iterate()")]
     [InlineData("(first: Values, second: Values, third: Values)", true, "sink(it@move)\n    local = second@move\n    it = other.iterate()", null)]
     [InlineData("(first: Values, second: Values, third: Values)", true, "it = other.iterate()\n    local = second@move", null)]
     [InlineData("(first: Values, second: Values, third: Values)", false, "local = second@move\n    it = other.iterate()", null)]
@@ -141,12 +141,12 @@ public class BorrowingIterationTest
     }
 
     [Theory]
-    [InlineData("a outlives b", true)]
+    [InlineData("value outlives other", true)]
     [InlineData("", false)]
-    [InlineData("b outlives a", false)]
+    [InlineData("other outlives value", false)]
     public void EnumPayloadShorteningNeedsProof(string relation, bool valid)
     {
-        var c = MinimalEmissionTest.Analyze("func f(value: ref{origin a}/i32, other: ref{origin b}/i32) -> Option<ref{b}/i32>\n    " + relation + "\n    return .Some(value)");
+        var c = MinimalEmissionTest.Analyze("func f(value: ref/i32, other: ref/i32) -> Option<ref{other}/i32>\n    " + relation + "\n    return .Some(value)");
         Assert.True(valid == (c.Binding.Result.IsComplete && c.Analysis.IsVerified), MinimalEmissionTest.Describe(c)); // R7-O1 H: the analysis rejects it (A5's record; Binding judges no body relation, F-H1-5).
     }
 

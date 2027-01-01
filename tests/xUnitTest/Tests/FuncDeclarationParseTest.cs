@@ -100,8 +100,8 @@ public class FuncDeclarationParseTest
     {
         foreach (var declaration in new[]
         {
-            "func f<U, {0}>(x: T)\n    U is D\n    U.Item is D", "struct S<U, {0}>\n    U is D\n    U.Item is D", "enum E<U, {0}>\n    U is D\n    U.Item is D\n    A",
-            "contract C<U, {0}>\n    U is D\n    U.Item is D", "contract C\n    func f<U, {0}>(x: T)\n        U is D\n        U.Item is D",
+            "func f<U, {0}>(x: T)\n    U.Next is D\n    U.Item is D", "struct S<U, {0}>\n    U.Next is D\n    U.Item is D", "enum E<U, {0}>\n    U.Next is D\n    U.Item is D\n    A",
+            "contract C<U, {0}>\n    U.Next is D\n    U.Item is D", "contract C\n    func f<U, {0}>(x: T)\n        U.Next is D\n        U.Item is D",
         })
         {
             var source = string.Format(declaration, "T is " + requirement);
@@ -109,7 +109,7 @@ public class FuncDeclarationParseTest
             VerifyParents(tree.RootKoto);
             var slot = KotoTree.Walk(tree.RootKoto).OfType<GenericParameterKoto>().Single(static x => x.Identifier == "T");
             var clauses = (slot.Parent is FunctionKoto function ? function.TypeConstraints : ((DeclarationContainerKoto)slot.Parent!).ConstraintNodes).Cast<IsKoto>().ToArray();
-            Assert.Equal([.. parts, "U is D", "U.Item is D"], clauses.Select(x => source.Substring(x.Span.Start, x.Span.Length)));
+            Assert.Equal([.. parts, "U.Next is D", "U.Item is D"], clauses.Select(x => source.Substring(x.Span.Start, x.Span.Length)));
             Assert.Equal(parts.Length, clauses.Count(static x => x.IsSlotConstraint));
             Assert.All(clauses[..parts.Length], x => Assert.Equal((true, "T", slot.Span), (x.IsSlotConstraint, ((IdentifierNameKoto)x.Left).IdentifierName, x.Left.Span)));
             var text = Unparse(tree);

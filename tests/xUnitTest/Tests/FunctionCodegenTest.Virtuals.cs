@@ -31,9 +31,9 @@ public sealed partial class FunctionCodegenTest
         "    public virtual func view(self: objref/Self) -> ref/i32 => self.number@ref\n" +
         "    public virtual func stop(self: objref/Self, code: i32) -> Never => $abort(\"stop\")\n" +
         "struct NonCopy\n    public init() => ()\n    drop => ()\n" +
-        "open struct Box<T>\n    T is Owned\n    public init() => ()\n    public virtual func first(self: objref/Self) -> i32 => 1\n" +
+        "open struct Box<T is Owned>\n    public init() => ()\n    public virtual func first(self: objref/Self) -> i32 => 1\n" +
         "    public virtual func copy(self: objref/Self, value: ref/T) -> T\n        T is Copy\n        return value@follow\n" +
-        "struct Leaf<T> : Box<T>\n    T is Owned\n    public init() => ()\n    override func copy(self: objref/Self, value: ref/T) -> T => value@follow\n" +
+        "struct Leaf<T is Owned> : Box<T>\n    public init() => ()\n    override func copy(self: objref/Self, value: ref/T) -> T => value@follow\n" +
         "contract Reader: ObjectPayload\n    func score(self: objref/Self, bias: i32) -> i32\n" +
         "open struct Scored\n    Self is Reader\n    public init() => ()\n    public virtual func score(self: objref/Self, bias: i32) -> i32 => bias\n" +
         "func makeC() -> obj/C => C.init(3)@obj\nfunc makeRcC() -> rc/C => C.init(4)@rc\n" +
@@ -43,12 +43,12 @@ public sealed partial class FunctionCodegenTest
         "func makeScored() -> obj/Scored => Scored.init()@obj\n" +
         "func call(v: objref/A) -> i32 => v.value(2)\nfunc third(v: objref/B) -> i32 => v.extra()\n" +
         "func pairOf(v: objref/Pairs) -> (i32, string) => v.pair((), \"text\")\nfunc viewOf(v: objref/Pairs) -> i32 => v.view()@follow\n" +
-        "func through<T>(v: objref/Box<T>) -> i32\n    T is Owned\n    return v.first()\nfunc boxes(v: objref/Box<i32>) -> i32 => through(v)\n" +
+        "func through<T is Owned>(v: objref/Box<T>) -> i32\n    return v.first()\nfunc boxes(v: objref/Box<i32>) -> i32 => through(v)\n" +
         "func item(v: objref/A) -> i32\n    let f = A.value\n    return f(v, 1)\nfunc erased() -> (objref/A, i32) -> i32 => A.value\n" +
         "func stopper() -> (objref/Pairs, i32) -> string => Pairs.stop\n" +
-        "func witness<T>(v: objref/T) -> i32\n    T is Reader\n    return v.score(1)\nfunc scores(v: objref/Scored) -> i32 => witness(v)\n" +
-        "func witnessItem<T>(v: objref/T) -> i32\n    T is Reader\n    let f = T.score\n    return f(v, 1)\n" +
-        "func witnessErased<T>() -> (objref/T, i32) -> i32\n    T is Reader and Owned\n    return T.score\n" +
+        "func witness<T is Reader>(v: objref/T) -> i32\n    return v.score(1)\nfunc scores(v: objref/Scored) -> i32 => witness(v)\n" +
+        "func witnessItem<T is Reader>(v: objref/T) -> i32\n    let f = T.score\n    return f(v, 1)\n" +
+        "func witnessErased<T is Reader and Owned>() -> (objref/T, i32) -> i32\n    return T.score\n" +
         "func scoreItem(v: objref/Scored) -> i32 => witnessItem(v)\nfunc scoreErased() -> (objref/Scored, i32) -> i32 => witnessErased<Scored>()\n";
 
     // SPEC 6.4.3, 6.4.4, 6.4.6 (DECISIONS R5-M114): dispatch by the Dynamic Type through every form, natively: member,
@@ -67,14 +67,14 @@ public sealed partial class FunctionCodegenTest
         "struct Paired : Pairs\n    public let tail: i32 = 42\n    public init() => ()\n" +
         "    override func pair(zero: (), self: objref/Self, text: string) -> (i32, string) => (3, text@move)\n" +
         "    override func view(self: objref/Self) -> ref/i32 => self.tail@ref\n" +
-        "open struct Box<T>\n    T is Owned\n    public init() => ()\n    public virtual func first(self: objref/Self) -> i32 => 1\n" +
-        "struct Leaf<T> : Box<T>\n    T is Owned\n    public init() => ()\n    override func first(self: objref/Self) -> i32 => 10\n" +
+        "open struct Box<T is Owned>\n    public init() => ()\n    public virtual func first(self: objref/Self) -> i32 => 1\n" +
+        "struct Leaf<T is Owned> : Box<T>\n    public init() => ()\n    override func first(self: objref/Self) -> i32 => 10\n" +
         "contract Reader: ObjectPayload\n    func score(self: objref/Self, bias: i32) -> i32\n" +
         "open struct Scored\n    Self is Reader\n    public init() => ()\n    public virtual func score(self: objref/Self, bias: i32) -> i32 => bias\n" +
         "struct Rated : Scored\n    public init() : base() => ()\n    override func score(self: objref/Self, bias: i32) -> i32 => bias + 100\n" +
-        "func invoke<F>(f: ref/F, value: objref/A) -> i32\n    F is Callable<(objref/A, i32) -> i32>\n    return f(value, 2)\n" +
-        "func through<T>(v: objref/Box<T>) -> i32\n    T is Owned\n    return v.first()\n" +
-        "func witness<T>(v: objref/T) -> i32\n    T is Reader\n    return v.score(1)\n" +
+        "func invoke<F is Callable<(objref/A, i32) -> i32>>(f: ref/F, value: objref/A) -> i32\n    return f(value, 2)\n" +
+        "func through<T is Owned>(v: objref/Box<T>) -> i32\n    return v.first()\n" +
+        "func witness<T is Reader>(v: objref/T) -> i32\n    return v.score(1)\n" +
         "let c = C.init(3)@obj\nrequire c.value() == 34 and c.nested() == 136 and c.extra() == 7 else => $abort(\"dispatch\")\n" +
         "require A.value(c@objref/A, 2) == 35 else => $abort(\"qualified\")\nlet held = c@ref\nrequire held.value(2) == 35 else => $abort(\"held\")\n" +
         "let f = A.value\nrequire f(c@objref/A, 2) == 35 and invoke(f, c@objref/A) == 35 else => $abort(\"item\")\n" +

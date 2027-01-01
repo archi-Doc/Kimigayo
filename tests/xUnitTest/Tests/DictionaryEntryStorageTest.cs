@@ -46,8 +46,7 @@ public class DictionaryEntryStorageTest
     public void GenericOperationsUseTheirConcreteEqualityWitness()
     {
         const string Source = """
-            func insert<K, V>(entries: uniq/Dictionary<K, V>, key: K, value: V) -> Result<(), (K, V)>
-                K is Equatable
+            func insert<K is Equatable, V>(entries: uniq/Dictionary<K, V>, key: K, value: V) -> Result<(), (K, V)>
                 return entries.tryInsert(key@move, value@move)
             var entries: Dictionary<(i32, i32), string> = [:]
             _ = insert(entries@uniq, (1, 2), "value")

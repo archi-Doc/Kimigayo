@@ -15,8 +15,7 @@ public partial class AssociatedInferenceTest
     private const string InferredHeaderFails = """
         contract Z
             func z(self: ref/Self) -> i32
-        struct Box<T>
-            T is Z
+        struct Box<T is Z>
             public init() => ()
         contract C
             associate Item
@@ -37,8 +36,7 @@ public partial class AssociatedInferenceTest
             Self is Z
             public init() => ()
             public func z(self: ref/Self) -> i32 => 1
-        struct Box<T>
-            T is Z
+        struct Box<T is Z>
             public init() => ()
         contract C
             associate Item
@@ -292,7 +290,7 @@ public partial class AssociatedInferenceTest
     [InlineData("Owned", false)]
     public void ConditionalChildEvidenceNeedsItsPremisesAtTheParent(string condition, bool valid)
     {
-        var c = CompilationTestHelper.ParseSuccess("contract P\n    associate Item\ncontract C: P\n    func read() -> Self.Item\nstruct S<T>\n    T is Copy\n    Self is P\n    Self is C when T is " + condition + "\n    public func read() -> i32 => 1");
+        var c = CompilationTestHelper.ParseSuccess("contract P\n    associate Item\ncontract C: P\n    func read() -> Self.Item\nstruct S<T is Copy>\n    Self is P\n    Self is C when T is " + condition + "\n    public func read() -> i32 => 1");
         Assert.Equal(valid, c.Bind().IsComplete);
     }
 
@@ -305,7 +303,7 @@ public partial class AssociatedInferenceTest
     [InlineData(InferredBase + "open struct B1<Y> : B0<Y>\n    Self is D when Y is Option<i32>\n", "B1<i64>", "1*NoApplicableOverload_Kd")]
     [InlineData(InferredBase + "open struct B1<Y> : B0<Y>\n    Self is D when Y is Copy\n", "B1<i32>", "clean")]
     public void InferenceUnderAnIdentityConditionIdentifiesTheImplementation(string declarations, string use, string records)
-        => Assert.Equal(records, DiagnosticCorpus.RecordProfile("contract D\n    associate E\n    func get(self: ref/Self) -> E\nfunc use<T>(value: ref/T)\n    T is D\n    ()\n" + declarations + "func t(v: ref/" + use + ") => use(v)\n"));
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile("contract D\n    associate E\n    func get(self: ref/Self) -> E\nfunc use<T is D>(value: ref/T)\n    ()\n" + declarations + "func t(v: ref/" + use + ") => use(v)\n"));
 
     [Fact]
     public void LaterInvalidEvidenceCannotCertifyARedundantParent()
@@ -352,7 +350,7 @@ public partial class AssociatedInferenceTest
     {
         const string Flag = "    Self is Flag\n";
         const string Other = "    Self is Other\n";
-        const string Source = UnjudgedHead + "contract Other\nstruct B\n" + Flag + "struct S<T>\n    T is B\n    Self is C\n    Self is C2 when T is Flag\n        public func b(self: ref/Self) -> i32 => $abort(\"x\")\n";
+        const string Source = UnjudgedHead + "contract Other\nstruct B\n" + Flag + "struct S<T is B>\n    Self is C\n    Self is C2 when T is Flag\n        public func b(self: ref/Self) -> i32 => $abort(\"x\")\n";
         var c = Bound(Source);
         var fresh = CompilationTestHelper.ParseSuccess(Source.Replace(Flag, Other, StringComparison.Ordinal), "associated-inference.kimi");
         Assert.False(fresh.Bind().IsComplete);
@@ -433,8 +431,7 @@ public partial class AssociatedInferenceTest
                 Self is C
                 SPECIFICATION
                 public func read() -> i32 => 42
-            func use<T>() -> i32
-                T is C
+            func use<T is C>() -> i32
                 T.(C).Item is i32
                 return T.read()
             let item = S.read
@@ -504,10 +501,10 @@ public partial class AssociatedInferenceTest
 
     [Theory]
     [InlineData("ref/i32", "")]
-    [InlineData("ref{origin a}/i32", "        a outlives static\n        static outlives a\n")]
+    [InlineData("ref{a}/i32", "        a outlives static\n        static outlives a\n")]
     public void PartialResultsCompleteIndependentOriginsWithTheOrdinaryHeader(string result, string clause)
     {
-        var c = Bound("contract C\n    associate Item\n    associate Other\n    func read() -> (Self.Item, Self.Other)\n    func other() -> Self.Other\nstruct S\n    Self is C\n    public func read() -> (" + result + ", Self.Other)\n" + clause + "        $abort(\"unused\")\n    public func other() -> i32 => 1");
+        var c = Bound("contract C\n    associate Item\n    associate Other\n    func read() -> (Self.Item, Self.Other)\n    func other() -> Self.Other\nstruct S\n    Self is C\n    public func read" + (clause.Length == 0 ? string.Empty : " {origin a} ") + "() -> (" + result + ", Self.Other)\n" + clause + "        $abort(\"unused\")\n    public func other() -> i32 => 1");
         var item = Definition(c).AssociatedTypes.Single(x => x.Key.Symbol.Name == "Item").Value;
         Assert.Equal(SemanticsKind.Ref, item.Semantics);
         Assert.Same(BoundOrigin.Static, item.Origin);
@@ -589,7 +586,7 @@ public partial class AssociatedInferenceTest
     [Fact]
     public void AnUndecidedInferenceHoleRebindsWithoutAllocation()
     {
-        var c = MinimalEmissionTest.Analyze(UnjudgedHead + "struct D<T>\n    T is B\n    Self is C\n    Self is C2 when T is Copy\n        public func b(self: ref/Self) -> i32 => $abort(\"x\")\nstruct B\n    Self is Copy\npublic func main() => ()\n");
+        var c = MinimalEmissionTest.Analyze(UnjudgedHead + "struct D<T is B>\n    Self is C\n    Self is C2 when T is Copy\n        public func b(self: ref/Self) -> i32 => $abort(\"x\")\nstruct B\n    Self is Copy\npublic func main() => ()\n");
         Assert.Contains(c.Binding.Issues, static x => x.Code == DiagnosticCode.Unsupported_Kd);
         Assert.Equal(0, AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final)));
         Assert.False(c.Binding.Result.IsComplete);
@@ -601,7 +598,7 @@ public partial class AssociatedInferenceTest
     [Fact]
     public void AConditionProvenInARequestRebindsWithoutAllocation()
     {
-        var c = Bound(UnjudgedHead + "struct D<T>\n    T is H\n    Self is C\n    Self is C2 when T is Flag\n        public func b(self: ref/Self) -> i32 => $abort(\"x\")\nopen struct B\n    Self is Flag\nopen struct G: B\n    public let z: i32 = 0\nstruct H: G\n    public let y: i32 = 0\npublic func main() => ()\n");
+        var c = Bound(UnjudgedHead + "struct D<T is H>\n    Self is C\n    Self is C2 when T is Flag\n        public func b(self: ref/Self) -> i32 => $abort(\"x\")\nopen struct B\n    Self is Flag\nopen struct G: B\n    public let z: i32 = 0\nstruct H: G\n    public let y: i32 = 0\npublic func main() => ()\n");
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {
             if (!c.Bind().IsComplete)
@@ -655,7 +652,7 @@ public partial class AssociatedInferenceTest
     public void ACrossReferenceAgreementRebindsWithoutAllocation()
     {
         var c = Bound("contract It<T>\n    associate X\ncontract J1<T>: It<T>\ncontract J2<T>: It<T>\nstruct S<A>\n    Self is J1<A> when A is Copy\n        associate It<A>.X is A\n" +
-            "    Self is J2<i32> when A is Copy\n        associate It<i32>.X is i32\nfunc f<B>(y: B) -> S<B>.(It<i32>).X\n    B is i32\n    return y\n()\n");
+            "    Self is J2<i32> when A is Copy\n        associate It<i32>.X is i32\nfunc f<B is i32>(y: B) -> S<B>.(It<i32>).X\n    return y\n()\n");
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {
             if (!c.Bind().IsComplete)
@@ -732,9 +729,9 @@ public partial class AssociatedInferenceTest
     // declaration result infers its one Tag, whether both arguments are projections (i0) or one is the Type the other's premise names (i4);
     // the inferred Type is bool (i0w).
     [Theory]
-    [InlineData("i0", MergedIter + "struct B<S, R>\n    S is HasItem\n    R is HasItem\n    S.(HasItem).Item is i32\n    R.(HasItem).Item is i32\n    Self is Q<S.(HasItem).Item, R.(HasItem).Item>\n    public func tag(self: ref/Self) -> bool => true\nfunc f(a: ref/B<SrcI, SrcI>) -> ()\n    let t: B<SrcI, SrcI>.(Iter<i32>).Tag = true\n    return\n", "")]
-    [InlineData("i4", MergedIter + "struct B<S>\n    S is HasItem\n    S.(HasItem).Item is i32\n    Self is Q<i32, S.(HasItem).Item>\n    public func tag(self: ref/Self) -> bool => true\nfunc f(a: ref/B<SrcI>) -> ()\n    let t: B<SrcI>.(Iter<i32>).Tag = true\n    return\n", "")]
-    [InlineData("i0w", MergedIter + "struct B<S, R>\n    S is HasItem\n    R is HasItem\n    S.(HasItem).Item is i32\n    R.(HasItem).Item is i32\n    Self is Q<S.(HasItem).Item, R.(HasItem).Item>\n    public func tag(self: ref/Self) -> bool => true\nfunc f(a: ref/B<SrcI, SrcI>) -> ()\n    let t: B<SrcI, SrcI>.(Iter<i32>).Tag = 1\n    return\n", "TypeMismatch_Kd: let t: B<SrcI, SrcI>.(Iter<i32>).Tag = 1")]
+    [InlineData("i0", MergedIter + "struct B<S is HasItem, R is HasItem>\n    S.(HasItem).Item is i32\n    R.(HasItem).Item is i32\n    Self is Q<S.(HasItem).Item, R.(HasItem).Item>\n    public func tag(self: ref/Self) -> bool => true\nfunc f(a: ref/B<SrcI, SrcI>) -> ()\n    let t: B<SrcI, SrcI>.(Iter<i32>).Tag = true\n    return\n", "")]
+    [InlineData("i4", MergedIter + "struct B<S is HasItem>\n    S.(HasItem).Item is i32\n    Self is Q<i32, S.(HasItem).Item>\n    public func tag(self: ref/Self) -> bool => true\nfunc f(a: ref/B<SrcI>) -> ()\n    let t: B<SrcI>.(Iter<i32>).Tag = true\n    return\n", "")]
+    [InlineData("i0w", MergedIter + "struct B<S is HasItem, R is HasItem>\n    S.(HasItem).Item is i32\n    R.(HasItem).Item is i32\n    Self is Q<S.(HasItem).Item, R.(HasItem).Item>\n    public func tag(self: ref/Self) -> bool => true\nfunc f(a: ref/B<SrcI, SrcI>) -> ()\n    let t: B<SrcI, SrcI>.(Iter<i32>).Tag = 1\n    return\n", "TypeMismatch_Kd: let t: B<SrcI, SrcI>.(Iter<i32>).Tag = 1")]
     public void AMergedConformanceInfersItsOneAssociatedType(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
 
@@ -745,7 +742,7 @@ public partial class AssociatedInferenceTest
     public void AMergedConformancesDifferingResultsConflict()
     {
         var records = CompilationTestHelper.PublishedErrors(MinimalEmissionTest.Analyze(MergedIter.Replace("-> Self.Tag\n", "-> Self.Tag\n    func tag2(self: ref/Self) -> Self.Tag\n", StringComparison.Ordinal) +
-            "struct B<S, R>\n    S is HasItem\n    R is HasItem\n    S.(HasItem).Item is i32\n    R.(HasItem).Item is i32\n    Self is Q<S.(HasItem).Item, R.(HasItem).Item>\n    public func tag(self: ref/Self) -> bool => true\n    public func tag2(self: ref/Self) -> i64 => 0\n()"));
+            "struct B<S is HasItem, R is HasItem>\n    S.(HasItem).Item is i32\n    R.(HasItem).Item is i32\n    Self is Q<S.(HasItem).Item, R.(HasItem).Item>\n    public func tag(self: ref/Self) -> bool => true\n    public func tag2(self: ref/Self) -> i64 => 0\n()"));
         Assert.Equal(
             [(nameof(DiagnosticCode.AssociatedTypeInferenceFailed_Kd), "Iter<S.Item>.Tag: declaration results supply conflicting complete Types"),
                 (nameof(DiagnosticCode.AssociatedTypeInferenceFailed_Kd), "Iter<R.Item>.Tag: declaration results supply conflicting complete Types")],

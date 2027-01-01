@@ -13,13 +13,13 @@ namespace XunitTest;
 
 public class AssociatedIdentityTest(ITestOutputHelper output)
 {
-    private const string StoredElement = "contract Source\n    associate Element\nstruct Src\n    Self is Source\n    associate Source.Element is i32\nstruct W<S>\n    S is Source\n    public let e: S.Element\n";
+    private const string StoredElement = "contract Source\n    associate Element\nstruct Src\n    Self is Source\n    associate Source.Element is i32\nstruct W<S is Source>\n    public let e: S.Element\n";
 
     private const string FunctionOverProjection = "contract Q\n    associate B\nstruct M\n    Self is Q\n    associate Q.B is i32\nstruct M2\n    Self is Q\n    associate Q.B is i32\nstruct N\n    Self is Q\n    associate Q.B is string\n" +
-        "func one(x: i32) -> i32 => x\nlet g: (i32) -> i32 = one\nfunc f<F>(f: ref/F) -> i32\n";
+        "func one(x: i32) -> i32 => x\nlet g: (i32) -> i32 = one\n";
 
     private const string ConditionsOverProjection = "contract Port\n    associate Item\ncontract Gives: Port\n    func give(self: ref/Self) -> Self.Item\ncontract Takes: Port\n    func take(self: ref/Self, item: Self.Item) -> i32\n" +
-        "func pass<T>(port: ref/T) -> i32\n    T is Gives and Takes\n    return port.take(port.give())\nstruct Hook<F, X>\n    F is (i32) -> M.(Q).B\n    public init() => ()\n" +
+        "func pass<T is Gives and Takes>(port: ref/T) -> i32\n    return port.take(port.give())\nstruct Hook<F is (i32) -> M.(Q).B, X>\n    public init() => ()\n" +
         "    Self is Takes when X is Owned\n        associate Port.Item is (i64,)\n        public func take(self: ref/Self, item: (i64,)) -> i32 => 7\n" +
         "    Self is Gives when F is (i32) -> M2.(Q).B\n        associate Port.Item is (i64,)\n        public func give(self: ref/Self) -> (i64,) => (4096,)\n" +
         "let hook = Hook<(i32) -> i32, i32>.init()\nlet n = pass(hook)\n";
@@ -40,9 +40,9 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
     private const string FirstPath = "    Self is P1<ref{static}/i32> when V is i32\n";
     private const string SecondPath = "    Self is P2<ref{static}/i32> when V is i64\n";
     private const string PathsStorage = "    public let v: Option<V>\n    public init() => self.v = .None\n";
-    private const string BothWays = "    a outlives b\n    b outlives a\n";
+    private const string BothWays = "    x outlives y\n    y outlives x\n";
 
-    private const string ConditionalInit = "struct HC<S>\n    S is Addable<S>\n    public var x: S.Output\n    public var y: S\n    public init(a: S)\n        S is PrimitiveInteger\n";
+    private const string ConditionalInit = "struct HC<S is Addable<S>>\n    public var x: S.Output\n    public var y: S\n    public init(a: S)\n        S is PrimitiveInteger\n";
 
     [Theory]
     [InlineData("C<i32>, C<i64>")]
@@ -62,8 +62,7 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
     {
         const string Use = """
 
-            func relay<T>(source: ref/T, small: ref{origin a}/i32, large: ref{a}/i64) -> T.(C<i64>).Item{a}
-                T is Q
+            func relay<T is Q> {origin a} (source: ref/T, small: ref{a}/i32, large: ref{a}/i64) -> T.(C<i64>).Item{a}
                 let first: T.(C<i32>).Item{a} = source.borrow(small)
                 return source.borrow(large)
             let source = S.init()
@@ -80,7 +79,7 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
     [InlineData("C<i64>, C<i32>")]
     public void AnUnqualifiedFamilyIsAmbiguousAcrossDistinctBindings(string parents)
     {
-        var c = MinimalEmissionTest.Analyze("contract C<E>\n    associate Item{origin a}\ncontract Q: " + parents + "\nfunc use<T>(value: ref{origin a}/T) -> T.Item{a}\n    T is Q\n    $abort(\"unused\")");
+        var c = MinimalEmissionTest.Analyze("contract C<E>\n    associate Item{origin a}\ncontract Q: " + parents + "\nfunc use<T is Q>(value: ref/T) -> T.Item{value}\n    $abort(\"unused\")");
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Contains(c.Binding.Issues, static x => x.Code == DiagnosticCode.AmbiguousBinding_Kd);
     }
@@ -94,8 +93,8 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
     public void AnUnqualifiedAssociatedTypeIsUniqueAcrossTheRowsAtDepth(string premise, string codes)
     {
         var c = MinimalEmissionTest.Check(ContractChain.Expand("contract Tree[9]\n    associate Child is Tree\ncontract Boxed\n    associate Item\ncontract Other\n    associate Item\n" +
-            "contract C2[9]: Tree, Boxed\n    Self.(Tree).Child.(Tree).Child is C2\nfunc f<T>(v: ref/T.(Tree).Child.(Tree).Child.(Tree).Child.(Tree).Child.Item) -> i32\n" +
-            "    T is C2\n" + premise + "    return 0\n()"));
+            "contract C2[9]: Tree, Boxed\n    Self.(Tree).Child.(Tree).Child is C2\nfunc f<T is C2>(v: ref/T.(Tree).Child.(Tree).Child.(Tree).Child.(Tree).Child.Item) -> i32\n" +
+            string.Empty + premise + "    return 0\n()"));
         Assert.Equal(codes, string.Join(" ", TestDiagnostics.Of(c).Select(static x => x.Code)));
     }
 
@@ -107,10 +106,10 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
     // (SPEC 8.7.4), each with its own `Output`, so `T.Output` under `T is PrimitiveInteger` is ambiguous among five (s1-out-u; it was
     // UnresolvedBinding_Kd) and beside `T is Addable<i64>` among six (s1-out-w; it was accepted, `Addable<i64>`'s alone).
     [Theory]
-    [InlineData("b1-assoc", "contract Marker\ncontract PA: Addable<Self>\n    Self.(Addable<Self>).Output is Self\nfunc need<X>()\n    X is Marker\n    ()\nfunc f<T>()\n    T is PA\n    T.Output is Marker\n    need<T>()\n", "")]
-    [InlineData("b1r-assoc-args-i", "contract Marker\ncontract PA: Addable<Self>\n    Self.(Addable<Self>).Output is Self\nfunc f<T>()\n    T is PA\n    T is Addable<i32>\n    T.Output is Marker\n    ()\n", "AmbiguousBinding_Kd 7:5 T.Output, Addable<T>.Output, Addable<i32>.Output")]
-    [InlineData("s1-out-u", "func keep<T>(x: T) -> T.Output\n    T is PrimitiveInteger\n    return x\n", "AmbiguousBinding_Kd 1:23 T.Output, Addable<T>.Output, Subtractable<T>.Output")]
-    [InlineData("s1-out-w", "func keep<T>(x: T) -> T.Output\n    T is PrimitiveInteger\n    T is Addable<i64>\n    T.(Addable<i64>).Output is T\n    return x\n", "AmbiguousBinding_Kd 1:23 T.Output, Addable<T>.Output, Addable<i64>.Output")]
+    [InlineData("b1-assoc", "contract Marker\ncontract PA: Addable<Self>\n    Self.(Addable<Self>).Output is Self\nfunc need<X is Marker>()\n    ()\nfunc f<T is PA>()\n    T.Output is Marker\n    need<T>()\n", "")]
+    [InlineData("b1r-assoc-args-i", "contract Marker\ncontract PA: Addable<Self>\n    Self.(Addable<Self>).Output is Self\nfunc f<T is PA and Addable<i32>>()\n    T.Output is Marker\n    ()\n", "AmbiguousBinding_Kd 5:5 T.Output, Addable<T>.Output, Addable<i32>.Output")]
+    [InlineData("s1-out-u", "func keep<T is PrimitiveInteger>(x: T) -> T.Output\n    return x\n", "AmbiguousBinding_Kd 1:43 T.Output, Addable<T>.Output, Subtractable<T>.Output")]
+    [InlineData("s1-out-w", "func keep<T is PrimitiveInteger and Addable<i64>>(x: T) -> T.Output\n    T.(Addable<i64>).Output is T\n    return x\n", "AmbiguousBinding_Kd 1:60 T.Output, Addable<T>.Output, Addable<i64>.Output")]
     public void AnInheritedAssociatedTypeIsReadOnItsAncestorsRow(string id, string program, string records)
         => Assert.Equal((id, records), (id, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + "public func main() => ()\n"))));
 
@@ -121,8 +120,8 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
     [InlineData("struct S\n    Self is Q\n    associate P<S>.Out is i32\nfunc f() -> S.Out => @@\n", "5", "\"a\"", "TypeMismatch_Kd")]
     [InlineData("struct S\n    Self is Q\n    associate P<S>.Out is i32\nfunc f() -> S.(Q).Out => @@\n", "5", "\"a\"", "TypeMismatch_Kd")]
     [InlineData("struct S<T>\n    Self is Q\n    associate P<S<T>>.Out is Option<T>\nfunc f(x: Option<@@>) -> S<i32>.Out => x\n", "i32", "i64", "TypeMismatch_Kd")]
-    [InlineData("func f<T>(x: T.(Q).Out) -> T.(P<@@>).Out\n    T is Q\n    T is P<i32>\n    return x@move\n", "T", "i32", "TypeMismatch_Kd")]
-    [InlineData("contract K\n    associate Next is Q\nfunc f<T>(x: T.Next.(Q).Out) -> T.Next.(P<@@>).Out\n    T is K\n    T.Next is P<i32>\n    return x@move\n", "T.Next", "i32", "TypeMismatch_Kd")]
+    [InlineData("func f<T is Q and P<i32>>(x: T.(Q).Out) -> T.(P<@@>).Out\n    return x@move\n", "T", "i32", "TypeMismatch_Kd")]
+    [InlineData("contract K\n    associate Next is Q\nfunc f<T is K>(x: T.Next.(Q).Out) -> T.Next.(P<@@>).Out\n    T.Next is P<i32>\n    return x@move\n", "T.Next", "i32", "TypeMismatch_Kd")]
     [InlineData("struct S\n    Self is Q\n    associate P<S>.Out is i32\n    Self is P<@@\nfunc f() -> S.Out => 5\n", "S>", "i64>\n    associate P<i64>.Out is i32", "AmbiguousBinding_Kd")]
     public void AProjectionNamesItsContractAtItsReceiver(string program, string valid, string invalid, string code)
     {
@@ -172,7 +171,7 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
     public void UniversalFamilyFactsDoNotCrossBoundReferences(string projected, string records)
     {
         var source = "contract C<E>\n    associate Item{origin a}\ncontract Q: C<i32>, C<i64>\n    associate C<i32>.Item{_} is Copy\n" +
-            "func copy<T>(value: T.(C<" + projected + ">).Item{a}, marker: ref{origin a}/T)\n    T is Q\n    let duplicate = value\nlet present = 1";
+            "func copy<T is Q> {origin a} (value: T.(C<" + projected + ">).Item{a}, marker: ref{a}/T)\n    let duplicate = value\nlet present = 1";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.Equal(records, string.Join("|", c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}")));
         Assert.True(records.Length != 0 || c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
@@ -187,7 +186,7 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
     [InlineData("()\n    let a: Dictionary<i64, u8>.(Indexable<i64>).Element = 7\n    let b: Dictionary<i64, u8>.(UniqIndexable<i64>).Element = 7\n    let c: Dictionary<i64, u8>.Element = 7", "")]
     [InlineData("()\n    let a: Dictionary<i64, u8>.Element = 7\n    let b: Dictionary<i64, u8>.(UniqIndexable<i64>).Element = 7", "")]
     [InlineData(
-        "<P>(d: ref/Dictionary<P, u8>, v: Dictionary<P, u8>.(Indexable<P>).Element) -> Dictionary<P, u8>.Element\n    P is Equatable\n" +
+        "<P is Equatable>(d: ref/Dictionary<P, u8>, v: Dictionary<P, u8>.(Indexable<P>).Element) -> Dictionary<P, u8>.Element\n" +
             "    let a: Dictionary<P, u8>.(UniqIndexable<P>).Element = 7\n    let b: Dictionary<P, u8>.Element = 7\n    return v@move",
         "")]
     [InlineData("()\n    let a: Map<i64>.(Box<i64>).Item = 7\n    let b: Map<i64>.(UBox<i64>).Item = 7\n    let c: Map<i64>.Item = 7", "")]
@@ -211,7 +210,7 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
     public void FormationDomainsUseTheSelectedDeclaringReference(string target, bool valid)
     {
         var source = "contract C<E>\n    associate Item{origin a} for ref{a}/E\ncontract Q<U, V>: C<U>, C<V>\n" +
-            "func use<T, U, V>(source: ref/T, value: ref{origin a}/U) -> T.(C<" + target + ">).Item{a}\n    T is Q<U, V>\n    $abort(\"unused\")\nlet present = 1";
+            "func use<T is Q<U, V>, U, V>(source: ref/T, value: ref/U) -> T.(C<" + target + ">).Item{value}\n    $abort(\"unused\")\nlet present = 1";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(valid == c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
@@ -245,7 +244,7 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
     public void APathStoresItsSpecifiedBindingsAsWritten()
     {
         const string Source = "contract HasItem\n    associate Item\ncontract K\n    associate Y\ncontract K2: K\n    Self.(K).Y is i32\n" +
-            "struct Sd<A>\n    A is K2\n    Self is HasItem\n    associate HasItem.Item is A.(K).Y\n" +
+            "struct Sd<A is K2>\n    Self is HasItem\n    associate HasItem.Item is A.(K).Y\n" +
             "struct Src\n    Self is K\n    associate K.Y is i32\nstruct Sc\n    Self is HasItem\n    associate HasItem.Item is Src.(K).Y\n" +
             "contract K3: K\n    associate Z\n    Self.(K).Y is Self.(K3).Z\nstruct Sk\n    Self is K3\n    associate K3.Z is i32\nlet present = 1";
         var c = MinimalEmissionTest.Analyze(Source);
@@ -320,7 +319,7 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
     [Fact]
     public void AmbiguityExplainsBothBoundReferencesInCliAndLsp()
     {
-        const string Source = "contract C<E>\n    associate Item\nfunc f<U>(x: U.Item) -> i32\n    U is C<i32>\n    U is C<i64>\n    return 0\nlet present = 1";
+        const string Source = "contract C<E>\n    associate Item\nfunc f<U is C<i32> and C<i64>>(x: U.Item) -> i32\n    return 0\nlet present = 1";
         var path = Path.GetFullPath("associated-identity.kimi");
         var c = MinimalEmissionTest.Analyze(Source, path);
         c.Binding.ReportDiagnostics();
@@ -351,7 +350,7 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
     [Fact]
     public void AnAmbiguousSubjectKeepsIndependentRequirementAndExpressionFailures()
     {
-        const string Source = "contract C<E>\n    associate Item\nfunc f<U>(x: i32) -> i32\n    U is C<i32>\n    U is C<i64>\n    U.Item is Missing\n    return x\nlet wrong: i32 = true";
+        const string Source = "contract C<E>\n    associate Item\nfunc f<U is C<i32> and C<i64>>(x: i32) -> i32\n    U.Item is Missing\n    return x\nlet wrong: i32 = true";
         var c = MinimalEmissionTest.Analyze(Source);
         c.Binding.ReportDiagnostics();
         // A requirement name may denote either a Type or a Contract, so a missing one is UnresolvedBinding. The clause's verdict over
@@ -364,7 +363,7 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
     [Fact]
     public void AmbiguousBindingsCountDistinctReferencesAndReuseFailureStorage()
     {
-        const string Source = "contract C<E>\n    associate Item\nfunc f<U>(x: U.Item) -> i32\n    U is C<i32>\n    U is C<i64>\n    U is C<i16>\n    return 0\nlet present = 1";
+        const string Source = "contract C<E>\n    associate Item\nfunc f<U is C<i32> and C<i64> and C<i16>>(x: U.Item) -> i32\n    return 0\nlet present = 1";
         var c = MinimalEmissionTest.Analyze(Source);
         Assert.False(c.Binding.Result.IsComplete);
         var bytes = AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final));
@@ -382,8 +381,7 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
 
             struct Derived: S
                 public init() : base() => ()
-            func relay<T>(source: ref/T, small: ref{origin a}/i32, large: ref{a}/i64) -> T.(C<i64>).Item{a}
-                T is Q
+            func relay<T is Q> {origin a} (source: ref/T, small: ref{a}/i32, large: ref{a}/i64) -> T.(C<i64>).Item{a}
                 let first: T.(C<i32>).Item{a} = source.borrow(small)
                 return source.borrow(large)
             let source = Derived.init()
@@ -410,7 +408,7 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
     [InlineData("struct A<T>\n    Self is HasItem\n    associate HasItem.Item is B<A<T>>.Item\nstruct B<T>\n    Self is HasItem\n    associate HasItem.Item is A<T>.Item\n", "A<i32>")]
     public void ABindingThatUsesItselfNamesNoType(string declarations, string subject)
     {
-        var source = "contract HasItem\n    associate Item\nstruct HA<S>\n    S is HasItem\n    var x: S.Item\n" +
+        var source = "contract HasItem\n    associate Item\nstruct HA<S is HasItem>\n    var x: S.Item\n" +
             "    public init(x: S.Item) => self.x = x@move\n" + declarations + $"func f(h: HA<{subject}>) => ()\npublic func main() -> ()\n" +
             $"    var h = HA<{subject}>.init(null)\n    return\n";
         var c = MinimalEmissionTest.Analyze(source);
@@ -435,7 +433,7 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
     [InlineData("open struct BaseA\n    Self is HasItem\n    associate HasItem.Item is i32\nstruct DerA : BaseA\n    var m: i32\n", "DerA", false)]
     public void AnInheritedBindingKeepsItsBasesVerdict(string declarations, string subject, bool rejected)
     {
-        var c = MinimalEmissionTest.Analyze("contract HasItem\n    associate Item\nstruct HA<S>\n    S is HasItem\n    var x: S.Item\n" + declarations +
+        var c = MinimalEmissionTest.Analyze("contract HasItem\n    associate Item\nstruct HA<S is HasItem>\n    var x: S.Item\n" + declarations +
             $"func f(h: HA<{subject}>) => ()\npublic func main() -> ()\n    return\n");
         Assert.Equal(rejected ? ["InvalidAssociatedType_Kd Self is HasItem"] : [], c.Binding.Issues.Select(static x => $"{x.Code} {x.Node}"));
         Assert.Empty(c.Problems);
@@ -456,24 +454,24 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
     // value derived from that failure (DECISIONS R5-M195), so A1 records nothing there (Q13: the two dependent UninitializedPlace_Kd at that
     // write and at the constructor went).
     [Theory]
-    [InlineData("func f<T>(a: T) -> T\n    T is PrimitiveInteger\n    let h = HAd<T>.init(x: a + a)\n    return h.x\n", "let v = f(3@i32)", "")]
-    [InlineData("func f<T>(a: Wrapping<T>) -> Wrapping<T>\n    T is PrimitiveInteger\n    let h = HAd<Wrapping<T>>.init(x: a + a)\n    return h.x\n", "let v = f(3@Wrapping<i32>)", "")]
-    [InlineData("func f<T>(a: Wrapping<T>) -> Wrapping<T>\n    T is PrimitiveInteger\n    let h = HNg<Wrapping<T>>.init(x: -a)\n    return h.x\n", "let v = f(3@Wrapping<u8>)", "")]
-    [InlineData("func f<T>(h: ref/HAd<Wrapping<T>>) -> Wrapping<T>\n    T is PrimitiveInteger\n    return h.x\n", "let h = HAd<Wrapping<i32>>.init(x: 3@Wrapping<i32>)\n    let v = f(h@ref)", "")]
-    [InlineData("func f<T>(a: Wrapping<T>) -> EW<Wrapping<T>>\n    T is PrimitiveInteger\n    let e = EW<Wrapping<T>>.A(a + a)\n    return e@move\n", "let v = f(3@Wrapping<i32>)", "")]
-    [InlineData("func f<T>(a: Wrapping<T>) -> EW<Wrapping<T>>\n    T is PrimitiveInteger\n    let s = a + a\n    let e: EW<Wrapping<T>> = .A(s@move)\n    return e@move\n", "let v = f(3@Wrapping<i32>)", "")]
-    [InlineData("func f<T>(e: EW<Wrapping<T>>, a: Wrapping<T>) -> Wrapping<T>\n    T is PrimitiveInteger\n    return match e@move\n        .A(let v) => v\n        .B => a\n", "let v = f(EW<Wrapping<i32>>.A(3@Wrapping<i32>), 1@Wrapping<i32>)", "")]
-    [InlineData("func f<T>(h: uniq/HAd<T>, a: T) -> ()\n    T is PrimitiveInteger\n    h.x = a + a\n    return\n", "var h = HAd<i32>.init(x: 1)\n    f(h@uniq, 2)", "")]
-    [InlineData("func f<T>(h: ref/HP<T>) -> i32\n    T is HasItem\n    T.(HasItem).Item is i32\n    return h.x\n", "let h = HP<SrcI>.init(x: 3)\n    let v = f(h@ref)", "")]
+    [InlineData("func f<T is PrimitiveInteger>(a: T) -> T\n    let h = HAd<T>.init(x: a + a)\n    return h.x\n", "let v = f(3@i32)", "")]
+    [InlineData("func f<T is PrimitiveInteger>(a: Wrapping<T>) -> Wrapping<T>\n    let h = HAd<Wrapping<T>>.init(x: a + a)\n    return h.x\n", "let v = f(3@Wrapping<i32>)", "")]
+    [InlineData("func f<T is PrimitiveInteger>(a: Wrapping<T>) -> Wrapping<T>\n    let h = HNg<Wrapping<T>>.init(x: -a)\n    return h.x\n", "let v = f(3@Wrapping<u8>)", "")]
+    [InlineData("func f<T is PrimitiveInteger>(h: ref/HAd<Wrapping<T>>) -> Wrapping<T>\n    return h.x\n", "let h = HAd<Wrapping<i32>>.init(x: 3@Wrapping<i32>)\n    let v = f(h@ref)", "")]
+    [InlineData("func f<T is PrimitiveInteger>(a: Wrapping<T>) -> EW<Wrapping<T>>\n    let e = EW<Wrapping<T>>.A(a + a)\n    return e@move\n", "let v = f(3@Wrapping<i32>)", "")]
+    [InlineData("func f<T is PrimitiveInteger>(a: Wrapping<T>) -> EW<Wrapping<T>>\n    let s = a + a\n    let e: EW<Wrapping<T>> = .A(s@move)\n    return e@move\n", "let v = f(3@Wrapping<i32>)", "")]
+    [InlineData("func f<T is PrimitiveInteger>(e: EW<Wrapping<T>>, a: Wrapping<T>) -> Wrapping<T>\n    return match e@move\n        .A(let v) => v\n        .B => a\n", "let v = f(EW<Wrapping<i32>>.A(3@Wrapping<i32>), 1@Wrapping<i32>)", "")]
+    [InlineData("func f<T is PrimitiveInteger>(h: uniq/HAd<T>, a: T) -> ()\n    h.x = a + a\n    return\n", "var h = HAd<i32>.init(x: 1)\n    f(h@uniq, 2)", "")]
+    [InlineData("func f<T is HasItem>(h: ref/HP<T>) -> i32\n    T.(HasItem).Item is i32\n    return h.x\n", "let h = HP<SrcI>.init(x: 3)\n    let v = f(h@ref)", "")]
     [InlineData(ConditionalInit + "        self.x = a + a\n        self.y = a\n", "let h = HC<i32>.init(a: 3)", "")]
     [InlineData(ConditionalInit + "        self.x = a + a\n        self.y = self.x + a\n", "let h = HC<i32>.init(a: 3)", "")]
-    [InlineData("struct HQ<S>\n    S is HasItem\n    public var x: S.Item\n    public init(n: i32)\n        S.(HasItem).Item is i32\n        self.x = n\n", "let h = HQ<SrcI>.init(n: 3)", "")]
+    [InlineData("struct HQ<S is HasItem>\n    public var x: S.Item\n    public init(n: i32)\n        S.(HasItem).Item is i32\n        self.x = n\n", "let h = HQ<SrcI>.init(n: 3)", "")]
     [InlineData("func f(a: i32, w: Wrapping<i32>) -> (i32, Wrapping<i32>)\n    let h = HAd<i32>.init(x: a + a)\n    let k = HAd<Wrapping<i32>>.init(x: w + w)\n    return (h.x, k.x)\n", "let v = f(3, 4@Wrapping<i32>)", "")]
-    [InlineData("func f<T>(a: T) -> bool\n    T is PrimitiveInteger\n    let h = HAd<T>.init(x: a + a)\n    return h.x\n", "let v = f(3@i32)", "return h.x")]
-    [InlineData("func f<T>(h: ref/HAd<T>) -> T\n    T is Addable<T>\n    return h.x\n", "let h = HAd<i32>.init(x: 3)\n    let v = f(h@ref)", "return h.x")]
-    [InlineData("func f<T>(h: uniq/HAd<T>, a: T) -> ()\n    T is PrimitiveInteger\n    h.x = true\n    return\n", "var h = HAd<i32>.init(x: 1)\n    f(h@uniq, 2)", "h.x = true")]
-    [InlineData("func f<T>(a: T) -> EW<T>\n    T is PrimitiveInteger\n    return EW<T>.A(true)\n", "let v = f(3@i32)", "EW<T>.A(true)")]
-    [InlineData("func f<T>(e: EW<T>, a: T) -> bool\n    T is PrimitiveInteger\n    return match e@move\n        .A(let v) => v\n        .B => true\n", "let v = f(EW<i32>.A(3), 1)", "match e@move")]
+    [InlineData("func f<T is PrimitiveInteger>(a: T) -> bool\n    let h = HAd<T>.init(x: a + a)\n    return h.x\n", "let v = f(3@i32)", "return h.x")]
+    [InlineData("func f<T is Addable<T>>(h: ref/HAd<T>) -> T\n    return h.x\n", "let h = HAd<i32>.init(x: 3)\n    let v = f(h@ref)", "return h.x")]
+    [InlineData("func f<T is PrimitiveInteger>(h: uniq/HAd<T>, a: T) -> ()\n    h.x = true\n    return\n", "var h = HAd<i32>.init(x: 1)\n    f(h@uniq, 2)", "h.x = true")]
+    [InlineData("func f<T is PrimitiveInteger>(a: T) -> EW<T>\n    return EW<T>.A(true)\n", "let v = f(3@i32)", "EW<T>.A(true)")]
+    [InlineData("func f<T is PrimitiveInteger>(e: EW<T>, a: T) -> bool\n    return match e@move\n        .A(let v) => v\n        .B => true\n", "let v = f(EW<i32>.A(3), 1)", "match e@move")]
     [InlineData(ConditionalInit + "        self.x = true\n        self.y = a\n", "let h = HC<i32>.init(a: 3)", "self.x = true")]
     public void AStoredPartIsReadInItsUseScope(string declarations, string use, string mismatch, params string[] problems)
     {
@@ -483,20 +481,16 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
             struct SrcI
                 Self is HasItem
                 associate HasItem.Item is i32
-            struct HP<S>
-                S is HasItem
+            struct HP<S is HasItem>
                 public var x: S.Item
                 public init(x: S.Item) => self.x = x@move
-            struct HAd<S>
-                S is Addable<S>
+            struct HAd<S is Addable<S>>
                 public var x: S.Output
                 public init(x: S.Output) => self.x = x@move
-            struct HNg<S>
-                S is Negatable
+            struct HNg<S is Negatable>
                 public var x: S.Output
                 public init(x: S.Output) => self.x = x@move
-            enum EW<S>
-                S is Addable<S>
+            enum EW<S is Addable<S>>
                 A(S.Output)
                 B
 
@@ -514,9 +508,9 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
     [InlineData("guard", "g187r", StoredElement + "func g(w: ref/W<Src>) -> i32\n    let v: i32 = w.e\n    return v\n", "")]
     [InlineData("guard", "g187n", StoredElement + "func g(w: W<Src>) -> u8 => w.e\n", "TypeMismatch_Kd: func g(w: W<Src>) -> u8 => w.e")]
     // The result of a Constraint's Function Type, and of the conditions of two conformances that then agree.
-    [InlineData("guard", "function", FunctionOverProjection + "    F is (i32) -> M.(Q).B\n    return 1\nlet r = f(g)\n", "")]
-    [InlineData("guard", "function-other", FunctionOverProjection + "    F is (i32) -> N.(Q).B\n    return 1\nlet r = f(g)\n", "NoApplicableOverload_Kd: let r = f(g)")]
-    [InlineData("guard", "conditions", FunctionOverProjection + "    return 1\n" + ConditionsOverProjection, "")]
+    [InlineData("guard", "function", FunctionOverProjection + "func f<F is (i32) -> M.(Q).B>(f: ref/F) -> i32\n    return 1\nlet r = f(g)\n", "")]
+    [InlineData("guard", "function-other", FunctionOverProjection + "func f<F is (i32) -> N.(Q).B>(f: ref/F) -> i32\n    return 1\nlet r = f(g)\n", "NoApplicableOverload_Kd: let r = f(g)")]
+    [InlineData("guard", "conditions", FunctionOverProjection + "func f<F>(f: ref/F) -> i32\n    return 1\n" + ConditionsOverProjection, "")]
     public void AnInstancesStoredProjectionIsItsBinding(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 
@@ -526,23 +520,23 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
     // region of the body selects the path and is owed where the Type is written (region-other: that record alone). `item` is what
     // `f` returns for a local of `type`. Fail-before: every valid row is refused.
     [Theory]
-    [InlineData("equal", PathAtOrigin, "func f(x: ref{origin a}/i32, y: ref{origin b}/i32)", BothWays, "E{a}.(Sel<ref{b}/i32>).Item", "i64", "")]
-    [InlineData("equal-item", PathAtOrigin, "func f(x: ref{origin a}/i32, y: ref{origin b}/i32)", BothWays, "E{a}.(Sel<ref{b}/i32>).Item", "i32", "TypeMismatch_Kd")]
-    [InlineData("one-way", PathAtOrigin, "func f(x: ref{origin a}/i32, y: ref{origin b}/i32)", "    a outlives b\n", "E{a}.(Sel<ref{b}/i32>).Item", "i64", "UnprovenConstraint_Kd TypeMismatch_Kd")]
-    [InlineData("identity", PathAtOrigin, "func f<T>(x: ref{origin a}/i32, y: ref{origin b}/i32)", BothWays + "    T is E{a}.(Sel<ref{b}/i32>).Item\n", "T", "i64", "")]
-    [InlineData("quantified", PathAtOrigin, "func f(x: ref{origin a}/i32)", "    a outlives static\n", "Dq.(Sel<((ref/i32) -> i32, ref{a}/i32)>).Item", "i64", "")]
-    [InlineData("quantified-fixed", PathAtOrigin, "func f(x: ref{origin a}/i32)", "    a outlives static\n", "Dq.(Sel<((ref{static}/i32) -> i32, ref{a}/i32)>).Item", "i64", "UnsatisfiedConstraint_Kd TypeMismatch_Kd")]
-    [InlineData("region", PathAtOrigin, "func f(x: ref{origin a}/i32, y: ref{origin b}/i32)", "    let e: E{origin r} = E.init(x)\n", "E{a}.(Sel<ref{r}/i32>).Item", "i64", "")]
-    [InlineData("region-other", PathAtOrigin, "func f(x: ref{origin a}/i32, y: ref{origin b}/i32)", "    let e: E{origin r} = E.init(y)\n", "E{a}.(Sel<ref{r}/i32>).Item", "i64", "UnprovenConstraint_Kd")]
-    [InlineData("region-other-item", PathAtOrigin, "func f(x: ref{origin a}/i32, y: ref{origin b}/i32)", "    let e: E{origin r} = E.init(y)\n", "E{a}.(Sel<ref{r}/i32>).Item", "i32", "UnprovenConstraint_Kd TypeMismatch_Kd")]
-    [InlineData("case", PathAtOrigin, "func f<s/T>(x: ref{origin b}/Box<s{origin a}/T>)", "    s is ref\n    b outlives a\n", "E{a}.(Sel<ref{b}/i32>).Item", "i64", "")]
-    [InlineData("one-case", PathAtOrigin, "func f<s/T>(x: ref{origin b}/Box<s{origin a}/T>)", "    s is owner or ref\n    b outlives a\n", "E{a}.(Sel<ref{b}/i32>).Item", "i64", "UnprovenConstraint_Kd TypeMismatch_Kd")]
-    [InlineData("paths-1", PathsByCondition + FirstPath + SecondPath + PathsStorage, "func f<W>(x: ref{origin a}/i32)", "    a outlives static\n    W is i64\n", "Dg<W>.(Sel<ref{a}/i32>).Item", "i64", "")]
-    [InlineData("paths-2", PathsByCondition + SecondPath + FirstPath + PathsStorage, "func f<W>(x: ref{origin a}/i32)", "    a outlives static\n    W is i64\n", "Dg<W>.(Sel<ref{a}/i32>).Item", "i64", "")]
-    [InlineData("paths-item-1", PathsByCondition + FirstPath + SecondPath + PathsStorage, "func f<W>(x: ref{origin a}/i32)", "    a outlives static\n    W is i64\n", "Dg<W>.(Sel<ref{a}/i32>).Item", "i32", "TypeMismatch_Kd")]
-    [InlineData("paths-item-2", PathsByCondition + SecondPath + FirstPath + PathsStorage, "func f<W>(x: ref{origin a}/i32)", "    a outlives static\n    W is i64\n", "Dg<W>.(Sel<ref{a}/i32>).Item", "i32", "TypeMismatch_Kd")]
-    [InlineData("paths-open-1", PathsByCondition + FirstPath + SecondPath + PathsStorage, "func f<W>(x: ref{origin a}/i32)", "    a outlives static\n", "Dg<W>.(Sel<ref{a}/i32>).Item", "i64", "UnprovenConstraint_Kd TypeMismatch_Kd")]
-    [InlineData("paths-open-2", PathsByCondition + SecondPath + FirstPath + PathsStorage, "func f<W>(x: ref{origin a}/i32)", "    a outlives static\n", "Dg<W>.(Sel<ref{a}/i32>).Item", "i64", "UnprovenConstraint_Kd TypeMismatch_Kd")]
+    [InlineData("equal", PathAtOrigin, "func f(x: ref/i32, y: ref/i32)", BothWays, "E{x}.(Sel<ref{y}/i32>).Item", "i64", "")]
+    [InlineData("equal-item", PathAtOrigin, "func f(x: ref/i32, y: ref/i32)", BothWays, "E{x}.(Sel<ref{y}/i32>).Item", "i32", "TypeMismatch_Kd")]
+    [InlineData("one-way", PathAtOrigin, "func f(x: ref/i32, y: ref/i32)", "    x outlives y\n", "E{x}.(Sel<ref{y}/i32>).Item", "i64", "UnprovenConstraint_Kd TypeMismatch_Kd")]
+    [InlineData("identity", PathAtOrigin, "func f<T is E{x}.(Sel<ref{y}/i32>).Item>(x: ref/i32, y: ref/i32)", BothWays + "", "T", "i64", "")]
+    [InlineData("quantified", PathAtOrigin, "func f(x: ref/i32)", "    x outlives static\n", "Dq.(Sel<((ref/i32) -> i32, ref{x}/i32)>).Item", "i64", "")]
+    [InlineData("quantified-fixed", PathAtOrigin, "func f(x: ref/i32)", "    x outlives static\n", "Dq.(Sel<((ref{static}/i32) -> i32, ref{x}/i32)>).Item", "i64", "UnsatisfiedConstraint_Kd TypeMismatch_Kd")]
+    [InlineData("region", PathAtOrigin, "func f(x: ref/i32, y: ref/i32)", "    let e: E{origin r} = E.init(x)\n", "E{x}.(Sel<ref{r}/i32>).Item", "i64", "")]
+    [InlineData("region-other", PathAtOrigin, "func f(x: ref/i32, y: ref/i32)", "    let e: E{origin r} = E.init(y)\n", "E{x}.(Sel<ref{r}/i32>).Item", "i64", "UnprovenConstraint_Kd")]
+    [InlineData("region-other-item", PathAtOrigin, "func f(x: ref/i32, y: ref/i32)", "    let e: E{origin r} = E.init(y)\n", "E{x}.(Sel<ref{r}/i32>).Item", "i32", "UnprovenConstraint_Kd TypeMismatch_Kd")]
+    [InlineData("case", PathAtOrigin, "func f<s/T> {origin a} (x: ref/Box<s{a}/T>)", "    s is ref\n    x outlives a\n", "E{a}.(Sel<ref{x}/i32>).Item", "i64", "")]
+    [InlineData("one-case", PathAtOrigin, "func f<s/T> {origin a} (x: ref/Box<s{a}/T>)", "    s is owner or ref\n    x outlives a\n", "E{a}.(Sel<ref{x}/i32>).Item", "i64", "UnprovenConstraint_Kd TypeMismatch_Kd")]
+    [InlineData("paths-1", PathsByCondition + FirstPath + SecondPath + PathsStorage, "func f<W is i64>(x: ref/i32)", "    x outlives static\n", "Dg<W>.(Sel<ref{x}/i32>).Item", "i64", "")]
+    [InlineData("paths-2", PathsByCondition + SecondPath + FirstPath + PathsStorage, "func f<W is i64>(x: ref/i32)", "    x outlives static\n", "Dg<W>.(Sel<ref{x}/i32>).Item", "i64", "")]
+    [InlineData("paths-item-1", PathsByCondition + FirstPath + SecondPath + PathsStorage, "func f<W is i64>(x: ref/i32)", "    x outlives static\n", "Dg<W>.(Sel<ref{x}/i32>).Item", "i32", "TypeMismatch_Kd")]
+    [InlineData("paths-item-2", PathsByCondition + SecondPath + FirstPath + PathsStorage, "func f<W is i64>(x: ref/i32)", "    x outlives static\n", "Dg<W>.(Sel<ref{x}/i32>).Item", "i32", "TypeMismatch_Kd")]
+    [InlineData("paths-open-1", PathsByCondition + FirstPath + SecondPath + PathsStorage, "func f<W>(x: ref/i32)", "    x outlives static\n", "Dg<W>.(Sel<ref{x}/i32>).Item", "i64", "UnprovenConstraint_Kd TypeMismatch_Kd")]
+    [InlineData("paths-open-2", PathsByCondition + SecondPath + FirstPath + PathsStorage, "func f<W>(x: ref/i32)", "    x outlives static\n", "Dg<W>.(Sel<ref{x}/i32>).Item", "i64", "UnprovenConstraint_Kd TypeMismatch_Kd")]
     public void AProjectionSelectsByProvenIdentity(string form, string declarations, string signature, string premises, string type, string item, string codes)
     {
         var local = $"let t: Option<{type}> = .None";
@@ -553,15 +547,15 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
     private static string Declarations(string parents) => """
         contract C<E>
             associate Item{origin a}
-            func borrow(self: ref/Self, value: ref{origin a}/E) -> Self.Item{a}
+            func borrow(self: ref/Self, value: ref/E) -> Self.Item{value}
         contract Q: PARENTS
         struct S
             Self is Q
             associate C<i32>.Item{origin a} is ref{a}/i32
             associate C<i64>.Item{origin a} is ref{a}/i64
             public init() => ()
-            public func borrow(self: ref/Self, value: ref{origin a}/i32) -> ref{a}/i32 => value
-            public func borrow(self: ref/Self, value: ref{origin a}/i64) -> ref{a}/i64 => value
+            public func borrow(self: ref/Self, value: ref/i32) -> ref{value}/i32 => value
+            public func borrow(self: ref/Self, value: ref/i64) -> ref{value}/i64 => value
 
         """.Replace("PARENTS", parents, StringComparison.Ordinal);
 }

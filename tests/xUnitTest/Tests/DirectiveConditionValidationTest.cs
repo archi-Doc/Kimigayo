@@ -48,8 +48,7 @@ public class DirectiveConditionValidationTest
         var compilation = Compilation.CreateForTest();
         Assert.True(compilation.Prepare(target));
         var source = """
-            func f<T>() -> string
-                T is Copy
+            func f<T is Copy>() -> string
                 #if pointerWidth == 64
                     #switch
                         #case windows

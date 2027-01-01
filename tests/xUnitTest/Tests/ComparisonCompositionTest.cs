@@ -46,8 +46,7 @@ public class ComparisonCompositionTest
                 public func equals(self: ref/Self, other: ref/Self) -> bool => true
                 public func compare(self: ref/Self, other: ref/Self) -> i32 => 0
             func before<U>(left: ({{elements}}), right: ({{elements}})) -> bool => left < right
-            func ask<T>(value: T)
-                T is Comparable
+            func ask<T is Comparable>(value: T)
                 ()
             public func main() => ()
             """;
@@ -109,11 +108,9 @@ public class ComparisonCompositionTest
 
     // G308 N3: a generic equality and inequality over (T, f64) and the written (f64, f64), with a NaN at either leaf.
     private const string GenericFloatingSource = """
-        func same<T>(a: (T, f64), b: (T, f64)) -> bool
-            T is Equatable
+        func same<T is Equatable>(a: (T, f64), b: (T, f64)) -> bool
             return a == b
-        func differ<T>(a: (T, f64), b: (T, f64)) -> bool
-            T is Equatable
+        func differ<T is Equatable>(a: (T, f64), b: (T, f64)) -> bool
             return a != b
         let nan: f64 = 0.0 / 0.0
         say(same((nan, 1.0), (nan, 1.0)))
@@ -130,17 +127,13 @@ public class ComparisonCompositionTest
 
     // G308 N4: the four generic orderings over (T, f64), and a written ordering of a signed zero.
     private const string GenericOrderingSource = """
-        func lt<T>(a: (T, f64), b: (T, f64)) -> bool
-            T is Comparable
+        func lt<T is Comparable>(a: (T, f64), b: (T, f64)) -> bool
             return a < b
-        func le<T>(a: (T, f64), b: (T, f64)) -> bool
-            T is Comparable
+        func le<T is Comparable>(a: (T, f64), b: (T, f64)) -> bool
             return a <= b
-        func gt<T>(a: (T, f64), b: (T, f64)) -> bool
-            T is Comparable
+        func gt<T is Comparable>(a: (T, f64), b: (T, f64)) -> bool
             return a > b
-        func ge<T>(a: (T, f64), b: (T, f64)) -> bool
-            T is Comparable
+        func ge<T is Comparable>(a: (T, f64), b: (T, f64)) -> bool
             return a >= b
         let nan: f64 = 0.0 / 0.0
         say(lt((1, nan), (1, 2.0)))
@@ -152,9 +145,8 @@ public class ComparisonCompositionTest
 
     // A generic struct whose witness compares a tuple of its own borrowed instances.
     private const string RecursiveSource = """
-        struct Key<T>
+        struct Key<T is Copy>
             Self is Equatable
-            T is Copy
             public let value: T
             public let remaining: i32
             public init(value: T, remaining: i32)
@@ -187,8 +179,7 @@ public class ComparisonCompositionTest
             public let number: i32
             public init(number: i32) => self.number = number
             public func equals(self: ref/Self, other: ref/Self) -> bool => self.number == other.number
-        func equal<T>(left: T, right: T) -> bool
-            T is Copy and Equatable
+        func equal<T is Copy and Equatable>(left: T, right: T) -> bool
             return left == right
         let first = Key.init(1)
         let last = Key.init(1)
@@ -219,11 +210,9 @@ public class ComparisonCompositionTest
             public init(value: T) => self.value = value@move
             public func equals(self: ref/Self, other: ref/Self) -> bool => true
             public func compare(self: ref/Self, other: ref/Self) -> i32 => 0
-        func same<T>(left: T, right: T) -> bool
-            T is Copy and Equatable
+        func same<T is Copy and Equatable>(left: T, right: T) -> bool
             return (left, 1.0) == (right, 1.0)
-        func before<T>(left: T, right: T) -> bool
-            T is Copy and Comparable
+        func before<T is Copy and Comparable>(left: T, right: T) -> bool
             return (left, 1.0) < (right, 2.0)
         let a = Key.init(1)
         let b = Key.init(2)
@@ -251,14 +240,11 @@ public class ComparisonCompositionTest
             public func equals(self: ref/Self, other: ref/Self) -> bool
                 require self.number >= 0 else => $abort("a decided comparison called a later witness")
                 return self.number == other.number
-        func equal<T>(left: ref/T, right: ref/T) -> bool
-            T is Equatable
+        func equal<T is Equatable>(left: ref/T, right: ref/T) -> bool
             return left == right
-        func same<T>(left: ref/T, right: ref/T) -> bool
-            T is Equatable
+        func same<T is Equatable>(left: ref/T, right: ref/T) -> bool
             return left.equals(right)
-        func order<T>(left: ref/T, right: ref/T) -> i32
-            T is Comparable
+        func order<T is Comparable>(left: ref/T, right: ref/T) -> i32
             return left.compare(right)
         let nan: f64 = 0.0 / 0.0
         let other: f64 = -nan
@@ -337,7 +323,7 @@ public class ComparisonCompositionTest
     [Theory]
     [InlineData("let x = (1, true) < (1, false)")]
     [InlineData("let x = (1, 2) == (true, 2)")]
-    [InlineData("func order<T>(left: ref/T, right: ref/T) -> i32\n    T is Comparable\n    return left.compare(right)\nlet a = (0.0, 1)\nlet b = (1.0, 2)\nlet invalid = order(a@ref, b@ref)")]
+    [InlineData("func order<T is Comparable>(left: ref/T, right: ref/T) -> i32\n    return left.compare(right)\nlet a = (0.0, 1)\nlet b = (1.0, 2)\nlet invalid = order(a@ref, b@ref)")]
     public void CompositionDoesNotInventMissingCapabilitiesOrCoreConversions(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -351,19 +337,39 @@ public class ComparisonCompositionTest
     // gets its Loan conflict (fail-before: UnprovenConstraint_Kd at the literal). A missing capability is the referent's, with the
     // referent's record (`uniq/bool` as `bool`); an object handle forwards none (SPEC 13.4) and a struct derives
     // none, a reference Field notwithstanding. An accepted row is also generated: the collector and the shim at a `uniq` composite.
+    // PLAN G4316: a pair layer whose admitted set lies in `value or valueborrow` is such a layer, as a part, a generic argument and a condition's
+    // argument; one that may be a handle is none, whose conformance a premise alone states (an internal error where it is read in its case). What a premise states of the composite itself counts beside it (8.3.2), and a premise that the
+    // target's capability contradicts is the definition's error (fail-before: each accepted pair row and the premise at `ref`, UnprovenConstraint_Kd).
     [Theory]
     [InlineData("func f(u: uniq/i64)\n    let j = [u: 1]", "")]
     [InlineData("func f()\n    let d: Dictionary<uniq/i64, i32> = [:]", "")]
     [InlineData("func f(u: uniq/i64)\n    let j = [(u, 1): 2]", "")]
-    [InlineData("func f(u: uniq/uniq{origin q}/i64)\n    let j = [u: 1]", "")]
-    [InlineData("func need<K>(k: K) -> i32\n    K is Equatable\n    return 1\nfunc f(u: uniq{origin p}/i64) -> i32 => need<uniq{p}/i64>(u)", "")]
-    [InlineData("func same<K>(a: ref/K, b: ref/K) -> bool\n    K is Equatable\n    return a == b\nfunc f(u: uniq{origin p}/i64, v: uniq{p}/i64) -> bool => same<uniq{p}/i64>(u@ref, v@ref)", "")]
-    [InlineData("func f(a: (uniq{origin p}/i64, i32), b: (uniq{p}/i64, i32)) -> bool => a < b", "")]
+    [InlineData("func f(u: uniq/uniq/i64)\n    let j = [u: 1]", "")]
+    [InlineData("func need<K is Equatable>(k: K) -> i32\n    return 1\nfunc f(u: uniq/i64) -> i32 => need<uniq{u}/i64>(u)", "")]
+    [InlineData("func same<K is Equatable>(a: ref/K, b: ref/K) -> bool\n    return a == b\nfunc f {origin p} (u: uniq{p}/i64, v: uniq{p}/i64) -> bool => same<uniq{p}/i64>(u@ref, v@ref)", "")]
+    [InlineData("func f {origin p} (a: (uniq{p}/i64, i32), b: (uniq{p}/i64, i32)) -> bool => a < b", "")]
     [InlineData("func f(u: uniq/i64)\n    let j = [u: u@follow@copy]", "ComparisonLoanConflict_Kd 2:17")]
-    [InlineData("func f(a: (uniq{origin p}/bool, i32), b: (uniq{p}/bool, i32)) -> bool => a < b", "UnsatisfiedConstraint_Kd 1:74")]
+    [InlineData("func f {origin p} (a: (uniq{p}/bool, i32), b: (uniq{p}/bool, i32)) -> bool => a < b", "UnsatisfiedConstraint_Kd 1:79")]
     [InlineData("func f(a: (bool, i32), b: (bool, i32)) -> bool => a < b", "UnsatisfiedConstraint_Kd 1:51")]
     [InlineData("func f(o: objuniq/i64)\n    let j = [o: 1]", "UnsatisfiedConstraint_Kd 2:13")]
     [InlineData("struct S {origin a}\n    public let r: ref{a}/i64\n    public init(r: ref{a}/i64) => self.r = r\nfunc f(r: ref/i64)\n    let j = [S.init(r): 1]", "UnsatisfiedConstraint_Kd 5:13")]
+    [InlineData("func same<s/T>(a: ref/(s/T, i32), b: ref/(s/T, i32)) -> bool\n    s is owner or ref\n    T is Equatable\n    return a == b", "")]
+    [InlineData("func same<s/T>(a: ref/(s/T, i32), b: ref/(s/T, i32)) -> bool\n    s is value or valueborrow\n    T is Comparable\n    return a < b", "")]
+    [InlineData("func same<s/T, t/V>(k: s/T, a: ref/(s/(t/V, i32), i32), b: ref/(s/(t/V, i32), i32)) -> bool\n    s is owner or uniq\n    t is owner or ref\n    V is Equatable\n    return a != b", "")]
+    [InlineData("func need<U>(a: ref/U, b: ref/U) -> bool\n    U is Equatable\n    return a == b\nfunc same<s/T>(a: s/T, b: s/T) -> bool\n    s is owner or ref\n    T is Equatable\n    return need(a@ref, b@ref)", "")]
+    [InlineData("struct Box<T>\n    Self is Equatable when T is Equatable\n        public func equals(self: ref/Self, other: ref/Self) -> bool => true\nfunc same<s/T>(a: ref/Box<s/T>, b: ref/Box<s/T>) -> bool\n    s is owner or ref\n    T is Equatable\n    return a == b", "")]
+    [InlineData("func same<U, s/T>(k: s/T, a: (U, i32), b: (U, i32)) -> bool\n    s is owner or ref\n    U is s/T\n    U is Equatable\n    return a == b", "")]
+    [InlineData("func same<U, T>(k: ref{origin o}/T, a: (U, i32), b: (U, i32)) -> bool\n    U is ref{o}/T\n    U is Equatable\n    return a == b", "")]
+    [InlineData("func has<s/T>(k: s/T, a: ref/(s/i32, i32), v: s/i32) -> bool\n    s is owner or ref\n    return a == (v, 1)", "")]
+    [InlineData("group G\n    func same<U, s/T>(k: s/T, a: (U, i32), b: (U, i32)) -> bool\n        s is owner or rc\n        U is s/i32\n        U is Equatable\n        return a == b\n    public func run() -> bool => same(1, (4, 1), (4, 1))", "")]
+    [InlineData("group G\n    func first<U, s/T>(k: s/T, a: (U, i32), b: (U, i32)) -> bool\n        s is owner or arc\n        U is s/i32\n        U is Comparable\n        return a < b\n    public func run() -> bool => first(1, (4, 1), (5, 1))", "")]
+    [InlineData("func same<s/T>(a: ref/(s/T, i32), b: ref/(s/T, i32)) -> bool\n    s is owner or ref\n    return a == b", "UnprovenConstraint_Kd 3:12")]
+    [InlineData("func same<s/T>(a: ref/(s/T, i32), b: ref/(s/T, i32)) -> bool\n    s is owner or rc\n    T is Equatable and ObjectPayload\n    return a == b", "UnprovenConstraint_Kd 4:12")]
+    [InlineData("func same<s/T>(a: ref/(s/T, i32), b: ref/(s/T, i32)) -> bool\n    T is Equatable and ObjectPayload\n    return a == b", "UnprovenConstraint_Kd 3:12")]
+    [InlineData("func before<s/T>(k: s/T, a: ref/(s/bool, i32), b: ref/(s/bool, i32)) -> bool\n    s is owner or ref\n    return a < b", "UnsatisfiedConstraint_Kd 3:12")]
+    [InlineData("struct Note\n    public let n: i32 = 1\nfunc same<s/T>(k: s/T, a: ref/(s/Note, i32), b: ref/(s/Note, i32)) -> bool\n    s is owner or ref\n    return a == b", "UnsatisfiedConstraint_Kd 5:12")]
+    [InlineData("func same<s/T>(a: ref/[2 of s/T], b: ref/[2 of s/T]) -> bool\n    s is owner or ref\n    T is Equatable\n    return a == b", "UnsatisfiedConstraint_Kd 4:12")]
+    [InlineData("func same<U, s/T>(k: s{origin o}/T, a: (U, i32), b: (U, i32)) -> bool\n    s is owner or ref\n    T is Equatable\n    U is s{o}/T\n    U is not Equatable\n    return a == b", "InvalidConstraint_Kd 1:6")]
     public void ASafeReferenceLayerForwardsItsReferentsComparison(string source, string records)
     {
         source += "\npublic func main() => ()\n";
@@ -372,6 +378,93 @@ public class ComparisonCompositionTest
         {
             Assert.True(MinimalEmissionTest.Analyze(source).Generate(TextWriter.Null));
         }
+    }
+
+    // SPEC 13.4, 8.15 (PLAN G4316): a part at `s/T` compares in each case as the case written out does: a closed target by the operator (IEEE), the
+    // target T and a generic helper by the Contract's mapping (NaN equal to itself), a user's witness by its value, in a Tuple, a nested one and an
+    // array's element. Fail-before with Binding's half alone: every NaN equal to itself and no 1.0 below 2.0 at `s/f64`. A part that a premise calls
+    // equatable runs the operator where its layer qualifies (`lentAs`, true before) and the mapping where it may be a handle (`heldAs`, `over`'s T).
+    [Fact]
+    public void APairLayersPartComparesAsItsCaseWrittenOut()
+    {
+        const string Source = """
+            struct Note
+                Self is Comparable
+                public let n: i32
+                public init(n: i32) => self.n = n
+                public func equals(self: ref/Self, other: ref/Self) -> bool => self.n % 10 == other.n % 10
+                public func compare(self: ref/Self, other: ref/Self) -> i32 => self.n % 10 - other.n % 10
+            func own(a: (f64, i32), b: (f64, i32)) => Console.writeLine("\(a == b) \(a != b) \(a < b) \(a >= b)")
+            func lent(a: (ref/f64, i32), b: (ref/f64, i32)) => Console.writeLine("\(a == b) \(a != b) \(a < b) \(a >= b)")
+            func either<s/T>(k: s/T, a: (s/f64, i32), b: (s/f64, i32))
+                s is owner or ref
+                Console.writeLine("\(a == b) \(a != b) \(a < b) \(a >= b)")
+            func need<U>(a: ref/U, b: ref/U) -> bool
+                U is Equatable
+                return a == b
+            func key<s/T>(k: s/T, a: (s/f64, i32), b: (s/f64, i32)) -> bool
+                s is owner or ref
+                return need(a@ref, b@ref)
+            func same<s/T>(a: ref/(s/T, i32), b: ref/(s/T, i32)) -> bool
+                s is owner or ref
+                T is Equatable
+                return a == b
+            func first<s/T>(list: ref/[2 of ((s/T, i32), i32)]) -> bool
+                s is owner or ref
+                T is Comparable
+                return list[0] < list[1]
+            func lentAs<U, s/T>(k: s{origin o}/T, a: (U, i32), b: (U, i32)) -> bool
+                s is owner or ref
+                U is s{o}/f64
+                U is Equatable
+                return a == b
+            func lend(k: ref{origin q}/i32, r: ref{q}/f64) => Console.writeLine("\(lentAs(k, (r, 1), (r, 1)))")
+            func heldAs<U, s/T>(k: s/T, a: (U, i32), b: (U, i32)) -> bool
+                s is owner or rc
+                U is s/f64
+                U is Equatable
+                return a == b
+            func over<s/T, t/V>(k: s/T, j: t/V, a: (s/T, i32), b: (s/T, i32)) -> bool
+                s is owner or ref
+                t is owner or rc
+                T is t/f64
+                T is Equatable
+                return a == b
+            let k = 1
+            let x: f64 = 1.0
+            let y: f64 = 2.0
+            let n: f64 = 0.0 / 0.0
+            own((x, 1), (y, 1))
+            either(k, (x, 1), (y, 1))
+            lent((x@ref, 1), (y@ref, 1))
+            either(k@ref, (x@ref, 1), (y@ref, 1))
+            own((n, 1), (n, 1))
+            either(k, (n, 1), (n, 1))
+            lent((n@ref, 1), (n@ref, 1))
+            either(k@ref, (n@ref, 1), (n@ref, 1))
+            let owned = (n, 1)
+            let borrowed = (n@ref, 1)
+            Console.writeLine("\(key(k, (n, 1), (n, 1))) \(key(k@ref, (n@ref, 1), (n@ref, 1))) \(same(owned@ref, owned@ref)) \(same(borrowed@ref, borrowed@ref))")
+            let a = Note.init(13)
+            let b = Note.init(23)
+            let c = Note.init(4)
+            let la = (a@ref, 1)
+            let lb = (b@ref, 1)
+            let lc = (c@ref, 1)
+            let oa = (Note.init(13), 1)
+            let ob = (Note.init(23), 1)
+            let oc = (Note.init(4), 1)
+            Console.writeLine("\(same(la@ref, lb@ref)) \(same(la@ref, lc@ref)) \(same(oa@ref, ob@ref)) \(same(oa@ref, oc@ref))")
+            let held: [2 of ((Note, i32), i32)] = [((Note.init(13), 1), 2), ((Note.init(4), 1), 2)]
+            let loan: [2 of ((ref/Note, i32), i32)] = [((a@ref, 1), 2), ((c@ref, 1), 2)]
+            Console.writeLine("\(first(held@ref)) \(first(loan@ref))")
+            Console.writeLine("\(lentAs(k, (n, 1), (n, 1))) \(heldAs(k, (n, 1), (n, 1))) \(heldAs(k, (n, 1), (x, 1)))")
+            lend(k@ref, n@ref)
+            Console.writeLine("\(over(n, k, (n, 1), (n, 1))) \(over(n@ref, k, (n@ref, 1), (n@ref, 1))) \(over(n, k, (n, 1), (x, 1)))")
+            """;
+        var ordered = string.Concat(Enumerable.Repeat("false true true false\n", 4));
+        var unordered = string.Concat(Enumerable.Repeat("false true false false\n", 4));
+        ScalarEmissionTest.EmitFixture("ComparisonPairLayer", Source, ordered + unordered + "true true true true\ntrue false true false\ntrue true\nfalse true false\nfalse\ntrue true false\n");
     }
 
     [Trait("Purpose", "Allocation")]

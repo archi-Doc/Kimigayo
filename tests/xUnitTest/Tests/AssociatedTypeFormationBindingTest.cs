@@ -27,7 +27,7 @@ public class AssociatedTypeFormationBindingTest
 
     private const string BareK = "contract HasItem\n    associate Item\ncontract Outer\n    associate K\ncontract K\n    associate Item\n";
 
-    private const string OriginC = "contract C\n    associate Item{origin a} is i32\nstruct S\n    Self is C\nfunc f(x: ref{origin source}/i32) -> ";
+    private const string OriginC = "contract C\n    associate Item{origin a} is i32\nstruct S\n    Self is C\nfunc f(x: ref/i32) -> ";
 
     // SPEC 8.5.2 (PLAN G727): only the suffix `.(C).` names a projection's Contract; `T.C.X` and `T.P.C.X` are ordinary paths (9.6).
     // Each invalid row has its valid twin and was accepted by the old unparenthesized reading, except S.C.Item{source}: its Origin braces
@@ -35,24 +35,24 @@ public class AssociatedTypeFormationBindingTest
     // reading, q01p faulted. A Type parameter prefix forms no Type of its own (PLAN G1156): `T.Item.make()` (Item unique under
     // `T is Holder`) is a projection's static requirement, and `T.size.count` fails at `T.size`; both faulted on a member-access left.
     [Theory]
-    [InlineData(ItemC + "func f<T>(x: T.C.Item) -> i32\n    T is C\n    return 0", "UnresolvedBinding_Kd")]
-    [InlineData(ItemC + "func f<T>(x: T.(C).Item) -> i32\n    T is C\n    return 0", null)]
-    [InlineData(GroupL + "func f<T>(x: T.L.C.Item) -> i32\n    T is L.C\n    return 0", "UnresolvedBinding_Kd")]
-    [InlineData(GroupL + "func f<T>(x: T.(L.C).Item) -> i32\n    T is L.C\n    return 0", null)]
+    [InlineData(ItemC + "func f<T is C>(x: T.C.Item) -> i32\n    return 0", "UnresolvedBinding_Kd")]
+    [InlineData(ItemC + "func f<T is C>(x: T.(C).Item) -> i32\n    return 0", null)]
+    [InlineData(GroupL + "func f<T is L.C>(x: T.L.C.Item) -> i32\n    return 0", "UnresolvedBinding_Kd")]
+    [InlineData(GroupL + "func f<T is L.C>(x: T.(L.C).Item) -> i32\n    return 0", null)]
     [InlineData(NestedK + "    let p: S.K.Item = P.init()\n    return 0", "UnresolvedBinding_Kd")]
     [InlineData(NestedK + "    let p: S.(K).Item = P.init()\n    return 0", null)]
-    [InlineData(GroupP + "func call<T>() -> T.P.C.E\n    T is P.C\n    return T.f()", "UnresolvedBinding_Kd")]
-    [InlineData(GroupP + "func call<T>() -> T.(P.C).E\n    T is P.C\n    return T.f()", null)]
-    [InlineData(NestedD + "func f<T>(v: T.(C).X.Y) -> i32\n    T is C\n    return 0", null)]
-    [InlineData(NestedD + "func f<T>(v: T.(C).X.(D).Y) -> i32\n    T is C\n    return 0", null)]
-    [InlineData(OuterK + "func f<T>(v: T.K.Item) -> i32\n    T is Outer\n    return 0", null)]
-    [InlineData(BareK + "func f<T>(v: T.K.Item) -> i32\n    T is Outer\n    T is K\n    return 0", "UnresolvedBinding_Kd")]
-    [InlineData(OuterK + "func f<T>(v: T.K.Item) -> i32\n    T is Outer\n    T is K\n    T.(K).Item is i32\n    return v", "TypeMismatch_Kd")]
-    [InlineData(OuterK + "func f<T>(v: T.(K).Item) -> i32\n    T is Outer\n    T is K\n    T.(K).Item is i32\n    return v", null)]
-    [InlineData(OriginC + "S.C.Item{source} => 42", "UnresolvedBinding_Kd")]
-    [InlineData(OriginC + "S.(C).Item{source} => 42", null)]
-    [InlineData("contract Maker\n    func make() -> i32\ncontract Holder\n    associate Item is Maker\nfunc f<T>() -> i32\n    T is Holder\n    return T.Item.make()", null)]
-    [InlineData("contract Reader\n    property size: i32 has get\nfunc f<T>() -> i32\n    T is Reader\n    return T.size.count", "UnresolvedBinding_Kd")]
+    [InlineData(GroupP + "func call<T is P.C>() -> T.P.C.E\n    return T.f()", "UnresolvedBinding_Kd")]
+    [InlineData(GroupP + "func call<T is P.C>() -> T.(P.C).E\n    return T.f()", null)]
+    [InlineData(NestedD + "func f<T is C>(v: T.(C).X.Y) -> i32\n    return 0", null)]
+    [InlineData(NestedD + "func f<T is C>(v: T.(C).X.(D).Y) -> i32\n    return 0", null)]
+    [InlineData(OuterK + "func f<T is Outer>(v: T.K.Item) -> i32\n    return 0", null)]
+    [InlineData(BareK + "func f<T is Outer and K>(v: T.K.Item) -> i32\n    return 0", "UnresolvedBinding_Kd")]
+    [InlineData(OuterK + "func f<T is Outer and K>(v: T.K.Item) -> i32\n    T.(K).Item is i32\n    return v", "TypeMismatch_Kd")]
+    [InlineData(OuterK + "func f<T is Outer and K>(v: T.(K).Item) -> i32\n    T.(K).Item is i32\n    return v", null)]
+    [InlineData(OriginC + "S.C.Item{x} => 42", "UnresolvedBinding_Kd")]
+    [InlineData(OriginC + "S.(C).Item{x} => 42", null)]
+    [InlineData("contract Maker\n    func make() -> i32\ncontract Holder\n    associate Item is Maker\nfunc f<T is Holder>() -> i32\n    return T.Item.make()", null)]
+    [InlineData("contract Reader\n    property size: i32 has get\nfunc f<T is Reader>() -> i32\n    return T.size.count", "UnresolvedBinding_Kd")]
     public void OnlyTheParenthesizedSuffixNamesAProjectionsContract(string source, string? code)
     {
         var c = MinimalEmissionTest.Check(source, output: OutputKind.Library);
@@ -71,7 +71,7 @@ public class AssociatedTypeFormationBindingTest
     // The owner's O-54 (a): the conformance holds (IsVerified) and the binding's malformed Type is rejected where it is written.
     public void InvalidAssociatedDefinitionFailsWhereWritten(string type)
     {
-        var c = MinimalEmissionTest.Analyze("struct Box<T>\n    T is i32\ncontract C\n    associate Item\nstruct S\n    Self is C\n    associate C.Item is " + type);
+        var c = MinimalEmissionTest.Analyze("struct Box<T is i32>\ncontract C\n    associate Item\nstruct S\n    Self is C\n    associate C.Item is " + type);
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);
         Assert.True(Definition(c).IsVerified);
@@ -88,7 +88,7 @@ public class AssociatedTypeFormationBindingTest
     [InlineData("[2 of Box<i32>]")]
     public void ValidAssociatedDefinitionsStillCertify(string type)
     {
-        var c = MinimalEmissionTest.Analyze("struct Box<T>\n    T is i32\ncontract C\n    associate Item\nstruct S\n    Self is C\n    associate C.Item is " + type);
+        var c = MinimalEmissionTest.Analyze("struct Box<T is i32>\ncontract C\n    associate Item\nstruct S\n    Self is C\n    associate C.Item is " + type);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.True(Definition(c).IsVerified);
         var restored = CompilationTestHelper.Reload(c);
@@ -107,18 +107,18 @@ public class AssociatedTypeFormationBindingTest
     [InlineData("contract C\n    associate Item\nstruct S<U>\n    Self is C when U is Copy\n        associate C.Item is Box<string>", true)]
     public void FixedInheritedAndConditionalDefinitionsValidateFormation(string declaration, bool verified)
     {
-        var c = MinimalEmissionTest.Analyze("struct Box<T>\n    T is i32\n" + declaration);
+        var c = MinimalEmissionTest.Analyze("struct Box<T is i32>\n" + declaration);
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);
         Assert.All(Definition(c).Paths, path => Assert.Equal(verified, path.IsVerified));
     }
 
     [Theory]
-    [InlineData("struct S<U>\n    U is i32\n    Self is C\n    associate C.Item is Box<U>")]
+    [InlineData("struct S<U is i32>\n    Self is C\n    associate C.Item is Box<U>")]
     [InlineData("struct S<U>\n    Self is C when U is i32\n        associate C.Item is Box<U>")]
     public void DependentDefinitionsUseTheirOwnConformanceEvidence(string declaration)
     {
-        var c = MinimalEmissionTest.Analyze("struct Box<T>\n    T is i32\ncontract C\n    associate Item\n" + declaration);
+        var c = MinimalEmissionTest.Analyze("struct Box<T is i32>\ncontract C\n    associate Item\n" + declaration);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.All(Definition(c).Paths, path => Assert.True(path.IsVerified));
     }
@@ -137,7 +137,7 @@ public class AssociatedTypeFormationBindingTest
     [Fact]
     public void InvalidUnrelatedDefinitionDoesNotPoisonValidConformance()
     {
-        var c = MinimalEmissionTest.Analyze("struct Box<T>\n    T is i32\ncontract C\n    associate Item\nstruct Invalid\n    Self is C\n    associate C.Item is Box<string>\nstruct S\n    Self is C\n    associate C.Item is Box<i32>");
+        var c = MinimalEmissionTest.Analyze("struct Box<T is i32>\ncontract C\n    associate Item\nstruct Invalid\n    Self is C\n    associate C.Item is Box<string>\nstruct S\n    Self is C\n    associate C.Item is Box<i32>");
         Assert.False(c.Binding.Result.IsComplete);
         Assert.True(Definition(c).IsVerified);
     }
@@ -145,7 +145,7 @@ public class AssociatedTypeFormationBindingTest
     [Fact]
     public void ReplacingDefinitionRestoresSameCertificate()
     {
-        const string source = "struct Box<T>\n    T is i32\ncontract C\n    associate Item\nstruct S\n    Self is C\n    associate C.Item is Box<i32>";
+        const string source = "struct Box<T is i32>\ncontract C\n    associate Item\nstruct S\n    Self is C\n    associate C.Item is Box<i32>";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete);
         var definition = Definition(c);
@@ -167,7 +167,7 @@ public class AssociatedTypeFormationBindingTest
     [Fact]
     public void WarmAssociatedFormationChecksAllocateNothing()
     {
-        var c = MinimalEmissionTest.Analyze("struct Box<T>\n    T is i32\ncontract C\n    associate Item\nstruct S\n    Self is C\n    associate C.Item is Box<i32>");
+        var c = MinimalEmissionTest.Analyze("struct Box<T is i32>\ncontract C\n    associate Item\nstruct S\n    Self is C\n    associate C.Item is Box<i32>");
         Assert.True(c.Bind().IsComplete);
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {

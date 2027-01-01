@@ -208,13 +208,11 @@ public class Utf8BufferTest
     public void GenericReserveRunsTheBufferBodies()
     {
         const string Source = """
-            func room<W>(w: uniq/W, minimum: isize) -> bool
-                W is BufferWriter
+            func room<W is BufferWriter>(w: uniq/W, minimum: isize) -> bool
                 match w.reserve(minimum)
                     .Ok(_) => return true
                     .Err(_) => return false
-            func roomByItem<W>(w: uniq/W, minimum: isize) -> bool
-                W is BufferWriter
+            func roomByItem<W is BufferWriter>(w: uniq/W, minimum: isize) -> bool
                 let reserve = W.reserve
                 match reserve(w, minimum)
                     .Ok(_) => return true

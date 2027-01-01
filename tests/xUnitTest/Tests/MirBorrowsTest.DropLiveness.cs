@@ -160,7 +160,7 @@ public sealed partial class MirBorrowsTest
         var (element, value) = form == "deep"
             ? ($"(T, {NestedType("i32", depth)})", $"(T.make(p: slot@raw, q: w@raw@raw/u8), {Nested("0", depth)})")
             : ("T", "T.make(p: slot@raw, q: w@raw@raw/u8)");
-        var c = CompileDepthForm(Prelude + RawShapes + ReferentShapes + "func clearGen<T>()\n    T is MakeW\n    var y: i32 = 1\n" +
+        var c = CompileDepthForm(Prelude + RawShapes + ReferentShapes + "func clearGen<T is MakeW>()\n    var y: i32 = 1\n" +
             $"    var w: ref/i32 = y@ref\n    var slot: raw/u8 = null\n    var a: Array<{element}> = []\n    a.append({value})\n    a.clear()\n" +
             "    consume(a@move)\n    usep(slot)\n    y = 5\n");
         Assert.Empty(DepthRecords(c, Analyze(c), "clearGen").Select(static x => $"{x.Line} {x.Code}"));

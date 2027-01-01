@@ -39,15 +39,15 @@ public class TypedBorrowConversionTest
     // each borrow kind and an object upcast (13.6.1, ObjectUpcastFits); a premise naming another Type is still a mismatch at the borrow,
     // and a Place that cannot lend exclusively keeps its own record.
     [Theory]
-    [InlineData("func f<T>() -> i32\n    T is i32\n    let v: i32 = 1\n    let r = v@ref/T\n    return r@follow\n", "")]
-    [InlineData("func f<T>() -> i32\n    T is i64\n    let v: i32 = 1\n    let r = v@ref/T\n    return 0\n", "TypeMismatch_Kd@4")]
-    [InlineData("func f<T>() -> i32\n    T is i32\n    let v: [2 of i32] = [1, 2]\n    let r = v@ref/[2 of T]\n    return 0\n", "")]
-    [InlineData("func f<T>() -> i32\n    T is i32\n    var v: i32 = 1\n    let r = v@uniq/T\n    r@follow = 2\n    return v\n", "")]
-    [InlineData("func f<T>() -> i32\n    T is i32\n    let v: i32 = 1\n    let r = v@uniq/T\n    return 0\n", "InvalidAssignment_Kd@4")]
-    [InlineData(Cell + "func f<T>(h: obj/Cell) -> i32\n    T is Cell\n    let r = h@objref/T\n    return 0\n", "")]
-    [InlineData(Cell + "func f<T>() -> i32\n    T is Cell\n    var h = Cell.init(1)@obj\n    let r = h@objuniq/T\n    return 0\n", "")]
-    [InlineData(Tree + "func f<T>(h: obj/Leaf) -> i32\n    T is Base\n    let b = h@objref/T\n    return 0\n", "")]
-    [InlineData(Tree + "func f<T>(h: obj/Leaf) -> i32\n    T is Other\n    let b = h@objref/T\n    return 0\n", "TypeMismatch_Kd@10")]
+    [InlineData("func f<T is i32>() -> i32\n    let v: i32 = 1\n    let r = v@ref/T\n    return r@follow\n", "")]
+    [InlineData("func f<T is i64>() -> i32\n    let v: i32 = 1\n    let r = v@ref/T\n    return 0\n", "TypeMismatch_Kd@3")]
+    [InlineData("func f<T is i32>() -> i32\n    let v: [2 of i32] = [1, 2]\n    let r = v@ref/[2 of T]\n    return 0\n", "")]
+    [InlineData("func f<T is i32>() -> i32\n    var v: i32 = 1\n    let r = v@uniq/T\n    r@follow = 2\n    return v\n", "")]
+    [InlineData("func f<T is i32>() -> i32\n    let v: i32 = 1\n    let r = v@uniq/T\n    return 0\n", "InvalidAssignment_Kd@3")]
+    [InlineData(Cell + "func f<T is Cell>(h: obj/Cell) -> i32\n    let r = h@objref/T\n    return 0\n", "")]
+    [InlineData(Cell + "func f<T is Cell>() -> i32\n    var h = Cell.init(1)@obj\n    let r = h@objuniq/T\n    return 0\n", "")]
+    [InlineData(Tree + "func f<T is Base>(h: obj/Leaf) -> i32\n    let b = h@objref/T\n    return 0\n", "")]
+    [InlineData(Tree + "func f<T is Other>(h: obj/Leaf) -> i32\n    let b = h@objref/T\n    return 0\n", "TypeMismatch_Kd@9")]
     public void AWrittenTypeIdenticalByAPremiseIsTheStoredType(string source, string records)
         => Assert.Equal(records, TypeIdentityTest.PremiseRecords(source));
 
@@ -107,8 +107,8 @@ public class TypedBorrowConversionTest
     // SPEC 14.9.2 with 8.2.3 (PLAN G1240): a join's conversion source supplies its written target as the conversion forms it, so a
     // Type target or a typed borrow identical by a premise with the other source's Type gives the join one Type.
     [Theory]
-    [InlineData("func f<T>(c: bool, a: i64, b: i64) -> i32\n    T is i32\n    let r = if c => a@T else => b@i32\n    return r\n")]
-    [InlineData("func f<T>(c: bool) -> i32\n    T is i32\n    let v: i32 = 1\n    let w: i32 = 2\n    let r = if c => v@ref/T else => w@ref/i32\n    return r@follow\n")]
+    [InlineData("func f<T is i32>(c: bool, a: i64, b: i64) -> i32\n    let r = if c => a@T else => b@i32\n    return r\n")]
+    [InlineData("func f<T is i32>(c: bool) -> i32\n    let v: i32 = 1\n    let w: i32 = 2\n    let r = if c => v@ref/T else => w@ref/i32\n    return r@follow\n")]
     public void AJoinedConversionSuppliesItsFormedTarget(string source)
         => Assert.Equal(string.Empty, TypeIdentityTest.PremiseRecords(source));
 

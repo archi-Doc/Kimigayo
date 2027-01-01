@@ -42,7 +42,7 @@ public class EnumProjectionAccessBindingTest
     [InlineData("internal", false)]
     [InlineData("public", true)]
     public void DependentPayloadRetainsContractDomain(string access, bool valid)
-        => Check(access + " contract C\n    associate Element\npublic enum Api<T>\n    T is C\n    Item(T.(C).Element)", valid);
+        => Check(access + " contract C\n    associate Element\npublic enum Api<T is C>\n    Item(T.(C).Element)", valid);
 
     [Theory]
     [InlineData(false)]

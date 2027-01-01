@@ -8,7 +8,7 @@ namespace XunitTest;
 // use, each form with its twin (`_n`: without the relation, its records as `Code text`).
 public partial class ResultPremiseTest
 {
-    private const string Taking = "func f(x: ref{origin q}/i32, y: ref{origin s}/i32) -> i32\n";
+    private const string Taking = "func f(q: ref/i32, s: ref/i32) -> i32\n";
 
     // A container with a pair and no condition of its own: the nested Types' own rows name its pair layer's Origin.
     private const string PairContainer = "struct Duo<p/T> {origin b}\n" +
@@ -37,7 +37,7 @@ public partial class ResultPremiseTest
     [InlineData("both_n", "let z = Option<Duo<ref{s}/i32>{q}.Nx<ref{s}/i32>>.None\n", "UnprovenOriginRelation_Kd Duo<ref{s}/i32>{q}.Nx<ref{s}/i32>")]
     [InlineData("value", "let z = Option<Duo<i32>{q}.Nr>.None\n", "")]
     [InlineData("inferred", "let z = Option<Duo<ref/i32>.Nr>.None\n", "")]
-    [InlineData("constructed", "let k = y\n    let z = Duo<ref/i32>.In.init(k@ref)\n    let n = z.take(k@ref)\n", "")]
+    [InlineData("constructed", "let k = s\n    let z = Duo<ref/i32>.In.init(k@ref)\n    let n = z.take(k@ref)\n", "")]
     public void ANestedTypesOwnConditionReadsItsContainersPair(string form, string local, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, PairContainer + "    " + local + "    return 1\n", records, null);
 }

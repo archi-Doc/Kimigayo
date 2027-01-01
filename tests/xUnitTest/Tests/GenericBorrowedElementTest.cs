@@ -9,7 +9,7 @@ namespace XunitTest;
 
 public class GenericBorrowedElementTest
 {
-    private const string At = "func at<length N, T>(a: ref/[N of T], i: isize) -> T\n    T is Copy\n    return a[i]\n";
+    private const string At = "func at<length N, T is Copy>(a: ref/[N of T], i: isize) -> T\n    return a[i]\n";
 
     [Theory]
     [InlineData("Integer", "i32", "6, 7", "require n == 7 else => $abort(\"value\")")]
@@ -38,7 +38,7 @@ public class GenericBorrowedElementTest
             At + $"let a: [{length} of ()] = [{(length == 0 ? string.Empty : "(), ()")}]\nlet n = at<{length}, ()>(a@ref, {index})",
             string.Empty,
             1,
-            "Hello.kimi:3:12: abort KIMI_E_INDEX_BOUNDS: Index out of bounds\n");
+            "Hello.kimi:2:12: abort KIMI_E_INDEX_BOUNDS: Index out of bounds\n");
 
     private static string Program21Source => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "../../../../../tests/milestones/Milestone21.kimi")).Replace("\r\n", "\n", StringComparison.Ordinal);
 

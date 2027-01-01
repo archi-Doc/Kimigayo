@@ -29,17 +29,14 @@ public class ComparisonOperatorTest
     public void ForwardingAndExplicitSpecializationPreserveNaNContractEquality()
     {
         const string Source = """
-            func equal<T>(left: ref/T, right: ref/T) -> bool
-                T is Equatable
+            func equal<T is Equatable>(left: ref/T, right: ref/T) -> bool
                 return left == right
-            func contractEqual<T>(left: ref/T, right: ref/T) -> bool
-                T is Equatable
+            func contractEqual<T is Equatable>(left: ref/T, right: ref/T) -> bool
                 return left == right
             specialize func equal<f64>(left: ref/f64, right: ref/f64) -> bool
                 Console.writeLine("specialized")
                 return contractEqual(left, right)
-            func forward<T>(left: ref/T, right: ref/T) -> bool
-                T is Equatable
+            func forward<T is Equatable>(left: ref/T, right: ref/T) -> bool
                 return equal<T>(left, right)
             let nan: f64 = 0.0 / 0.0
             let zero: f64 = 0.0
@@ -148,11 +145,9 @@ public class ComparisonOperatorTest
                     if self.value < other.value => return -7
                     if self.value > other.value => return 9
                     return 0
-            func equal<T>(left: ref/T, right: ref/T) -> bool
-                T is Equatable
+            func equal<T is Equatable>(left: ref/T, right: ref/T) -> bool
                 return left == right
-            func before<T>(left: ref/T, right: ref/T) -> bool
-                T is Comparable
+            func before<T is Comparable>(left: ref/T, right: ref/T) -> bool
                 return left < right
             let first = Key.init(2)
             let same = Key.init(2)
@@ -189,7 +184,7 @@ public class ComparisonOperatorTest
     [Fact]
     public void ASelectedRequirementsGroupIsItsPins()
     {
-        var c = CompilationTestHelper.BindSuccess("func less<T>(a: ref/T, b: ref/T) -> bool\n    T is Comparable\n    return a < b\n");
+        var c = CompilationTestHelper.BindSuccess("func less<T is Comparable>(a: ref/T, b: ref/T) -> bool\n    return a < b\n");
         var call = c.Binding.Semantics.BoundNodes.OfType<InvocationKoto>().Single(static x => HirTables.CallStorage(x)?.Pin?.Requirements is not null);
         Assert.Null(call.Method); // A pinned call has no callee, so no RequirementGroups row can hold its group (DECISIONS R7-M210).
         var group = CompilationTestHelper.PinnedRequirements(call);

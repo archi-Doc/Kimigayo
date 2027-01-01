@@ -6,12 +6,12 @@ namespace XunitTest;
 
 public class GenericClosureErasureTest
 {
-    private const string Keep = "func keep<T>(value: T) -> () -> i32\n    T is Owned\n    let action = func [value@move] () -> i32 => 7\n    return action@move\n";
+    private const string Keep = "func keep<T is Owned>(value: T) -> () -> i32\n    let action = func [value@move] () -> i32 => 7\n    return action@move\n";
 
     [Fact]
     public void GenericErasureUsesItsClosedEnvironmentAndSignature()
     {
-        const string Source = "func make<T>(value: T) -> () -> T\n    T is Copy and Owned\n    let action = func [value] () -> T => value\n    return action\nlet integer = make(7)\nlet boolean = make(true)\nrequire integer() == 7 and boolean() else => $abort(\"erasure\")";
+        const string Source = "func make<T is Copy and Owned>(value: T) -> () -> T\n    let action = func [value] () -> T => value\n    return action\nlet integer = make(7)\nlet boolean = make(true)\nrequire integer() == 7 and boolean() else => $abort(\"erasure\")";
         ScalarEmissionTest.EmitFixture("GenericClosureErasureSignature", Source, string.Empty);
     }
 
@@ -26,7 +26,7 @@ public class GenericClosureErasureTest
     [Fact]
     public void EmptyGenericEnvironmentErasesItsSubstitutedInputAndResult()
     {
-        const string Source = "func make<T>(value: T) -> (T) -> T\n    T is Owned\n    let action = func [] (inner: T) -> T => inner@move\n    return action\nlet integer = make(1)\nlet text = make(\"first\")\nrequire integer(7) == 7 else => $abort(\"input\")\nConsole.writeLine(text(\"second\"))";
+        const string Source = "func make<T is Owned>(value: T) -> (T) -> T\n    let action = func [] (inner: T) -> T => inner@move\n    return action\nlet integer = make(1)\nlet text = make(\"first\")\nrequire integer(7) == 7 else => $abort(\"input\")\nConsole.writeLine(text(\"second\"))";
         ScalarEmissionTest.EmitFixture("GenericClosureErasureEmpty", Source, "second\n");
     }
 

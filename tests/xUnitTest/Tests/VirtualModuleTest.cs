@@ -82,7 +82,7 @@ public class VirtualModuleTest(ITestOutputHelper output)
     [InlineData("public", "arc")]
     public void ImportedSlotsUsePrivateImplementationBodiesAndSharedValueEntries(string access, string mode)
     {
-        const string Api = "public group Api\n    public func call(value: objref/Base) -> i32 => value.score()\n    public func items(value: objref/Base) -> i32\n        let item = Base.score\n        let erased: (objref/Base, i32) -> i32 = Base.score\n        return item(value, 1) + erased(value, 1) + Api.invoke(item, value)\n    func invoke<F>(action: ref/F, value: objref/Base) -> i32\n        F is Callable<(objref/Base, i32) -> i32>\n        return action(value, 1)\n";
+        const string Api = "public group Api\n    public func call(value: objref/Base) -> i32 => value.score()\n    public func items(value: objref/Base) -> i32\n        let item = Base.score\n        let erased: (objref/Base, i32) -> i32 = Base.score\n        return item(value, 1) + erased(value, 1) + Api.invoke(item, value)\n    func invoke<F is Callable<(objref/Base, i32) -> i32>>(action: ref/F, value: objref/Base) -> i32\n        return action(value, 1)\n";
         var c = ModuleBindingTest.Create(Derived + $"public func main()\n    let value = Derived.init()@{mode}\n    require value.permitted() == 42 else => $abort(\"member\")\n    require Lib.Api.call(value@objref/Lib.Base) == 42 else => $abort(\"library\")\n    require Lib.Api.items(value@objref/Lib.Base) == 126 else => $abort(\"items\")", Library(access) + Api);
         var ir = Emit(c);
         var original = Original(c);
@@ -187,7 +187,7 @@ public class VirtualModuleTest(ITestOutputHelper output)
     private static string ConformingLibrary()
         => "public contract Reader: ObjectPayload\n    func score(self: objref/Self, bias: i32) -> i32\n" +
             Library("public").Replace("    public init()", "    Self is Reader\n    public init()", StringComparison.Ordinal) +
-            "public group Api\n    public func call<T>(value: objref/T) -> i32\n        T is Reader\n        return value.score(1)\n";
+            "public group Api\n    public func call<T is Reader>(value: objref/T) -> i32\n        return value.score(1)\n";
 
     private static FunctionKoto Original(Compilation c)
         => KotoTree.Walk(c.SourceModules[1].RootKoto).OfType<FunctionKoto>().Single(x => x.IsVirtual);

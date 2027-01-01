@@ -17,7 +17,7 @@ public sealed partial class MirBorrowsTest
     // R4's m1: st's kept row stores x's borrow into c, whose Type argument gives Loan facts only (R4-M147), beside a Bad input, then y
     // written while r lives.
     private const string Kept = RetentionTest.Bad + "struct Ph<T>\n    public var n: i32 = 0\n    public init() => ()\n" +
-        "func st(c: uniq/Ph<uniq{origin e}/ref{origin a}/i32>, v: ref{a}/i32, b: uniq/Bad) => ()\nfunc g(b: uniq/Bad)\n    var x = 1\n" +
+        "func st {origin a} (c: uniq/Ph<uniq/ref{a}/i32>, v: ref{a}/i32, b: uniq/Bad) => ()\nfunc g(b: uniq/Bad)\n    var x = 1\n" +
         "    var y = 2\n    let r = y@ref\n    var c = Ph<uniq/(ref/i32)>.init()\n    st(c@uniq, x@ref, b)\n    y = 3\n    let k = r@follow\n";
 
     // R4's G244 probes: v lent before a form, then written while the borrow lives; S, a struct a Case payload moves.
@@ -27,8 +27,8 @@ public sealed partial class MirBorrowsTest
 
     // PLAN G1022's writes: a holder whose update has a custom set and a standard get over S.Output (HS<bool> is ill-formed: bool is not
     // Addable<bool>), and f's locals a write's right side reads, moves or borrows.
-    private const string Writes = "func take(x: string) -> i32 => 5\nfunc at(x: string) -> isize => 0\nfunc k(x: i32) -> i32 => x\nfunc use(x: string) => ()\nstruct HS<S>\n" +
-        "    S is Addable<S>\n    public var x: S.Output\n        set(value: S.Output)\n            storage = value@move\n" +
+    private const string Writes = "func take(x: string) -> i32 => 5\nfunc at(x: string) -> isize => 0\nfunc k(x: i32) -> i32 => x\nfunc use(x: string) => ()\nstruct HS<S is Addable<S>>\n" +
+        "    public var x: S.Output\n        set(value: S.Output)\n            storage = value@move\n" +
         "    public init(x: S.Output) => self.x = x@move\nfunc f(c: bool, h: uniq/HS<HOLDER>)\n    var t = \"t\"\n    var s = \"s\"\n" +
         "    var u = \"u\"\n    var y = 1\n    var m = 0\n    var xs: [2 of i32] = [0, 0]\n    var p = Pair.init()\n";
 
@@ -59,7 +59,7 @@ public sealed partial class MirBorrowsTest
         const string Set = "        set(self: uniq/Self, value: i32) => storage = value\n";
         var source = "group G\n    public var n: i32 = 4\nstruct Loud\n    public var item: i32 = 0\n" + Get + Set + "    public var gonly: i32 = 0\n" + Get + "        set\n" +
             "    public var sonly: i32 = 0\n        get\n" + Set + "    public init() => ()\n    drop => G.n = 9\nfunc use(value: ref/i32) => ()\n" +
-            "func own<T>(v: T) -> Loud\n    T is Owned\n    return Loud.init()\nfunc f()\n    let k = 1\n    let r = k@ref\n    match G.n\n        let q\n" +
+            "func own<T is Owned>(v: T) -> Loud\n    return Loud.init()\nfunc f()\n    let k = 1\n    let r = k@ref\n    match G.n\n        let q\n" +
             $"            {update}\n            use(q)\npublic func main() => ()\n";
         var errors = TestDiagnostics.Of(MinimalEmissionTest.Check(source)).Where(static x => x.Severity == DiagnosticSeverity.Error).ToArray();
         Assert.Equal(codes, string.Join(", ", errors.Select(static x => x.Code).Order(StringComparer.Ordinal)));
@@ -330,12 +330,12 @@ public sealed partial class MirBorrowsTest
     [InlineData("func inspect(v: ref/[2 of i32]) => ()\nfunc k(x: i32) => ()\nfunc f()\n    var v: [2 of i32] = [1, 2]\n    var i = 0\n    let r = v@uniq\n    k(v[i])\n    inspect(r)\n", "ComparisonLoanConflict_Kd@7:7 | ComparisonLoanConflict_Kd@7:5")] // n27-tw-ridx
     [InlineData("func f()\n    var y: Option<i32> = .Some(1)\n    let r = y@uniq\n    let z = match y\n        .Some(_) => 1\n    r@follow = .None\n", "ComparisonLoanConflict_Kd@4:19")] // r3-kept-match
     [InlineData("func f()\n    var y: Option<i32> = .Some(1)\n    let r = y@uniq\n    let z = match y\n        .Some(_) => 1\n        _ => 2\n    r@follow = .None\n", "ComparisonLoanConflict_Kd@4:19")] // r3-kept-match-ok
-    [InlineData("func use<U>(u: uniq/U) => ()\nfunc f<T>(x: T)\n    T is PrimitiveInteger\n    var t = x@move\n    let r = t@uniq\n    let n = match t\n        5 => 1\n    use(r)\n", "ComparisonLoanConflict_Kd@6:19")] // g1-param: a borrowed Subject that a premise makes Copy.
-    [InlineData("func use<U>(u: uniq/U) => ()\nfunc f<T>(x: Option<T>)\n    T is PrimitiveInteger\n    var t = x@move\n    let r = t@uniq\n    let n = match t\n        .Some(5) => 1\n    use(r)\n", "ComparisonLoanConflict_Kd@6:19")]
+    [InlineData("func use<U>(u: uniq/U) => ()\nfunc f<T is PrimitiveInteger>(x: T)\n    var t = x@move\n    let r = t@uniq\n    let n = match t\n        5 => 1\n    use(r)\n", "ComparisonLoanConflict_Kd@5:19")] // g1-param: a borrowed Subject that a premise makes Copy.
+    [InlineData("func use<U>(u: uniq/U) => ()\nfunc f<T is PrimitiveInteger>(x: Option<T>)\n    var t = x@move\n    let r = t@uniq\n    let n = match t\n        .Some(5) => 1\n    use(r)\n", "ComparisonLoanConflict_Kd@5:19")]
     [InlineData("func use<U>(u: uniq/U) => ()\nfunc f<s/T>(x: s/Option<T>)\n    s is owner or uniq\n    T is Copy\n    var t = x@move\n    let r = t@uniq\n    let n = match t\n        .Some(_) => 1\n    use(r)\n", "ComparisonLoanConflict_Kd@7:19")] // The Place below a pair layer.
-    [InlineData("contract D\n    associate F\nstruct Y<A>\n    A is Equatable\n    Self is D\n    associate D.F is i32\nstruct S\nfunc f<Z>(z: Z) -> i32\n    Z is Y<S>.(D).F\n    return z + missing(z)\n", "")] // A refused identity: the Place keeps Z.
+    [InlineData("contract D\n    associate F\nstruct Y<A is Equatable>\n    Self is D\n    associate D.F is i32\nstruct S\nfunc f<Z is Y<S>.(D).F>(z: Z) -> i32\n    return z + missing(z)\n", "")] // A refused identity: the Place keeps Z.
     [InlineData("func use<U>(u: uniq/U) => ()\nfunc f<T>(x: T)\n    var t = x@move\n    let z = func [t] () -> i32 => 1\n    let r = t@uniq\n    missing(t)\n    use(r)\n", "")] // A refused capture Copies nothing.
-    [InlineData("struct Held<A>\n    A is Owned\n    Self is Copy when A is Copy\n    public let a: A\n    public init(a: A) => self.a = a@move\nfunc use<U>(u: uniq/U) => ()\nfunc f<T>(x: Held<T>)\n    T is Copy\n    var t = x@move\n    let r = t@uniq\n    missing(t)\n    use(r)\n", "ComparisonLoanConflict_Kd@11:5")] // An instance without its own clause: the rule asks T.
+    [InlineData("struct Held<A is Owned>\n    Self is Copy when A is Copy\n    public let a: A\n    public init(a: A) => self.a = a@move\nfunc use<U>(u: uniq/U) => ()\nfunc f<T is Copy>(x: Held<T>)\n    var t = x@move\n    let r = t@uniq\n    missing(t)\n    use(r)\n", "ComparisonLoanConflict_Kd@9:5")] // An instance without its own clause: the rule asks T.
     [InlineData("func f()\n    var h = 1\n    let r = h@uniq\n    let p = h@raw/Missing\n    r@follow = 2\n", "ComparisonLoanConflict_Kd@4:13")] // z-raw-missing
     [InlineData("func f()\n    var h = 1\n    let r = h@uniq\n    let p = h@raw\n    r@follow = 2\n", "ComparisonLoanConflict_Kd@4:13")] // z-raw-ok
     public void AKeptPartIsReadAsTheCallBuilderReadsAnOperand(string source, string expected)
@@ -368,7 +368,7 @@ public sealed partial class MirBorrowsTest
         foreach (var argument in (string[])["i32", "ref/i32"])
         {
             var records = RawPointerSyntaxTest.Records(
-                "func one(x: i32) -> i32 => x\nfunc take<U>(x: U) => ()\nstruct HO<T>\n    T is Owned\n    T is Copy\n    Self is Copy\n    public let t: T\n    public init(t: T) => self.t = t\n" +
+                "func one(x: i32) -> i32 => x\nfunc take<U>(x: U) => ()\nstruct HO<T is Owned and Copy>\n    Self is Copy\n    public let t: T\n    public init(t: T) => self.t = t\n" +
                 "func f(x: " + argument + ", y: " + argument + ")\n    var a = HO.init(x)\n    var b = HO.init(y)\n    " + body + "\n");
             Assert.Equal(argument == "ref/i32", records.Contains("UnprovenConstraint_Kd: HO.init(x)"));
             Assert.Equal(expected, string.Join(" | ", records.Where(static x => !x.StartsWith("UnprovenConstraint_Kd", StringComparison.Ordinal) && !x.StartsWith("UnresolvedBinding_Kd", StringComparison.Ordinal))));

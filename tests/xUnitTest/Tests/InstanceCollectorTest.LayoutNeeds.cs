@@ -62,7 +62,7 @@ public sealed partial class InstanceCollectorTest
     public void AReadPastADerefAndAPairLayerIsAUseInEveryCase()
     {
         var c = MinimalEmissionTest.Analyze("#Layout(\"C\")\nstruct S\n    public var n: i32\n    public var u: ()\n" +
-            "func f<s/T>(m: s/T, r: ref{origin b}/s{origin a}/(S, i32)) -> i32\n    s is value or valueborrow\n    match r\n" +
+            "func f<s/T>(m: s/T, r: ref/s/(S, i32)) -> i32\n    s is value or valueborrow\n    match r\n" +
             "        (_, let k) => return k\nfunc h(r: ref/(S, i32)) -> i32 => f(1, r)\nlet zz = 1\n");
         Assert.Equal("InvalidCLayout_Kd let k", MinimalEmissionTest.Problems(c));
         Assert.False(c.Accepts);
@@ -104,8 +104,8 @@ public sealed partial class InstanceCollectorTest
     [InlineData("h(v, ..) + h(v, 1..)", "InvalidCLayout_Kd v[r]")]
     public void AKeyedStorageNeedsItsElementWhereItsInstancesKeyDisplaces(string calls, string records)
     {
-        var c = MirBuildTest.Compile("#Layout(\"C\")\nstruct S\n    public var n: i32\n    public var u: ()\nfunc h<R>(v: ref/Array<S>, r: R) -> isize\n" +
-            $"    R is PositionRange\n    return v[r].length\nfunc f(v: ref/Array<S>) -> isize => {calls}\nlet zz = 1\n");
+        var c = MirBuildTest.Compile("#Layout(\"C\")\nstruct S\n    public var n: i32\n    public var u: ()\nfunc h<R is PositionRange>(v: ref/Array<S>, r: R) -> isize\n" +
+            $"    return v[r].length\nfunc f(v: ref/Array<S>) -> isize => {calls}\nlet zz = 1\n");
         var program = c.BuildMir();
         _ = new InstanceCollector(c.Types, c.Layout).Run(program, 1);
         Assert.Equal(

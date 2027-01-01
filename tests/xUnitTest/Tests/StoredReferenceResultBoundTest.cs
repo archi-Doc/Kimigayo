@@ -17,7 +17,7 @@ public class StoredReferenceResultBoundTest
     [InlineData(View + "    public func get(self: ref/Self) -> ref{self.a}/i32 => self.view@follow@ref\n")]
     [InlineData(View + "    public func step(self: uniq/Self) -> ref{self.a}/i32\n        self.view@follow += 1\n        return self.view@follow@ref\n")]
     [InlineData(View + "    public func bad(self: uniq/Self) -> uniq{self.a}/i32 => self.view\n")]
-    [InlineData("func get(h: ref/uniq{origin a}/i32) -> ref{a}/i32 => h@follow@follow@ref\n")]
+    [InlineData("func get {origin a} (h: ref/uniq{a}/i32) -> ref{a}/i32 => h@follow@follow@ref\n")]
     public void AResultDetachedFromTheReachingBorrowIsRejected(string declarations)
     {
         var c = MinimalEmissionTest.Analyze(declarations);

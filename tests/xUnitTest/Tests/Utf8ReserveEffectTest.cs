@@ -33,8 +33,7 @@ public class Utf8ReserveEffectTest
                     {{(equality ? "_ = true" : "_ = State.value")}}
                     return 0
             group Helpers
-                public func compareValues<T>(left: ref/T, right: ref/T) -> bool
-                    T is Comparable
+                public func compareValues<T is Comparable>(left: ref/T, right: ref/T) -> bool
                     return left {{operation}} right
 
             """;
@@ -50,8 +49,8 @@ public class Utf8ReserveEffectTest
     public void AGenericComparisonTakesOnlyItsPremisesBounds()
         => AssertRefused(Analyze(EqualHelper, Integers + "Helpers.equal(first@ref, last@ref)"));
 
-    private const string EqualHelper = "group Helpers\n    public func equal<T>(left: ref/T, right: ref/T) -> bool\n" +
-        "        T is Equatable\n        return left == right\n";
+    private const string EqualHelper = "group Helpers\n    public func equal<T is Equatable>(left: ref/T, right: ref/T) -> bool\n" +
+        "        return left == right\n";
 
     private const string Integers = "let first: i32 = 1\n        let last: i32 = 2\n        _ = ";
     private const string State = "group State\n    public var value: i32 = 0\n";
@@ -83,9 +82,9 @@ public class Utf8ReserveEffectTest
     [InlineData("", "_ = Text.toString(42)")]
     [InlineData("", "_ = \"value: \\(42)\"")]
     [InlineData(Formatter + "return writer.write(42)\n", "_ = \"value: \\(Value.init())\"")]
-    [InlineData("group Helpers\n    public func text<T>(value: ref/T) -> string\n        T is Utf8Format\n        return Text.toString(value)\n", "_ = Helpers.text(42)")]
-    [InlineData("group Helpers\n    public func pure<T>(value: T) -> T\n        T is Copy\n        return value\n", "_ = Helpers.pure(42)")]
-    [InlineData("group Helpers\n    public func number<T>() -> i32 => 1\n    public func pure<T>(value: T, other: i32 = Helpers.number<T>()) -> T\n        T is Copy\n        return value\n", "_ = Helpers.pure(42)")]
+    [InlineData("group Helpers\n    public func text<T is Utf8Format>(value: ref/T) -> string\n        return Text.toString(value)\n", "_ = Helpers.text(42)")]
+    [InlineData("group Helpers\n    public func pure<T is Copy>(value: T) -> T\n        return value\n", "_ = Helpers.pure(42)")]
+    [InlineData("group Helpers\n    public func number<T>() -> i32 => 1\n    public func pure<T is Copy>(value: T, other: i32 = Helpers.number<T>()) -> T\n        return value\n", "_ = Helpers.pure(42)")]
     public void InputAuthorityAndImmutableStateAreAllowed(string prefix, string operation)
     {
         var c = Analyze(prefix, operation);
@@ -113,7 +112,7 @@ public class Utf8ReserveEffectTest
     // borrowed Dictionary.
     [Theory]
     [InlineData("struct Table\n    Self is Indexable<isize>\n    associate Element is i32\n    var value: i32 = 0\n    public init() => ()\n    public func index(self, key: ref/isize) -> ref{self}/i32\n        _ = State.value\n        return self.value@ref\n", "let table = Table.init()\n        _ = table[0]")]
-    [InlineData("struct Numbers {origin source}\n    Self is Iterator\n    associate Iterator.Item is i32\n    let value: ref{source}/i32\n    public init(value: ref{source}/i32) => self.value = value\n    public func next(self: uniq/Self) -> Option<i32>\n        _ = State.value\n        return .None\nstruct Values\n    Self is Iterable\n    associate Iterable.IteratorType{origin source} is Numbers{source}\n    var value: i32 = 7\n    public init() => ()\n    public func iterate(self: ref{origin source}/Self) -> Numbers{source} => Numbers.init(self.value@ref)\n", "let values = Values.init()\n        for n in values\n            _ = n")]
+    [InlineData("struct Numbers {origin source}\n    Self is Iterator\n    associate Iterator.Item is i32\n    let value: ref{source}/i32\n    public init(value: ref{source}/i32) => self.value = value\n    public func next(self: uniq/Self) -> Option<i32>\n        _ = State.value\n        return .None\nstruct Values\n    Self is Iterable\n    associate Iterable.IteratorType{origin source} is Numbers{source}\n    var value: i32 = 7\n    public init() => ()\n    public func iterate(self: ref/Self) -> Numbers{self} => Numbers.init(self.value@ref)\n", "let values = Values.init()\n        for n in values\n            _ = n")]
     [InlineData("struct Key\n    Self is Equatable\n    public init() => ()\n    public func equals(self: ref/Self, other: ref/Self) -> bool\n        _ = State.value\n        return true\n", "var values: Dictionary<Key, i32> = [:]\n        let borrowed = values@ref\n        _ = borrowed[Key.init()]")]
     public void SynthesizedCallEffectsAreChecked(string declarations, string operation)
         => AssertRefused(Analyze(State + declarations, operation));
@@ -228,7 +227,7 @@ public class Utf8ReserveEffectTest
     public void GenericFormattingChecksTheSelectedConcreteEffects()
     {
         var prefix = State + Formatter + "_ = State.value\n        return .Ok(())\n" +
-            "group Helpers\n    public func text<T>(value: ref/T) -> string\n        T is Utf8Format\n        return Text.toString(value)\n";
+            "group Helpers\n    public func text<T is Utf8Format>(value: ref/T) -> string\n        return Text.toString(value)\n";
         AssertRefused(Analyze(prefix, "_ = Helpers.text(Value.init())"));
     }
 

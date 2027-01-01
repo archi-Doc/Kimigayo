@@ -11,7 +11,7 @@ namespace XunitTest;
 
 public class GenericGenerationDiagnosticTest(ITestOutputHelper output)
 {
-    private const string WideDivision = "func half<T>(value: T) -> T\n    T is PrimitiveInteger\n    return value / 2\nlet result = half(10@i128)";
+    private const string WideDivision = "func half<T is PrimitiveInteger>(value: T) -> T\n    return value / 2\nlet result = half(10@i128)";
 
     [Theory]
     [InlineData(false, false)]
@@ -23,7 +23,7 @@ public class GenericGenerationDiagnosticTest(ITestOutputHelper output)
         var source = WideDivision.Replace("/", remainder ? "%" : "/", StringComparison.Ordinal);
         if (forwarded)
         {
-            source = source.Replace("let result = half(10@i128)", "func forward<T>(value: T) -> T\n    T is PrimitiveInteger\n    return half(value)\nlet result = forward(10@i128)", StringComparison.Ordinal);
+            source = source.Replace("let result = half(10@i128)", "func forward<T is PrimitiveInteger>(value: T) -> T\n    return half(value)\nlet result = forward(10@i128)", StringComparison.Ordinal);
         }
 
         var path = Path.GetFullPath("generic-generation.kimi");

@@ -63,7 +63,7 @@ public class CopyPropertyEmissionTest
 
     [Fact]
     public void SimpleAssignmentSecuresInputBeforeReceiver()
-        => ScalarEmissionTest.EmitFixture("CopyPropertyOrder", Meter + "func receiver(m: uniq{origin source}/Meter) -> uniq{source}/Meter\n    Console.writeLine(\"receiver\")\n    return m\nfunc input() -> i32\n    Console.writeLine(\"input\")\n    return 8\nvar m = Meter.init()\nreceiver(m@uniq).level = input()\nrequire m.level == 8 else => $abort(\"level\")", "input\nreceiver\nset\nget\n");
+        => ScalarEmissionTest.EmitFixture("CopyPropertyOrder", Meter + "func receiver(m: uniq/Meter) -> uniq{m}/Meter\n    Console.writeLine(\"receiver\")\n    return m\nfunc input() -> i32\n    Console.writeLine(\"input\")\n    return 8\nvar m = Meter.init()\nreceiver(m@uniq).level = input()\nrequire m.level == 8 else => $abort(\"level\")", "input\nreceiver\nset\nget\n");
 
     [Theory]
     [InlineData("Both", "get()\n            Console.writeLine(\"get\")\n            return storage\n        set(value: i32)\n            Console.writeLine(\"set\")\n            storage = value", "get\nset\nget\n")]
@@ -71,7 +71,7 @@ public class CopyPropertyEmissionTest
     [InlineData("Set", "set(value: i32)\n            Console.writeLine(\"set\")\n            storage = value", "set\n")]
     public void CompoundUpdateLocatesReceiverOnce(string name, string accessors, string output)
     {
-        var source = "struct S\n    public var item: i32 = 3\n        " + accessors + "\nfunc receiver(s: uniq{origin source}/S) -> uniq{source}/S\n    Console.writeLine(\"receiver\")\n    return s\nfunc input() -> i32\n    Console.writeLine(\"input\")\n    return 4\nvar s = S.init()\nreceiver(s@uniq).item += input()\nrequire s.item == 7 else => $abort(\"result\")";
+        var source = "struct S\n    public var item: i32 = 3\n        " + accessors + "\nfunc receiver(s: uniq/S) -> uniq{s}/S\n    Console.writeLine(\"receiver\")\n    return s\nfunc input() -> i32\n    Console.writeLine(\"input\")\n    return 4\nvar s = S.init()\nreceiver(s@uniq).item += input()\nrequire s.item == 7 else => $abort(\"result\")";
         // SPEC 13.7.2: the right-hand side runs before the receiver is located once.
         ScalarEmissionTest.EmitFixture("CopyPropertyCompound" + name, source, "input\nreceiver\n" + output);
     }

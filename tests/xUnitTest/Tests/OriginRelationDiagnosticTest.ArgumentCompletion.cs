@@ -74,7 +74,7 @@ public partial class OriginRelationDiagnosticTest
 
     private const string Stop = "func stop() -> Never => $abort(\"stop\")\n";
 
-    private const string Apply2Pair = "func apply2<F>(p: (F, i64)) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\n" + Stop + "func k(c: bool, d: bool) -> i32\n";
+    private const string Apply2Pair = "func apply2<F is Callable<(i32) -> i32>>(p: (F, i64)) -> i32\n    return 0\n" + Stop + "func k(c: bool, d: bool) -> i32\n";
 
     private const string SgJoin = "if d => identity(1) else => 2";
 
@@ -84,16 +84,16 @@ public partial class OriginRelationDiagnosticTest
 
     private const string FArrays = "func f(x: Array<i64>) -> i32 => 0\nfunc f(x: Array<bool>) -> i32 => 1\n";
 
-    private const string D1Decls = "func apply<F>(f: F) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\n" +
-        "func applyD<F>(d: Dictionary<string, F>) -> i32\n    F is Callable<(i64) -> i64>\n    return 0\n" +
-        "enum Wrap<F>\n    F is Callable<(i32) -> i32>\n    Fn(F)\n" + Stop + "func kx(x: i64) -> i32 => 0\nfunc kw(x: ref/i64) -> i32 => 0\n" +
+    private const string D1Decls = "func apply<F is Callable<(i32) -> i32>>(f: F) -> i32\n    return 0\n" +
+        "func applyD<F is Callable<(i64) -> i64>>(d: Dictionary<string, F>) -> i32\n    return 0\n" +
+        "enum Wrap<F is Callable<(i32) -> i32>>\n    Fn(F)\n" + Stop + "func kx(x: i64) -> i32 => 0\nfunc kw(x: ref/i64) -> i32 => 0\n" +
         "func k2(p: (i64, i64)) -> i32 => 0\nfunc ka(a: [2 of i32]) -> i32 => 0\nfunc keep<T>(v: T) -> i32 => 0\nfunc idf<T>(v: T) -> T => v@move\n" +
         "func useR(r: ref/i32) => ()\n" +
         "func probe(c: bool, e: bool, x: i64, y: i64, large: i64, tp: (i64, i64), fa: (i32) -> i32, fb: (i32) -> i32) -> i32\n";
 
     // R7-I2 i-2 + i-3's twins (`artifacts\units\r7-i2i\i23\twins`): D1Decls' probe returns, and the twins' declarations and probe follow.
-    private const string I23Probe = "    return 0\nfunc kp<T>(p: (T, i64)) -> i32 => 0\nfunc kq2<T, F>(p: (T, i64), f: F) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\n" +
-        "func apply2<F>(p: (F, i64)) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\nenum Pair<F>\n    F is Callable<(i32) -> i32>\n    Two((F, i64))\n" +
+    private const string I23Probe = "    return 0\nfunc kp<T>(p: (T, i64)) -> i32 => 0\nfunc kq2<T, F is Callable<(i32) -> i32>>(p: (T, i64), f: F) -> i32\n    return 0\n" +
+        "func apply2<F is Callable<(i32) -> i32>>(p: (F, i64)) -> i32\n    return 0\nenum Pair<F is Callable<(i32) -> i32>>\n    Two((F, i64))\n" +
         "func probe2(c: bool, d: bool, e: bool, a32: i32, a64: i64, y: ref/i64, z: ref/i64) -> i32\n";
 
     // D1 (BU's design review): a join whose sources are typed values decides its own Type (SPEC 10.5.1 independently typable, 14.9.2
@@ -337,7 +337,7 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("U1.5", "wj_pick", IdentityT + Pick + "func k(c: bool, v: i64) -> i64\n    return pick(" + WJoin + ", v)\n")]
     [InlineData("U1.5", "wj_ctor_exp", IdentityT + BoxInit + KHead + "    let b: Box<i64> = Box.init(" + WJoin + ")\n    return 0\n")]
     [InlineData("U1.5", "wj_nest", IdentityT + Pick + "func k(c: bool, v: i64) -> i64\n    return pick(identity(" + WJoin + "), v)\n")]
-    [InlineData("U1.5", "wj_fn", IdentityT + "func apply<F>(f: ref/F, x: i32) -> i32\n    F is Callable<(i32) -> i32>\n    return f(x)\nfunc twice(x: i32) -> i32 => x + x\nfunc mk() -> (i32) -> i32 => twice\n" + KHead + "    return apply(if c => identity(mk()) else => mk(), 1)\n")]
+    [InlineData("U1.5", "wj_fn", IdentityT + "func apply<F is Callable<(i32) -> i32>>(f: ref/F, x: i32) -> i32\n    return f(x)\nfunc twice(x: i32) -> i32 => x + x\nfunc mk() -> (i32) -> i32 => twice\n" + KHead + "    return apply(if c => identity(mk()) else => mk(), 1)\n")]
     [InlineData("U1.5", "pw13", IdentityT + "func pair<T>(a: T, b: T) -> i32 => 0\n" + KHead + "    let w: i64 = 3\n    return pair(" + WJoin + ", w)\n")]
     [InlineData("U1.5", "pw19", "struct C<T>\n    public var tag: i32 = 0\n    public init(x: T, y: T) => self.tag = 1\n" + IdentityT + "func k(c: bool, w: i64) -> i32\n    let v = C.init(" + WJoin + ", w)\n    return 0\n")]
     [InlineData("U1.5", "wj_tup_ok", IdentityT + "func f(x: (i64, i32)) -> i32 => 0\n" + KHead + "    return f(" + WTuples + ")\n")]
@@ -466,11 +466,11 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("g2_do", "    let t = label s: do\n        if c => exit to s (if e => (1, 2) else => (3, 4))\n        exit to s (x, y)\n    \n    return 0\n", "")]
     [InlineData("t1", "    let f = func () => if c => 1 else => 2\n    return 0\n", "")]
     [InlineData("t1g", "    return 0\n\nfunc g0() => do => ()\n", "")]
-    [InlineData("r2", "    return kf(if c => (func (k) => k, y@ref) else => stop())\n\nfunc kf<F>(p: (F, i64)) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\n", "")]
-    [InlineData("r2v", "    return kf(if c => (func (k) => k, y) else => stop())\n\nfunc kf<F>(p: (F, i64)) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\n", "")]
-    [InlineData("r2x", "    return kf(if c => (func (k) => k, y@ref) else => (func (k) => k * 2, y@ref))\n\nfunc kf<F>(p: (F, i64)) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\n", "TypeMismatch_Kd if c => (func (k) => k, y@ref) else => (func (k) => k * 2, y@ref)")]
-    [InlineData("sd", "    return kq2(if c => (idf(1), y@ref) else => (idf(2), y@ref), func (k) => k)\n\nfunc kq2<T, F>(p: (T, i64), f: F) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\n", "")]
-    [InlineData("sdk", "    return kq2(if c => (x, y@ref) else => (x, y@ref), func (k) => k)\n\nfunc kq2<T, F>(p: (T, i64), f: F) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\n", "")]
+    [InlineData("r2", "    return kf(if c => (func (k) => k, y@ref) else => stop())\n\nfunc kf<F is Callable<(i32) -> i32>>(p: (F, i64)) -> i32\n    return 0\n", "")]
+    [InlineData("r2v", "    return kf(if c => (func (k) => k, y) else => stop())\n\nfunc kf<F is Callable<(i32) -> i32>>(p: (F, i64)) -> i32\n    return 0\n", "")]
+    [InlineData("r2x", "    return kf(if c => (func (k) => k, y@ref) else => (func (k) => k * 2, y@ref))\n\nfunc kf<F is Callable<(i32) -> i32>>(p: (F, i64)) -> i32\n    return 0\n", "TypeMismatch_Kd if c => (func (k) => k, y@ref) else => (func (k) => k * 2, y@ref)")]
+    [InlineData("sd", "    return kq2(if c => (idf(1), y@ref) else => (idf(2), y@ref), func (k) => k)\n\nfunc kq2<T, F is Callable<(i32) -> i32>>(p: (T, i64), f: F) -> i32\n    return 0\n", "")]
+    [InlineData("sdk", "    return kq2(if c => (x, y@ref) else => (x, y@ref), func (k) => k)\n\nfunc kq2<T, F is Callable<(i32) -> i32>>(p: (T, i64), f: F) -> i32\n    return 0\n", "")]
     [InlineData("lif", "    return apply(label s: if c => func (k) => k + 1 else => stop())\n", "")]
     [InlineData("lif_p", "    return apply((label s: if c => func (k) => k + 1 else => stop()))\n", "")]
     [InlineData("lpl", "    return apply(label s: loop\n        if c => exit to s func (k) => k + 1\n        exit to s stop()\n    )\n", "")]
@@ -480,7 +480,7 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("w1_do", "    return apply(label s: do\n        if c => exit to s func (k) => k + 1\n        exit to s stop()\n    )\n", "")]
     [InlineData("w1_do_p", "    return apply((label s: do\n        if c => exit to s func (k) => k + 1\n        exit to s stop()\n    ))\n", "")]
     [InlineData("g1b_do", "    return apply(label s: do\n        if c => exit to s func (k) => undefinedName\n        exit to s stop()\n    )\n", "UnresolvedBinding_Kd undefinedName")]
-    [InlineData("w1r_p", "    return applyR((if c => func (k) => k + 1 else => stop()))\n\nfunc applyR<F>(f: ref/F) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\n", "")]
+    [InlineData("w1r_p", "    return applyR((if c => func (k) => k + 1 else => stop()))\n\nfunc applyR<F is Callable<(i32) -> i32>>(f: ref/F) -> i32\n    return 0\n", "")]
     [InlineData("tk1", I23Probe + "    return apply2(if c => ((if d => func (v) => v else => stop()), undefinedName) else => stop())\n", "UnresolvedBinding_Kd undefinedName")]
     [InlineData("tk4", I23Probe + "    return apply2(if c => ((if d => func (v) => v else => func (v) => v + 1), undefinedName) else => stop())\n", "TypeMismatch_Kd if d => func (v) => v else => func (v) => v + 1; UnresolvedBinding_Kd undefinedName")]
     [InlineData("tk7", I23Probe + "    return apply2(if c => ((if d => (if e => func (v) => v else => func (v) => v + 1) else => stop()), undefinedName) else => stop())\n", "TypeMismatch_Kd if e => func (v) => v else => func (v) => v + 1; UnresolvedBinding_Kd undefinedName")]
@@ -513,8 +513,8 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("w1_do", "apply(label s: do\n        if c => exit to s func (k) => k + 1\n        exit to s stop()\n    )", 0)]
     public void ATakenJoinBindsItsSlotToItsFunctionsClosureType(string form, string call, int slot)
     {
-        var source = D1Decls + "    return " + call + "\n\nfunc kf<F>(p: (F, i64)) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\n" +
-            "func kq2<T, F>(p: (T, i64), f: F) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\n" + Main;
+        var source = D1Decls + "    return " + call + "\n\nfunc kf<F is Callable<(i32) -> i32>>(p: (F, i64)) -> i32\n    return 0\n" +
+            "func kq2<T, F is Callable<(i32) -> i32>>(p: (T, i64), f: F) -> i32\n    return 0\n" + Main;
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, $"{form}: {MinimalEmissionTest.Describe(c)}");
         var nodes = KotoTree.Walk(c.Kotonoha.RootKoto).ToArray();
@@ -535,7 +535,7 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("s2m", "kq(if c => idf(1) else => a64, func (k) => k)", "i64")]
     public void ADefaultSteppedJoinTakesItsParameterType(string form, string call, string type)
     {
-        var c = MinimalEmissionTest.Analyze(D1Decls + I23Probe + "    return " + call + "\nfunc kq<T, F>(t: T, f: F) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\n" + Main);
+        var c = MinimalEmissionTest.Analyze(D1Decls + I23Probe + "    return " + call + "\nfunc kq<T, F is Callable<(i32) -> i32>>(t: T, f: F) -> i32\n    return 0\n" + Main);
         Assert.True(c.Binding.Result.IsComplete, $"{form}: {MinimalEmissionTest.Describe(c)}");
         Assert.Equal(type, TyCtxt.Name(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<IfKoto>().First().TypeOf()!));
     }

@@ -411,7 +411,7 @@ public sealed partial class MirBorrowsTest
                 usep(v)
             """,
         ["zBorrowAloneOk"] = """
-            func sneak1(slot: uniq/uniq{origin o}/u64, value: raw/u8) => ()
+            func sneak1(slot: uniq/uniq/u64, value: raw/u8) => ()
             func zBorrowAloneOk()
                 var kk: u8 = 1
                 let r = kk@uniq
@@ -426,7 +426,7 @@ public sealed partial class MirBorrowsTest
                     usep(v)
             """,
         ["zBorrowMixBad"] = """
-            func sneakH(slot: uniq/((uniq{origin o}/u64, uniq{o}/(raw/(raw/u8)))), value: raw/u8) => ()
+            func sneakH {origin o} (slot: uniq/((uniq{o}/u64, uniq{o}/(raw/(raw/u8)))), value: raw/u8) => ()
             func zBorrowMixBad()
                 var kk: u8 = 1
                 let r = kk@uniq
@@ -1342,7 +1342,7 @@ public sealed partial class MirBorrowsTest
                 y@follow = 5
             """,
         ["h1TupUniqSlotBad"] = """
-            func keepTupU(slot: (uniq{origin s}/(raw/(raw/u8)), i32), value: raw/u8) => ()
+            func keepTupU(slot: (uniq/(raw/(raw/u8)), i32), value: raw/u8) => ()
 
             func tupUniqSlot(y: uniq/i32)
                 let w = y@follow@ref
@@ -1352,7 +1352,7 @@ public sealed partial class MirBorrowsTest
                 y@follow = 5
             """,
         ["h1TupUniqSlotOk"] = """
-            func keepTupU1(slot: (uniq{origin s}/(raw/u8), i32), value: raw/u8) => ()
+            func keepTupU1(slot: (uniq/(raw/u8), i32), value: raw/u8) => ()
 
             func tupUniqSlotOne(y: uniq/i32)
                 let w = y@follow@ref
@@ -1361,7 +1361,7 @@ public sealed partial class MirBorrowsTest
                 y@follow = 5
             """,
         ["h1TupSharedOk"] = """
-            func keepTupR(slot: (ref{origin s}/(raw/(raw/u8)), i32), value: raw/u8) => ()
+            func keepTupR(slot: (ref/(raw/(raw/u8)), i32), value: raw/u8) => ()
 
             func tupShared(y: uniq/i32)
                 let w = y@follow@ref
@@ -1393,7 +1393,7 @@ public sealed partial class MirBorrowsTest
                 y@follow = 5
             """,
         ["h1MixTupleBad"] = """
-            func keepMix(slot: (raw/(raw/(raw/u8)), raw/i32), anchor: ref{origin a}/i32, value: raw/u8) => ()
+            func keepMix(slot: (raw/(raw/(raw/u8)), raw/i32), anchor: ref/i32, value: raw/u8) => ()
 
             func mixTuple(y: uniq/i32)
                 let w = y@follow@ref
@@ -1405,7 +1405,7 @@ public sealed partial class MirBorrowsTest
                 y@follow = 5
             """,
         ["h1MixTupleOk"] = """
-            func keepMix1(slot: (raw/(raw/u8), raw/i32), anchor: ref{origin a}/i32, value: raw/u8) => ()
+            func keepMix1(slot: (raw/(raw/u8), raw/i32), anchor: ref/i32, value: raw/u8) => ()
 
             func mixTupleOne(y: uniq/i32)
                 let w = y@follow@ref
@@ -1426,7 +1426,7 @@ public sealed partial class MirBorrowsTest
                 y@follow = 5
             """,
         ["h1Mix3Bad"] = """
-            func keepMix3(slot: (raw/(raw/(raw/u8)), raw/u8, uniq{origin s}/(raw/(raw/u8))), value: raw/u8) => ()
+            func keepMix3(slot: (raw/(raw/(raw/u8)), raw/u8, uniq/(raw/(raw/u8))), value: raw/u8) => ()
 
             func mix3(y: uniq/i32)
                 let w = y@follow@ref
@@ -1438,7 +1438,7 @@ public sealed partial class MirBorrowsTest
                 y@follow = 5
             """,
         ["h1Mix3Ok"] = """
-            func keepMix3One(slot: (raw/(raw/u8), raw/u8, uniq{origin s}/(raw/u8)), value: raw/u8) => ()
+            func keepMix3One(slot: (raw/(raw/u8), raw/u8, uniq/(raw/u8)), value: raw/u8) => ()
 
             func mix3One(y: uniq/i32)
                 let w = y@follow@ref
@@ -1448,7 +1448,7 @@ public sealed partial class MirBorrowsTest
                 y@follow = 5
             """,
         ["h1Mix3OnlyBorrowBad"] = """
-            func keepMix3B(slot: (raw/(raw/u8), raw/u8, uniq{origin s}/(raw/(raw/u8))), value: raw/u8) => ()
+            func keepMix3B(slot: (raw/(raw/u8), raw/u8, uniq/(raw/(raw/u8))), value: raw/u8) => ()
 
             func mix3B(y: uniq/i32)
                 let w = y@follow@ref

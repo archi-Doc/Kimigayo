@@ -52,7 +52,7 @@ public class UnresolvedCapabilityProofBindingTest
     [Fact]
     public void SymbolicIdentityCannotBypassPendingConcretePrerequisites()
     {
-        var c = Parse("T", "<T>", "\n        T is Target\n        ()");
+        var c = Parse("T", "<T is Target>", "\n        ()");
         Assert.Equal(0, c.Binding.Bind(BindingMode.Provisional).InvalidCount);
         var function = Function(c);
         var bound = function.Parameters[0].Type.TypeOf()!;

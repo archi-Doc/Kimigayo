@@ -21,8 +21,8 @@ public class DefaultAccessTest
 
     [Theory]
     [InlineData("ReadReserved", "func f(x: uniq/i32, y: i32 = x) -> i32\n    x@follow = y + 1\n    return y\nvar n = 3\nrequire f(n@uniq) == 3 and n == 4 else => $abort(\"read\")")]
-    [InlineData("CopyStoredReference", "func f(x: uniq{origin b}/ref{origin a}/i32, y: ref{a}/i32 = x) -> i32 => y@follow\nvar n = 3\nvar r = n@ref\nrequire f(r@uniq) == 3 else => $abort(\"stored reference\")")]
-    [InlineData("ShareReserved", "func f(x: uniq{origin a}/i32, y: i32 = label read: do\n    let r: ref{a}/i32 = x\n    exit to read r@follow\n) -> i32\n    x@follow = y + 1\n    return y\nvar n = 3\nrequire f(n@uniq) == 3 and n == 4 else => $abort(\"share\")")]
+    [InlineData("CopyStoredReference", "func f {origin a} (x: uniq/ref{a}/i32, y: ref{a}/i32 = x) -> i32 => y@follow\nvar n = 3\nvar r = n@ref\nrequire f(r@uniq) == 3 else => $abort(\"stored reference\")")]
+    [InlineData("ShareReserved", "func f(x: uniq/i32, y: i32 = label read: do\n    let r: ref{x}/i32 = x\n    exit to read r@follow\n) -> i32\n    x@follow = y + 1\n    return y\nvar n = 3\nrequire f(n@uniq) == 3 and n == 4 else => $abort(\"share\")")]
     [InlineData("IndependentExclusive", Increment + "func f(value: i32 = label work: do\n    var local = 3\n    exit to work increment(local@uniq)\n) -> i32 => value\nrequire f() == 4 else => $abort(\"exclusive local\")")]
     [InlineData("IndependentReceiver", "struct Meter\n    public var n: i32 = 3\n    public func increment(self: uniq/Self) -> i32\n        self.n += 1\n        return self.n\nfunc f(value: i32 = label work: do\n    var local = Meter.init()\n    exit to work local.increment()\n) -> i32 => value\nrequire f() == 4 else => $abort(\"receiver\")")]
     public void PreparedInputsAreSharedAndIndependentLocalsAreWritable(string name, string source)
@@ -36,12 +36,12 @@ public class DefaultAccessTest
     [Theory]
     [InlineData(Increment + "func f(x: uniq/i32, y: i32 = increment(x)) => ()\npublic func main() => ()", "DefaultArgumentAccess_Kd", "increment(x)", "x")]
     [InlineData("func f(x: uniq/i32, y: i32 = label work: do\n    x@follow = 9\n    exit to work 1\n) => ()\npublic func main() => ()", "DefaultArgumentAccess_Kd", "x@follow = 9")]
-    [InlineData("func f(x: uniq{origin a}/i32, y: ref{a}/i32 = x) => ()\npublic func main() => ()", "DefaultArgumentBorrow_Kd", "ref{a}/i32 = x)", "x")]
-    [InlineData("func f(x: ref{origin a}/i32, y: ref{a}/i32 = x@follow@ref) => ()\npublic func main() => ()", "DefaultArgumentBorrow_Kd")]
-    [InlineData("func f(x: uniq{origin a}/i32, y: ref{a}/i32 = label work: do\n    let shared: ref{a}/i32 = x\n    exit to work shared\n) => ()\npublic func main() => ()", "DefaultArgumentBorrow_Kd", "shared: ref{a}/i32 = x", "x")]
-    [InlineData("func f(x: uniq{origin a}/i32, y: (ref{a}/i32, i32) = (x, 1)) => ()\npublic func main() => ()", "DefaultArgumentBorrow_Kd", "(x, 1)", "x")]
-    [InlineData("func shared(x: ref{origin a}/i32) -> ref{a}/i32 => x\nfunc f(x: uniq{origin a}/i32, y: ref{a}/i32 = shared(x)) => ()\npublic func main() => ()", "DefaultArgumentBorrow_Kd", "shared(x)", "x")]
-    [InlineData("func choose(c: bool, x: ref{origin a}/i32, z: ref{a}/i32) -> ref{a}/i32 => if c => x else => z\nfunc f(x: uniq{origin a}/i32, z: ref{a}/i32, y: ref{a}/i32 = choose(true, x, z)) => ()\npublic func main() => ()", "DefaultArgumentBorrow_Kd", "choose(true, x, z)", "x")]
+    [InlineData("func f(x: uniq/i32, y: ref{x}/i32 = x) => ()\npublic func main() => ()", "DefaultArgumentBorrow_Kd", "/i32 = x)", "x")]
+    [InlineData("func f(x: ref/i32, y: ref{x}/i32 = x@follow@ref) => ()\npublic func main() => ()", "DefaultArgumentBorrow_Kd")]
+    [InlineData("func f(x: uniq/i32, y: ref{x}/i32 = label work: do\n    let shared: ref{x}/i32 = x\n    exit to work shared\n) => ()\npublic func main() => ()", "DefaultArgumentBorrow_Kd", "/i32 = x", "x")]
+    [InlineData("func f(x: uniq/i32, y: (ref{x}/i32, i32) = (x, 1)) => ()\npublic func main() => ()", "DefaultArgumentBorrow_Kd", "(x, 1)", "x")]
+    [InlineData("func shared(x: ref/i32) -> ref{x}/i32 => x\nfunc f(x: uniq/i32, y: ref{x}/i32 = shared(x)) => ()\npublic func main() => ()", "DefaultArgumentBorrow_Kd", "shared(x)", "x")]
+    [InlineData("func choose {origin a} (c: bool, x: ref{a}/i32, z: ref{a}/i32) -> ref{a}/i32 => if c => x else => z\nfunc f(x: uniq/i32, z: ref{x}/i32, y: ref{x}/i32 = choose(true, x, z)) => ()\npublic func main() => ()", "DefaultArgumentBorrow_Kd", "choose(true, x, z)", "x")]
     public void PreparedAccessFailuresExplainTheForbiddenOperation(string source, string code, string? mir = null, string? subject = null)
     {
         MirTargetSide.Check(source, mir is null ? [] : [(Enum.Parse<DiagnosticCode>(code), MirTargetSide.At(mir, subject))]);
@@ -77,7 +77,7 @@ public class DefaultAccessTest
     [Fact]
     public void EqualOriginNamesDoNotTurnAStoredReferenceCopyIntoAReborrow()
     {
-        const string source = "func f(x: uniq{origin a}/ref{a}/i32, y: ref{a}/i32 = x) -> i32 => y@follow\npublic func main() => ()";
+        const string source = "func f {origin a} (x: uniq{a}/ref{a}/i32, y: ref{a}/i32 = x) -> i32 => y@follow\npublic func main() => ()";
         Assert.Empty(DiagnosticCorpus.Check(source).Diagnostics);
     }
 
@@ -95,7 +95,7 @@ public class DefaultAccessTest
     // parameter's Type, with no `preceding prepared parameter` label until A6 publishes one (H3b T49, class 3).
     [Theory]
     [InlineData(Increment + "func f(x: uniq/i32, y: i32 = increment(x)) => ()\npublic func main() => ()", "DefaultArgumentAccess_Kd", "uniq/i32")]
-    [InlineData("func f(x: uniq{origin a}/i32, y: ref{a}/i32 = x) => ()\npublic func main() => ()", "DefaultArgumentBorrow_Kd", "uniq{origin a}/i32")]
+    [InlineData("func f(x: uniq/i32, y: ref{x}/i32 = x) => ()\npublic func main() => ()", "DefaultArgumentBorrow_Kd", "uniq/i32")]
     public void DiagnosticsPreserveTheCauseAndParameterInEveryAdapter(string source, string code, string borrow)
     {
         var path = Path.GetFullPath("default-access.kimi");

@@ -11,9 +11,9 @@ namespace XunitTest;
 public class ClauseNameBindingTest
 {
     private const string Contracts = "contract Source\n    associate Item\ncontract Mid<K>\n    associate M\ncontract Own<K>\n    associate M\ncontract Other<K>\n    associate Item\ncontract Deep<K>: Source\n" +
-        "contract Late<K>: Other<K>\ncontract Table<K, V>: Other<V>\ncontract Given<K>\n    K is Other<i32>\ncontract Feed<A, B>\n    A is Other<B>\ncontract Shelf\n    associate Index\ncontract Keeper<K>\ncontract Marked\ncontract Viewer\n    associate View{origin a}\n";
+        "contract Late<K>: Other<K>\ncontract Table<K, V>: Other<V>\ncontract Given<K is Other<i32>>\ncontract Feed<A is Other<B>, B>\ncontract Shelf\n    associate Index\ncontract Keeper<K>\ncontract Marked\ncontract Viewer\n    associate View{origin a}\n";
 
-    // Each declaration that has clauses, with the parameters T and U; its clauses stand at `#`.
+    // Each declaration that has clauses, with the parameters T and U; the clauses that are not about these slots stand at `#` (Declare).
     private static readonly string[] Places =
     [
         "func f<T, U>(x: ref/T, y: ref/U) -> i32\n    #\n    return 1\n",
@@ -64,7 +64,7 @@ public class ClauseNameBindingTest
     [InlineData("T is U|T is Other<i32>|T is Table<U.Item, bool>|T is Keeper<T.Item>", "clean")] // and by any name of the Type,
     [InlineData("U is Other<i32>|T is Other<i32>|T is Table<U.Item, bool>|T is Keeper<T.Item>", "AmbiguousBinding_Kd@T.Item")] // but not by another Type's.
     [InlineData("T is Other<i32>|T.Item is Table<T.Item, i32>|T is Table<T.Item, bool>", "clean")]
-    [InlineData("T is Other<i32>|T is Table<T.Item, bool> or Marked|T is Keeper<T.Item>", "clean")]
+    [InlineData("T is Other<i32>|T is (Table<T.Item, bool> or Marked)|T is Keeper<T.Item>", "clean")]
     [InlineData("T is Table<T.(Other<i32>).Item, i32>|T is Keeper<T.Item>", "clean")] // A long name's supplier may be its own Constraint,
     [InlineData("T is U|T is Table<U.(Other<i32>).Item, i32>|T is Table<T.Item, bool>|T is Keeper<T.Item>", "clean")] // by any name of the Type,
     [InlineData("T is Table<T.(Other<i32>).Item, i32>|T is Table<T.Item, bool>", "clean")]
@@ -94,11 +94,9 @@ public class ClauseNameBindingTest
         // SPEC 8.8.1: a condition holds no `or`.
         foreach (var place in Places.Where(x => !clauses.Contains(" or ") || !x.Contains("when #")))
         {
-            var end = place.IndexOf('#', StringComparison.Ordinal);
-            var separator = place.Contains("when #", StringComparison.Ordinal) ? ", " : place[place.LastIndexOf('\n', end)..end];
-            foreach (var order in Orders(clauses.Split('|')))
+            foreach (var declaration in Orders(clauses.Split('|')).Select(x => Declare(place, x)).Distinct())
             {
-                Check(Contracts + place.Replace("#", string.Join(separator, order), StringComparison.Ordinal), records);
+                Check(Contracts + declaration, records);
             }
         }
     }
@@ -137,11 +135,11 @@ public class ClauseNameBindingTest
 
     // A Contract's clause may stand below the declaration that reads what it supplies, and a conformance below or above the clause that its reference reads.
     [Theory]
-    [InlineData("struct S<T>\n    T is Plan\n    T.Made.Index is Marked\n    public init() => ()\n|contract Plan\n    associate Made is Shelf\n")]
-    [InlineData("contract C<T>\n    T is Plan\n    T.Made.Index is Marked\n|contract Plan: Base\n|contract Base\n    associate Made is Shelf\n")]
+    [InlineData("struct S<T is Plan>\n    T.Made.Index is Marked\n    public init() => ()\n|contract Plan\n    associate Made is Shelf\n")]
+    [InlineData("contract C<T is Plan>\n    T.Made.Index is Marked\n|contract Plan: Base\n|contract Base\n    associate Made is Shelf\n")]
     [InlineData("contract Plan\n    #associate A is Keeper<B.M>\n    #associate B is Mid<D.Item>\n    #associate D is Source\n")]
     [InlineData("contract Plan: Source\n    #Self.Item is Mid<i32>\n    #Self.Item.M is Shelf\n    #Self.Item.M.Index is Marked\n")]
-    [InlineData("struct S<T>\n    #T is Source\n    #Self is Keeper<T.Item>\n    public init() => ()\n")]
+    [InlineData("struct S<T is Source>\n    #T.Item is Other<i32>\n    #Self is Given<T.Item>\n    public init() => ()\n")]
     [InlineData("contract Plan\n    associate Made\ncontract C: Plan\n    #associate Plan.Made is Shelf\n    #Self.Made.Index is Marked\n")] // A Contract's specification is one of its list.
     [InlineData("contract Plan\n    associate Made\ncontract C: Plan, Source\n    #associate Plan.Made is Shelf\n    #associate Source.Item is Mid<Self.Made.Index>\n    #Self.Item.M is Marked\n")]
     public void TheOrderOfTheDeclarationsDecidesNothing(string declarations)
@@ -160,12 +158,12 @@ public class ClauseNameBindingTest
     [InlineData("T is Source", "T is Deep<T.Item>|T is Late<T.(Source).Item>", "AmbiguousBinding_Kd@T.Item")]
     [InlineData("T is Source", "T is Deep<T.Item>|T is Mid<T.(Source).Item>", "clean")]
     [InlineData("T is Source", "T is Table<T.Item, bool>|T is Keeper<T.Item>", "clean")]
-    [InlineData("T is Source\n    T is Table<T.Item, bool>", "T is Keeper<T.Item>", "AmbiguousBinding_Kd@T.Item")] // Around it, the one that writes the name counts too.
+    [InlineData("T is Source and Table<T.Item, bool>", "T is Keeper<T.Item>", "AmbiguousBinding_Kd@T.Item")] // Around it, the one that writes the name counts too.
     public void AnEnclosingDeclarationSuppliesTheName(string outer, string clauses, string records)
     {
         foreach (var order in Orders(clauses.Split('|')))
         {
-            Check(Contracts + $"struct S<T>\n    {outer}\n    public init() => ()\n    public func f(self: ref/Self, x: ref/T) -> i32\n        " + string.Join("\n        ", order) + "\n        return 1\n", records);
+            Check(Contracts + $"struct S<{outer}>\n    public init() => ()\n    public func f(self: ref/Self, x: ref/T) -> i32\n        " + string.Join("\n        ", order) + "\n        return 1\n", records);
         }
     }
 
@@ -186,8 +184,8 @@ public class ClauseNameBindingTest
 
     // SPEC 8.5.2: which supplier a parent's name has shows where the Contract is used, and a parent writes a name by its text, also where its reference no longer names it.
     [Theory]
-    [InlineData("Mid<i32>|Table<Self.(Other<i32>).Item, bool>|Rack<Self.Item, i32>|Other<Self.M>", "contract Rack<K, V>: Other<V>\n    func put(self: ref/Self, key: ref/K) -> i32\nfunc f<S>(s: ref/S, key: ref/S.(Other<S.(Mid<i32>).M>).Item) -> i32\n    S is C\n    return s.put(key)\n", "clean")]
-    [InlineData("Mid<i32>|Table<Self.(Other<i32>).Item, bool>|Rack<Self.Item, i32>|Other<Self.M>", "contract Rack<K, V>: Other<V>\n    func put(self: ref/Self, key: ref/K) -> i32\nfunc f<S>(s: ref/S, key: ref/S.(Other<bool>).Item) -> i32\n    S is C\n    return s.put(key)\n", "NoApplicableOverload_Kd@s.put(key)")]
+    [InlineData("Mid<i32>|Table<Self.(Other<i32>).Item, bool>|Rack<Self.Item, i32>|Other<Self.M>", "contract Rack<K, V>: Other<V>\n    func put(self: ref/Self, key: ref/K) -> i32\nfunc f<S is C>(s: ref/S, key: ref/S.(Other<S.(Mid<i32>).M>).Item) -> i32\n    return s.put(key)\n", "clean")]
+    [InlineData("Mid<i32>|Table<Self.(Other<i32>).Item, bool>|Rack<Self.Item, i32>|Other<Self.M>", "contract Rack<K, V>: Other<V>\n    func put(self: ref/Self, key: ref/K) -> i32\nfunc f<S is C>(s: ref/S, key: ref/S.(Other<bool>).Item) -> i32\n    return s.put(key)\n", "NoApplicableOverload_Kd@s.put(key)")]
     [InlineData("Other<i64>|Near<Self.Item, i32>.Table", "open struct Shop<P>\n    public contract Table: Other<P>\nstruct Near<A, B>: Shop<B>\n", "clean")]
     public void AParentsNameHasOneSupplierInEveryOrder(string parents, string rest, string records)
     {
@@ -202,8 +200,8 @@ public class ClauseNameBindingTest
     [InlineData("contract C: Other<i32>, Table<Self.Item, bool>\n    Self.Item is Marked\n", "clean")]
     [InlineData("contract C: Other<i32>, Table<Self.Item, bool>\n    func f(self: ref/Self, x: ref/Self.(Other<i32>).Item) -> i32\n", "clean")]
     [InlineData("contract C: Other<i32>, Table<Self.Item, bool>\n    func f(self: ref/Self, x: ref/Self.Item) -> i32\n", "AmbiguousBinding_Kd@Self.Item")]
-    [InlineData("func f<T>(x: ref/T, y: ref/T.Item) -> i32\n    T is Other<i32>\n    T is Table<T.Item, bool>\n    return 1\n", "AmbiguousBinding_Kd@T.Item")]
-    [InlineData("struct S<T>\n    T is Other<i32>\n    T is Table<T.Item, bool>\n    Self is Shelf\n    associate Shelf.Index is T.Item\n    public init() => ()\n", "AmbiguousBinding_Kd@T.Item")]
+    [InlineData("func f<T is Other<i32> and Table<T.Item, bool>>(x: ref/T, y: ref/T.Item) -> i32\n    return 1\n", "AmbiguousBinding_Kd@T.Item")]
+    [InlineData("struct S<T is Other<i32> and Table<T.Item, bool>>\n    Self is Shelf\n    associate Shelf.Index is T.Item\n    public init() => ()\n", "AmbiguousBinding_Kd@T.Item")]
     public void OutsideAListEverySupplierCounts(string declaration, string records) => Check(Contracts + declaration, records);
 
     // SPEC 8.4.3: a parent that waits for a later one asks of a conformance all that it asks in the other order, though a reference to the later one is formed before it.
@@ -222,7 +220,7 @@ public class ClauseNameBindingTest
     [Fact]
     public void AWarmBindOfAWaitingListAllocatesNothing()
     {
-        var c = MinimalEmissionTest.Analyze(Contracts + Places[1].Replace("#", "T is Late<T.M>\n    T is Keeper<T.M>\n    T is Mid<T.Item>\n    T is Source\n    U is Keeper<U.View{static}.Item>\n    U.View{static} is Other<i32>\n    U is Viewer\n    T.Item is i32", StringComparison.Ordinal) +
+        var c = MinimalEmissionTest.Analyze(Contracts + Declare(Places[1], "T is Late<T.M>|T is Keeper<T.M>|T is Mid<T.Item>|T is Source|U is Keeper<U.View{static}.Item>|U.View{static} is Other<i32>|U is Viewer|T.Item is i32".Split('|')) +
             "contract Parents: Late<Self.M>, Keeper<Self.M>, Table<Self.Item, bool>, Mid<Self.Item>, Feed<Self, Self.Item>, Source\n");
         Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
         Assert.Equal(0, AllocationMeasurement.Measure(() => c.Bind()));
@@ -233,6 +231,23 @@ public class ClauseNameBindingTest
         var output = DiagnosticCorpus.Check(source, "Library");
         var actual = output.Diagnostics.Select(x => $"{x.Code}@{source.Substring(x.Span!.Value.Start, x.Span.Value.Length)}").Order(StringComparer.Ordinal);
         Assert.True((output.Diagnostics.Length == 0 ? "clean" : string.Join(" | ", actual)) == records, $"{string.Join(" | ", actual)}, not {records}:\n{source}");
+    }
+
+    // SPEC 8.2.1: the declaration at `place` with `clauses`. One about T or U stands on its slot, the slots in the order of their first clauses, and each other one at `#`, as every one of a condition does.
+    private static string Declare(string place, string[] clauses)
+    {
+        if (place.Contains("when #", StringComparison.Ordinal))
+        {
+            return place.Replace("#", string.Join(", ", clauses), StringComparison.Ordinal);
+        }
+
+        var end = place.IndexOf('#', StringComparison.Ordinal);
+        var line = place[(place.LastIndexOf('\n', end) + 1)..(end + 2)];
+        var requirements = clauses.ToLookup(static x => x.Split(" is ")[0], static x => x[(x.IndexOf(" is ", StringComparison.Ordinal) + 4)..]);
+        string[] slots = ["T", "U"];
+        var stated = requirements.Where(x => slots.Contains(x.Key)).Select(static x => $"{x.Key} is {string.Join(" and ", x)}").Concat(slots.Where(x => !requirements.Contains(x)));
+        return place.Replace("<T, U>", $"<{string.Join(", ", stated)}>", StringComparison.Ordinal)
+            .Replace(line, string.Concat(clauses.Where(x => !slots.Contains(x.Split(" is ")[0])).Select(x => line.Replace("#", x, StringComparison.Ordinal))), StringComparison.Ordinal);
     }
 
     private static IEnumerable<string[]> Orders(string[] items)

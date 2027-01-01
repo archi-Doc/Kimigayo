@@ -20,7 +20,7 @@ public sealed partial class FunctionCodegenTest
         "func inline(n: i32) -> () -> i32 => func [n] () -> i32 => n\nfunc guarded(g: Guard) -> () -> i32 => func [g@move] () -> i32 => g.id\n" +
         "func zero(z: Zero) -> () -> i32 => func [z@move] () -> i32 => 7\nfunc heap(s: string) -> () -> i64 => func [s@move] () -> i64 => 1\n" +
         "func item() -> (i32, i32) -> i32 => add\nfunc call(f: () -> i32) -> i32 => f()\n" +
-        "func invoke<F>(action: F) -> i32\n    F is Callable<owner, () -> i32>\n    return action@move()\n" +
+        "func invoke<F is Callable<owner, () -> i32>>(action: F) -> i32\n    return action@move()\n" +
         "func consume(f: () -> i32) -> i32 => invoke(f@move)\n" +
         "func fail() -> Never => $abort(\"x\")\nfunc ni() -> () -> i32 => fail\nfunc ns() -> () -> string => fail\n" +
         "func nn() -> () -> Never => fail\nfunc ra() -> (isize) -> raw/u8 => Raw.allocate\nfunc wl() -> (ref/string) -> () => Console.writeLine\n";
@@ -167,7 +167,7 @@ public sealed partial class FunctionCodegenTest
     {
         var c = Analyze(
             "contract Clock\n    func now() -> u32\nstruct Win\n    Self is Clock\n    #LibraryImport(\"kernel32\", \"GetLastError\")\n" +
-            "    public func now() -> u32\nfunc erased<C>() -> () -> u32\n    C is Clock\n    C is Owned\n    return C.now\n" +
+            "    public func now() -> u32\nfunc erased<C is Clock and Owned>() -> () -> u32\n    return C.now\n" +
             "func h() -> () -> u32 => erased<Win>()\n",
             OutputKind.Library);
         var text = Generate(c);
@@ -284,12 +284,12 @@ public sealed partial class FunctionCodegenTest
     public void AConsoleItemCallsItsBody()
     {
         var c = Analyze(
-            "func call<F>(f: ref/F)\n    F is Callable<(ref/string) -> ()>\n    f(\"x\")\nfunc show() => call(Console.writeLine)\n", OutputKind.Library);
+            "func call<F is Callable<(ref/string) -> ()>>(f: ref/F)\n    f(\"x\")\nfunc show() => call(Console.writeLine)\n", OutputKind.Library);
         var text = Generate(c);
         var ir = GeneratedIr.Parse(text);
         var call = Assert.Single(CallsOf(Assert.Single(FunctionsOf(ir, c, "call"))), x => x.Callee == LineOf(ir, c, view: false));
         Assert.Matches(@"^call void @\(ptr noundef nonnull align 8 dereferenceable\(24\) %, ptr @, i64 \d+\)$", call.Shape);
-        Assert.Contains(Constant("Hello.kimi:3:5"), text);
+        Assert.Contains(Constant("Hello.kimi:2:5"), text);
     }
 
     // ErasedTargetsRun's program.
@@ -299,7 +299,7 @@ public sealed partial class FunctionCodegenTest
 
     // A requirement whose witness's result is Never (SPEC 10.7), its Item taken in a generic function at the requirement's result.
     private const string NeverWitness = "contract Empty\n    func empty() -> Self\nstruct Impossible\n    Self is Empty\n    public let x: i64 = 0\n" +
-        "    public func empty() -> Never => $abort(\"no value\")\nfunc g<T>() -> () -> T\n    T is Empty\n    T is Owned\n    return T.empty\n" +
+        "    public func empty() -> Never => $abort(\"no value\")\nfunc g<T is Empty and Owned>() -> () -> T\n    return T.empty\n" +
         "func h() -> () -> Impossible => g<Impossible>()\n";
 
     // The table an item's text stores into its Function value, read from the module's text: its entry's and its drop entry's names (null:

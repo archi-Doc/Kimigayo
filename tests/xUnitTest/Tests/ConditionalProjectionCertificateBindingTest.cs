@@ -61,7 +61,7 @@ public class ConditionalProjectionCertificateBindingTest
     [InlineData(true)]
     public void ConditionalCopyCannotUseInvalidProjectionPremise(bool valid)
     {
-        var source = Prefix(true, valid) + "struct S<T>\n    Self is Copy when T is Source.(Origin).Item\nfunc take<U>()\n    U is Copy\n" +
+        var source = Prefix(true, valid) + "struct S<T>\n    Self is Copy when T is Source.(Origin).Item\nfunc take<U is Copy>()\n" +
             "    ()\ntake<S<i32>>()";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
@@ -124,7 +124,7 @@ public class ConditionalProjectionCertificateBindingTest
     public void QualifierConstraintsUseTheConditionalEnvironment(bool reverse)
     {
         var conditions = reverse ? "U is Input<T>.(Origin).Item, T is Copy" : "T is Copy, U is Input<T>.(Origin).Item";
-        var c = MinimalEmissionTest.Analyze("contract Origin\n    associate Item\nstruct Input<T>\n    T is Copy\n    Self is Origin\n    associate Origin.Item is i32\ncontract C\nstruct S<T, U>\n    Self is C when " + conditions);
+        var c = MinimalEmissionTest.Analyze("contract Origin\n    associate Item\nstruct Input<T is Copy>\n    Self is Origin\n    associate Origin.Item is i32\ncontract C\nstruct S<T, U>\n    Self is C when " + conditions);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.True(Definition(c).IsVerified);
         var restored = CompilationTestHelper.Reload(c);
@@ -193,7 +193,7 @@ public class ConditionalProjectionCertificateBindingTest
     private static string Prefix(bool lateWitness, bool valid)
         => lateWitness
             ? (valid ? "public" : "internal") + " contract Hidden\n    associate Item\npublic struct Local\n    Self is Hidden\n    associate Hidden.Item is i32\npublic contract Origin\n    associate Item\n    func f(self: ref/Self, x: i32) -> i32\npublic struct Source\n    Self is Origin\n    associate Origin.Item is i32\n    public func f(self: ref/Self, x: Local.(Hidden).Item) -> i32 => x\n"
-            : "contract Origin\n    associate Item\nstruct Input<T>\n    T is i32\n    Self is Origin\n    associate Origin.Item is i32\nstruct Source\n    Self is Origin\n    associate Origin.Item is Input<" + (valid ? "i32" : "string") + ">.(Origin).Item\n";
+            : "contract Origin\n    associate Item\nstruct Input<T is i32>\n    Self is Origin\n    associate Origin.Item is i32\nstruct Source\n    Self is Origin\n    associate Origin.Item is Input<" + (valid ? "i32" : "string") + ">.(Origin).Item\n";
 
     private static DeclarationContainerKoto Type(Compilation c)
         => c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "S");
