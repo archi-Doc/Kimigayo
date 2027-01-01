@@ -4020,3 +4020,19 @@ public func main()
 - **Today:** the first four are accepted, the 30 refused (`UnprovenOriginRelation_Kd`), each against its initialized form. Without this unit every one of them was refused.
 - **Cause:** the local closes at the body's end, before a call that waits for it is solved again, and with an initializer before the call is made. That order is a rule of its own (R7-M721: a close needs no value of a call that waits; the other order and rounds of both refuse VALID programs), no matter of two lines.
 - **Why it is not fixed:** two pairs `s/T` that share one Origin with each helper's body `$abort`: no line says what it is for. No harm shown. (Q-1474, 2027-01-02)
+
+## UC329 Two premises that say Types of different structure for one associated Type, an argument that takes both
+
+- **Program:** `artifacts/units/q1950/rvB/p/order-v` (and its INVALID twin `order-i`, where nothing else bounds the life):
+  ```kimi
+  func pick<P is Kind> {origin s} (part: P.(Kind).Part{s}, y: ref{s}/i32) -> ref{s}/i32 => y
+  func open<P is Kind>(x: ref/i32, z: ref/i32) -> ref{x}/i32
+      x outlives z
+      P.(Kind).Part{x} is i32
+      P.(Kind).Part{z} is ref{z}/i32
+      return pick<P>(x, x)
+  ```
+- **Right by SPEC:** `order-v` is valid: `x` takes both stated Types (15.3.6, "a Type through which the fit holds"; 10.2, one as it stands, one by a value read), so neither is the only one and `y` decides. `order-i` is invalid for the same reason: nothing else gives s.
+- **Today:** `order-v` is refused, `NoApplicableOverload_Kd` at the call; `order-i` is accepted. On dev W-790, unchanged by Q-1950.
+- **Cause:** Binding, `CollectProjections` asks the stated applications with the argument as it stands first and as 10.2 hands it over only where none takes that; the order keeps dev's answer, SPEC has no such order.
+- **Why it is not fixed:** the Types of one associated Type differ in their Origins alone, so hardly a Type meets both premises and no line says what the function does. The chosen application is only an equality, and the fit is judged again after it; the reviewer's 100 programs and ours found no harm. To ask the handed argument alone refuses `q1950/s/p/never-first2-v`, `q1950/rv2/p/pairsem-v` and `q1852/p2w/differcountr-v`, which dev accepts.
