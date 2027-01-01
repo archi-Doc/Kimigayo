@@ -510,6 +510,11 @@ public sealed class DeclarationPlacesTest
     [Fact(Explicit = true)]
     public void AllStoredPrograms() => Sweep(1);
 
+    internal static (Session Session, Snapshot State) Close(SourceIdentity input, Dictionary<SourceIdentity, string> files)
+        => (new(input), Snapshot.Close(Service, input, key => key.Kind == InputKind.Listing ? new() { Names = [.. files.Keys.Where(x => InputKey.TryGetListing(x, out var listing) && listing == key).Select(static x => x.Value).Order(StringComparer.Ordinal)] } :
+            !files.TryGetValue(key.Identity, out var text) ? DiskReader.Absent(key.Identity.Value) : text == "!" ? InputState.Unestablished(new(new UnauthorizedAccessException("denied"))) :
+            new() { Content = text == "?" ? SourceContent.FromBytes([0xFF]) : SourceContent.FromText(text, false) }));
+
     private static void Sweep(int step)
     {
         var programs = WrittenDeclarationsTest.Programs().Where((_, i) => i % step == 0).ToArray();
@@ -533,11 +538,6 @@ public sealed class DeclarationPlacesTest
     // "?" is a document that is no UTF-8, "!" one that cannot be read.
     private static (Session Session, Snapshot State) Project(string settings, params (string File, string Text)[] sources)
         => Close(At("App.kimiproj"), new(sources.Select(static x => KeyValuePair.Create(At(x.File), x.Text))) { [At("App.kimiproj")] = $"OutputKind=\"Library\" {(settings.StartsWith("Targets", StringComparison.Ordinal) ? string.Empty : $"Targets={{\"{TargetProfile.Windows.Target}\"}} ")}{settings}" });
-
-    private static (Session Session, Snapshot State) Close(SourceIdentity input, Dictionary<SourceIdentity, string> files)
-        => (new(input), Snapshot.Close(Service, input, key => key.Kind == InputKind.Listing ? new() { Names = [.. files.Keys.Where(x => InputKey.TryGetListing(x, out var listing) && listing == key).Select(static x => x.Value).Order(StringComparer.Ordinal)] } :
-            !files.TryGetValue(key.Identity, out var text) ? DiskReader.Absent(key.Identity.Value) : text == "!" ? InputState.Unestablished(new(new UnauthorizedAccessException("denied"))) :
-            new() { Content = text == "?" ? SourceContent.FromBytes([0xFF]) : SourceContent.FromText(text, false) }));
 
     // A text whose declarations are edited by their names, each in every way that keeps or changes the list by what it says; beside the same from the lexer's tokens,
     // from plain lines and from the containment of each record in each.

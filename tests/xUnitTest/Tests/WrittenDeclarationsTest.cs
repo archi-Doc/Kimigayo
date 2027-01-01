@@ -303,6 +303,19 @@ public sealed class WrittenDeclarationsTest
         ];
     }
 
+    // The Name of a node that is a written declaration of its own, or null.
+    internal static SourceSpan? NameOf(string source, Koto node) => node switch
+    {
+        // A function's header begins with its Name, or with an Attribute misplaced before it.
+        FunctionKoto { IsAnonymous: false, IsImplicitConstructor: false } function when function.Span.Length != 0 => new(source.IndexOf(function.Name, function.SignatureSpan.Start, StringComparison.Ordinal), function.Name.Length),
+        PropertyKoto property => property.NameKoto.Span,
+        AliasKoto { Name: not null } alias => alias.NameSpan,
+        SyntaxFormKoto { Akind: KotoKind.EnumCase, Parent: not SyntaxFormKoto { Akind: KotoKind.EnumCase } } declared => declared.Children()[0].Span,
+        SyntaxFormKoto { Akind: KotoKind.AssociatedType } associated => Head(associated.Children().First(static x => x is not OriginRelationKoto)),
+        IsKoto { IsAssociatedConstraint: true } associated => Head(associated.Left),
+        _ => null,
+    };
+
     private static (Compilation Compilation, WrittenDeclarations Written) Of(string source, string? target)
     {
         var compilation = new Compilation(Service, new Project(Service)) { CollectHover = true };
@@ -456,19 +469,6 @@ public sealed class WrittenDeclarationsTest
         bool Edge(SourceSpan span, string before, string after)
             => before.Contains(source[..span.Start].TrimEnd()[^1]) && after.Contains(source[span.End..].TrimStart()[0]);
     }
-
-    // The Name of a node that is a written declaration of its own, or null.
-    private static SourceSpan? NameOf(string source, Koto node) => node switch
-    {
-        // A function's header begins with its Name, or with an Attribute misplaced before it.
-        FunctionKoto { IsAnonymous: false, IsImplicitConstructor: false } function when function.Span.Length != 0 => new(source.IndexOf(function.Name, function.SignatureSpan.Start, StringComparison.Ordinal), function.Name.Length),
-        PropertyKoto property => property.NameKoto.Span,
-        AliasKoto { Name: not null } alias => alias.NameSpan,
-        SyntaxFormKoto { Akind: KotoKind.EnumCase, Parent: not SyntaxFormKoto { Akind: KotoKind.EnumCase } } declared => declared.Children()[0].Span,
-        SyntaxFormKoto { Akind: KotoKind.AssociatedType } associated => Head(associated.Children().First(static x => x is not OriginRelationKoto)),
-        IsKoto { IsAssociatedConstraint: true } associated => Head(associated.Left),
-        _ => null,
-    };
 
     private static SourceSpan Head(Koto head) => (head is OriginApplicationKoto applied ? applied.Type : head).Span;
 
