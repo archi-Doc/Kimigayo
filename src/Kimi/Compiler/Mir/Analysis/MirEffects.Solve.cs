@@ -301,8 +301,8 @@ internal sealed partial class MirEffects
         }
     }
 
-    // An input of a summary in the selected view, its Type as the body states it (a requirement is asked there, Require; any other reading takes
-    // its case Type): a slot's initialization (Initialize), a part destroyed (every part its destruction
+    // An input of a summary in the selected view, its Type as the body states it (a requirement is asked there, Require, and so are the bounds of
+    // an abstract Callable, whose premise names it so; any other reading takes its case Type): a slot's initialization (Initialize), a part destroyed (every part its destruction
     // reaches), a published requirement on a Type (Require), or a call through a Callable value with its signature (SPEC 8.11.4): a Closure's or a function item's body entered through
     // its substitution (a requirement Item on a Self that is not abstract is Required, as its call is), a common Function Type unknown
     // (erasure keeps no bound), an abstract input by the definition's premises with the call's signature. Binding proves no other Type
@@ -333,7 +333,7 @@ internal sealed partial class MirEffects
         }
 
         var receiver = (SemanticsKind)(kind - 1);
-        if (type.IsAbstract)
+        if (stated!.IsAbstract)
         {
             // A call through an abstract input: the bound's class where the premises with the call's signature declare confined
             // (Discharged), else the summary's atom with its signature. Every call through an abstract Type carries the signature it selected (Atom.Signature's producers);
@@ -341,17 +341,17 @@ internal sealed partial class MirEffects
             if (signature is null)
             {
                 this.found |= this.Unsited(
-                    $"A call through `{TyCtxt.Name(type)}` reaches A4 without the signature it selected: every call through an abstract Type carries one");
+                    $"A call through `{TyCtxt.Name(stated)}` reaches A4 without the signature it selected: every call through an abstract Type carries one");
                 return;
             }
 
-            if (types.CallableBounds(this.definition, type, signature, receiver))
+            if (types.CallableBounds(this.definition, stated, signature, receiver))
             {
                 this.found |= Discharged(bound: true, callee: null);
             }
             else
             {
-                this.AddAtom(new(type, kind, null, Signature: signature));
+                this.AddAtom(new(stated, kind, null, Signature: signature));
             }
 
             return;
@@ -363,13 +363,13 @@ internal sealed partial class MirEffects
                 this.Enter(this.program[new(type.Symbol, MirBodyKind.Closure)], types.SubstOfClosure(type), type.Symbol!);
                 break;
             case BoundTypeKind.FunctionItem when CallPlan.KindOf(type.Symbol!) == CalleeKind.Requirement &&
-                stated!.Components is [var self, var reference] && this.Known(self, type.Symbol!):
+                stated.Components is [var self, var reference] && this.Known(self, type.Symbol!):
                 // SPEC 8.15: a requirement Item on a Self whose callee is known runs what its call runs, under the premises: Process's
                 // Requires rule (Require), as a Terminator's local atom does (the guard is the Terminator's, the form the solve's).
                 this.Require(self, type.Symbol!, types.ItemContract(type), types.InView(types.SubstOfItem(stated)!, self, reference));
                 break;
             case BoundTypeKind.FunctionItem: // An abstract Self's requirement Item dispatches; another runs its declaration.
-                var item = types.SubstOfItem(stated!);
+                var item = types.SubstOfItem(stated);
                 if (types.DispatchBounds(this.definition, type.Symbol!, item?.Self, types.ItemContract(type)) is { } dispatched)
                 {
                     this.found |= Discharged(dispatched, type.Symbol);

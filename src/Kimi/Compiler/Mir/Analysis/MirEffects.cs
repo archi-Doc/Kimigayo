@@ -210,17 +210,16 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
         this.writing.Close(node, body.Ordinal, this.found);
     }
 
-    // SPEC 4.9.6: the Type below a callee's parameter under the call's substitution in the view, what a published row runs on or destroys (A4's;
-    // A5 asks it only whether a call's contract is broken, MirBorrows.Deliveries' Broken): the declared Type's instance as every reader reads one
+    // SPEC 4.9.6: the Type below a callee's parameter under the call's substitution, what a published row runs on or destroys (A4's; A5 asks it
+    // whether there is one and for the layer, MirBorrows.Deliveries), as the calling body states it: its reader takes its case where it reads one
+    // (Process). `layer` is the one that the operation declares (TyCtxt.Layer): Value at a by-value parameter, whose destroyed part is the argument
+    // itself, whatever layers the argument's Type has (a key `ref/K` given by value is no `K`). The instance is as every reader reads one
     // (TyCtxt.ReadableInstance, DECISIONS R4-M139), Rejected storage included; null where it is past Binding's storage bound (a storage Limit
-    // verdict, or a formation that does not complete), which A4 reads as Deep (Item, Process; R4-M153). `layer` is the layer that selects it
-    // (TyCtxt.Layer): Value at a by-value parameter, whose destroyed part is the argument itself.
+    // verdict, or a formation that does not complete), which A4 reads as Deep (Item, Process; R4-M153).
     internal BoundType? Below(BindingSymbol callee, Subst? subst, int slot, out HirPlaceKind layer)
     {
-        var declared = types.Signature(callee, null, slot, out _);
-        var parameter = declared is null || subst is null ? declared : types.ReadableInstance(declared, subst);
-        layer = TyCtxt.Layer(parameter is null ? null : cases.Type(parameter), out var below, out _);
-        return below;
+        layer = TyCtxt.Layer(types.Signature(callee, null, slot, out _), out var below, out _);
+        return below is null || subst is null ? below : types.ReadableInstance(below, subst);
     }
 
     // SPEC 8.11.2: the class of a call of a function without a MIR body, by Binding's category of it (TyCtxt.Bodyless): an intrinsic's
