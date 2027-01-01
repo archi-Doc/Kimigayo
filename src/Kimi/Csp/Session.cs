@@ -3,6 +3,7 @@
 using Kimi.Checking;
 using Kimi.Compiler.Helper;
 using Kimi.Execution;
+using Kimi.Testing;
 
 #pragma warning disable SA1402 // A session and its results are one vocabulary.
 

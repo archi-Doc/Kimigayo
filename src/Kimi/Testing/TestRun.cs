@@ -19,28 +19,30 @@ namespace Kimi.Testing;
 /// <param name="Settings">The Project's <c>Test</c> settings, a command's options over them.</param>
 internal sealed record TestProgram(string Executable, string Directory, TestSettings Settings);
 
+/// <summary>Which cases are chosen (IMPL 20.6.2); the default takes every one.</summary>
+/// <param name="CaseId">The one CaseId to choose, or null.</param>
+/// <param name="Filter">A part of the full name, where no CaseId is given, or null.</param>
+internal readonly record struct TestChoice(string? CaseId, string? Filter)
+{
+    /// <summary>Reads a choice that is one text, for who has no option for each: a CaseId, which no part of a full name is, since no Name has a '-'; else a part of the full name.</summary>
+    /// <param name="text">The text, or null for every case.</param>
+    /// <returns>The choice.</returns>
+    public static TestChoice Of(string? text) => text is not null && TestCatalog.IsCaseId(text) ? new(text, null) : new(null, text);
+
+    /// <summary>Tells whether it takes a case.</summary>
+    /// <param name="test">The case.</param>
+    /// <returns><see langword="true"/> when it does.</returns>
+    public bool Takes(TestCase test) => this.CaseId is not null ? test.CaseId == this.CaseId : this.Filter is null || test.Name.Contains(this.Filter, StringComparison.Ordinal);
+}
+
 internal static class TestRun
 {
     /// <summary>Gives a catalog's outcomes, each marked whether it is chosen (IMPL 20.6.2).</summary>
     /// <param name="catalog">The catalog.</param>
-    /// <param name="caseId">The one CaseId to choose, or null.</param>
-    /// <param name="filter">A part of the full name, where no CaseId is given; null chooses every case.</param>
+    /// <param name="choice">The choice.</param>
     /// <returns>The outcomes, in the catalog's order.</returns>
-    internal static IEnumerable<TestOutcome> Choose(TestCatalog catalog, string? caseId, string? filter)
-        => catalog.Cases.Select(x => new TestOutcome(x, catalog) { Selected = Takes(x, caseId, filter) });
-
-    /// <summary>Tells whether a choice takes a case.</summary>
-    /// <param name="test">The case.</param>
-    /// <param name="caseId">The one CaseId to choose, or null.</param>
-    /// <param name="filter">A part of the full name, where no CaseId is given; null takes every case.</param>
-    /// <returns><see langword="true"/> when it does.</returns>
-    internal static bool Takes(TestCase test, string? caseId, string? filter)
-        => caseId is not null ? test.CaseId == caseId : filter is null || test.Name.Contains(filter, StringComparison.Ordinal);
-
-    /// <summary>Reads a choice that is one text, for who has no option for each: a CaseId, which no part of a full name is, since no Name has a '-'; else a part of the full name.</summary>
-    /// <param name="text">The text, or null for every case.</param>
-    /// <returns>The choice.</returns>
-    internal static (string? CaseId, string? Filter) ChoiceOf(string? text) => text is not null && TestCatalog.IsCaseId(text) ? (text, null) : (null, text);
+    internal static IEnumerable<TestOutcome> Choose(TestCatalog catalog, TestChoice choice)
+        => catalog.Cases.Select(x => new TestOutcome(x, catalog) { Selected = choice.Takes(x) });
 
     /// <summary>Compares two outcomes in the order of listings and results (IMPL 20.6.4): by full name, logical source path, project identity and CaseId.</summary>
     /// <param name="a">The first outcome.</param>

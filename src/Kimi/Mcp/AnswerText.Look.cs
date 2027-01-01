@@ -82,7 +82,7 @@ internal static partial class AnswerText
 
         if (answer.Tests is { } tests)
         {
-            var (caseId, filter) = TestRun.ChoiceOf(answer.Name);
+            var (caseId, filter) = TestChoice.Of(answer.Name);
             var named = (caseId, filter) switch
             {
                 ({ }, _) => $" with the CaseId {caseId}",

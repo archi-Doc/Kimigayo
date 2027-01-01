@@ -110,14 +110,14 @@ internal sealed class LookTool(ClientStates client)
         }
 
         var all = session.Check(state.Snapshot, target, CheckMode.Test, answer.Debug, stop).Output.Tests!; // The result that stands.
-        var (caseId, part) = TestRun.ChoiceOf(asked.Name);
-        var (taken, first, others) = (Array.FindAll(all, x => TestRun.Takes(x, caseId, part)), FirstOf(asked, AnswerPlace.Tests), check.NotChecked!.Items!.Where(static x => x.What is UncheckedKind.Target or UncheckedKind.Debug).ToArray());
+        var choice = TestChoice.Of(asked.Name);
+        var (taken, first, others) = (Array.FindAll(all, choice.Takes), FirstOf(asked, AnswerPlace.Tests), check.NotChecked!.Items!.Where(static x => x.What is UncheckedKind.Target or UncheckedKind.Debug).ToArray());
         return answer with
         {
             NotChecked = others is [] ? null : AnswerList<NotCheckedItem>.Of(others),
             Name = asked.Name,
             Searched = asked.Name is null ? null : all.Length,
-            Tests = new(taken.Length, [.. taken.Skip(first - 1).Take(MostEntries).Select(x => new TestItem(x.Name, x.File, x.Line, all.Count(y => TestRun.Takes(y, null, x.Name)) == 1 ? null : x.CaseId))], first == 1 ? null : first),
+            Tests = new(taken.Length, [.. taken.Skip(first - 1).Take(MostEntries).Select(x => new TestItem(x.Name, x.File, x.Line, all.Count(new TestChoice(null, x.Name).Takes) == 1 ? null : x.CaseId))], first == 1 ? null : first),
         };
     }
 
