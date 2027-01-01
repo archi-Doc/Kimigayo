@@ -14,6 +14,10 @@ public class InheritedObjectCallTest(ITestOutputHelper output)
 {
     private const string Types = "open struct Base\n    public var value: i32 = 7\n    public func read(self: objref/Self) -> i32 => self.value\n    public func view(self: objref/Self) -> ref/i32 => self.value@ref\nstruct Leaf<T> : Base\n    public init() => ()\n";
 
+    private const string Conforming = "public contract Reads: ObjectPayload\n    func read(self: objref/Self) -> i32\n    func look(self: objref/Self) -> ref{self}/string\npublic group Uses\n    public func use<T>(v: objref/T) -> i32\n        T is Reads\n        return v.read()\nopen struct Base\n    Self is Reads\n    public let value: i32 = 7\n    public var name: string = \"base\"\n    public init() => ()\n    public virtual func read(self: objref/Self) -> i32 => self.value\n    public virtual func look(self: objref/Self) -> ref{self}/string => self.name@ref\n    public func run(self: objref/Self) -> i32 => Uses.use(self)\n";
+    private const string Override = "struct Leaf : Base\n    public let own: i32 = 9\n    public var word: string = \"leaf\"\n    public init() : base() => ()\n    override func read(self: objref/Self) -> i32 => self.own + base.read()\n    override func look(self: objref/Self) -> ref{self}/string => self.word@ref\n";
+    private const string Uses = "func use<T>(v: objref/T) -> i32\n    T is Reads\n    return v.read()\nfunc item<T>(v: objref/T) -> i32\n    T is Reads\n    let f = T.read\n    return f(v)\nfunc given<T>(v: objref/T, n: i32 = v.read()) -> i32\n    T is Reads\n    return n\nfunc look<T>(v: objref/T) -> ref{v}/string\n    T is Reads\n    return v.look()\nfunc shown<T>(v: objref/T, n: ref{v}/string = v.look()) -> ref{v}/string\n    T is Reads\n    return n\n";
+
     [Theory]
     [InlineData("Owner", "let owner = Leaf<i32>.init()@obj\nrequire owner.read() == 7 else => $abort(\"owner\")")]
     [InlineData("Rc", "let owner = Leaf<i32>.init()@rc\nrequire owner.read() == 7 else => $abort(\"rc\")")]
@@ -28,6 +32,24 @@ public class InheritedObjectCallTest(ITestOutputHelper output)
     [InlineData("Generic", "func read<T>(r: objref/Leaf<T>) -> i32\n    T is Owned\n    return r.read()\nlet owner = Leaf<i32>.init()@obj\nrequire read(owner@objref) == 7 else => $abort(\"generic\")")]
     public void SharedObjectBaseCallsUseTheOriginalHeaderAndLoan(string name, string body)
         => ScalarEmissionTest.EmitFixture("InheritedObject" + name, Types + body, string.Empty);
+
+    // SPEC 6.4.5, 8.6.2, 9.6.1 (PLAN G83, G3685): a base's member implements a requirement with an `objref/Self` receiver for the derived Type. The
+    // witness has the object's own header and its Loan covers the whole object: an override reaches its derived Fields, by a call, a Function
+    // Item, a default argument's call and the base's own generic use.
+    [Theory]
+    [InlineData("Plain", "struct Leaf : Base\n    public let own: i32 = 9\n    public init() : base() => ()\n", "require use<Leaf>(owner) == 7 else => $abort(\"plain\")\nrequire owner.own == 9 else => $abort(\"own\")\n")]
+    [InlineData("Override", Override, "require use<Leaf>(owner) == 16 else => $abort(\"call\")\nrequire item<Leaf>(owner) == 16 else => $abort(\"item\")\nrequire given<Leaf>(owner) == 16 else => $abort(\"default\")\nrequire owner.run() == 16 else => $abort(\"base code\")\nrequire use(owner@objref/Base) == 16 else => $abort(\"view\")\nlet whole = Base.init()@obj\nrequire use(whole@objref) == 7 else => $abort(\"base\")\n")]
+    [InlineData("Middle", "open struct Middle : Base\n    public let mid: i32 = 20\n    public init() : base() => ()\n    override func read(self: objref/Self) -> i32 => self.mid\nstruct Leaf : Middle\n    public let own: i32 = 30\n    public init() : base() => ()\n    override func read(self: objref/Self) -> i32 => self.own + base.read()\n", "require use<Leaf>(owner) == 50 else => $abort(\"leaf\")\nrequire use(owner@objref/Middle) == 50 else => $abort(\"view\")\nlet middle = Middle.init()@obj\nrequire use<Middle>(middle) == 20 else => $abort(\"middle\")\n")]
+    [InlineData("Lent", Override, "Console.writeLine(\"\\(look<Leaf>(owner)) \\(shown<Leaf>(owner))\")\nowner@objuniq.word = \"later\"\nConsole.writeLine(\"\\(look<Leaf>(owner)) \\(shown<Leaf>(owner))\")\n", "leaf leaf\nlater later\n")]
+    public void AnInheritedConformanceRunsItsMemberOnTheWholeObject(string name, string derived, string body, string output = "")
+        => ScalarEmissionTest.EmitFixture("InheritedObjectWitness" + name, Conforming + derived + Uses + "var owner = Leaf.init()@obj\n" + body, output);
+
+    // SPEC 6.4.5, 15.6.3: what the witness lends, called or in a default argument, keeps the whole object lent, its derived Fields included.
+    [Theory]
+    [InlineData("let kept = look<Leaf>(owner)\nowner@objuniq.word = \"later\"\nConsole.writeLine(kept)\n")]
+    [InlineData("let kept = shown<Leaf>(owner)\nowner@objuniq.word = \"later\"\nConsole.writeLine(kept)\n")]
+    public void AnInheritedConformancesResultKeepsTheObjectLent(string body)
+        => Assert.Equal("1*ComparisonLoanConflict_Kd", DiagnosticCorpus.RecordProfile(Conforming + Override + Uses + "var owner = Leaf.init()@obj\n" + body, "Application"));
 
     // SPEC 3.4.3, 9.6.1, 13.5.5 (E9, PLAN U7's R1; DECISIONS R5-M114): an inherited base getter and ref/Self method reached through
     // reference layers read the base subobject of the value or object below them, and a virtual call there dispatches on that object.
