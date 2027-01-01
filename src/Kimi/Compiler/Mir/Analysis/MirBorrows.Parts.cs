@@ -24,12 +24,18 @@ internal sealed partial class MirBorrows
     private PathPart[] parts = []; // By path.
 
     // The part of its root that a Place names, up to its first dereference or index other than a constant one.
-    private MirPlace Inline(MirPlace place)
+    private MirPlace Inline(MirPlace place) => this.Until(place, static x => x != MirStepClass.Inline);
+
+    // What its root owns that a Place names, up to its first borrow, raw Deref or index: an object that the root holds too (SPEC 3.4.1, 15.6.2).
+    private MirPlace Owned(MirPlace place) => this.Until(place, static x => x is not (MirStepClass.Inline or MirStepClass.Own));
+
+    // A Place before its first step of a class.
+    private MirPlace Until(MirPlace place, Predicate<MirStepClass> ends)
     {
         var count = this.placeSteps.Walk(place, reborrow: false, ref this.walk);
         for (var i = 0; i < count; i++)
         {
-            if (this.walk[i].Class != MirStepClass.Inline)
+            if (ends(this.walk[i].Class))
             {
                 return place with { Projection = this.walk[i].Prefix };
             }

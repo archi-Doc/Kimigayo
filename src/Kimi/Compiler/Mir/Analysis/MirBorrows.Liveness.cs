@@ -69,18 +69,12 @@ internal sealed partial class MirBorrows
         this.Work += statements.Length + this.body.Blocks.Length + this.touchCount;
     }
 
-    // A touch of the part that a Place names (Inline).
+    // A touch of the part that a Place names (Inline), where a Loan can stand in what the Place reaches by its owner (Owned).
     private void Mark(MirPlace place, byte flags)
     {
-        if (flags == 0 || place.Root < 0 || !this.holding[place.Root])
+        if (flags != 0 && place.Root >= 0 && this.holding[place.Root] && this.Holds(cases.KnownTypeOf(this.Owned(place))))
         {
-            return;
-        }
-
-        var part = this.Inline(place);
-        if (part.Projection == 0 || this.Holds(cases.KnownTypeOf(part)))
-        {
-            var path = moves.Find(part, out _);
+            var path = moves.Find(this.Inline(place), out _);
             this.Touched(path, moves.Paths[path].End, flags);
         }
     }
