@@ -3934,3 +3934,8 @@ public func main()
 - **Today:** accepted without the Warning.
 - **Cause:** the walk `MirTypes.Destruction` ends at 32 levels (`MirDepths`); `DeclaredDrop` answers "none seen" there.
 - **Why it is not fixed:** nobody nests Types forty deep. No harm: what the program does is the same, only the Warning is missing. (Q-1949, 2027-01-01)
+
+## UC313 A symbolic link put in the place of a document that is to be deleted, while `apply` writes
+
+- **Case:** while `apply` writes, and after the sources of the project were asked for, another program puts a symbolic link in the place of a document that is to be deleted. On Windows the deletion then takes the file that the link names and leaves the link. (`artifacts/units/f-repairs/q1945-rv/review.md`, second look, E4.)
+- **Why it is not fixed:** nobody replaces a source by a link in the milliseconds of a writing; a link that stands there before is no source that may be edited, and the writing is refused. (Q-1945, 2027-01-01)
