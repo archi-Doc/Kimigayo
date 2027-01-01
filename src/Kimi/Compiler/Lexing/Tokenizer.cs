@@ -1192,13 +1192,19 @@ EndOfFile:
 
                 default:
                     var word = this.span.Slice(i, TokenHelper.WordLength(this.span[i..]));
+                    var kind = TokenHelper.GetKeywordOrIdentifierKind(word);
                     if (ended && word is "of" && nesting > 0)
                     {
                         c = Constants.CommaChar; // The element Type follows the length.
                     }
+                    else if (kind is TokenKind.Is or TokenKind.Not or TokenKind.And or TokenKind.Or && this.tokenCount > 1 &&
+                        this.tokens[this.tokenCount - 2].Kind is TokenKind.Func or TokenKind.Struct or TokenKind.Enum or TokenKind.Contract)
+                    {
+                        c = Constants.CommaChar; // A requirement follows, in a declaration's list alone (SPEC F.5): a labeled `a<b and c>(d)` compares.
+                    }
                     else if (char.IsAsciiDigit(c)
                         ? ended || last is Constants.DotChar or Constants.ColonChar || (last == Constants.SlashChar && nesting == 0)
-                        : (ended && !this.span[..i].TrimEnd(Constants.SpaceChar).EndsWith("length")) || !IsTypeName(TokenHelper.GetKeywordOrIdentifierKind(word)))
+                        : (ended && !this.span[..i].TrimEnd(Constants.SpaceChar).EndsWith("length")) || !IsTypeName(kind))
                     {
                         return false;
                     }

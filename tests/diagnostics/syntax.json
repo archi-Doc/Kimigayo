@@ -820,6 +820,8 @@
     "Records": [ { "Code": "ExpectedSyntax_Kd", "Form": "Comma", "At": "is Copy", "Length": 2, "Found": "is" } ] },
   { "Name": "slot-requirement-twice", "Source": "func f<T is Copy is Owned>(x: T) -> i32 => 1\nConsole.writeLine(\"\\(f(1))\")\n", "Intended": "a slot takes one requirement; several are joined by 'and'",
     "Records": [ { "Code": "ExpectedSyntax_Kd", "Form": "Comma", "At": "is Owned", "Length": 2, "Found": "is" } ] },
+  { "Name": "slot-requirement-in-a-call", "Source": "func f<T>(x: T) -> i32 => 1\npublic func main()\n    let r = f<i32 is Copy>(7)\n", "Intended": "a requirement stands in a declaration's list alone (SPEC F.5): in an expression 'is' ends the list, so the '<' compares (SPEC F.9.3)",
+    "Records": [ { "Code": "ExpectedSyntax_Kd", "Form": "Expression", "At": "i32 is Copy", "Length": 3, "Found": "i32" }, { "Code": "ChainedComparison_Kd", "At": "is Copy", "Length": 2 }, { "Code": "ChainedComparison_Kd", "At": ">(7", "Length": 1 } ] },
   { "Name": "nested-type-arguments-empty-closer", "Source": "func f<T>(x: T)\n    T is Array <Array <>>\n    ()\nConsole.writeLine(\"hi\")\n", "Intended": "an empty nested Type argument list closed by '>>' is blamed once; the Constraint around it rests on the Error",
     "Records": [ { "Code": "ExpectedSyntax_Kd", "Form": "Type", "At": ">>", "Found": ">>" } ] },
   { "Name": "switch-nonexhaustive-unselected", "Source": "#switch\n    #case false\n        Console.writeLine(\"a\")\nConsole.writeLine(\"hi\")\n", "Intended": "a #switch that selects no arm is reported once over its Case Group; the group stands for that Error, so Binding adds nothing",
