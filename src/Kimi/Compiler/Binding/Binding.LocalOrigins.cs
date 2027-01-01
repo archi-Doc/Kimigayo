@@ -148,21 +148,6 @@ public sealed partial class Binding
     private bool InitializerInfers(BoundOrigin origin, Koto use, VariableKoto local)
         => origin is { Kind: OriginKind.Inference, Open: false } && ReferenceEquals(this.OpenInitializer(origin, use), local);
 
-    // SPEC 15.4.4: whether `origin`, or an operand of the meet that it is, is a Name of an annotation whose initializer is open, a local input from the declaration
-    // on (DeclaredRegion): what a comparison requires of it bounds it, as every later relation does, where another Origin of the annotation takes its declaration's fit.
-    private bool OpensAsLocalInput(BoundOrigin origin, Koto use)
-    {
-        for (var i = 0; i < origin.Operands.Count; i++)
-        {
-            if (this.OpensAsLocalInput(origin.Operands[i], use))
-            {
-                return true;
-            }
-        }
-
-        return this.OpenInitializer(origin, use) is not null && NamedInInput(origin.Binder!) && this.Declares(origin.Binder!);
-    }
-
     // Whether an open initializer, whichever local's, infers `origin`, an Origin written in it (OpenInitializer at its own binder): it still gives it bounds.
     private bool InitializerForms(BoundOrigin origin)
         => origin is { Kind: OriginKind.Inference, Open: false, Binder: { } binder } && this.OpenInitializer(origin, binder) is not null;
@@ -192,15 +177,15 @@ public sealed partial class Binding
     // (RecordReplacedRows). `slot` is the local's next region slot (BindVariableCore). A body inside the initializer bounds an Origin by its rows
     // over it, read first: each with what that body, by now bound and classified, publishes of its longer end (PublishedBound; SPEC 15.8.2;
     // PLAN G2269), and leaves it as a row of the local's own body (BoundInitializerOrigin): that body's chains lead on from it through a `var` local's region, while the nested
-    // body's own row, which reads the region as its value, holds wherever they lead (15.6.5); but an input of the local's Function Type, fixed for every call, takes no bound of such a body
-    // (OpensAsLocalInput; 15.6.5: PLAN G2841 for the others). `begin` is the obligations' count before the local's declaration bound: a set Type written in the initializer is bound
+    // body's own row, which reads the region as its value, holds wherever they lead (15.6.5: PLAN G2841).
+    // `begin` is the obligations' count before the local's declaration bound: a set Type written in the initializer is bound
     // with the declaration's sets (SPEC 15.4.4), before the initializer, and forms its published conditions there.
     private BoundType ResolveInitializerOrigins(BoundType type, OriginDeclaration declaration, VariableKoto local, BindingScope scope, int begin, ref int slot)
     {
         for (var i = begin; i < this.obligations.Count; i++)
         {
             var row = this.obligations[i];
-            if (InnerBoundEnd(row) is { } omitted && this.InitializerInfers(omitted, row.Use, local) && !this.OpensAsLocalInput(omitted, row.Use) && this.PublishedBound(row) is { } published)
+            if (InnerBoundEnd(row) is { } omitted && this.InitializerInfers(omitted, row.Use, local) && this.PublishedBound(row) is { } published)
             {
                 this.BoundInitializerOrigin(local, omitted, published, row.Use, row.Cases.Fixed, row.Own);
             }
@@ -276,12 +261,11 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 15.4.4: the region `slot` of `local`, with its row, that `variable`, an Origin its declaration leaves open, becomes: an
     // Origin its initializer infers, a slot its annotation omits or one an equality fixes (FixedRegion). The one formation of such a region,
-    // which publishes whether a declared Name stands for it (LocalRegion.Named), and whether that Name stands in an input (BoundOrigin.IsLocalInput).
+    // which publishes whether a declared Name stands for it (LocalRegion.Named).
     private BoundOrigin DeclaredRegion(Koto local, int slot, RegionRow row, BoundOrigin variable)
     {
-        var named = this.Declares(variable.Binder!);
-        var region = this.LocalRegionSlot(local, named && NamedInInput(variable.Binder!) ? BoundOrigin.LocalInputSlot(slot) : slot, row);
-        this.Region(region)!.Named = named;
+        var region = this.LocalRegionSlot(local, slot, row);
+        this.Region(region)!.Named = this.Declares(variable.Binder!);
         return region;
     }
 

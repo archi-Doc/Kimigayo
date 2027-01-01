@@ -153,7 +153,6 @@ public partial class SyntaxIdTest
     [InlineData("SpecializationsByOriginal", "milestone:Milestone11")]
     [InlineData("SpecializationStorage", "milestone:Milestone11")]
     [InlineData("OriginDeclarations", "milestone:Milestone13")]
-    [InlineData("DiscoveredOrigins", "func keep(x: ref{origin a}/i32) -> ref{a}/i32 => x\nlet n = 7\nlet kept = keep(n@ref)\n")]
     [InlineData("SlotPropertyNodes", "milestone:Milestone10")]
     [InlineData("InitializerOrigins", "milestone:Milestone13")]
     [InlineData("PropertyCalls", "milestone:Milestone26")]

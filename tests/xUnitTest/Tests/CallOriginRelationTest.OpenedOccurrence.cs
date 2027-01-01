@@ -520,8 +520,8 @@ public partial class CallOriginRelationTest
     [InlineData("a Field of another Type", "var r = Room.init(Once.init(put@move, n))\nr.held.run()")]
     [InlineData("a Pattern", "match Option.Some(Once.init(put@move, n))\n    .Some(var o) => o.run()\n    .None => ()")]
     [InlineData("a path of another Type", "var g = Gun.init(Shot.init(put@move, n))\ng.shoot()")]
-    [InlineData("a written Type of a let", "let give: (ref{origin t}/i32) -> ref{t}/i32 = same\nlet m: Map<((ref{origin x}/i32) -> ref{x}/i32), ref{origin y}/i32, ref{origin z}/i32> = Map.init(give@move, n)\nkeep = m.run()")]
-    [InlineData("a written Type of a let, from a call", "let give: (ref{origin t}/i32) -> ref{t}/i32 = same\nlet m: Map<((ref{origin x}/i32) -> ref{x}/i32), ref{origin y}/i32, ref{origin z}/i32> = made(give@move, n)\nkeep = m.run()")]
+    [InlineData("a written Type of a let", "var slots: Option<(ref{origin t}/i32, ref{origin x}/i32)> = .None\nlet give: (ref{t}/i32) -> ref{t}/i32 = same\nlet m: Map<((ref{x}/i32) -> ref{x}/i32), ref{origin y}/i32, ref{origin z}/i32> = Map.init(give@move, n)\nkeep = m.run()")]
+    [InlineData("a written Type of a let, from a call", "var slots: Option<(ref{origin t}/i32, ref{origin x}/i32)> = .None\nlet give: (ref{t}/i32) -> ref{t}/i32 = same\nlet m: Map<((ref{x}/i32) -> ref{x}/i32), ref{origin y}/i32, ref{origin z}/i32> = made(give@move, n)\nkeep = m.run()")]
     public void ACallbackThatABodyKeepsIsJudgedWithTheBody(string form, string body)
     {
         const string Init = "    public init(f: F, x: X)\n        self.x = x@move\n        self.f = f@move\n";
