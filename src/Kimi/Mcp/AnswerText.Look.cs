@@ -139,13 +139,14 @@ internal static partial class AnswerText
     {
         if (x.Line is null)
         {
-            return x.File + (x.Declarations is null ? string.Empty : ForTests(x.ForTests)) + ": " + (x switch
+            var said = x switch
             {
                 { Unread: UnreadReason.NotUtf8 } => "not read: it is no UTF-8 text",
                 { Unread: not null } => "not read: it could not be read",
                 { Declarations: null } => "it has syntax errors, so a declaration may be missing",
                 _ => (x.Declarations == 0 ? "no declarations" : Number(x.Declarations.Value, "declaration")) + (x.SyntaxErrors is null ? string.Empty : ". It has syntax errors, so a declaration may be missing"),
-            });
+            };
+            return $"{x.File}{(x.Declarations is null ? string.Empty : ForTests(x.ForTests))}: {said}";
         }
 
         var text = new StringBuilder(named == true ? x.File + ":" : string.Empty).Append(Lines(x.Line.Value, x.EndLine!.Value)).Append(' ');

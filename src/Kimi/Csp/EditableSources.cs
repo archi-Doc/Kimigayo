@@ -45,7 +45,7 @@ internal sealed class EditableSources
     /// <summary>Tells whether a name is that of a module which the project's sources can name: the library's, or the reference name of a dependency (SPEC 18.4.1).</summary>
     /// <param name="name">The name.</param>
     /// <returns><see langword="true"/> when it is.</returns>
-    public bool IsModule(string name) => name == "Kimi" || this.project?.ProjectFile is { } file && (file.Dependencies.ContainsKey(name) || file.TestDependencies.ContainsKey(name));
+    public bool IsModule(string name) => name == "Kimi" || (this.project?.ProjectFile is { } file && (file.Dependencies.ContainsKey(name) || file.TestDependencies.ContainsKey(name)));
 
     /// <summary>Tells why a file may not be edited.</summary>
     /// <param name="file">The file.</param>

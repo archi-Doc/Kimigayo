@@ -57,6 +57,115 @@ public sealed class McpLookTest : IDisposable
         this.Write("Shop/tests/BoxTest.kimi", "#Test\nfunc readsItsValue()\n    $expect(Box<i32>.init(3).value == 3)\n");
     }
 
+    // The other questions, and what each is answered from its list on.
+    public static TheoryData<string, string> Questions { get; } = new()
+    {
+        {
+            """{"place":{"declaration":"Box"}}""",
+            """
+            OUTLINE (5) of Box: what is declared here. What it has from Contracts and a base is not listed.
+            Box.kimi:4-16 "declaration":"Box"
+              /// One value, shared by its readers. (1 more line)
+              public struct Box<T>
+                  T is Copy
+                  Self is Describe when T is Describe
+            Box.kimi:8-9 "declaration":"Box.value"
+              public var value: T
+                  private set
+            Box.kimi:10-11 "declaration":"Box.init"
+              public init(value: T)
+            Box.kimi:13-14 "declaration":"Box.describe", under Self is Describe when T is Describe
+              /// What the value says of itself.
+              public func describe(self: ref/Self) -> string
+            Box.kimi:15-16 "declaration":"Box.reset", private
+              func reset(self: uniq/Self, value: T)
+
+            """
+        },
+        {
+            """{"name":"Tax"}""",
+            """
+            OUTLINE, Names that contain Tax (1): none of the 8 declarations that could be read in the 4 sources of the project, excluded ones included. Capital and small letters are different. Local variables and parameters have no entry; the library and the dependencies were not searched.
+            Old.kimi: not read: it is no UTF-8 text
+
+            """
+        },
+        {
+            """{"name":"value","place":{"document":"Box.kimi"},"detail":"minimal"}""",
+            """
+            OUTLINE, Names that contain value (1): 1 of the 7 declarations that could be read in Box.kimi, excluded ones included. Comments are not shown. Capital and small letters are different. Local variables and parameters have no entry; nothing else was searched.
+            Box.kimi:8-9 "declaration":"Box.value"
+              public var value: T
+                  private set
+
+            """
+        },
+        {
+            """{"place":{"document":"Paths.kimi"}}""",
+            """
+            OUTLINE (3) of Paths.kimi. It has syntax errors, so a declaration may be missing.
+            1-2 "declaration":"home", document-local, EXCLUDED by #if linux, line 1
+              func home() -> string
+            4-5 "declaration":"join", document-local; its header has a syntax error, so what is shown of it is a guess
+              func join(a: string, b) -> string
+            7-9 "declaration":"temp", document-local, EXCLUDED by #if widnows, line 7, which an Error keeps from selecting
+              /// Where a program may leave a file.
+              func temp() -> string
+
+            """
+        },
+        {
+            """{"place":{"document":"Paths.kimi"},"want":"text"}""",
+            """
+            TEXT (9) of Paths.kimi, by lines. EXCLUDED: 2 by #if linux, line 1; 8-9 by #if widnows, line 7, which an Error keeps from selecting.
+            1 | #if linux
+            2 | func home() -> string => "/home"
+            3 |
+            4 | func join(a: string, b) -> string
+            5 |     "\(a)/\(b)"
+            6 |
+            7 | #if widnows
+            8 | /// Where a program may leave a file.
+            9 | func temp() -> string => "C:/temp"
+
+            """
+        },
+        {
+            """{"place":{"declaration":"Box.describe"}}""",
+            """
+            TEXT (2) of Box.describe in Box.kimi, by lines.
+            13 |         /// What the value says of itself.
+            14 |         public func describe(self: ref/Self) -> string => self.value.describe()
+
+            """
+        },
+        {
+            """{"place":{"declaration":"Box.reset","part":"body","quote":"value = v"}}""",
+            """
+            TEXT (1) of the lines of the quotation in the body of Box.reset in Box.kimi, by lines.
+            16 |         self.value = value
+
+            """
+        },
+        {
+            """{"name":"readsIt"}""",
+            """
+            OUTLINE, Names that contain readsIt (2): 1 of the 8 declarations that could be read in the 4 sources of the project, excluded ones included. Capital and small letters are different. Local variables and parameters have no entry; the library and the dependencies were not searched.
+            tests/BoxTest.kimi:1-3 "declaration":"readsItsValue", for tests alone, document-local
+              #Test
+              func readsItsValue()
+            Old.kimi: not read: it is no UTF-8 text
+
+            """
+        },
+        {
+            """{"name":"value","place":{"declaration":"Box.reset"}}""",
+            "OUTLINE, Names that contain value (0): none of the 1 declaration that could be read in Box.reset in Box.kimi, excluded ones included. Capital and small letters are different. Local variables and parameters have no entry; nothing else was searched.\n"
+        },
+        { """{"place":{"document":"Notes.kimi"}}""", "OUTLINE of Notes.kimi: no declaration stands there.\n" },
+        { """{"place":{"document":"Empty.kimi"},"want":"text"}""", "TEXT of Empty.kimi: it is empty.\n" },
+    };
+
     public void Dispose() => Directory.Delete(this.directory, true);
 
     // The whole text of the first question, as an AI reads it, behind a change of a file that it was told of.
@@ -101,103 +210,8 @@ public sealed class McpLookTest : IDisposable
         Assert.False(json.GetProperty("checked").GetBoolean());
     }
 
-    // What the other questions say, each from its list on.
     [Theory]
-    [InlineData(
-        """{"place":{"declaration":"Box"}}""",
-        """
-        OUTLINE (5) of Box: what is declared here. What it has from Contracts and a base is not listed.
-        Box.kimi:4-16 "declaration":"Box"
-          /// One value, shared by its readers. (1 more line)
-          public struct Box<T>
-              T is Copy
-              Self is Describe when T is Describe
-        Box.kimi:8-9 "declaration":"Box.value"
-          public var value: T
-              private set
-        Box.kimi:10-11 "declaration":"Box.init"
-          public init(value: T)
-        Box.kimi:13-14 "declaration":"Box.describe", under Self is Describe when T is Describe
-          /// What the value says of itself.
-          public func describe(self: ref/Self) -> string
-        Box.kimi:15-16 "declaration":"Box.reset", private
-          func reset(self: uniq/Self, value: T)
-
-        """)]
-    [InlineData(
-        """{"name":"Tax"}""",
-        """
-        OUTLINE, Names that contain Tax (1): none of the 8 declarations that could be read in the 4 sources of the project, excluded ones included. Capital and small letters are different. Local variables and parameters have no entry; the library and the dependencies were not searched.
-        Old.kimi: not read: it is no UTF-8 text
-
-        """)]
-    [InlineData(
-        """{"name":"value","place":{"document":"Box.kimi"},"detail":"minimal"}""",
-        """
-        OUTLINE, Names that contain value (1): 1 of the 7 declarations that could be read in Box.kimi, excluded ones included. Comments are not shown. Capital and small letters are different. Local variables and parameters have no entry; nothing else was searched.
-        Box.kimi:8-9 "declaration":"Box.value"
-          public var value: T
-              private set
-
-        """)]
-    [InlineData(
-        """{"place":{"document":"Paths.kimi"}}""",
-        """
-        OUTLINE (3) of Paths.kimi. It has syntax errors, so a declaration may be missing.
-        1-2 "declaration":"home", document-local, EXCLUDED by #if linux, line 1
-          func home() -> string
-        4-5 "declaration":"join", document-local; its header has a syntax error, so what is shown of it is a guess
-          func join(a: string, b) -> string
-        7-9 "declaration":"temp", document-local, EXCLUDED by #if widnows, line 7, which an Error keeps from selecting
-          /// Where a program may leave a file.
-          func temp() -> string
-
-        """)]
-    [InlineData(
-        """{"place":{"document":"Paths.kimi"},"want":"text"}""",
-        """
-        TEXT (9) of Paths.kimi, by lines. EXCLUDED: 2 by #if linux, line 1; 8-9 by #if widnows, line 7, which an Error keeps from selecting.
-        1 | #if linux
-        2 | func home() -> string => "/home"
-        3 |
-        4 | func join(a: string, b) -> string
-        5 |     "\(a)/\(b)"
-        6 |
-        7 | #if widnows
-        8 | /// Where a program may leave a file.
-        9 | func temp() -> string => "C:/temp"
-
-        """)]
-    [InlineData(
-        """{"place":{"declaration":"Box.describe"}}""",
-        """
-        TEXT (2) of Box.describe in Box.kimi, by lines.
-        13 |         /// What the value says of itself.
-        14 |         public func describe(self: ref/Self) -> string => self.value.describe()
-
-        """)]
-    [InlineData(
-        """{"place":{"declaration":"Box.reset","part":"body","quote":"value = v"}}""",
-        """
-        TEXT (1) of the lines of the quotation in the body of Box.reset in Box.kimi, by lines.
-        16 |         self.value = value
-
-        """)]
-    [InlineData(
-        """{"name":"readsIt"}""",
-        """
-        OUTLINE, Names that contain readsIt (2): 1 of the 8 declarations that could be read in the 4 sources of the project, excluded ones included. Capital and small letters are different. Local variables and parameters have no entry; the library and the dependencies were not searched.
-        tests/BoxTest.kimi:1-3 "declaration":"readsItsValue", for tests alone, document-local
-          #Test
-          func readsItsValue()
-        Old.kimi: not read: it is no UTF-8 text
-
-        """)]
-    [InlineData(
-        """{"name":"value","place":{"declaration":"Box.reset"}}""",
-        "OUTLINE, Names that contain value (0): none of the 1 declaration that could be read in Box.reset in Box.kimi, excluded ones included. Capital and small letters are different. Local variables and parameters have no entry; nothing else was searched.\n")]
-    [InlineData("""{"place":{"document":"Notes.kimi"}}""", "OUTLINE of Notes.kimi: no declaration stands there.\n")]
-    [InlineData("""{"place":{"document":"Empty.kimi"},"want":"text"}""", "TEXT of Empty.kimi: it is empty.\n")]
+    [MemberData(nameof(Questions))]
     public async Task AQuestionIsAnsweredSo(string asked, string expected)
     {
         this.Write("Shop/Box.kimi", Box);
@@ -210,7 +224,6 @@ public sealed class McpLookTest : IDisposable
         }
 
         await using var client = new McpTestClient(this.At("Shop"));
-
         var (_, answer) = await client.LookAsync(JsonElement.Parse(asked));
         Assert.Equal(expected.ReplaceLineEndings("\n"), Below(answer));
     }

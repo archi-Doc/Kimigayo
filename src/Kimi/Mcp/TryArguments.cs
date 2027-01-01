@@ -27,7 +27,7 @@ internal readonly record struct ToolArgument(string Name, JsonElement Value)
     /// <exception cref="TryException">It is none.</exception>
     public string Text => this.Value.ValueKind == JsonValueKind.String ? this.Value.GetString()! : throw this.Bad("a text");
 
-    /// <summary>Gets true or false.</summary>
+    /// <summary>Gets a value indicating whether it is true.</summary>
     /// <exception cref="TryException">It is neither.</exception>
     public bool Flag => this.Value.ValueKind switch { JsonValueKind.True => true, JsonValueKind.False => false, _ => throw this.Bad("true or false") };
 

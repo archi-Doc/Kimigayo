@@ -205,8 +205,9 @@ public sealed class OutlineTest
                 {
                 }
 
+                var premise = head is SyntaxFormKoto { Akind: KotoKind.ConditionalConformance } block ? text[block.Span.Start..block.Operands[1].Span.End] : null;
                 _ = entry.Premise is null ? 0 : Interlocked.Increment(ref counts[3]);
-                Check(entry.Excluded is not null || entry.Premise is not null == (head?.Akind == KotoKind.ConditionalConformance) && (entry.Premise is null || Same(entry.Premise.Text, text[head!.Span.Start..((SyntaxFormKoto)head).Operands[1].Span.End])), $"{called}: under {entry.Premise?.Text}");
+                Check(entry.Excluded is not null || (premise is null ? entry.Premise is null : entry.Premise is { } told && Same(told.Text, premise)), $"{called}: under {entry.Premise?.Text}");
             }
 
             if (entry.Declaration is null)
@@ -220,7 +221,7 @@ public sealed class OutlineTest
             var (failure, place) = project.Find(entry.Document is null ? null : At("p.kimi"), entry.Declaration);
             Check(place?.Declaration!.Written.Header == record.Header, $"{called}: {entry.Declaration} means {failure?.Reason.ToString() ?? place!.Declaration!.Called}");
             var (changes, _) = session.Prepare(state, [new DocumentEdit.Declared(state.Input, entry.Declaration, DeclarationPart.Signature, null, "x")]);
-            Check(changes.Failures is [{ Reason: EditReason.EndUnsure or EditReason.PartGuessed, Places: [var shown] }] || changes.Changes is [{ Edits: [var edit] }] && edit.Start == record.Header && edit.End == record.SignatureEnd, $"{called}: an edit of {entry.Declaration} means another");
+            Check(changes.Failures is [{ Reason: EditReason.EndUnsure or EditReason.PartGuessed, Places: [var shown] }] || (changes.Changes is [{ Edits: [var edit] }] && edit.Start == record.Header && edit.End == record.SignatureEnd), $"{called}: an edit of {entry.Declaration} means another");
         }
 
         return differences;
