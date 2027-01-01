@@ -2143,6 +2143,8 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G4357** (HARM, an internal error: A declaration that writes a stored part itself and forgets what the wrapper asks gets `CheckFaulted_Kd` beside its `UnprovenConstraint_Kd`) by Q-1998 (W-790, DECISIONS R7-M940).
   - **G4406** (HARM, an internal error: A stored part whose Type only a callable's signature names faults where the same declaration keeps one more projection) by Q-1998 (W-790, DECISIONS R7-M940).
   - **G1344** (INVALID accepted without harm, `bound-i`; everyday VALID programs refused, 17 forms, `matchlocal/design.md`; the surplus record) by Q-1996 (W-791, DECISIONS R7-M945).
+  - **G4332** (dev reads a requirement on an ordinary Type slot in two places) by Q-2003 (W-792, DECISIONS R7-M947).
+  - **G4401** (An error about a value whose Type holds an omitted Origin of a slot with a requirement prints the whole slot) by Q-2003 (W-792).
   - **G4286** (harm: a wrong value at O0 and O2; over a pair `s/T` one instance of a generic function ran another's code) by Q-1929 (W-778, DECISIONS R7-M909): row `FunctionCodegenTest.ATupleOverAPairsTargetHasItsShimInEachInstance`.
   - **G4280** (harm: an internal error on a VALID program: `n + 1` ended in `CheckFaulted_Kd`) by Q-1928 (W-778, DECISIONS R7-M910).
   - **G4252** (harm: freed text at O0 and O2; what the proof of a Constraint relates inside a nested body was never told to the outer judgement) by Q-1912 (W-778, DECISIONS R7-M898); what is left of it is G4306.
