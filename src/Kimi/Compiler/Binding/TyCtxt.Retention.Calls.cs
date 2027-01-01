@@ -45,11 +45,10 @@ internal sealed partial class TyCtxt
 
     // HandedCallables' answers per interned Type (the callables, and the parts left unentered past HandedBound: [] within it), kept as the
     // retentions are, and its walk's scratch.
-    private readonly Dictionary<BoundType, (BoundType[] Callables, BoundType[] Past, BoundType[] Bounded, BoundType[] Hidden, BoundType[] Open)> handedCallables = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<BoundType, (BoundType[] Callables, BoundType[] Past, BoundType[] Bounded, BoundType[] Hidden)> handedCallables = new(ReferenceEqualityComparer.Instance);
     private readonly List<BoundType> handedFound = new();
     private readonly List<BoundType> handedBounded = new(); // The declared Types met whose declaration states a callable of its arguments (States), empty between queries.
     private readonly HashSet<BoundType> handedHidden = new(ReferenceEqualityComparer.Instance); // The projections met, and the parts left past the bound that have an abstract part: HandedFunctions asks its reader's view of each. Empty between queries.
-    private readonly List<BoundType> handedOpen = []; // OpenTargets' answer while HandedCallables walks.
     private readonly Dictionary<BoundType, int> handedSeen = new(ReferenceEqualityComparer.Instance); // Each part's shallowest depth (Binding.Enters).
     private readonly Dictionary<BoundType, bool> handedPast = new(ReferenceEqualityComparer.Instance); // HandedPast's answers, per query.
     private readonly HashSet<BoundType> handedRead = new(ReferenceEqualityComparer.Instance); // The Types HandedFunctions has read, per query.
@@ -304,23 +303,14 @@ internal sealed partial class TyCtxt
             known = (this.handedFound.Count == 0 ? [] : [.. this.handedFound],
                 !Binding.Past(this.handedSeen, HandedBound) ? [] : [.. this.handedSeen.Where(static x => x.Value > HandedBound).Select(static x => x.Key)],
                 this.handedBounded.Count == 0 ? [] : [.. this.handedBounded],
-                this.handedHidden.Count == 0 ? [] : [.. this.handedHidden],
-                this.handedOpen.Count == 0 ? [] : [.. this.handedOpen]);
+                this.handedHidden.Count == 0 ? [] : [.. this.handedHidden]);
             this.handedCallables.Add(type, known);
             this.handedBounded.Clear();
             this.handedHidden.Clear();
-            this.handedOpen.Clear();
         }
 
         past = known.Past;
         return known.Callables;
-    }
-
-    // The open Types at any depth of a Type behind an object layer (SPEC 6.4): another Type may stand there, whose overrides and `drop` no one sees who has the value.
-    internal ReadOnlySpan<BoundType> OpenTargets(BoundType type)
-    {
-        _ = this.HandedCallables(type, out _);
-        return this.handedCallables[type].Open;
     }
 
     // The Function parts of a Type (HandedCallables) and, in place of each Closure it holds, those of that Closure's environment as its body
@@ -1179,11 +1169,6 @@ internal sealed partial class TyCtxt
         if (type.Kind is BoundTypeKind.AssociatedProjection or BoundTypeKind.TargetProjection)
         {
             this.handedHidden.Add(type);
-        }
-
-        if (!met && type is { Kind: BoundTypeKind.Semantics, Components: [{ Symbol: { } declared } open] } && Binding.IsObjectSemantics(type.Semantics) && Binding.IsOpenStruct(declared.Declaration))
-        {
-            this.handedOpen.Add(open);
         }
 
         this.Handed(target, depth + 1);

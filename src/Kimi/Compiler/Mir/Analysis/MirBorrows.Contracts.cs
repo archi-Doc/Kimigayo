@@ -60,17 +60,17 @@ internal sealed partial class MirBorrows
     /// <summary>Forms the graph of one `drop` body that a destruction runs, or of an erased one. No one sees what an erased one does, so the part's
     /// names are one group; a group is decided as at a call.</summary>
     /// <param name="drop">The `drop`; null for an erased destruction.</param>
-    /// <param name="part">The part of the destroyed Place's Type that it destroys, numbered with it.</param>
-    /// <param name="whole">The Place's Type, numbered (<see cref="TyCtxt.Numbered"/>).</param>
-    /// <param name="type">The Place's Type as the body has it.</param>
+    /// <param name="part">The part of the destroyed Place's Type that it destroys, numbered with it (<see cref="TyCtxt.Numbered"/>).</param>
+    /// <param name="whole">The Place's Type.</param>
     /// <param name="site">The Drop's site.</param>
     /// <returns>The graph's number, for <see cref="Flow(int)"/>.</returns>
-    internal int FormFlow(BindingSymbol? drop, BoundType part, BoundType whole, BoundType type, SourceRef site)
+    internal int FormFlow(BindingSymbol? drop, BoundType part, BoundType whole, SourceRef site)
     {
         var subst = drop is null ? null : types.Synthesized(drop, part, [], []);
         var contract = drop is null ? ContractFlow.None : types.Premises(drop, subst, this.body.Key.Decl, cases.View);
         var row = this.contracts.Flow(this.program, contract);
         var first = this.graphNodes.Count;
+        var numbered = types.Numbered(whole);
         var places = types.Positions(part);
         var behind = contract.Origins.IsEmpty ? default : types.ComponentPositions(contract.Type(0), 0); // Behind the layer of `self: uniq/Self`.
         if (!contract.Origins.IsEmpty && behind.Count != places.Length)
@@ -90,7 +90,7 @@ internal sealed partial class MirBorrows
 
             this.graphNodes.Add(origin is not null && this.Stays(origin) ? node : (short)-1);
             this.graphBits.Add((places[p].Takes, places[p].Many));
-            this.AddStanding(origin, whole);
+            this.AddStanding(origin, numbered);
         }
 
         this.graphStarts.Add(0);
@@ -101,11 +101,11 @@ internal sealed partial class MirBorrows
         if (drop is null)
         {
             this.GatherNodes(first);
-            this.AddErased(places, type, site);
+            this.AddErased(places, whole, site);
         }
         else
         {
-            this.AddUnseen(row, (type, subst), site);
+            this.AddUnseen(row, (whole, subst), site);
             this.AddEdges(contract, this.contracts.Decide(row, this.unseenPairs, this.barredPairs), first);
         }
 
@@ -386,7 +386,7 @@ internal sealed partial class MirBorrows
             this.contracts.AddFormed(this.program, this.body, this.view, this.formedPairs);
             if (this.body.Key.Decl is { } definition && !types.IsNested(definition))
             {
-                types.AddGiven(definition, cases.View, this.formedPairs);
+                types.AddGiven(definition, this.body.Key.Body, cases.View, this.formedPairs);
             }
 
             this.origins.BeginReaches(this.body, this.view, CollectionsMarshal.AsSpan(this.formedPairs), site);

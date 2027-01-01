@@ -527,7 +527,7 @@ public sealed partial class Binding
         {
             foreach (var fact in scope.Constraints?.Facts ?? [])
             {
-                if (RequiredBy(fact) is not { } required || this.Instantiated(scope.Constraints!.StatedSubject(fact), types) is not { } subject || this.Instantiated(scope.Constraints.Stated(required), types) is not { } asked)
+                if (RequiredBy(fact) is not { } required || Form(scope.Constraints!.StatedSubject(fact)) is not { } subject || Form(scope.Constraints.Stated(required)) is not { } asked)
                 {
                     continue;
                 }
@@ -542,6 +542,9 @@ public sealed partial class Binding
 
         return groups;
 
+        // A known Self's projection in the form that it has in the signature (InView).
+        BoundType? Form(BoundType type) => this.Instantiated(type, types) is { } form ? this.KnownForm(form, view.Premises!) : null;
+
         void Add(List<BoundOrigin> names)
         {
             if (names.Count > 1)
@@ -551,10 +554,10 @@ public sealed partial class Binding
         }
     }
 
-    // The groups of the Types in a Type that show no code: an abstract one's names, with those of the form that the premises of the asking body give it, and an open one's.
+    // The groups of the abstract Types that stand in a Type: the names of each, with those of the form that the premises of the asking body give it.
     private List<List<BoundOrigin>> AbstractNames(BoundType type, RetentionView view)
     {
-        var groups = Array.ConvertAll(this.types.OpenTargets(type).ToArray(), open => this.NamesOf(open).Distinct().ToList()).ToList();
+        var groups = new List<List<BoundOrigin>>();
         foreach (var place in this.Positions(type).ToArray())
         {
             if (place.Hidden is { } hidden)

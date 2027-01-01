@@ -105,18 +105,19 @@ internal sealed partial class TyCtxt
         => this.ValueContract(callee, signature, binding.EffectPremises(owner), view);
 
     /// <summary>Adds what a body knows of the names that it is given (SPEC 15.6.4): each that its declaration lets outlive another, and, as one, those of each thing that may bring code which the body does not see, for whoever
-    /// calls may know them as one: an abstract Type, an open one or a Function Type in the Type of a parameter, or a premise (Binding.AbstractNames, HandedBy). Its result is not given to it.</summary>
+    /// calls may know them as one: an abstract Type or a Function Type in the Type of a parameter, or a premise (Binding.AbstractNames, HandedBy). Its result is not given to it.</summary>
     /// <param name="definition">The definition whose body asks, which is nested in no other.</param>
+    /// <param name="body">Its body.</param>
     /// <param name="cases">The Semantics case it is read in.</param>
     /// <param name="pairs">What receives them: a Loan at the first may come to the second where the third leads there.</param>
-    internal void AddGiven(BindingSymbol definition, ReadOnlySpan<PairCase> cases, List<(BoundOrigin From, BoundOrigin To, BoundOrigin With)> pairs)
+    internal void AddGiven(BindingSymbol definition, ExecutableBody body, ReadOnlySpan<PairCase> cases, List<(BoundOrigin From, BoundOrigin To, BoundOrigin With)> pairs)
     {
         var flow = this.Premises(definition, null, definition, cases);
         for (var from = 0; from < flow.Origins.Length; from++)
         {
             for (var to = 0; to < flow.Origins.Length; to++)
             {
-                if (from != to && flow.Has(flow.Rows, from, to))
+                if (from != to && flow.Has(flow.Rows, from, to) && Known(flow.Origins[from]) && Known(flow.Origins[to]))
                 {
                     pairs.Add((flow.Origins[from], flow.Origins[to], flow.Origins[to]));
                 }
@@ -137,13 +138,16 @@ internal sealed partial class TyCtxt
         groups.AddRange(this.HandedBy(this.InputsInView(inputs, view), BoundType.Unit, null, null, view).Select(x => binding.NamesOf(x.Signature).Concat(x.Instance is { } value ? binding.NamesOf(value) : []).Distinct().ToList()));
         foreach (var group in groups)
         {
-            _ = group.RemoveAll(x => x.OwnedType is { } hidden && !this.Carries(hidden, definition));
+            _ = group.RemoveAll(x => !Known(x));
             for (var i = 0; group.Count > 1 && i < group.Count; i++)
             {
                 var next = group[(i + 1) % group.Count];
                 pairs.Add((group[i], next, next));
             }
         }
+
+        // A name of the body at which a Loan may stand.
+        bool Known(BoundOrigin name) => !this.IsCalleeOrigin(name, null, body) && (name.OwnedType is not { } hidden || this.Carries(hidden, definition));
     }
 
     /// <summary>Gets the callables that a contract hands its body whose own contract is known, each with what its declarations say of it: a
