@@ -24,6 +24,7 @@ internal static class AnswerText
             var (here, elsewhere) = (new List<string>(), new List<string>());
             Tell("NOT CHECKED", answer.NotChecked, here, elsewhere);
             Tell("EDITED", answer.Edited, here, elsewhere);
+            Tell("REPAIRED", answer.Repaired, here, elsewhere);
             Tell("DIAGNOSTICS", answer.Diagnostics, here, elsewhere);
             Tell("CHANGED", answer.Changed, here, elsewhere);
             Tell("FILES READ", answer.Files, here, elsewhere);
@@ -70,6 +71,11 @@ internal static class AnswerText
         if (answer.Edited is { } edited)
         {
             List(edited, Invariant($"EDITED ({edited.Count}), places and - lines are those of state {edited.Since}, + lines the candidate's:"), string.Empty, static (x, _) => Of(x));
+        }
+
+        if (answer.Repaired is { } repaired)
+        {
+            List(repaired, Invariant($"REPAIRED ({repaired.Count}), each as state {repaired.Since} offers it; that it was made confirms nothing that it requires:"), string.Empty, static (x, _) => Of(x));
         }
 
         var found = answer.Diagnostics;
@@ -145,6 +151,12 @@ internal static class AnswerText
         return text.Append(failure.Next is { } next ? $"For what stands behind it call try with {Request(next)}\n" : string.Empty).ToString();
     }
 
+    /// <summary>Writes a number of things.</summary>
+    /// <param name="count">The number.</param>
+    /// <param name="name">What one of them is called; more have an s.</param>
+    /// <returns>The text.</returns>
+    public static string Number(int count, string name) => Invariant($"{count:N0} {name}{(count == 1 ? string.Empty : "s")}");
+
     private static string Of(TryFailureKind kind) => kind switch
     {
         TryFailureKind.PlaceNotDecided => "place not decided",
@@ -197,23 +209,22 @@ internal static class AnswerText
         Line(item.Note is { } note ? "note: " + note : null);
         foreach (var repair in item.Repairs ?? [])
         {
-            Line($"repair {repair.Kind}: {repair.Title}{(repair.Facts is { } facts ? $" ({Facts(facts)})" : string.Empty)}");
-            foreach (var edit in repair.Edits)
-            {
-                Line($"  {At(edit.At)}: {(edit.Replaced is null ? $"insert '{Escape(edit.Text)}'" : edit.Text.Length == 0 ? $"delete '{Escape(edit.Replaced)}'" : $"replace '{Escape(edit.Replaced)}' with '{Escape(edit.Text)}'")}");
-            }
-
-            Line(repair.Verified.Length == 0 ? null : $"  verified: {string.Join(", ", repair.Verified)}");
-            foreach (var required in repair.Required)
-            {
-                Line($"  requires: {required.Condition}, {required.Phrase}");
-            }
+            Line(Of(repair));
         }
 
         return text.ToString();
 
         void Line(string? line) => text.Append(line is null ? string.Empty : "\n" + line);
     }
+
+    // What kimi check prints of a repair, and the edit that asks for it.
+    private static string Of(RepairItem repair)
+        => string.Join("\n  ", [
+            $"repair {repair.Kind}: {repair.Title}{(repair.Facts is { } facts ? $" ({Facts(facts)})" : string.Empty)}",
+            .. repair.Edits.Select(static x => $"{At(x.At)}: {(x.Replaced is null ? $"insert '{Escape(x.Text)}'" : x.Text.Length == 0 ? $"delete '{Escape(x.Replaced)}'" : $"replace '{Escape(x.Replaced)}' with '{Escape(x.Text)}'")}"),
+            .. repair.Verified.Length == 0 ? Array.Empty<string>() : [$"verified: {string.Join(", ", repair.Verified)}"],
+            .. repair.Required.Select(static x => $"requires: {x.Condition}, {x.Phrase}"),
+            .. repair.Repair is null ? Array.Empty<string>() : [$"as an edit: {{\"repair\":\"{repair.Repair}\"}}"]]);
 
     // A line of a source on a line of its own, with the marks below it; the number of the last one of its group gives the width.
     private static void Excerpt(StringBuilder text, DiagnosticExcerptLine line, int last)
@@ -295,8 +306,6 @@ internal static class AnswerText
     private static string Facts(DiagnosticValue[] facts) => string.Join(", ", facts.Select(static x => $"{x.Name} = {x.Value}{(x.Origin is null ? string.Empty : $" ({x.Origin})")}"));
 
     private static string At(Place place) => place.Line is null ? place.File : Invariant($"{place.File}:{place.Line}:{place.Character} to {place.EndLine}:{place.EndCharacter}");
-
-    private static string Number(int count, string name) => Invariant($"{count:N0} {name}{(count == 1 ? string.Empty : "s")}");
 
     private static string Request(TryArguments next) => JsonSerializer.Serialize(next, McpJsonContext.Plain.TryArguments);
 
