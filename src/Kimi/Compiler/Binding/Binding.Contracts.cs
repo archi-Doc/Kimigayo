@@ -124,6 +124,17 @@ public sealed partial class Binding
         _ => false,
     };
 
+    // A parameter, a pair target or a projection of one, no identity making it another Type (ConformanceInput): what a premise does not say of it, no declaration will.
+    private static bool ByPremiseAlone(BoundType type)
+    {
+        while (type.Kind == BoundTypeKind.AssociatedProjection)
+        {
+            type = type.Components[0];
+        }
+
+        return type.IsProofDecided;
+    }
+
     /// <summary>
     /// SPEC 8.6.1, 8.4.3, 8.9 (R7-C3 b, PLAN G302, G2646): the one selection of a Type's conformance by a bound Contract reference
     /// (SPEC 8.6.1's pair), folding the conformances to its declaration (ConformancesTo) whose reference at `receiver` is `reference`
@@ -250,6 +261,7 @@ public sealed partial class Binding
         }
 
         this.contractShapes.Clear();
+        this.stepMembers.Clear(); // A run that a throw ended left its own.
         for (var n = 0; n < this.nodes.Count; n++)
         {
             if (this.nodes[n] is ContractKoto contract)
@@ -329,6 +341,9 @@ public sealed partial class Binding
         var spelling = TypeSpelling(name) ?? throw new InvalidOperationException($"`{declaration}` declares no Name (InternalInvariant; G683).");
         var symbol = this.Declare(declaration, spelling, BindingSymbolKind.AssociatedType, declaration, this.scopes[contract]);
         symbol.Type = this.types.Intern(BoundTypeKind.AssociatedProjection, symbol, SemanticsKind.Owner, [this.ContractSelfType(HirTables.Symbol(contract)!), HirTables.Symbol(contract)!.Type!], originArguments: this.AssociatedParameters(declaration));
+        var shape = HirTables.Symbol(contract)!.Contract!;
+        shape.SeenRequirements.Add(new(symbol, shape.Symbol));
+        shape.AssociatedStorage.Add(new(symbol, shape.Symbol)); // From the start: an argument of a parent names it too.
         HirTables.WriteSymbol(name, symbol);
         Complete(name, symbol.Type);
         if (head is OriginApplicationKoto)
@@ -354,10 +369,15 @@ public sealed partial class Binding
 
         var valid = HirTables.State(contract) != BindingState.Invalid;
         Koto? failed = null; // The first base, parent Contract or member that failed.
-        var parents = contract.Bases;
+        var own = shape.AssociatedStorage.Count; // Its own associated Types (DeclareAssociatedType): each inherited one goes before them.
+        var (parents, start) = (contract.Bases, this.stepMembers.Count);
         for (var i = 0; i < parents.Count; i++)
         {
-            var syntax = parents[i];
+            this.stepMembers.Add((parents[i], this.scopes[contract]));
+        }
+
+        for (var walk = new ListWalk(start, start, start, false); this.NextMember(ref walk) is { Member: var syntax };)
+        {
             if (!IsRefinementName(syntax))
             {
                 this.Record(syntax, BindingRequirement.InvalidConstraint, []);
@@ -458,9 +478,8 @@ public sealed partial class Binding
             {
                 AddRequirement(new(HirTables.Symbol(member)!, shape.Symbol));
             }
-            else if (member is SyntaxFormKoto { Akind: KotoKind.AssociatedType } && HirTables.Symbol(member) is { } associated)
+            else if (member is SyntaxFormKoto { Akind: KotoKind.AssociatedType } && HirTables.Symbol(member) is not null)
             {
-                AddAssociated(new(associated, shape.Symbol));
                 Complete(member, BoundType.Unit);
             }
             else if (member is IsKoto { IsAssociatedConstraint: true } specification)
@@ -480,12 +499,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < contract.ConstraintNodes.Count; i++)
         {
-            var clause = contract.ConstraintNodes[i];
-            shape.ClauseStorage.Add(clause);
-            if (clause.IsAssociatedConstraint && HirTables.Symbol(clause) is { Kind: BindingSymbolKind.AssociatedType } associated)
-            {
-                AddAssociated(new(associated, shape.Symbol));
-            }
+            shape.ClauseStorage.Add(contract.ConstraintNodes[i]);
         }
 
         // Every ancestor has fewer ancestors than any of its descendants. This gives
@@ -538,7 +552,7 @@ public sealed partial class Binding
         {
             if (shape.SeenRequirements.Add(requirement))
             {
-                shape.AssociatedStorage.Add(requirement);
+                shape.AssociatedStorage.Insert(shape.AssociatedStorage.Count - own, requirement);
             }
         }
 
@@ -659,17 +673,6 @@ public sealed partial class Binding
         }
 
         return this.ResolveConformance(type, contract, scope, site, out _);
-
-        // A parameter, a pair target or a projection of one, no identity making it another Type (ConformanceInput): what a premise does not say of it, no declaration will.
-        static bool ByPremiseAlone(BoundType type)
-        {
-            while (type.Kind == BoundTypeKind.AssociatedProjection)
-            {
-                type = type.Components[0];
-            }
-
-            return type.IsProofDecided;
-        }
     }
 
     private BoundConstraint ContractConstraint(BoundConstraint constraint, BindingScope scope, BoundType? self, bool normalize = true, BindingSymbol? reference = null)
@@ -789,7 +792,8 @@ public sealed partial class Binding
 
     // One conformance path's judgment at its use, ValidateConformances' step (R7-D2 R-b): the path is verified in a frame at its use that
     // takes the proof's reads of other nodes. An explicit path's verdict is required in that frame, except an Unsupported path in Final
-    // mode, whose frame is dropped and whose use fails as the limit's one location (SPEC 12.7, 23.1.1); an inherited path's frame is dropped.
+    // mode, whose frame is dropped and whose use fails as the limit's one location (SPEC 12.7, 23.1.1); an inherited path's frame is dropped,
+    // and what its heir says about the bindings is judged (JudgeHeirSpecifications).
     private void JudgeConformancePath(BoundConformancePath conformance, BindingMode mode)
     {
         this.failedCause = null;
@@ -810,6 +814,31 @@ public sealed partial class Binding
         {
             this.RecordConstraint(conformance.Use, BindingRequirement.Unsupported, [], BindingState.Invalid); // SPEC 12.7, 23.1.1: the limit's one location
             HirTables.WriteClauseFailed(conformance.Declaration, true);
+        }
+        else
+        {
+            this.JudgeHeirSpecifications(conformance, mode);
+        }
+    }
+
+    // SPEC 8.5.1, 8.6.2 (PLAN G3588): an `associate` line of an heir about a binding that it inherits is judged on the inherited path as a declared
+    // conformance's is on its own (ProveSpecification), and recorded at the line; a conformance that the heir does not inherit, by the base's condition
+    // or its mapping, has no binding to speak of (Refuted). Of the paths that Specified gives the line to, the one to the Contract that declares the associated
+    // Type judges it: a declaration, never a symbol, since the line's reference and the path's may be two spellings of one (SPEC 8.6.1), and no Contract refines itself (8.9.2).
+    private void JudgeHeirSpecifications(BoundConformancePath path, BindingMode mode)
+    {
+        var members = ((DeclarationContainerKoto)path.Type.Declaration).Members;
+        for (var i = 0; i < members.Count; i++)
+        {
+            if (members[i] is IsKoto clause && HirTables.State(clause) != BindingState.Invalid && this.Specified(path, clause, out _) is { } identity &&
+                ReferenceEquals(identity.Contract.Declaration, path.Contract.Declaration))
+            {
+                var self = this.ConformanceSelf(path);
+                var frame = this.BeginSite(clause);
+                var proof = this.ProveConstraint(self, path.Contract, this.scopes[path.Type.Declaration], clause);
+                proof = proof == ConstraintProof.Refuted ? proof : this.ProveSpecification(HirTables.Constraint(clause)!, path.Scope, self, null, clause);
+                this.RequireConstraintInFrame(clause, proof, mode, frame);
+            }
         }
     }
 

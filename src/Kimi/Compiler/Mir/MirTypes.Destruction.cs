@@ -61,13 +61,13 @@ internal static partial class MirTypes
         => HoldsPlain(types, type, entered) && (type is null || type.IsScalar || !types.OwnsOrigin(type));
 
     /// <summary>Gets what destroying a value of a Type may observe of the Origins and Loans it holds (SPEC 15.6.6, 16.3.3), as the walks'
-    /// answer (<see cref="MirOutcome"/>): its <see cref="Destruction"/> reaches a struct that declares a drop, which observes all it reaches,
-    /// a Function value, whose destruction is unknown, or an owning handle whose payload is not proven Sealed, or is and observes, since
-    /// any rc or arc release may be final (decided, where the walk stops); an abstract part not proven Copy, whose instance decides
-    /// (Limit, DECISIONS R4-M147); and a part past the walk's bound (Deep, DECISIONS R4-M153). The answer is the Join of its parts' (the
-    /// walk goes on past Limit and Deep), so it is the same in every order of the parts: decided whatever an unknown part is, and Limit
-    /// beside a part past the bound. A payload is walked below its handle: a recursive Type ends, exactly where it repeats and at the walk's
-    /// bound where it grows.</summary>
+    /// answer (<see cref="MirOutcome"/>): its <see cref="Destruction"/> reaches a struct that declares a drop, which observes all it reaches
+    /// (a library Type's observes what destroying its Type arguments does, SPEC 4.9.6), a Function value, whose destruction is unknown, or
+    /// an owning handle whose payload is not proven Sealed, or is and observes, since any rc or arc release may be final (decided, where
+    /// the walk stops); an abstract part not proven Copy, whose instance decides (Limit, DECISIONS R4-M147); and a part past the walk's
+    /// bound (Deep, DECISIONS R4-M153). The answer is the Join of its parts' (the walk goes on past Limit and Deep), so it is the same in
+    /// every order of the parts: decided whatever an unknown part is, and Limit beside a part past the bound. A payload is walked below its
+    /// handle: a recursive Type ends, exactly where it repeats and at the walk's bound where it grows.</summary>
     /// <param name="type">The Type.</param>
     /// <param name="cases">The view's cases, in which each entered Type is read.</param>
     /// <param name="types">The Type context, whose Copy and Sealed proofs Binding publishes.</param>
@@ -263,11 +263,14 @@ internal static partial class MirTypes
     // Observation's visitor: the Join of the reported parts' outcomes, a part that may observe decided (the walk stops), an abstract part
     // not proven Copy Limit, after which the walk goes on, since another part may decide, and Deep where a part past the walk's depth
     // bound has a Type the walk never enters within it (MirDepths). A string's or a collection's own release observes nothing; its elements
-    // are parts of their own. A Sealed handle's payload is walked on in the walk's `cases`.
+    // are parts of their own. A library Type's `drop` is not user-defined (SPEC 15.6.6): all it does with user values is to destroy those of
+    // its Type arguments (SPEC 4.9.6), which its Fields hold behind raw pointers, so the walk goes on into the arguments. A Sealed handle's
+    // payload is walked on in the walk's `cases`.
     private ref struct Observer(TyCtxt types, BindingSymbol? definition, Dictionary<BoundType, byte> entered, ReadOnlySpan<PairCase> cases)
         : IMirDestruction
     {
         private readonly ReadOnlySpan<PairCase> cases = cases; // A ref-like parameter is read through a field (CS9110).
+        private int library; // The library `drop`s the walk is below: a part past the bound there observes, as no `drop` answers Deep.
 
         internal readonly MirOutcome Answer => this.Outcome.Join(MirDepths.StaysPast(entered) ? MirOutcome.Deep : MirOutcome.None);
 
@@ -283,17 +286,38 @@ internal static partial class MirTypes
                 return false;
             }
 
-            if (type.Kind == BoundTypeKind.Function || AdtDef.Destructor(type) is not null)
+            var destructor = AdtDef.Destructor(type);
+            if (type.Kind == BoundTypeKind.Function || destructor is { Kotonoha.Syntax.IsLibrary: false })
             {
                 return this.Decide();
+            }
+
+            if (destructor is not null)
+            {
+                this.library++;
+                for (var i = 0; i < type.Components.Count; i++)
+                {
+                    if (Destruction(types, type.Components[i], this.cases, ref this, depth + 1))
+                    {
+                        return true;
+                    }
+                }
+
+                this.library--;
+                return false;
             }
 
             return type.Kind == BoundTypeKind.Semantics &&
                 (SealedPayload(type, types, definition) is { } payload ? Destruction(types, payload, this.cases, ref this, depth + 1) : this.Decide());
         }
 
-        public readonly bool Deep(BoundType type)
+        public bool Deep(BoundType type)
         {
+            if (this.library > 0)
+            {
+                return this.Decide();
+            }
+
             MirDepths.Meet(entered, type);
             return false;
         }

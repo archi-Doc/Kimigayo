@@ -572,8 +572,7 @@ public sealed partial class Binding
             this.receiverOperations[call] = receiverOperation;
             if (receiverOperation.ObjectCompatibility != ConstraintProof.Proven)
             {
-                // Pending effect verification is an implementation boundary, not a
-                // completed public NotProven guarantee (SPEC 12.7).
+                // A projected exclusive receiver is valid (SPEC 12.7) and not implemented (PLAN G2608).
                 return this.RecordPending(call, BindingRequirement.Unsupported, []);
             }
         }

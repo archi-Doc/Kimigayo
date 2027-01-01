@@ -27,8 +27,8 @@ public sealed partial class Binding
     private const int WaitingPlaces = 1 << 10;
 
     // G1128 (B2; BU-55): the per-query tables of a slot's skeleton walk (SkeletonOf: the bindings' sub-Type tuples and the skeleton per
-    // tuple, polarity and whether a part waits there), of a skeleton's substitution (SlotValuesOf) and of its bindings' and the expected result's collection (slotCollectMemo while
-    // OpenSlotVariables or CollectExpectedResult collects), pooled and cleared per walk.
+    // tuple, polarity and whether a part waits there), of a skeleton's substitution (SlotValuesOf) and of its bindings', an argument's and the expected result's collection (slotCollectMemo while
+    // OpenSlotVariables or CollectOnce collects), pooled and cleared per walk.
     private readonly Dictionary<(int Prefix, BoundType Part), int> slotTupleIds = new();
     private readonly Dictionary<(int Tuple, int Polarity, bool Waits), (BoundType Skeleton, int Places)> slotSkeletons = new();
     private readonly HashSet<(BoundType, BoundType, int)> slotCollectTable = new();
@@ -38,7 +38,7 @@ public sealed partial class Binding
     private int slotVariables;
 
     /// <summary>Gets the steps G1128's slot walks took in the latest pass: a SkeletonOf node entered past its (tuple, polarity) table, a
-    /// CollectOriginInference query under the slot collection's table and a SlotValuesOf node; read by the scaling tests (Q20).</summary>
+    /// CollectOriginInference query past its table, where it has one, and a SlotValuesOf node; read by the scaling tests (Q20).</summary>
     internal int SlotWalkWork => this.slotWalks;
 
     /// <summary>Gets the slot variables of the latest pass's calls (SlotVariable), each once for all solves of its call; read by the scaling tests.</summary>

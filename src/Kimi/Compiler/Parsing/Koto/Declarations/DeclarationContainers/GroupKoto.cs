@@ -106,7 +106,9 @@ public sealed class GroupKoto : DeclarationContainerKoto
             var context = reader.TakeContext();
             var groupKoto = this.GetOrAddDeclarationContainer(name, TokenKind.Group, context, token.Span, codeContext: reader.CodeContext);
             reader.Declare(groupKoto, nameSpan, reader.PreviousSyntaxEnd, context.ModifierKind, context.AttributeKoto);
-            if (groupKoto.AddHeader(context.ModifierKind, null, null, context.AttributeKoto))
+            groupKoto.AddFragment(context.AttributeKoto);
+            // SPEC 6.1.1: without an access word it states none.
+            if (context.ModifierKind != ModifierKind.NoModifier && groupKoto.AddHeader(context.ModifierKind, null, null))
             {
                 Parser.JudgeProtectedPlacement(groupKoto, (DeclarationContainerKoto)groupKoto.Parent!);
             }
@@ -153,7 +155,7 @@ public sealed class GroupKoto : DeclarationContainerKoto
             item = Parser.ParseBlockItem(ref reader);
         }
 
-        if (reader.ExpectLineEnd() is { } cause && item is IdentifierNameKoto)
+        if (reader.ExpectItemEnd() is { } cause && item is IdentifierNameKoto)
         {
             // A Name before more text stands where a declaration's first word does (`pubic struct`): what the line declares is not known.
             reader.Written?.Omit(in reader);

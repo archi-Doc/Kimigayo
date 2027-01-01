@@ -1263,20 +1263,21 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 8.3.2, 8.2.3, 15.6.4: `associate B1 is Mv<X, Self.Ot>` differs by its subject, so each subject that something names is walked, whatever the walk met before it: a clause names it, or
     // an identity that a Contract on the way supplies (Gq), also one that the walk meets after it had passed the subject (Gw). A chain that repeats a declaration (Gt) is walked as any other.
-    // The requirement and the function that hands its arguments on say the same. Where the last member keeps nothing (Mr), a function leaves no Loan: its signature relates v to nothing.
+    // The requirement and the function that hands its arguments on say the same. Where the last member keeps nothing (Mr), a function leaves a Loan only where its clauses prove that T is a
+    // projection (`item`), which names u by its Contract reference: another body under these clauses may know what it is (DECISIONS Q174, Q175). Of Gt's T they say nothing of the kind.
     // Whoever implements the requirement may have a Type for T with an Origin of its own, below all that P stores, and u outlives that (SPEC 15.2.3).
     [Theory]
-    [InlineData("P is G2<@R>|P.(G2<@R>).C2.(G1<@R>).Ot is T", "P.(G2<@R>).C2.(G1<@R>).B1")]
-    [InlineData("P is G2<@R>|Q is G2<@R>|Q.(G2<@R>).B2.(G1<@R>).Ot is T", "Q.(G2<@R>).B2.(G1<@R>).B1")]
-    [InlineData("P is Gq<@R, T>", "P.(Gq<@R, T>).C2.(G1<@R>).B1")]
-    [InlineData("P is Gw<@R, T>", "P.(Gw<@R, T>).C2.(G1<@R>).B1")]
-    [InlineData("P is Gt<bool, bool>|P.(Gt<bool, bool>).Out is Gt<@R, T>", "P.(Gt<bool, bool>).Out.(Gt<@R, T>).B1")]
-    public void ABoundIsReadAtEachSubjectThatSomethingNames(string clauses, string member)
+    [InlineData("P is G2<@R>|P.(G2<@R>).C2.(G1<@R>).Ot is T", "P.(G2<@R>).C2.(G1<@R>).B1", true)]
+    [InlineData("P is G2<@R>|Q is G2<@R>|Q.(G2<@R>).B2.(G1<@R>).Ot is T", "Q.(G2<@R>).B2.(G1<@R>).B1", true)]
+    [InlineData("P is Gq<@R, T>", "P.(Gq<@R, T>).C2.(G1<@R>).B1", true)]
+    [InlineData("P is Gw<@R, T>", "P.(Gw<@R, T>).C2.(G1<@R>).B1", true)]
+    [InlineData("P is Gt<bool, bool>|P.(Gt<bool, bool>).Out is Gt<@R, T>", "P.(Gt<bool, bool>).Out.(Gt<@R, T>).B1", false)]
+    public void ABoundIsReadAtEachSubjectThatSomethingNames(string clauses, string member, bool item)
     {
         Assert.Equal("ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]", Run("Mv", "mv(r, v)", "S, ", "s: ref/S, ", "S is Vs<P, Q, T>|", "s.see(h, e)"));
         Assert.Equal("ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]", Run("Mv", "mv(r, v)", string.Empty, string.Empty, string.Empty, "pass<P, Q, T>(h, e)"));
         Assert.Equal("ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]", Run("Mr", "mr(r@follow@ref, v)", "S, ", "s: ref/S, ", "S is Vs<P, Q, T>|", "s.see(h, e)"));
-        Assert.Equal(string.Empty, Run("Mr", "mr(r@follow@ref, v)", string.Empty, string.Empty, string.Empty, "pass<P, Q, T>(h, e)"));
+        Assert.Equal(item ? "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]" : string.Empty, Run("Mr", "mr(r@follow@ref, v)", string.Empty, string.Empty, string.Empty, "pass<P, Q, T>(h, e)"));
 
         string Run(string last, string call, string own, string value, string bound, string use) => Records(
             "contract Mv<X, Y>\n    func mv(r: uniq/Y, x: X)\ncontract Mr<X, Y>\n    func mr(r: ref/Y, x: X)\n" + $"contract G1<X>\n    associate Ot\n    associate B1 is {last}<X, Self.Ot>\n" +
