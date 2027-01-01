@@ -1511,7 +1511,7 @@ public sealed partial class Binding
     // filed Type names each pending or replaced one (RewriteDeclaredTypes), which no judgment and no record may read.
     private BoundType CompletedSubject(Koto use, BoundType filed)
     {
-        var owner = OriginOwner(use);
+        var owner = filed.CarriesOrigin ? OriginOwner(use) : null;
         for (var at = owner; at is not null; at = at.Parent)
         {
             if (this.originDeclarations.TryGetValue(at, out var declaration) && (ReferenceEquals(at, owner) || declaration is { IsLocal: false, Substitutions: not 0 }))

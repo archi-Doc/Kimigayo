@@ -353,7 +353,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
             "struct W\n    Self is Work\n    public func run(self: ref/Self, d: ref/Dictionary<(string, i32), i32>) -> bool\n" +
             "        let key = (\"a\", 1)\n        _ = d.tryGet(key@ref)\n        return true\n"));
 
-    // SPEC 15.6.4, 12.7.2, 8.13.3 (the owner's O-109 (a)): a call's callee is the original declaration, whose summary includes every
+    // SPEC 15.6.4, 8.13.3 (the owner's O-109 (a)): a call's callee is the original declaration, whose summary includes every
     // implementation of its closed explicit-specialization set, whichever body the key selects: an effect of either body is the call's.
     // A function item's call too; with neither body writing, nothing.
     [Theory]

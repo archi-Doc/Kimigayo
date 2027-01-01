@@ -19,7 +19,7 @@ namespace Kimi.Compiler;
 //   root position; KindOf(part) != Typed implies a node; the prepared position is one per call at most, fixed by its creator with the
 //   call; a call with a prepared position has no labels; a part's operation carries its node as Source (null at the prepared position,
 //   HasFacts' exemption). A prepared part's Type is its creator's, an integer, an exclusive (`uniq/`) borrow of a value Type or Unit
-//   (no pair layer, no object form: TryPairReceiver and TryPayloadProjection answer no), never Never; a call the argument binder binds
+//   (no pair layer, no object form: TryPairReceiver answers no), never Never; a call the argument binder binds
 //   carries its prepared part's Type on its pin (CallTarget.PreparedType), written by its creator every pass; an update setter's
 //   prepared value is no part (R7-M213), and the binder never reads the setter's positions; a selected call's input judgments read its
 //   written operations, a prepared operation (Source null) being its creator's (R7-M213's setter form).
@@ -142,12 +142,6 @@ public sealed partial class Binding
     {
         (adapted, quality, kind) = (actual, ArgumentAdaptation.Exact, ArgumentOperationKind.Value);
         return part.Node is { } node && this.TryPairReceiver(node, fixedPattern, actual, scope, projection, out adapted, out quality, out kind, record);
-    }
-
-    private bool TryPayloadProjection(in ArgumentPart part, BoundType pattern, BoundType actual, BindingScope scope, out BoundType result)
-    {
-        result = actual;
-        return part.Node is { } node && this.TryPayloadProjection(node, pattern, actual, scope, out result);
     }
 
     // The binder's steps over a part; a prepared input arrives resolved, awaits nothing and takes no step.

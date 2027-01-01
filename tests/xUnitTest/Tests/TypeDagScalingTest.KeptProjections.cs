@@ -33,13 +33,16 @@ public partial class TypeDagScalingTest
         Assert.True(steps[0] < steps[1] && MirBorrowsTest.Grows(steps[..3], 2.5) && MirBorrowsTest.Grows(steps[1..], 2.5), text);
     }
 
-    // SPEC 8.9.2, 15.6 (PLAN G4280): what a holder stores is another holder, or two, of a higher Type, by either of two paths of its subject. Whether the paths differ by a Type or by an
-    // Origin alone, it grows (Binding.Grows), and the walks end at the first step: two holders at each step were 2^127 Types.
+    // SPEC 8.9.2, 15.6 (PLAN G4280, G4307): what a holder stores is another holder, or two, of a higher Type, by either of two paths of its subject. Whether the paths differ by a Type or
+    // by an Origin alone, and whether they hold at each Type or wait for a premise, it grows (Binding.Grows), and the walks end at the first step: two holders at each step were 2^127 Types.
     [Theory]
-    [InlineData("Option<rc/Hold<Two<V, V, Box<T>>, V>>")]
-    [InlineData("(Option<rc/Hold<Two<V, V, Box<T>>, V>>, Option<rc/Hold<Two<V, V, Bag<T>>, V>>)")]
-    public void AStoredProjectionGrowsWhateverTellsItsPathsApart(string item)
+    [InlineData("Option<rc/Hold<Two<V, V, Box<T>>, V>>", "i32", "")]
+    [InlineData("Option<rc/Hold<Two<V, V, Box<T>>, V>>", "T", " when T is Copy")]
+    [InlineData("(Option<rc/Hold<Two<V, V, Box<T>>, V>>, Option<rc/Hold<Two<V, V, Bag<T>>, V>>)", "i32", "")]
+    [InlineData("(Option<rc/Hold<Two<V, V, Box<T>>, V>>, Option<rc/Hold<Two<V, V, Bag<T>>, V>>)", "T", " when T is Copy")]
+    public void AStoredProjectionGrowsWhateverTellsItsPathsApart(string item, string held, string when)
     {
+        var block = when.Length == 0 ? string.Empty : "    "; // SPEC 8.8.1: in its block an associated Type has the condition as a premise.
         long Work(string one, string other)
         {
             var c = MirBuildTest.Compile($$"""
@@ -49,20 +52,24 @@ public partial class TypeDagScalingTest
                 contract First<E>: Kind<E>
                 contract Second<E>: Kind<E>
                 struct Box<T>
+                    Self is Copy when T is Copy
                     let one: T
                 struct Bag<T>
+                    Self is Copy when T is Copy
                     let one: T
                 struct Two<V, W, T>
-                    Self is First<V>
-                    associate Kind<V>.Item is {{item}}
-                    Self is Second<W>
-                    associate Kind<W>.Item is {{item.Replace('V', 'W')}}
+                    Self is First<V>{{when}}
+                    {{block}}associate Kind<V>.Item is {{item}}
+                    Self is Second<W>{{when}}
+                    {{block}}associate Kind<W>.Item is {{item.Replace('V', 'W')}}
                 struct Hold<X, E>
                     X is Kind<E>
                     let item: X.(Kind<E>).Item
                     let count: i32
                     public func seen(self: ref/Self) -> i32 => self.count
-                func count(note: ref{origin a}/string, hold: ref/Hold<Two<{{one}}, {{other}}, i32>, {{one}}>) -> i32 => hold.seen()
+                func count<T>(note: ref{origin a}/string, hold: ref/Hold<Two<{{one}}, {{other}}, {{held}}>, {{one}}>) -> i32
+                    T is Copy
+                    return hold.seen()
                 """);
             Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
             c.Analyze();
@@ -74,6 +81,45 @@ public partial class TypeDagScalingTest
         var text = $"work: by Types {types}, by an Origin {origins}, of one {same}";
         TestContext.Current.TestOutputHelper?.WriteLine(text);
         Assert.True(Math.Max(origins, same) < 2 * types, text);
+    }
+
+    // SPEC 8.3.3 (PLAN G4338): two declarations in a ring, each of which says what the label of its load is. Where the next one is asked at ever new arguments, for which no line says it, the label
+    // stays one Type while what the next one keeps by it would grow with each round: it keeps none, and the work is that of the ring at the same arguments.
+    [Fact]
+    public void ARingKeepsNothingByAPremiseThatIsNotProven()
+    {
+        static long Work(string next, int records)
+        {
+            const string Says = "    C is Carrier\n    C.(Carrier).Load is Named\n    U is Tagged<E>\n    U.(Tagged<E>).Tag is Sub\n    C.(Carrier).Load.(Named).Label is Wrap<U.(Tagged<E>).Tag>\n";
+            var c = MirBuildTest.Compile($$"""
+                public func main() => ()
+                contract Sub
+                    associate Part
+                contract Tagged<E>
+                    associate Tag
+                contract Named
+                    associate Label
+                contract Carrier
+                    associate Load
+                struct Wrap<X>
+                    X is Sub
+                    public let part: X.(Sub).Part
+                struct Tray<Q>
+                    Q is Named
+                    public let item: Q.(Named).Label
+                struct Desk<C, U, E>
+                {{Says}}    public let tray: Tray<C.(Carrier).Load>
+                    public let next: Option<rc/Mid<C, U, E>>
+                struct Mid<C, U, E>
+                {{Says}}    public let next: Option<rc/Desk<C, U, {{next}}>>
+
+                """);
+            Assert.Equal(records, c.Binding.Issues.Count);
+            return c.Binding.SlotWork.Visits + c.Binding.PositionWork;
+        }
+
+        var (same, grown) = (Work("E", 0), Work("Option<E>", 2));
+        Assert.True(grown <= 2 * same, $"work at the same arguments {same}, at new ones {grown}");
     }
 
     private static string StoredProjections(string shape, int n)

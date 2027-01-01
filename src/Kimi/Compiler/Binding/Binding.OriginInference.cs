@@ -568,6 +568,22 @@ public sealed partial class Binding
     private int ComponentPolarity(BoundType type, int index, int polarity, in CallableInstance comparison)
         => IsInvariantLayer(type, this, null, comparison) ? 0 : ComposePolarity(polarity, this.PartVariance(type, index, this, null, comparison));
 
+    // One collection of a call with each (pattern, actual, polarity) in it read once.
+    private void CollectOnce(BoundType pattern, BoundType actual, OriginInference inference, QuerySite site, int polarity = 1, bool result = false, Koto? known = null)
+    {
+        Debug.Assert(this.slotCollectMemo is null, "A collection of a call stands inside no other (InternalInvariant).");
+        this.slotCollectMemo = this.slotCollectTable;
+        try
+        {
+            this.CollectOriginInference(pattern, actual, inference, site, polarity, result, known);
+        }
+        finally
+        {
+            this.slotCollectMemo = null;
+            this.slotCollectTable.Clear();
+        }
+    }
+
     private void CollectOriginInference(BoundType pattern, BoundType actual, OriginInference inference, QuerySite site, int polarity = 1, bool result = false, Koto? known = null)
     {
         // SPEC 8.1.2 (PLAN G758): the evidence's pair layer's slot is its OuterOrigin, the original's implicit `o` included, an Origin
@@ -600,18 +616,14 @@ public sealed partial class Binding
             return;
         }
 
-        // G1128 (B2): BU-55's per-query table while a slot's bindings are collected: a repeated (pattern, actual, polarity) adds the
-        // same bounds again. Scoped to that collection, whose queries share `result`, `known`, the comparison and the quantifiers.
-        if (this.slotCollectMemo is { } memo)
+        // G1128 (B2): BU-55's per-query table while a slot's bindings, or an argument or the expected result (CollectOnce), are collected: a repeated (pattern, actual,
+        // polarity) adds the same bounds again. Scoped to that collection, whose queries share `result`, `known`, the comparison and the quantifiers.
+        if (this.slotCollectMemo?.Add((pattern, actual, polarity)) == false)
         {
-            if (!memo.Add((pattern, actual, polarity)))
-            {
-                return;
-            }
-
-            this.slotWalks++;
+            return;
         }
 
+        this.slotWalks++;
         if (pattern.Origin is { } p && this.OuterOrigin(actual) is { } a && !this.InactiveOuterOrigin(pattern, this, null, site, inference.Comparison))
         {
             // SPEC 15.6.5: a pair layer's slot exists only in its binder's borrow cases, as the walk's (SlotCondition); null: in none.

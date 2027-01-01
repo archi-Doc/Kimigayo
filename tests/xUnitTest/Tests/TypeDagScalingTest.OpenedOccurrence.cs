@@ -128,7 +128,8 @@ public partial class TypeDagScalingTest
 
     // SPEC 15.3.5, 15.6.4 step 1 (DECISIONS BU-19, PLAN G492-a): the input of a call that opened its receiver stands at the call's regions, so an argument of the same Type differs from it at each
     // Origin position and its first fit fails there (FitsTypeAt). A Tuple doubled N times has 2^N of them, which each walk relates, and keeps, once for each distinct part (enteredParts, fittingParts), so the
-    // relation's steps (RelationVisitWork) grow by the same step at each level, the fits of the chain's own `let`s included (ALetDagsRelationWalkStepsGrowEquallyAtEachLevel).
+    // relation's steps (RelationVisitWork) grow by the same step at each level, the fits of the chain's own `let`s included (ALetDagsRelationWalkStepsGrowEquallyAtEachLevel). So do the
+    // steps of what reads the argument before the fit and behind it (TermWalkWork, SlotWalkWork; PLAN G4281): the match of its Origins and slots, their bounds, and the rows of the fit.
     [Theory]
     [InlineData("b + (t{0}, 2)")]
     [InlineData("b.see((t{0}, 2))")]
@@ -142,7 +143,7 @@ public partial class TypeDagScalingTest
                 $"func f(a: ref/i32) -> i32\n    let t0 = (a, a)\n{string.Concat(Enumerable.Range(0, n).Select(static i => $"    let t{i + 1} = (t{i}, t{i})\n"))}" +
                 $"    let b = Bx.init(t{n})\n    let r = {string.Format(System.Globalization.CultureInfo.InvariantCulture, call, n)}\n    return r\npublic func main() => ()\n");
             Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-            return c.Binding.RelationVisitWork;
+            return c.Binding.RelationVisitWork + c.Binding.TermWalkWork + c.Binding.SlotWalkWork;
         })];
         Assert.True(work[0] < work[1] && work[3] - (2 * work[2]) + work[1] == work[2] - (2 * work[1]) + work[0], string.Join(' ', work));
     }
