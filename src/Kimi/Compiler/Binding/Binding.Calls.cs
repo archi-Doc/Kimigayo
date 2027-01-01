@@ -408,7 +408,7 @@ public sealed partial class Binding
                 return false;
             }
 
-            _ = this.WriteDeclaringType(ref evaluation.Evaluated[winner], selected, evaluation.Evaluated[winner].DeclaringType, evaluation.Frames[winner], evaluation.OperationsOf(winner));
+            this.WriteDeclaringType(ref evaluation.Evaluated[winner], selected, evaluation.Frames[winner], evaluation.OperationsOf(winner));
         }
 
         var limited = this.RestedPart(in evaluation, winner); // SPEC 8.3.3, 23.1.2: asked first; a candidate that rests is not solved further.
@@ -515,8 +515,8 @@ public sealed partial class Binding
             }
         }
 
-        // SPEC 10.8.1: every slot is solved here, a waiting part's too, and bounds an inferred construction's Origins, as its explicit form's
-        // Type arguments do; the fixed-binding check solves the constructor's own Origins at this Type (ValidateFixedConstruction).
+        // SPEC 10.8.1: every slot is solved here, a waiting part's too; the fixed-binding check solves the constructor's own Origins at this Type
+        // (ValidateFixedConstruction).
         if (selected.IsConstructor && selectedType is not null)
         {
             selectedType = this.ConstructionType(selected, selectedType, solveFrame.Types);

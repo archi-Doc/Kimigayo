@@ -130,12 +130,6 @@ public sealed partial class Binding
         return function is not null;
     }
 
-    // SPEC 10.8.1, 6.5.2: the Origin arguments an expected result supplies to a construction of `declaration`, only by direct structural
-    // match with an owner Type of that declaration (never by inverting a borrow, object creation, upcast, conversion or associated
-    // projection); null for any other expected Type. Structure and Case constructions both read it.
-    private static IReadOnlyList<BoundOrigin>? ExpectedConstructionOrigins(BoundType? expected, BindingSymbol? declaration)
-        => expected is { Semantics: SemanticsKind.Owner } && ReferenceEquals(expected.Symbol, declaration) ? expected.OriginArguments : null;
-
     // A special receiver whose row refuses its whole use and which carries that record, BindCall's for a method call's Receiver
     // Expression (SPEC 6.3.4): the failed input that the call's adaptations and verdict read without judging it again (rule W).
     private bool RefusedReceiver(Koto? node) => Receiver(node) is { Whole: false } && this.RecordedFailure(node!) != BindingRequirement.None;

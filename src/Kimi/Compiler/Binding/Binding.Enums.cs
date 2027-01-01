@@ -400,7 +400,9 @@ public sealed partial class Binding
             return true;
         }
 
-        if (ExpectedConstructionOrigins(expected, enumeration.Owner) is not { } supplied || expected.Components.Count < slots)
+        // SPEC 10.8.1, 6.5.2: only an owner Type of the declaration supplies, by direct structural match (never by inverting a borrow, object creation,
+        // upcast, conversion or associated projection).
+        if (expected.Semantics != SemanticsKind.Owner || !ReferenceEquals(expected.Symbol, enumeration.Owner) || expected.Components.Count < slots)
         {
             return false;
         }
@@ -413,9 +415,9 @@ public sealed partial class Binding
             }
         }
 
-        for (var i = 0; i < Math.Min(HirTables.Symbol(declaration)!.Schema!.Origins.Count, supplied.Count); i++)
+        for (var i = 0; i < Math.Min(HirTables.Symbol(declaration)!.Schema!.Origins.Count, expected.OriginArguments.Count); i++)
         {
-            origins[i] ??= supplied[i];
+            origins[i] ??= expected.OriginArguments[i];
         }
 
         return true;

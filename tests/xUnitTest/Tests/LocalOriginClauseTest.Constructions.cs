@@ -153,8 +153,6 @@ public partial class LocalOriginClauseTest
 
     private const string HeldBase = "open struct B<s/T> {origin x}\n    s is ref\n    public let q: s{x}/T\n    public let p: ref{x}/i32\n    public init(v: s/T, f: Option<ref{x}/((s/T) -> i32)>, p: ref{x}/i32)\n        self.q = v@move\n        self.p = p\nstruct D<s/T> {origin x}: B<s/T>{x}\n    s is ref\n    public init(v: s/T, f: Option<ref{x}/((s/T) -> i32)>, p: ref{x}/i32) : base(v@move, .None, p) => ()\n    public func mk(self: ref/Self, w: ref/i32) -> ref{«r»}/i32\n        return D<ref{x}/i32>.init(self.p, .None, w).q\n";
 
-    private const string OwnClause = "struct Oc<T> {origin x}\n    public let r: ref{x}/i32\n    public let p: ref{x}/i32\n    public init(v: T, o: ref/i32, p: ref{x}/i32)\n        o outlives x\n        self.r = o\n        self.p = p\n    public func mk(self: ref/Self, w: ref/i32) -> ref{«r»}/i32\n        let q: ref{x and w}/i32 = w\n        return Oc<ref{x}/i32>.init(self.p, self.p, q).r\n";
-
     // The pair's s is bound by the trial alone, after the Origins that the arguments give are formed.
     private const string PairSlot = "func keep<V>(v: V) -> () => ()\nstruct S<s/T, U> {origin h}\n    s is owner or ref\n    public init(b: s{h}/U, r: s{h}/T) => ()\nfunc k(c: bool, n: ref/i64) -> ()\n";
 
@@ -396,11 +394,6 @@ public partial class LocalOriginClauseTest
         { "ctx-none-v", "func eat(w: Option<ref/ref/i32>) -> i32 => 0\nstruct N<T>\n    public let n: i32\n    public init(h: Option<T>, f: (T) -> i32, g: (T) -> i32) => self.n = 1\nfunc k(x: ref/i32, o: ref/i32) -> i32\n    x outlives o\n    return N.init(.None, eat, func [] (w: Option<ref{o}/ref{x}/i32>) -> i32 => 0).n\n", string.Empty },
         { "ctx-none-i", "func eat(w: Option<ref/ref/i32>) -> i32 => 0\nstruct N<T>\n    public let n: i32\n    public init(h: Option<T>, f: (T) -> i32, g: (T) -> i32) => self.n = 1\nfunc k(x: ref/i32, o: ref/i32) -> i32\n    return N.init(.None, eat, func [] (w: Option<ref{o}/ref{x}/i32>) -> i32 => 0).n\n", Contract + "return N.init(.None, eat, func [] (w: Option<ref{o}/ref{x}/i32>) -> i32 => 0).n" },
 
-        // PLAN G1957, G2017: an explicit construction whose constructor states `o outlives x`, given w at the meet (the written way; w
-        // itself as the argument is valid and rejected, since o's Origin has no value before the trial).
-        { "own-way-v", OwnClause.Replace("«r»", "x and w"), string.Empty },
-        { "own-way-i", OwnClause.Replace("«r»", "w"), Unproven + "return Oc<ref{x}/i32>.init(self.p, self.p, q).r" },
-
         // A premise that only some Semantics cases state is no operand where those cases prove it (`s/T`'s own Origin outlives a and b, by f's
         // inputs), the Type argument written (pwr) or inferred (pin). `reg-i`: a call of a common Function value, whose body is not visible,
         // may hand out x's Borrow (SPEC 15.6.4), whatever regions the holder's two slots without a candidate have; `reg-lit-v`: a Closure
@@ -539,5 +532,29 @@ public partial class LocalOriginClauseTest
         CompilationTestHelper.AssertRecordsAtLines(form, types + use + Main, records);
         var written = name + arguments + ".init(";
         CompilationTestHelper.AssertRecordsAtLines(form + " by a function", types + use.Replace(written, "make" + arguments + "(", StringComparison.Ordinal) + Main, records.Replace(written, "make" + arguments + "(", StringComparison.Ordinal));
+    }
+
+    // SPEC 15.6.4 step 1, 15.3.6, 8.3 (the owner's O-862 (A); PLAN G1957, G2017): a constructor that needs `o outlives x`, by a clause of its own or by a
+    // layer of an input, takes `w` itself where the Type argument, a local or the written Type holds `x`: the construction's own Origin is the meet. On
+    // 16ec20a002 `base`, `let` and `meet` are refused with the result at the meet, and only `written`, an argument at the meet, holds.
+    [Theory]
+    [InlineData("base", "", "ref{x}/i32", "self.p, «n»w")]
+    [InlineData("let", "        let q: ref{x and w}/i32 = self.p\n", "ref{x}/i32", "q, «n»w")]
+    [InlineData("meet", "", "ref{x and w}/i32", "self.p, «n»w")]
+    [InlineData("written", "        let q: ref{x and w}/i32 = w\n", "ref{x}/i32", "self.p, «n»q")]
+    public void AConstructionsOriginIsTheMeetThatItsConstructorNeeds(string form, string local, string argument, string rest)
+    {
+        foreach (var (premise, input, clause, none) in new[] { ("clause", string.Empty, "        o outlives x\n", string.Empty), ("layer", "n: Option<ref{x}/ref{o}/i32>, ", string.Empty, ".None, ") })
+        {
+            var construction = $"return Oc<{argument}>.init(self.p, {rest.Replace("«n»", none)}).r";
+            foreach (var (result, records) in new[] { ("x and w", string.Empty), ("w", Unproven + construction) })
+            {
+                CompilationTestHelper.AssertRecordsAtLines(
+                    $"{form} {premise} {result}",
+                    $"struct Oc<T> {{origin x}}\n    public let r: ref{{x}}/i32\n    public let p: ref{{x}}/i32\n    public init(v: T, o: ref/i32, {input}p: ref{{x}}/i32)\n{clause}        self.r = o\n        self.p = p\n" +
+                    $"    public func mk(self: ref/Self, w: ref/i32) -> ref{{{result}}}/i32\n{local}        {construction}\n" + Main,
+                    records);
+            }
+        }
     }
 }

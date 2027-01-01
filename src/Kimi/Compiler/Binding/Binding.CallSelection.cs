@@ -441,7 +441,7 @@ public sealed partial class Binding
         var call = evaluation.Call;
         ref var row = ref evaluation.Evaluated[index];
         (row.Scope, evaluation.Frames[index]) = (view, evaluation.Frames[index] with { View = view });
-        var (function, declaringType) = ((FunctionKoto)row.Symbol!.Declaration, row.DeclaringType);
+        var function = (FunctionKoto)row.Symbol!.Declaration;
         var operations = evaluation.OperationsOf(index);
         operations.Clear();
         evaluation.RowsOf(index).Clear(); // F1: each candidate writes its own root rows.
@@ -450,19 +450,18 @@ public sealed partial class Binding
         {
             var solution = this.TrialSolution(evaluation, index);
             this.TryCandidate(solution, evaluation.Expected, operations, ref row);
-            declaringType = row.DeclaringType; // A construction's with the Origins that its solve gave.
             row.State = this.OverDuplicate(function, row.State);
         }
 
         // The refusal the trial held (the owner's O-335 (a)): settled only if this candidate is selected (Binding.Calls).
         var state = row.State;
         var checkedPart = this.TakeTrialChecked(call); // SPEC 10.5.1: the reason of an inapplicable candidate only.
-        declaringType = this.WriteDeclaringType(ref row, function, declaringType, evaluation.Frames[index], operations);
+        this.WriteDeclaringType(ref row, function, evaluation.Frames[index], operations);
         row.HeldRefusal = this.TakeTrialRefusal(call);
         row.CheckedFailure = state == CandidateApplicability.Inapplicable ? checkedPart : null;
         if (state == CandidateApplicability.Inapplicable && GuessedArgument(in evaluation, index) is not null)
         {
-            row.HeadFits = !this.FailsAsWritten(in evaluation, index, function, declaringType);
+            row.HeadFits = !this.FailsAsWritten(in evaluation, index, function, row.DeclaringType);
         }
     }
 
@@ -506,11 +505,10 @@ public sealed partial class Binding
 
     // SPEC 10.8.1: the declaring Type that a candidate's trial leaves in its row: a construction's with the slots that the trial filled in, and
     // whether it is stable.
-    private BoundType? WriteDeclaringType(ref EvaluatedCandidate row, FunctionKoto function, BoundType? declaringType, SlotFrame frame, ReadOnlySpan<BoundArgumentOperation> operations)
+    private void WriteDeclaringType(ref EvaluatedCandidate row, FunctionKoto function, SlotFrame frame, ReadOnlySpan<BoundArgumentOperation> operations)
     {
-        declaringType = function.IsConstructor && declaringType is not null ? this.ConstructionType(function, declaringType, frame.Types) ?? declaringType : declaringType;
-        (row.DeclaringType, row.StableConstruction) = (declaringType, function.IsConstructor && StableConstructionPremises(row.State, row.Unsolved, declaringType, operations));
-        return declaringType;
+        row.DeclaringType = function.IsConstructor && row.DeclaringType is { } type ? this.ConstructionType(function, type, frame.Types) ?? type : row.DeclaringType;
+        row.StableConstruction = function.IsConstructor && StableConstructionPremises(row.State, row.Unsolved, row.DeclaringType, operations);
     }
 
     // SPEC 7.5, 10.1 steps 1 and 5: whether a clause fails the candidate over what the call fixes beside its arguments, the written Type
