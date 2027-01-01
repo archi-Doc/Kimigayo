@@ -1047,7 +1047,13 @@ public sealed partial class Binding
             witness.SetOrigins(origins.AsSpan(0, implementation.Origins.Count), inputs.AsSpan(0, InputOriginCount(implementation)));
             if (witness is { BasePath: not null, RequirementReceiver.IsObjectBorrow: true })
             {
-                proof = this.JoinPart(proof, this.ProveOwned(self, premises, conformance.Use), ref rests); // SPEC 8.6.2, 6.4.5: its base view of the object is an erasure.
+                // SPEC 8.6.2, 6.4.5: its base view of the object is an erasure. Where D's storage writes a Type that only a conformance being proven
+                // forms, Owned has no answer (StorageFormation, DECISIONS R7-M33): the located limit until PLAN G1020 decides that question.
+                var asked = this.BeginAnswer();
+                var owned = this.ProveOwned(self, premises, conformance.Use);
+                var held = this.EndAnswer(asked, owned) && owned == ConstraintProof.Unknown;
+                conformance.Unsupported |= held;
+                proof = held ? proof : this.JoinPart(proof, owned, ref rests);
             }
 
             witness.ObjectCompatibility = selection.Path is not null && receiverIndex >= 0 ? ProjectedReceiverProof(HirTables.Symbol(implementation)!) : ConstraintProof.Proven;

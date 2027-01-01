@@ -15,6 +15,7 @@ public class InheritedConformanceTest
     private const string ObjectReader = "contract Reader: ObjectPayload\n    func score(self: objref/Self) -> i32\nfunc call<T>(value: objref/T) -> i32\n    T is Reader\n    return value.score()\n";
     private const string ObjectBase = "open struct Base\n    public init() => ()\n    public virtual func score(self: objref/Self) -> i32 => 1\n";
     private const string ObjectConforming = "open struct Base\n    Self is Reader\n    public init() => ()\n    public virtual func score(self: objref/Self) -> i32 => 1\n";
+    private const string ObjectShelf = "struct Shelf<T>\n    T is Reader\n    public var items: Array<obj/T>\n    public init() => self.items = []\n";
     private const string ObjectExclusive = "contract Bumps: ObjectPayload\n    func bump(self: objuniq/Self) -> ()\nfunc up<T>(x: objuniq/T) -> ()\n    T is Bumps\n    x.bump()\n";
 
     private const string InheritedNamesItsBase = """
@@ -335,7 +336,9 @@ public class InheritedConformanceTest
 
     // SPEC 6.4.5, 8.6.2, 9.6.1 (PLAN G83, G3685): a member of a base implements a requirement with an `objref/Self` receiver for a derived Type that
     // its own declaration proves Owned: at the call where the conformance is inherited, at the clause where the Type declares it. An
-    // override is no member of its own, a member of its own is not projected, and a `ref/Self` receiver erases nothing.
+    // override is no member of its own, a member of its own is not projected, and a `ref/Self` receiver erases nothing. A Type that stores
+    // itself behind the conformance is the located limit there (`circle*`; PLAN G1020); where the Contract asks Owned itself, its Field is unproven, and no
+    // use says that the conformance is refuted (`circle-kept`).
     [Theory]
     [InlineData("borrowed", ObjectConforming + "struct Leaf {origin a}: Base\n    public let r: ref{a}/i32\n    public init(r: ref{a}/i32) : base() => self.r = r\nfunc run(n: ref/i32) -> i32\n    let x = Leaf.init(n)@obj\n    return call(x@objref)\n", "UnprovenConstraint_Kd: call(x@objref)")]
     [InlineData("borrowed-declared", ObjectBase + "struct Leaf {origin a}: Base\n    Self is Reader\n    public let r: ref{a}/i32\n    public init(r: ref{a}/i32) : base() => self.r = r\n", "UnprovenConstraint_Kd: Self is Reader")]
@@ -348,6 +351,11 @@ public class InheritedConformanceTest
     [InlineData("generic-when", ObjectBase + "struct Leaf<T>: Base\n    Self is Reader when T is Owned\n    public let t: T\n    public init(t: T) : base() => self.t = t@move\nfunc run() -> i32\n    let x = Leaf.init(1)@obj\n    return call(x@objref)\n", "")]
     [InlineData("generic-middle", ObjectConforming + "open struct Middle<T>: Base\n    public let t: T\n    public init(t: T) : base() => self.t = t@move\nstruct Leaf: Middle<i32>\n    public init() : base(1) => ()\nfunc run() -> i32\n    let x = Leaf.init()@obj\n    return call(x@objref)\n", "UnprovenConstraint_Kd: call(x@objref)")]
     [InlineData("other-self", "contract Pairs: ObjectPayload\n    func with(self: objref/Self, other: objref/Self) -> i32\nopen struct Base\n    Self is Pairs\n    public init() => ()\n    public func with(self: objref/Self, other: objref/Self) -> i32 => 1\nstruct Leaf: Base\n    public init() => ()\nfunc use<T>(value: objref/T) -> i32\n    T is Pairs\n    return value.with(value)\nfunc run() -> i32\n    let x = Leaf.init()@obj\n    return use(x@objref)\n", "NoApplicableOverload_Kd: use(x@objref)")]
+    [InlineData("circle", ObjectConforming + ObjectShelf + "struct Leaf: Base\n    public var leaves: Shelf<Leaf>\n    public init() : base() => self.leaves = Shelf<Leaf>.init()\nfunc run() -> i32\n    let x = Leaf.init()@obj\n    return call(x@objref)\n", "Unsupported_Kd: Base")]
+    [InlineData("circle-two", ObjectConforming + ObjectShelf + "struct Leaf: Base\n    public var leaves: Shelf<Twig>\n    public init() : base() => self.leaves = Shelf<Twig>.init()\nstruct Twig: Base\n    public var leaves: Shelf<Leaf>\n    public init() : base() => self.leaves = Shelf<Leaf>.init()\nfunc run() -> i32\n    let x = Leaf.init()@obj\n    return call(x@objref)\n", "Unsupported_Kd: Base | Unsupported_Kd: Base")]
+    [InlineData("circle-declared", ObjectBase + ObjectShelf + "struct Leaf: Base\n    Self is Reader\n    public var leaves: Shelf<Leaf>\n    public init() : base() => self.leaves = Shelf<Leaf>.init()\nfunc run() -> i32\n    let x = Leaf.init()@obj\n    return call(x@objref)\n", "Unsupported_Kd: Self is Reader")]
+    [InlineData("circle-borrowed", ObjectConforming + ObjectShelf + "struct Leaf {origin a}: Base\n    public let r: ref{a}/i32\n    public let leaves: Option<rc/Shelf<Leaf{a}>>\n    public init(r: ref{a}/i32) : base()\n        self.r = r\n        self.leaves = .None\n", "UnprovenConstraint_Kd: let leaves: Option<rc/Shelf<Leaf{a}>> | UnprovenConstraint_Kd: Shelf<Leaf{a}>")]
+    [InlineData("circle-kept", "contract Kept: ObjectPayload, Owned\n    func get(self: objref/Self) -> i32\nopen struct Root\n    Self is Kept\n    public init() => ()\n    public func get(self: objref/Self) -> i32 => 1\nstruct Rack<T>\n    T is Kept\n    public var items: Array<obj/T>\n    public init() => self.items = []\nstruct Leaf: Root\n    public var leaves: Rack<Leaf>\n    public init() : base() => self.leaves = Rack<Leaf>.init()\nfunc use<T>(value: objref/T) -> i32\n    T is Kept\n    return value.get()\nfunc run() -> i32\n    let x = Leaf.init()@obj\n    return use(x@objref)\n", "UnprovenConstraint_Kd: var leaves: Rack<Leaf> | UnprovenConstraint_Kd: Rack<Leaf> | UnprovenConstraint_Kd: Rack<Leaf>")]
     public void AnInheritedObjectReceiverNeedsAnOwnedType(string form, string program, string records)
     {
         var source = ObjectReader + program;
