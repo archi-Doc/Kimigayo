@@ -521,6 +521,7 @@ internal sealed class ContractRow
     // given follows it, but a clause passes none on by it (SPEC 15.6.4: only as far as what the reference gives relates its Types).
     private readonly ulong[]? links;
     private readonly ulong[] relations = []; // Relates', closed; none of a declared contract.
+    private readonly List<(int Node, int Number)> asked = []; // Asked's.
     private ulong[] group = []; // AddUnseen's.
     private ulong[]? linked; // Links' rows: `links` with what each group may do, closed; null until it is asked, and after a change.
     private bool tied;
@@ -637,22 +638,38 @@ internal sealed class ContractRow
     /// <param name="to">The node.</param>
     /// <returns>Whether it may.</returns>
     internal bool Brings(int entry, int to)
-        => this.Premises.Tells(this.unseen[entry + this.Premises.GroupWords - 2]) && this.Nodes(this.followed, entry + (2 * this.Premises.Words)).Any(into => this.Edge(into, to));
+    {
+        var brings = false;
+        foreach (var into in new NodeBits(CollectionsMarshal.AsSpan(this.followed).Slice(entry + (2 * this.Premises.Words), this.Premises.Words)))
+        {
+            brings |= this.Edge(into, to);
+        }
+
+        return brings && this.Premises.Tells(this.unseen[entry + this.Premises.GroupWords - 2]);
+    }
 
     /// <summary>Gets by what an entry may bring a Loan on from a node, where the body that owns the Origins relates the two.</summary>
     /// <param name="entry">Where it begins.</param>
     /// <param name="from">The node with the Loan.</param>
     /// <returns>For each member of its group to which the node leads, where it is asked: at each node that the member outlives (<see cref="Relates(int, int)"/>), itself among them, with 0, or at the name of the number.</returns>
-    internal IEnumerable<(int Node, int Number)> Asked(int entry, int from)
+    internal List<(int Node, int Number)> Asked(int entry, int from)
     {
-        var number = (int)this.unseen[entry + this.Premises.GroupWords - 1];
-        foreach (var member in this.Nodes(this.unseen, entry).Where(x => this.Edge(from, x)))
+        var (words, number) = (this.Premises.Words, (int)this.unseen[entry + this.Premises.GroupWords - 1]);
+        this.asked.Clear();
+        foreach (var member in new NodeBits(this.Unseen.Slice(entry, words)))
         {
-            foreach (var node in number > 0 ? [member] : this.Nodes(this.relations, member * this.Premises.Words))
+            if (number > 0 && this.Edge(from, member))
             {
-                yield return (node, number);
+                this.asked.Add((member, number));
+            }
+
+            foreach (var node in number == 0 && this.Edge(from, member) ? new NodeBits(this.relations.AsSpan(member * words, words)) : default)
+            {
+                this.asked.Add((node, 0));
             }
         }
+
+        return this.asked;
     }
 
     /// <summary>Gets whether a Loan may be given to the callable at a place, one of its clauses where it leads there (<see cref="HandedPlace.Through"/>).</summary>
@@ -932,16 +949,35 @@ internal sealed class ContractRow
             MirContracts.Enter(this.edges, this.Premises, this.entered);
         }
     }
+}
 
-    // The nodes of a row of bits.
-    private IEnumerable<int> Nodes(IReadOnlyList<ulong> rows, int at)
+/// <summary>The nodes of a row of bits, in order.</summary>
+/// <param name="row">The row.</param>
+internal ref struct NodeBits(ReadOnlySpan<ulong> row)
+{
+    private readonly ReadOnlySpan<ulong> row = row;
+    private ulong bits = 0;
+    private int next = 0;
+
+    /// <summary>Gets the node.</summary>
+    public int Current { get; private set; } = -1;
+
+    /// <summary>Gets itself.</summary>
+    /// <returns>The value.</returns>
+    public readonly NodeBits GetEnumerator() => this;
+
+    /// <summary>Goes to the next node.</summary>
+    /// <returns>Whether there is one.</returns>
+    public bool MoveNext()
     {
-        for (var word = 0; word < this.Premises.Words; word++)
+        while (this.bits == 0 && this.next < this.row.Length)
         {
-            for (var bits = rows[at + word]; bits != 0; bits &= bits - 1)
-            {
-                yield return (word << 6) + BitOperations.TrailingZeroCount(bits);
-            }
+            this.bits = this.row[this.next++];
         }
+
+        var more = this.bits != 0;
+        this.Current = ((this.next - 1) << 6) + BitOperations.TrailingZeroCount(this.bits);
+        this.bits &= this.bits - 1;
+        return more;
     }
 }
