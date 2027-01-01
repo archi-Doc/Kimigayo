@@ -1014,7 +1014,7 @@ public sealed partial class Binding
                 : this.JudgeConstraintAtom(normalized, scope),
         };
         if (structural != ConstraintProof.Error && normalized.Kind is ConstraintKind.And or ConstraintKind.Or or ConstraintKind.Not &&
-            ClauseSubject(normalized) is { } whole && SemanticsPremise(normalized, whole))
+            SemanticsSubject(normalized) is { } whole)
         {
             // Universal case evidence must judge the whole set: neither disjunct alone need cover every case.
             structural = this.JudgeConstraintAtom(this.InternConstraint(new(ConstraintKind.Semantics, whole, mask: SemanticsSet(normalized))), scope);
