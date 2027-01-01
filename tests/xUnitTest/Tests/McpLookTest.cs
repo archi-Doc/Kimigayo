@@ -19,8 +19,8 @@ public sealed class McpLookTest : IDisposable
 
         /// One value, shared by its readers.
         /// It gives it back as it was.
-        public struct Box<T>
-            T is Copy
+        public struct Box<T is Copy>
+            // A reader gets a copy.
             public var value: T
                 private set
             public init(value: T)
@@ -74,8 +74,7 @@ public sealed class McpLookTest : IDisposable
             OUTLINE (5) of Box: itself and what is declared in it. What a type has from its Contracts and its base is not listed.
             Box.kimi:4-16 "declaration":"Box"
               /// One value, shared by its readers. (1 more line)
-              public struct Box<T>
-                  T is Copy
+              public struct Box<T is Copy>
                   Self is Describe when T is Describe
             Box.kimi:8-9 "declaration":"Box.value"
               public var value: T
@@ -217,8 +216,7 @@ public sealed class McpLookTest : IDisposable
               public contract Describe
             Box.kimi:4-16 "declaration":"Box", 4 declarations inside
               /// One value, shared by its readers. (1 more line)
-              public struct Box<T>
-                  T is Copy
+              public struct Box<T is Copy>
                   Self is Describe when T is Describe
             Notes.kimi: no declarations
             Old.kimi: not read: it is no UTF-8 text
@@ -230,7 +228,7 @@ public sealed class McpLookTest : IDisposable
             """.ReplaceLineEndings("\n"),
             this.Neutral(text));
         Assert.Equal(
-            """{"count":7,"items":[{"file":"Box.kimi","declarations":2},{"file":"Box.kimi","line":1,"endLine":2,"declaration":"Describe","inside":1,"signature":"public contract Describe"},{"file":"Box.kimi","line":4,"endLine":16,"declaration":"Box","inside":4,"comment":"One value, shared by its readers.","commentLinesLeftOut":1,"signature":"public struct Box\u003CT\u003E","clauses":["T is Copy","Self is Describe when T is Describe"]},{"file":"Notes.kimi","declarations":0},{"file":"Old.kimi","unread":"NotUtf8"},{"file":"tests/BoxTest.kimi","declarations":1,"forTests":true},{"file":"tests/BoxTest.kimi","forTests":true,"line":1,"endLine":3,"declaration":"readsItsValue","access":"document-local","attributes":["#Test"],"signature":"func readsItsValue()"}]}"""
+            """{"count":7,"items":[{"file":"Box.kimi","declarations":2},{"file":"Box.kimi","line":1,"endLine":2,"declaration":"Describe","inside":1,"signature":"public contract Describe"},{"file":"Box.kimi","line":4,"endLine":16,"declaration":"Box","inside":4,"comment":"One value, shared by its readers.","commentLinesLeftOut":1,"signature":"public struct Box\u003CT is Copy\u003E","clauses":["Self is Describe when T is Describe"]},{"file":"Notes.kimi","declarations":0},{"file":"Old.kimi","unread":"NotUtf8"},{"file":"tests/BoxTest.kimi","declarations":1,"forTests":true},{"file":"tests/BoxTest.kimi","forTests":true,"line":1,"endLine":3,"declaration":"readsItsValue","access":"document-local","attributes":["#Test"],"signature":"func readsItsValue()"}]}"""
                 .Replace("\\u003C", "<", StringComparison.Ordinal).Replace("\\u003E", ">", StringComparison.Ordinal),
             json.GetProperty("outline").GetRawText());
         Assert.False(json.GetProperty("checked").GetBoolean());

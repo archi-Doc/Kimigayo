@@ -16,7 +16,7 @@ public class DiagnosticPrecisionTest
         "#Unsupported\npublic struct ZDer : ZOpenPlain\n    public let w: i32\n";
 
     // `#Unsupported` functions over a handle's Type, which a user's group is gathered with.
-    private const string Handles = "public group HandleUses\n    #Unsupported\n    public func downgrade<s/T>(value: ref/(s/T)) -> Weak<s/T>\n        s is rc or arc\n    #Unsupported\n    public func upgrade<s/T>(value: ref/Weak<s/T>) -> Option<s/T>\n        s is rc or arc\n    #Unsupported\n    public func makeRcCyclic<T, F>(build: F) -> rc/T\n        T is ObjectPayload\n        T is Owned\n        F is Callable<owner, (Weak<rc/T>) -> T>\n";
+    private const string Handles = "public group HandleUses\n    #Unsupported\n    public func downgrade<s/T>(value: ref/(s/T)) -> Weak<s/T>\n        s is rc or arc\n    #Unsupported\n    public func upgrade<s/T>(value: ref/Weak<s/T>) -> Option<s/T>\n        s is rc or arc\n    #Unsupported\n    public func makeRcCyclic<T is ObjectPayload and Owned, F is Callable<owner, (Weak<rc/T>) -> T>>(build: F) -> rc/T\n";
 
     private const string Payload = "struct P\n    public var v: i32\n    public init(v: i32) => self.v = v\n";
 

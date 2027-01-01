@@ -453,7 +453,7 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
     [Fact(Explicit = true)]
     public void ARecordNamingAClosureChainIsReported()
     {
-        var source = new System.Text.StringBuilder("func pass<F, G>(f: ref/F, g: G) -> G\n    G is Callable<(ref/F) -> i32>\n    return g@move\n");
+        var source = new System.Text.StringBuilder("func pass<F, G is Callable<(ref/F) -> i32>>(f: ref/F, g: G) -> G\n    return g@move\n");
         source.Append("public func main()\n    let c0 = func [] () -> i32 => 1\n");
         for (var i = 1; i <= 512; i++)
         {

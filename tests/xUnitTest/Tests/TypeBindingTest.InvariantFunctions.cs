@@ -1395,7 +1395,7 @@ public partial class TypeBindingTest
             """,
             "TypeMismatch_Kd r0@move"
         },
-        // s2 (invalid twice, re-review): N6: c == d before the Type mismatch: its obligation formed before the mismatch; as dev.
+        // s2 (invalid): N6: c == d before the Type mismatch: once the structure fails, no Origin relation forms (SPEC 15.6.1).
         {
             "s2",
             """
@@ -1408,7 +1408,7 @@ public partial class TypeBindingTest
 
             public func main() => ()
             """,
-            "TypeMismatch_Kd r0@move|UnprovenOriginRelation_Kd r0@move"
+            "TypeMismatch_Kd r0@move"
         },
         // s3 (invalid twice, re-review): N6: a Function part, then a Type mismatch, then c == d: the mismatch ends the decomposition; as dev.
         {

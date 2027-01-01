@@ -62,7 +62,7 @@ prevent a later collecting load, and a warmed documentation cache does not creat
 comment objects in a disabled compilation. Invalid lexical results are not shared.
 
 Optional Hover projection runs after diagnostics and TestPresence are fixed, behind
-`CheckService.TryCreateHover`; its failure is logged separately from check outcomes.
+`KeptAnalysis.Index`; its failure is logged separately from check outcomes.
 The complete editor contract is [SPEC §23.4.11](../../../docs/spec/23-compiler-services.md);
 general Hover rendering and adoption are still implementation work.
 

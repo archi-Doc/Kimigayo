@@ -42,8 +42,8 @@ public sealed class EnumKoto : DeclarationContainerKoto
     }
 
     /// <inheritdoc/>
-    public override void Parse(ref TokenReader reader)
+    public override void Parse(ref TokenReader reader, IReadOnlyList<TypeKoto>? slots = null)
     {
-        this.ParseMembers(ref reader, parseDeclarationContainers: false);
+        this.ParseMembers(ref reader, parseDeclarationContainers: false, slots);
     }
 }

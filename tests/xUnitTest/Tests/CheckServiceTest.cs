@@ -1167,7 +1167,9 @@ public sealed partial class CheckServiceTest : IDisposable
         Assert.True(
             Project.TryCreate(Kimigayo.CreateSilent(), null, projectPath, inputs, out var project, out var failures),
             string.Join(", ", failures));
-        return CheckService.Run(project, target.Length == 0 ? TargetProfile.Windows.Target : target, mode, false, inputs, TestContext.Current.CancellationToken, collectHover);
+        var context = new CheckContext(inputs, collectHover);
+        var output = CheckService.Run(project, target.Length == 0 ? TargetProfile.Windows.Target : target, mode, false, context, TestContext.Current.CancellationToken);
+        return collectHover && KeptAnalysis.Of(context, output)?.Index() is (var index, var fault) ? output with { Hover = index, HoverFault = fault } : output;
     }
 
     private string PathOf(params string[] parts)

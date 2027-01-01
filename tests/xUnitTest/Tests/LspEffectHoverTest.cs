@@ -9,7 +9,8 @@ namespace XunitTest;
 
 public sealed class LspEffectHoverTest : IDisposable
 {
-    private const string Source = "func apply<F>(f: ref/F) -> i32\n    F is Callable<() -> i32>\n        effect confined\n    F is Callable<uniq, () -> i32>\n        effect confined\n    return f()\npublic func main() => ()\n";
+    private const string Clauses = "    F is Callable<() -> i32>\n        effect confined\n    F is Callable<uniq, () -> i32>\n        effect confined\n";
+    private const string Source = "func apply<F>(f: ref/F) -> i32\n" + Clauses + "    return f()\npublic func main() => ()\n";
     private readonly string directory = Path.Combine(Path.GetTempPath(), "kimi-effect-hover-" + Guid.NewGuid().ToString("N"));
 
     public void Dispose()
@@ -56,7 +57,7 @@ public sealed class LspEffectHoverTest : IDisposable
         Assert.Equal(5, hover.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32());
         Assert.Equal(JsonValueKind.Null, (await client.HoverAsync(main, 6, 1)).ValueKind);
 
-        await client.ChangeAsync(main, 2, LspTestClient.Full(CheckedSource.Replace("        effect confined\n", string.Empty, StringComparison.Ordinal)));
+        await client.ChangeAsync(main, 2, LspTestClient.Full("func apply<\n    F is Callable<() -> i32> and Callable<uniq, () -> i32>\n>" + CheckedSource[CheckedSource.IndexOf("(f: ref/F)", StringComparison.Ordinal)..].Replace(Clauses, string.Empty, StringComparison.Ordinal)));
         Assert.Equal(JsonValueKind.Null, (await client.HoverAsync(main, 5, 11)).ValueKind);
         Assert.Equal("TypeMismatch_Kd", Assert.Single((await client.PublishAsync(main)).EnumerateArray()).GetProperty("code").GetString());
         var updated = await client.WaitForHoverAsync(main, 3, 11, "Available bound: none");
