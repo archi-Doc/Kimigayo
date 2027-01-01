@@ -37,7 +37,7 @@ internal static partial class Guide
         if n > 0 => add(n), not if n > 0 { add(n) }, where the body is one expression; a longer one stands on indented lines
         Console.writeLine("hi"), not print("hi")
         var cart = Cart.init(3), not var cart = Cart(3)
-        self.name = name@move, not self.name = name: a string, an Array and a struct that is not Copy move with it alone, also in return text@move and keep(name@move)
+        self.name = name@move, not self.name = name: a string, an Array and a struct that is not Copy move only with it, also in return text@move and keep(name@move)
         fill(cart@uniq), not fill(cart), where cart is a var and fill takes uniq/Cart
         .Ok(let n) => use(n), not .Ok(n) => use(n), when it stands in a match
         if found as n => use(n), not if let n = found, where found is an Option
