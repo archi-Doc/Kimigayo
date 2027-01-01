@@ -248,13 +248,18 @@ public class LoanFieldTest
     public void AComposedValueIsKeptOnlyWhereItsWholePathLasts(string source)
         => Assert.Empty(DiagnosticCorpus.Check(source).Diagnostics);
 
-    // SPEC 8.13.2: a specialization knows the part, so a lend from it that the original's contract does not decide is refused at the specialization.
-    [Fact]
-    public void ASpecializationLendingFromAnOpaquePartIsRefusedAtItsBody()
+    // SPEC 8.13.2 ("The body must work for every Origin binding that the original admits"), 15.6.4: a specialization knows the part and may lend from
+    // it, as an ordinary function with this signature may; the caller keeps the part by that signature (DECISIONS R7-M811).
+    [Theory]
+    [InlineData("inspect(x@ref)\n    consume(o@move)", null)]
+    [InlineData("consume(o@move)\n    inspect(x@ref)", nameof(DiagnosticCode.ComparisonLoanConflict_Kd))]
+    public void ASpecializationLendsFromTheOpaquePartAndItsCallerKeepsIt(string use, string? code)
     {
         var source = Window + Own + "func f<T> {origin t} (h: ref/ref{t}/T) -> Option<uniq{t}/Array<i64>> => .None\n" +
-            "specialize func f<Own>(h: ref/ref{t}/Own) -> Option<uniq{t}/Array<i64>> => .Some(h@follow.lend())\npublic func main() => ()\n";
-        Assert.Equal(nameof(DiagnosticCode.Unsupported_Kd), Assert.Single(DiagnosticCorpus.Check(source).Diagnostics).Code);
+            "specialize func f<Own>(h: ref/ref{t}/Own) -> Option<uniq{t}/Array<i64>> => .Some(h@follow.lend())\n" +
+            $"func give(o: Own) -> ()\n    let r = o@ref\n    let x = f(r@ref)\n    {use}\npublic func main() => ()\n";
+        string[] expected = code is null ? [] : [code];
+        Assert.Equal(expected, DiagnosticCorpus.Check(source).Diagnostics.Select(static x => x.Code));
     }
 
     // SPEC 15.6.4 ("also behind a borrow or handle", PLAN G2594): a guard holds its lock's storage only behind a shared layer, a reference or a
