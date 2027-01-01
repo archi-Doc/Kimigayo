@@ -24,9 +24,8 @@ public static partial class Parser
     /// instances for later semantic analysis.
     /// </remarks>
     /// <param name="reader">The token reader positioned at the constraint subject.</param>
-    /// <param name="finishLine">Whether to diagnose and consume trailing tokens on the clause's line.</param>
     /// <returns>The parsed constraint, retained as a recovery when any required part is invalid.</returns>
-    public static IsKoto ParseTypeConstraint(ref TokenReader reader, bool finishLine = true)
+    public static IsKoto ParseTypeConstraint(ref TokenReader reader)
     {
         var lastError = reader.Diagnostic.LastError;
         var simple = HasSimpleConstraintSubject(ref reader);
@@ -38,7 +37,7 @@ public static partial class Parser
             reader.CodeContext.RecordRecovery(subject, rejected);
         }
 
-        return FinishConstraint(ref reader, subject, lastError, finishLine);
+        return FinishConstraint(ref reader, subject, lastError);
     }
 
     /// <summary>
@@ -62,7 +61,7 @@ public static partial class Parser
         var conditions = new List<Koto>();
         do
         {
-            var condition = ParseTypeConstraint(ref reader, finishLine: false);
+            var condition = ParseTypeConstraint(ref reader);
             if (reader.CodeContext.RecoveryCause(condition) is null && !IsConformanceRequirement(condition.Right) &&
                 condition.Right.Expected(SyntaxForm.ConformanceRequirement) is { } cause)
             {
@@ -125,7 +124,7 @@ public static partial class Parser
         }
 
         var ends = reader.CurrentTokenKind == TokenKind.Is;
-        var constraint = RecoverUngroupedNegation(ref reader, FinishConstraint(ref reader, name, lastError, finishLine: false));
+        var constraint = RecoverUngroupedNegation(ref reader, FinishConstraint(ref reader, name, lastError));
         if (!ends)
         {
             reader.SkipLine(); // No production derives the line behind the head, where the "is" was expected.
@@ -141,7 +140,7 @@ public static partial class Parser
     /// <param name="constraints">The list that takes the clauses, each spanning its own part; a requirement that failed stays whole.</param>
     private static void ParseSlotConstraints(ref TokenReader reader, GenericParameterKoto slot, List<IsKoto> constraints)
     {
-        var whole = RecoverUngroupedNegation(ref reader, FinishConstraint(ref reader, new IdentifierNameKoto(slot, slot.Identifier), reader.Diagnostic.LastError, finishLine: false));
+        var whole = RecoverUngroupedNegation(ref reader, FinishConstraint(ref reader, new IdentifierNameKoto(slot, slot.Identifier), reader.Diagnostic.LastError));
         var requirement = whole.Right;
         var first = constraints.Count;
         if (reader.CodeContext.RecoveryCause(whole) is null && reader.CodeContext.RecoveryCause(requirement) is null)
@@ -155,6 +154,16 @@ public static partial class Parser
         whole = ReferenceEquals(requirement, whole.Right) ? whole : new(ref reader, SourceSpan.FromBounds(slot.Span.Start, requirement.Span.End), whole.Left, requirement);
         whole.IsSlotConstraint = true;
         constraints.Insert(first, whole);
+    }
+
+    /// <summary>Ends a Constraint Clause that is an item of a Constraint region: its grouping, its line and its effect list.</summary>
+    /// <param name="reader">The token reader after the Constraint.</param>
+    /// <param name="constraint">The Constraint.</param>
+    internal static void EndConstraint(ref TokenReader reader, IsKoto constraint)
+    {
+        RecoverUngroupedNegation(ref reader, constraint);
+        reader.ExpectLineEnd(bodyMayFollow: true);
+        ParseCallableEffects(ref reader, constraint);
     }
 
     /// <summary>Judges the IsRequirement of a ConstraintClause, a Type slot or an associated Type's item (SPEC 8.2.2, F.6.2): <c>is not</c> takes one
@@ -239,7 +248,7 @@ public static partial class Parser
         return last.HasValue && (before is not { } previous || !cause.Equals(previous));
     }
 
-    private static IsKoto FinishConstraint(ref TokenReader reader, Koto subject, DiagnosticKey? lastError, bool finishLine)
+    private static IsKoto FinishConstraint(ref TokenReader reader, Koto subject, DiagnosticKey? lastError)
     {
         if (!reader.TryConsume(TokenKind.Is, out var isRange, false))
         {
@@ -253,13 +262,6 @@ public static partial class Parser
         {
             // A part of the Constraint failed: the Constraint is a recovery, so Binding judges none of its parts (DIAGNOSTICS.md §4.3).
             reader.CodeContext.RecordRecovery(constraint, cause);
-        }
-
-        if (finishLine)
-        {
-            RecoverUngroupedNegation(ref reader, constraint);
-            reader.ExpectLineEnd(bodyMayFollow: true);
-            ParseCallableEffects(ref reader, constraint);
         }
 
         return constraint;

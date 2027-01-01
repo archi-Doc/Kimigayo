@@ -337,7 +337,7 @@ public static partial class Parser
             {
                 var subject = ParseTypeOrigin(ref reader, operand); // AssociatedTypeReference := .. OriginBraces? (SPEC F.6.2).
                 JudgeConstraintPlace(ref reader, state, function, start);
-                AddBodyConstraint(ref reader, function, FinishConstraint(ref reader, subject, lastError, finishLine: true));
+                AddBodyConstraint(ref reader, function, FinishConstraint(ref reader, subject, lastError));
                 return;
             }
 
@@ -394,6 +394,7 @@ public static partial class Parser
     // body and every call read it as one that stands in front. Excluded syntax's is its directive's marker's (SPEC 19.4).
     private static void AddBodyConstraint(ref TokenReader reader, FunctionKoto? function, IsKoto constraint)
     {
+        EndConstraint(ref reader, constraint);
         if (function is not { IsDestructor: false })
         {
             return;

@@ -1177,7 +1177,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
                 return;
             }
 
-            var constraint = Parser.ParseTypeConstraint(ref reader, finishLine: false);
+            var constraint = Parser.ParseTypeConstraint(ref reader);
             if (reader.IsCurrentIdentifier("when"))
             {
                 var premises = Parser.ParseConformanceConditions(ref reader, constraint);
@@ -1194,22 +1194,17 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
                 return;
             }
 
-            Parser.RecoverUngroupedNegation(ref reader, constraint);
             if (!acceptsTypeConstraints)
             {
+                Parser.RecoverUngroupedNegation(ref reader, constraint);
                 reader.Diagnostic.Add(subject, DiagnosticCode.DuplicateTypeConstraintDefinition_Kd);
                 reader.SkipUntil(TokenKind.Separator, TokenKind.EndBlock);
                 return;
             }
 
             CheckDeclarationOrder(ref reader, ref state.DeclarationOrder, DeclarationOrder.TypeConstraint, subject);
-            reader.ExpectLineEnd(bodyMayFollow: true);
-            if (constraint is not null)
-            {
-                Parser.ParseCallableEffects(ref reader, constraint);
-                this.AddTypeConstraint(constraint);
-            }
-
+            Parser.EndConstraint(ref reader, constraint);
+            this.AddTypeConstraint(constraint);
             return;
         }
 
