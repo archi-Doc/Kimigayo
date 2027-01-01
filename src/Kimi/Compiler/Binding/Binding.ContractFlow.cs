@@ -46,6 +46,9 @@ internal readonly record struct HandedPlace(short Node, short Own, bool Given, b
 {
     /// <summary>Gets the abstract part of the callable's contract in whose name <see cref="Own"/> stands there (<see cref="OriginPlace.Naming"/>), of a call that a nested body makes.</summary>
     internal BoundType? Naming { get; init; }
+
+    /// <summary>Gets a value indicating whether the two meet at a name, one Origin in both (<see cref="Mir.MirContracts"/>): a relation goes both ways there, also where nothing is taken.</summary>
+    internal bool IsName { get; init; }
 }
 
 /// <summary>A callable that a contract hands its body, one more call whose own contract is known (SPEC 15.6.4).</summary>
