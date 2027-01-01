@@ -600,9 +600,9 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
         // A relation of the body between what two Origins mean: no Loan moves by it (ContractFlow.Relations). A name around the body that it alone has is a node too, here and in each body around (Around).
         internal void Relate(BoundOrigin longer, BoundOrigin shorter, bool equality)
         {
-            foreach (var origin in new[] { longer, shorter }.Where(x => types.IsAround(x, key.Decl!)))
+            foreach (var origin in new[] { longer, shorter })
             {
-                _ = this.Node(origin, Name);
+                _ = types.IsAround(origin, key.Decl!) ? this.Node(origin, Name) : -1;
             }
 
             foreach (var (from, to) in equality ? [(longer, shorter), (shorter, longer)] : new[] { (longer, shorter) })
@@ -642,7 +642,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
 
             for (var meet = 0; meet < count; meet++)
             {
-                foreach (var operand in this.Origins[meet].Operands)
+                foreach (var operand in (BoundOrigin[])this.Origins[meet].Operands)
                 {
                     if (this.index.TryGetValue((operand, this.Holders[meet]), out var from))
                     {
@@ -677,7 +677,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
             var operands = new List<(int From, int To)>(); // SPEC 15.3.6: an operand outlives the meet that it is in.
             for (var meet = 0; meet < origins.Count; meet++)
             {
-                foreach (var operand in origins[meet].Operands.Where(static x => x.Kind != OriginKind.Static))
+                foreach (var operand in Array.FindAll((BoundOrigin[])origins[meet].Operands, static x => x.Kind != OriginKind.Static))
                 {
                     operands.Add((this.Atom(operand), meet));
                     if (this.atoms.Count > origins.Count)
@@ -687,8 +687,10 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
                 }
             }
 
-            var above = this.relations.Concat(operands).ToLookup(static x => x.To, static x => x.From);
-            var meets = operands.ToLookup(static x => x.From, static x => x.To);
+            List<int>[] above = [.. origins.Select(static _ => new List<int>())]; // What outlives each.
+            List<int>[] meets = [.. origins.Select(static _ => new List<int>())]; // The meets that each is in.
+            operands.ForEach(x => meets[x.From].Add(x.To));
+            this.relations.Concat(operands).ToList().ForEach(x => above[x.To].Add(x.From));
             var related = new List<(short From, short To)>();
             for (var name = 0; name < origins.Count; name++)
             {
@@ -697,7 +699,8 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
                     continue;
                 }
 
-                var (walk, met) = (new List<int> { name }, new HashSet<int> { name });
+                var walk = new List<int> { name };
+                var met = new HashSet<int> { name };
                 var left = new Dictionary<int, int>(); // Of a meet, its operands that do not lead to the name yet.
                 for (var i = 0; i < walk.Count; i++)
                 {

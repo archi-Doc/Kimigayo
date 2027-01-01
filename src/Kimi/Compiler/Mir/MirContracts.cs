@@ -654,7 +654,8 @@ internal sealed class ContractRow
     /// <returns>For each member of its group to which the node leads, where it is asked: at each node that the member outlives (<see cref="Relates(int, int)"/>), itself among them, with 0, or at the name of the number.</returns>
     internal List<(int Node, int Number)> Asked(int entry, int from)
     {
-        var (words, number) = (this.Premises.Words, (int)this.unseen[entry + this.Premises.GroupWords - 1]);
+        var words = this.Premises.Words;
+        var number = (int)this.unseen[entry + this.Premises.GroupWords - 1];
         this.asked.Clear();
         foreach (var member in new NodeBits(this.Unseen.Slice(entry, words)))
         {
