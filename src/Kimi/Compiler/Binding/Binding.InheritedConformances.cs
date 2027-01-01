@@ -213,6 +213,8 @@ public sealed partial class Binding
         path.RejectedSelfSignature = null;
         path.Stores.Clear();
         var completed = false;
+        var outer = (this.ScopeReads.Error, this.failedCause); // Joined again at the end: what the channel holds there is this path's.
+        (this.ScopeReads.Error, this.failedCause) = (null, null);
         try
         {
             var proof = ConstraintProof.Proven;
@@ -238,11 +240,6 @@ public sealed partial class Binding
             }
 
             var self = this.ConformanceSelf(path);
-            if (this.Unavailable(path, self, this.scopes[path.Type.Declaration!]))
-            {
-                return ConstraintProof.Refuted; // SPEC 8.6.2, 8.8.2: D has no conformance whose P is Refuted at D, and under a false P nothing is compared.
-            }
-
             var scope = path.Scope; // D and the source's P, built once per pass (PrepareInheritedScopes).
             var shape = path.Contract.Contract!;
             foreach (var ancestor in shape.AncestorStorage)
@@ -373,6 +370,11 @@ public sealed partial class Binding
             }
 
             proof = UnsupportedProof(path, proof);
+            if (proof == ConstraintProof.Error && this.ScopeReads.Error is null && this.failedCause is null)
+            {
+                proof = ConstraintProof.Refuted; // SPEC 8.3.2, 8.6.2: contradictory evidence of D's premises and P, no failed input: the path fails, not D.
+            }
+
             path.IsVerified = proof == ConstraintProof.Proven;
             completed = true;
             return proof;
@@ -380,6 +382,7 @@ public sealed partial class Binding
         finally
         {
             this.EndVerification(path, held);
+            (this.ScopeReads.Error, this.failedCause) = (outer.Error ?? this.ScopeReads.Error, outer.failedCause ?? this.failedCause);
             path.Unsupported &= completed; // An interrupted verification records no limit.
             this.conformanceChecks--;
         }
