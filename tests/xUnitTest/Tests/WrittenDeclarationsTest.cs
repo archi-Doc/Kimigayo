@@ -92,6 +92,7 @@ public sealed class WrittenDeclarationsTest
     [InlineData("group G\n    func f()\n        /* open\n        b()\nfunc g() => 2", false, "G: [group G] {func f()}", "f()?: [func f()]")]
     [InlineData("func f(\n    a: i32,\n    /* open\n    b: i32) => 1", false, "f(i32)?: [func f( / a: i32,]")]
     [InlineData("func f() => \"abc\n/* open\nfunc g() => 1", false, "f()?: [func f()] {\"abc}")]
+    [InlineData("group G\n    func f() => \"abc\n    /* open", false, "G?: [group G] {func f() => \"abc}", "f()?: [func f()] {\"abc}")]
     [InlineData("func f() => 1 /* one */ /* open", false, "f(): [func f()] {1}")]
     [InlineData("func f() => /* open", false, "f()?: [func f() =>]")]
     [InlineData("/* open\nfunc f() => 1", false)]

@@ -172,11 +172,12 @@ internal sealed class WrittenDeclarations
     /// <param name="reader">The reader behind the item.</param>
     internal void Omit(in TokenReader reader)
     {
-        var header = this.StartOf(reader.TokenSpanAt(reader.HeaderPosition));
+        var first = reader.TokenSpanAt(reader.HeaderPosition);
         var end = this.EndOf(reader.PreviousSyntaxEnd);
-        if (header < end)
+        if (first.Start < end)
         {
-            // Else a closer that the lexer inserted is the whole item, and nothing is written.
+            // Else a closer that the lexer inserted, or a comment that is not closed, is the whole item, and nothing of it is read.
+            var header = this.StartOf(first);
             this.items.Add(new(header, default) { Start = header, SignatureEnd = end, End = end });
         }
     }
