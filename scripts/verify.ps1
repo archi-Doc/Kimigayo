@@ -4,7 +4,7 @@
 # classes/methods joined with the common compiler checks (ArchitectureRulesTest; these alone when nothing is selected),
 # then native O0/O2 execution of the fixtures those tests regenerated and the selected milestone harnesses.
 #   ./scripts/verify.ps1 -Class XunitTest.ForeignEmissionTest -Fixtures 'ForeignPointer*.ll'
-#   ./scripts/verify.ps1 -Class XunitTest.IterationAdapterTest -Fixtures 'IterationAdapter*.ll','LendingIterator*.ll'
+#   ./scripts/verify.ps1 -Class IterationAdapterTest,LendingIteratorContractTest -Fixtures 'IterationAdapter*.ll','LendingIterator*.ll'
 #   ./scripts/verify.ps1 -Method XunitTest.ForeignEmissionTest.PointerSubplacesAccessOnlyTheirStoredParts
 #   ./scripts/verify.ps1 -Milestone 18
 #
@@ -222,6 +222,18 @@ try {
     Add-Step 'input manifest' $true "$($beforeInputs.files.Count) source/configuration files, $($beforeInputs.dependencies.Count) NuGet inputs" $timer.Elapsed.TotalSeconds
 }
 catch { Add-Step 'input manifest' $false $_.Exception.Message $timer.Elapsed.TotalSeconds }
+if (-not $failed) {
+    $timer = Start-Step 'test sources'
+    try {
+        $sources = @{}
+        foreach ($file in $beforeInputs.files) {
+            if ($file.path -clike 'tests/xUnitTest/*.cs') { $sources[$file.path] = [IO.File]::ReadAllText((Join-Path $repo $file.path)) }
+        }
+        Assert-KimiTestSources $Class $Method $Fixtures $sources
+        Add-Step 'test sources' $true 'The selected classes, methods and fixtures stand in the test sources' $timer.Elapsed.TotalSeconds
+    }
+    catch { Add-Step 'test sources' $false $_.Exception.Message $timer.Elapsed.TotalSeconds }
+}
 $scriptRuns = @()
 if (-not $failed) {
     # The script regressions need no compiler build; they run while it compiles.
