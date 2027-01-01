@@ -59,7 +59,7 @@ internal sealed class TryTool(ClientStates client)
             var project = client.Select(asked.Project, asked.Base, stop);
             var session = project.Session;
             var from = asked.Base is null ? null : client.Find(asked.Base, "base", project);
-            var basis = from ?? client.StateOf(session.Take(), project);
+            var basis = from ?? client.StateOf(client.Read(project), project);
             var compared = asked.From is { } other ? client.Find(other, "from", project) : asked.Edits is null ? null : basis;
 
             // Edits change no project file, so a candidate has the targets of its base.

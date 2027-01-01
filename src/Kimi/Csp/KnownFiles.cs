@@ -43,11 +43,12 @@ internal sealed class KnownFiles
     /// answer, on any project: it gives the rest of what changed. Later the newer answer has said more, by its silence too.</param>
     /// <param name="named">The changed files that the answer names.</param>
     /// <param name="number">The answer's number. A file that stands as it was known keeps its own.</param>
-    public void Tell(Snapshot state, bool now, IEnumerable<SourceIdentity> named, int number)
+    /// <returns>Whether it told of a changed file.</returns>
+    public bool Tell(Snapshot state, bool now, IEnumerable<SourceIdentity> named, int number)
     {
         if (!now && state != this.last)
         {
-            return;
+            return false;
         }
 
         this.last = state;
@@ -74,6 +75,8 @@ internal sealed class KnownFiles
             var key = InputKey.File(x.File);
             (this.states[key], this.numbers[key]) = told.Contains(x.File) && !PathChange.Same(x.Before, x.After) ? (x.After, number) : (x.Before, before); // An absence of another cause is no change.
         }
+
+        return told.Count != 0;
     }
 
     /// <summary>Records what the client's own apply wrote, whether or not its answer is sent. The rest of an answer that was formed before has not the last word any more.</summary>

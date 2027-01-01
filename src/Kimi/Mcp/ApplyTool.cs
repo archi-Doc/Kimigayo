@@ -113,6 +113,7 @@ internal sealed class ApplyTool(ClientStates client)
         }
 
         // The request was formed without what a later answer told: of such a document it knows nothing.
+        client.Outdate();
         var done = project.Session.Apply(from.Snapshot, candidate.Snapshot, x => client.Known.StateOf(x, asked.Answer), writer, stop);
         var number = default(int?);
         foreach (var document in done.Documents.Where(static x => x.Result?.Outcome == WriteOutcome.Written))

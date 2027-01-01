@@ -53,7 +53,7 @@ internal sealed class LookTool(ClientStates client)
             }
 
             var (project, now) = (client.Select(asked.Project, asked.At, stop), asked.At is null);
-            var state = now ? client.StateOf(project.Session.Take(), project) : client.Find(asked.At!, "at", project);
+            var state = now ? client.StateOf(client.Read(project), project) : client.Find(asked.At!, "at", project);
             var (target, debug) = (ClientStates.Target(asked.Target, project, state.Snapshot), asked.Debug == true);
             var kept = client.With([], state);
             sent = () => client.Keep(kept, state, now, [], number!.Value);
