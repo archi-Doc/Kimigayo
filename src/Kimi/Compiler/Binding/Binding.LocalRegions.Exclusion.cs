@@ -54,7 +54,7 @@ public sealed partial class Binding
     // function of the rows, so of no reader's order.
     internal bool ReadsShorter(BoundOrigin origin, BorrowPattern borrows)
         => this.SourcesAreValue(origin) ? this.OnlyChecked(origin) || this.ValueSources(origin) != this.LocalRegionSources(origin)
-            : this.TakenIn(origin, borrows) && (this.OnlyChecked(origin) || this.LeavesOut(origin, borrows));
+            : this.TakenIn(origin, borrows) && this.Shortens(origin, borrows);
 
     // SPEC 15.3.6 ("What is only checked"): whether a relation that gives `origin` no bound has it at its shorter end (LocalRegion.OnlyChecked): no reader of the
     // region's candidate took with it what that relation names (MarkTaken).
@@ -64,6 +64,10 @@ public sealed partial class Binding
     private bool TakenIn(BoundOrigin origin, BorrowPattern borrows)
         => SlotRegion(origin) && this.Region(origin) is { Taken: not 0 and var taken } &&
             (taken & PatternAt(this.VaryingBinders(origin.Binder!) ?? BorrowPattern.None, borrows)) != 0;
+
+    // SPEC 15.3.6: whether the candidate of `origin`, a region variable, in the case whose borrows are `borrows` may not be outlived by what the body puts above the region: a bound of it gives
+    // the candidate less than it is (LeavesOut), or a relation only checks it (OnlyChecked).
+    private bool Shortens(BoundOrigin origin, BorrowPattern borrows) => this.OnlyChecked(origin) || this.LeavesOut(origin, borrows);
 
     // Take in each case of `origin`'s region (VaryingBinders at its binder) where the slot `slot` is one; of an Origin without a region nobody reads the mark.
     private void Take(BoundOrigin origin, BorrowPattern slot)
