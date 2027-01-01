@@ -1263,9 +1263,10 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
         }
     }
 
-    // SPEC 4.9.6, 8.11.3, 8.11.4 (PLAN G4316): a published row's input has the layer that the operation declares, whatever layers its argument's Type
+    // SPEC 4.9.6, 8.11.3, 8.11.4, 8.11.2 (PLAN G4316): a published row's input has the layer that the operation declares, whatever layers its argument's Type
     // has, and what stands below it is read as the body states it: a key given by value is asked at `U`, not at a handle's payload; a borrowed
-    // key is destroyed without what it borrows; a test given by value has the bound that a premise states at `U`. Fail-before: the key at `U` accepted without a bound, the others refused with one.
+    // key is destroyed without what it borrows; a test given by value has the bound that a premise states at `U`; and the proof that a static's
+    // Type is Transferable reads the premise at `U`. Fail-before: the key at `U` accepted without a bound, the others refused with one.
     [Theory]
     [InlineData("<U, s/T>", "k: ref/(s/T), t: uniq/Dictionary<U, i32>, c: U", "s is owner or rc|U is s/Key|U is Equatable", "_ = t.tryInsert(c@move, 5)", Unbounded)]
     [InlineData("<U, s/T>", "k: ref/(s/T), t: uniq/Dictionary<U, i32>, c: U", "s is owner or rc|U is s/Key|U is Fixed", "_ = t.tryInsert(c@move, 5)", "")]
@@ -1273,6 +1274,8 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     [InlineData("", "t: uniq/Dictionary<Loose, i32>, c: Loose", "", "_ = t.insertOrReplace(c@move, 5)", Unbounded)]
     [InlineData("<U, s/F>", "k: ref/(s{origin o}/F), xs: uniq/Array<i32>, c: U", "s is owner or ref|F is Owned and Copy|U is s{o}/F|U is Copy|U is Callable<(ref/i32) -> bool>|    effect confined", "xs.removeAll(c)", "")]
     [InlineData("<U, s/F>", "k: ref/(s{origin o}/F), xs: uniq/Array<i32>, c: U", "s is owner or ref|F is Owned and Copy|U is s{o}/F|U is Copy|U is Callable<(ref/i32) -> bool>", "xs.removeAll(c)", Unbounded)]
+    [InlineData("<U, s/T>", "k: ref/(s/T)", "s is owner or rc|U is s/i32|U is Owned and Copy and Transferable", "let r = Cache<U>.S.item@ref", "")]
+    [InlineData("<U, s/T>", "k: ref/(s/T)", "s is owner or rc|U is s/i32|U is Owned and Copy", "let r = Cache<U>.S.item@ref", Unbounded)]
     public void APublishedRowsInputHasItsDeclaredLayerAndItsStatedType(string generics, string parameters, string premises, string use, string problems)
     {
         var head = $"check{generics}(self: ref/Self, {parameters})\n" + string.Concat(premises.Split('|', StringSplitOptions.RemoveEmptyEntries).Select(static x => $"        {x}\n"));
@@ -1280,7 +1283,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
         Assert.Equal(
             Expected(problems),
             Problems("group State\n    public var value: i32 = 0\ncontract Fixed: Equatable\n    effect Equatable.equals confined\nstruct Key\n    Self is Fixed\n" + Equals +
-                "struct Loose\n    Self is Fixed\n" + Equals + "    drop => State.value += 1\n" +
+                "struct Loose\n    Self is Fixed\n" + Equals + "    drop => State.value += 1\nstruct Cache<T>\n    T is Owned and Copy\n    public group S\n        public let item: Option<T> = .None\n" +
                 "contract Check\n    func " + head + "        effect confined\nstruct C\n    Self is Check\n    public func " + head + "        " + use + "\n"));
     }
 

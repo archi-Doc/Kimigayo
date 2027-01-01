@@ -249,9 +249,9 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
         };
 
     // SPEC 8.11.2 (DECISIONS R7-M642): the class an access to an immutable static adds, through a layer of its value too: none where its Type
-    // is proven Transferable at the read's own occurrence, in the view and under the reading definition's premises (its initializer's effects
-    // enter by its slot), Limit where the proof met a limit, Derived where Binding failed the Type, else Environment, a Type without the proof.
-    private byte ImmutableAccess(BindingSymbol? reader, BoundType? type) => types.Transferable(reader, cases.KnownType(type), out var limited) switch
+    // is proven Transferable at the read's own occurrence, as the body states it, under the reading definition's premises (its initializer's effects
+    // enter by its slot; the proof judges a pair layer once for its cases, 8.15.2), Limit where the proof met a limit, Derived where Binding failed the Type, else Environment, a Type without the proof.
+    private byte ImmutableAccess(BindingSymbol? reader, BoundType? type) => types.Transferable(reader, type, out var limited) switch
     {
         ConstraintProof.Proven => 0,
         _ when limited => Limit,
