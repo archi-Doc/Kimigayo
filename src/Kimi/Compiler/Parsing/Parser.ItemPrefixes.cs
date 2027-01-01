@@ -181,7 +181,7 @@ public static partial class Parser
             AliasKoto alias => alias.NameSpan,
             _ => null,
         };
-        declaration.Report(DiagnosticRequirement.Syntax, DiagnosticCode.ProtectedPlacement_Kd, declaring, span: span);
+        declaration.ReportIn(declaration.DiagnosticCollection, DiagnosticRequirement.Syntax, DiagnosticCode.ProtectedPlacement_Kd, declaring, span: span);
     }
 
     /// <summary>Judges a virtual or override declaration's admission (SPEC 6.4.1, 19.4): the first cause it breaks, in check order, read
@@ -202,13 +202,14 @@ public static partial class Parser
             return;
         }
 
-        function.Report(
+        function.ReportIn(
+            function.DiagnosticCollection,
             DiagnosticRequirement.Syntax,
             DiagnosticCode.InvalidVirtualDeclaration_Kd,
             span: function.DispatchModifierSpan,
             evidence: [cause, VirtualDeclarationRule(cause)],
             related: [("declaration", function, "the virtual or override declaration")]);
-        function.VirtualAdmission = function.KeyOf(DiagnosticRequirement.Syntax); // The Report's own key (Koto.ReportIn).
+        function.VirtualAdmission = function.KeyIn(function.DiagnosticCollection, DiagnosticRequirement.Syntax); // The Report's own key (Koto.ReportIn).
     }
 
     // SPEC 6.4.1: the first cause a virtual or override function breaks, or null. The container's kind is the whole first cause at the two

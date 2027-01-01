@@ -31,8 +31,11 @@ internal sealed partial class HoverBuilder
                     OriginClauses.Write(container, ref builder, false);
                     foreach (var constraint in container.ConstraintNodes)
                     {
-                        constraint.WriteTo(ref builder);
-                        builder.AppendLine();
+                        if (!constraint.IsSlotConstraint)
+                        {
+                            constraint.WriteTo(ref builder);
+                            builder.AppendLine();
+                        }
                     }
 
                     WriteContractMembers(container.Members, ref builder);
@@ -120,6 +123,9 @@ internal sealed partial class HoverBuilder
                     this.VisitMany(container.Bases);
                     this.VisitMany(container.ConstraintNodes);
                     Members(container.Members);
+                    break;
+                case GenericParameterKoto parameter:
+                    this.VisitMany([.. parameter.DeclarationConstraints.Where(parameter.Holds)]);
                     break;
                 case PropertyKoto property:
                     Attachments(property);

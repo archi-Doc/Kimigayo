@@ -43,6 +43,19 @@ Equal (Get-KimiTestFilters @() @('XunitTest.OneTest.Run') $parted) @('-method', 
 Equal (Get-KimiTestFilters @() @('XunitTest.OneTest.*') $methods) @('-method', 'XunitTest.OneTest.*', '-method', 'XunitTest.OneTest+AllocationTests.Storage')
 Equal (Get-KimiTestFilters @() @('XunitTest.OneTest+Part1.Run', 'XunitTest.TwoTest.Run') $parted) @('-method', 'XunitTest.OneTest+Part1.Run', '-method', 'XunitTest.TwoTest.Run')
 Equal (Get-KimiTestFilters @() @() $parted) @()
+# The runner's list is its first line, whatever it writes behind it; a first line that is no list fails.
+$listed = [IO.Path]::GetTempFileName()
+try {
+    Set-Content -LiteralPath $listed -Value '["XunitTest.OneTest.Run","XunitTest.TwoTest.Run"]', 'Waiting 10 seconds for foreground threads to exit...'
+    Equal @(Get-KimiListedTests $listed) @('XunitTest.OneTest.Run', 'XunitTest.TwoTest.Run')
+    Set-Content -LiteralPath $listed -Value '[]'
+    Equal @(Get-KimiListedTests $listed).Count 0
+    foreach ($lines in @(), 'Waiting 10 seconds for foreground threads to exit...', '{}', '["XunitTest.OneTest.Run",', @('', '[]')) {
+        Set-Content -LiteralPath $listed -Value $lines
+        Reject { Get-KimiListedTests $listed } 'no list of tests'
+    }
+}
+finally { Remove-Item -LiteralPath $listed }
 # A good selector must not conceal an independent misspelling in the same invocation.
 Reject { Assert-KimiTestSelections @('XunitTest.OneTest', 'XunitTest.TypoTest') @() $methods } 'TypoTest'
 Reject { Assert-KimiTestSelections @() @('XunitTest.OneTest.Run', 'XunitTest.OneTest.Typo') $methods } 'OneTest.Typo'

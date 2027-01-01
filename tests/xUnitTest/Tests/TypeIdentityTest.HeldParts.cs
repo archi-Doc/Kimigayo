@@ -47,9 +47,11 @@ public partial class TypeIdentityTest
         CompilationTestHelper.AssertRecordsAtLines($"{holder}: {result}", program, records);
     }
 
-    // SPEC 15.6.1, 15.6.4: x0 makes the call's Origin z `static`, where V{z, static} has another form, X{static}. The fit of x1 is still judged between the two Types that applicability compared, by their Origins.
+    // SPEC 8.2.3 Equivalents, 15.6.1: Z{z} and Z{e} are both V{static, static}, whatever z is, so x0 gives the call's Origin z nothing and x1 gives `z == e`, which q has to meet. At `static` V{z, static} has
+    // another form, X{static}; the fit of x1 is still judged between the two Types that applicability compared, by their Origins.
     [Theory]
-    [InlineData("{e}", "V{e, static}", "{origin e}", "UnprovenOriginRelation_Kd: h<T>(x0, x1, q)")]
+    [InlineData("{e}", "V{e, static}", "{origin e}", "")]
+    [InlineData("{e}", "V{origin e, static}", "{origin f}", "UnprovenOriginRelation_Kd: h<T>(x0, x1, q)")]
     [InlineData("{static}", "V{static, static}", "{static}", "")]
     [InlineData("{static}", "X{static}", "{static}", "")]
     public void ACallJudgesTheTypesThatApplicabilityCompared(string first, string second, string third, string records)
@@ -59,5 +61,17 @@ public partial class TypeIdentityTest
             "func h<T>(x0: ref/T.(Fam).Z{z}, x1: ref/T.(Fam).V{z, static}, q: ref{origin z}/i32) -> ()\n    T is Full\n    ()\n";
         var program = Kinds + $"func g<T>(x0: ref/T.(Fam).Z{first}, x1: ref/T.(Fam).{second}, q: ref{third}/i32) -> ()\n    T is Full\n    h<T>(x0, x1, q)\npublic func main() => ()\n";
         CompilationTestHelper.AssertRecordsAtLines($"{second} at {third}", program, records);
+    }
+
+    // SPEC 15.6.1: the slot is written through, so it makes the call's Origin z `static`; x1 is then judged as V{static, static}, which a V of another life is not.
+    [Theory]
+    [InlineData("origin e", "UnprovenOriginRelation_Kd: h<T>(x1, slot)")]
+    [InlineData("static", "")]
+    public void ASlotAtStaticJudgesTheOtherArgumentThere(string life, string records)
+    {
+        var program = "contract Fam\n    associate X{origin a}\n    associate V{origin a, origin b}\ncontract Full: Fam\n    associate Fam.X{origin o} is Self.(Fam).V{o, o}\n" +
+            "func h<T>(x1: ref/T.(Fam).V{z, static}, slot: uniq/ref{origin z}/i32) -> ()\n    T is Full\n    ()\n" +
+            $"func g<T>(x1: ref/T.(Fam).V{{{life}, static}}, slot: uniq/ref{{static}}/i32) -> ()\n    T is Full\n    h<T>(x1, slot)\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines(life, program, records);
     }
 }

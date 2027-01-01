@@ -39,14 +39,14 @@
   {"Name": "6.3.4-construction-receiver", "Section": "6.3.4", "Anchor": "struct Tally", "Family": "Binding", "Prelude": "()\n", "Variants": [
     {"Uncomment": null, "Expected": [], "Mir": {"Records": [{"Code": "Unsupported_Kd", "Line": "_ = self.total@exchange(5)"}], "Category": "b", "Clause": "6.3.4", "Note": "Binding's record: it reports Unsupported for an exclusive borrow of a constructor's Field, whose Loans no analysis models yet (DECISIONS BU-15; PLAN G166)."}}]},
   {"Name": "7.2.3-defaults", "Section": "7.2.3", "Anchor": "func label(x: string, y: string = Text.toString(x))", "Family": "F9", "Prelude": "()\n", "Variants": [
-    {"Uncomment": null, "Expected": [{"Code": "DefaultArgumentMove_Kd", "Line": "func bad(x: string, y: string = x)"}, {"Code": "TypeMismatch_Kd", "Line": "func run<F>(action: F = inc)"}]}]},
+    {"Uncomment": null, "Expected": [{"Code": "DefaultArgumentMove_Kd", "Line": "func bad(x: string, y: string = x)"}, {"Code": "TypeMismatch_Kd", "Line": "func run<F is Callable<(i32) -> i32>>(action: F = inc)"}]}]},
   {"Name": "7.7.2-static-storage", "Section": "7.7.2", "Anchor": "group Totals", "Family": "Binding", "Prelude": "()\n", "Variants": [
     {"Uncomment": null, "Expected": []}]},
   {"Name": "7.7.3-exclusive-uses", "Section": "7.7.3", "Anchor": "let poke = func [p] ()", "Family": "Binding", "Prelude": "", "Variants": [
     {"Uncomment": null, "Expected": []},
     {"Uncomment": "let sum = total()", "Expected": [{"Code": "InvalidAssignment_Kd", "Line": "let sum = total()"}]}]},
-  {"Name": "8.2.3-identity-premises", "Section": "8.2.3", "Anchor": "func conflict<T, U>(value: T) -> i32", "Family": "Binding", "Prelude": "()\ncontract Source\n    associate Element\n    func read(self: ref/Self) -> Element\n", "Variants": [
-    {"Uncomment": null, "Expected": [{"Code": "InvalidConstraint_Kd", "Line": "T is Array<U>"}, {"Code": "UnprovenConstraint_Kd", "Line": "T is ref{second}/i32"}, {"Code": "InvalidConstraint_Kd", "Line": "U is Option<T>"}]}]},
+  {"Name": "8.2.3-identity-premises", "Section": "8.2.3", "Anchor": "func conflict<T is Option<U> and Array<U>, U>(value: T) -> i32", "Family": "Binding", "Prelude": "()\ncontract Source\n    associate Element\n    func read(self: ref/Self) -> Element\n", "Variants": [
+    {"Uncomment": null, "Expected": [{"Code": "InvalidConstraint_Kd", "Line": "Array<U>, U>(value: T)"}, {"Code": "UnprovenConstraint_Kd", "Line": "ref{second}/i32, U>(first"}, {"Code": "InvalidConstraint_Kd", "Line": "U is Option<T>"}]}]},
   {"Name": "8.3.3-recursive-contracts", "Section": "8.3.3", "Anchor": "contract Outline", "Family": "Binding", "Prelude": "()\n", "Variants": [
     {"Uncomment": null, "Expected": [{"Code": "CyclicBinding_Kd", "Line": "associate Child is Tree"}], "Mir": {"Records": [{"Code": "CyclicBinding_Kd", "Line": "contract Tree"}], "Category": "b", "Clause": "8.3.3", "Note": "Binding's record stands at the recursive Contract, as 8.3.3 says, related to the line SPEC's example marks, the Constraint that forms the cycle (DECISIONS R7-M583)."}}]},
   {"Name": "8.3.3-unbounded-types", "Section": "8.3.3", "Anchor": "contract Keyed<K>", "Family": "Binding", "Prelude": "()\n", "Variants": [
@@ -55,7 +55,7 @@
     {"Uncomment": null, "Expected": [{"Code": "UnprovenConstraint_Kd", "Line": "associate Holder.Item is Option<T> and Option<i32>"}], "Mir": {"Records": [{"Code": "AssociatedTypeInferenceFailed_Kd", "Line": "Self is Wrapped"}, {"Code": "InvalidAssociatedType_Kd", "Line": "Self is Holder"}], "Category": "b", "Clause": "8.5.1 8.2.3", "Note": "Binding's records: Binding does not implement proposal B's Type identity yet (DECISIONS R4-M115): it neither decomposes constructed Types nor refutes them by head, and it reports none of the new premise errors, until PLAN G170's C2-C4 (STATUS, Types and Contracts)."}}]},
   {"Name": "8.8.2-refuted-condition", "Section": "8.8.2", "Anchor": "struct Either<A, B>", "Family": "Binding", "Prelude": "()\n", "Variants": [
     {"Uncomment": null, "Expected": [{"Code": "InvalidConstraint_Kd", "Line": "Self is Flag when A is Option<B>, A is Array<B>"}]}]},
-  {"Name": "8.11.3-checking-and-use", "Section": "8.11.3", "Anchor": "func takeTwo<S>(source: uniq/S) -> (Option<S.Item>, Option<S.Item>)", "Family": "F3", "Prelude": "()\ncontract Take\n    associate Item\n    func take(self: uniq/Self) -> Option<Self.Item>\n", "Variants": [
+  {"Name": "8.11.3-checking-and-use", "Section": "8.11.3", "Anchor": "func takeTwo<S is Take>(source: uniq/S) -> (Option<S.Item>, Option<S.Item>)", "Family": "F3", "Prelude": "()\ncontract Take\n    associate Item\n    func take(self: uniq/Self) -> Option<Self.Item>\n", "Variants": [
     {"Uncomment": null, "Expected": []}]},
   {"Name": "8.11.4-callable-effect-bounds", "Section": "8.11.4", "Anchor": "func apply<F>(transform: ref/F, value: i32) -> i32", "Family": "A4", "Prelude": "()\n", "Variants": [
     {"Uncomment": null, "Expected": []}]},
@@ -94,7 +94,7 @@
   {"Name": "13.5.5-follow", "Section": "13.5.5", "Anchor": "let child = r@follow@uniq", "Family": "F2", "Prelude": "", "Variants": [
     {"Uncomment": null, "Expected": []},
     {"Uncomment": "r@uniq", "Family": "Binding", "Expected": [{"Code": "InvalidAssignment_Kd", "Line": "// Error: r is a let binding", "Basis": "Binding's record for a target without the capability the operation needs; no entry names an exclusive borrow of a let slot."}]}]},
-  {"Name": "13.5.5-object-payload", "Section": "13.5.5", "Anchor": "func borrowPayload<T>(source: objref/T) -> ref{source}/T", "Family": "F2", "Prelude": "()\n", "Variants": [
+  {"Name": "13.5.5-object-payload", "Section": "13.5.5", "Anchor": "func borrowPayload<T is Sealed and ObjectPayload>(source: objref/T) -> ref{source}/T", "Family": "F2", "Prelude": "()\n", "Variants": [
     {"Uncomment": null, "Expected": []}]},
   {"Name": "13.5.5-pair-layer", "Section": "13.5.5", "Anchor": "func viewUniq<s/T>(c: uniq/Collection<s/T>, i: isize) -> uniq{c}/T", "Family": "F2", "Prelude": "()\nstruct Node\n    public var weight: i32\n    public init(weight: i32) => self.weight = weight\nstruct Collection<E>\n    Self is UniqIndexable<isize>\n    associate Element is E\n    var items: Array<E>\n    public init(items: Array<E>) => self.items = items@move\n    public func index(self, key: ref/isize) -> ref{self}/E => self.items[key]@ref\n    public func indexUniq(self: uniq/Self, key: ref/isize) -> uniq{self}/E => self.items[key]@uniq\n", "Variants": [
     {"Uncomment": null, "Expected": []}]},
@@ -152,8 +152,8 @@
   {"Name": "14.10.3-abandoned-comparison", "Section": "14.10.3", "Anchor": "func compareAbandoned() -> i32", "Family": "F10", "Prelude": "()\nfunc fail() -> Never => $abort(\"fail\")\nfunc pick(first: string, second: string) -> string => second@move\nfunc poke(text: uniq/string) -> string => \"p\"\n", "Variants": [
     {"Uncomment": null, "Expected": []},
     {"Uncomment": "_ = s == pick(fail(), poke(s@uniq))", "Expected": [{"Code": "CallActivationConflict_Kd", "Line": "_ = s == pick(fail(), poke(s@uniq))"}]}]},
-  {"Name": "15.1.6-subject-modes", "Section": "15.1.6", "Anchor": "match counter@uniq", "Family": "F8", "Indent": 4, "Prelude": "()\nenum Message\n    Write(string)\n    Quit\nenum Counter\n    Count(i32)\n    Zero\nstruct Holder<E>\n    public computed p: (E, i32)\n        get(self: ref/Self)\n            $abort(\"p\")\nfunc inspect<T>(value: ref/T) => ()\nfunc use<T>(value: ref/T) => ()\nfunc check<s/T>(holder: ref/Holder<s/T>, message: Message)\n    s is owner or uniq\n    var counter = Counter.Count(1)\n", "Variants": [
-    {"Uncomment": null, "Family": "Binding", "Expected": [{"Code": "InvalidAssignment_Kd", "Line": "(let x, _) => use(x)", "Basis": "Binding's record for the getter-result restriction (SPEC 11.5), as for an exclusive borrow of a getter result; no entry names a binding of a Subject."}]}]},
+  {"Name": "15.1.6-subject-modes", "Section": "15.1.6", "Anchor": "match counter@uniq", "Family": "F8", "Indent": 4, "Prelude": "()\nenum Message\n    Write(string)\n    Quit\nenum Counter\n    Count(i32)\n    Zero\nstruct Holder<s/T> {origin a}\n    s is owner or uniq\n    public let anchor: ref{a}/i32\n    public computed o: s{a}/Option<i32>\n        get(self: ref/Self)\n            $abort(\"o\")\nfunc inspect<T>(value: ref/T) => ()\nfunc use<T>(value: ref/T) => ()\nfunc check<s/T>(holder: ref/Holder<s/T>, message: Message)\n    s is owner or uniq\n    var counter = Counter.Count(1)\n", "Variants": [
+    {"Uncomment": null, "Family": "Binding", "Expected": [{"Code": "InvalidAssignment_Kd", "Line": ".Some(let x) => use(x)", "Basis": "Binding's record for the getter-result restriction (SPEC 11.5), as for an exclusive borrow of a getter result; no entry names a binding of a Subject."}]}]},
   {"Name": "15.3.1-qualifier", "Section": "15.3.1", "Anchor": "associate Item is Cursor{w}.Item", "Family": "Binding", "Prelude": "()\n", "Variants": [
     {"Uncomment": null, "Expected": []},
     {"Uncomment": "T.(Source).Item is Pair{y}.Item", "Expected": [{"Code": "InvalidOriginBinding_Kd", "Line": "Pair{y}", "Basis": "The record a single-slot binding on a Type without exactly one slot gets (SPEC 15.3.1)."}]},
@@ -163,7 +163,7 @@
   {"Name": "15.3.4-declared-origins", "Section": "15.3.4", "Anchor": "Self is Keeper<ref{origin n}/i32>", "Family": "Binding", "Prelude": "()\ncontract Source\n    associate Item\nstruct Cursor {origin at}\n    Self is Source\n    associate Item is ref{at}/i32\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\n", "Variants": [
     {"Uncomment": null, "Expected": []},
     {"Uncomment": "T.(Source).Item is Cursor{origin n}.Item", "Expected": [{"Code": "InvalidOriginBinding_Kd", "Line": "Cursor{origin n}.Item", "Basis": "A Constraint declares no Origin (SPEC 15.3.4)."}, {"Code": "UnprovenConstraint_Kd", "Line": "T.(Source).Item is Cursor{origin n}.Item", "Dependent": true}]},
-    {"Uncomment": "F is Callable<(ref{origin k}/i32) -> i32>", "Expected": [{"Code": "InvalidOriginBinding_Kd", "Line": "F is Callable<(ref{origin k}/i32) -> i32>", "Basis": "A Constraint declares no Origin, in a Function Type neither (SPEC 15.3.4)."}, {"Code": "AmbiguousBinding_Kd", "Line": "return call(x)", "Dependent": true}]},
+    {"Uncomment": "func named<F is Callable<(ref{origin k}/i32) -> i32>>(call: ref/F) => ()", "Expected": [{"Code": "InvalidOriginBinding_Kd", "Line": "F is Callable<(ref{origin k}/i32) -> i32>", "Basis": "A Constraint declares no Origin, in a Function Type neither (SPEC 15.3.4)."}]},
     {"Uncomment": "public let v: ref{n}/i32", "Expected": [{"Code": "InvalidOriginBinding_Kd", "Line": "public let v: ref{n}/i32", "Basis": "DIAGNOSTICS Origin slots: an Origin that nothing makes equal to a public one is hidden in storage (SPEC 15.3.2, 15.3.4)."}]},
     {"Uncomment": "associate Item is Cursor{origin n}", "Expected": [{"Code": "InvalidOriginBinding_Kd", "Line": "associate Item is Cursor{origin n}", "Basis": "The right-hand side of an associated Type declares no Origin (SPEC 15.3.4)."}]}]},
   {"Name": "15.3.5-conditional-slot", "Section": "15.3.5", "Anchor": "struct Holder<s/T> {origin a}", "Family": "Binding", "Prelude": "()\n", "Variants": [
@@ -196,7 +196,7 @@
     {"Uncomment": null, "Expected": []},
     {"Uncomment": "let w = rr@follow@ref", "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "let w = rr@follow@ref"}]},
     {"Uncomment": "slot@follow = 2", "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "slot@follow = 2"}]}]},
-  {"Name": "15.6.3-abstract-descent", "Section": "15.6.3", "Anchor": "func takeFirst<S>(h: uniq/(uniq/S, i32)) -> Option<S.Item>", "Family": "F3", "Prelude": "()\ncontract Take\n    associate Item\n    func take(self: uniq/Self) -> Option<Self.Item>\n", "Variants": [
+  {"Name": "15.6.3-abstract-descent", "Section": "15.6.3", "Anchor": "func takeFirst<S is Take>(h: uniq/(uniq/S, i32)) -> Option<S.Item>", "Family": "F3", "Prelude": "()\ncontract Take\n    associate Item\n    func take(self: uniq/Self) -> Option<Self.Item>\n", "Variants": [
     {"Uncomment": null, "Expected": []}]},
   {"Name": "15.6.4-named-together", "Section": "15.6.4", "Anchor": "func pickApart(score: ref/i32, item: ref/string) -> ref{item}/string", "Family": "F1", "Prelude": "()\nfunc inspect<T>(value: ref/T) => ()\n", "Variants": [
     {"Uncomment": null, "Expected": [{"Code": "CallActivationConflict_Kd", "Line": "scores@follow.append(2)"}]}]},

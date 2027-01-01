@@ -123,8 +123,7 @@ var total = a + 2.0 * a // LeftMultipliable<f64>, then Addable<Vec2>.
 total += total          // Both operands are shared borrows; no Copy is needed.
 // let b = a * 2.0      // Error: Vec2 has no Multipliable<f64>.
 
-func sumPair<T>(left: ref/T, right: ref/T) -> T
-    T is Addable<T>
+func sumPair<T is Addable<T>>(left: ref/T, right: ref/T) -> T
     T.(Addable<T>).Output is T
     let add = T.added   // A Function Item.
     return add(left, right)
@@ -152,12 +151,10 @@ On the fixed provider, the applicable conformances are checked for eligibility a
 
 ```kimi
 // Vec2 as in the previous example (Addable<Vec2>, LeftMultipliable<f64>); func make<T>() -> T; func none<U>() -> Option<U>.
-func sum<T>(a: T, b: T) -> T
-    T is PrimitiveInteger and Addable<T>
+func sum<T is PrimitiveInteger and Addable<T>>(a: T, b: T) -> T
     return a + b          // Built-in route: operands are read as values.
 
-func addNone<T>(a: T) -> T
-    T is PrimitiveInteger and Addable<Option<i32>>
+func addNone<T is PrimitiveInteger and Addable<Option<i32>>>(a: T) -> T
     T.(Addable<Option<i32>>).Output is T
     return a + none()     // Contract route: the premise fixes it first, and Option<i32> guides none (U = i32).
 
@@ -358,8 +355,7 @@ let child = r@follow@uniq // Exclusive Reborrow of number through r.
 These permissions also govern View borrows, upcasts and implicit receiver borrows; open Views keep their own rules ([§12.7](12-expressions.md#127-object-receiver-compatibility)). A Borrow whose lending point lies in an object reached through an `obj`, `rc` or `arc` handle keeps its Loan, in its own mode, on an access path through that handle Place with no dereference between ([§15.6.2](15-ownership-and-lifetime-analysis.md#1562-place-overlap-and-conflicts)): while it is live, that handle cannot be Moved, replaced, exclusively borrowed or destroyed ([§16.3.3](16-scope-exit-and-destruction.md#1633-handles-and-object-release)), though a shared Borrow permits reading and cloning it. Through an `objref` or `objuniq` handle, a borrow, the Borrow carries that handle's Loans, which keep the owning handle in place; replacing or destroying the borrow handle releases nothing, and assigning it, when it is a Move Path, ends the child Loans whose access paths it exactly prefixes ([§15.6.3](15-ownership-and-lifetime-analysis.md#1563-reborrowing-and-region-splitting)).
 
 ```kimi
-func borrowPayload<T>(source: objref/T) -> ref{source}/T
-    T is Sealed and ObjectPayload
+func borrowPayload<T is Sealed and ObjectPayload>(source: objref/T) -> ref{source}/T
     return source@follow@ref
 ```
 
@@ -375,7 +371,7 @@ func borrowPayload<T>(source: objref/T) -> ref{source}/T
 | Mode of a bare Place Subject | Shared | Shared | The weaker of `M` and Exclusive |
 | Mode past the layer | The weaker of `M` and Exclusive, only where the lending point can be exclusively acquired ([§15.1.5](15-ownership-and-lifetime-analysis.md#1515-access-operations-and-acquisition)) | Shared | As for `owner` |
 
-A generic body gets the weakest capability and mode of the admitted cases, so Write needs `s is owner or uniq` and, with `owner` admitted, an exclusively writable `P`. Each case is checked with its own dependencies, derived from its whole path; `o` is the outer Origin of the followed occurrence ([§8.1.2](08-generics-constraints-and-contracts.md#812-pair-reconstruction-and-origin-annotations)). Overload ranking uses the worst admitted case ([§10.2.2](10-overload-resolution-and-inference.md#1022-inference-and-adaptation-classes)). Take is never offered, so a Pattern never binds by value past a qualifying pair layer ([§14.8.1](14-control-flow.md#1481-patterns)); a pair layer whose admitted set is not contained in `value or valueborrow`, such as one admitting Object Semantics, is not followed, and a Binding takes its slot by value. Instantiation does not change the selected Place or its legality. Following a pair layer adds no Copy, runtime branch or allocation. `@follow` on a concrete owned Place is an error.
+A generic body gets the weakest capability and mode of the admitted cases, so Write needs `s is owner or uniq` and, with `owner` admitted, an exclusively writable `P`. Each case is checked with its own dependencies, derived from its whole path; `o` is the outer Origin of the followed occurrence ([§8.1.2](08-generics-constraints-and-contracts.md#812-pair-reconstruction-and-origin-annotations)). Overload ranking uses the worst admitted case ([§10.2.2](10-overload-resolution-and-inference.md#1022-inference-and-adaptation-classes)). Take is never offered past the layer, so a Pattern never binds by value there; the slot that holds the layer is a Place like any other ([§15.1.6](15-ownership-and-lifetime-analysis.md#1516-match-and-for-subjects)). A pair layer whose admitted set is not contained in `value or valueborrow`, such as one admitting Object Semantics, is not followed. Instantiation does not change the selected Place or its legality. Following a pair layer adds no Copy, runtime branch or allocation. `@follow` on a concrete owned Place is an error.
 
 ```kimi
 func read<s/T>(whole: s/T, part: s/i32) -> i32
