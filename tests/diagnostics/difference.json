@@ -1,0 +1,132 @@
+[
+  {
+    "name": "arm",
+    "text": "func pick(n: Option<i32>) -> i32\n    match n\n        .Some(let v) => v\n        .None => 0\n        .Some(let w) => w\n\nfunc pick2(n: Option<i32>) -> i32\n    match n\n        .Some(let v) => v\n\nfunc main()\n    let t = pick(.None)\n",
+    "edits": [
+      { "name": "arm-added-above", "stayed": "0:MissingStartupBody 2:FunctionFallthrough 5:DiscardedValue 9:FunctionFallthrough 9:NonExhaustiveMatch", "new": "3:DiscardedValue 6:UnreachablePattern 10:DiscardedValue", "gone": "5:UnreachablePattern", "text": "func pick(n: Option<i32>) -> i32\n    match n\n        .Some(1) => 1\n        .Some(let v) => v\n        .None => 0\n        .Some(let w) => w\n\nfunc pick2(n: Option<i32>) -> i32\n    match n\n        .Some(1) => 1\n        .Some(let v) => v\n\nfunc main()\n    let t = pick(.None)\n" }
+    ]
+  },
+  {
+    "name": "deflt",
+    "text": "struct Box\n    public var n: string\n    public init(n: string)\n        self.n = n@move\n\nfunc g(b: Box, n: ref/string = b.n@ref) -> i32 => 1\n\nfunc k(a: ref/i32, b: ref/i32) -> ref{a}/i32\n    let r = b\n    let s = r\n    return s\n\nfunc out() -> ref{static}/i32\n    var a = 1\n    let r = a@ref\n    return r\n\npublic func main() => ()\n",
+    "edits": [
+      { "name": "local-renamed", "stayed": "6:UnsatisfiedOriginRelation 11:UnprovenOriginRelation", "new": "16:UnsatisfiedOriginRelation", "gone": "16:UnsatisfiedOriginRelation", "text": "struct Box\n    public var n: string\n    public init(n: string)\n        self.n = n@move\n\nfunc g(b: Box, n: ref/string = b.n@ref) -> i32 => 1\n\nfunc k(a: ref/i32, b: ref/i32) -> ref{a}/i32\n    let r = b\n    let s = r\n    return s\n\nfunc out() -> ref{static}/i32\n    var aa = 1\n    let r = aa@ref\n    return r\n\npublic func main() => ()\n" },
+      { "name": "second-borrow-added", "stayed": "6:UnsatisfiedOriginRelation 11:UnprovenOriginRelation 18:UnsatisfiedOriginRelation", "new": "18:UnsatisfiedOriginRelation", "gone": "", "text": "struct Box\n    public var n: string\n    public init(n: string)\n        self.n = n@move\n\nfunc g(b: Box, n: ref/string = b.n@ref) -> i32 => 1\n\nfunc k(a: ref/i32, b: ref/i32) -> ref{a}/i32\n    let r = b\n    let s = r\n    return s\n\nfunc out() -> ref{static}/i32\n    var a = 1\n    var r = a@ref\n    let c = 2\n    r = c@ref\n    return r\n\npublic func main() => ()\n" },
+      { "name": "way-of-the-value", "stayed": "6:UnsatisfiedOriginRelation 11:UnprovenOriginRelation 16:UnsatisfiedOriginRelation", "new": "", "gone": "", "text": "struct Box\n    public var n: string\n    public init(n: string)\n        self.n = n@move\n\nfunc g(b: Box, n: ref/string = b.n@ref) -> i32 => 1\n\nfunc k(a: ref/i32, b: ref/i32) -> ref{a}/i32\n    let r = b\n    let s = b@follow@ref\n    return s\n\nfunc out() -> ref{static}/i32\n    var a = 1\n    let r = a@ref\n    return r\n\npublic func main() => ()\n" }
+    ]
+  },
+  {
+    "name": "dup",
+    "text": "func one() -> i32 => 1\n\nfunc f(x: i32) -> i32 => x\nfunc f(x: i32) -> i32 => x + 1\n\npublic func main() => ()\n",
+    "edits": [
+      { "name": "third-above", "stayed": "5:DuplicateBinding", "new": "4:DuplicateBinding", "gone": "", "text": "func f(x: i32) -> i32 => 0\nfunc one() -> i32 => 1\n\nfunc f(x: i32) -> i32 => x\nfunc f(x: i32) -> i32 => x + 1\n\npublic func main() => ()\n" }
+    ]
+  },
+  {
+    "name": "enum",
+    "text": "enum Color\n    Red\n    Green\n    Blue\n\nfunc f(c: Color) -> i32\n    return match c\n        .Red => 1\n        .Green => 2\n\npublic func main() => ()\n",
+    "edits": [
+      { "name": "case-added-with-its-arm", "stayed": "", "new": "8:NonExhaustiveMatch", "gone": "7:NonExhaustiveMatch", "text": "enum Color\n    Black\n    Red\n    Green\n    Blue\n\nfunc f(c: Color) -> i32\n    return match c\n        .Black => 0\n        .Red => 1\n        .Green => 2\n\npublic func main() => ()\n" }
+    ]
+  },
+  {
+    "name": "fall",
+    "text": "func sign(n: i32) -> i32\n    if n > 0 => return 1\n    if n < 0 => return -1\n\npublic func main() => ()\n",
+    "edits": [
+      { "name": "local-added", "stayed": "", "new": "2:FunctionFallthrough", "gone": "2:FunctionFallthrough", "text": "func sign(n: i32) -> i32\n    let zero = 0\n    if n > 0 => return 1\n    if n < 0 => return -1\n\npublic func main() => ()\n" },
+      { "name": "wrong-place-mended", "stayed": "", "new": "2:FunctionFallthrough", "gone": "2:FunctionFallthrough", "text": "func sign(n: i32) -> i32\n    if n > 0 => return 1\n    if n < 0 => return -10\n\npublic func main() => ()\n" }
+    ]
+  },
+  {
+    "name": "hidden",
+    "text": "func f() -> i32\n    var a = 1\n    let r = a@ref\n    a = 2\n    let s: string = nam\n    return r@follow\n\nfunc g<T>(x: T) -> i32\n    T is Copy\n    return 1\n\nfunc h(s: string) -> i32\n    let t = g(s)\n    let r = s@ref\n    let u = s@move\n    return t + r@follow.length\n\npublic func main() => ()\n",
+    "edits": [
+      { "name": "name-mended", "stayed": "4:ComparisonLoanConflict 13:NoApplicableOverload 15:ComparisonLoanConflict 16:UnresolvedBinding", "new": "", "gone": "5:UnresolvedBinding", "text": "func f() -> i32\n    var a = 1\n    let r = a@ref\n    a = 2\n    let s: string = \"a\"\n    return r@follow\n\nfunc g<T>(x: T) -> i32\n    T is Copy\n    return 1\n\nfunc h(s: string) -> i32\n    let t = g(s)\n    let r = s@ref\n    let u = s@move\n    return t + r@follow.length\n\npublic func main() => ()\n" }
+    ]
+  },
+  {
+    "name": "hides",
+    "text": "struct Box\n    public let n: string\n    public init(n: string)\n        self.n = n@move\n\nfunc take(b: Box) -> i32 => 1\n\nfunc f() -> i32\n    let b = Bax.init(\"a\")\n    let x = take(b@move)\n    let y = take(b@move)\n    return x + y\n\npublic func main() => ()\n",
+    "edits": [
+      { "name": "name-mended", "stayed": "", "new": "11:MovedPlace", "gone": "9:UnresolvedBinding", "text": "struct Box\n    public let n: string\n    public init(n: string)\n        self.n = n@move\n\nfunc take(b: Box) -> i32 => 1\n\nfunc f() -> i32\n    let b = Box.init(\"a\")\n    let x = take(b@move)\n    let y = take(b@move)\n    return x + y\n\npublic func main() => ()\n" }
+    ]
+  },
+  {
+    "name": "iface",
+    "text": "contract Shape\n    func area(self: ref/Self) -> i32\n    func name(self: ref/Self) -> i32\n    func edges(self: ref/Self) -> i32\n\nstruct Square\n    Self is Shape\n    public let side: i32\n    public init(side: i32)\n        self.side = side\n    public func edges(self: ref/Self) -> i32 => 4\n\npublic func main() => ()\n",
+    "edits": [
+      { "name": "first-mended-third-broken", "stayed": "7:MissingContractImplementation", "new": "7:MissingContractImplementation", "gone": "7:MissingContractImplementation", "text": "contract Shape\n    func area(self: ref/Self) -> i32\n    func name(self: ref/Self) -> i32\n    func edges(self: ref/Self) -> i32\n\nstruct Square\n    Self is Shape\n    public let side: i32\n    public init(side: i32)\n        self.side = side\n    public func area(self: ref/Self) -> i32 => self.side * self.side\n\npublic func main() => ()\n" },
+      { "name": "first-mended", "stayed": "7:MissingContractImplementation", "new": "", "gone": "7:MissingContractImplementation", "text": "contract Shape\n    func area(self: ref/Self) -> i32\n    func name(self: ref/Self) -> i32\n    func edges(self: ref/Self) -> i32\n\nstruct Square\n    Self is Shape\n    public let side: i32\n    public init(side: i32)\n        self.side = side\n    public func edges(self: ref/Self) -> i32 => 4\n    public func area(self: ref/Self) -> i32 => self.side * self.side\n\npublic func main() => ()\n" }
+    ]
+  },
+  {
+    "name": "large",
+    "text": "func f(v: ref/Array<[4611686018427387904 of i64]>) -> isize\n    let k = 1\n    var it = v.iterate()\n    _ = it.next()\n    return 0\n\npublic func main()\n    let g = f\n    return\n",
+    "edits": [
+      { "name": "use-added-before", "stayed": "", "new": "4:OversizedLayout", "gone": "4:OversizedLayout", "text": "func f(v: ref/Array<[4611686018427387904 of i64]>) -> isize\n    let k = 1\n    var early = v.iterate()\n    _ = early.next()\n    var it = v.iterate()\n    _ = it.next()\n    return 0\n\npublic func main()\n    let g = f\n    return\n" }
+    ]
+  },
+  {
+    "name": "many",
+    "text": "struct Box\n    public let n: string\n    public init(n: string)\n        self.n = n@move\n\nfunc take(b: Box) -> i32 => 1\n\nfunc f() -> i32\n    var a = 1\n    let r = a@ref\n    a = 2\n    a = 3\n    a = 4\n    let b = Box.init(\"a\")\n    let x = take(b@move)\n    let y = take(b@move)\n    let z = take(b@move)\n    return r@follow\n\npublic func main() => ()\n",
+    "edits": [
+      { "name": "middle-move-mended", "stayed": "11:ComparisonLoanConflict 17:MovedPlace", "new": "", "gone": "16:MovedPlace", "text": "struct Box\n    public let n: string\n    public init(n: string)\n        self.n = n@move\n\nfunc take(b: Box) -> i32 => 1\n\nfunc f() -> i32\n    var a = 1\n    let r = a@ref\n    a = 2\n    a = 3\n    a = 4\n    let b = Box.init(\"a\")\n    let x = take(b@move)\n    let y = 7\n    let z = take(b@move)\n    return r@follow\n\npublic func main() => ()\n" },
+      { "name": "middle-write-taken-out", "stayed": "11:ComparisonLoanConflict 15:MovedPlace 16:MovedPlace", "new": "", "gone": "", "text": "struct Box\n    public let n: string\n    public init(n: string)\n        self.n = n@move\n\nfunc take(b: Box) -> i32 => 1\n\nfunc f() -> i32\n    var a = 1\n    let r = a@ref\n    a = 2\n    a = 4\n    let b = Box.init(\"a\")\n    let x = take(b@move)\n    let y = take(b@move)\n    let z = take(b@move)\n    return r@follow\n\npublic func main() => ()\n" },
+      { "name": "write-added-before", "stayed": "17:MovedPlace 18:MovedPlace", "new": "11:ComparisonLoanConflict", "gone": "11:ComparisonLoanConflict", "text": "struct Box\n    public let n: string\n    public init(n: string)\n        self.n = n@move\n\nfunc take(b: Box) -> i32 => 1\n\nfunc f() -> i32\n    var a = 1\n    let r = a@ref\n    a = 9\n    a = 2\n    a = 3\n    a = 4\n    let b = Box.init(\"a\")\n    let x = take(b@move)\n    let y = take(b@move)\n    let z = take(b@move)\n    return r@follow\n\npublic func main() => ()\n" }
+    ]
+  },
+  {
+    "name": "names",
+    "text": "contract Shape\n    func area(self: ref/Self) -> i32\n\nstruct Pair\n    public let a: i32\n    public let b: string\n\nfunc f(p: ref/i32) -> ref{static}/i32\n    return p\n\nfunc g(n: i32) -> string\n    let k: string = n\n    return k\n\nfunc h(x: ref/i32, y: ref/i32) -> ref{x}/i32\n    let z = y\n    return z\npublic func main() => ()\n",
+    "edits": [
+      { "name": "parameter-renamed", "stayed": "9:UnprovenOriginRelation 12:TypeMismatch 13:TransferRequired", "new": "17:UnprovenOriginRelation", "gone": "17:UnprovenOriginRelation", "text": "contract Shape\n    func area(self: ref/Self) -> i32\n\nstruct Pair\n    public let a: i32\n    public let b: string\n\nfunc f(p: ref/i32) -> ref{static}/i32\n    return p\n\nfunc g(n: i32) -> string\n    let k: string = n\n    return k\n\nfunc h(first: ref/i32, y: ref/i32) -> ref{first}/i32\n    let z = y\n    return z\npublic func main() => ()\n" }
+    ]
+  },
+  {
+    "name": "over",
+    "text": "func put(a: i32) -> i32 => a\nfunc put(a: string) -> i32 => 1\n\npublic func main()\n    let t = put(true)\n    let u = put(true, false)\n",
+    "edits": [
+      { "name": "overload-added", "stayed": "", "new": "6:NoApplicableOverload 7:NoApplicableOverload", "gone": "5:NoApplicableOverload 6:NoApplicableOverload", "text": "func put(a: i32) -> i32 => a\nfunc put(a: string) -> i32 => 1\nfunc put(a: f64) -> i32 => 2\n\npublic func main()\n    let t = put(true)\n    let u = put(true, false)\n" }
+    ]
+  },
+  {
+    "name": "place",
+    "text": "func three(a: i32, b: i32, c: i32) -> i32 => a + b + c\n\nfunc longer(a: ref/i32, b: ref{a}/i32, c: i32) -> ref{a}/i32 => a\n\nfunc h(x: ref/i32, y: ref/i32) -> i32\n    let q = three(1, true, 3)\n    let r = longer(x, y, 5)\n    return q + r@follow\n\nfunc w(u: uniq/i32) -> i32\n    let k = three(u@follow, 2, 3)\n    let two = both(u@follow@uniq, u@follow@uniq, 4)\n    return k\n\nfunc both(a: uniq/i32, b: uniq/i32, n: i32) -> i32 => n\n\npublic func main() => ()\n",
+    "edits": [
+      { "name": "edited-above-and-below", "stayed": "7:NoApplicableOverload 13:CallReservationConflict", "new": "", "gone": "", "text": "// edited above\nfunc three(a: i32, b: i32, c: i32) -> i32 => a + b + c\n\nfunc longer(a: ref/i32, b: ref{a}/i32, c: i32) -> ref{a}/i32 => a\n\nfunc h(x: ref/i32, y: ref/i32) -> i32\n    let q = three(1, true, 3)\n    let r = longer(x, y, 5)\n    return q + r@follow\n\nfunc w(u: uniq/i32) -> i32\n    let k = three(u@follow, 2, 3)\n    let two = both(u@follow@uniq, u@follow@uniq, 4)\n    return k\n\nfunc both(a: uniq/i32, b: uniq/i32, n: i32) -> i32 => n\n\npublic func main() => ()\n// edited below\n" },
+      { "name": "fourth", "stayed": "6:NoApplicableOverload 12:CallReservationConflict", "new": "", "gone": "", "text": "func three(a: i32, b: i32, c: i32) -> i32 => a + b + c\n\nfunc longer(a: ref/i32, b: ref{a}/i32, c: i32) -> ref{a}/i32 => a\n\nfunc h(x: ref/i32, y: ref/i32) -> i32\n    let q = three(1, true, 3)\n    let r = longer(x, y, 5)\n    return q + r@follow\n\nfunc w(u: uniq/i32) -> i32\n    let k = three(u@follow, 2, 3)\n    let two = both(u@follow@uniq, u@follow@uniq, 40)\n    return k\n\nfunc both(a: uniq/i32, b: uniq/i32, n: i32) -> i32 => n\n\npublic func main() => ()\n" },
+      { "name": "last-argument", "stayed": "6:NoApplicableOverload 12:CallReservationConflict", "new": "", "gone": "", "text": "func three(a: i32, b: i32, c: i32) -> i32 => a + b + c\n\nfunc longer(a: ref/i32, b: ref{a}/i32, c: i32) -> ref{a}/i32 => a\n\nfunc h(x: ref/i32, y: ref/i32) -> i32\n    let q = three(1, true, 3)\n    let r = longer(x, y, 50)\n    return q + r@follow\n\nfunc w(u: uniq/i32) -> i32\n    let k = three(u@follow, 2, 3)\n    let two = both(u@follow@uniq, u@follow@uniq, 4)\n    return k\n\nfunc both(a: uniq/i32, b: uniq/i32, n: i32) -> i32 => n\n\npublic func main() => ()\n" },
+      { "name": "third-argument", "stayed": "6:NoApplicableOverload 12:CallReservationConflict", "new": "", "gone": "", "text": "func three(a: i32, b: i32, c: i32) -> i32 => a + b + c\n\nfunc longer(a: ref/i32, b: ref{a}/i32, c: i32) -> ref{a}/i32 => a\n\nfunc h(x: ref/i32, y: ref/i32) -> i32\n    let q = three(1, true, 30)\n    let r = longer(x, y, 5)\n    return q + r@follow\n\nfunc w(u: uniq/i32) -> i32\n    let k = three(u@follow, 2, 3)\n    let two = both(u@follow@uniq, u@follow@uniq, 4)\n    return k\n\nfunc both(a: uniq/i32, b: uniq/i32, n: i32) -> i32 => n\n\npublic func main() => ()\n" },
+      { "name": "wrong-mend", "stayed": "6:NoApplicableOverload 12:CallReservationConflict", "new": "", "gone": "", "text": "func three(a: i32, b: i32, c: i32) -> i32 => a + b + c\n\nfunc longer(a: ref/i32, b: ref{a}/i32, c: i32) -> ref{a}/i32 => a\n\nfunc h(x: ref/i32, y: ref/i32) -> i32\n    let q = three(1, \"a\", 3)\n    let r = longer(x, y, 5)\n    return q + r@follow\n\nfunc w(u: uniq/i32) -> i32\n    let k = three(u@follow, 2, 3)\n    let two = both(u@follow@uniq, u@follow@uniq, 4)\n    return k\n\nfunc both(a: uniq/i32, b: uniq/i32, n: i32) -> i32 => n\n\npublic func main() => ()\n" }
+    ]
+  },
+  {
+    "name": "proj",
+    "text": "func first<I>(it: uniq/I) -> i32\n    I is LendingIterator\n    let item = it.next()\n    return item\n\nfunc owned<I>(it: I) -> i32\n    I is LendingIterator\n    var mine = it@move\n    let item = mine.next()\n    return item\n\nfunc both<I>(it: I, other: I) -> i32\n    I is LendingIterator\n    var mine = it@move\n    var yours = other@move\n    var item = mine.next()\n    item = yours.next()\n    let n: i32 = item\n    return 0\n\nfunc pick<I>(it: I, c: bool) -> i32\n    I is LendingIterator\n    var mine = it@move\n    let taken = match mine.next()\n        .Some(let v) => v@move\n        .None => return 0\n    let n: string = taken\n    return 0\n\nfunc use<T>(x: T) -> i32\n    T is Copy\n    return 1\n\nfunc proven<I>(it: I) -> i32\n    I is LendingIterator\n    var mine = it@move\n    return match mine.next()\n        .Some(let v) => use(v@move)\n        .None => 0\n\npublic func main() => ()\n",
+    "edits": [
+      { "name": "line-above", "stayed": "5:TypeMismatch 9:ComparisonLoanConflict 11:TypeMismatch 15:ComparisonLoanConflict 16:ComparisonLoanConflict 19:TypeMismatch 24:ComparisonLoanConflict 28:TypeMismatch 37:ComparisonLoanConflict 39:UnprovenConstraint", "new": "", "gone": "", "text": "// a line above\nfunc first<I>(it: uniq/I) -> i32\n    I is LendingIterator\n    let item = it.next()\n    return item\n\nfunc owned<I>(it: I) -> i32\n    I is LendingIterator\n    var mine = it@move\n    let item = mine.next()\n    return item\n\nfunc both<I>(it: I, other: I) -> i32\n    I is LendingIterator\n    var mine = it@move\n    var yours = other@move\n    var item = mine.next()\n    item = yours.next()\n    let n: i32 = item\n    return 0\n\nfunc pick<I>(it: I, c: bool) -> i32\n    I is LendingIterator\n    var mine = it@move\n    let taken = match mine.next()\n        .Some(let v) => v@move\n        .None => return 0\n    let n: string = taken\n    return 0\n\nfunc use<T>(x: T) -> i32\n    T is Copy\n    return 1\n\nfunc proven<I>(it: I) -> i32\n    I is LendingIterator\n    var mine = it@move\n    return match mine.next()\n        .Some(let v) => use(v@move)\n        .None => 0\n\npublic func main() => ()\n" }
+    ]
+  },
+  {
+    "name": "seq",
+    "text": "func f() -> i32\n    var a = 1\n    let r = a@ref\n    a = 2\n    a = 3\n    return r@follow\n\nfunc g() -> i32\n    var a = (1, 2)\n    let r = a@ref\n    let m = a@uniq\n    let n = a@uniq\n    return r@follow.0\n\nfunc two() -> i32\n    var a = 1\n    let r = a@ref\n    let q = a@ref\n    a = 2\n    let s = r@follow\n    return q@follow + s\n\npublic func main() => ()\n",
+    "edits": [
+      { "name": "first-mended", "stayed": "10:ComparisonLoanConflict 17:ComparisonLoanConflict", "new": "4:ComparisonLoanConflict", "gone": "4:ComparisonLoanConflict 11:ComparisonLoanConflict", "text": "func f() -> i32\n    var a = 1\n    let r = a@ref\n    a = 3\n    return r@follow\n\nfunc g() -> i32\n    var a = (1, 2)\n    let r = a@ref\n    let n = a@uniq\n    return r@follow.0\n\nfunc two() -> i32\n    var a = 1\n    let r = a@ref\n    let q = a@ref\n    a = 2\n    let s = r@follow\n    return q@follow + s\n\npublic func main() => ()\n" },
+      { "name": "one-of-two-loans-mended", "stayed": "4:ComparisonLoanConflict 11:ComparisonLoanConflict 12:ComparisonLoanConflict 19:ComparisonLoanConflict", "new": "", "gone": "", "text": "func f() -> i32\n    var a = 1\n    let r = a@ref\n    a = 2\n    a = 3\n    return r@follow\n\nfunc g() -> i32\n    var a = (1, 2)\n    let r = a@ref\n    let m = a@uniq\n    let n = a@uniq\n    return r@follow.0\n\nfunc two() -> i32\n    var a = 1\n    let r = a@ref\n    let q = a@ref\n    a = 2\n    let s = 7\n    return q@follow + s\n\npublic func main() => ()\n" }
+    ]
+  },
+  {
+    "name": "shape",
+    "text": "struct Box<T>\n    func f<U>(x: T) => ()\n\n    func f<V>(x: V) => ()\n\npublic func main() => ()\n",
+    "edits": [
+      { "name": "overload-added-before", "stayed": "5:ParameterShapeMismatch", "new": "3:ParameterShapeMismatch", "gone": "", "text": "struct Box<T>\n    func f<A, B>(x: A) => ()\n    func f<U>(x: T) => ()\n\n    func f<V>(x: V) => ()\n\npublic func main() => ()\n" }
+    ]
+  },
+  {
+    "name": "slide",
+    "text": "func f() -> i32\n    var count = 1\n    var code = 1\n    let r = count@ref\n    count = 2\n    return r@follow + code\n\npublic func main() => ()\n",
+    "edits": [
+      { "name": "line-added-before", "stayed": "6:ComparisonLoanConflict", "new": "", "gone": "", "text": "func f() -> i32\n    var count = 1\n    var code = 1\n    let r = count@ref\n    code = 5\n    count = 2\n    return r@follow + code\n\npublic func main() => ()\n" }
+    ]
+  }
+]

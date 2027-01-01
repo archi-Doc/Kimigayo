@@ -10,7 +10,7 @@ namespace Kimi.Compiler;
 // region reading them in a case, CaseLowers), and what each reader takes from them.
 // Inputs: the region graph (LocalRegion.Targets and MeetTargets, each with its Condition) and the premises of a case. Outputs: the kept ends
 // per (region, case) (ChainsOf), the strongest of them in a case (StrongestEnd) with the floor a Closure is told, the two ends of a request
-// (ChainCandidate), all of them for a reader of the region's own body (RegionEnds) and the regions of its variable and on the path to the candidate
+// (ChainCandidate), all of them for a reader of the region's own body (RegionEnds) and the regions of its variable (VariableRegions) and on the path to the candidate
 // (PathRegions, CandidatePath).
 // Invariants: a region outlives each of its ends in every case above the one it is read in, since a present relation stays present; an end is
 // a fixed Origin, a finite Origin of the body or a meet, each once; the ends hold for one graph version. Each comparison of two ends reads
@@ -72,43 +72,27 @@ public sealed partial class Binding
         return this.CompleteEnds(into, start);
     }
 
-    // SPEC 15.3.6 ("Variables connected by a cycle of `outlives` relations are equal and solved as one"), 15.6.5, 8.15.2: what a body that carries
-    // `region` in the case whose borrows are `borrows` carries with it, appended to `into`: each region that is one variable with it there
-    // (CaseSet), so whichever of them a body captures or names is that one, whatever bounds it reads and also with no candidate; and, where the
-    // variable reads its lower bounds there, the regions of each one's path to its candidate (CandidatePath); where it reads its upper ones,
-    // its candidate names the others. The case alone decides, whatever a larger one has. Asked once per case variable: its set and what each
-    // region of it adds are the same whichever is asked, so a region in `asked`, those of the variables asked before in a case, adds nothing. `lowers`, whether
-    // it reads its lower bounds there, is what the read of its value says (RegionValue), so that no bound is read again for it. Read once no body is being
-    // bound, so the kept walk stays.
+    // SPEC 15.3.6, 15.6.5, 8.15.2: what a body that carries `region` in the case whose borrows are `borrows` carries with it, appended to `into`: each region that is one variable
+    // with it there (VariableRegions); and, where the variable reads its lower bounds there, the regions of each one's path to its candidate (CandidatePath); where it reads its
+    // upper ones, its candidate names the others. Asked once per case variable: its set and what each region of it adds are the same whichever is asked, so a region in `asked`,
+    // those of the variables asked before in a case, adds nothing. `lowers`, whether it reads its lower bounds there, is what the read of its value says (RegionValue), so that
+    // no bound is read again for it.
     internal void PathRegions(BoundOrigin region, BorrowPattern borrows, bool lowers, HashSet<RegionEntry> asked, List<BoundOrigin> into)
     {
-        if (asked.Contains(new(region, new(borrows))) || !this.ReadsVarPath(region, this.Region(region)))
+        if (asked.Contains(new(region, new(borrows))))
         {
             return;
         }
 
-        var (body, sets, (members, variables, at)) = (this.RegionBody(region), this.caseSets.Count, this.BeginOutlivesRun());
-        try
+        var start = into.Count;
+        this.VariableRegions(region, borrows, into);
+        for (int i = start, end = into.Count; i < end; i++)
         {
-            this.OutlivesCycles(region, body);
-            var (variable, k) = (this.regionVariables[region], borrows & this.PairMask(region));
-            var set = this.CaseSet(region, variable, body, k);
-            var fellows = this.CaseRows(set);
-            foreach (var fellow in fellows)
+            asked.Add(new(into[i], new(borrows)));
+            if (lowers)
             {
-                asked.Add(new(fellow.Member, new(borrows)));
-                into.Add(fellow.Member);
+                this.CandidatePath(into[i], this.RegionBody(region), borrows, into);
             }
-
-            for (var i = 0; lowers && i < fellows.Length; i++)
-            {
-                this.CandidatePath(fellows[i].Member, body, borrows, into);
-            }
-        }
-        finally
-        {
-            this.EndCaseSets(sets, at);
-            this.EndOutlivesRun(members, variables, at);
         }
     }
 
@@ -169,6 +153,32 @@ public sealed partial class Binding
         }
 
         return false;
+    }
+
+    // SPEC 15.3.6 ("Variables connected by a cycle of `outlives` relations are equal and solved as one"), 15.6.5, 8.15.2: each region that is one variable with `region` in the case
+    // whose borrows are `borrows` (CaseSet), itself among them, appended to `into`, so whichever of them a body captures or names is that one, whatever bounds it reads and also with
+    // no candidate. The case alone decides, whatever a larger one has. None for a region with a value of its own (ReadsVarPath). Read once no body is being bound, so the kept walk stays.
+    private void VariableRegions(BoundOrigin region, BorrowPattern borrows, List<BoundOrigin> into)
+    {
+        if (!this.ReadsVarPath(region, this.Region(region)))
+        {
+            return;
+        }
+
+        var (body, sets, (members, variables, at)) = (this.RegionBody(region), this.caseSets.Count, this.BeginOutlivesRun());
+        try
+        {
+            this.OutlivesCycles(region, body);
+            foreach (var fellow in this.CaseRows(this.CaseSet(region, this.regionVariables[region], body, borrows & this.PairMask(region))))
+            {
+                into.Add(fellow.Member);
+            }
+        }
+        finally
+        {
+            this.EndCaseSets(sets, at);
+            this.EndOutlivesRun(members, variables, at);
+        }
     }
 
     // SPEC 15.6.5 ("each region that candidate reaches, or that lies on a path from the region to that candidate, is read in turn"), 8.15.2:
