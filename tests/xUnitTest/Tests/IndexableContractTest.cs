@@ -860,6 +860,13 @@ public class IndexableContractTest
     public void AnElementLentByCaseDependsOnItsReceiver(string form, string use, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, Reader + "func use<m/U>(k: ref/i32, w: m/U) -> ()\n    m is ref or uniq\n    var n = 4\n    var p = n@m\n    do\n        var s = Tab.init(k)\n        p = s[k@ref]@m\n" + use + "public func main() => ()\n", records);
 
+    // SPEC 8.14, 15.6.3: a take by case of an element whose Origins index's call opened is, in the uniq case, a Reborrow within the table's own Loan.
+    [Theory]
+    [InlineData("for as long as the table is lent", "d", "")]
+    [InlineData("for as long as the number lives", "v", "UnprovenOriginRelation_Kd: return d[1]")]
+    public void ATakeByCaseOfAnOpenedElementDependsOnItsTable(string form, string origin, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, $"func give<s/U>(d: uniq/Dictionary<i32, s{{origin v}}/i32>, z: s/U) -> s{{{origin}}}/i32\n    s is ref or uniq\n    return d[1]\npublic func main() => ()\n", records);
+
     // The native twins: a place given out of a table made in the call, and one for as long as the table is lent.
     [Fact]
     public void AnElementIsLentAsLongAsItsMemberSays()
