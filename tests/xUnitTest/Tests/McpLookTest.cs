@@ -383,7 +383,7 @@ public sealed class McpLookTest : IDisposable
     [InlineData("""{"want":"guide","name":"x"}""", "BadArgument", "name", "without \"place\", \"name\" and \"detail\"")]
     [InlineData("""{"want":"guide","detail":"full","place":{"declaration":"Box"}}""", "BadArgument", "place", "of no project")]
     [InlineData("""{"want":"guide","detail":"full"}""", "BadArgument", "detail", "of no project")]
-    [InlineData("""{"section":"7.5","want":"outline"}""", "BadArgument", "section", "it goes with \"want\":\"guide\"")]
+    [InlineData("""{"section":"7.5","want":"outline"}""", "BadArgument", "section", "\"section\" goes with \"want\":\"guide\"")]
     [InlineData("""{"section":"7.5","place":{"declaration":"Box"}}""", "BadArgument", "place", "of no project")]
     [InlineData("""{"want":"guide","start":"outline:1"}""", "StartPastTheEnd", "start", "outline")]
     [InlineData("""{"want":"guide","start":"sections:99"}""", "StartPastTheEnd", "start", "36 entries")]

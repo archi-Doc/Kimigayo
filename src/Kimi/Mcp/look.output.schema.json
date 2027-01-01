@@ -29,7 +29,7 @@
         "searched": { "$ref": "#/$defs/count", "description": "With name: how many declarations could be read, excluded ones included, without local variables and parameters." },
         "sources": { "$ref": "#/$defs/count", "description": "With name: how many sources were searched. The library and the dependencies were not." },
         "outline": {
-          "description": "What is declared, in the order of the text. What a declaration has from Contracts and a base, and what the library and the dependencies declare, is not listed. Statements and variables at the root, and aliases without a Name, have no entry: they stand in the text.",
+          "description": "What is declared, in the order of the text; in that of the project each source is an entry, too, and counted. What a declaration has from Contracts and a base, and what the library and the dependencies declare, is not listed. Statements and variables at the root, and aliases without a Name, have no entry: they stand in the text.",
           "type": "object",
           "required": ["count"],
           "additionalProperties": false,
