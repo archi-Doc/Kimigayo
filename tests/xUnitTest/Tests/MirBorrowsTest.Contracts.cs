@@ -285,6 +285,25 @@ public sealed partial class MirBorrowsTest
 
             """));
 
+    // SPEC 15.6.4, 15.6.5 (PLAN G4178, G4160): what such a call may bring to the label it brings there wherever the callable of the body that makes it is: through a callback in a callback, by a function or a requirement, and where one
+    // callback marks the cursor and another beside it reads the label. Nothing comes there where the item is Owned (`Kept`). `@S` is the signature of a callback that is given the list and the cursor.
+    [Theory]
+    [InlineData("let fill = func [d] @S|            let step = func [d] @S => mark(list, c)|            step(list, c)|        fill(t@ref, c@uniq)|        h = c.label")]
+    [InlineData("let fill = func [d] @S|            let step = func [d] @S => d.mark(list, c)|            step(list, c)|        fill(t@ref, c@uniq)|        h = c.label")]
+    [InlineData("let set = func [] @S => mark(list, c)|        let take = func [] (c: ref/Cursor<D.E{w}>{at}) -> ref{at}/i32 => c.label|        set(t@ref, c@uniq)|        h = take(c@ref)")]
+    public void WhatAProjectionHoldsGoesThroughTheCallablesOfANest(string use)
+    {
+        Assert.Equal("ComparisonLoanConflict_Kd y = 5", Of("Listing"));
+        Assert.Equal(string.Empty, Of("Kept"));
+
+        string Of(string family)
+            => Records(("contract Listing|    associate Item|contract Kept: Listing|    Self.Item is Owned|struct Cursor<L> {origin at}|    L is Listing|    public var label: ref{at}/i32|    public var current: Option<ref{at}/L.(Listing).Item>|" +
+                $"    public init(label: ref{{at}}/i32)|        self.label = label|        self.current = .None|contract Maker|    associate E{{origin i}} is {family}|    func make(self: ref/Self, x: ref{{origin i}}/i32) -> Self.E{{i}}|" +
+                "    func mark(self: ref/Self, list: ref/Self.E{origin i}, c: uniq/Cursor<Self.E{i}>{origin at}) -> ()|func mark<L>(list: ref/L, c: uniq/Cursor<L>) -> ()|    L is Listing|    ()|" +
+                "func job<D>(d: ref/D) -> i32|    D is Maker|    let page = 1|    var y = 2|    var h = page@ref|    do|        let w = y@ref|        let t = d.make(w)|        var c: Cursor<D.E{w}>{origin at} = Cursor<D.E{w}>.init(page@ref)|        " +
+                use.Replace("@S", "(list: ref/D.E{w}, c: uniq/Cursor<D.E{w}>{at})", StringComparison.Ordinal) + "|    y = 5|    return h@follow|public func main() => ()|").Replace('|', '\n'));
+    }
+
     // SPEC 15.6.4 (a) (2) (PLAN G4343): the same where a premise of the callee says what an item is one Contract deeper, so that no Type of the contract names the projection: `L is TextPair<V>`, that
     // supplies `L.(Pair).Half is Texts<V>`, that supplies `L.(Pair).Half.(Listing).Item is V`. Of two projections that are one Type each brings what its own subject holds, whichever is said
     // first; a clause of one list at `static` is no clause of its family. Nothing comes where the item has no Origin (`Counts`). Fail-before on dev 3adf72c486: no row had a record.
