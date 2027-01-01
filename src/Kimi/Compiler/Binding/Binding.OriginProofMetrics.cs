@@ -58,15 +58,8 @@ internal sealed class OriginProofMetrics
     /// <summary>Gets the local regions the fixed-fixed oracle read through their bounds (<c>UniversalRelations.Outlives</c>).</summary>
     internal long RegionReads { get; private set; }
 
-    /// <summary>Gets the carried-region walks formed (<c>Binding.CarriedRegions</c>: one per Closure per region-graph version).</summary>
-    internal long CarriedWalks { get; private set; }
-
     /// <summary>Gets the meets formed as the union of their operands (<c>Binding.Meet</c> past its shortcuts).</summary>
     internal long Unions { get; private set; }
-
-    /// <summary>Gets the admissions of a Closure's own entry's region (<c>Binding.AdmittedEntry</c>: while a body is bound, one per
-    /// enclosing Closure the region is carried through; at Final, one per entry per walk).</summary>
-    internal long CarriedAdmissions { get; private set; }
 
     /// <summary>Gets the reads of a region's value in a body that were computed (<c>Binding.ValueIn</c>: once per Origin and body per
     /// region-graph version once no body is being bound).</summary>
@@ -174,9 +167,7 @@ internal sealed class OriginProofMetrics
         this.ChainWork = 0;
         this.WellFormedParts = 0;
         this.ScannedPremises = 0;
-        this.CarriedWalks = 0;
         this.Unions = 0;
-        this.CarriedAdmissions = 0;
         this.ValueInReads = 0;
         this.CandidateSteps = 0;
         this.CheckedSteps = 0;
@@ -191,13 +182,9 @@ internal sealed class OriginProofMetrics
 
     internal void RegionRead() => this.RegionReads++;
 
-    internal void CarriedWalk() => this.CarriedWalks++;
-
     internal void Union() => this.Unions++;
 
     internal void OracleClosure() => this.OracleClosures++;
-
-    internal void CarriedAdmission() => this.CarriedAdmissions++;
 
     internal void ValueInRead() => this.ValueInReads++;
 

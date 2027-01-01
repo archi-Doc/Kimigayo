@@ -60,6 +60,32 @@ public sealed partial class Binding
     // region's candidate took with it what that relation names (MarkTaken).
     internal bool OnlyChecked(BoundOrigin origin) => this.Region(origin) is { OnlyChecked: true };
 
+    // SPEC 15.6.5, 8.15.2: whether `origin`, a region of a body around the reader's, outlives its candidate in its own body in each of `cases`: no region that is one variable with it there
+    // (VariableRegions, as where it is captured) has a bound that the candidate leaves out (Shortens), or that body checks it for a Closure that carries it (Taken). A nested body that
+    // only names the region is told no more than that (UniversalRelations.ValueEdge).
+    internal bool OutlivesCandidate(BoundOrigin origin, RegionCases cases)
+    {
+        var (varying, borrows, regions, start, outlives) = (this.VaryingBinders(origin.Binder!) ?? BorrowPattern.None, BorrowPattern.None, this.walkPath, this.walkPath.Count, true);
+        var asked = PatternsIn(varying, cases);
+        do
+        {
+            if ((asked & PatternAt(varying, borrows)) != 0)
+            {
+                var there = varying.IsNone ? BorrowPattern.All : borrows;
+                regions.Add(origin); // also where it has a value of its own
+                this.VariableRegions(origin, there, regions);
+                for (var i = start; outlives && i < regions.Count; i++)
+                {
+                    outlives = this.TakenIn(regions[i], borrows) || !this.Shortens(regions[i], there);
+                }
+
+                regions.RemoveRange(start, regions.Count - start);
+            }
+        }
+        while (outlives && !(borrows = borrows.Next(varying)).IsNone);
+        return outlives;
+    }
+
     // SPEC 15.6.5: whether a reader takes the value of `origin`, a region variable, in the case whose borrows are `borrows` (LocalRegion.Taken).
     private bool TakenIn(BoundOrigin origin, BorrowPattern borrows)
         => SlotRegion(origin) && this.Region(origin) is { Taken: not 0 and var taken } &&
@@ -116,8 +142,11 @@ public sealed partial class Binding
         var varying = this.carriers.ContainsKey(body) ? this.VaryingBinders(function) ?? BorrowPattern.None : BorrowPattern.None;
         for (var number = this.carriers.GetValueOrDefault(body); number != 0; number = this.carrierChain[number - 1].Before)
         {
-            var literal = this.carrierChain[number - 1].Literal;
-            this.CarryEntries(ClosurePlan(literal)!, literal, varying, carried);
+            var at = -1;
+            foreach (var entry in ClosurePlan(this.carrierChain[number - 1].Literal)!.Carried)
+            {
+                Carry(carried, entry.Origin, PatternsIn(varying, new(entry.Cases.Fixed)), ref at);
+            }
         }
 
         this.CarryInTurn(varying, carried);
@@ -209,9 +238,9 @@ public sealed partial class Binding
         {
             if (ClosurePlan(this.nodes[i]) is { Published: true } plan)
             {
-                foreach (var (region, cases) in this.CarriedRegions(plan, this.nodes[i]))
+                foreach (var entry in plan.Carried)
                 {
-                    this.Region(region)!.Taken |= cases;
+                    this.Take(entry.Origin, entry.Cases.Fixed);
                 }
             }
         }

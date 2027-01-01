@@ -91,7 +91,7 @@ public sealed partial class Binding
     // SPEC 15.6.5 (RS-7f c2, R-7): whether `origin` is a region with a published row, a `let` local's or a call's, whose per-case pairs a premise graph
     // writes at its interning (AddRegionPairs); the oracle interns such an enclosing region the graph does not name yet (Outlives).
     internal bool PairedRegion(BoundOrigin origin)
-        => this.regionValues != 0 && origin.Kind == OriginKind.Inference && IsLocalRegion(origin) && !VarRegion(origin) && this.Region(origin) is { Published.IsEmpty: false };
+        => origin.Kind == OriginKind.Inference && IsLocalRegion(origin) && !VarRegion(origin) && this.Region(origin) is { } row && (!row.Published.IsEmpty || row.Told is { Count: not 0 });
 
     // SPEC 15.6.5, 15.3.6 (RS-7f c2, R-7; design r6 §1, §2; B's N1; M's A1 ruling): the per-case equality of a `let` region `origin` that
     // `closure` interned as `node`, at its interning, so that a pair is never late. Its value M_k (ReadInCase) is read in each case k of
@@ -147,6 +147,11 @@ public sealed partial class Binding
             }
         }
         while (!(k = k.Next(every)).IsNone);
+
+        for (var i = 0; !own && i < (row.Told?.Count ?? 0); i++)
+        {
+            AddPremiseEdge(closure, node, closure.Node(this.ResolveReceiver(this.CompletedOrigin(row.Told![i].Origin)), out _), OriginPremiseRule.Declaration, row.Told[i].Cases);
+        }
 
         values.RemoveRange(start, values.Count - start);
     }
