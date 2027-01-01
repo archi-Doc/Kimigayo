@@ -40,8 +40,8 @@ internal sealed record PreparedProgram(ArtifactPaths Paths, TestCatalog Catalog,
     /// <summary>Gets the folder that holds everything of the program.</summary>
     internal string Folder => Path.GetDirectoryName(this.Paths.Ir)!;
 
-    /// <summary>Gets a value indicating whether a program that was built is still there; where a part is gone, it is prepared again.</summary>
-    internal bool IsWhole => File.Exists(this.Paths.Ir) && File.Exists(this.Paths.Manifest) && File.Exists(this.Paths.Record);
+    /// <summary>Gets a value indicating whether what it is built from is still there; else it is prepared again.</summary>
+    internal bool IsWhole => File.Exists(this.Paths.Ir) && File.Exists(this.Paths.Manifest);
 
     /// <summary>Gets the encoding in which a process writes where it has a hidden console of its own: the system's OEM code page.</summary>
     internal static Encoding ConsoleEncoding

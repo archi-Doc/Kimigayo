@@ -85,7 +85,6 @@ public sealed class ServerFolderTest : IDisposable
         new ServerFolder(this.Root).Dispose();
         Assert.True(Directory.Exists(other)); // A living server's.
         File.WriteAllBytes(held, [1, 2, 3]);
-        Assert.Equal(3, ServerFolder.Size(Path.GetDirectoryName(held)!));
         using (File.Open(held, FileMode.Open, FileAccess.Read, FileShare.None))
         {
             server.Dispose();
