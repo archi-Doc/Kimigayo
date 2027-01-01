@@ -57,9 +57,9 @@ public sealed class LineageTest
     [Fact]
     public void WhatStoodAndWhatComesFromIt()
     {
-        var lineage = Lineage("S0 S0>S1 S1>S2 S2! S5 S5>S6");
-        Assert.Equal(["S0", "S2", "S5"], new[] { "S0", "S1", "S2", "S5", "S6", "S9" }.Where(lineage.Stood));
-        Assert.Equal(["S0", "S5"], new[] { "S0", "S1", "S2", "S5", "S6", "S9" }.Where(lineage.WasShown));
+        var lineage = Lineage("S0 S0>S1 S1>S2 S2! S5 S5>S6 S6>S7 S7?");
+        Assert.Equal(["S0", "S2", "S5", "S7"], new[] { "S0", "S1", "S2", "S5", "S6", "S7", "S9" }.Where(lineage.Stood));
+        Assert.Equal(["S0", "S5"], new[] { "S0", "S1", "S2", "S5", "S6", "S7", "S9" }.Where(lineage.WasShown));
         Assert.Equal(["S1", "S2", "S6"], new[] { "S0", "S1", "S2", "S5", "S6", "S9" }.Where(lineage.IsCandidate));
         Assert.Equal((true, true, true), (lineage.Leads("S0", "S1"), lineage.Leads("S0", "S2"), lineage.Leads("S1", "S2")));
         Assert.Equal((false, false, false), (lineage.Leads("S2", "S0"), lineage.Leads("S0", "S6"), lineage.Leads("S0", "S0")));

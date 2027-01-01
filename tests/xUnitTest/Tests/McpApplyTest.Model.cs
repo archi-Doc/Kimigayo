@@ -15,6 +15,7 @@ namespace XunitTest;
 // From which state a candidate is to be written the model does not say by a rule of its own. The server names it, and what is asked of it is in the sequence of events:
 // it stood, and the client came from there to the candidate; whoever edits what the last answer showed is handed a request from there; and no request writes a text again
 // that stood in a state through which the client came to the candidate, once the user took it back and the client was told.
+// The client may have a second project that shares documents with the first. What it was told of a document by an answer on the one it knows for both.
 public sealed partial class McpApplyTest
 {
     // Random users and clients, each in a folder of its own, through `try` itself and the value of `apply`.
@@ -24,7 +25,8 @@ public sealed partial class McpApplyTest
         var met = new int[Enum.GetValues<Met>().Length];
         Parallel.For(0, 400, new() { MaxDegreeOfParallelism = 4 }, seed =>
         {
-            var model = new Model(Path.Combine(this.directory, "m" + seed.ToString(CultureInfo.InvariantCulture)), new(seed), seed % 8 == 0, x => Interlocked.Increment(ref met[(int)x]));
+            string[] others = (seed % 3) switch { 0 => [], 1 => ["Lib.kimiproj"], _ => ["A.kimi"] };
+            var model = new Model(Path.Combine(this.directory, "m" + seed.ToString(CultureInfo.InvariantCulture)), new(seed), seed % 8 == 0, x => Interlocked.Increment(ref met[(int)x]), others);
             model.Ask(true);
             for (var i = 0; i < 28; i++)
             {
@@ -34,22 +36,26 @@ public sealed partial class McpApplyTest
         Assert.All(met.Select(static (x, i) => ((Met)i, x)), static x => Assert.True(x.x >= 5, $"{x.Item1}: {x.x}"));
     }
 
-    // Every sequence of some events, behind each of three beginnings: a chain of two candidates that were not written; one that was; and one behind it that the client wrote
-    // with its own editor.
+    // Every sequence of some events, behind each of some beginnings: a chain of two candidates that were not written; one that was; and one behind it that the client wrote
+    // with its own editor. And with two projects: one edit that was made on both, where the second has the one document alone; and a request on the second behind which the user
+    // changed the document, which an answer on the first told.
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(2)]
-    public void EverySequenceDoesWhatTheModelSays(int beginning)
+    [InlineData(3, "A.kimi")]
+    [InlineData(4, "Lib.kimiproj")]
+    public void EverySequenceDoesWhatTheModelSays(int beginning, params string[] others)
     {
         const int length = 3;
-        Parallel.For(0, (int)Math.Pow(Model.Events, length), new() { MaxDegreeOfParallelism = 4 }, sequence =>
+        var events = others.Length == 0 ? 12 : 13;
+        Parallel.For(0, (int)Math.Pow(events, length), new() { MaxDegreeOfParallelism = 4 }, sequence =>
         {
-            var model = new Model(Path.Combine(this.directory, "s" + sequence.ToString(CultureInfo.InvariantCulture)), new(0), false, static _ => { });
+            var model = new Model(Path.Combine(this.directory, "s" + sequence.ToString(CultureInfo.InvariantCulture)), new(0), false, static _ => { }, others);
             model.Begin(beginning);
-            for (var (i, rest) = (0, sequence); i < length; i++, rest /= Model.Events)
+            for (var (i, rest) = (0, sequence); i < length; i++, rest /= events)
             {
-                model.Do(rest % Model.Events);
+                model.Do(rest % events);
             }
         });
     }
@@ -70,6 +76,8 @@ public sealed partial class McpApplyTest
         NotMadeFromIt,
         NoLongerKept,
         LetGo,
+        Forgotten,
+        ToldOnAnother,
         NotSent,
         NotNamed,
         EditedWhatStands,
@@ -82,26 +90,26 @@ public sealed partial class McpApplyTest
 
     private sealed class Model
     {
-        /// <summary>How many events <see cref="Do"/> has.</summary>
-        public const int Events = 12;
-
         private const string Settings = "App.kimiproj";
+        private const string Project = "OutputKind=\"Library\" Targets={\"x86_64-pc-windows-msvc\"}";
 
         private static readonly string[] Names = ["A.kimi", "B.kimi"];
         private static readonly string[] First = ["// A0", "// B0"];
 
         private readonly string folder;
         private readonly Random random;
+        private readonly int seldom;
         private readonly bool checks;
         private readonly Action<Met> met;
         private readonly ClientStates client;
         private readonly TryTool tries;
         private readonly ApplyTool applies;
+        private readonly Side[] sides;
 
         // What is: the texts on the disk, null for no file. What the client was told of each document, or wrote, with the number of the answer. And the texts that the user
         // took back: each stood there, the client was told that it does not any more, and has neither gone from it itself since nor made it again by an edit.
         private readonly string?[] disk = [.. First];
-        private readonly List<(int Answer, string? Text, bool Own)>[] told = [[], []];
+        private readonly List<(int Answer, string? Text, bool Own, Side? On)>[] told = [[], []];
         private readonly HashSet<string?>[] taken = [[], []];
         private readonly (bool Is, string? Text)[] own = new (bool, string?)[2]; // The text that the client brought there itself, until it was told of the document.
 
@@ -110,20 +118,18 @@ public sealed partial class McpApplyTest
         private readonly List<(State From, State To)> made = [];
         private readonly List<ApplyArguments> handed = [];
         private State[] kept = [];
-        private State? shown; // By the last answer on the disk's state, and nothing was written since.
-
-        // Whether the project loads, and whether the client was told that it does.
-        private bool loads = true;
-        private bool toldLoads = true;
+        private bool loads = true; // App.
         private int answers;
         private int texts;
 
-        public Model(string folder, Random random, bool checks, Action<Met> met)
+        public Model(string folder, Random random, bool checks, Action<Met> met, params string[] others)
         {
             (this.folder, this.random, this.checks, this.met) = (Directory.CreateDirectory(folder).FullName, random, checks, met);
             this.client = new(folder);
             (this.tries, this.applies) = (new(this.client), new(this.client));
+            (this.sides, this.seldom) = ([new(Settings), .. others.Select(static x => new Side(x))], random.Next(2) == 0 ? 2 : 12);
             this.Load(true);
+            File.WriteAllText(Path.Combine(this.folder, "Lib.kimiproj"), Project);
             File.WriteAllText(this.At(0), this.disk[0]);
             File.WriteAllText(this.At(1), this.disk[1]);
         }
@@ -131,6 +137,24 @@ public sealed partial class McpApplyTest
         public void Begin(int beginning)
         {
             this.Ask(true);
+            if (beginning > 2)
+            {
+                this.Ask(this.sides[1], true);
+                var text = this.Text("a");
+                foreach (var from in beginning == 3 ? this.kept : [this.kept[0]])
+                {
+                    this.Try(from, [text, from.Texts![1]], true);
+                }
+
+                if (beginning == 4)
+                {
+                    this.UserWrites(0, this.Text("u"));
+                    this.Ask(true);
+                }
+
+                return;
+            }
+
             this.Try(this.kept[0], [beginning == 2 ? First[0] : this.Text("a"), beginning == 2 ? this.Text("a") : First[1]], true);
             if (beginning == 0)
             {
@@ -149,10 +173,12 @@ public sealed partial class McpApplyTest
 
         public void Next()
         {
-            if (!Array.Exists(this.kept, static x => x.Loads))
+            var side = this.random.Next(this.seldom) == 0 ? this.sides[^1] : this.sides[0];
+            if (!Array.Exists(this.kept, x => x.Side == side && x.Loads))
             {
                 this.Load(true);
-                this.Ask(true); // What does not load is no beginning of anything.
+                this.UserWrites(0, this.disk[0] ?? this.Text("u"));
+                this.Ask(side, true); // What does not load, or is not there, is no beginning of anything.
             }
 
             switch (this.random.Next(19))
@@ -164,22 +190,22 @@ public sealed partial class McpApplyTest
                     this.Load(!this.loads || this.random.Next(3) != 0);
                     break;
                 case 4 or 5 or 6:
-                    this.Ask(this.Sends());
+                    this.Ask(side, this.Sends());
                     break;
                 case <= 10:
-                    this.Try(this.random.Next(2), this.Sends());
+                    this.Try(side, side.Documents[this.random.Next(side.Documents.Length)], this.Sends());
                     break;
                 case 11:
-                    this.WriteItself(this.states.FindLast(static x => x.Loads)!);
+                    this.WriteItself(this.states.FindLast(x => x.Side == side && x.Loads)!);
                     break;
                 case 12:
-                    this.Again(this.Some(x => x.Loads && this.kept.Contains(x)), this.Sends());
+                    this.Again(this.Some(x => x.Side == side && x.Loads && this.kept.Contains(x)), this.Sends());
                     break;
                 case <= 15 when this.handed.Count != 0:
                     this.Apply(this.random.Next(3) == 0 ? this.random.Next(this.handed.Count) : this.handed.Count - 1, this.Sends());
                     break;
                 default:
-                    this.ApplyByHand();
+                    this.ApplyByHand(side);
                     break;
             }
 
@@ -200,7 +226,7 @@ public sealed partial class McpApplyTest
                     this.Ask(@event == 3);
                     break;
                 case 5:
-                    this.Try(0, true);
+                    this.Try(this.states.FindLast(x => x.Loads && this.kept.Contains(x))!.Side, 0, true);
                     break;
                 case 6 or 7 when this.handed.Count != 0:
                     this.Apply(this.handed.Count - 1, @event == 6);
@@ -217,33 +243,22 @@ public sealed partial class McpApplyTest
                 case 11:
                     this.WriteItself(this.states.FindLast(static x => x.Loads)!);
                     break;
+                case 12:
+                    this.Ask(this.sides[1], true);
+                    break;
             }
 
             Array.ForEach(this.kept, x => this.Question(x));
         }
 
-        // The client asks for the files as they are now.
-        public void Ask(bool send)
-        {
-            var before = this.Beginning(this.Find(this.loads ? this.disk : null));
-            var (number, changed, released, sent) = this.checks ? this.Call("{\"project\":\"App.kimiproj\"}") : this.Show();
-            Assert.Equal(this.Others(), changed.Where(static x => x != Settings));
-            if (!send)
-            {
-                this.met(Met.NotSent);
-                return;
-            }
+        public void Ask(bool send) => this.Ask(this.sides[0], send);
 
-            sent();
-            this.Receive(number, changed, released, before);
-        }
-
-        // The client edits a document, or both, of a state that is kept, mostly the last one.
-        public void Try(int document, bool send)
+        // The client edits a document, or all, of a state that is kept, mostly the last one.
+        public void Try(Side side, int document, bool send)
         {
-            var from = this.random.Next(4) != 0 ? this.states.FindLast(x => x.Loads && this.kept.Contains(x))! : this.Some(x => x.Loads && this.kept.Contains(x));
+            var from = this.random.Next(4) != 0 ? this.states.FindLast(x => x.Side == side && x.Loads && this.kept.Contains(x))! : this.Some(x => x.Side == side && x.Loads && this.kept.Contains(x));
             string?[] later = [.. from.Texts!];
-            foreach (var i in this.random.Next(4) == 0 ? (int[])[0, 1] : [document])
+            foreach (var i in this.random.Next(4) == 0 ? side.Documents : [document])
             {
                 later[i] = this.random.Next(6) switch { 0 when from.Texts![i] is not null => null, 1 => this.Some(static x => x.Loads).Texts![i] ?? this.Text("a"), _ => this.Text("a") };
             }
@@ -255,6 +270,27 @@ public sealed partial class McpApplyTest
 
         private static int[] Between(State from, State to) => [.. new[] { 0, 1 }.Where(i => from.Texts![i] != to.Texts![i])];
 
+        // The client asks for the files as they are now.
+        private void Ask(Side side, bool send)
+        {
+            if (side.Name == Names[0] && this.disk[0] is null)
+            {
+                return; // No such project.
+            }
+
+            var before = this.Beginning(this.Find(side, this.Stands(side)));
+            var (number, changed, released, sent) = this.checks ? this.Call($"{{\"project\":\"{side.Name}\"}}") : this.Show(side);
+            Assert.Equal(this.Others(side), changed.Where(static x => x != Settings));
+            if (!send)
+            {
+                this.met(Met.NotSent);
+                return;
+            }
+
+            sent();
+            this.Receive(side, number, changed, released, before);
+        }
+
         private bool Sends() => this.random.Next(5) != 0;
 
         private string Text(string who) => $"// {who}{++this.texts}";
@@ -265,17 +301,25 @@ public sealed partial class McpApplyTest
 
         private HeldState Held(State state) => Assert.Single(this.client.Held.States, x => x.Id == state.Id);
 
-        private State? Find(string?[]? texts) => this.states.Find(x => texts is null ? !x.Loads : x.Texts.AsSpan().SequenceEqual(texts));
+        private State? Find(Side side, string?[]? texts) => this.states.Find(x => x.Side == side && (texts is null ? !x.Loads : x.Texts.AsSpan().SequenceEqual(texts)));
+
+        private bool Loads(Side side) => this.loads || side.Name != Settings;
+
+        // The texts of a project's documents as they stand; null where it does not load.
+        private string?[]? Stands(Side side) => this.Loads(side) ? [.. this.disk.Select((x, i) => side.Documents.Contains(i) ? x : null)] : null;
 
         private string?[] OnDisk() => [.. Names.Select(x => Path.Combine(this.folder, x)).Select(static x => File.Exists(x) ? File.ReadAllText(x) : null)];
 
         // The documents that stand otherwise than the client was last told; a project that does not load says nothing of them.
-        private string[] Others() => !this.loads ? [] : [.. new[] { 0, 1 }.Where(i => this.told[i] is [.., var last] && last.Text != this.disk[i]).Select(static i => Names[i])];
+        private string[] Others(Side side) => !this.Loads(side) ? [] : [.. side.Documents.Where(i => this.told[i] is [.., var last] && last.Text != this.disk[i]).Select(static i => Names[i])];
+
+        private void Written() => Array.ForEach(this.sides, static x => x.Shown = null);
 
         private void Load(bool loads)
         {
-            (this.loads, this.shown) = (loads, null);
-            File.WriteAllText(Path.Combine(this.folder, Settings), loads ? "OutputKind=\"Library\" Targets={\"x86_64-pc-windows-msvc\"}" : "Targets=");
+            this.loads = loads;
+            this.Written();
+            File.WriteAllText(Path.Combine(this.folder, Settings), loads ? Project : "Targets=");
         }
 
         private void UserWrites(int document, string? text)
@@ -286,19 +330,20 @@ public sealed partial class McpApplyTest
                 File.WriteAllText(this.At(document), text);
             }
 
-            (this.disk[document], this.shown) = (text, null);
+            this.disk[document] = text;
+            this.Written();
         }
 
         // The client writes a state with its own editor, and asks for the files as they are then.
         private void WriteItself(State state)
         {
-            for (var i = 0; i < 2; i++)
+            foreach (var i in state.Side.Documents)
             {
                 this.UserWrites(i, state.Texts![i]);
                 this.own[i] = (true, state.Texts[i]);
             }
 
-            this.Ask(true);
+            this.Ask(state.Side, true);
         }
 
         private void Try(State from, string?[] later, bool send)
@@ -312,7 +357,7 @@ public sealed partial class McpApplyTest
             }
 
             sent();
-            var state = this.Remember(number, later);
+            var state = this.Remember(from.Side, number, later);
             this.made.Remove((from, state));
             this.made.Add((from, state));
             Array.ForEach(Between(from, state), i => this.taken[i].Remove(later[i]));
@@ -320,7 +365,7 @@ public sealed partial class McpApplyTest
             var ready = this.Question(state)!;
 
             // Whoever edits what the last answer showed can write it, whatever was written before and by whom; what was there once itself may have been taken back.
-            if (from == this.shown && !state.Stood && this.told.Index().All(x => x.Item[^1].Text == this.disk[x.Index]))
+            if (from == from.Side.Shown && !state.Stood && from.Side.Documents.All(i => this.told[i][^1].Text == this.disk[i]))
             {
                 this.met(Met.EditedWhatStands);
                 Assert.Equal((from.Number, null), (ready.From, ready.Why));
@@ -330,12 +375,14 @@ public sealed partial class McpApplyTest
             {
                 this.handed.Add(request);
             }
+
+            this.Forget();
         }
 
         // The client asks for a kept state by its number, and so for the request to write it.
         private void Again(State state, bool send)
         {
-            var (_, changed, released, sent) = this.checks ? this.Call($"{{\"project\":\"App.kimiproj\",\"base\":\"{state.Number}\"}}") : this.Name(state);
+            var (_, changed, released, sent) = this.checks ? this.Call($"{{\"project\":\"{state.Side.Name}\",\"base\":\"{state.Number}\"}}") : this.Name(state);
             Assert.Empty(changed);
             if (!send)
             {
@@ -349,16 +396,18 @@ public sealed partial class McpApplyTest
             {
                 this.handed.Add(request);
             }
+
+            this.Forget();
         }
 
         // The state of a number that an answer shows; null for the texts of a project that does not load. One number for the same texts, and for no others.
-        private State Remember(string number, string?[]? texts)
+        private State Remember(Side side, string number, string?[]? texts)
         {
-            var state = this.states.Find(x => x.Number == number);
-            Assert.Equal(this.Find(texts), state);
+            var state = this.states.Find(x => x.Side == side && x.Number == number);
+            Assert.Equal(this.Find(side, texts), state);
             if (state is null)
             {
-                this.states.Add(state = new(number, Assert.Single(this.client.Held.States, x => x.Id.StartsWith(number, StringComparison.Ordinal)).Id, [.. texts ?? []]));
+                this.states.Add(state = new(side, number, Assert.Single(this.client.Held.States, x => x.Id.StartsWith(number, StringComparison.Ordinal)).Id, [.. texts ?? []]));
             }
 
             return state;
@@ -379,12 +428,31 @@ public sealed partial class McpApplyTest
             this.answers++;
         }
 
-        // An answer on the disk's state was sent: it names what changed, and shows the state.
-        private void Receive(string number, IEnumerable<string> named, IEnumerable<string> released, params State?[] first)
+        // A project goes with its last state, and with it what was known of each document of which no other one speaks.
+        private void Forget()
         {
-            var state = this.Remember(number, this.loads ? this.disk : null);
+            foreach (var side in this.sides.Where(x => x.Told is not null && !Array.Exists(this.kept, y => y.Side == x)))
+            {
+                this.met(Met.Forgotten);
+                this.states.RemoveAll(x => x.Side == side);
+                this.made.RemoveAll(x => x.From.Side == side);
+                (side.Told, side.Speaks, side.Shown) = (null, false, null);
+            }
+
+            foreach (var i in new[] { 0, 1 }.Where(i => !Array.Exists(this.sides, x => x.Speaks && x.Documents.Contains(i))))
+            {
+                this.told[i].Clear();
+                this.taken[i].Clear();
+                this.own[i] = default;
+            }
+        }
+
+        // An answer on the disk's state was sent: it names what changed, and shows the state.
+        private void Receive(Side side, string number, IEnumerable<string> named, IEnumerable<string> released, params State?[] first)
+        {
+            var (state, loads) = (this.Remember(side, number, this.Stands(side)), this.Loads(side));
             this.Keep(released, [.. first, state]);
-            for (var i = 0; i < 2 && this.loads; i++)
+            foreach (var i in loads ? side.Documents : [])
             {
                 if (this.told[i].Count == 0 || named.Contains(Names[i]))
                 {
@@ -395,12 +463,13 @@ public sealed partial class McpApplyTest
 
                     this.own[i] = default;
                     this.taken[i].Remove(this.disk[i]);
-                    this.told[i].Add((this.answers, this.disk[i], false));
+                    this.told[i].Add((this.answers, this.disk[i], false, side));
                 }
             }
 
-            this.toldLoads = named.Contains(Settings) || this.answers == 1 ? this.loads : this.toldLoads;
-            (state.Stood, this.shown) = (true, state);
+            side.Told = side.Told is null || named.Contains(Settings) ? loads : side.Told;
+            (state.Stood, side.Shown, side.Speaks) = (true, state, side.Speaks || loads);
+            this.Forget();
         }
 
         // Whether the client's edits lead from one state to another, and do so without a state of some kind behind the first.
@@ -417,7 +486,8 @@ public sealed partial class McpApplyTest
         // The state from which the server writes another one, as it says itself; null where nothing of it stood.
         private State? From(State state)
         {
-            var from = this.client.Held.States[0].Project.Lineage.From(state.Id, null) is { } id ? Assert.Single(this.states, x => x.Id == id) : null;
+            var project = this.client.Held.States.First(x => Path.GetFileName(x.Project.Input.Value) == state.Side.Name).Project;
+            var from = project.Lineage.From(state.Id, null) is { } id ? Assert.Single(this.states, x => x.Side == state.Side && x.Id == id) : null;
             Assert.True(from is null ? !state.Loads : from.Stood && (from == state || this.Leads(from, state)));
             return from;
         }
@@ -434,7 +504,7 @@ public sealed partial class McpApplyTest
             }
 
             var ready = this.client.Request(this.Held(state), this.client.Held, this.answers, null, null);
-            this.Check(state, ready, [.. this.told.Select(static x => x[^1].Text)]);
+            this.Check(state, ready, [.. this.told.Select(static x => x.LastOrDefault().Text)]);
             return ready;
         }
 
@@ -450,14 +520,14 @@ public sealed partial class McpApplyTest
             }
 
             var between = Between(from, candidate);
-            string[] others = from == candidate ? [.. this.toldLoads ? [] : (string[])[Settings], .. new[] { 0, 1 }.Where(i => this.told[i][^1].Text != candidate.Texts![i]).Select(static i => Names[i])] :
+            string[] others = from == candidate ? [.. from.Side.Told == false ? (string[])[Settings] : [], .. from.Side.Documents.Where(i => this.told[i][^1].Text != candidate.Texts![i]).Select(static i => Names[i])] :
                 [.. between.Where(i => standing[i] != candidate.Texts![i] && (standing[i] != from.Texts![i] || this.told[i][^1].Text != from.Texts[i])).Select(static i => Names[i])];
             Assert.Equal(others.Order(StringComparer.Ordinal), ready.Documents.Order(StringComparer.Ordinal));
             var nothing = between.All(i => standing[i] == candidate.Texts![i]);
             Assert.Equal(others.Length != 0 ? NoRequest.Otherwise : nothing ? NoRequest.Nothing : null, ready.Why);
 
             // What the user took back: no request leaves out a state that had it there.
-            int[] back = [.. new[] { 0, 1 }.Where(i => this.taken[i].Contains(candidate.Texts![i]) && standing[i] != candidate.Texts[i])];
+            int[] back = [.. from.Side.Documents.Where(i => this.taken[i].Contains(candidate.Texts![i]) && standing[i] != candidate.Texts[i])];
             this.met(ready.Why == NoRequest.Nothing ? Met.Nothing : back.Length != 0 ? Met.TakenBack : ready.Request is null ? Met.Otherwise : besides ? Met.HandedOutBesides : Met.HandedOut);
             if (ready.Request is { } request)
             {
@@ -474,20 +544,22 @@ public sealed partial class McpApplyTest
         }
 
         // A request that the client writes itself, of two states that it was shown and with the number of an answer that it read.
-        private void ApplyByHand()
+        private void ApplyByHand(Side side)
         {
-            var (from, to) = (this.Some(x => x.Loads && (x.Stood || this.random.Next(8) == 0)), this.Some(static x => x.Loads));
+            var (from, to) = (this.Some(x => x.Side == side && x.Loads && (x.Stood || this.random.Next(8) == 0)), this.Some(x => x.Side == side && x.Loads));
             this.Apply(
-                new ApplyArguments("App.kimiproj", from.Number, to.Number, new([.. Between(from, to).Where(i => to.Texts![i] is not null).Select(static i => Names[i])], [.. Between(from, to).Where(i => to.Texts![i] is null).Select(static i => Names[i])]), this.random.Next(3) == 0 ? this.random.Next(this.answers) + 1 : this.answers),
+                new ApplyArguments(side.Name, from.Number, to.Number, new([.. Between(from, to).Where(i => to.Texts![i] is not null).Select(static i => Names[i])], [.. Between(from, to).Where(i => to.Texts![i] is null).Select(static i => Names[i])]), this.random.Next(3) == 0 ? this.random.Next(this.answers) + 1 : this.answers),
                 this.Sends());
         }
 
         private void Apply(ApplyArguments asked, bool send)
         {
-            var (from, to) = (this.states.Find(x => x.Number == asked.From)!, this.states.Find(x => x.Number == asked.Candidate)!);
+            var side = this.sides.First(x => asked.Project.EndsWith(x.Name, StringComparison.Ordinal));
+            var (from, to) = (this.states.Find(x => x.Side == side && x.Number == asked.From)!, this.states.Find(x => x.Side == side && x.Number == asked.Candidate)!);
             if (!this.kept.Contains(from) || !this.kept.Contains(to))
             {
-                Assert.Equal(TryFailureKind.NoLongerKept, Assert.Throws<TryException>(() => this.applies.Apply(asked, null, CancellationToken.None)).Failure.Failure);
+                var failure = Assert.Throws<TryException>(() => this.applies.Apply(asked, null, CancellationToken.None)).Failure.Failure;
+                Assert.Equal(side.Told is null && side.Name == Names[0] && this.disk[0] is null ? TryFailureKind.InvalidRequest : TryFailureKind.NoLongerKept, failure);
                 this.met(Met.NoLongerKept);
                 return;
             }
@@ -534,7 +606,7 @@ public sealed partial class McpApplyTest
                 Assert.Equal(this.disk[i], this.told[i].FindLast(x => x.Own || x.Answer <= asked.Answer).Text);
                 Assert.Contains(this.made, x => x.From.Texts![i] == this.disk[i] && x.To.Texts![i] != this.disk[i]);
                 this.disk[i] = to.Texts![i];
-                this.told[i].Add((this.answers + 1, to.Texts[i], true));
+                this.told[i].Add((this.answers + 1, to.Texts[i], true, null));
                 this.taken[i].Remove(to.Texts[i]);
             }
 
@@ -551,11 +623,15 @@ public sealed partial class McpApplyTest
             var whole = !decided.Contains(ApplyDecision.Conflict) && order.All(i => results.GetValueOrDefault(i, WriteOutcome.NotWritten) == WriteOutcome.Written);
             Assert.Equal(whole, call.Done.Whole);
             var wrote = results.ContainsValue(WriteOutcome.Written);
-            this.shown = wrote ? null : this.shown;
+            if (wrote)
+            {
+                this.Written();
+            }
+
             to.Stood |= whole;
             if (whole && wrote)
             {
-                Array.ForEach([0, 1], i => this.taken[i].RemoveWhere(x => x != to.Texts![i])); // The client has gone from there itself; who sends a request twice has not.
+                Array.ForEach(side.Documents, i => this.taken[i].RemoveWhere(x => x != to.Texts![i])); // The client has gone from there itself; who sends a request twice has not.
                 Array.ForEach(between, i => this.own[i] = (true, to.Texts![i]));
             }
 
@@ -563,13 +639,13 @@ public sealed partial class McpApplyTest
 
             // What its answer tells. All that the client made from a candidate that is written now is written from there.
             var after = this.applies.Follow(call);
-            Assert.Equal(this.loads && this.disk.AsSpan().SequenceEqual(to.Texts), after.Standing!.Id == call.Candidate.Id);
+            Assert.Equal(this.Stands(side) is { } stands && stands.AsSpan().SequenceEqual(to.Texts), after.Standing!.Id == call.Candidate.Id);
             string[] changed = [.. after.Changed!.Select(static x => Path.GetFileName(x.File))];
-            Assert.Equal(this.Others(), changed.Where(static x => x != Settings));
+            Assert.Equal(this.Others(side), changed.Where(static x => x != Settings));
             var made = this.states.Where(x => whole && this.Leads(to, x) && Array.Exists(after.Held.States, y => y.Id == x.Id)).ToArray();
             var coming = Array.FindAll(made, x => wrote || this.From(x) == to);
             Assert.Equal(coming.Select(static x => x.Id).Order(StringComparer.Ordinal), after.Next.Select(static x => x.Candidate.Id).Order(StringComparer.Ordinal));
-            if (this.loads)
+            if (this.Loads(side))
             {
                 Array.ForEach(coming, x => this.Check(x, after.Next.Single(y => y.Candidate.Id == x.Id).Ready, this.disk, true));
             }
@@ -587,12 +663,12 @@ public sealed partial class McpApplyTest
                 this.met(Met.NotNamed);
             }
 
-            State?[] first = [this.Beginning(to), to, this.Beginning(from), from, this.Beginning(this.Find(this.loads ? this.disk : null))];
+            State?[] first = [this.Beginning(to), to, this.Beginning(from), from, this.Beginning(this.Find(side, this.Stands(side)))];
             after.Sent(named);
-            this.Receive(after.Held.Number(call.Candidate.Project, after.Standing.Id), named, after.Released.Select(static x => x.Id[..HeldStates.Digits]), first);
-            this.handed.AddRange(this.loads ? after.Next.Select(static x => x.Ready.Request).OfType<ApplyArguments>() : []);
+            this.Receive(side, after.Held.Number(call.Candidate.Project, after.Standing.Id), named, after.Released.Select(static x => x.Id[..HeldStates.Digits]), first);
+            this.handed.AddRange(this.Loads(side) ? after.Next.Select(static x => x.Ready.Request).OfType<ApplyArguments>() : []);
 
-            ApplyDecision[] Decide() => [.. between.Select(i => !this.loads ? ApplyDecision.Conflict : this.disk[i] == to.Texts![i] ? ApplyDecision.Already :
+            ApplyDecision[] Decide() => [.. between.Select(i => !this.Loads(side) ? ApplyDecision.Conflict : this.disk[i] == to.Texts![i] ? ApplyDecision.Already :
                 this.disk[i] == from.Texts![i] && this.told[i] is [.., var last] && last.Text == from.Texts[i] && last.Answer <= asked.Answer ? ApplyDecision.Write : ApplyDecision.Conflict)];
 
             DiskWriter Writer(string path, InputState before, InputState next)
@@ -630,22 +706,23 @@ public sealed partial class McpApplyTest
         {
             if (whole)
             {
-                this.met(toWrite == 0 ? Met.Already : this.disk.AsSpan().SequenceEqual(to.Texts) ? Met.Whole : Met.WholeButNotTheCandidate);
+                this.met(toWrite == 0 ? Met.Already : this.Stands(to.Side).AsSpan().SequenceEqual(to.Texts) ? Met.Whole : Met.WholeButNotTheCandidate);
             }
 
             foreach (var i in between.Where((_, x) => decided[x] == ApplyDecision.Conflict))
             {
-                this.met(!this.loads ? Met.NothingLoads : this.told[i][^1].Text != this.disk[i] ? Met.ConflictByWhatIsKnown : this.told[i][^1].Answer > answer ? Met.ConflictByTheNumber : Met.ConflictByTheText);
+                var other = this.told[i] is [.., (_, _, _, { } on)] && on != to.Side && this.told[i][^1].Answer > answer;
+                this.met(!this.Loads(to.Side) ? Met.NothingLoads : other ? Met.ToldOnAnother : this.told[i][^1].Text != this.disk[i] ? Met.ConflictByWhatIsKnown : this.told[i][^1].Answer > answer ? Met.ConflictByTheNumber : Met.ConflictByTheText);
             }
         }
 
         // `try` without its checks: the same states, by the same calls.
-        private (string Number, string[] Changed, string[] Released, Action Sent) Show()
+        private (string Number, string[] Changed, string[] Released, Action Sent) Show(Side side)
         {
-            var project = this.client.Select("App.kimiproj", null, CancellationToken.None);
+            var project = this.client.Select(side.Name, null, CancellationToken.None);
             var state = this.client.StateOf(project.Session.Take(), project);
             var kept = this.client.With([], state);
-            string[] changed = [.. (project.Known.ChangedIn(state.Snapshot) ?? []).Select(static x => Path.GetFileName(x.File))];
+            string[] changed = [.. (this.client.Known.ChangedIn(state.Snapshot) ?? []).Select(static x => Path.GetFileName(x.File))];
             return (kept.Held.Number(project, state.Id), changed, [.. kept.Released.Select(static x => x.Id[..HeldStates.Digits])], () => this.client.Keep(kept, state, true, changed));
         }
 
@@ -662,7 +739,7 @@ public sealed partial class McpApplyTest
             {
                 return this.Call(JsonSerializer.Serialize(new
                 {
-                    project = "App.kimiproj",
+                    project = from.Side.Name,
                     @base = from.Number,
                     edits = new[] { edited.Select(i => later[i] is null ? new { document = Names[i], delete = true } : from.Texts![i] is null ? new { document = Names[i], create = later[i] } : (object)new { document = Names[i], content = later[i] }) },
                 }));
@@ -689,9 +766,28 @@ public sealed partial class McpApplyTest
                 sent!);
         }
 
-        // A state by its texts, which one of a project that does not load has none of.
-        private sealed class State(string number, string id, string?[] texts)
+        // A project of the folder: one with all its documents, or one of them alone.
+        public sealed class Side(string name)
         {
+            public string Name { get; } = name;
+
+            public int[] Documents { get; } = name == Names[0] ? [0] : [0, 1];
+
+            /// <summary>Gets or sets a value indicating whether the client was told that it loads; null before the first answer.</summary>
+            public bool? Told { get; set; }
+
+            /// <summary>Gets or sets a value indicating whether an answer spoke of its documents.</summary>
+            public bool Speaks { get; set; }
+
+            /// <summary>Gets or sets what the last answer on its files showed, while nothing was written since.</summary>
+            public State? Shown { get; set; }
+        }
+
+        // A state by its texts, which one of a project that does not load has none of, and a document that is not the project's neither.
+        public sealed class State(Side side, string number, string id, string?[] texts)
+        {
+            public Side Side { get; } = side;
+
             public string Number { get; } = number;
 
             public string Id { get; } = id;

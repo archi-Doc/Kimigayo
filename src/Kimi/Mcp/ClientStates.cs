@@ -17,9 +17,6 @@ internal sealed class OpenedProject(SourceIdentity input)
 
     public Session Session { get; } = new(input);
 
-    /// <summary>Gets what the client last knew of each file on the disk, with which an answer on the disk's state compares.</summary>
-    public KnownFiles Known { get; } = new();
-
     /// <summary>Gets how the client's states came about, which outlives each of them.</summary>
     public Lineage Lineage { get; } = new();
 
@@ -70,8 +67,8 @@ internal sealed record HeldStates(HeldState[] States)
         => [.. states.Select(x => new StateName(SourceIdentity.Spelling(x.Project.Input.Value), this.Number(x.Project, x.Id)))];
 }
 
-/// <summary>What the tools of one client remember: the projects that it asked about, and the states that it can name by their numbers. Nothing is remembered of a
-/// request before its answer is sent (<see cref="Keep"/>).</summary>
+/// <summary>What the tools of one client remember: the projects that it asked about, the states that it can name by their numbers, and what it last knew of each file.
+/// Nothing is remembered of a request before its answer is sent (<see cref="Keep"/>), but for what its apply wrote.</summary>
 /// <param name="folder">The folder in which a project's name is read and below which others are looked for.</param>
 internal sealed class ClientStates(string folder)
 {
@@ -79,6 +76,9 @@ internal sealed class ClientStates(string folder)
 
     /// <summary>Gets the folder.</summary>
     public string Folder { get; } = folder;
+
+    /// <summary>Gets what the client last knew of each file on the disk, with which an answer on the disk's state compares, over all projects: two may share a file.</summary>
+    public KnownFiles Known { get; } = new();
 
     /// <summary>Gets the states that are held.</summary>
     public HeldStates Held { get; private set; } = new([]);
@@ -205,7 +205,7 @@ internal sealed class ClientStates(string folder)
     /// <returns>The request, or why there is none.</returns>
     public ReadyRequest Request(HeldState candidate, HeldStates held, int answer, HeldState? @base, Snapshot? standing)
     {
-        var (project, known, folder) = (candidate.Project, candidate.Project.Known, Path.GetDirectoryName(candidate.Project.Input.Value)!);
+        var (project, known, folder) = (candidate.Project, this.Known, Path.GetDirectoryName(candidate.Project.Input.Value)!);
         var id = project.Lineage.From(candidate.Id, @base?.Id);
         var number = id is null ? null : held.Number(project, id);
         if (Array.Find(held.States, x => x.Project == project && x.Id == id) is not { } from)
@@ -245,13 +245,14 @@ internal sealed class ClientStates(string folder)
         }
 
         project.Made = made.Length != 0 ? Array.ConvertAll(made, static x => x.Id) : now && project.Made.Contains(about.Id) ? [] : project.Made;
-        project.Known.Tell(about.Snapshot, now, named.Select(x => SourceIdentity.FromPath(Path.Combine(Path.GetDirectoryName(project.Input.Value)!, x))), this.Answers);
+        this.Known.Tell(about.Snapshot, now, named.Select(x => SourceIdentity.FromPath(Path.Combine(Path.GetDirectoryName(project.Input.Value)!, x))), this.Answers);
         foreach (var gone in kept.Released)
         {
             gone.Project.Session.Release(gone.Snapshot);
             if (!Array.Exists(kept.Held.States, x => x.Project == gone.Project))
             {
                 this.opened.Remove(gone.Project.Input);
+                this.Known.Forget(gone.Project.Input);
             }
         }
     }

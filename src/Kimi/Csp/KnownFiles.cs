@@ -4,19 +4,20 @@ using Kimi.Checking;
 
 namespace Kimi.Csp;
 
-/// <summary>What a client last knew of a project's files on the disk (settled design 6.7, rule 3), of each by itself: the state in which an answer that was sent told it.
-/// It is a catalogue as a Snapshot's is, with the listings, so it speaks of a file that a listing leaves out, too. With each state stands the number of the answer since
-/// which the client knows it so, by which a request that was formed before is told from one that was formed behind it.</summary>
+/// <summary>What a client last knew of the files on the disk (settled design 6.7, rule 3), of each by itself: the state in which an answer that was sent told it, on whichever
+/// of its projects, since one client is one reader. It is a catalogue as a Snapshot's is, with the listings, so it speaks of a file that a listing leaves out, too. With
+/// each state stands the number of the answer since which the client knows it so, by which a request that was formed before is told from one that was formed behind it.</summary>
 internal sealed class KnownFiles
 {
     private readonly Dictionary<InputKey, InputState> states = [];
     private readonly Dictionary<InputKey, int> numbers = [];
+    private readonly Dictionary<SourceIdentity, HashSet<InputKey>> inputs = []; // Of each project, those of the states that were told of it.
     private Snapshot? last;
 
     /// <summary>Finds what a client is to be told of a state of the disk: the files that are otherwise than it last knew them, of those that the state speaks of.</summary>
     /// <param name="disk">The state.</param>
-    /// <returns>The files (<see cref="Snapshot.ChangedSince"/>); null where the client knows nothing of the project yet.</returns>
-    public (string File, bool Was, bool Is)[]? ChangedIn(Snapshot disk) => this.states.Count == 0 ? null : disk.ChangedSince(this.states);
+    /// <returns>The files (<see cref="Snapshot.ChangedSince"/>); null where the client knows none of them, as of a project that it asks about for the first time.</returns>
+    public (string File, bool Was, bool Is)[]? ChangedIn(Snapshot disk) => disk.Shared(this.states).Any() ? disk.ChangedSince(this.states) : null;
 
     /// <summary>Gives the state in which the client last knew a file.</summary>
     /// <param name="file">The file.</param>
@@ -25,14 +26,14 @@ internal sealed class KnownFiles
 
     /// <summary>Gives the number of the answer since which the client knows a file as <see cref="StateOf"/> gives it.</summary>
     /// <param name="file">The file.</param>
-    /// <returns>The number, or 0 where the client knows nothing of the file.</returns>
+    /// <returns>The number, or 0 where the client knows nothing of the file; of one that a listing names and nobody read, of which it knows no state, the listing's.</returns>
     public int NumberOf(SourceIdentity file)
         => this.numbers.TryGetValue(InputKey.File(file), out var number) || (InputKey.TryGetListing(file, out var listing) && this.numbers.TryGetValue(listing, out number)) ? number : 0;
 
     /// <summary>Records what an answer that is sent tells of the disk. A file of which it does not speak, or which changed and is not named, stays as the client knew it.</summary>
     /// <param name="state">The state that the answer is about.</param>
     /// <param name="now">Whether it was read from the disk for this answer. Any other answer tells something of the disk only while its state is the one last read for an
-    /// answer: it gives the rest of what changed. Later the newer answer has said more, by its silence too.</param>
+    /// answer, on any project: it gives the rest of what changed. Later the newer answer has said more, by its silence too.</param>
     /// <param name="named">The changed files that the answer names.</param>
     /// <param name="number">The answer's number. A file that stands as it was known keeps its own.</param>
     public void Tell(Snapshot state, bool now, IEnumerable<SourceIdentity> named, int number)
@@ -43,6 +44,7 @@ internal sealed class KnownFiles
         }
 
         this.last = state;
+        this.inputs[state.Input] = [.. this.inputs.GetValueOrDefault(state.Input, []), .. state.States.Keys];
         var (changes, told) = (state.Since(this.states).Select(x => (Change: x, Number: this.NumberOf(x.File))).ToArray(), named.ToHashSet());
 
         // A listing names files that nobody read, as where the project's settings are refused: what was known of them stays, also that they were not there.
@@ -75,5 +77,18 @@ internal sealed class KnownFiles
     {
         this.last = null;
         (this.states[InputKey.File(file)], this.numbers[InputKey.File(file)]) = (state, number);
+    }
+
+    /// <summary>Forgets a project, and every file of which no other one speaks, by its inputs or by the listing of a folder.</summary>
+    /// <param name="project">The project file, or the lone <c>.kimi</c>.</param>
+    public void Forget(SourceIdentity project)
+    {
+        this.inputs.Remove(project);
+        this.last = this.last?.Input == project ? null : this.last;
+        foreach (var key in this.states.Keys.Where(x => !this.inputs.Values.Any(y => y.Contains(x) || (x.Kind == InputKind.File && InputKey.TryGetListing(x.Identity, out var listing) && y.Contains(listing)))))
+        {
+            this.states.Remove(key);
+            this.numbers.Remove(key);
+        }
     }
 }
