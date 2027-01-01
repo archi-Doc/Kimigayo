@@ -9,18 +9,18 @@ namespace XunitTest;
 public class ClosedConformancePrerequisiteBindingTest
 {
     // A Container whose Constraint asks for a Contract of its own group, and the head of a Type that conforms to it.
-    private const string Grid = "struct Grid<T>\n    T is Grid<T>.Rules.Cell\n    public group Rules\n        public contract Cell\n            func width(self: ref/Self) -> i32\n    public var cells: Array<T>\n" +
+    private const string Grid = "struct Grid<T is Grid<T>.Rules.Cell>\n    public group Rules\n        public contract Cell\n            func width(self: ref/Self) -> i32\n    public var cells: Array<T>\n" +
         "    public init(cells: Array<T>) => self.cells = cells@move\n    public func total(self: ref/Self) -> i32\n        var sum = 0\n        for cell in self.cells => sum += cell.width()\n        return sum\n" +
         "struct Word\n    Self is Grid<Word>.Rules.Cell\n    let length: i32\n    public init(length: i32) => self.length = length\n";
 
     // The same with two Contracts, and a Type whose two conformances each need the other's line for their reference.
-    private const string GridOfTwo = "struct Grid<T>\n    T is Grid<T>.Rules.Cell\n    T is Grid<T>.Rules.Named\n    public group Rules\n        public contract Cell\n            func width(self: ref/Self) -> i32\n" +
+    private const string GridOfTwo = "struct Grid<T is Grid<T>.Rules.Cell and Grid<T>.Rules.Named>\n    public group Rules\n        public contract Cell\n            func width(self: ref/Self) -> i32\n" +
         "        public contract Named\n            func code(self: ref/Self) -> i32\n    public var cells: Array<T>\n    public init(cells: Array<T>) => self.cells = cells@move\n    public func total(self: ref/Self) -> i32\n" +
         "        var sum = 0\n        for cell in self.cells => sum += cell.width() * cell.code()\n        return sum\n" +
         "struct Word\n    Self is Grid<Word>.Rules.Cell\n    Self is Grid<Word>.Rules.Named\n    let length: i32\n    public init(length: i32) => self.length = length\n    public func width(self: ref/Self) -> i32 => self.length\n";
 
     // Two Containers, the Constraint of each asking for a Contract of the other's group, and a Type that declares both.
-    private const string TwoBoxes = "struct Box1<T>\n    T is Box2<T>.H.C2\n    public group G\n        public contract C1\nstruct Box2<T>\n    T is Box1<T>.G.C1\n    public group H\n        public contract C2\n" +
+    private const string TwoBoxes = "struct Box1<T is Box2<T>.H.C2>\n    public group G\n        public contract C1\nstruct Box2<T is Box1<T>.G.C1>\n    public group H\n        public contract C2\n" +
         "struct S\n    Self is Box1<S>.G.C1\n    Self is Box2<S>.H.C2\n";
 
     public static TheoryData<string, bool> PendingReads()
@@ -83,7 +83,7 @@ public class ClosedConformancePrerequisiteBindingTest
     [Theory]
     [InlineData("member-i", Grid, "MissingContractImplementation_Kd: Self is Grid<Word>.Rules.Cell")]
     [InlineData("of-two-i", GridOfTwo, "MissingContractImplementation_Kd: Self is Grid<Word>.Rules.Named")]
-    [InlineData("circle-i", TwoBoxes, "UnprovenConstraint_Kd: T is Box2<T>.H.C2 | InvalidConstraint_Kd: T is Box1<T>.G.C1 | InvalidConstraint_Kd: Self is Box1<S>.G.C1 | InvalidConstraint_Kd: Self is Box2<S>.H.C2")]
+    [InlineData("circle-i", TwoBoxes, "UnprovenConstraint_Kd: struct Box1<T is Box2<T>.H.C2> | InvalidConstraint_Kd: struct Box2<T is Box1<T>.G.C1> | InvalidConstraint_Kd: Self is Box1<S>.G.C1 | InvalidConstraint_Kd: Self is Box2<S>.H.C2")]
     public void ADeclaredConformanceProvesNothingElseOfItself(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "public func main() => ()\n", records);
 
@@ -240,7 +240,7 @@ public class ClosedConformancePrerequisiteBindingTest
         const string pair = "public struct Pair<T>\n    Self is Copy when T is R\n    var first: T\npublic struct HeldY\n    Self is Copy\n    var first: Pair<Y>\n";
         const string x = "public struct X\n    HeldY is Copy\n    Self is K\n";
         const string y = "public struct Y\n    Self is Copy\n    Self is R\n";
-        const string useK = "func useK<T>(x: T) -> i32\n    T is K\n    return 1\nfunc g(x: X) -> i32\n    return useK(x@move)\n";
+        const string useK = "func useK<T is K>(x: T) -> i32\n    return 1\nfunc g(x: X) -> i32\n    return useK(x@move)\n";
         const string ranked = "public struct X\n    H1 is Copy\n    Self is K\n";
         const string ranks = "public struct P1<T>\n    Self is Copy when T is R1\n    var first: T\n" +
             "public struct P2<T>\n    Self is Copy when T is R2\n    var first: T\n" +
@@ -254,7 +254,7 @@ public class ClosedConformancePrerequisiteBindingTest
         const string a = "public struct A\n    B is C\n    Self is C\n";
         // TreeNode stores a projection past the summaries' bound of 64 steps; N70 is a Tree 70 levels deep.
         var tree = ContractChain.Expand("public contract Tree[70]\n    associate Child is Tree\npublic contract OTree[70]: Tree, Owned\n    Self.(Tree).Child is OTree\n" +
-            "public struct TreeNode<T>\n    T is Tree\n    let v: T\n    let kids: Array<T" + string.Concat(Enumerable.Repeat(".(Tree).Child", 65)) + ">\n" +
+            "public struct TreeNode<T is Tree>\n    let v: T\n    let kids: Array<T" + string.Concat(Enumerable.Repeat(".(Tree).Child", 65)) + ">\n" +
             "public struct N0\n    Self is OTree[0]\n    associate Tree.Child is i32\n" +
             string.Concat(Enumerable.Range(1, 70).Select(static i => $"public struct N{i}\n    Self is OTree[{i}]\n    associate Tree.Child is N{i - 1}\n")) +
             "public struct Held\n    let node: TreeNode<N70>\n") + k;
@@ -264,12 +264,12 @@ public class ClosedConformancePrerequisiteBindingTest
         {
             "cap6" => (string.Empty, [x, k, r, pair, y], string.Empty),
             "cap6n" => (string.Empty, [x, k, r, pair, "public struct Y\n    i32 is Copy\n    Self is Copy\n    Self is R\n"], useK),
-            "cap3b" => (string.Empty, [x, k, r, "public struct Pair<T>\n    T is R\n    Self is Copy\n    var first: T\npublic struct HeldY\n    Self is Copy\n    var first: Pair<Y>\n", y], useK),
+            "cap3b" => (string.Empty, [x, k, r, "public struct Pair<T is R>\n    Self is Copy\n    var first: T\npublic struct HeldY\n    Self is Copy\n    var first: Pair<Y>\n", y], useK),
             "cap9" => (
                 string.Empty,
                 ["public struct X\n    HeldY is Copy\n", "public contract K\n    func k(self) -> i32\n", r, pair, y,
                     "public contract Q: K\n    HeldY is Copy\n"],
-                "func f<T>(x: T) -> i32\n    T is Q\n    return x.k()\n"),
+                "func f<T is Q>(x: T) -> i32\n    return x.k()\n"),
             "cap10" => (string.Empty, [x, k, "public contract R: Copy\n    i32 is Copy\n", pair, y], useK),
             "n3b" => (string.Empty, [r1, r2, "public contract R3: Copy\n    i32 is Copy\n", ranked, k, ranks], useK),
             "n3c" => (
@@ -284,7 +284,7 @@ public class ClosedConformancePrerequisiteBindingTest
                 c,
                 [a, "public struct B\n    A is C\n    Self is C\n"],
                 "public contract K\n    func k(self) -> i32\npublic contract R: K\n    A is C\n" +
-                    "func f<T>(x: T) -> i32\n    T is R\n    return x.k()\n"),
+                    "func f<T is R>(x: T) -> i32\n    return x.k()\n"),
             "occ1" => (
                 string.Empty,
                 [

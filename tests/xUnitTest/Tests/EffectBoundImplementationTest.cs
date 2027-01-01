@@ -20,7 +20,7 @@ public partial class EffectBoundImplementationTest
 
     private const string StableSources = "contract Source\n    func take(self: uniq/Self) -> i32\ncontract StableSource: Source\n    effect Source.take confined\n";
 
-    private const string TakingCursor = "struct Cursor<T>\n    T is C\n    Self is Step\n    var inner: T\n    public func step(self: uniq/Self)\n        var item = self.inner.get()\n        _ = item.take()\n";
+    private const string TakingCursor = "struct Cursor<T is C>\n    Self is Step\n    var inner: T\n    public func step(self: uniq/Self)\n        var item = self.inner.get()\n        _ = item.take()\n";
 
     private const string Sink = "contract Sink\n    func put(self: uniq/Self, value: i32) -> Result<(), BufferFull>\n        effect confined\n" +
         "group Metrics\n    public var puts: isize = 0\n    public func record() => Metrics.puts += 1\n";
@@ -50,9 +50,9 @@ public partial class EffectBoundImplementationTest
 
     // ASuppliedContractsBoundIsReadAtEveryDepth's conformances: the call's conforming Type is a requirement's result, or a Type an
     // identity premise makes one with a projection at depth 2.
-    private const string DeepMeter = "struct Meter<T>\n    T is Node\n    Self is Report\n    var reading: T\n    public func report(self: ref/Self) -> i32\n        return self.reading.deep().ping()\n";
+    private const string DeepMeter = "struct Meter<T is Node>\n    Self is Report\n    var reading: T\n    public func report(self: ref/Self) -> i32\n        return self.reading.deep().ping()\n";
 
-    private const string IdentityMeter = "struct Meter<T>\n    T is Node\n    T.(Node).Other is T.(Node).Next.(Node).Item\n    Self is Report\n    var reading: T.(Node).Other\n" +
+    private const string IdentityMeter = "struct Meter<T is Node>\n    T.(Node).Other is T.(Node).Next.(Node).Item\n    Self is Report\n    var reading: T.(Node).Other\n" +
         "    public func report(self: ref/Self) -> i32\n        return self.reading.ping()\n";
 
     // The freestanding row, whose program supplies the platform (TargetProfile.ProgramPlatform).
@@ -60,10 +60,10 @@ public partial class EffectBoundImplementationTest
 
     [Theory]
     [InlineData("struct CountingSink\n    Self is Sink\n    var count: isize = 0\n    public func put(self: uniq/Self, value: i32) -> Result<(), BufferFull>\n        self.count += 1\n        return .Ok(())\n", true)]
-    [InlineData("struct Forward<W>\n    W is Sink\n    Self is Sink\n    var inner: W\n    public func put(self: uniq/Self, value: i32) -> Result<(), BufferFull>\n        return self.inner.put(value)\n", true)]
+    [InlineData("struct Forward<W is Sink>\n    Self is Sink\n    var inner: W\n    public func put(self: uniq/Self, value: i32) -> Result<(), BufferFull>\n        return self.inner.put(value)\n", true)]
     [InlineData("struct LoggingSink\n    Self is Sink\n    public func put(self: uniq/Self, value: i32) -> Result<(), BufferFull>\n        Metrics.record()\n        return .Ok(())\n", false)]
     [InlineData("struct ConsoleSink\n    Self is Sink\n    public func put(self: uniq/Self, value: i32) -> Result<(), BufferFull>\n        Console.writeLine(\"put\")\n        return .Ok(())\n", false)]
-    [InlineData("contract Plain\n    func put(self: uniq/Self, value: i32) -> Result<(), BufferFull>\nstruct Loose<W>\n    W is Plain\n    Self is Sink\n    var inner: W\n    public func put(self: uniq/Self, value: i32) -> Result<(), BufferFull>\n        return self.inner.put(value)\n", false)]
+    [InlineData("contract Plain\n    func put(self: uniq/Self, value: i32) -> Result<(), BufferFull>\nstruct Loose<W is Plain>\n    Self is Sink\n    var inner: W\n    public func put(self: uniq/Self, value: i32) -> Result<(), BufferFull>\n        return self.inner.put(value)\n", false)]
     public void ConfinedRejectsEnvironmentEffects(string declarations, bool valid)
         => AssertBound(MinimalEmissionTest.Analyze(Sink + declarations + Main), valid, "Self is Sink");
 
@@ -322,7 +322,7 @@ public partial class EffectBoundImplementationTest
     [Fact]
     public void WarmUserEffectBoundChecksDoNotAllocate()
     {
-        const string Declarations = "struct Forward<W>\n    W is Sink\n    Self is Sink\n    var inner: W\n    public func put(self: uniq/Self, value: i32) -> Result<(), BufferFull>\n        return self.inner.put(value)\n";
+        const string Declarations = "struct Forward<W is Sink>\n    Self is Sink\n    var inner: W\n    public func put(self: uniq/Self, value: i32) -> Result<(), BufferFull>\n        return self.inner.put(value)\n";
         var c = MinimalEmissionTest.Analyze(Sink + Declarations + Main);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var allocated = AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final));
@@ -335,15 +335,15 @@ public partial class EffectBoundImplementationTest
     [Theory]
     // SPEC 8.11.3, 8.3.2, 8.5.4: a Contract's bound reaches an associated Type that a premise makes conform, for every Origin argument of its family;
     // without the bound the conformance is rejected at its Self clause.
-    [InlineData("guard", "g234", StableSources + "contract C\n    associate Item{origin s} is StableSource and Copy\n    func get(self: uniq{origin s}/Self) -> Self.Item{s}\n        effect confined\n" + Step + TakingCursor, "")]
+    [InlineData("guard", "g234", StableSources + "contract C\n    associate Item{origin s} is StableSource and Copy\n    func get(self: uniq/Self) -> Self.Item{self}\n        effect confined\n" + Step + TakingCursor, "")]
     [InlineData("guard", "g234p", StableSources + "contract C\n    associate Item is StableSource and Copy\n    func get(self: uniq/Self) -> Self.Item\n        effect confined\n" + Step + TakingCursor, "")]
-    [InlineData("guard", "g234n", StableSources + "contract C\n    associate Item{origin s} is Source and Copy\n    func get(self: uniq{origin s}/Self) -> Self.Item{s}\n        effect confined\n" + Step + TakingCursor, "IncompatibleContractImplementation_Kd: Self is Step")]
+    [InlineData("guard", "g234n", StableSources + "contract C\n    associate Item{origin s} is Source and Copy\n    func get(self: uniq/Self) -> Self.Item{self}\n        effect confined\n" + Step + TakingCursor, "IncompatibleContractImplementation_Kd: Self is Step")]
     // SPEC 8.2.3, 8.11.3: under an identity premise (U is i32) a Contract's bound is read through any spelling of its reference.
-    [InlineData("guard", "gi1", "contract Feed<E>\n    func next(self: uniq/Self) -> i32\n        effect confined\n" + Step + "struct Meter<T, U>\n    T is Feed<U>\n    U is i32\n    Self is Step\n    var reading: T\n    public func step(self: uniq/Self)\n        _ = self.reading.next()\n", "")]
-    [InlineData("guard", "gi1n", "contract Feed<E>\n    func next(self: uniq/Self) -> i32\n" + Step + "struct Meter<T, U>\n    T is Feed<U>\n    U is i32\n    Self is Step\n    var reading: T\n    public func step(self: uniq/Self)\n        _ = self.reading.next()\n", "IncompatibleContractImplementation_Kd: Self is Step")]
-    [InlineData("guard", "gi2", "contract Src<E>\n    func take(self: uniq/Self) -> i32\ncontract Stable<E>: Src<E>\n    effect Src<E>.take confined\n" + Step + "struct Meter<T, U>\n    T is Stable<U>\n    U is i32\n    Self is Step\n    var reading: T\n    public func step(self: uniq/Self)\n        _ = self.reading.take()\n", "")]
-    [InlineData("guard", "gi2n", "contract Src<E>\n    func take(self: uniq/Self) -> i32\ncontract Stable<E>: Src<E>\n    effect Src<E>.take confined\n" + Step + "struct Meter<T, U>\n    T is Src<U>\n    U is i32\n    Self is Step\n    var reading: T\n    public func step(self: uniq/Self)\n        _ = self.reading.take()\n", "IncompatibleContractImplementation_Kd: Self is Step")]
-    [InlineData("guard", "gi3", "contract Src<E>\n    func take(self: uniq/Self) -> i32\ncontract Stable<E>: Src<E>\n    effect Src<E>.take confined\n" + Step + "struct Meter<T, U>\n    T is Stable<i32>\n    T is Src<U>\n    U is i32\n    Self is Step\n    var reading: T\n    public func step(self: uniq/Self)\n        _ = self.reading.take()\n", "")]
+    [InlineData("guard", "gi1", "contract Feed<E>\n    func next(self: uniq/Self) -> i32\n        effect confined\n" + Step + "struct Meter<T is Feed<U>, U is i32>\n    Self is Step\n    var reading: T\n    public func step(self: uniq/Self)\n        _ = self.reading.next()\n", "")]
+    [InlineData("guard", "gi1n", "contract Feed<E>\n    func next(self: uniq/Self) -> i32\n" + Step + "struct Meter<T is Feed<U>, U is i32>\n    Self is Step\n    var reading: T\n    public func step(self: uniq/Self)\n        _ = self.reading.next()\n", "IncompatibleContractImplementation_Kd: Self is Step")]
+    [InlineData("guard", "gi2", "contract Src<E>\n    func take(self: uniq/Self) -> i32\ncontract Stable<E>: Src<E>\n    effect Src<E>.take confined\n" + Step + "struct Meter<T is Stable<U>, U is i32>\n    Self is Step\n    var reading: T\n    public func step(self: uniq/Self)\n        _ = self.reading.take()\n", "")]
+    [InlineData("guard", "gi2n", "contract Src<E>\n    func take(self: uniq/Self) -> i32\ncontract Stable<E>: Src<E>\n    effect Src<E>.take confined\n" + Step + "struct Meter<T is Src<U>, U is i32>\n    Self is Step\n    var reading: T\n    public func step(self: uniq/Self)\n        _ = self.reading.take()\n", "IncompatibleContractImplementation_Kd: Self is Step")]
+    [InlineData("guard", "gi3", "contract Src<E>\n    func take(self: uniq/Self) -> i32\ncontract Stable<E>: Src<E>\n    effect Src<E>.take confined\n" + Step + "struct Meter<T is Stable<i32> and Src<U>, U is i32>\n    Self is Step\n    var reading: T\n    public func step(self: uniq/Self)\n        _ = self.reading.take()\n", "")]
     public void ABoundReachesAnAssociatedFamily(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
 
@@ -356,7 +356,7 @@ public partial class EffectBoundImplementationTest
     [InlineData("ebd2n", "Loud", "    func deep(self: ref/Self) -> ref/Self.(Node).Next.(Node).Item\n        effect confined\n", DeepMeter, "IncompatibleContractImplementation_Kd: Self is Report")]
     [InlineData("ebi2", "Quiet", "", IdentityMeter, "")]
     [InlineData("ebi2n", "Loud", "", IdentityMeter, "IncompatibleContractImplementation_Kd: Self is Report")]
-    [InlineData("ebi4", "Quiet", "", "struct Meter<T, U>\n    T is Quiet\n    T is U\n    Self is Report\n    var reading: U\n    public func report(self: ref/Self) -> i32\n        return self.reading.ping()\n", "")]
+    [InlineData("ebi4", "Quiet", "", "struct Meter<T is Quiet and U, U>\n    Self is Report\n    var reading: U\n    public func report(self: ref/Self) -> i32\n        return self.reading.ping()\n", "")]
     public void ASuppliedContractsBoundIsReadAtEveryDepth(string form, string item, string requirement, string meter, string records)
     {
         var program = "contract Quiet\n    func ping(self: ref/Self) -> i32\n        effect confined\ncontract Loud\n    func ping(self: ref/Self) -> i32\n" +
@@ -461,9 +461,9 @@ public partial class EffectBoundImplementationTest
             "environment" => ("U.wrap(self.item@ref)", "    public func touch<T>(x: ref/T) => Console.writeLine(\"t\")\n    public func wrap<T>(x: ref/T) => U.touch(x)\n"),
             "argument" or "deepArgument" => ($"_ = U.outer<{item}>()", "    public func outer<T>() -> i32 => U.inner<T>()\n    public func inner<T>() -> i32 => 0\n"),
             "dictionary" => ("_ = U.keyed(self.item@ref)", "    public func keyed<T>(x: ref/T) -> i32\n        var d: Dictionary<i32, Option<T>> = [:]\n        return 0\n"),
-            "requirement" => ("_ = U.ask(self.item@ref)", "    public func ask<T>(x: ref/T) -> i32\n        T is Named\n        return x.name()\n"),
-            "format" => ("_ = U.show(self.item@ref)", "    public func show<T>(x: ref/T) -> string\n        T is Utf8Format\n        return Text.toString(x)\n"),
-            "equals" or "quiet" => ("_ = U.same(self.item@ref)", $"    public func same<T>(x: ref/T) -> bool\n        T is {conformance}\n        return x == x\n"),
+            "requirement" => ("_ = U.ask(self.item@ref)", "    public func ask<T is Named>(x: ref/T) -> i32\n        return x.name()\n"),
+            "format" => ("_ = U.show(self.item@ref)", "    public func show<T is Utf8Format>(x: ref/T) -> string\n        return Text.toString(x)\n"),
+            "equals" or "quiet" => ("_ = U.same(self.item@ref)", $"    public func same<T is {conformance}>(x: ref/T) -> bool\n        return x == x\n"),
             _ => ("U.pair(self.item@ref, self.big@ref)", "    public func touch<T, S>(x: ref/T, y: ref/S) => ()\n    public func pair<T, S>(x: ref/T, y: ref/S) => U.touch(x, y)\n"),
         };
         return "contract Reset\n    func reset(self: uniq/Self)\n        effect confined\ncontract Named\n    func name(self: ref/Self) -> i32\n        effect confined\n" +
@@ -513,7 +513,7 @@ public partial class EffectBoundImplementationTest
         // bound, if any; Eighty's witness returns `width`.
         static string WideProgram(string bound, string width) => StartupBindingTest.Derive(Kernel, (Cells, "(self.cell / Util.wide<Eighty>() + 1) * 80")) +
             "group Screen\n    public let width: isize = 80\ncontract Wide\n    func width() -> isize\n" + bound +
-            $"struct Eighty\n    Self is Wide\n    public func width() -> isize => {width}\ngroup Util\n    public func wide<T>() -> isize\n        T is Wide\n        return T.width()\n";
+            $"struct Eighty\n    Self is Wide\n    public func width() -> isize => {width}\ngroup Util\n    public func wide<T is Wide>() -> isize\n        return T.width()\n";
 
         static string CountedProgram(string kernel) => StartupBindingTest.Derive(
             kernel,

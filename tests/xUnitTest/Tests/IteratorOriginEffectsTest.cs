@@ -11,14 +11,14 @@ public class IteratorOriginEffectsTest
     // The generic conformances of AnIteratorConformanceIsAnOrdinaryBody, which AbstractCallReachTest also instantiates (L1).
     internal const string OrdinaryWrap = "struct Wrap<T> {origin a}\n    Self is Iterator\n    associate Iterator.Item is T\n    let counter: uniq{a}/i32\n    var pending: Option<T>\n    public func next(self: uniq/Self) -> Option<T>\n        self.counter@follow += 1\n        return self.pending@exchange(.None)";
 
-    internal const string OrdinaryHold = "struct Hold<I>\n    I is Iterator\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    public func next(self: uniq/Self) -> Option<I.(Iterator).Item>\n        let first = self.inner.next()\n        return self.inner.next()";
+    internal const string OrdinaryHold = "struct Hold<I is Iterator>\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    public func next(self: uniq/Self) -> Option<I.(Iterator).Item>\n        let first = self.inner.next()\n        return self.inner.next()";
 
-    internal const string OrdinaryOuter = "struct Outer<I> {origin a}\n    Self is Iterator\n    associate Iterator.Item is ref{a}/i32\n    I is Iterator\n    let first: ref{a}/i32\n    var inner: I\n    public func next(self: uniq/Self) -> Option<ref{a}/i32>\n        _ = self.inner.next()\n        return .Some(self.first)";
+    internal const string OrdinaryOuter = "struct Outer<I is Iterator> {origin a}\n    Self is Iterator\n    associate Iterator.Item is ref{a}/i32\n    let first: ref{a}/i32\n    var inner: I\n    public func next(self: uniq/Self) -> Option<ref{a}/i32>\n        _ = self.inner.next()\n        return .Some(self.first)";
 
-    internal const string OrdinaryChain = "struct Chain<I> {origin source}\n    I is Iterator\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var first: uniq{source}/I\n    var second: uniq{source}/I\n" +
+    internal const string OrdinaryChain = "struct Chain<I is Iterator> {origin source}\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var first: uniq{source}/I\n    var second: uniq{source}/I\n" +
         "    public func next(self: uniq/Self) -> Option<I.(Iterator).Item>\n        match self.first.next()\n            .Some(let item) => return .Some(item@move)\n            .None => return self.second.next()";
 
-    internal const string OrdinaryPeek = "struct Peek<I>\n    I is Iterator\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    var pending: Option<I.(Iterator).Item>\n" +
+    internal const string OrdinaryPeek = "struct Peek<I is Iterator>\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    var pending: Option<I.(Iterator).Item>\n" +
         "    public func next(self: uniq/Self) -> Option<I.(Iterator).Item>\n        let following = self.inner.next()\n        return self.pending@exchange(following@move)";
 
     // SPEC 8.11.2, 16.3.3: under confined, destroying a value of an abstract Type has unknown effects (G28). Iterator declares no bound
@@ -46,7 +46,7 @@ public class IteratorOriginEffectsTest
     [Fact]
     public void ExactExpectedExclusiveReferencesAreReborrowed()
     {
-        const string source = "struct Cursor {origin source}\n    Self is LendingIterator\n    associate LentItem{origin step} is ref{step}/i32\n    let value: uniq{source}/i32\n    public init(value: uniq{source}/i32) => self.value = value@move\n    public func next(self: uniq{origin step}/Self) -> Option<ref{step}/i32>\n        do\n            let alias: uniq/i32 = self.value\n            alias@follow += 1\n        return .Some(self.value)\nvar value = 40\nvar cursor = Cursor.init(value@uniq)\nlet first = cursor.next()\nmatch first\n    .Some(let n) => require n == 41 else => $abort(\"first\")\n    .None => $abort(\"empty\")\nlet second = cursor.next()\nmatch second\n    .Some(let n) => require n == 42 else => $abort(\"second\")\n    .None => $abort(\"empty\")\nConsole.writeLine(\"exact reborrow\")";
+        const string source = "struct Cursor {origin source}\n    Self is LendingIterator\n    associate LentItem{origin step} is ref{step}/i32\n    let value: uniq{source}/i32\n    public init(value: uniq{source}/i32) => self.value = value@move\n    public func next(self: uniq/Self) -> Option<ref{self}/i32>\n        do\n            let alias: uniq/i32 = self.value\n            alias@follow += 1\n        return .Some(self.value)\nvar value = 40\nvar cursor = Cursor.init(value@uniq)\nlet first = cursor.next()\nmatch first\n    .Some(let n) => require n == 41 else => $abort(\"first\")\n    .None => $abort(\"empty\")\nlet second = cursor.next()\nmatch second\n    .Some(let n) => require n == 42 else => $abort(\"second\")\n    .None => $abort(\"empty\")\nConsole.writeLine(\"exact reborrow\")";
         ScalarEmissionTest.EmitFixture("AssociatedLendingExactReborrow", source, "exact reborrow\n");
     }
 
@@ -81,7 +81,7 @@ public class IteratorOriginEffectsTest
     [Fact]
     public void ADelegatingWrapperForwardsItsInnerItems()
     {
-        const string Wrapper = "struct Wrapper<I>\n    I is Iterator\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    public var count: i32 = 0\n" +
+        const string Wrapper = "struct Wrapper<I is Iterator>\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    public var count: i32 = 0\n" +
             "    public init(inner: I) => self.inner = inner@move\n    public func next(self: uniq/Self) -> Option<I.(Iterator).Item>\n        self.count += 1\n        return self.inner.next()\n";
         var source = Counter + Wrapper + "var wrapper = Wrapper<Counter>.init(Counter.init())\nvar sum: i32 = 0\nloop\n    match wrapper.next()\n        .Some(let n) => sum += n\n        .None => exit\n" +
             "require sum == 6 and wrapper.count == 4 else => $abort(\"wrapper\")\nConsole.writeLine(\"wrapped\")";
@@ -93,7 +93,7 @@ public class IteratorOriginEffectsTest
     [Fact]
     public void AWrapperMayStepItsStoredIteratorFromSeveralCallSites()
     {
-        const string Alternate = "struct Alternate<I>\n    I is Iterator\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    public var even: bool = false\n" +
+        const string Alternate = "struct Alternate<I is Iterator>\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    public var even: bool = false\n" +
             "    public init(inner: I) => self.inner = inner@move\n    public func next(self: uniq/Self) -> Option<I.(Iterator).Item>\n        self.even = self.even == false\n" +
             "        if self.even => return self.inner.next()\n        return self.inner.next()\n";
         var source = Counter + Alternate + "var alternate = Alternate<Counter>.init(Counter.init())\nvar sum: i32 = 0\nloop\n    match alternate.next()\n        .Some(let n) => sum += n\n        .None => exit\n" +
@@ -103,8 +103,8 @@ public class IteratorOriginEffectsTest
 
     // SPEC 8.11.2, 16.3.3: an item discarded inside next, from the stored iterator or another one, runs an unknown destructor.
     [Theory]
-    [InlineData("struct Wrapper<I> {origin a}\n    I is Iterator\n    Self is Iterator\n    associate Iterator.Item is uniq{a}/i32\n    var inner: I\n    var slot: Option<uniq{a}/i32>\n    public func next(self: uniq/Self) -> Option<uniq{a}/i32>\n        _ = self.inner.next()\n        return self.slot@exchange(.None)")]
-    [InlineData("struct Wrapper<I>\n    I is Iterator\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    var other: I\n    public func next(self: uniq/Self) -> Option<I.(Iterator).Item>\n        _ = self.other.next()\n        return self.inner.next()")]
+    [InlineData("struct Wrapper<I is Iterator> {origin a}\n    Self is Iterator\n    associate Iterator.Item is uniq{a}/i32\n    var inner: I\n    var slot: Option<uniq{a}/i32>\n    public func next(self: uniq/Self) -> Option<uniq{a}/i32>\n        _ = self.inner.next()\n        return self.slot@exchange(.None)")]
+    [InlineData("struct Wrapper<I is Iterator>\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    var other: I\n    public func next(self: uniq/Self) -> Option<I.(Iterator).Item>\n        _ = self.other.next()\n        return self.inner.next()")]
     public void ADiscardedItemRunsAnUnknownDestructor(string wrapper)
     {
         var c = Bounded(wrapper);
@@ -118,7 +118,7 @@ public class IteratorOriginEffectsTest
     [Fact]
     public void AWrapperMayInspectAnItemBeforeTransferringIt()
     {
-        const string Retry = "struct Retry<I>\n    I is Iterator\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    public var retries: i32 = 0\n" +
+        const string Retry = "struct Retry<I is Iterator>\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    public var retries: i32 = 0\n" +
             "    public init(inner: I) => self.inner = inner@move\n    public func next(self: uniq/Self) -> Option<I.(Iterator).Item>\n        match self.inner.next()\n" +
             "            .Some(let item) => return .Some(item@move)\n            .None\n                self.retries += 1\n                return self.inner.next()\n";
         var source = Counter + Retry + "var retry = Retry<Counter>.init(Counter.init())\nvar sum: i32 = 0\nloop\n    match retry.next()\n        .Some(let n) => sum += n\n        .None => exit\n" +
@@ -169,13 +169,13 @@ public class IteratorOriginEffectsTest
     [InlineData("var out: Option<I.(Iterator).Item> = .None\n        match self.inner.next()\n            .Some(_) => self.steps += 2\n            .None => self.steps += 1\n        return out@move")]
     [InlineData("var out: Option<I.(Iterator).Item> = .None\n        match self.inner.next()\n            .Some(let item) => out = .Some(item@move)\n            .None => self.steps += 1\n        return out@move")]
     public void AWrapperKeepingItsHeldItemIsRejected(string body)
-        => AssertRefused(Bounded(HoldSource(body)), "struct Hold<I>\n    I is Feed\n    Self is Feed", "Self is Feed");
+        => AssertRefused(Bounded(HoldSource(body)), "struct Hold<I is Feed>\n    Self is Feed", "Self is Feed");
 
     // G28: an item held across effects executes, and the effects run once per step.
     [Fact]
     public void AnItemHeldAcrossEffectsIsTransferredAtRunTime()
     {
-        const string Hold = "struct Hold<I>\n    I is Iterator\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    public var steps: i32 = 0\n" +
+        const string Hold = "struct Hold<I is Iterator>\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    public var steps: i32 = 0\n" +
             "    public init(inner: I) => self.inner = inner@move\n    public func next(self: uniq/Self) -> Option<I.(Iterator).Item>\n        var first = self.inner.next()\n" +
             "        self.steps += 1\n        return first@move\n";
         var source = Counter + Hold + "var hold = Hold<Counter>.init(Counter.init())\nvar sum: i32 = 0\nloop\n    match hold.next()\n        .Some(let n) => sum += n\n        .None => exit\n" +
@@ -258,7 +258,7 @@ public class IteratorOriginEffectsTest
 
     // G28: assigning a `var` item local after a statement moved it out initializes it, and the new value is transferred
     // later, so a retry may reuse the local; the intervening early return leaves nothing to destroy.
-    private const string Reuse = "struct Reuse<I>\n    I is Iterator\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    public var retries: i32 = 0\n" +
+    private const string Reuse = "struct Reuse<I is Iterator>\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    public var retries: i32 = 0\n" +
         "    public init(inner: I) => self.inner = inner@move\n    public func next(self: uniq/Self) -> Option<I.(Iterator).Item>\n        var attempt = self.inner.next()\n" +
         "        match attempt@move\n            .Some(let item) => return .Some(item@move)\n            .None => self.retries += 1\n        if self.retries > 3 => return .None\n";
 
@@ -273,7 +273,7 @@ public class IteratorOriginEffectsTest
 
     // G28, SPEC 14.4: in a `loop`, the value declared before it is moved at the top of the first iteration, and a value
     // reinitialized at the end of the body is moved again at the top of the next one.
-    private const string LoopRetry = "struct LoopRetry<I>\n    I is Iterator\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    public var retries: i32 = 0\n" +
+    private const string LoopRetry = "struct LoopRetry<I is Iterator>\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    public var retries: i32 = 0\n" +
         "    public init(inner: I) => self.inner = inner@move\n    public func next(self: uniq/Self) -> Option<I.(Iterator).Item>\n        var attempt = self.inner.next()\n        loop\n" +
         "            match attempt@move\n                .Some(let item) => return .Some(item@move)\n                .None => self.retries += 1\n            if self.retries > 3 => return .None\n";
 
@@ -298,7 +298,7 @@ public class IteratorOriginEffectsTest
     [Fact]
     public void AContinueThatDropsAPayloadIsRejected()
     {
-        const string Source = "struct Skip<I>\n    I is Iterator\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    public var skipped: i32 = 0\n" +
+        const string Source = "struct Skip<I is Iterator>\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    public var skipped: i32 = 0\n" +
             "    public func next(self: uniq/Self) -> Option<I.(Iterator).Item>\n        loop\n            match self.inner.next()\n                .Some(let item)\n" +
             "                    self.skipped += 1\n                    if self.skipped < 2 => continue\n                    return .Some(item@move)\n                .None => return .None\n";
         var c = Bounded(Source);
@@ -316,7 +316,7 @@ public class IteratorOriginEffectsTest
     [Fact]
     public void AWhileLoopMayEndBeforeItsFirstMoveAndIsRejected()
     {
-        const string Source = "struct WhileRetry<I>\n    I is Iterator\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    public var retries: i32 = 0\n" +
+        const string Source = "struct WhileRetry<I is Iterator>\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    public var retries: i32 = 0\n" +
             "    public func next(self: uniq/Self) -> Option<I.(Iterator).Item>\n        var attempt = self.inner.next()\n        while self.retries < 3\n" +
             "            match attempt@move\n                .Some(let item) => return .Some(item@move)\n                .None => self.retries += 1\n            attempt = self.inner.next()\n        return .None\n";
         var c = Bounded(Source);
@@ -325,7 +325,7 @@ public class IteratorOriginEffectsTest
 
     // G28: each branch of an `if` transfers the item or falls through holding it, and a later statement transfers what the
     // falling-through path holds.
-    private const string Branch = "struct Branch<I>\n    I is Iterator\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    public var skipped: i32 = 0\n" +
+    private const string Branch = "struct Branch<I is Iterator>\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    public var skipped: i32 = 0\n" +
         "    public init(inner: I) => self.inner = inner@move\n    public func next(self: uniq/Self) -> Option<I.(Iterator).Item>\n        let first = self.inner.next()\n        if self.skipped > 0\n";
 
     [Fact]
@@ -357,7 +357,7 @@ public class IteratorOriginEffectsTest
 
     // G28: an arm that yields or evaluates to a value storing the payload hands it to the match result, which the local
     // then owns and returns.
-    private const string Pick = "struct Pick<I>\n    I is Iterator\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    public var steps: i32 = 0\n" +
+    private const string Pick = "struct Pick<I is Iterator>\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    public var steps: i32 = 0\n" +
         "    public init(inner: I) => self.inner = inner@move\n    public func next(self: uniq/Self) -> Option<I.(Iterator).Item>\n        let result: Option<I.(Iterator).Item> = match self.inner.next()\n";
 
     [Fact]
@@ -387,7 +387,7 @@ public class IteratorOriginEffectsTest
     }
 
     // G28: a value-producing `if` or `match` whose every branch delivers the item stores it in its result.
-    private const string Choose = "struct Choose<I>\n    I is Iterator\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    public var steps: i32 = 2\n" +
+    private const string Choose = "struct Choose<I is Iterator>\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    public var steps: i32 = 2\n" +
         "    public init(inner: I) => self.inner = inner@move\n    public func next(self: uniq/Self) -> Option<I.(Iterator).Item>\n        let first = self.inner.next()\n" +
         "        let chosen: Option<I.(Iterator).Item> = ";
 
@@ -420,7 +420,7 @@ public class IteratorOriginEffectsTest
     }
 
     // G28: a match on another value is judged as an `if`: each arm transfers the item or falls through holding it.
-    private const string Select = "struct Select<I>\n    I is Iterator\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    public var skipped: i32 = 0\n" +
+    private const string Select = "struct Select<I is Iterator>\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    public var skipped: i32 = 0\n" +
         "    public init(inner: I) => self.inner = inner@move\n    public func next(self: uniq/Self) -> Option<I.(Iterator).Item>\n        let first = self.inner.next()\n        match self.skipped\n";
 
     [Fact]
@@ -468,7 +468,7 @@ public class IteratorOriginEffectsTest
 
     // G28: an item passed by value to a helper is owned by the helper, whose parameter is not destroyed when its body
     // transfers it at once.
-    private const string Helper = "struct Helper<I>\n    I is Iterator\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n" +
+    private const string Helper = "struct Helper<I is Iterator>\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n" +
         "    public init(inner: I) => self.inner = inner@move\n    public func next(self: uniq/Self) -> Option<I.(Iterator).Item>\n        match self.inner.next()\n" +
         "            .Some(let item) => return self.help(item@move)\n            .None => return .None\n";
 
@@ -513,7 +513,7 @@ public class IteratorOriginEffectsTest
     [InlineData("match self.inner.next()\n            .Some(let item)\n                if self.steps == 3 => return .None\n                return .Some(item@move)\n            .None => return .None")]
     public void ALocalItemThatMayBeDestroyedIsRejected(string body)
     {
-        var source = "struct Hold<I>\n    I is Iterator\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    public var steps: i32 = 0\n" +
+        var source = "struct Hold<I is Iterator>\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    public var steps: i32 = 0\n" +
             "    public func next(self: uniq/Self) -> Option<I.(Iterator).Item>\n        " + body + "\n";
         var c = Bounded(source);
         MinimalEmissionTest.AssertEffectBoundRejected(c);
@@ -526,7 +526,7 @@ public class IteratorOriginEffectsTest
     [InlineData(".Some(let item)\n                let again = self.inner.next()\n                return .Some(item@move)")]
     public void AnInspectedItemThatIsNotTransferredAtOnceIsRejected(string arm)
     {
-        var source = "struct Retry<I>\n    I is Iterator\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n" +
+        var source = "struct Retry<I is Iterator>\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n" +
             "    public func next(self: uniq/Self) -> Option<I.(Iterator).Item>\n        match self.inner.next()\n            " + arm + "\n            .None => return .None\n";
         var c = Bounded(source);
         MinimalEmissionTest.AssertEffectBoundRejected(c);
@@ -542,7 +542,7 @@ public class IteratorOriginEffectsTest
     private const string Src = "struct Src\n    Self is Feed\n    associate Feed.Item is Res\n    var slot: Option<Res> = .None\n    public var steps: i32 = 0\n" +
         "    public func next(self: uniq/Self) -> Option<Res>\n        ";
 
-    private const string Wrap = "struct Wrap<S>\n    S is Step\n    Self is Step\n    associate Step.Item is S.(Step).Item\n    associate Step.Flaw is S.(Step).Flaw\n    var inner: S\n" +
+    private const string Wrap = "struct Wrap<S is Step>\n    Self is Step\n    associate Step.Item is S.(Step).Item\n    associate Step.Flaw is S.(Step).Flaw\n    var inner: S\n" +
         "    public func step(self: uniq/Self) -> Result<S.(Step).Item, S.(Step).Flaw>\n        ";
 
     private const string Gen = "struct Gen\n    Self is Iterator\n    associate Iterator.Item is Res\n    Self is IntoIterable\n    associate IntoIterable.IteratorType is Self\n" +
@@ -550,10 +550,10 @@ public class IteratorOriginEffectsTest
         "        if self.left == 0 => return .None\n        self.left -= 1\n        return .Some(Res.init())\n" +
         "struct Take\n    Self is Feed\n    associate Feed.Item is Res\n    public func next(self: uniq/Self) -> Option<Res>\n        ";
 
-    private const string Lend = "struct Lend<I> {origin source}\n    I is Feed\n    Self is Iterator\n    associate Iterator.Item is I.(Feed).Item\n    Self is IntoIterable\n" +
+    private const string Lend = "struct Lend<I is Feed> {origin source}\n    Self is Iterator\n    associate Iterator.Item is I.(Feed).Item\n    Self is IntoIterable\n" +
         "    associate IntoIterable.IteratorType is Self\n    var inner: uniq{source}/I\n    public init(inner: uniq{source}/I) => self.inner = inner@move\n" +
         "    public func intoIterator(self: Self) -> Self => self@move\n    public func next(self: uniq/Self) -> Option<I.(Feed).Item>\n        return self.inner.next()\n" +
-        "struct First<I>\n    I is Feed\n    Self is Feed\n    associate Feed.Item is I.(Feed).Item\n    var inner: I\n    public func next(self: uniq/Self) -> Option<I.(Feed).Item>\n        ";
+        "struct First<I is Feed>\n    Self is Feed\n    associate Feed.Item is I.(Feed).Item\n    var inner: I\n    public func next(self: uniq/Self) -> Option<I.(Feed).Item>\n        ";
 
     // SPEC 15.1.6, 16.3.2, 8.11.2 (PLAN G220): a case-tested Subject's destruction destroys only the remaining payload of its active
     // Case, concrete or abstract: a match of a printing Res, through a temp or a held local; a `for` finishing on None (14.6.2), through
@@ -577,14 +577,14 @@ public class IteratorOriginEffectsTest
     [InlineData(Src + "match self.slot@exchange(.None)\n            .Some(_) => return .None\n            .None => return .None\n", "struct Src\n    Self is Feed", "Self is Feed")]
     [InlineData(Src + "var out: Option<Res> = .None\n        match self.slot@exchange(.None)\n            .Some(let r) => out = .Some(r@move)\n            .None => self.steps += 1\n        return out@move\n", "struct Src\n    Self is Feed", "Self is Feed")]
     [InlineData(Gen + "for _ in Gen.init()\n            return .None\n        return .None\n", "struct Take\n    Self is Feed", "Self is Feed")]
-    [InlineData(Lend + "for _ in Lend<I>.init(self.inner@uniq)\n            return .None\n        return .None\n", "struct First<I>\n    I is Feed\n    Self is Feed", "Self is Feed")]
-    [InlineData(Wrap + "match self.inner.step()\n            .Ok(let v) => return .Ok(v@move)\n            .Err(_) => return self.inner.step()\n", "struct Wrap<S>\n    S is Step\n    Self is Step", "Self is Step")]
-    [InlineData(Wrap + "let v = try self.inner.step()\n        return self.inner.step()\n", "struct Wrap<S>\n    S is Step\n    Self is Step", "Self is Step")]
+    [InlineData(Lend + "for _ in Lend<I>.init(self.inner@uniq)\n            return .None\n        return .None\n", "struct First<I is Feed>\n    Self is Feed", "Self is Feed")]
+    [InlineData(Wrap + "match self.inner.step()\n            .Ok(let v) => return .Ok(v@move)\n            .Err(_) => return self.inner.step()\n", "struct Wrap<S is Step>\n    Self is Step", "Self is Step")]
+    [InlineData(Wrap + "let v = try self.inner.step()\n        return self.inner.step()\n", "struct Wrap<S is Step>\n    Self is Step", "Self is Step")]
     public void ACaseTestedSubjectKeepingAPayloadIsRejected(string source, string context, string conformance)
         => AssertRefused(Confined(source), context, conformance);
 
     private static string HoldSource(string body)
-        => Counter + "struct Hold<I>\n    I is Iterator\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    public var steps: i32 = 0\n" +
+        => Counter + "struct Hold<I is Iterator>\n    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n    var inner: I\n    public var steps: i32 = 0\n" +
             "    public init(inner: I) => self.inner = inner@move\n    public func next(self: uniq/Self) -> Option<I.(Iterator).Item>\n        " + body + "\n" +
             "var hold = Hold<Counter>.init(Counter.init())\nvar sum: i32 = 0\nloop\n    match hold.next()\n        .Some(let n) => sum += n\n        .None => exit\n" +
             "require sum == 6 else => $abort(\"hold\")\nConsole.writeLine(\"held\")";

@@ -42,13 +42,13 @@ public class OriginSyntaxRevisionTest
     [Theory]
     [InlineData("func identity(value: View<i32>) -> View<i32> => value", false)]
     [InlineData("func identity(value: View<i32>) -> View<i32>{value.source}\n    return value@move", true)]
-    [InlineData("func identity(value: View<i32>{origin v}) -> View<i32>{v}\n    return value@move", true)]
+    [InlineData("func identity {origin v} (value: View<i32>{v}, other: View<i32>{v}) -> View<i32>{v}\n    return value@move", true)]
     [InlineData("func inspect(callback: (View<i32>) -> ()) => ()", true)]
     [InlineData("func inspect(callback: (View<i32>{value.source}) -> (), value: View<i32>)\n    ()", true)]
     [InlineData("func inspect(value: ref/ref/i32) => ()", true)]
-    [InlineData("func inspect(value: ref/ref{origin a}/i32) => ()", true)]
+    [InlineData("func inspect {origin a} (value: ref/ref{a}/i32, other: ref{a}/i32) => ()", true)]
     [InlineData("func empty<T>(value: T) -> View<i32> => $abort(\"unreachable\")", false)]
-    [InlineData("func empty<T>(value: T) -> View<i32>\n    T is Owned\n    $abort(\"unreachable\")", true)]
+    [InlineData("func empty<T is Owned>(value: T) -> View<i32>\n    $abort(\"unreachable\")", true)]
     [InlineData("func empty(value: i32) -> View<i32> => $abort(\"unreachable\")", true)]
     public void OmissionKeepsSignatureBoundariesAndResultContracts(string declaration, bool valid)
     {
@@ -64,14 +64,14 @@ public class OriginSyntaxRevisionTest
         => Assert.NotEmpty(TestDiagnostics.Of(ParseTestHelper.Parse(View + declaration)));
 
     [Theory]
-    [InlineData("struct S\n    init(! value: ref{origin a}/i32) => ()")]
-    [InlineData("struct S\n    computed item: i32\n        get(self: ref{origin a}/Self) => 1")]
+    [InlineData("struct S\n    init(! value: ref/i32) => ()")]
+    [InlineData("struct S\n    computed item: i32\n        get(self: ref/Self) => 1")]
     [InlineData("struct Pair {origin a, origin b}\n    let first: ref{a}/i32\n    let second: ref{b}/i32\nfunc f(value: Pair, source: ref/i32)\n    value.a outlives source\n    source outlives value.a\n    ()")]
     [InlineData("struct Outer {origin a}\n    public struct Inner {origin b}\nfunc f(value: Outer{static}.Inner{static})\n    ()")]
     [InlineData("func f<s/T, U>(first: s/T, second: s/U)\n    s is ref\n    ()\nlet value: i32 = 1\nf(value@ref, value@ref)")]
     [InlineData("func f<s/T, U>(first: s/T, second: s/U)\n    s is owner\n    ()\nf<i32, i32>(1, 2)")]
-    [InlineData("func f<s/T, U>(first: s{origin firstOrigin}/T, second: s{origin secondOrigin}/U) -> s{firstOrigin and secondOrigin}/U\n    s is ref\n    return second")]
-    [InlineData("func f<s/T, U>(first: s{origin firstOrigin}/T, second: s{origin secondOrigin}/U) -> s{firstOrigin and secondOrigin}/U\n    s is uniq\n    return second")]
+    [InlineData("func f<s/T, U> {origin firstOrigin} (first: s{firstOrigin}/T, second: s/U) -> s{firstOrigin and second}/U\n    s is ref\n    return second")]
+    [InlineData("func f<s/T, U> {origin firstOrigin} (first: s{firstOrigin}/T, second: s/U) -> s{firstOrigin and second}/U\n    s is uniq\n    return second")]
     [InlineData("func f<s/T, U>(first: s/T, second: s/U)\n    s is ref\n    let local: s/U = second")]
     [InlineData("func origin(from: i32) -> i32 => from")]
     public void NewDeclarationAndApplicationFormsBind(string source)
@@ -113,7 +113,7 @@ public class OriginSyntaxRevisionTest
     [Fact]
     public void SpecializationInheritsTheOriginalResultOrigin()
     {
-        var c = MinimalEmissionTest.Analyze(View + "group G\n    func identity<T>(value: View<T>) -> View<T>{origin result}\n        result outlives value.source\n        value.source outlives result\n        return value@move\n    specialize func identity<i32>(value: View<i32>) -> View<i32> => value@move");
+        var c = MinimalEmissionTest.Analyze(View + "group G\n    func identity<T> {origin result} (value: View<T>) -> View<T>{result}\n        result outlives value.source\n        value.source outlives result\n        return value@move\n    specialize func identity<i32>(value: View<i32>) -> View<i32> => value@move");
         Assert.True(c.Binding.Result.IsComplete, string.Join("\n", c.Binding.Issues));
         var functions = ParseTestHelper.GetChildren(c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "G")).OfType<FunctionKoto>().ToArray();
         Assert.Equal(Origins(functions[0].Parameters[0].Type.TypeOf()!).Select(x => x.Slot), Origins(functions[1].Parameters[0].Type.TypeOf()!).Select(x => x.Slot));

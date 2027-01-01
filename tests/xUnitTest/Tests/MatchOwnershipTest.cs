@@ -135,7 +135,7 @@ public class MatchOwnershipTest
     [InlineData("func f<s/T>(pair: (s/T, i32))\n    s is uniq\n    match pair@move\n        (let x, _) => use(x)", "var n: i32 = 1\n    f((n@uniq, 2))")]
     [InlineData("func f<s/T>(o: s/Option<i32>, marker: s/T)\n    s is owner or uniq\n    match o@move\n        .Some(let n) => n@follow = 5\n        .None => ()", "f(Option<i32>.Some(1), 0)")]
     [InlineData("func f<s/T>(arr: Array<(s/T, i32)>)\n    s is owner or uniq\n    for (x, _) in arr@move => use(x)", "var a: Array<(i32, i32)> = [(1, 7)]\n    f(a@move)")]
-    [InlineData("func f<s/T>(items: Array<s{origin a}/(i32, i32)>, marker: s/T)\n    s is owner or uniq\n    for (x, y) in items@move => use(x)", "var a: Array<(i32, i32)> = [(1, 7)]\n    f(a@move, 0)")]
+    [InlineData("func f<s/T>(items: Array<s/(i32, i32)>, marker: s/T)\n    s is owner or uniq\n    for (x, y) in items@move => use(x)", "var a: Array<(i32, i32)> = [(1, 7)]\n    f(a@move, 0)")]
     public void APairLayerBorrowIntoAnOwnedSubjectIsGenerated(string source, string call)
     {
         var c = MinimalEmissionTest.Analyze("func use<T>(value: ref/T) => ()\n" + source + "\npublic func main()\n    " + call + "\n");
@@ -149,7 +149,7 @@ public class MatchOwnershipTest
     // A borrowed path's pair layer, a Wildcard (a for slot `_` included, SPEC 14.8.1) and a structural position that only tests were never
     // the old path's limit (BU-14).
     [Theory]
-    [InlineData("func f<s/T>(items: Array<s{origin a}/(i32, i32)>, marker: s/T)\n    s is owner or uniq\n    for (x, y) in items => use(x)")]
+    [InlineData("func f<s/T>(items: Array<s/(i32, i32)>, marker: s/T)\n    s is owner or uniq\n    for (x, y) in items => use(x)")]
     [InlineData("func f<s/T>(o: s/Option<i32>, marker: s/T)\n    s is uniq\n    match o@move\n        .Some(let n) => n@follow = 5\n        .None => ()")]
     [InlineData("func f<s/T>(pair: (s/T, i32)) -> i32\n    s is owner or uniq\n    match pair@move\n        (_, let n) => return n")]
     [InlineData("func f<s/T>(pair: (s/T, i32)) -> i32\n    s is owner\n    match pair@move\n        (_, let n) => return n")]

@@ -24,16 +24,13 @@ public class ArithmeticContractTest(ITestOutputHelper output)
             public func added(self: ref/Self, right: ref/i32) -> i32 => self.value + right
             public func subtractedFrom(left: ref/i32, self: ref/Self) -> i32 => left - self.value
             public func negated(self: ref/Self) -> i32 => -self.value
-        func add<T>(left: ref/T, right: ref/i32) -> i32
-            T is Addable<i32>
+        func add<T is Addable<i32>>(left: ref/T, right: ref/i32) -> i32
             T.(Addable<i32>).Output is i32
             return left.added(right)
-        func subtract<T>(left: ref/i32, right: ref/T) -> i32
-            T is LeftSubtractable<i32>
+        func subtract<T is LeftSubtractable<i32>>(left: ref/i32, right: ref/T) -> i32
             T.(LeftSubtractable<i32>).Output is i32
             return T.subtractedFrom(left, right)
-        func negate<T>(value: ref/T) -> i32
-            T is Negatable
+        func negate<T is Negatable>(value: ref/T) -> i32
             T.(Negatable).Output is i32
             return value.negated()
         let value = Counter.init()
@@ -97,14 +94,14 @@ public class ArithmeticContractTest(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData("", false)]
+    [InlineData("T", false)]
     [InlineData("T is Sealed", false)]
     [InlineData("T is Owned and not string", false)]
     [InlineData("T is Sealed and not string", true)]
     [InlineData("T is PrimitiveInteger", true)]
-    public void GenericCounterpartEligibilityMustBeEstablishedAtTheDefinition(string premise, bool proven)
+    public void GenericCounterpartEligibilityMustBeEstablishedAtTheDefinition(string slot, bool proven)
     {
-        var source = "struct Box<T>\n" + (premise.Length != 0 ? "    " + premise + "\n" : string.Empty) +
+        var source = "struct Box<" + slot + ">\n" +
             "    Self is Addable<T>\n    associate Output is i32\n    public func added(self: ref/Self, right: ref/T) -> i32 => 1\n()";
         var result = DiagnosticCorpus.Check(source);
         output.WriteLine(System.Text.Json.JsonSerializer.Serialize(result));
@@ -118,7 +115,7 @@ public class ArithmeticContractTest(ITestOutputHelper output)
     [Fact]
     public void AnIdentityPremiseKeepsTheConformancesCounterpart()
     {
-        const string Program = "struct Box<T, U>\n    T is U\n    Self is Addable<T>\n    associate Output is i32\n    public func added(self: ref/Self, right: ref/T) -> i32 => 1\n()";
+        const string Program = "struct Box<T is U, U>\n    Self is Addable<T>\n    associate Output is i32\n    public func added(self: ref/Self, right: ref/T) -> i32 => 1\n()";
         var result = DiagnosticCorpus.Check(Program);
         var error = Assert.Single(result.Diagnostics);
         Assert.Equal(nameof(DiagnosticCode.InvalidArithmeticConformance_Kd), error.Code);

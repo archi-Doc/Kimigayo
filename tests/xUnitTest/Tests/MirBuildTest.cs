@@ -24,10 +24,10 @@ public sealed partial class MirBuildTest(ITestOutputHelper output)
     // operator (S1), a generic equality whose T is the Tuple, its Contract mapping (S4), and a Dictionary keyed by the Tuple (S6).
     internal const string DagOperator = "func f(a: ref/D1<i32>, b: ref/D1<i32>) -> bool => {0} == {1}\n";
 
-    internal const string DagContract = "func same<T>(a: ref/T, b: ref/T) -> bool\n    T is Equatable\n    return a == b\n" +
+    internal const string DagContract = "func same<T is Equatable>(a: ref/T, b: ref/T) -> bool\n    return a == b\n" +
         "func f(a: ref/D1<i32>, b: ref/D1<i32>) -> bool => same({0}, {1})\n";
 
-    internal const string DagKey = "func fill<K>(key: K)\n    K is Copy and Equatable\n    var table: Dictionary<K, i32> = [:]\n" +
+    internal const string DagKey = "func fill<K is Copy and Equatable>(key: K)\n    var table: Dictionary<K, i32> = [:]\n" +
         "    _ = table.tryInsert(key, 1)\n    _ = table.tryGet(key)\nfunc f(a: ref/D1<i32>, b: ref/D1<i32>) => fill({0})\n";
 
     // PLAN G951's X3: a library function erased at a declared Function Type and called through it (SPEC 10.5.3, 7.7.4; valid).
@@ -277,7 +277,7 @@ public sealed partial class MirBuildTest(ITestOutputHelper output)
     [InlineData("Wrapping<T>", "340282366920938463463374607431768211455", -1)]
     public void AGenericWrapIsACastOfItsI128Payload(string target, string literal, int bits)
     {
-        var c = Compile($"func f<T>(x: T) -> {target}\n    T is PrimitiveInteger\n    return {literal}@wrap<{target}>\n");
+        var c = Compile($"func f<T is PrimitiveInteger>(x: T) -> {target}\n    return {literal}@wrap<{target}>\n");
         var program = c.BuildMir();
         Assert.Empty(program.Findings);
         var f = program.Bodies.ToArray().Single(static x => x.Key is { Kind: MirBodyKind.Fn } && x.Key.Decl?.Name == "f");
@@ -752,7 +752,7 @@ public sealed partial class MirBuildTest(ITestOutputHelper output)
                     public func given(n: i32 = hits) -> i32 => n
             func named() -> i32 => Cache<i32>.S.hits + CS.hits + Cache<bool>.S.hits
             func copied() -> i32 => Cache<i32>.S.given() + Cache<bool>.S.given()
-            func origins(x: ref{origin a}/i32, y: ref{origin b}/i32) -> i32 => Cache<ref{a}/i32>.S.hits + Cache<ref{b}/i32>.S.hits
+            func origins(x: ref/i32, y: ref/i32) -> i32 => Cache<ref{x}/i32>.S.hits + Cache<ref{y}/i32>.S.hits
             """);
         var program = c.BuildMir();
         Assert.Empty(program.Findings);
@@ -771,20 +771,18 @@ public sealed partial class MirBuildTest(ITestOutputHelper output)
     public void AStaticsPlaceHasItsOccurrencesType()
     {
         const string Source = """
-            struct Cache<T>
-                T is Copy
+            struct Cache<T is Copy>
                 public group S
                     public let item: Option<T> = .None
                     public func own() -> Option<T> => item
                     public func given(n: Option<T> = item) -> Option<T> => n
             func closed() -> Option<i32> => Cache<i32>.S.item
-            func opened<U>(x: ref/U) -> Option<U>
-                U is Copy
+            func opened<U is Copy>(x: ref/U) -> Option<U>
                 return Cache<U>.S.item
             func copied() -> Option<bool> => Cache<bool>.S.given()
-            func both(x: ref{origin a}/i32, y: ref{origin b}/i32) -> ()
-                let p = Cache<ref{a}/i32>.S.item
-                let q = Cache<ref{b}/i32>.S.item
+            func both(x: ref/i32, y: ref/i32) -> ()
+                let p = Cache<ref{x}/i32>.S.item
+                let q = Cache<ref{y}/i32>.S.item
             """;
         var c = Compile(Source);
         var program = c.BuildMir();
@@ -799,7 +797,7 @@ public sealed partial class MirBuildTest(ITestOutputHelper output)
         Assert.Equal(
             string.Empty,
             MirBorrowsTest.Records(
-                "struct Cache<T>\n    T is Owned and Copy\n    public group S\n        public let item: Option<T> = .None\n" +
+                "struct Cache<T is Owned and Copy>\n    public group S\n        public let item: Option<T> = .None\n" +
                 "public func main()\n    let a = Cache<i32>.S.item\n"));
     }
 
@@ -815,7 +813,7 @@ public sealed partial class MirBuildTest(ITestOutputHelper output)
         for (var k = 1; k <= n; k++)
         {
             var (field, value) = k < n ? ($"D{k + 1}<(T, T)>", $"D{k + 1}<(T, T)>.init((value, value))") : ("(T, T)", "(value, value)");
-            text.Append($"struct D{k}<T>\n    T is Copy\n    public var x: {field}\n    public init(value: T) => self.x = {value}\n");
+            text.Append($"struct D{k}<T is Copy>\n    public var x: {field}\n    public init(value: T) => self.x = {value}\n");
         }
 
         var steps = string.Concat(Enumerable.Repeat(".x", n));

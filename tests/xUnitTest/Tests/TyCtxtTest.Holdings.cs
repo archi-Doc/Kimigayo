@@ -20,11 +20,11 @@ public sealed partial class TyCtxtTest
         "struct SelfOrigin {origin s}\n    internal let data: raw/i64\n    internal let loan: Loan<uniq{s}/i32>\n" +
         "struct RefSlot {origin s}\n    internal let loan: Loan<ref{s}/i32>\n    internal let at: raw/i32\n" +
         "struct UniqSlot {origin s}\n    internal let loan: Loan<uniq{s}/i64>\n    internal let at: raw/i64\n" +
-        "func probe<T, P>(i: i32, unit: (), tuple: (i32, bool), two: [2 of i32], one: [1 of i32], zero: [0 of i32], plain: Plain, cell: Cell, empty: Empty<bool>,\n" +
+        "func probe<T, P is Iterator>(i: i32, unit: (), tuple: (i32, bool), two: [2 of i32], one: [1 of i32], zero: [0 of i32], plain: Plain, cell: Cell, empty: Empty<bool>,\n" +
         "    generic: Generic<bool>, ref: ref/Plain, uniq: uniq/Plain, slice: Slice<i32>, uniqSlice: UniqSlice<i32>, obj: obj/Plain, rc: rc/Plain,\n" +
         "    arc: arc/Plain, array: Array<i32>, dictionary: Dictionary<i32, i32>, text: string, bare: raw/u8,\n" +
         "    parameter: T, projection: P.(Iterator).Item, function: (i32) -> i32, heap: Text.HeapBuffer, start: Start, selfOnly: SelfOnly<bool>, x: uniq/i32,\n" +
-        "    selfOrigin: SelfOrigin{x}, refSlot: RefSlot{x}, uniqSlot: UniqSlot{x}) -> ()\n    P is Iterator\n    return ()\n" +
+        "    selfOrigin: SelfOrigin{x}, refSlot: RefSlot{x}, uniqSlot: UniqSlot{x}) -> ()\n    return ()\n" +
         "func pairs<a/A, b/B, c/C>(all: a/A, some: b/B, rawOnly: c/C) -> ()\n    b is owner or uniq\n    c is raw\n    return ()\n" +
         "public func main() => ()\n";
 
@@ -151,7 +151,7 @@ public sealed partial class TyCtxtTest
     [Fact]
     public void AContractHoldsItsTypeArgumentsAsLoans()
     {
-        var c = MinimalEmissionTest.Analyze("func probe<S>(x: S.(Indexable<isize>).Element) -> ()\n    S is Indexable<isize>\n    return ()\npublic func main() => ()\n");
+        var c = MinimalEmissionTest.Analyze("func probe<S is Indexable<isize>>(x: S.(Indexable<isize>).Element) -> ()\n    return ()\npublic func main() => ()\n");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var projection = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "probe").Parameters[0].Type.TypeOf()!;
         Assert.Equal("isize Loan Its", Shown(Entries(c, projection.Components[1])));

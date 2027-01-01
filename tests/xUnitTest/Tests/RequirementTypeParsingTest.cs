@@ -34,7 +34,7 @@ public class RequirementTypeParsingTest
     [InlineData("(S{k}.(C).Item or O{y}.K)")]
     public void RequirementsPreserveSyntaxThroughWritingAndReload(string requirement)
     {
-        var tree = ParseTestHelper.ParseSuccess($"func use<T>(value: T)\n    T is {requirement}\n    ()");
+        var tree = ParseTestHelper.ParseSuccess($"func use<T is {requirement}>(value: T)\n    ()");
         var written = ParseTestHelper.Unparse(tree);
         Assert.Contains(requirement, written);
         Assert.Equal(written, ParseTestHelper.Unparse(ParseTestHelper.ParseSuccess(written)));
@@ -49,7 +49,7 @@ public class RequirementTypeParsingTest
     // SPEC F.6.2, 8.5: an associated Type with its Origin arguments is a subject, one node in every region that takes a Constraint.
     [Theory]
     [InlineData("func f<T>(y: ref/i32)\n    T.(L).X{y} is Copy\n    return", "T.(L).X{y}")]
-    [InlineData("func f<T>(y: ref/i32)\n    T is L\n    T.X{y} is Copy\n    return", "T.X{y}")]
+    [InlineData("func f<T is L>(y: ref/i32)\n    T.X{y} is Copy\n    return", "T.X{y}")]
     [InlineData("struct S<T> {origin y}\n    T.(L).X{y} is Copy", "T.(L).X{y}")]
     [InlineData("struct S<T> {origin y}\n    Self is Copy when T.(L).X{y} is Copy", "T.(L).X{y}")]
     [InlineData("contract K<T>\n    func g(self: ref/Self, y: ref/i32) -> i32\n        T.X{y} is Copy", "T.X{y}")]
@@ -68,7 +68,7 @@ public class RequirementTypeParsingTest
     [InlineData("(i32, string)", 2)]
     public void TupleRequirementsRetainTheirArityAndSpan(string requirement, int arity)
     {
-        var function = ParseTestHelper.ParseSingleFunction($"func use<T>(value: T)\n    T is {requirement}\n    ()");
+        var function = ParseTestHelper.ParseSingleFunction($"func use<T is {requirement}>(value: T)\n    ()");
         var clause = Assert.IsType<IsKoto>(Assert.Single(function.TypeConstraints));
         var tuple = Assert.IsType<TupleTypeKoto>(clause.Right);
         Assert.Equal(arity, tuple.ElementNodes.Count);
@@ -78,7 +78,7 @@ public class RequirementTypeParsingTest
     [Fact]
     public void RequirementPrecedenceIsUnchanged()
     {
-        var function = ParseTestHelper.ParseSingleFunction("func use<T>(value: T)\n    T is not ((i32,) or Box<i32>.(C).Element and Copy)\n    ()");
+        var function = ParseTestHelper.ParseSingleFunction("func use<T is not ((i32,) or Box<i32>.(C).Element and Copy)>(value: T)\n    ()");
         var root = ParseTestHelper.Unary(KotoKind.Not, Assert.IsType<IsKoto>(Assert.Single(function.TypeConstraints)).Right);
         var either = ParseTestHelper.Binary(KotoKind.Or, Assert.IsType<ParenthesizedKoto>(root.Operand).Operand);
         Assert.IsType<TupleTypeKoto>(either.Left);
@@ -97,7 +97,7 @@ public class RequirementTypeParsingTest
     [InlineData("((i32,) or string) and not bool", "(1,)", true)]
     public void CallsDischargeTupleIdentityRequirements(string requirement, string argument, bool valid)
     {
-        var c = MinimalEmissionTest.Analyze($"func identity<T>(value: T) -> T\n    T is {requirement}\n    return value@move\nlet result = identity({argument})");
+        var c = MinimalEmissionTest.Analyze($"func identity<T is {requirement}>(value: T) -> T\n    return value@move\nlet result = identity({argument})");
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.True(c.Binding.Result.IsComplete == valid, MinimalEmissionTest.Describe(c));
         if (!valid)
@@ -117,7 +117,7 @@ public class RequirementTypeParsingTest
     [InlineData("Box<Box<i32>>.(C).Element", "internal", false)]
     public void NewRequirementFormsRetainAccessAcrossRebindingAndReload(string requirement, string contractAccess, bool valid)
     {
-        var c = MinimalEmissionTest.Analyze($"{contractAccess} contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\npublic struct Box<T>\n    Self is C\n    associate C.Element is i32\npublic group Api\n    public func use<T>(value: T)\n        T is {requirement}\n        ()");
+        var c = MinimalEmissionTest.Analyze($"{contractAccess} contract C\n    associate Element\npublic struct S\n    Self is C\n    associate C.Element is i32\npublic struct Box<T>\n    Self is C\n    associate C.Element is i32\npublic group Api\n    public func use<T is {requirement}>(value: T)\n        ()");
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.True(c.Binding.Result.IsComplete == valid, MinimalEmissionTest.Describe(c));
         Assert.Equal(valid, c.Bind().IsComplete);
@@ -139,7 +139,7 @@ public class RequirementTypeParsingTest
     [Fact]
     public void ConstructedQualifierCannotHideARestrictedArgument()
     {
-        var c = MinimalEmissionTest.Analyze("public contract C\n    associate Element\nstruct Hidden\npublic struct Box<T>\n    Self is C\n    associate C.Element is i32\npublic group Api\n    public func use<T>(value: T)\n        T is Box<Hidden>.(C).Element\n        ()");
+        var c = MinimalEmissionTest.Analyze("public contract C\n    associate Element\nstruct Hidden\npublic struct Box<T>\n    Self is C\n    associate C.Element is i32\npublic group Api\n    public func use<T is Box<Hidden>.(C).Element>(value: T)\n        ()");
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Contains(c.Binding.Issues, x => x.Node is IsKoto && x.Node.FailureOf() == BindingRequirement.Access);
@@ -216,7 +216,7 @@ public class RequirementTypeParsingTest
     [Fact]
     public void WarmTupleAndConstructedProjectionBindingAllocatesNothing()
     {
-        var c = MinimalEmissionTest.Analyze("public contract C\n    associate Element\npublic struct Box<T>\n    Self is C\n    associate C.Element is i32\npublic group Api\n    public func use<T>(value: T)\n        T is (Box<i32>.(C).Element, string)\n        ()");
+        var c = MinimalEmissionTest.Analyze("public contract C\n    associate Element\npublic struct Box<T>\n    Self is C\n    associate C.Element is i32\npublic group Api\n    public func use<T is (Box<i32>.(C).Element, string)>(value: T)\n        ()");
         Assert.True(c.Bind().IsComplete);
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {
@@ -282,7 +282,7 @@ public class RequirementTypeParsingTest
     [Fact]
     public void ConstantPathArgumentWaitsWithTheSameRecords()
     {
-        const string Source = "group Sizes\n    public let N: isize = 2\nstruct Zbox<T>\nfunc g<T>(x: T)\n    T is Zbox<Sizes.N>\n    ()\npublic func main() => ()\n";
+        const string Source = "group Sizes\n    public let N: isize = 2\nstruct Zbox<T>\nfunc g<T is Zbox<Sizes.N>>(x: T)\n    ()\npublic func main() => ()\n";
         Assert.Equal("UnresolvedBinding_Kd", string.Join(' ', ContextualCaptureTest.PublishedRecords(Source).Select(static x => x.Code)));
     }
 

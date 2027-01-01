@@ -34,14 +34,24 @@ public class SoundnessTest
         Assert.Contains("'+gne'", Assert.Throws<InvalidOperationException>(static () => Template.Fill("f() $(+gne)", [])).Message); // A block hole stands alone on its line.
     }
 
-    // A signature declares each Origin once, at its first mention, unless an input or what stands around it gives the name.
+    // A composed signature only names its Origins. Its header declares once those that nothing around it gives; the one input that names an Origin omits it,
+    // and its Name says it elsewhere; an override follows its original; inside a Function Type nothing is omitted (SPEC 15.3.4).
+    [Theory]
+    [InlineData("func f(o: Option<ref{e}/Dc{a: b, z: e}>, k: (ref{b}/i32, ref{o}/i32) -> ref{static}/i32) -> ref{e}/i32", "func f {origin e, origin b} (o: Option<ref{e}/Dc{a: b, z: e}>, k: (ref{b}/i32, ref{o}/i32) -> ref{static}/i32) -> ref{e}/i32")]
+    [InlineData("func f(o: ref{b}/i32, p: uniq/ref{e}/i32)\n    b outlives e", "func f {origin e} (o: ref/i32, p: uniq/ref{e}/i32)\n    o outlives e")]
+    [InlineData("func f(o: ref{b}/i32, p: uniq/ref{e}/i32)\n    g(o, p)", "func f(o: ref/i32, p: uniq/ref/i32)\n    g(o, p)")]
+    [InlineData("struct V {origin c}\n    func f(self: ref{z}/Self, v: V{a}, x: ref{c}/i32) -> ref{z}/V{a}", "struct V {origin c}\n    func f(self: ref/Self, v: V, x: ref{c}/i32) -> ref{self}/V{v.c}")]
+    [InlineData("func f<C is K<ref{b}/i32>>(c: C, o: ref{b}/i32)", "func f<C is K<ref{o}/i32>>(c: C, o: ref/i32)")]
+    [InlineData("func f<s/T>(x: s{a}/T, k: (ref{b}/i32) -> i32)", "func f<s/T> {origin a, origin b} (x: s{a}/T, k: (ref{b}/i32) -> i32)")]
+    [InlineData("func f(p: uniq/ref{e}/i32)\n    e outlives static\noverride func f(p: uniq/ref{e}/i32)\n    ()", "func f {origin e} (p: uniq/ref{e}/i32)\n    e outlives static\noverride func f(p: uniq/ref{e}/i32)\n    ()")]
+    public void AHeaderDeclaresWhatNoNameSays(string named, string written) => Assert.Equal(written, Headers.Write(named));
+
+    // SPEC 8.2.1: a requirement of an ordinary Type parameter stands on it; the other clauses are lines.
     [Fact]
-    public void ASignatureDeclaresItsOriginsOnce()
+    public void ARequirementStandsOnItsParameter()
     {
-        var signature = new Signature { Result = "ref{e}/i32", Visible = { "m" } };
-        signature.Inputs.AddRange([new("o", "Option<ref{e}/Dc{a: b, z: e}>"), new("k", "(ref{b}/i32, ref{o}/i32) -> ref{static}/Rc{m}")]);
-        Assert.Equal("func f(o: Option<ref{origin e}/Dc{a: origin b, z: e}>, k: (ref{b}/i32, ref{o}/i32) -> ref{static}/Rc{m}) -> ref{e}/i32\n    ()", signature.Function("f", "()"));
-        Assert.Equal(["a", "z", "s"], Origins.DeclaredIn("struct M {origin a, origin z}\n    a outlives z\n    func f(x: ref{origin s}/i32)"));
+        var signature = new Signature { Generics = { "s/U", "T" }, Constraints = { "s is ref\nU is Lend", "T is Src\nT.(Src).Item is Lend" }, Relations = { "x outlives y" } };
+        Assert.Equal("func f<s/U, T is Src>()\n    s is ref\n    U is Lend\n    T.(Src).Item is Lend\n    x outlives y\n    ()", signature.Function("f", "()"));
     }
 
     // The writer says with its text what each row states: no two combinations have one text. Of the open twin: the closed one of lent=perCall is that of
@@ -130,16 +140,16 @@ public class SoundnessTest
     public void ATwinStatesTheRelationOrNot()
     {
         var c = Validity.Tables.Complete(Combination.Parse("route=stored"));
-        const string Head = "group G\n    func pick(w: Option<ref{origin z}/(ref{origin a}/i32)>, v: ref{a}/i32, p: uniq/ref{z}/i32)\n        p@follow = v\n" +
-            "    func carry(o: ref{origin b}/i32, p: uniq/ref{origin e}/i32)\n";
-        const string Clause = "        b outlives e\n";
+        const string Head = "group G\n    func pick {origin z, origin a} (w: Option<ref{z}/(ref{a}/i32)>, v: ref{a}/i32, p: uniq/ref{z}/i32)\n        p@follow = v\n";
+        const string Open = "    func carry(o: ref/i32, p: uniq/ref/i32)\n"; // Nothing else names their Origins.
+        const string Related = "    func carry {origin e} (o: ref/i32, p: uniq/ref{e}/i32)\n        o outlives e\n";
         const string Read = "        return slot@follow\n";
-        const string Dies = "        pick(.None, o, p)\n    func outer(p: uniq/ref{origin e}/i32)\n        let short: i32 = 7\n        carry(short@ref, p)\n" +
+        const string Dies = "        pick(.None, o, p)\n    func outer(p: uniq/ref/i32)\n        let short: i32 = 7\n        carry(short@ref, p)\n" +
             "    public func run() -> i32\n        let one: i32 = 1\n        var slot: ref/i32 = one@ref\n        outer(slot@uniq)\n" + Read;
-        Assert.Equal(Head + Dies, TwinWriter.Write(c, Twin.Open, "G"));
-        Assert.Equal(Head + Clause + Dies, TwinWriter.Write(c, Twin.Cut, "G"));
+        Assert.Equal(Head + Open + Dies, TwinWriter.Write(c, Twin.Open, "G"));
+        Assert.Equal(Head + Related + Dies, TwinWriter.Write(c, Twin.Cut, "G"));
         Assert.Equal(
-            Head + Clause + "        pick(.None, o, p)\n    public func run() -> i32\n        let short: i32 = 7\n        let one: i32 = 1\n        var slot: ref/i32 = one@ref\n        carry(short@ref, slot@uniq)\n" + Read,
+            Head + Related + "        pick(.None, o, p)\n    public func run() -> i32\n        let short: i32 = 7\n        let one: i32 = 1\n        var slot: ref/i32 = one@ref\n        carry(short@ref, slot@uniq)\n" + Read,
             TwinWriter.Write(c, Twin.Closed, "G"));
     }
 

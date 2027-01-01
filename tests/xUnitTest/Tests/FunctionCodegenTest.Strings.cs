@@ -43,11 +43,11 @@ public sealed partial class FunctionCodegenTest
     // H.Item is string, as T, ref/T and ref/H.Item, by operators and a Literal Pattern on the same Subject: a guard of their values, each
     // comparison a witness's call (R8-OT), H.Item's through its Contract's requirement.
     private const string IdentityPremised =
-        "func same<T>(a: ref/T, b: ref/T) -> bool\n    T is string\n    return a == b\n" +
-        "func less<T>(a: T, b: T) -> bool\n    T is string\n    return a < b\n" +
-        "func first<T>(v: ref/T) -> i32\n    T is string\n    if v == \"a\" => return 1\n    match v\n        \"b\" => return 2\n        _ => return 3\n" +
+        "func same<T is string>(a: ref/T, b: ref/T) -> bool\n    return a == b\n" +
+        "func less<T is string>(a: T, b: T) -> bool\n    return a < b\n" +
+        "func first<T is string>(v: ref/T) -> i32\n    if v == \"a\" => return 1\n    match v\n        \"b\" => return 2\n        _ => return 3\n" +
         "contract Holder\n    associate Item\nstruct Box\n    Self is Holder\n    associate Holder.Item is string\n" +
-        "func item<H>(a: ref/H.Item, b: ref/H.Item) -> bool\n    H is Holder\n    H.Item is string\n    return a < b\n" +
+        "func item<H is Holder>(a: ref/H.Item, b: ref/H.Item) -> bool\n    H.Item is string\n    return a < b\n" +
         "var x = \"a\"\nvar y = \"b\"\nvar z = \"c\"\nlet h1 = same<string>(x@ref, y@ref)\nlet h2 = less<string>(\"a\", \"b\")\n" +
         "let h3 = first<string>(x@ref)\nlet h4 = first<string>(y@ref)\nlet h5 = first<string>(z@ref)\nlet h6 = item<Box>(x@ref, y@ref)\n" +
         "Console.writeLine(\"\\(h1) \\(h2) \\(h3) \\(h4) \\(h5) \\(h6)\")\n";

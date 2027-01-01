@@ -45,7 +45,7 @@ public class BaseCallBindingTest
     [Fact]
     public void EnclosingBindingsAndFunctionTypeArgumentsUseOrdinaryInference()
     {
-        const string Generic = "open struct Base<T>\n    public func choose<U>(self: ref/Self, value: U) -> U\n        U is Copy\n        return value\nstruct Derived<V> : Base<V>\n    public init() => ()\n    public func read(self: ref/Self) -> i32 => base.choose<i32>(7)\nlet value = Derived<i64>.init()\nrequire value.read() == 7 else => $abort(\"generic\")";
+        const string Generic = "open struct Base<T>\n    public func choose<U is Copy>(self: ref/Self, value: U) -> U\n        return value\nstruct Derived<V> : Base<V>\n    public init() => ()\n    public func read(self: ref/Self) -> i32 => base.choose<i32>(7)\nlet value = Derived<i64>.init()\nrequire value.read() == 7 else => $abort(\"generic\")";
         var c = MinimalEmissionTest.Analyze(Generic);
         ScalarEmissionTest.WriteFixture("BaseCallGeneric", CompilationTestHelper.WriteIr(c), string.Empty);
     }

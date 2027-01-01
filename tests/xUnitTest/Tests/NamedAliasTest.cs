@@ -172,7 +172,7 @@ public class NamedAliasTest
     [InlineData("", "Box<S>.G.C", "Box<S>.G.where()")]
     public void ATargetsConstraintIsCheckedAfterItsLookup(string alias, string contract, string use)
     {
-        var c = Parse(alias + "contract Base0\nstruct Box<T>\n    T is Base0\n    public group G\n        public func where() -> string => \"G\"\n        public contract C: Base0\nstruct S\n    Self is " + contract + "\n    public init() => ()\npublic func main() -> ()\n    Console.writeLine(" + use + ")\n");
+        var c = Parse(alias + "contract Base0\nstruct Box<T is Base0>\n    public group G\n        public func where() -> string => \"G\"\n        public contract C: Base0\nstruct S\n    Self is " + contract + "\n    public init() => ()\npublic func main() -> ()\n    Console.writeLine(" + use + ")\n");
         Assert.True(c.Bind().IsComplete, Describe(c));
     }
 
@@ -369,7 +369,7 @@ public class NamedAliasTest
     [InlineData("alias K = Kimi\nalias O = K.Console\nalias Kimi.Console\nO.writeLine(\"a\")\nwriteLine(\"b\")")]
     [InlineData(
         "alias A = i32\nalias B = (A, A)\nalias C = [2 of A]\nalias D = (B, C)\nalias Deep = Array<Option<(D, Array<Option<(B, [4 of D])>>)>>\nalias Fixed = ref{static}/D\nalias Ask = (D) -> B\n" +
-        "contract Source\n    associate Item\nstruct Numbers\n    Self is Source\n    associate Item is D\nstruct Reader<S>\n    S is Source\n    public alias Items = Array<S.Item>\nalias Part = Reader<Numbers>.Items\n" +
+        "contract Source\n    associate Item\nstruct Numbers\n    Self is Source\n    associate Item is D\nstruct Reader<S is Source>\n    public alias Items = Array<S.Item>\nalias Part = Reader<Numbers>.Items\n" +
         "func f(a: ref/Deep, b: Fixed, c: ref/Reader<Numbers>.Items, d: ref/Part, ask: Ask) -> D => ((1, 2), [3, 4])\nlet n: A = 1\nlet o = Option<D>.None")]
     public void WarmAliasResolutionAllocatesNothing(string source)
     {

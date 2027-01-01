@@ -24,7 +24,7 @@ public partial class TypeDagScalingTest
     public async Task ARecordWritesABoundedTextOfASharedType(int levels, bool whole)
     {
         var source = "struct S0<T>\n    public let v: T\n" + string.Concat(Enumerable.Range(1, levels).Select(static i => $"struct S{i}<T>\n    public let s: S{i - 1}<(T, T)>\n")) +
-            $"func need<T>(x: ref/T)\n    T is Owned\n    return\nfunc f(x: ref/S{levels}<ref{{origin a}}/i32>) => need(x{string.Concat(Enumerable.Repeat(".s", levels))}.v@ref)\npublic func main() => ()\n";
+            $"func need<T is Owned>(x: ref/T)\n    return\nfunc f(x: ref/S{levels}<ref/i32>) => need(x{string.Concat(Enumerable.Repeat(".s", levels))}.v@ref)\npublic func main() => ()\n";
         var cancel = TestContext.Current.CancellationToken;
         var run = Task.Run(() => DiagnosticCorpus.Check(source), cancel);
         Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));

@@ -61,7 +61,7 @@ public class DirectCallFunctionValueBindingTest
         "DirectCallFunctionValue_Kd",
         "raw")]
     [InlineData(
-        "contract Reader\n    unsafe func read(self: ref/Self) -> i32\nfunc use<T>(value: ref/T) -> i32\n    T is Reader\n" +
+        "contract Reader\n    unsafe func read(self: ref/Self) -> i32\nfunc use<T is Reader>(value: ref/T) -> i32\n" +
         "    let f = T.read\n    return 0",
         "DirectCallFunctionValue_Kd",
         "T.read")]
@@ -74,7 +74,7 @@ public class DirectCallFunctionValueBindingTest
     [InlineData("let f = Kimi.Windows.queryPerformanceCounter", "DirectCallFunctionValue_Kd", "Kimi.Windows.queryPerformanceCounter")]
     [InlineData(Native + "    public func value(seed: u32) -> u32 => seed\nlet g: () -> u32 = Native.value", "DirectCallFunctionValue_Kd", "Native.value")]
     [InlineData(
-        Native + "    public func value(seed: u32) -> u32 => seed\nfunc run<F>(action: F) -> u32\n    F is Callable<() -> u32>\n" +
+        Native + "    public func value(seed: u32) -> u32 => seed\nfunc run<F is Callable<() -> u32>>(action: F) -> u32\n" +
         "    return action()\nlet n = run(Native.value)",
         "DirectCallFunctionValue_Kd",
         "Native.value")]
@@ -96,10 +96,10 @@ public class DirectCallFunctionValueBindingTest
     [InlineData("func safe() -> i32 => 1\nlet g: () -> i32 = safe")]
     [InlineData(Native + "let n = Native.value()")]
     [InlineData(Native + "    public func value(seed: u32) -> u32 => seed\nlet g: (u32) -> u32 = Native.value")]
-    [InlineData(Clock + "func item<C>() -> u32\n    C is Clock\n    let now = C.now\n    return now()\nlet n = item<Win>()")]
-    [InlineData(Clock + "func erased<C>() -> u32\n    C is Clock\n    C is Owned\n    let now: () -> u32 = C.now\n    return now()\nlet n = erased<Win>()")]
-    [InlineData(Clock + "func apply(action: () -> u32) -> u32 => action()\nfunc keep<T>(value: T) -> T => value@move\nfunc both<C>() -> u32\n" +
-        "    C is Clock\n    C is Owned\n    let kept = keep(C.now)\n    return apply(C.now) + kept()\nlet n = both<Win>()")]
+    [InlineData(Clock + "func item<C is Clock>() -> u32\n    let now = C.now\n    return now()\nlet n = item<Win>()")]
+    [InlineData(Clock + "func erased<C is Clock and Owned>() -> u32\n    let now: () -> u32 = C.now\n    return now()\nlet n = erased<Win>()")]
+    [InlineData(Clock + "func apply(action: () -> u32) -> u32 => action()\nfunc keep<T>(value: T) -> T => value@move\nfunc both<C is Clock and Owned>() -> u32\n" +
+        "    let kept = keep(C.now)\n    return apply(C.now) + kept()\nlet n = both<Win>()")]
     public void DirectCallsAndSafeAcquisitionKeepTheirBinding(string source)
     {
         // SPEC 7.6, 22.6, 7.7.4: a direct call, a group's other member and a requirement's Function Item, whatever its witness (an

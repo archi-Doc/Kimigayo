@@ -101,7 +101,7 @@ public sealed partial class MirBorrowsTest
     // Writer's drop. (WriterS, whose raw layers stated the slot its Loan keeps, went with raw C C1b-2b: SPEC 5.7, S1-h44.)
     // AnArgumentsStorageEndsWithItsBody's shapes: slot returns storage the body does not own (SPEC 15.6), into which a stored Loan escapes
     // the body; a struct's i32 Field v with its own slot, which a member body finds (SPEC 6.1.1); a Consuming Closure's captures.
-    private const string Slot = "func slot() -> uniq{origin t}/ref{origin s}/i32 => $abort(\"never\")\n";
+    private const string Slot = "func slot {origin t, origin s} () -> uniq{t}/ref{s}/i32 => $abort(\"never\")\n";
     private const string Fielded = "    public let v: i32\n    public init(v: i32) => self.v = v\n    " + Slot;
     private const string Captured = "    var value: i32 = 1\n    let u = value@uniq\n    let n: i32 = 2\n";
 
@@ -840,8 +840,7 @@ public sealed partial class MirBorrowsTest
             public func main() => ()
             """,
         ["site5ParamCopyOk"] = """
-            func site5ParamCopyOk<T>(t: T, t2: T, p: ref/i32)
-                T is Copy
+            func site5ParamCopyOk<T is Copy>(t: T, t2: T, p: ref/i32)
                 var z: i32 = 2
                 var x = (t@move, z@ref)
                 x = (t2@move, p)
@@ -1178,7 +1177,7 @@ public sealed partial class MirBorrowsTest
     {
         var c = MirBuildTest.Compile(
             "struct S {origin a}\n    let r: uniq{a}/i32\n    public init(r: uniq{a}/i32) => self.r = r@move\n    drop\n        self.r@follow = 0\n" +
-            "func lend(o: uniq/Option<S>) => ()\nfunc made<s/T>(like: s/T, r: uniq{origin a}/i32) -> s{a}/Option<Option<S{a}>>\n    s is owner or uniq\n" +
+            "func lend(o: uniq/Option<S>) => ()\nfunc made<s/T>(like: s/T, r: uniq/i32) -> s{r}/Option<Option<S{r}>>\n    s is owner or uniq\n" +
             $"    loop\n        ()\nfunc {form}<s/T>(like: s/T)\n    s is owner or uniq\n    var y = 1\n    match made(like@move, y@uniq)\n{arms}");
         Assert.Equal($"{form}: [{expected}]", $"{form}: [{string.Join("; ", Problems(c, Analyze(c), LoanCodes))}]");
     }
@@ -1187,31 +1186,31 @@ public sealed partial class MirBorrowsTest
     // in the Subject: `y = 2` is valid in an arm whose Case has none, whatever the others leave there, and after the S was moved out; so for
     // a part of a `var` until the ways meet. Each invalid twin has an S there: under `_`, a name, in the other element, where the ways have met.
     [Theory]
-    [InlineData("dNone", "Option<S{a}>", "    match made(y@uniq)\n        .Some(_) => ()\n        .None => y = 2\n", "")]
-    [InlineData("iDWild", "Option<S{a}>", "    match made(y@uniq)\n        .Some(_) => y = 2\n        .None => ()\n", "iDWild: y = 2")]
-    [InlineData("iDNamed", "Option<S{a}>", "    match made(y@uniq)\n        .Some(let s) => y = 2\n        .None => ()\n", "iDNamed: y = 2")]
-    [InlineData("iDGuarded", "Option<S{a}>", "    match made(y@uniq)\n        .None => ()\n        .Some(_) if flag => ()\n        _ => y = 2\n", "iDGuarded: y = 2")]
-    [InlineData("dThird", "Three{a}", "    match made(y@uniq)\n        .A(_) => ()\n        .B(let s) => ()\n        .C => y = 2\n", "")]
-    [InlineData("dMovedOut", "Three{a}", "    match made(y@uniq)\n        .A(let s)\n            consume(s@move)\n            y = 2\n        .B(_) => ()\n        .C => ()\n", "")]
-    [InlineData("iDOther", "Three{a}", "    match made(y@uniq)\n        .A(let s) => consume(s@move)\n        .B(_) => y = 2\n        .C => ()\n", "iDOther: y = 2")]
-    [InlineData("dInner", "Option<Option<S{a}>>", "    match made(y@uniq)\n        .Some(.Some(_)) => ()\n        .Some(.None) => y = 2\n        _ => ()\n", "")]
-    [InlineData("iDInner", "Option<Option<S{a}>>", "    match made(y@uniq)\n        .Some(_) => y = 2\n        .None => ()\n", "iDInner: y = 2")]
-    [InlineData("dElement", "Option<(Option<S{a}>, i32)>", "    match made(y@uniq)\n        .Some((.Some(_), _)) => ()\n        .Some((.None, _)) => y = 2\n        _ => ()\n", "")]
-    [InlineData("iDElement", "Option<(Option<i32>, Option<S{a}>)>", "    match made(y@uniq)\n        .Some((.Some(_), _)) => ()\n        .Some((.None, _)) => y = 2\n        _ => ()\n", "iDElement: y = 2")]
-    [InlineData("dDropped", "Option<Box{a}>", "    match made(y@uniq)\n        .Some(_) => ()\n        .None => y = 2\n", "")]
-    [InlineData("iDDropped", "Option<Box{a}>", "    match made(y@uniq)\n        .Some(_) => y = 2\n        .None => ()\n", "iDDropped: y = 2")]
-    [InlineData("dLoop", "Option<S{a}>", "    var i = 0\n    while i < 3\n        i += 1\n        match made(y@uniq)\n            .Some(_) if flag => continue\n            .Some(_) => ()\n            .None => y = 2\n", "")]
-    [InlineData("dPart", "(S{a}, i32)", "    var p = made(y@uniq)\n    if flag\n        consume(p.0@move)\n        y = 2\n    look()\n", "")]
-    [InlineData("iDPart", "(S{a}, i32)", "    var p = made(y@uniq)\n    if flag\n        y = 2\n    else\n        consume(p.0@move)\n    look()\n", "iDPart: y = 2")]
-    [InlineData("iDJoined", "(S{a}, i32)", "    var p = made(y@uniq)\n    if flag => consume(p.0@move)\n    y = 2\n    look()\n", "iDJoined: y = 2")]
-    [InlineData("iDSecond", "(S{a}, S{a})", "    var p = made(y@uniq)\n    if flag\n        consume(p.0@move)\n        y = 2\n    look()\n", "iDSecond: y = 2")]
+    [InlineData("dNone", "Option<S{r}>", "    match made(y@uniq)\n        .Some(_) => ()\n        .None => y = 2\n", "")]
+    [InlineData("iDWild", "Option<S{r}>", "    match made(y@uniq)\n        .Some(_) => y = 2\n        .None => ()\n", "iDWild: y = 2")]
+    [InlineData("iDNamed", "Option<S{r}>", "    match made(y@uniq)\n        .Some(let s) => y = 2\n        .None => ()\n", "iDNamed: y = 2")]
+    [InlineData("iDGuarded", "Option<S{r}>", "    match made(y@uniq)\n        .None => ()\n        .Some(_) if flag => ()\n        _ => y = 2\n", "iDGuarded: y = 2")]
+    [InlineData("dThird", "Three{r}", "    match made(y@uniq)\n        .A(_) => ()\n        .B(let s) => ()\n        .C => y = 2\n", "")]
+    [InlineData("dMovedOut", "Three{r}", "    match made(y@uniq)\n        .A(let s)\n            consume(s@move)\n            y = 2\n        .B(_) => ()\n        .C => ()\n", "")]
+    [InlineData("iDOther", "Three{r}", "    match made(y@uniq)\n        .A(let s) => consume(s@move)\n        .B(_) => y = 2\n        .C => ()\n", "iDOther: y = 2")]
+    [InlineData("dInner", "Option<Option<S{r}>>", "    match made(y@uniq)\n        .Some(.Some(_)) => ()\n        .Some(.None) => y = 2\n        _ => ()\n", "")]
+    [InlineData("iDInner", "Option<Option<S{r}>>", "    match made(y@uniq)\n        .Some(_) => y = 2\n        .None => ()\n", "iDInner: y = 2")]
+    [InlineData("dElement", "Option<(Option<S{r}>, i32)>", "    match made(y@uniq)\n        .Some((.Some(_), _)) => ()\n        .Some((.None, _)) => y = 2\n        _ => ()\n", "")]
+    [InlineData("iDElement", "Option<(Option<i32>, Option<S{r}>)>", "    match made(y@uniq)\n        .Some((.Some(_), _)) => ()\n        .Some((.None, _)) => y = 2\n        _ => ()\n", "iDElement: y = 2")]
+    [InlineData("dDropped", "Option<Box{r}>", "    match made(y@uniq)\n        .Some(_) => ()\n        .None => y = 2\n", "")]
+    [InlineData("iDDropped", "Option<Box{r}>", "    match made(y@uniq)\n        .Some(_) => y = 2\n        .None => ()\n", "iDDropped: y = 2")]
+    [InlineData("dLoop", "Option<S{r}>", "    var i = 0\n    while i < 3\n        i += 1\n        match made(y@uniq)\n            .Some(_) if flag => continue\n            .Some(_) => ()\n            .None => y = 2\n", "")]
+    [InlineData("dPart", "(S{r}, i32)", "    var p = made(y@uniq)\n    if flag\n        consume(p.0@move)\n        y = 2\n    look()\n", "")]
+    [InlineData("iDPart", "(S{r}, i32)", "    var p = made(y@uniq)\n    if flag\n        y = 2\n    else\n        consume(p.0@move)\n    look()\n", "iDPart: y = 2")]
+    [InlineData("iDJoined", "(S{r}, i32)", "    var p = made(y@uniq)\n    if flag => consume(p.0@move)\n    y = 2\n    look()\n", "iDJoined: y = 2")]
+    [InlineData("iDSecond", "(S{r}, S{r})", "    var p = made(y@uniq)\n    if flag\n        consume(p.0@move)\n        y = 2\n    look()\n", "iDSecond: y = 2")]
     public void ADropUsesALoanOnlyWhereItsPartMayBe(string form, string type, string body, string expected)
     {
         var c = MirBuildTest.Compile(
             "struct S {origin a}\n    let r: uniq{a}/i32\n    public init(r: uniq{a}/i32) => self.r = r@move\n    drop\n        self.r@follow = 0\n" +
             "enum Three {origin a}\n    A(S{a})\n    B(S{a})\n    C\nstruct Box {origin a}\n    let s: Option<S{a}>\n" +
             "    public init(s: Option<S{a}>) => self.s = s@move\n    drop => ()\nfunc consume<T>(value: T) => ()\nfunc look() => ()\n" +
-            $"func made(r: uniq{{origin a}}/i32) -> {type}\n    loop\n        ()\nfunc {form}(flag: bool)\n    var y = 1\n{body}");
+            $"func made(r: uniq/i32) -> {type}\n    loop\n        ()\nfunc {form}(flag: bool)\n    var y = 1\n{body}");
         Assert.Equal($"{form}: [{expected}]", $"{form}: [{string.Join("; ", Problems(c, Analyze(c), LoanCodes))}]");
     }
 
@@ -1339,7 +1338,7 @@ public sealed partial class MirBorrowsTest
             "litScopeBad", "dictReassignBad", "dictKeyReassignBad", "fixedReassignBad", "arrClearBad", "keyParamBad", "derefOk",
             "derefBad", "rr2v", "rr2td", "adX2v"];
         const string Parts = "struct S {origin a}\n    let r: uniq{a}/i32\n    public init(r: uniq{a}/i32) => self.r = r@move\n" +
-            "    drop => self.r@follow = 0\nfunc made(r: uniq{origin a}/i32) -> Option<S{a}> => .Some(S.init(r))\n" +
+            "    drop => self.r@follow = 0\nfunc made(r: uniq/i32) -> Option<S{r}> => .Some(S.init(r))\n" +
             "func main()\n    var y = 1\n    match made(y@uniq)\n        .Some(_) => y = 2\n        .None => y = 3\nmain()\n"; // A1's second solve (PLAN G4138).
         foreach (var source in new[] { DropShapes + string.Concat(forms.Select(static x => Form(DropForms, x))) + "public func main() => ()\n", Erased(Form(ErasedForms, "fnPairSafeLiveBad")), Parts })
         {

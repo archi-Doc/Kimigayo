@@ -53,7 +53,7 @@ public class NestedTypeParseTest
     [Fact]
     public void UngroupedOriginBelongsOnlyToTheOutermostLayer()
     {
-        var outer = Assert.IsType<TypeSemanticsKoto>(ParseParameterType("ref{origin outer}/uniq/T"));
+        var outer = Assert.IsType<TypeSemanticsKoto>(ParseParameterType("ref{outer}/uniq/T"));
         var inner = Assert.IsType<TypeSemanticsKoto>(outer.Type);
         Assert.Equal(SemanticsKind.Ref, outer.SemanticsKind);
         Assert.Equal("outer", outer.OriginName);

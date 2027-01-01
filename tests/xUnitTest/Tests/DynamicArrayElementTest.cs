@@ -109,10 +109,10 @@ public class DynamicArrayElementTest
         var type = "(i32, i32)";
         for (var j = 2; j <= k; j++)
         {
-            type = $"([2 of uniq{{{(j == k ? "origin a" : "a")}}}/{type}], i32)";
+            type = $"([2 of uniq{{a}}/{type}], i32)";
         }
 
-        var source = $"func put(r: uniq/{type})\n    let u = r{string.Concat(Enumerable.Repeat(".0[0]", k - 1))}.0@uniq\npublic func main() => ()\n";
+        var source = $"func put {{origin a}} (r: uniq/{type})\n    let u = r{string.Concat(Enumerable.Repeat(".0[0]", k - 1))}.0@uniq\npublic func main() => ()\n";
         Assert.Empty(DiagnosticCorpus.Check(source).Diagnostics);
     }
 
@@ -224,11 +224,11 @@ public class DynamicArrayElementTest
         var type = "(i32, i32)";
         for (var j = 2; j <= k; j++)
         {
-            type = $"(uniq{{{(j == k ? "origin a" : "a")}}}/{type}, i32)";
+            type = $"(uniq{{a}}/{type}, i32)";
         }
 
         var place = "r" + string.Concat(Enumerable.Repeat(".0", k));
-        return $"func put(r: uniq/{type})\n    " + (use == "write" ? place + " = 9" : "let u = " + place + "@uniq") + "\n";
+        return $"func put {{origin a}} (r: uniq/{type})\n    " + (use == "write" ? place + " = 9" : "let u = " + place + "@uniq") + "\n";
     }
 
     // `q.x[0]...x[0] = 9` through `var q = s@move` (write), `s.x[0]...x[0]` returned (read) or `s.x[t.b[0].v]...x[t.b[0].v]` (keyed),
@@ -253,11 +253,10 @@ public class DynamicArrayElementTest
         var type = inline ? "((i32, i32), i32)" : "(i32, i32)";
         for (var j = 2; j <= k; j++)
         {
-            var origin = j == k ? "origin a" : "a";
-            type = inline ? $"((Array<uniq{{{origin}}}/{type}>, i32), i32)" : $"(Array<uniq{{{origin}}}/{type}>, i32)";
+            type = inline ? $"((Array<uniq{{a}}/{type}>, i32), i32)" : $"(Array<uniq{{a}}/{type}>, i32)";
         }
 
         var place = "r" + string.Concat(Enumerable.Repeat(inline ? ".0.0[0]" : ".0[0]", k - 1)) + (inline ? ".0.0" : ".0");
-        return $"func put(r: uniq/{type})\n    " + (use == "write" ? place + " = 9" : "let u = " + place + "@uniq") + "\n";
+        return $"func put {{origin a}} (r: uniq/{type})\n    " + (use == "write" ? place + " = 9" : "let u = " + place + "@uniq") + "\n";
     }
 }

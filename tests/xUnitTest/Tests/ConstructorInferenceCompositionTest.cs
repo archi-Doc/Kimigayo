@@ -9,7 +9,7 @@ namespace XunitTest;
 
 public class ConstructorInferenceCompositionTest
 {
-    private const string Associated = "contract C\n    associate Element\nstruct Key\n    Self is C\n    associate C.Element is i32\nstruct Tag<T>\n    public init() => ()\nstruct Holder<T>\n    T is C\n    public init(value: T.Element, witness: Tag<T>) => ()\n";
+    private const string Associated = "contract C\n    associate Element\nstruct Key\n    Self is C\n    associate C.Element is i32\nstruct Tag<T>\n    public init() => ()\nstruct Holder<T is C>\n    public init(value: T.Element, witness: Tag<T>) => ()\n";
 
     [Theory]
     [InlineData(false)]
@@ -31,7 +31,7 @@ public class ConstructorInferenceCompositionTest
     [InlineData("struct Box<T, F>\n    public init(action: F)\n        F is Callable<() -> T>\n        ()\nfunc answer() -> i32 => 42\nlet a = Box.init(answer)")]
     [InlineData("struct Box<T, F>\n    public init(action: F)\n        F is Callable<() -> T>\n        ()\nlet a = Box.init(func () -> i32 => 42)")]
     [InlineData(Associated + "let witness = Tag<Key>.init()\nlet h = Holder.init(42, witness@move)")]
-    [InlineData("struct Outer<A>\n    A is Copy\n    public struct Inner<B>\n        public init(first: A, second: B) => ()\nlet v = Outer<i32>.Inner.init(42, true)")]
+    [InlineData("struct Outer<A is Copy>\n    public struct Inner<B>\n        public init(first: A, second: B) => ()\nlet v = Outer<i32>.Inner.init(42, true)")]
     [InlineData("open struct Base<T>\n    public init(value: T) => ()\nstruct Derived<T>: Base<T>\n    public init(value: T): base(value@move) => ()\nlet d = Derived.init(42)")]
     public void ConstructorSlotsComposeWithExistingStructuralEvidence(string source)
     {

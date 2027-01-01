@@ -18,9 +18,9 @@ public partial class TypeDagScalingTest
         static long Work(int calls, int premises)
         {
             var names = Enumerable.Range(0, premises).ToArray();
-            var program = "contract Kind\n    associate Part{origin s}\n    func count(part: Self.Part{origin s}) -> i32\n" +
-                $"func f<P>({string.Join(", ", names.Select(static i => $"r{i}: ref{{origin a{i}}}/i32"))}) -> i32\n    P is Kind\n" +
-                string.Concat(names.Select(static i => $"    P.(Kind).Part{{a{i}}} is ref{{a{i}}}/i32\n")) +
+            var program = "contract Kind\n    associate Part{origin s}\n    func count {origin s} (part: Self.Part{s}) -> i32\n" +
+                $"func f<P is Kind>({string.Join(", ", names.Select(static i => $"r{i}: ref/i32"))}) -> i32\n" +
+                string.Concat(names.Select(static i => $"    P.(Kind).Part{{r{i}}} is ref{{r{i}}}/i32\n")) +
                 string.Concat(Enumerable.Range(0, calls).Select(static i => $"    let n{i} = P.count(r{i % 8})\n")) + "    return 0\npublic func main() => ()\n";
             var c = MinimalEmissionTest.Analyze(program);
             Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));

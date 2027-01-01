@@ -18,12 +18,12 @@ public sealed partial class MirBorrowsTest
             public var link: uniq{a}/E
             public init(link: uniq{a}/E) => self.link = link@move
         group Past
-            public func make<E>(link: uniq{origin a}/uniq{origin b}/E) -> HeldCell<E>{a}
+            public func make<E>(link: uniq/uniq/E) -> HeldCell<E>{link}
                 return HeldCell<E>.init(link: link@follow@follow@uniq)
-            public func swapOut<E>(link: uniq{origin a}/E, with: E) -> (E, uniq{a}/E)
+            public func swapOut<E>(link: uniq/E, with: E) -> (E, uniq{link}/E)
                 let old = link@follow@exchange(with@move)
                 return (old@move, link)
-        func passBoth(item: (uniq{origin l}/uniq{origin q}/i32, uniq{origin p}/uniq{q}/i32)) -> (uniq{l}/uniq{q}/i32, uniq{p}/uniq{q}/i32)
+        func passBoth {origin l, origin q, origin p} (item: (uniq{l}/uniq{q}/i32, uniq{p}/uniq{q}/i32)) -> (uniq{l}/uniq{q}/i32, uniq{p}/uniq{q}/i32)
             return item@move
         func hold<F>(f: F) -> F => f@move
 
@@ -47,8 +47,7 @@ public sealed partial class MirBorrowsTest
                 "swapBad: v@follow = x",
             ],
             Problems(RetainedShapes + """
-                func pastBad<T>(value: uniq{origin q}/T, other: uniq{origin p}/uniq{q}/T, x: T) -> ()
-                    T is Copy
+                func pastBad<T is Copy> {origin q} (value: uniq{q}/T, other: uniq/uniq{q}/T, x: T) -> ()
                     var v = value@move
                     var slot = other@move
                     var cell = Past.make(slot@uniq)
@@ -56,30 +55,29 @@ public sealed partial class MirBorrowsTest
                     cell.link@follow = child@move
                     _ = slot@follow
                     v@follow = x
-                func secondBad<T>(value: uniq{origin q}/T, other: uniq{origin p}/uniq{q}/T, x: T) -> ()
-                    T is Copy
+                func secondBad<T is Copy> {origin q} (value: uniq{q}/T, other: uniq/uniq{q}/T, x: T) -> ()
                     var v = value@move
                     var slot = other@move
-                    var box = HeldBox<uniq/uniq{p}/uniq{q}/T>.init(item: slot@uniq)
+                    var box = HeldBox<uniq/uniq{other}/uniq{q}/T>.init(item: slot@uniq)
                     let child = v
                     box.item@follow@follow = child@move
                     _ = slot@follow
                     v@follow = x
-                func movedBad(value: uniq{origin q}/i32, other: uniq{origin p}/uniq{q}/i32, x: i32) -> ()
+                func movedBad {origin q} (value: uniq{q}/i32, other: uniq/uniq{q}/i32, x: i32) -> ()
                     var v = value@move
                     var slot = other@move
-                    var box = HeldBox<uniq{p}/uniq{q}/i32>.init(item: slot@move)
+                    var box = HeldBox<uniq{other}/uniq{q}/i32>.init(item: slot@move)
                     let child = v
                     box.item@follow = child@move
                     v@follow = x
-                func reborrowBad(value: uniq{origin q}/i32, other: uniq{origin p}/uniq{q}/i32, x: i32) -> ()
+                func reborrowBad {origin q} (value: uniq{q}/i32, other: uniq/uniq{q}/i32, x: i32) -> ()
                     var v = value@move
                     var slot = other@move
                     var cell = HeldCell<uniq{q}/i32>.init(link: slot@follow@uniq)
                     let child = v
                     cell.link@follow = child@move
                     v@follow = x
-                func tupleBad(value: uniq{origin q}/i32, w: uniq{q}/i32, w2: uniq{origin p}/uniq{q}/i32, x: i32) -> ()
+                func tupleBad {origin q} (value: uniq{q}/i32, w: uniq{q}/i32, w2: uniq/uniq{q}/i32, x: i32) -> ()
                     var v = value@move
                     var local = w@move
                     var t = (local@uniq, w2@move)
@@ -87,7 +85,7 @@ public sealed partial class MirBorrowsTest
                     let child = v
                     kept.1@follow = child@move
                     v@follow = x
-                func pairBad<s/T>(value: s{origin q}/T, other: uniq{origin p}/s{q}/T, x: T) -> ()
+                func pairBad<s/T> {origin q} (value: s{q}/T, other: uniq/s{q}/T, x: T) -> ()
                     s is owner or uniq
                     T is Copy
                     var v = value@move
@@ -97,7 +95,7 @@ public sealed partial class MirBorrowsTest
                     cell.link@follow = child@move
                     _ = slot@follow
                     v@follow = x
-                func escapedBad(value: uniq{origin q}/i32, other: uniq{q}/i32, out: uniq{origin p}/uniq{q}/i32, x: i32) -> ()
+                func escapedBad {origin q} (value: uniq{q}/i32, other: uniq{q}/i32, out: uniq/uniq{q}/i32, x: i32) -> ()
                     var v = value@move
                     var slot = other@move
                     var cell = HeldCell<uniq{q}/i32>.init(link: slot@uniq)
@@ -105,7 +103,7 @@ public sealed partial class MirBorrowsTest
                     cell.link@follow = child@move
                     out@follow = slot@move
                     v@follow = x
-                func usedBad(value: uniq{origin q}/i32, other: uniq{q}/i32, x: i32) -> uniq{q}/i32
+                func usedBad {origin q} (value: uniq{q}/i32, other: uniq{q}/i32, x: i32) -> uniq{q}/i32
                     var v = value@move
                     var slot = other@move
                     var cell = HeldCell<uniq{q}/i32>.init(link: slot@uniq)
@@ -113,7 +111,7 @@ public sealed partial class MirBorrowsTest
                     cell.link@follow = child@move
                     v@follow = x
                     return slot@move
-                func swapBad(value: uniq{origin q}/i32, other: Option<uniq{origin p}/uniq{q}/i32>, x: i32) -> ()
+                func swapBad {origin q} (value: uniq{q}/i32, other: Option<uniq/uniq{q}/i32>, x: i32) -> ()
                     var v = value@move
                     var slot = other@move
                     var pair = Past.swapOut(slot@uniq, .None)
@@ -162,8 +160,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("U", "z", "v@move", true, "")]
     [InlineData("ref/U", "z@follow", "v@ref", false, "values@follow[0] = 77")]
     [InlineData("ref/U", "z@follow", "v@ref", true, "")]
-    [InlineData("R<U>{origin l}", "z.d@follow", "R<V>.init(v@ref)", false, "values@follow[0] = 77")]
-    [InlineData("R<U>{origin l}", "z.d@follow", "R<V>.init(v@ref)", true, "")]
+    [InlineData("R<U>", "z.d@follow", "R<V>.init(v@ref)", false, "values@follow[0] = 77")]
+    [InlineData("R<U>", "z.d@follow", "R<V>.init(v@ref)", true, "")]
     public void ACallKeepsWhatAnAbstractArgumentCarries(string input, string part, string argument, bool late, string subject)
     {
         var (gone, write, use) = (argument == "v@move" ? string.Empty : "    eat(v@move)\n", "    values@follow[0] = 77\n", "    eat(k)\n");
@@ -172,8 +170,8 @@ public sealed partial class MirBorrowsTest
             Records(
                 "func eat<T>(t: T) => ()\nstruct R<T> {origin b}\n    public let d: ref{b}/T\n    public init(d: ref{b}/T) => self.d = d\n" +
                 "contract Into\n    func into(self: ref/Self, w: Option<ref{x}/Self>, x: ref/i32) -> ref{x}/i32\ncontract Mk<T>\n    func mk(v: T) -> Self\n" +
-                $"func gc<U>(x: ref{{origin q}}/i32, w: Option<R<U>{{q}}>, z: {input}) -> ref{{q}}/i32\n    U is Into\n    return {part}.into(.None, x)\n" +
-                "func use<V>(values: uniq{origin b}/Array<i32>, x: ref{b}/i32)\n    V is Into\n    V is Mk<ref{b}/i32>\n" +
+                $"func gc<U is Into> {{origin q}} (x: ref{{q}}/i32, w: Option<R<U>{{q}}>, z: {input}) -> ref{{q}}/i32\n    return {part}.into(.None, x)\n" +
+                "func use<V is Into and Mk<ref{b}/i32>> {origin b} (values: uniq{b}/Array<i32>, x: ref{b}/i32)\n" +
                 $"    let v = V.mk(values@follow[0]@ref)\n    let k = gc<V>(x, .None, {argument})\n{gone}{(late ? use + write : write + use)}public func main() => ()\n"));
     }
 
@@ -182,15 +180,15 @@ public sealed partial class MirBorrowsTest
     // or the caller's at a call of itself states it, and where a Closure captures the part by `ref` or `uniq`; what the result could hold
     // (the former ownedCapture, O-907) is not asked. Before rule R each row with the clause, but the by-value capture, had a record.
     [Theory]
-    [InlineData("func g<U>(x: ref{origin q}/i32, z: U) -> ref{q}/i32\n    U is Owned\n    let c = func [z@ref] (y: ref{q}/i32) -> ref{q}/i32 => y\n    return c(x)\n", "")]
-    [InlineData("func g<U>(x: ref{origin q}/i32, z: U) -> ref{q}/i32\n    let c = func [z@ref] (y: ref{q}/i32) -> ref{q}/i32 => y\n    return c(x)\n", "")]
-    [InlineData("func g<U>(x: ref{origin q}/i32, z: U) -> ref{q}/i32\n    U is Owned\n    let c = func [z@move] (y: ref{q}/i32) -> ref{q}/i32 => y\n    return c(x)\n", "")]
-    [InlineData("func g<U>(x: ref{origin q}/i32, z: U) -> ref{q}/i32\n    U is Owned\n    var a = z@move\n    let c = func [a@uniq] (y: ref{q}/i32) -> ref{q}/i32 => y\n    return c(x)\n", "")]
-    [InlineData("func rd<U>(b: ref/Two<U>{origin c}, x: ref{origin q}/i32) -> ref{q}/i32\n    U is Owned\n    return x\nfunc g<U>(u: U, m: uniq/i32, x: ref/i32)\n    U is Owned\nBODY", "")]
-    [InlineData("func rd<U>(b: ref/Two<U>{origin c}, x: ref{origin q}/i32) -> ref{q}/i32 => x\nfunc g<U>(u: U, m: uniq/i32, x: ref/i32)\n    U is Owned\nBODY", "")]
-    [InlineData("func rd<U>(b: ref/Two<U>{origin c}, x: ref{origin q}/i32) -> ref{q}/i32 => x\nfunc g<U>(u: U, m: uniq/i32, x: ref/i32)\nBODY", "")]
-    [InlineData("func rd<W, U>(b: ref/Two<W>{origin c}, x: ref{origin q}/i32, u: U, m: uniq/i32) -> ref{q}/i32\n    U is Owned\n    var w = 3\n    let t = Two<U>.init(u@move, m@follow@ref)\n    let k = rd<U, i32>(t@ref, x, 0, w@uniq)\n    eat(t@move)\n    m@follow = 2\n    eat(k)\n    return x\n", "")]
-    [InlineData("func rd<W, U>(b: ref/Two<W>{origin c}, x: ref{origin q}/i32, u: U, m: uniq/i32) -> ref{q}/i32\n    var w = 3\n    let t = Two<U>.init(u@move, m@follow@ref)\n    let k = rd<U, i32>(t@ref, x, 0, w@uniq)\n    eat(t@move)\n    m@follow = 2\n    eat(k)\n    return x\n", "")]
+    [InlineData("func g<U is Owned>(x: ref/i32, z: U) -> ref{x}/i32\n    let c = func [z@ref] (y: ref{x}/i32) -> ref{x}/i32 => y\n    return c(x)\n", "")]
+    [InlineData("func g<U>(x: ref/i32, z: U) -> ref{x}/i32\n    let c = func [z@ref] (y: ref{x}/i32) -> ref{x}/i32 => y\n    return c(x)\n", "")]
+    [InlineData("func g<U is Owned>(x: ref/i32, z: U) -> ref{x}/i32\n    let c = func [z@move] (y: ref{x}/i32) -> ref{x}/i32 => y\n    return c(x)\n", "")]
+    [InlineData("func g<U is Owned>(x: ref/i32, z: U) -> ref{x}/i32\n    var a = z@move\n    let c = func [a@uniq] (y: ref{x}/i32) -> ref{x}/i32 => y\n    return c(x)\n", "")]
+    [InlineData("func rd<U is Owned>(b: ref/Two<U>, x: ref/i32) -> ref{x}/i32\n    return x\nfunc g<U is Owned>(u: U, m: uniq/i32, x: ref/i32)\nBODY", "")]
+    [InlineData("func rd<U>(b: ref/Two<U>, x: ref/i32) -> ref{x}/i32 => x\nfunc g<U is Owned>(u: U, m: uniq/i32, x: ref/i32)\nBODY", "")]
+    [InlineData("func rd<U>(b: ref/Two<U>, x: ref/i32) -> ref{x}/i32 => x\nfunc g<U>(u: U, m: uniq/i32, x: ref/i32)\nBODY", "")]
+    [InlineData("func rd<W, U is Owned>(b: ref/Two<W>, x: ref/i32, u: U, m: uniq/i32) -> ref{x}/i32\n    var w = 3\n    let t = Two<U>.init(u@move, m@follow@ref)\n    let k = rd<U, i32>(t@ref, x, 0, w@uniq)\n    eat(t@move)\n    m@follow = 2\n    eat(k)\n    return x\n", "")]
+    [InlineData("func rd<W, U>(b: ref/Two<W>, x: ref/i32, u: U, m: uniq/i32) -> ref{x}/i32\n    var w = 3\n    let t = Two<U>.init(u@move, m@follow@ref)\n    let k = rd<U, i32>(t@ref, x, 0, w@uniq)\n    eat(t@move)\n    m@follow = 2\n    eat(k)\n    return x\n", "")]
     public void ACallKeepsWhatAnOwnedPartCarries(string program, string records)
         => Assert.Equal(records, Records(
             "func eat<T>(t: T) => ()\nstruct Two<U> {origin c}\n    public var u: U\n    public var r: ref{c}/i32\n    public init(u: U, r: ref{c}/i32)\n        self.u = u@move\n        self.r = r\n" +

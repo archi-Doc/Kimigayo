@@ -7,7 +7,7 @@ namespace XunitTest;
 
 public class AssociatedLendingStepTest
 {
-    private const string Declarations = "contract Lending\n    associate Item{origin step} is ref{step}/i32\n    func next(self: uniq{origin step}/Self) -> Self.Item{step}\nstruct Counter\n    Self is Lending\n    var value: i32 = 0\n    public init() => ()\n    public func next(self: uniq{origin step}/Self) -> ref{step}/i32\n        self.value += 1\n        return self.value@ref\nfunc advance<T>(iterator: uniq{origin step}/T) -> T.(Lending).Item{step}\n    T is Lending\n    return iterator.next()\n";
+    private const string Declarations = "contract Lending\n    associate Item{origin step} is ref{step}/i32\n    func next(self: uniq/Self) -> Self.Item{self}\nstruct Counter\n    Self is Lending\n    var value: i32 = 0\n    public init() => ()\n    public func next(self: uniq/Self) -> ref{self}/i32\n        self.value += 1\n        return self.value@ref\nfunc advance<T is Lending>(iterator: uniq/T) -> T.(Lending).Item{iterator}\n    return iterator.next()\n";
 
     [Theory]
     [InlineData(false)]

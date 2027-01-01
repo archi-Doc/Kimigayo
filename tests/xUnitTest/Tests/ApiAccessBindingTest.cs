@@ -17,15 +17,15 @@ public class ApiAccessBindingTest
     [InlineData("struct Hidden\npublic group Api\n    public func expose(value: (i32, [1 of Hidden])) => ()")]
     [InlineData("struct Hidden\npublic struct Box<T>\npublic group Api\n    public func expose(value: Box<Hidden>) => ()")]
     [InlineData("struct Hidden\npublic group Api\n    public func expose(value: (Hidden) -> ()) => ()")]
-    [InlineData("contract Hidden\npublic group Api\n    public func expose<T>(value: T)\n        T is Hidden\n        ()")]
-    [InlineData("struct Hidden\npublic group Api\n    public func expose<T>(value: T)\n        T is Hidden\n        ()")]
+    [InlineData("contract Hidden\npublic group Api\n    public func expose<T is Hidden>(value: T)\n        ()")]
+    [InlineData("struct Hidden\npublic group Api\n    public func expose<T is Hidden>(value: T)\n        ()")]
     [InlineData("public group Api\n    private struct Hidden\n    internal func expose(value: Hidden) => ()")]
     [InlineData("internal struct Hidden\npublic open struct Base\n    protected func expose(value: Hidden) => ()")]
     [InlineData("public group Api\n    private struct Hidden\n    public open struct Base\n        protected func expose(value: Hidden) => ()")]
     [InlineData("public group Api\n    private struct Hidden\n    public open struct Base\n        private protected func expose(value: Hidden) => ()")]
     [InlineData("struct Hidden\npublic func main(value: Hidden) => ()")] // The one root function that is public (SPEC 6.1.1).
     [InlineData("struct Hidden\npublic func main() -> Hidden => loop => ()")]
-    [InlineData("contract Hidden\npublic func main<T>(value: T)\n    T is Hidden\n    ()")]
+    [InlineData("contract Hidden\npublic func main<T is Hidden>(value: T)\n    ()")]
     [InlineData("public contract C\n    associate Item\nstruct Hidden\n    Self is C\n    associate C.Item is i32\npublic func main(value: Hidden.(C).Item) => ()")] // Its qualifier, though the Type is i32.
     public void PublicFunctionApisCannotExposeRestrictedTypes(string source)
     {
@@ -48,7 +48,7 @@ public class ApiAccessBindingTest
     [InlineData("internal struct Hidden\ninternal open struct Base\n    protected func use(value: Hidden) => ()")]
     [InlineData("struct Hidden\npublic open struct Base\n    private func use(value: Hidden) => ()")]
     [InlineData("public group Api\n    private struct Hidden\n    public open struct Base\n        private func use(value: Hidden) => ()")]
-    [InlineData("public struct Shown\npublic contract Seen\npublic func main<T>(value: ref/T, shown: Shown)\n    T is Seen\n    ()")]
+    [InlineData("public struct Shown\npublic contract Seen\npublic func main<T is Seen>(value: ref/T, shown: Shown)\n    ()")]
     public void EffectiveContainersAndSymbolicParametersKeepValidApis(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -56,12 +56,12 @@ public class ApiAccessBindingTest
     }
 
     [Theory]
-    [InlineData("contract Hidden\npublic struct Api<T>\n    T is Hidden", false)]
-    [InlineData("struct Hidden\npublic struct Api<T>\n    T is Hidden", false)]
-    [InlineData("contract Hidden\npublic enum Api<T>\n    T is Hidden\n    Empty", false)]
-    [InlineData("contract Hidden\nstruct Api<T>\n    T is Hidden", true)]
+    [InlineData("contract Hidden\npublic struct Api<T is Hidden>", false)]
+    [InlineData("struct Hidden\npublic struct Api<T is Hidden>", false)]
+    [InlineData("contract Hidden\npublic enum Api<T is Hidden>\n    Empty", false)]
+    [InlineData("contract Hidden\nstruct Api<T is Hidden>", true)]
     [InlineData("contract Hidden\npublic struct Api\n    Self is Hidden", true)]
-    [InlineData("public struct Api<T>\n    T is Copy", true)]
+    [InlineData("public struct Api<T is Copy>", true)]
     public void GenericDeclarationConstraintsUseTheDeclarationDomain(string source, bool valid)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -119,7 +119,7 @@ public class ApiAccessBindingTest
     [Theory]
     [InlineData("open struct X\n    protected open struct Y\n        public init() => ()\n    public init() => ()\nstruct D: X\n    public init() => ()\n    struct E: X.Y\n        public init() => ()")] // p2
     [InlineData("open struct X\n    protected struct Y\n        public func q(self) -> i32 => 1\n        public init() => ()\n    public init() => ()")] // ra3
-    [InlineData("contract K<T>\ncontract HasBase\n    associate Parent\nstruct Source\n    Self is HasBase\n    associate HasBase.Parent is Q\nopen struct Q: R\n    protected open struct N\n        public init() => ()\n    public init() => ()\nopen struct R\n    private open struct N\n        public func far(self) -> i32 => 2\n        public init() => ()\n    public init() => ()\n    struct T: Q\n        public init(): base() => ()\n        func h<X>(self, x: ref/X) -> i32\n            X is K<Q.N>\n            return 1")] // rx1c
+    [InlineData("contract K<T>\ncontract HasBase\n    associate Parent\nstruct Source\n    Self is HasBase\n    associate HasBase.Parent is Q\nopen struct Q: R\n    protected open struct N\n        public init() => ()\n    public init() => ()\nopen struct R\n    private open struct N\n        public func far(self) -> i32 => 2\n        public init() => ()\n    public init() => ()\n    struct T: Q\n        public init(): base() => ()\n        func h<X is K<Q.N>>(self, x: ref/X) -> i32\n            return 1")] // rx1c
     [InlineData("public open struct S\n    protected struct Y\n        public init() => ()\n    protected func make() -> Y => Y.init()\n    public init() => ()")] // w1
     [InlineData("public struct S\n    private struct Y\n        public init() => ()\n    protected func make() -> Y => Y.init()\n    public init() => ()")] // w6
     [InlineData("public open struct C\n    protected struct Y\n        public init() => ()\n    public init() => ()\npublic open struct S: C\n    public init(): base() => ()\n    protected func make() -> C.Y => C.Y.init()")] // w7
@@ -142,7 +142,7 @@ public class ApiAccessBindingTest
     [InlineData("public struct S\n    private struct Y\n        public init() => ()\n    public func make() -> Y => Y.init()\n    public init() => ()", "InaccessibleBinding_Kd", 4)] // w6c
     [InlineData("public open struct C\n    protected struct Y\n        public init() => ()\n    public init() => ()\npublic open struct S: C\n    public init(): base() => ()\n    protected internal func make() -> C.Y => C.Y.init()", "InaccessibleBinding_Kd", 7)] // w7c
     [InlineData("internal struct Secret\n    public init() => ()\npublic open struct S\n    protected func make() -> Secret => Secret.init()\n    public init() => ()", "InaccessibleBinding_Kd", 4)] // w8c
-    [InlineData("contract K<T>\nopen struct Q\n    protected open struct N\n        public init() => ()\n    public init() => ()\nstruct T2\n    public init() => ()\n    func h<X>(self, x: ref/X) -> i32\n        X is K<Q.N>\n        return 1", "InaccessibleBinding_Kd", 9)] // w9c
+    [InlineData("contract K<T>\nopen struct Q\n    protected open struct N\n        public init() => ()\n    public init() => ()\nstruct T2\n    public init() => ()\n    func h<X is K<Q.N>>(self, x: ref/X) -> i32\n        return 1", "InaccessibleBinding_Kd", 8)] // w9c
     [InlineData("contract HasItem\n    associate Item\nopen struct Q\n    protected open struct N\n        public init() => ()\n    public init() => ()\nstruct T: Q\n    Self is HasItem\n    associate HasItem.Item is Q.N\n    public init(): base() => ()", "InaccessibleBinding_Kd", 8)] // w10
     [InlineData("contract HasItem\n    associate Item\ncontract HasBase\n    associate Parent\nstruct Source\n    Self is HasBase\n    associate HasBase.Parent is Q\nopen struct Q: R\n    protected open struct N\n        public init() => ()\n    public init() => ()\nopen struct R\n    private open struct N\n        public func far(self) -> i32 => 2\n        public init() => ()\n    public init() => ()\n    struct T: Q\n        Self is HasItem\n        associate HasItem.Item is Q.N\n        public init(): base() => ()", "InaccessibleBinding_Kd", 18)] // rx1d
     [InlineData("public open struct C\n    private protected struct T\n        public init() => ()\n    public init() => ()\npublic open struct S: C\n    public init(): base() => ()\n    protected func f(t: C.T) => ()", "InaccessibleBinding_Kd", 7)] // x1c
@@ -171,7 +171,7 @@ public class ApiAccessBindingTest
     [Fact]
     public void AnHeirOfASealedBaseIsDerivedFromItsClausesRecord()
     {
-        const string source = "public struct Base\npublic struct Api<T>: Base\n    T is i32\n    T is not i32\n\npublic func main() => ()\n";
+        const string source = "public struct Base\npublic struct Api<T is i32 and not i32>: Base\n\npublic func main() => ()\n";
         Assert.Equal(
             ["InvalidConstraint_Kd struct", "InvalidTypeFormation_Kd Base"],
             DiagnosticCorpus.Check(source).Diagnostics.Select(x => x.Code + " " + (x.Span is { } at ? source.Substring(at.Start, at.Length) : string.Empty)));
@@ -181,8 +181,8 @@ public class ApiAccessBindingTest
     // independent failed requirements, both reported: the clause is the cause of the owner's Access record alone, no input of the owner's
     // other failure (RecordAccessOwner). The twin without the inaccessible clause reports the contradiction alone.
     [Theory]
-    [InlineData("internal contract Hidden\npublic struct Box<T>\n    T is Hidden\n    T is i32\n    T is not i32\n", "1*InaccessibleBinding_Kd 1*InvalidConstraint_Kd")]
-    [InlineData("public struct Box<T>\n    T is i32\n    T is not i32\n", "1*InvalidConstraint_Kd")]
+    [InlineData("internal contract Hidden\npublic struct Box<T is Hidden and i32 and not i32>\n", "1*InaccessibleBinding_Kd 1*InvalidConstraint_Kd")]
+    [InlineData("public struct Box<T is i32 and not i32>\n", "1*InvalidConstraint_Kd")]
     public void AnOwnersOwnFailureStaysBesideItsInaccessibleClause(string source, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source + "public func main() => ()\n", "Application"));
 
@@ -190,10 +190,10 @@ public class ApiAccessBindingTest
     // one failed requirement, recorded at the clause. Its owner (a struct, a conformance use whose associated binding exposes it, a
     // Contract) fails only because of it: the owner's record names the clause as its cause and is derived. The twin is valid.
     [Theory]
-    [InlineData("internal contract Hidden\n    associate Item\npublic struct Source\n    Self is Hidden\n    associate Hidden.Item is i32\npublic struct S<T>\n    T is Source.(Hidden).Item\n    public init() => ()\n", "InaccessibleBinding_Kd 7:5 T is Source.(Hidden).Item, inaccessible declaration 'Hidden'")] // acc-384s
-    [InlineData("public contract Hidden\n    associate Item\npublic struct Source\n    Self is Hidden\n    associate Hidden.Item is i32\npublic struct S<T>\n    T is Source.(Hidden).Item\n    public init() => ()\n", "")] // acc-384s' twin
+    [InlineData("internal contract Hidden\n    associate Item\npublic struct Source\n    Self is Hidden\n    associate Hidden.Item is i32\npublic struct S<T is Source.(Hidden).Item>\n    public init() => ()\n", "InaccessibleBinding_Kd 6:17 T is Source.(Hidden).Item, inaccessible declaration 'Hidden'")] // acc-384s
+    [InlineData("public contract Hidden\n    associate Item\npublic struct Source\n    Self is Hidden\n    associate Hidden.Item is i32\npublic struct S<T is Source.(Hidden).Item>\n    public init() => ()\n", "")] // acc-384s' twin
     [InlineData("internal contract Hidden\n    associate Item\npublic struct Source\n    Self is Hidden\n    associate Hidden.Item is i32\npublic contract Export\n    associate Element\npublic struct S\n    Self is Export\n    associate Export.Element is Source.(Hidden).Item\n    public init() => ()\n", "InaccessibleBinding_Kd 10:15 Export.Element is Source.(Hidden).Item, inaccessible declaration 'Hidden'")] // acc-347
-    [InlineData("internal contract Hidden\npublic contract K<T>\n    T is Hidden\n", "InaccessibleBinding_Kd 3:5 T is Hidden, inaccessible declaration 'Hidden'")] // acc-827
+    [InlineData("internal contract Hidden\npublic contract K<T is Hidden>\n", "InaccessibleBinding_Kd 2:19 T is Hidden, inaccessible declaration 'Hidden'")] // acc-827
     public void AnInaccessibleClauseIsItsOwnersOneRecord(string source, string records)
         => Assert.Equal(records, string.Join('|', DiagnosticCorpus.LocatedRecords(source + "public func main() => ()\n")));
 
@@ -214,7 +214,7 @@ public class ApiAccessBindingTest
     [Fact]
     public void WarmApiAccessChecksAllocateNothing()
     {
-        var c = MinimalEmissionTest.Analyze("public struct Box<T>\n    T is Copy\npublic group Api\n    public func use<T>(value: (Box<T>, T))\n        T is Copy\n        ()");
+        var c = MinimalEmissionTest.Analyze("public struct Box<T is Copy>\npublic group Api\n    public func use<T is Copy>(value: (Box<T>, T))\n        ()");
         Assert.True(c.Bind().IsComplete);
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {

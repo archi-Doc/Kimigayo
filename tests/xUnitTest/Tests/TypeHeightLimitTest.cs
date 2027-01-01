@@ -97,7 +97,7 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
     // where the clause or the conformance gives its record; what the declaration owes for it is read from that form, so no reader adds a record
     // (a `when` block's specification too) or, without a site of its own, an InternalInvariant_Kd (M's r2-height; G2863 r3 before the site).
     [Theory]
-    [InlineData("contract Keep<X>\n    func size(self: ref/Self) -> i32\n", "func f<T, K>(k: ref/K, p: ref{origin e}/i32) -> i32\n    K is Keep<ref{e}/({0})>\n    return 0\n", "K is Keep<", 3)]
+    [InlineData("contract Keep<X>\n    func size(self: ref/Self) -> i32\n", "func f<T, K is Keep<ref{p}/({0})>>(k: ref/K, p: ref/i32) -> i32\n    return 0\n", "K is Keep<", 3)]
     [InlineData("contract Gv\n    associate Got\n", "struct G<T> {origin c}\n    Self is Gv\n    associate Got is ref{c}/({0})\n    public init() => ()\n", "Self is Gv", 2)]
     [InlineData("contract Mark\ncontract Gv\n    associate Got\n", "struct G<T> {origin c}\n    Self is Gv when T is Mark\n        associate Got is ref{c}/({0})\n    public init() => ()\n", "Self is Gv", 2)]
     public void AStatedTypePastTheLimitIsRecordedWhereItIsFormed(string contracts, string form, string at, int count)
@@ -283,10 +283,10 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
     // AClauseValidatedAsWrittenStaysWithinTheLimit's rows.
     [Theory]
     [InlineData("struct G<T>\n    D12<T>.Item is Sealed\n    var v: i32\nfunc p(x: ref/G<{0}>) => ()\n", "G<(")]
-    [InlineData("struct E<T>\n    T is {0}\n    D12<{0}>.Item is Sealed\n    var v: i32\n", "struct E")]
-    [InlineData("struct E<T>\n    T is {0}\n    D12<{0}>.Item is Sealed\n    var v: i32\n    public func get(self: ref/Self) -> i32\n        return self.v\n", "struct E")]
-    [InlineData("func f<T>(x: i32) -> i32\n    T is D12<{0}>\n    T is HasItem\n    T.Item is Sealed\n    return x\n", "func f")]
-    [InlineData("func f<T, V>(x: i32) -> i32\n    T is D12<{0}>\n    T is V\n    V is HasItem\n    V.Item is Sealed\n    return x\n", "func f")]
+    [InlineData("struct E<T is {0}>\n    D12<{0}>.Item is Sealed\n    var v: i32\n", "struct E")]
+    [InlineData("struct E<T is {0}>\n    D12<{0}>.Item is Sealed\n    var v: i32\n    public func get(self: ref/Self) -> i32\n        return self.v\n", "struct E")]
+    [InlineData("func f<T is D12<{0}> and HasItem>(x: i32) -> i32\n    T.Item is Sealed\n    return x\n", "func f")]
+    [InlineData("func f<T is D12<{0}> and V, V is HasItem>(x: i32) -> i32\n    V.Item is Sealed\n    return x\n", "func f")]
     [InlineData("struct G<T>\n    D12<T>.Item is Sealed\n    Self is HasItem\n    associate HasItem.Item is i32\nstruct S\n    G<{0}>.Item is Sealed\n    var v: i32\n", "struct S")]
     [InlineData("contract Named\ncontract Tagged: Named\nstruct Tag<T>\n    var value: i32\n    Self is Named when T is HasItem, T.Item is Sealed\n    Self is Tagged when T is D12<{0}>\n", "Self is Named")]
     [InlineData(OverrideForm, "override func f")]
@@ -370,7 +370,7 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
     [Fact]
     public void AnEnvironmentPastTheLimitKeepsAnIndependentRecord()
     {
-        var source = Doubling(12) + "struct E<T>\n    T is (D12<i32>.Item, i32)\n    D12<(D12<i32>.Item, i32)>.Item is Sealed\n    var v: i32\nfunc bad() -> i32\n    return true\n" + Main;
+        var source = Doubling(12) + "struct E<T is (D12<i32>.Item, i32)>\n    D12<(D12<i32>.Item, i32)>.Item is Sealed\n    var v: i32\nfunc bad() -> i32\n    return true\n" + Main;
         var records = this.Compile(source).Records;
         Assert.Equal([nameof(DiagnosticCode.TypeHeightLimit_Kd), nameof(DiagnosticCode.TypeHeightLimit_Kd), nameof(DiagnosticCode.TypeMismatch_Kd)], records.Select(static x => x.Code));
         AssertHeightRecord(records[0], source, "struct E");
@@ -381,8 +381,8 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
     // reached the limit (TypeHeightLimit_Kd at struct E). 8.3.3 and IMPL A.4 permit both verdicts; C3-1 removes the rewrite (its
     // commit (2)), a named move. Within and past the limit's spelling of `{0}` alike.
     [Theory]
-    [InlineData("struct E<T>\n    T is {0}\n    D12<T>.Item is Sealed\n    var v: i32\n")]
-    [InlineData("struct E<T>\n    T is {0}\n    D12<T>.Item is Sealed\n    var v: i32\n    public func get(self: ref/Self) -> i32\n        return self.v\n")]
+    [InlineData("struct E<T is {0}>\n    D12<T>.Item is Sealed\n    var v: i32\n")]
+    [InlineData("struct E<T is {0}>\n    D12<T>.Item is Sealed\n    var v: i32\n    public func get(self: ref/Self) -> i32\n        return self.v\n")]
     public void AClauseValidatedAsWrittenStaysWithinTheLimit(string form)
     {
         foreach (var argument in (string[])["D12<i32>.Item", "(D12<i32>.Item, i32)"])
@@ -399,8 +399,8 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
     public void AnOverrideConditionWithinTheLimitIsAccepted()
     {
         var (records, accepted) = this.Compile("contract HasItem\n    associate Item\nstruct Box<T>\n    Self is HasItem\n    associate HasItem.Item is (T, i32)\n" +
-            "contract Marker\nopen struct Base<T>\n    public virtual func read(self: objref/Self) -> i32 => 1\nstruct Derived<U> : Base<U>\n    U is Box<i32>\n" +
-            "    U is HasItem\n    Self is Marker when U is HasItem, U.Item is Copy\n        override func read(self: objref/Self) -> i32 => 2\n" + Main);
+            "contract Marker\nopen struct Base<T>\n    public virtual func read(self: objref/Self) -> i32 => 1\nstruct Derived<U is Box<i32> and HasItem> : Base<U>\n" +
+            "    Self is Marker when U is HasItem, U.Item is Copy\n        override func read(self: objref/Self) -> i32 => 2\n" + Main);
         Assert.Empty(records);
         Assert.True(accepted);
     }
@@ -408,12 +408,12 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
     // SPEC 8.3.3, 23.1.2 (Q-1666): what a clause supplies is formed at the clause, once, so a supply whose Type the limit refuses is recorded there, at the
     // reference that states it and, of a struct's own clause, at the struct too. No use forms it again: each rests on the clause (Q13).
     [Theory]
-    [InlineData("struct S<T>\n    T is C8<{0}>\n    public func a(self: ref/Self, x: ref/T) => G.needs(x)\n    public func b(self: ref/Self, x: ref/T) => G.needs(x)\n", "T", 2, "T is C8<")]
+    [InlineData("struct S<T is C8<{0}>>\n    public func a(self: ref/Self, x: ref/T) => G.needs(x)\n    public func b(self: ref/Self, x: ref/T) => G.needs(x)\n", "T", 2, "T is C8<")]
     [InlineData("contract Z: C8<{0}>\n    func a(self: ref/Self, w: ref/W<Self>)\n    func b(self: ref/Self, w: ref/W<Self>)\n", "Self", 1, "C8<")]
     public void ASupplyPastTheLimitIsRecordedWhereItIsStatedAndAtNoUse(string form, string subject, int count, string clause)
     {
         var contracts = "contract Base\ncontract C0<X>: Base\n" + string.Concat(Enumerable.Range(1, 8).Select(static i => $"contract C{i}<X>: C{i - 1}<{Tuples(1000, "X")}>\n")) +
-            "group G\n    public func needs<U>(x: ref/U)\n        U is Base\n        ()\nstruct W<U>\n    U is Base\n    var w: i32\n";
+            "group G\n    public func needs<U is Base>(x: ref/U)\n        ()\nstruct W<U is Base>\n    var w: i32\n";
         this.AssertAccepted(contracts + form.Replace("{0}", Tuples(150, subject), StringComparison.Ordinal) + Main);
 
         var source = contracts + form.Replace("{0}", Tuples(195, subject), StringComparison.Ordinal) + Main;
@@ -511,7 +511,7 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
 
     private const string Init0 = "    public init() => ()\n";
 
-    private const string Need = "    public func need<T>(self: ref/Self, x: T) -> i32\n        T is Flag\n        return 0\n";
+    private const string Need = "    public func need<T is Flag>(self: ref/Self, x: T) -> i32\n        return 0\n";
 
     private static string HeirLayer(int i) => $"open struct L{i}<X> : L{i - 1}<{Nest("W", 200, "X")}>\n";
 
@@ -520,7 +520,7 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
     // (and `extra` at the layer it names).
     private static string HeirsWithPremise(int n, string l0Body, string body, (int Layer, string Body) extra = default)
     {
-        var s = new System.Text.StringBuilder("contract Flag\ncontract U\ncontract P<V>\nfunc useU<T>(value: ref/T)\n    T is U\n    ()\nstruct W<T>\n    var v: T\n");
+        var s = new System.Text.StringBuilder("contract Flag\ncontract U\ncontract P<V>\nfunc useU<T is U>(value: ref/T)\n    ()\nstruct W<T>\n    var v: T\n");
         s.Append($"open struct L0<X>\n    Self is U when X is P<{Nest("W", 200, "X")}>\n").Append(l0Body);
         for (var i = 1; i <= n; i++)
         {
@@ -546,7 +546,7 @@ public class TypeHeightLimitTest(ITestOutputHelper output)
     // A marker conformance of L0 inherited through L(i)<X> : L(i-1)<wrapper^200<X>>, i = 1..n.
     private static string Heirs(string wrapper, int n, string marker)
     {
-        var s = new System.Text.StringBuilder($"contract U\nfunc useU<T>(value: ref/T)\n    T is U\n    ()\nstruct W<T>\n    var v: T\nopen struct L0<X>\n    {marker}\n");
+        var s = new System.Text.StringBuilder($"contract U\nfunc useU<T is U>(value: ref/T)\n    ()\nstruct W<T>\n    var v: T\nopen struct L0<X>\n    {marker}\n");
         for (var i = 1; i <= n; i++)
         {
             s.Append($"open struct L{i}<X> : L{i - 1}<{Nest(wrapper, 200, "X")}>\n");

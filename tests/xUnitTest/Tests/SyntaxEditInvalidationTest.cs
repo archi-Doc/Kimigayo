@@ -120,7 +120,7 @@ public class SyntaxEditInvalidationTest
     [Fact]
     public void AnEditedQualifierLeavesNoStaleFormationRow()
     {
-        const string Before = "contract C\nstruct S\nstruct O\n    public enum In\n        A\nstruct P\n    public enum In<T>\n        T is C\n        A\n" +
+        const string Before = "contract C\nstruct S\nstruct O\n    public enum In\n        A\nstruct P\n    public enum In<T is C>\n        A\n" +
             "let v: P.In<S> = O.In.A\n";
         var after = Before.Replace("= O.In.A", "= P.In.A", StringComparison.Ordinal);
         var c = MinimalEmissionTest.Analyze(Before);

@@ -37,8 +37,8 @@ public sealed class TransferJudgmentTest
     [InlineData("func run(b: uniq/i32)\n    var items = [b@move]\n    items[0]@follow = 7\n", "")]
     [InlineData("func run(b: uniq/i32)\n    var items = [b@move]\n    let r = items[0]@follow\n", "")]
     [InlineData("func peek<t/U>(value: t/U, seen: U = value@follow) -> U\n    t is owner or uniq\n    U is Copy\n    return seen\nfunc caller<s/T>(x: s/T) -> T\n    s is owner or uniq\n    T is Copy\n    return peek(x)\n", "")]
-    [InlineData("func p<s/T>(z: s{origin g}/s{origin e}/T)\n    s is ref or uniq\n    let own = z@follow\n    return\n", "")]
-    [InlineData("func p<s/T>(q: uniq{origin k}/s{origin h}/T)\n    s is ref or uniq\n    let through = q@follow\n", "")]
+    [InlineData("func p<s/T> {origin e} (z: s/s{e}/T)\n    s is ref or uniq\n    let own = z@follow\n    return\n", "")]
+    [InlineData("func p<s/T> {origin h} (q: uniq/s{h}/T)\n    s is ref or uniq\n    let through = q@follow\n", "")]
     [InlineData("func k<s/T>(a: s/T, b: s/T = a) -> ()\n    s is owner or ref\npublic func main() => ()\n", "DefaultArgumentMove_Kd a | Found under the Semantics case s = owner (SPEC 8.15)")]
     [InlineData("func a<T>(b: bool, x: T, y: T = if b => x else => 0) -> () => ()\n", "DefaultArgumentMove_Kd x")]
 
@@ -49,7 +49,7 @@ public sealed class TransferJudgmentTest
     // R7-E4 E4b C4 (F ruling 32): each Non-Copy capture of an omitted list is its own record, whatever the Closure's slot holds (SPEC
     // 7.7.2 "each must be Copy", 23.1.2): two Non-Copy parameters, and t beside x, a layer that no written entry holds.
     [InlineData("func run(a: string, b: string) -> bool\n    let action = func () => a == b\n    return action()\npublic func main() => ()\n", "TransferRequired_Kd func () => a == b | The omitted capture list captures a only by Copy; it never infers a Move, a borrow or a Reborrow; TransferRequired_Kd func () => a == b | The omitted capture list captures b only by Copy; it never infers a Move, a borrow or a Reborrow")]
-    [InlineData("func inspect(text: ref/string) -> i32 => 3\nfunc f<s/T>(m: s/T, x: s{origin a}/uniq{origin b}/i32, w: ref{a}/i32, z: ref{b}/i32, t: string) -> i32\n    s is owner or uniq\n    var g = func () -> i32 => x + inspect(t@ref)\n    return g()\npublic func main() => ()\n", "TransferRequired_Kd func () -> i32 => x + inspect(t@ref) | The omitted capture list captures x only by Copy; it never infers a Move, a borrow or a Reborrow; TransferRequired_Kd func () -> i32 => x + inspect(t@ref) | The omitted capture list captures t only by Copy; it never infers a Move, a borrow or a Reborrow")]
+    [InlineData("func inspect(text: ref/string) -> i32 => 3\nfunc f<s/T> {origin a, origin b} (m: s/T, x: s{a}/uniq{b}/i32, w: ref{a}/i32, z: ref{b}/i32, t: string) -> i32\n    s is owner or uniq\n    var g = func () -> i32 => x + inspect(t@ref)\n    return g()\npublic func main() => ()\n", "TransferRequired_Kd func () -> i32 => x + inspect(t@ref) | The omitted capture list captures x only by Copy; it never infers a Move, a borrow or a Reborrow; TransferRequired_Kd func () -> i32 => x + inspect(t@ref) | The omitted capture list captures t only by Copy; it never infers a Move, a borrow or a Reborrow")]
     [InlineData("func g(c: bool, am: Array<i32>) -> Array<i32> => if c => [2.5] else => am\npublic func main() => ()\n", "TransferRequired_Kd am repair")] // G1566: a declared result's by-value selection.
     public void ABareMoveIsBindingsRecord(string source, string expected) => Assert.Equal(expected, Records(source));
 
@@ -130,20 +130,20 @@ public sealed class TransferJudgmentTest
     [Theory]
     [InlineData("func lent(x: ref/string, y: string = x@follow) => ()\n", "TransferRequired_Kd x@follow")]
     [InlineData("func first(values: ref/Array<string>) -> ref{values}/string => values[0]@ref\nfunc f(names: Array<string>)\n    let bare = first(names)@follow\n", "TransferRequired_Kd first(names)@follow")]
-    [InlineData("func f(r: ref{origin b}/uniq{origin a}/i32)\n    let y = r@follow\n", "TransferRequired_Kd r@follow")]
-    [InlineData("func f(r: ref{origin b}/uniq{origin a}/i32) -> uniq{a}/i32\n    return r@follow\n", "TransferRequired_Kd r@follow")]
-    [InlineData("func f(r: ref{origin b}/uniq{origin a}/i32, x: uniq{a}/i32 = r@follow)\n    return\n", "TransferRequired_Kd r@follow")]
-    [InlineData("func f(r: ref{origin b}/uniq{origin a}/i32)\n    let values = [r@follow]\n", "TransferRequired_Kd r@follow")]
-    [InlineData("func f(s: Slice<uniq{origin a}/i32>{origin b})\n    let y = s[0]\n", "TransferRequired_Kd s[0]")]
-    [InlineData("func f<s/T>(x: ref{origin b}/s{origin a}/T)\n    s is ref or uniq\n    let y = x@follow\n", "TransferRequired_Kd x@follow case=s = uniq | Found under the Semantics case s = uniq (SPEC 8.15)")]
-    [InlineData("func f<s/T, t/U>(x: t{origin b}/s{origin a}/T)\n    s is ref or uniq\n    t is ref or uniq\n    let y = x@follow\n", "TransferRequired_Kd x@follow case=s = uniq, t = ref | Found under the Semantics case s = uniq, t = ref (SPEC 8.15)")]
+    [InlineData("func f(r: ref/uniq/i32)\n    let y = r@follow\n", "TransferRequired_Kd r@follow")]
+    [InlineData("func f {origin a} (r: ref/uniq{a}/i32) -> uniq{a}/i32\n    return r@follow\n", "TransferRequired_Kd r@follow")]
+    [InlineData("func f {origin a} (r: ref/uniq{a}/i32, x: uniq{a}/i32 = r@follow)\n    return\n", "TransferRequired_Kd r@follow")]
+    [InlineData("func f(r: ref/uniq/i32)\n    let values = [r@follow]\n", "TransferRequired_Kd r@follow")]
+    [InlineData("func f(s: Slice<uniq/i32>)\n    let y = s[0]\n", "TransferRequired_Kd s[0]")]
+    [InlineData("func f<s/T> {origin a} (x: ref/s{a}/T)\n    s is ref or uniq\n    let y = x@follow\n", "TransferRequired_Kd x@follow case=s = uniq | Found under the Semantics case s = uniq (SPEC 8.15)")]
+    [InlineData("func f<s/T, t/U> {origin a} (x: t/s{a}/T)\n    s is ref or uniq\n    t is ref or uniq\n    let y = x@follow\n", "TransferRequired_Kd x@follow case=s = uniq, t = ref | Found under the Semantics case s = uniq, t = ref (SPEC 8.15)")]
     public void ABareAcquisitionPastASharedLayerIsTheMoveRowsError(string source, string expected) => Assert.Equal(expected, Records(source));
 
     // SPEC 3.5, 8.15.2 (R6-check (b2); HirFormsTest's Move rows before R6-check H1): a pair layer's owner case whose target has no bare
     // plan is the Move row's error in that case: an exclusive reference past a shared layer, a nested layer's case that neither Copies
     // nor Reborrows.
     [Theory]
-    [InlineData("func f<s/T>(value: ref{origin b}/s{origin c}/uniq{origin a}/i32)\n    s is owner or ref\n    let local = value@follow\n    _ = local@move\n", "TransferRequired_Kd value@follow case=s = owner | Found under the Semantics case s = owner (SPEC 8.15)")]
+    [InlineData("func f<s/T>(value: ref/s/uniq/i32)\n    s is owner or ref\n    let local = value@follow\n    _ = local@move\n", "TransferRequired_Kd value@follow case=s = owner | Found under the Semantics case s = owner (SPEC 8.15)")]
     [InlineData("func f<t/U, s/T>(value: s/t/U)\n    s is owner or uniq\n    t is owner or rc\n    U is Copy\n    let local = value\n    _ = local@move\n", "TransferRequired_Kd value repair case=t = rc, s = owner | Found under the Semantics case t = rc, s = owner (SPEC 8.15)")]
     public void AnOwnerCaseWithoutATargetPlanIsTheMoveRowsError(string source, string expected) => Assert.Equal(expected, Records(source));
 

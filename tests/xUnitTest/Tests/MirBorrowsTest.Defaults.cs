@@ -18,23 +18,22 @@ public sealed partial class MirBorrowsTest
     // dc-reserved-rec), and three that write an input through a raw pointer read from a slot: a raw-only slot (putr), the same beside an
     // input it never writes (putz, z), and a raw pointer inside a holder that holds a Loan (putb, PLAN G160 (a)).
     private const string Recursive = """
-        func f<T>(n: i32, x: T, value: T = if n == 0 => x else => f(n - 1, x)) -> T
-            T is Copy
+        func f<T is Copy>(n: i32, x: T, value: T = if n == 0 => x else => f(n - 1, x)) -> T
             return value
         func g(n: i32, value: () -> i32 = if n == 0 => func () => 7 else => g(n - 1)) -> () -> i32 => value@move
-        func rr(x: uniq{origin a}/i32, z: ref{a}/i32, n: i32, y: ref{a}/i32 = if n == 0 => z else => (label w: do
+        func rr {origin a} (x: uniq{a}/i32, z: ref{a}/i32, n: i32, y: ref{a}/i32 = if n == 0 => z else => (label w: do
             var local = 0
             var other = 0
             _ = rr(local@uniq, other@ref, n - 1)
             exit to w z
         )) -> ref{a}/i32 => y
-        func putr(p: raw/ref{origin a}/i32, x: ref{a}/i32, n: i32, y: i32 = label w: do
+        func putr {origin a} (p: raw/ref{a}/i32, x: ref{a}/i32, n: i32, y: i32 = label w: do
             if n == 0
                 unsafe => p[0] = x
                 exit to w 0
             exit to w putr(p, x, n - 1)
         ) -> i32 => y
-        func putz(p: raw/ref{origin a}/i32, x: ref{a}/i32, z: ref{origin c}/i32, n: i32, y: i32 = label w: do
+        func putz {origin a} (p: raw/ref{a}/i32, x: ref{a}/i32, z: ref/i32, n: i32, y: i32 = label w: do
             if n == 0
                 unsafe => p[0] = x
                 exit to w z@follow
@@ -46,7 +45,7 @@ public sealed partial class MirBorrowsTest
             public init(p: raw/ref{a}/i32, r: ref{a}/i32)
                 unsafe => self.p = p
                 self.r = r
-        func putb(b: ref/RawBox{origin a}, x: ref{a}/i32, n: i32, y: i32 = label w: do
+        func putb {origin a} (b: ref/RawBox{a}, x: ref{a}/i32, n: i32, y: i32 = label w: do
             if n == 0
                 unsafe => b.p[0] = x
                 exit to w 0
@@ -59,13 +58,13 @@ public sealed partial class MirBorrowsTest
     // and via), and an exclusive input's Reborrow kept in the result (fc, g: the template's R26-borrow, R4-M98) with its generic forms in the
     // uniq case (grab, f2).
     private const string Inspecting = """
-        func fc(x: uniq{origin a}/i32, y: ref{a}/i32 = x) => ()
-        func same(x: ref{origin a}/i32, y: ref{a}/i32 = x) -> ref{a}/i32 => y
-        func first(x: ref{origin a}/i32, y: i32 = 0) -> ref{a}/i32 => x
-        func onlyY(x: ref{origin q}/i32, y: ref{origin p}/i32 = x) -> ref{p}/i32
-            q outlives p
+        func fc {origin a} (x: uniq{a}/i32, y: ref{a}/i32 = x) => ()
+        func same {origin a} (x: ref{a}/i32, y: ref{a}/i32 = x) -> ref{a}/i32 => y
+        func first(x: ref/i32, y: i32 = 0) -> ref{x}/i32 => x
+        func onlyY(x: ref/i32, y: ref/i32 = x) -> ref{y}/i32
+            x outlives y
             return y
-        func pickR(a: ref{origin p}/i32, b: ref{p}/i32 = a) -> ref{p}/i32 => b
+        func pickR {origin p} (a: ref{p}/i32, b: ref{p}/i32 = a) -> ref{p}/i32 => b
         func pick<s/T>(a: s/T, b: s/T = a) -> s/T
             s is owner or ref
             T is Copy
@@ -150,12 +149,12 @@ public sealed partial class MirBorrowsTest
         => Assert.Equal(
             ["window1: v = 5"],
             AllProblems(Recursive + """
-                func store(p: raw/ref{origin a}/i32, x: ref{a}/i32) -> i32
+                func store {origin a} (p: raw/ref{a}/i32, x: ref{a}/i32) -> i32
                     unsafe => Raw.initialize(p, x)
                     return 0
-                func readBack(p: raw/ref{origin a}/i32) -> ref{a}/i32
+                func readBack {origin a} (p: raw/ref{a}/i32) -> ref{a}/i32
                     unsafe => return *p
-                func putrb(p: raw/ref{origin a}/i32, x: ref{a}/i32, y: i32 = store(p, x), z: ref{a}/i32 = readBack(p)) -> ref{a}/i32
+                func putrb {origin a} (p: raw/ref{a}/i32, x: ref{a}/i32, y: i32 = store(p, x), z: ref{a}/i32 = readBack(p)) -> ref{a}/i32
                     return z
                 func window1()
                     var u: i32 = 0
@@ -183,12 +182,12 @@ public sealed partial class MirBorrowsTest
                     _ = putr(rp, v@ref, 3)
                     v = 5
                     unsafe => inspect(rp[0])
-                func rawParam(v: ref{origin q}/i32)
-                    let rp: raw/ref{q}/i32 = Raw.allocate(1)
+                func rawParam(v: ref/i32)
+                    let rp: raw/ref{v}/i32 = Raw.allocate(1)
                     _ = putr(rp, v, 3)
-                func unrelated(v: ref{origin q}/i32)
+                func unrelated(v: ref/i32)
                     var w = 2
-                    let rp: raw/ref{q}/i32 = Raw.allocate(1)
+                    let rp: raw/ref{v}/i32 = Raw.allocate(1)
                     _ = putz(rp, v, w@ref, 3)
                     w = 5
                 func unrelatedLocal()
@@ -197,14 +196,14 @@ public sealed partial class MirBorrowsTest
                     let rp: raw/(ref/i32) = Raw.allocate(1)
                     _ = putz(rp, v@ref, w@ref, 3)
                     w = 5
-                func hid(z: ref{origin q}/i32)
+                func hid(z: ref/i32)
                     var v = 1
                     var box = RawBox.init(p: Raw.allocate(1), r: z)
                     let q = box.p
                     _ = putb(box@ref, v@ref, 3)
                     v = 5
                     unsafe => inspect(q[0])
-                func hidValid(z: ref{origin q}/i32)
+                func hidValid(z: ref/i32)
                     var v = 1
                     var box = RawBox.init(p: Raw.allocate(1), r: z)
                     _ = putb(box@ref, v@ref, 3)
@@ -219,7 +218,7 @@ public sealed partial class MirBorrowsTest
     [Fact]
     public void ATemplateCallsWorkStaysDense()
     {
-        const string Head = "func fN<T>(«N:a{0}: T, »n: i32, value: T = if n == 0 => a0 else => fN(«N:a{0}, »n - 1)) -> T\n    T is Copy\n" +
+        const string Head = "func fN<T is Copy>(«N:a{0}: T, »n: i32, value: T = if n == 0 => a0 else => fN(«N:a{0}, »n - 1)) -> T\n" +
             "    return value\nfunc shape()\n    var x = 1\n    let r = x@ref\n";
         long[] inN = [.. new[] { 8, 16, 32 }.Select(n => Measured(Prelude + Expand(Head, n, 0) + Calls(n, 8)).Work)];
         long[] inM = [.. new[] { 8, 16, 32 }.Select(m => Measured(Prelude + Expand(Head, 8, 0) + Calls(8, m)).Work)];
@@ -236,7 +235,7 @@ public sealed partial class MirBorrowsTest
     public void ATemplateCallsWarmRunAllocatesNothing()
     {
         var c = MirBuildTest.Compile(Prelude + Recursive + "func live()\n    var n = 3\n    let r = f(3, n@ref)\n    n = 4\n    _ = r@follow\n" +
-            "func hid(z: ref{origin q}/i32)\n    var v = 1\n    var box = RawBox.init(p: Raw.allocate(1), r: z)\n    _ = putb(box@ref, v@ref, 3)\n");
+            "func hid(z: ref/i32)\n    var v = 1\n    var box = RawBox.init(p: Raw.allocate(1), r: z)\n    _ = putb(box@ref, v@ref, 3)\n");
         var program = c.BuildMir();
         var stratum = new Stratum(c.Types);
         Assert.Equal(0, AllocationMeasurement.Measure(() => stratum.Run(program)));
@@ -257,22 +256,22 @@ public sealed partial class MirBorrowsTest
                 "fshared: x DefaultArgumentBorrow_Kd", "fchoose: x DefaultArgumentBorrow_Kd", "outer: x DefaultArgumentBorrow_Kd",
             ],
             AllProblems("""
-                func shared(x: ref{origin a}/i32) -> ref{a}/i32 => x
-                func choose(c: bool, x: ref{origin a}/i32, z: ref{a}/i32) -> ref{a}/i32 => if c => x else => z
-                func fc(x: uniq{origin a}/i32, y: ref{a}/i32 = x) => ()
-                func flet(x: uniq{origin a}/i32, y: ref{a}/i32 = label work: do
+                func shared(x: ref/i32) -> ref{x}/i32 => x
+                func choose {origin a} (c: bool, x: ref{a}/i32, z: ref{a}/i32) -> ref{a}/i32 => if c => x else => z
+                func fc {origin a} (x: uniq{a}/i32, y: ref{a}/i32 = x) => ()
+                func flet {origin a} (x: uniq{a}/i32, y: ref{a}/i32 = label work: do
                     let shared: ref{a}/i32 = x
                     exit to work shared
                 ) => ()
-                func ftuple(x: uniq{origin a}/i32, y: (ref{a}/i32, i32) = (x, 1)) => ()
-                func fshared(x: uniq{origin a}/i32, y: ref{a}/i32 = shared(x)) => ()
-                func fchoose(x: uniq{origin a}/i32, z: ref{a}/i32, y: ref{a}/i32 = choose(true, x, z)) => ()
-                func keepRaw(z: uniq{origin a}/i32, p: raw/ref{a}/i32, y: i32 = label w: do
+                func ftuple {origin a} (x: uniq{a}/i32, y: (ref{a}/i32, i32) = (x, 1)) => ()
+                func fshared {origin a} (x: uniq{a}/i32, y: ref{a}/i32 = shared(x)) => ()
+                func fchoose {origin a} (x: uniq{a}/i32, z: ref{a}/i32, y: ref{a}/i32 = choose(true, x, z)) => ()
+                func keepRaw {origin a} (z: uniq{a}/i32, p: raw/ref{a}/i32, y: i32 = label w: do
                     unsafe => p[0] = z
                     exit to w 0
                 ) => ()
-                func inner(a: ref{origin q}/i32, b: ref{q}/i32 = a) -> ref{q}/i32 => b
-                func outer(x: uniq{origin q}/i32, y: ref{q}/i32 = inner(x)) => ()
+                func inner {origin q} (a: ref{q}/i32, b: ref{q}/i32 = a) -> ref{q}/i32 => b
+                func outer {origin q} (x: uniq{q}/i32, y: ref{q}/i32 = inner(x)) => ()
                 """));
 
     // R26-access (SPEC 7.2.3; R4-M98 D4): a default cannot modify a preceding slot or borrow it exclusively: DefaultAccessTest's :25 (fa,
@@ -302,7 +301,7 @@ public sealed partial class MirBorrowsTest
                     let c = func [x] () => x@follow
                     exit to w c()
                 ) => ()
-                func twice(z: uniq{origin a}/i32, x: uniq{origin b}/ref{a}/i32, y: i32 = label w: do
+                func twice {origin a} (z: uniq{a}/i32, x: uniq/ref{a}/i32, y: i32 = label w: do
                     x@follow = z
                     exit to w 0
                 ) => ()
@@ -326,7 +325,7 @@ public sealed partial class MirBorrowsTest
                 "restBeside: z DefaultArgumentBorrow_Kd",
             ],
             AllProblems("""
-                func keepU(z: uniq{origin a}/i32, y: i32 = label w: do
+                func keepU(z: uniq/i32, y: i32 = label w: do
                     var other: raw/i32 = null
                     let n: u64 = 3
                     let q: raw/(raw/i32) = other@raw
@@ -338,7 +337,7 @@ public sealed partial class MirBorrowsTest
                     c(rz@follow@raw)
                     exit to w 0
                 ) => ()
-                func keepN(z: uniq{origin a}/i32, y: i32 = label w: do
+                func keepN(z: uniq/i32, y: i32 = label w: do
                     var other: raw/i32 = null
                     let n: u64 = 3
                     let q: raw/(raw/i32) = other@raw
@@ -349,12 +348,12 @@ public sealed partial class MirBorrowsTest
                     c(rz@follow@raw)
                     exit to w 0
                 ) => ()
-                func keepE(z: uniq{origin a}/i32, p: raw/(raw/i32), y: i32 = label w: do
+                func keepE(z: uniq/i32, p: raw/(raw/i32), y: i32 = label w: do
                     let rz: ref/i32 = z
                     unsafe => *p = rz@follow@raw
                     exit to w 0
                 ) => ()
-                func keepB(z: uniq{origin a}/i32, y: ref{a}/i32 = label w: do
+                func keepB {origin a} (z: uniq{a}/i32, y: ref{a}/i32 = label w: do
                     var other: raw/i32 = null
                     let n: u64 = 3
                     let q: raw/(raw/i32) = other@raw
@@ -367,7 +366,7 @@ public sealed partial class MirBorrowsTest
                     let rw: ref{a}/i32 = z
                     exit to w rw
                 ) => ()
-                func keepS(z: uniq{origin a}/i32, y: ref{a}/i32 = label w: do
+                func keepS {origin a} (z: uniq{a}/i32, y: ref{a}/i32 = label w: do
                     var other: raw/i32 = null
                     let n: u64 = 3
                     let q: raw/(raw/i32) = other@raw
@@ -379,7 +378,7 @@ public sealed partial class MirBorrowsTest
                     c(rz@follow@raw)
                     exit to w rz
                 ) => ()
-                func keepX(z: uniq{origin a}/i32, y: i32 = label w: do
+                func keepX(z: uniq/i32, y: i32 = label w: do
                     var other: raw/i32 = null
                     let n: u64 = 3
                     let q: raw/(raw/i32) = other@raw
@@ -391,7 +390,7 @@ public sealed partial class MirBorrowsTest
                     c(rz@follow@raw)
                     exit to w 0
                 ) => ()
-                func restBeside(z: uniq{origin a}/i32, p: raw/((raw/i32, raw/i32)), y: ref{a}/i32 = label w: do
+                func restBeside {origin a} (z: uniq{a}/i32, p: raw/((raw/i32, raw/i32)), y: ref{a}/i32 = label w: do
                     var other: raw/i32 = null
                     let n: u64 = 3
                     let q: raw/(raw/i32) = other@raw
@@ -405,7 +404,7 @@ public sealed partial class MirBorrowsTest
                     unsafe => *p = (rz@follow@raw, other)
                     exit to w rz
                 ) => ()
-                func restStoreOnly(z: uniq{origin a}/i32, p: raw/((raw/i32, raw/i32)), y: i32 = label w: do
+                func restStoreOnly(z: uniq/i32, p: raw/((raw/i32, raw/i32)), y: i32 = label w: do
                     var other: raw/i32 = null
                     let n: u64 = 3
                     let q: raw/(raw/i32) = other@raw
@@ -448,85 +447,85 @@ public sealed partial class MirBorrowsTest
             ],
             AllProblems("""
                 func sink(p: raw/(raw/i32), v: raw/i32) => ()
-                func keptOnly(z: uniq{origin a}/i32, y: ref{a}/i32 = label w: do
+                func keptOnly {origin a} (z: uniq{a}/i32, y: ref{a}/i32 = label w: do
                     let rz: ref{a}/i32 = z
                     exit to w rz
                 ) => ()
-                func storedCopy(z: uniq{origin a}/i32, p: raw/(raw/i32), y: i32 = label w: do
-                    let rz: ref{a}/i32 = z
+                func storedCopy(z: uniq/i32, p: raw/(raw/i32), y: i32 = label w: do
+                    let rz: ref{z}/i32 = z
                     unsafe => *p = rz@follow@raw
                     exit to w rz@follow
                 ) => ()
-                func keepECall(z: uniq{origin a}/i32, p: raw/(raw/i32), y: i32 = label w: do
+                func keepECall(z: uniq/i32, p: raw/(raw/i32), y: i32 = label w: do
                     let rz: ref/i32 = z
                     sink(p, rz@follow@raw)
                     exit to w 0
                 ) => ()
-                func keepETwice(z: uniq{origin a}/i32, p: raw/(raw/i32), s: raw/(raw/i32), y: i32 = label w: do
+                func keepETwice(z: uniq/i32, p: raw/(raw/i32), s: raw/(raw/i32), y: i32 = label w: do
                     let rz: ref/i32 = z
                     unsafe => *p = rz@follow@raw
                     unsafe => *s = rz@follow@raw
                     exit to w 0
                 ) => ()
-                func keepBoth(z: uniq{origin a}/i32, p: raw/(raw/i32), y: ref{a}/i32 = label w: do
+                func keepBoth {origin a} (z: uniq{a}/i32, p: raw/(raw/i32), y: ref{a}/i32 = label w: do
                     let rz: ref{a}/i32 = z
                     unsafe => *p = rz@follow@raw
                     exit to w rz
                 ) => ()
-                func bothCall(z: uniq{origin a}/i32, p: raw/(raw/i32), y: ref{a}/i32 = label w: do
+                func bothCall {origin a} (z: uniq{a}/i32, p: raw/(raw/i32), y: ref{a}/i32 = label w: do
                     let rz: ref{a}/i32 = z
                     sink(p, rz@follow@raw)
                     exit to w rz
                 ) => ()
-                func keepBoth2(z: uniq{origin a}/i32, p: raw/(raw/i32), s: raw/(raw/i32), y: ref{a}/i32 = label w: do
+                func keepBoth2 {origin a} (z: uniq{a}/i32, p: raw/(raw/i32), s: raw/(raw/i32), y: ref{a}/i32 = label w: do
                     let rz: ref{a}/i32 = z
                     unsafe => *p = rz@follow@raw
                     unsafe => *s = rz@follow@raw
                     exit to w rz
                 ) => ()
-                func twoLoans(z: uniq{origin a}/i32, p: raw/(raw/i32), y: ref{a}/i32 = label w: do
+                func twoLoans {origin a} (z: uniq{a}/i32, p: raw/(raw/i32), y: ref{a}/i32 = label w: do
                     let rz: ref/i32 = z
                     unsafe => *p = rz@follow@raw
                     let rw: ref{a}/i32 = z
                     exit to w rw
                 ) => ()
-                func readBack(z: uniq{origin a}/i32, p: raw/(raw/i32), y: raw/i32 = label w: do
-                    let rz: ref{a}/i32 = z
+                func readBack(z: uniq/i32, p: raw/(raw/i32), y: raw/i32 = label w: do
+                    let rz: ref{z}/i32 = z
                     unsafe => *p = rz@follow@raw
                     var back: raw/i32 = null
                     unsafe => back = *p
                     exit to w back
                 ) => ()
-                func resultAddr(z: uniq{origin a}/i32, p: raw/(raw/i32), y: raw/(raw/i32) = label w: do
-                    let rz: ref{a}/i32 = z
+                func resultAddr(z: uniq/i32, p: raw/(raw/i32), y: raw/(raw/i32) = label w: do
+                    let rz: ref{z}/i32 = z
                     unsafe => *p = rz@follow@raw
                     exit to w p
                 ) => ()
-                func resultTuple(z: uniq{origin a}/i32, p: raw/(raw/i32), y: (ref{a}/i32, i32) = label w: do
+                func resultTuple {origin a} (z: uniq{a}/i32, p: raw/(raw/i32), y: (ref{a}/i32, i32) = label w: do
                     let rz: ref{a}/i32 = z
                     unsafe => *p = rz@follow@raw
                     exit to w (rz, 1)
                 ) => ()
-                func reborrowChain(z: uniq{origin a}/i32, p: raw/(raw/i32), y: uniq{a}/i32 = label w: do
+                func reborrowChain {origin a} (z: uniq{a}/i32, p: raw/(raw/i32), y: uniq{a}/i32 = label w: do
                     let rz: uniq{a}/i32 = z
                     unsafe => *p = rz@follow@raw
                     exit to w rz@follow@uniq
                 ) => ()
-                func uniqStored(z: uniq{origin a}/i32, p: raw/(raw/i32), y: i32 = label w: do
+                func uniqStored(z: uniq/i32, p: raw/(raw/i32), y: i32 = label w: do
                     let rz: uniq/i32 = z@follow@uniq
                     unsafe => *p = rz@follow@raw
                     exit to w 0
                 ) => ()
-                func keepENull(z: uniq{origin a}/i32, p: raw/(raw/i32), y: i32 = label w: do
+                func keepENull(z: uniq/i32, p: raw/(raw/i32), y: i32 = label w: do
                     let rz: ref/i32 = z
                     unsafe => *p = null
                     exit to w 0
                 ) => ()
-                func keepR(z: uniq{origin a}/i32, y: i32 = label w: do
-                    let rz: ref{a}/i32 = z
+                func keepR(z: uniq/i32, y: i32 = label w: do
+                    let rz: ref{z}/i32 = z
                     exit to w rz@follow
                 ) => ()
-                func keepNLeaf(z: uniq{origin a}/i32, y: i32 = label w0: do
+                func keepNLeaf(z: uniq/i32, y: i32 = label w0: do
                     var x: i32 = 0
                     var w: ref/i32 = x@ref
                     let n: u64 = 3
@@ -537,7 +536,7 @@ public sealed partial class MirBorrowsTest
                     c(rz@follow@raw)
                     exit to w0 0
                 ) => ()
-                func storeAbort(z: uniq{origin a}/i32, p: raw/(raw/i32), c: bool, y: i32 = label w: do
+                func storeAbort(z: uniq/i32, p: raw/(raw/i32), c: bool, y: i32 = label w: do
                     let rz: ref/i32 = z
                     if c
                         unsafe => *p = rz@follow@raw
@@ -557,7 +556,7 @@ public sealed partial class MirBorrowsTest
     {
         var c = MirBuildTest.Compile(
             $"func sink2(p: raw/(raw/{first}), s: raw/(raw/{second}), v: raw/{first}, w: raw/{second}) => ()\n" +
-            $"func two(z: uniq{{origin a}}/i32, q: uniq{{a}}/i64, p: raw/(raw/{first}), s: raw/(raw/{second}), y: i32 = label w: do\n" +
+            $"func two {{origin a}} (z: uniq{{a}}/i32, q: uniq{{a}}/i64, p: raw/(raw/{first}), s: raw/(raw/{second}), y: i32 = label w: do\n" +
             $"    let rz: ref/i32 = z\n    let rq: ref/i64 = q\n    sink2(p, s, {arguments})\n    exit to w 0\n) => ()\n");
         var program = Analyze(c);
         Assert.Empty(
@@ -582,7 +581,7 @@ public sealed partial class MirBorrowsTest
                         unsafe => self.q = q
                     drop
                         unsafe => *self.p = self.q
-                func keepDA2(z: uniq{origin a}/i32, p: raw/(raw/i32), y: i32 = label w: do
+                func keepDA2(z: uniq/i32, p: raw/(raw/i32), y: i32 = label w: do
                     let rz: ref/i32 = z
                     var x = WriterI.init(q: null)
                     unsafe => x.q = rz@follow@raw
@@ -590,7 +589,7 @@ public sealed partial class MirBorrowsTest
                     x = WriterI.init(q: null)
                     exit to w 0
                 ) => ()
-                func keepDE2(z: uniq{origin a}/i32, p: raw/(raw/i32), y: i32 = label w: do
+                func keepDE2(z: uniq/i32, p: raw/(raw/i32), y: i32 = label w: do
                     let rz: ref/i32 = z
                     var x = WriterI.init(q: null)
                     unsafe => x.q = rz@follow@raw
@@ -622,9 +621,9 @@ public sealed partial class MirBorrowsTest
             func read(x: uniq/i32, y: i32 = x) -> i32
                 x@follow = y + 1
                 return y
-            func copyRef(x: uniq{origin b}/ref{origin a}/i32, y: ref{a}/i32 = x) -> i32 => y@follow
-            func share(x: uniq{origin a}/i32, y: i32 = label read: do
-                let r: ref{a}/i32 = x
+            func copyRef {origin a} (x: uniq/ref{a}/i32, y: ref{a}/i32 = x) -> i32 => y@follow
+            func share(x: uniq/i32, y: i32 = label read: do
+                let r: ref{x}/i32 = x
                 exit to read r@follow
             ) -> i32
                 x@follow = y + 1
@@ -637,15 +636,15 @@ public sealed partial class MirBorrowsTest
                 var local = Counter.init()
                 exit to work local.increment()
             ) -> i32 => value
-            func equalOrigins(x: uniq{origin a}/ref{a}/i32, y: ref{a}/i32 = x) -> i32 => y@follow
-            func fd(x: ref{origin a}/i32, y: ref{a}/i32 = x@follow@ref) => ()
+            func equalOrigins {origin a} (x: uniq{a}/ref{a}/i32, y: ref{a}/i32 = x) -> i32 => y@follow
+            func fd {origin a} (x: ref{a}/i32, y: ref{a}/i32 = x@follow@ref) => ()
             func label(x: string, y: string = Text.toString(x)) => ()
             func erased(action: (i32) -> i32 = inc) => ()
             func capRef(x: i32, y: i32 = label w: do
                 let c = func [x@ref] () => x@follow
                 exit to w c()
             ) => ()
-            func putRaw(p: raw/ref{origin a}/i32, x: ref{a}/i32, y: i32 = label w: do
+            func putRaw {origin a} (p: raw/ref{a}/i32, x: ref{a}/i32, y: i32 = label w: do
                 unsafe => p[0] = x
                 exit to w 0
             ) => ()
@@ -684,7 +683,7 @@ public sealed partial class MirBorrowsTest
     public void ATemplateSlotProblemNamesItsParameter()
     {
         var c = MirBuildTest.Compile(Prelude + """
-            func fc(x: uniq{origin a}/i32, y: ref{a}/i32 = x) => ()
+            func fc {origin a} (x: uniq{a}/i32, y: ref{a}/i32 = x) => ()
             func fb(n: i32, x: uniq/i32, y: i32 = label work: do
                 x@follow = n
                 exit to work 1
@@ -692,7 +691,7 @@ public sealed partial class MirBorrowsTest
             """);
         var program = Analyze(c);
         Assert.Equal(
-            ["x: Anchor uniq{origin a}/i32", "x@follow = n: Anchor uniq/i32"],
+            ["x: Anchor uniq{a}/i32", "x@follow = n: Anchor uniq/i32"],
             program.Problems.All.ToArray().Select((x, i) => (x, i)).Where(static x => DefaultCodes.Contains(x.x.Code) && x.x.Subject.Module == 0).Select(x =>
                 $"{Line(c, x.x.Subject)}: {string.Join(", ", program.Problems.Facts(x.i).ToArray().Select(f => $"{f.Kind} {Line(c, f.Site)}"))}"));
     }
@@ -704,8 +703,8 @@ public sealed partial class MirBorrowsTest
     [Fact]
     public void APreparedInputsWorkStaysLinear()
     {
-        const string Template = "func fN(x: uniq{origin q}/i32, «N:x{0}: uniq{{q}}/i32, »y: («N:ref{{q}}/i32, »i32) = («N:x{0}, »0)) => ()\n";
-        const string Twin = "func fN(x: uniq{origin q}/i32, «N:x{0}: uniq{{q}}/i32, ») -> («N:ref{{q}}/i32, »i32) => («N:x{0}, »0)\n";
+        const string Template = "func fN {origin q} (x: uniq{q}/i32, «N:x{0}: uniq{{q}}/i32, »y: («N:ref{{q}}/i32, »i32) = («N:x{0}, »0)) => ()\n";
+        const string Twin = "func fN {origin q} (x: uniq{q}/i32, «N:x{0}: uniq{{q}}/i32, ») -> («N:ref{{q}}/i32, »i32) => («N:x{0}, »0)\n";
         long[] template = [.. new[] { 16, 32, 64 }.Select(n => Measured(Prelude + Expand(Template, n, 0)).Work)];
         long[] twin = [.. new[] { 16, 32, 64 }.Select(n => Measured(Prelude + Expand(Twin, n, 0)).Work)];
         long[] rules = [.. template.Zip(twin, static (x, y) => x - y)];
@@ -722,14 +721,14 @@ public sealed partial class MirBorrowsTest
     [Fact]
     public void ATemplatesWarmRunAllocatesNothing()
     {
-        var c = MirBuildTest.Compile(Prelude + "func fc(x: uniq{origin a}/i32, y: ref{a}/i32 = x) => ()\n" +
+        var c = MirBuildTest.Compile(Prelude + "func fc {origin a} (x: uniq{a}/i32, y: ref{a}/i32 = x) => ()\n" +
             "func fb(x: uniq/i32, y: i32 = label work: do\n    x@follow = 9\n    exit to work 1\n) => ()\n" +
             "func excl<s/T>(x: s/T, y: s/T = x) -> ()\n    s is owner or ref or uniq\n    T is Copy\n    return\n" +
-            "func keepBoth2(z: uniq{origin a}/i32, p: raw/(raw/i32), s: raw/(raw/i32), y: ref{a}/i32 = label w: do\n" +
+            "func keepBoth2 {origin a} (z: uniq{a}/i32, p: raw/(raw/i32), s: raw/(raw/i32), y: ref{a}/i32 = label w: do\n" +
             "    let rz: ref{a}/i32 = z\n    unsafe => *p = rz@follow@raw\n    unsafe => *s = rz@follow@raw\n    exit to w rz\n) => ()\n" +
             "struct WriterI\n    public var p: raw/(raw/i32)\n    public var q: raw/i32\n    public init(q: raw/i32)\n        self.p = null\n" +
             "        unsafe => self.q = q\n    drop\n        unsafe => *self.p = self.q\n" +
-            "func keepDA2(z: uniq{origin a}/i32, p: raw/(raw/i32), y: i32 = label w: do\n    let rz: ref/i32 = z\n" +
+            "func keepDA2(z: uniq/i32, p: raw/(raw/i32), y: i32 = label w: do\n    let rz: ref/i32 = z\n" +
             "    var x = WriterI.init(q: null)\n    x.q = rz@follow@raw\n    unsafe => x.p = p\n    x = WriterI.init(q: null)\n    exit to w 0\n) => ()\n");
         var program = c.BuildMir();
         var stratum = new Stratum(c.Types);
@@ -1018,7 +1017,7 @@ public sealed partial class MirBorrowsTest
             public var other: Counter = Counter.init()
             public var watch: Watch = Watch.init()
             public func inspect<T>(value: ref/T) => ()
-            public func storeL(l: uniq/Loan<uniq{origin a}/ref{origin q}/ref{origin p}/i32>, v: ref{q}/ref{p}/i32) => ()
+            public func storeL {origin q, origin p} (l: uniq/Loan<uniq/ref{q}/ref{p}/i32>, v: ref{q}/ref{p}/i32) => ()
             public func poke(c: uniq/Counter) -> i32 => 1
             public func peek(c: ref/Counter) -> i32 => 1
             public func touch() -> i32
@@ -1085,7 +1084,7 @@ public sealed partial class MirBorrowsTest
                     _ => ()
                 exit to w saved.count
             ) -> i32 => y
-            public func keepd(a: ref{origin p}/Data, b: ref{p}/Data = a) -> ref{p}/Data => b
+            public func keepd {origin p} (a: ref{p}/Data, b: ref{p}/Data = a) -> ref{p}/Data => b
             public func effOwn(y: i32 = label w: do
                 let r = counter@ref
                 let t = State.touch()
