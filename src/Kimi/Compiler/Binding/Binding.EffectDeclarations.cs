@@ -697,7 +697,7 @@ public sealed partial class Binding
         var spelling = Constants.ConfinedKeyword;
         var (cause, note) = kind switch
         {
-            EffectRejection.CallableForm => ("the effect list is not under a single Callable Constraint", "Write other requirements in separate clauses; parentheses and combined requirements accept no effect list"),
+            EffectRejection.CallableForm => ("the effect list is not under a single Callable Constraint", "Write other requirements apart, a Type slot's on the slot and another subject's in its own clause; parentheses and combined requirements accept no effect list"),
             EffectRejection.CallablePosition => ("a Callable effect bound in an excluded position", "Callable bounds belong to function, struct, enum or function-requirement Constraint regions"),
             EffectRejection.NotContract => ($"{selector} names no Contract", "An effect specification names a requirement of an ancestor through the ancestor's Contract selector"),
             EffectRejection.NotReference => ($"{selector} is not a reference to {Named()}", $"This does not form a reference to {Named()}: every generic Contract or Container on its path is named with its Type arguments (SPEC 8.5.1, 9.7.1)"),

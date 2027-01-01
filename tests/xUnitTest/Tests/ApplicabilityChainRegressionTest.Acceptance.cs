@@ -17,12 +17,12 @@ public partial class ApplicabilityChainRegressionTest
     // result borrows its hidden receiver, SPEC 8.10); U stays unbound and G's Constraint is not judged (10.8). With the overload it is
     // the only applicable candidate; alone, the call has none.
     private const string MakeFirstOne =
-        "func make<T, U, V, F, G>(f: ref/F, g: ref/G, t: T, v: V) -> i32\n    F is Callable<() -> T>\n    G is Callable<() -> U>\n    return 0\n";
+        "func make<T, U, V, F is Callable<() -> T>, G is Callable<() -> U>>(f: ref/F, g: ref/G, t: T, v: V) -> i32\n    return 0\n";
 
     private const string MakeFirst = MakeFirstOne + "func make<F, G>(f: ref/F, g: ref/G, t: i32, v: i64) -> i32 => 1\n";
 
     private const string MakeSecondOne =
-        "func make<T, U, V, F, G>(g: ref/G, f: ref/F, t: T, v: V) -> i32\n    F is Callable<() -> T>\n    G is Callable<() -> U>\n    return 0\n";
+        "func make<T, U, V, F is Callable<() -> T>, G is Callable<() -> U>>(g: ref/G, f: ref/F, t: T, v: V) -> i32\n    return 0\n";
 
     private const string MakeSecond = MakeSecondOne + "func make<F, G>(g: ref/G, f: ref/F, t: i32, v: i64) -> i32 => 1\n";
 
@@ -76,7 +76,7 @@ public partial class ApplicabilityChainRegressionTest
 
     private const string CallableTie = "func both<F is Callable<(bool, i32) -> i32> and Callable<(bool, i64) -> i32>>(action: ref/F) -> i32\n";
 
-    private const string CallableBoth = "func both<F>(action: ref/F) -> i32\n    F is Callable<(i32, i32) -> i32>\n    F is Callable<(i64, i64) -> i32>\n";
+    private const string CallableBoth = "func both<F is Callable<(i32, i32) -> i32> and Callable<(i64, i64) -> i32>>(action: ref/F) -> i32\n";
 
     private const string CallableOne = "func one<F is Callable<(i32, i32) -> i32>>(action: ref/F) -> i32\n";
 

@@ -116,7 +116,7 @@ public sealed partial class MirBuildTest
     [InlineData("open struct B<T>\n    public init() => ()\nstruct D : B<Missing>\n    public init() : base() => ()\n", "UnresolvedBinding_Kd", 0)]
     [InlineData("open struct B<T>\n    public init() => ()\nstruct D : B<Missing>\n    public init() => ()\n", "UnresolvedBinding_Kd", 0)]
     [InlineData("struct D : Missing\n    public init(k: i32) : base(k + 1) => ()\n", "UnresolvedBinding_Kd", 0)]
-    [InlineData("func f<T>() -> T\n    T is Copy\n", "FunctionFallthrough_Kd", 1)]
+    [InlineData("func f<s/T>() -> s/T\n    s is owner\n", "FunctionFallthrough_Kd", 1)]
     [InlineData("func f(a: i32) -> i32\n    let z = 3\n", "FunctionFallthrough_Kd", 1)] // ft1
     [InlineData("func f(a: i32) -> i32\n    if a == 1 => return 2\n    let z = 3\n", "FunctionFallthrough_Kd", 1)] // ft2
     public void ValuesBindingDidNotFormAreDerived(string source, string code, int derived)

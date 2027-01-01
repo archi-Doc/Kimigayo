@@ -1183,13 +1183,12 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     [InlineData("rc", "Equatable", "ref/U", "let ask = U.equals\n        return ask(a, b)", Unbounded)]
     [InlineData("ref", "Fixed", "ref/Box<U>", "return a == b", "")]
     [InlineData("rc", "Fixed", "ref/(Box<U>, i32)", "return a == b", "")]
-    [InlineData("ref", "Equatable\n        T is Fixed", "ref/U", "return U.equals(a, b)", "")]
+    [InlineData("ref\n        T is Fixed", "Equatable", "ref/U", "return U.equals(a, b)", "")]
     [InlineData("ref", "Equatable", "ref/U", "return U.equals(a, b)", Unbounded)]
     public void APremisesBoundIsAskedBeforeThePairLayerItStandsOn(string semantics, string contract, string operand, string body, string problems)
     {
-        var (key, whole) = semantics == "ref" ? ("s{origin o}/T", "s{o}/T") : ("s/T", "s/Key");
-        var head = $"check<U, s/T>(self: ref/Self, k: ref/({key}), a: {operand}, b: {operand}) -> bool\n        s is owner or {semantics}\n" +
-            $"        U is {whole}\n        U is {contract}\n";
+        var (key, whole) = semantics.StartsWith("ref", StringComparison.Ordinal) ? ("s{origin o}/T", "s{o}/T") : ("s/T", "s/Key");
+        var head = $"check<U is {whole} and {contract}, s/T>(self: ref/Self, k: ref/({key}), a: {operand}, b: {operand}) -> bool\n        s is owner or {semantics}\n";
         Assert.Equal(
             Expected(problems),
             Problems("contract Fixed: Equatable\n    effect Equatable.equals confined\nstruct Key\n    Self is Fixed\n    public func equals(self: ref/Self, other: ref/Self) -> bool => true\n" +
@@ -1231,8 +1230,8 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
                     "    public func compare(self: ref/Self, other: ref/Self) -> i32\n" + effect + "        return self.n - other.n\n" +
                     "struct Box<T>\n    Self is Equatable when T is Equatable\n        public func equals(self: ref/Self, other: ref/Self) -> bool => self.v == other.v\n    public let v: T\n    public init(v: T) => self.v = v@move\n" +
                     "func find<X is Equatable>(t: uniq/Dictionary<X, i32>, a: ref/X) -> bool\n    _ = t.remove(a)\n    return true\n" +
-                    $"func check<U, s/T>(k: ref/(s{{origin o}}/T), t: uniq/Dictionary<{operand}, i32>, a: ref/{operand}, b: ref/{operand}) -> i32\n    s is owner or {semantics}\n" +
-                    $"    U is s{{o}}/Key\n    U is {contract}\n    match State.last\n        .Some(let w)\n            {use}\n            return w@follow\n        .None => return 0\npublic func main() => ()\n";
+                    $"func check<U is s{{o}}/Key and {contract}, s/T>(k: ref/(s{{origin o}}/T), t: uniq/Dictionary<{operand}, i32>, a: ref/{operand}, b: ref/{operand}) -> i32\n    s is owner or {semantics}\n" +
+                    $"    match State.last\n        .Some(let w)\n            {use}\n            return w@follow\n        .None => return 0\npublic func main() => ()\n";
         }
     }
 
@@ -1258,7 +1257,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
                 "    public func equals(self: ref/Self, other: ref/Self) -> bool\n        State.last = .None\n        return self.n == other.n\n" +
                 "    public func format(self: ref/Self, writer: uniq/Utf8Writer) -> Result<(), BufferFull>\n        State.last = .None\n        return .Ok(())\n" +
                 "struct Box<T>\n    Self is Equatable when T is Equatable\n        public func equals(self: ref/Self, other: ref/Self) -> bool => self.v == other.v\n    public let v: T\n    public init(v: T) => self.v = v@move\n" +
-                $"func check<U, s/T>(k: ref/(s{named}/T), t: uniq/Dictionary<{operand}, i32>, a: ref/{operand}) -> i32\n    s is owner or {semantics}\n    U is s{origin}/Key\n    U is {contract}\n" +
+                $"func check<U is s{origin}/Key and {contract}, s/T>(k: ref/(s{named}/T), t: uniq/Dictionary<{operand}, i32>, a: ref/{operand}) -> i32\n    s is owner or {semantics}\n" +
                 body + "public func main() => ()\n";
         }
     }
@@ -1268,14 +1267,14 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
     // key is destroyed without what it borrows; a test given by value has the bound that a premise states at `U`; and the proof that a static's
     // Type is Transferable reads the premise at `U`. Fail-before: the key at `U` accepted without a bound, the others refused with one.
     [Theory]
-    [InlineData("<U, s/T>", "k: ref/(s/T), t: uniq/Dictionary<U, i32>, c: U", "s is owner or rc|U is s/Key|U is Equatable", "_ = t.tryInsert(c@move, 5)", Unbounded)]
-    [InlineData("<U, s/T>", "k: ref/(s/T), t: uniq/Dictionary<U, i32>, c: U", "s is owner or rc|U is s/Key|U is Fixed", "_ = t.tryInsert(c@move, 5)", "")]
+    [InlineData("<U is s/Key and Equatable, s/T>", "k: ref/(s/T), t: uniq/Dictionary<U, i32>, c: U", "s is owner or rc", "_ = t.tryInsert(c@move, 5)", Unbounded)]
+    [InlineData("<U is s/Key and Fixed, s/T>", "k: ref/(s/T), t: uniq/Dictionary<U, i32>, c: U", "s is owner or rc", "_ = t.tryInsert(c@move, 5)", "")]
     [InlineData("", "t: uniq/Dictionary<ref{origin o}/Loose, i32>, c: ref{o}/Loose", "", "_ = t.insertOrReplace(c, 5)", "")]
     [InlineData("", "t: uniq/Dictionary<Loose, i32>, c: Loose", "", "_ = t.insertOrReplace(c@move, 5)", Unbounded)]
-    [InlineData("<U, s/F>", "k: ref/(s{origin o}/F), xs: uniq/Array<i32>, c: U", "s is owner or ref|F is Owned and Copy|U is s{o}/F|U is Copy|U is Callable<(ref/i32) -> bool>|    effect confined", "xs.removeAll(c)", "")]
-    [InlineData("<U, s/F>", "k: ref/(s{origin o}/F), xs: uniq/Array<i32>, c: U", "s is owner or ref|F is Owned and Copy|U is s{o}/F|U is Copy|U is Callable<(ref/i32) -> bool>", "xs.removeAll(c)", Unbounded)]
-    [InlineData("<U, s/T>", "k: ref/(s/T)", "s is owner or rc|U is s/i32|U is Owned and Copy and Transferable", "let r = Cache<U>.S.item@ref", "")]
-    [InlineData("<U, s/T>", "k: ref/(s/T)", "s is owner or rc|U is s/i32|U is Owned and Copy", "let r = Cache<U>.S.item@ref", Unbounded)]
+    [InlineData("<U is s{o}/F and Copy, s/F>", "k: ref/(s{origin o}/F), xs: uniq/Array<i32>, c: U", "s is owner or ref|F is Owned and Copy|U is Callable<(ref/i32) -> bool>|    effect confined", "xs.removeAll(c)", "")]
+    [InlineData("<U is s{o}/F and Copy and Callable<(ref/i32) -> bool>, s/F>", "k: ref/(s{origin o}/F), xs: uniq/Array<i32>, c: U", "s is owner or ref|F is Owned and Copy", "xs.removeAll(c)", Unbounded)]
+    [InlineData("<U is s/i32 and Owned and Copy and Transferable, s/T>", "k: ref/(s/T)", "s is owner or rc", "let r = Cache<U>.S.item@ref", "")]
+    [InlineData("<U is s/i32 and Owned and Copy, s/T>", "k: ref/(s/T)", "s is owner or rc", "let r = Cache<U>.S.item@ref", Unbounded)]
     public void APublishedRowsInputHasItsDeclaredLayerAndItsStatedType(string generics, string parameters, string premises, string use, string problems)
     {
         var head = $"check{generics}(self: ref/Self, {parameters})\n" + string.Concat(premises.Split('|', StringSplitOptions.RemoveEmptyEntries).Select(static x => $"        {x}\n"));
@@ -1283,7 +1282,7 @@ public sealed partial class MirEffectsTest(ITestOutputHelper output)
         Assert.Equal(
             Expected(problems),
             Problems("group State\n    public var value: i32 = 0\ncontract Fixed: Equatable\n    effect Equatable.equals confined\nstruct Key\n    Self is Fixed\n" + Equals +
-                "struct Loose\n    Self is Fixed\n" + Equals + "    drop => State.value += 1\nstruct Cache<T>\n    T is Owned and Copy\n    public group S\n        public let item: Option<T> = .None\n" +
+                "struct Loose\n    Self is Fixed\n" + Equals + "    drop => State.value += 1\nstruct Cache<T is Owned and Copy>\n    public group S\n        public let item: Option<T> = .None\n" +
                 "contract Check\n    func " + head + "        effect confined\nstruct C\n    Self is Check\n    public func " + head + "        " + use + "\n"));
     }
 

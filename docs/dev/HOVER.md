@@ -42,7 +42,7 @@ they do not change language guarantees or mark pending work as supported.
   resolution, then encode physical path data separately from URL query/fragment. External mappings establish no neighbor
   placement; conflicting mappings and embedded sources have no physical destination. Resolution performs no I/O.
 - Which units take part in a source's Hover, and whether they are decided, is the compiler server core's answer
-  (`Workspace.TryGetHoverUnits`): it includes unfinished required units and excludes dependency consumers and Product units for
+  (`Workspace.TryGetUnitsOf`): it includes unfinished required units and excludes dependency consumers and Product units for
   TestSources-only files. The editors' window (`LspSession.RefreshHover`) adopts their facts after every item of the queue that changed
   the core (`LspServer.Process`), independently of diagnostic publication; a request reads the open document's text and
   synchronization and asks for no unit.
@@ -81,7 +81,7 @@ they do not change language guarantees or mark pending work as supported.
 | Cached UTF-16 characters per document | 1,048,576 | Implemented; includes previous prefixes and retained reasons |
 | Accepted incremental edits retained | 256 | Implemented; overflow discards the set |
 
-Limits are deterministic interruptions, never partial proofs. Projection failures use the optional CheckService boundary;
+Limits are deterministic interruptions, never partial proofs. Projection failures end at the door of a check's analysis (`KeptAnalysis.Index`);
 they preserve finalized diagnostics and outcomes. Documentation-only collection/projection failures retain other fields;
 the ordinary documentation publisher keeps its original failure contract.
 The measurements below characterize these limits on one host; the constants alone guarantee no response time.
