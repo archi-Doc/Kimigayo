@@ -49,7 +49,7 @@ internal static partial class AnswerText
         }
         else
         {
-            Line("\nCHANGED on the disk: not told here, since the files were read again meanwhile; the next answer of try or look on them tells it.");
+            Line("\nCHANGED on the disk: not told here, since the files were read again meanwhile; the answer that read them then tells it.");
         }
 
         if (answer.Diagnostics is { } found)
@@ -121,7 +121,7 @@ internal static partial class AnswerText
 
         var said = (answer.ReadAt, state.Candidate) switch
         {
-            ({ } at, _) => (answer.EarlierOf is not null && state.Now ? "the files on the disk now, which are those of that run" : $"the files as they were at {Time(at)}") + Besides(state),
+            (not null, _) => (answer.EarlierOf is not null && state.Now ? "the files on the disk now, which are those of that run" : "the files") + Besides(state),
             (_, true) => "a candidate; what was changed in the files since its edits began is not in it",
             _ => "as you saw it before; what was changed in the files since is not in it",
         };

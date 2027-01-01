@@ -129,8 +129,9 @@ public sealed partial class McpRunTest
         File.WriteAllText(site.Project, Settings.Replace("\"x86_64-pc-windows-msvc\"", "\"x86_64-pc-windows-msvc\" \"x86_64-unknown-linux-musl\"", StringComparison.Ordinal));
         site.Host.Stands = static x => x == "checking" ? throw new InvalidOperationException("Nothing is prepared.") : false;
         var (_, text) = await site.Ask(JsonElement.Parse(arguments));
-        Assert.StartsWith("NOT RUN, " + expected, text, StringComparison.Ordinal);
-        Assert.Contains("\nNothing was run.\n", text, StringComparison.Ordinal);
+        var about = arguments.Contains("\"execution\"", StringComparison.Ordinal);
+        Assert.StartsWith((about ? "NOT SHOWN, " : "NOT RUN, ") + expected, text, StringComparison.Ordinal);
+        Assert.Contains(about ? "\nThe run stands as it is.\n" : "\nNothing was run.\n", text, StringComparison.Ordinal);
     }
 
     // A number that this server did not give, and one that it let go: what became of the run is not known, and the way on is said. It is a failure of the call.
@@ -178,6 +179,10 @@ public sealed partial class McpRunTest
         }
 
         Assert.StartsWith($"TESTS PASSED of candidate {number}: 1 in all, 1 selected, 1 ended by itself, 1 passed.\n", (await site.Ask(request)).Text, StringComparison.Ordinal);
+
+        // The right request has the rest of the wrong one.
+        var (_, kept) = await site.Ask(new { kind = "test", project = site.Project, at = number, again = site.Number(4), detail = "minimal" });
+        Assert.EndsWith($"\nInstead call run with {request.GetRawText()[..^1]},\"again\":\"{site.Number(4)}\",\"detail\":\"minimal\"}}\n", kept, StringComparison.Ordinal);
         Assert.StartsWith("EARLIER RESULT of ", (await site.Ask(new { kind = "test", project = site.Project, at = number, documents = new[] { Path.Combine(site.Folder, "MAIN.kimi"), "./B.kimi" } })).Text, StringComparison.Ordinal); // It was found before the names are asked.
         Assert.Contains("): \"documents\" names main.kimi, which state ", (await site.Ask(new { kind = "test", project = site.Project, at = await site.State(), documents = new[] { "main.kimi" } })).Text, StringComparison.Ordinal);
     }
@@ -225,7 +230,7 @@ public sealed partial class McpRunTest
         building.Go();
         await site.Host.Pass("running");
         var (json, text) = McpTestClient.Read(await site.Client.ReceiveAsync(), "run");
-        Assert.Contains("\n\nCHANGED on the disk: not told here, since the files were read again meanwhile; the next answer of try or look on them tells it.\n", text, StringComparison.Ordinal);
+        Assert.Contains("\n\nCHANGED on the disk: not told here, since the files were read again meanwhile; the answer that read them then tells it.\n", text, StringComparison.Ordinal);
         Assert.Equal((true, false), (json.GetProperty("changedNotTold").GetBoolean(), json.TryGetProperty("changed", out _)));
     }
 
@@ -297,7 +302,7 @@ public sealed partial class McpRunTest
         Assert.Equal(
             """
             TESTS PASSED of the files as they were at hh:mm:ss: 5 in all, 5 selected, 5 ended by themselves, 5 passed.
-            Run 7c1e-1 took n s with its check and build. State #1: the files as they were at hh:mm:ss.
+            Run 7c1e-1 took n s with its check and build. State #1: the files.
             Project C:/work/App/App.kimiproj, target x86_64-pc-windows-msvc, Debug false. Files are named from C:/work/App.
 
             CHANGED on the disk: not known, since no earlier answer about this project is remembered to compare with.
@@ -380,7 +385,7 @@ public sealed partial class McpRunTest
 
         // By its number nothing is read, and a text that is asked for in full has all tests.
         (json, text) = await site.Ask(new { execution = site.Number(1), detail = "full" });
-        Assert.StartsWith("TESTS PASSED of the files as they were at hh:mm:ss: 5 in all, 5 selected, 5 ended by themselves, 5 passed.\nRun 7c1e-1 took n s with its check and build. State #1: the files as they were at hh:mm:ss. The files were not read for this answer.\n", Neutral(text), StringComparison.Ordinal);
+        Assert.StartsWith("TESTS PASSED of the files as they were at hh:mm:ss: 5 in all, 5 selected, 5 ended by themselves, 5 passed.\nRun 7c1e-1 took n s with its check and build. State #1: the files. The files were not read for this answer.\n", Neutral(text), StringComparison.Ordinal);
         Assert.Contains("\n\nCASES (5), those that did not pass first:\n1. CartTests.averageOfNothing (tests.kimi:3) PASSED after 0.1 s\n", text, StringComparison.Ordinal);
 
         string Neutral(string said)
@@ -435,6 +440,7 @@ public sealed partial class McpRunTest
 
         var (json, text) = await site.Ask(new { kind = "test" });
         Assert.Equal(outcome, json.GetProperty("outcome").GetString());
+        Assert.Equal(what == "compiler" ? "Check Build" : string.Empty, string.Join(' ', json.TryGetProperty("tookWith", out var with) ? with.EnumerateArray().Select(static x => x.GetString()) : []));
         Assert.Matches(
             "^" + what switch
             {
@@ -507,6 +513,21 @@ public sealed partial class McpRunTest
         }
     }
 
+    // Where somebody cleared the program's folder it is checked and built anew, and who runs it then has it from that run.
+    [Fact]
+    public async Task AProgramThatIsGoneIsMadeAnew()
+    {
+        Assert.SkipUnless(TargetProfile.Host == TargetProfile.Windows, NotHere);
+        await using var site = new Site(this.Folder("App"));
+        site.Host.Stands = static _ => false;
+        await site.Ask(new { kind = "test" });
+        Array.ForEach(Directory.GetDirectories(site.Folder + ".runs", "p*"), static x => Directory.Delete(x, true));
+        var (json, _) = await site.Ask(new { kind = "test", again = site.Number(1) });
+        Assert.Equal(["Check", "Build"], json.GetProperty("tookWith").EnumerateArray().Select(static x => x.GetString()));
+        (json, _) = await site.Ask(new { kind = "test", again = site.Number(2) });
+        Assert.Equal(site.Number(2), json.GetProperty("evidence").GetProperty("builtFor").GetString());
+    }
+
     // A result that no answer can hold goes on by its number, each test once, with the same detail, and nothing is run for it; what an answer cannot show of the changed files the next one names.
     [Theory]
     [InlineData("minimal")]
@@ -532,7 +553,9 @@ public sealed partial class McpRunTest
         for (site.Host.Stands = static _ => throw new InvalidOperationException("Nothing is run."); ; parts++)
         {
             Assert.StartsWith("TESTS FAILED of ", text, StringComparison.Ordinal);
-            names.AddRange(json.GetProperty("cases").GetProperty("items").EnumerateArray().Select(static x => x.GetProperty("name").GetString()!));
+            var cases = json.GetProperty("cases").GetProperty("items").EnumerateArray().ToArray();
+            names.AddRange(cases.Select(static x => x.GetProperty("name").GetString()!));
+            Assert.All(cases.Where(_ => detail == "minimal"), static x => Assert.Equal(1, x.GetProperty("failures").GetProperty("items").GetArrayLength())); // One place, a thousand times.
             if (!json.GetProperty("part").TryGetProperty("next", out var next))
             {
                 break;
@@ -545,7 +568,7 @@ public sealed partial class McpRunTest
         var all = site.Executions.Find(site.Number(1))!.Catalog!.Cases.ToLookup(static x => x.Line % 4 != 0, static x => x.Name);
         Assert.Equal(detail == "full" ? [.. all[true], .. all[false]] : [.. all[true]], names);
         Assert.InRange(parts, detail == "minimal" ? 2 : 50, all[true].Count() + 1);
-        Assert.StartsWith("NOT RUN, invalid request (StartPastTheEnd, argument \"start\"): The answer has no place cases:401: ", (await site.Ask(new { execution = site.Number(1), start = "cases:401" })).Text, StringComparison.Ordinal);
+        Assert.Matches("^NOT SHOWN, invalid request \\(StartPastTheEnd, argument \"start\"\\): The answer has no place cases:401: .*\nThe run stands as it is\\.\n$", (await site.Ask(new { execution = site.Number(1), start = "cases:401" })).Text);
     }
 
     private static string Log(string folder, string text)
