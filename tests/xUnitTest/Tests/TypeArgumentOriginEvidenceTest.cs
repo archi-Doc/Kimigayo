@@ -133,7 +133,7 @@ public class TypeArgumentOriginEvidenceTest
     [Fact]
     public void ConstraintsUseTheFirstInvariantBinding()
     {
-        var source = "func pin<T>(a: uniq/T, b: uniq/T) -> i32\n    T is Owned\n    return 1\nfunc caller(s: uniq/ref{static}/i32, p: uniq/ref{x}/i32, x: ref/i32) -> i32 => pin(s, p)\n" + Main;
+        var source = "func pin<T is Owned>(a: uniq/T, b: uniq/T) -> i32\n    return 1\nfunc caller(s: uniq/ref{static}/i32, p: uniq/ref{x}/i32, x: ref/i32) -> i32 => pin(s, p)\n" + Main;
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "p", "requires x outlives static, which is not proven"), (error.Code, Text(source, error.Span), error.Label));
         Assert.Equal(("relation", "s"), (Assert.Single(error.Related!).Role, Text(source, error.Related![0].Span)));

@@ -18,12 +18,12 @@ public sealed partial class MirBorrowsTest
     // SPEC 15.6.5's call clause (DECISIONS R4-M104): a Field of one Origin and two producers, one retaining an Option argument (an
     // aggregate holding the borrow, not a Copy), one retaining the borrow itself.
     private const string Optional = "struct H2 {origin a}\n    public let r: Option<ref{a}/i32>\n    public init(o: Option<ref{a}/i32>) => self.r = o@move\n" +
-        "func mk(o: Option<ref{origin s}/i32>) -> H2{s} => H2.init(o@move)\nfunc mkr(r: ref{origin s}/i32) -> H2{s} => H2.init(.Some(r))\n";
+        "func mk {origin s} (o: Option<ref{s}/i32>) -> H2{s} => H2.init(o@move)\nfunc mkr(r: ref/i32) -> H2{r} => H2.init(.Some(r))\n";
 
     // A result with an unstated raw Field and Fixed Origins (MirOrigins.Fixed reads no Field), so mkE's rule-A rows are Value and Chain
     // (SPEC 15.6.4; DECISIONS BU-40), whose arrival in _0 rule W keeps as it is; only its innermost layer's Origin is the result's.
     private const string ChainHolder = "struct Holder {origin a}\n    public var p: raw/u8\n    public var r: ref{a}/i32\n" +
-        "func mkE(x: ref{origin c}/ref{origin b}/ref{origin a}/i32) -> Holder{a}\n    loop => ()\n";
+        "func mkE {origin a} (x: ref/ref/ref{a}/i32) -> Holder{a}\n    loop => ()\n";
 
     // The rows' sources (the 2a-2 round's programs, the 65be867e9 ledger's and the design review's), each with a `public func main`.
     private static readonly Dictionary<string, string> CausedSources = new()
@@ -34,24 +34,24 @@ public sealed partial class MirBorrowsTest
         ["j-bad-v"] = "func bad(x: ref/i32) -> ref{x}/i32\n    let local: i32 = 1\n    var r = local@ref\n    return r\n",
         ["row2-v"] = "func r2(a: ref/i32) -> ref{a}/i32\n    var x = 1\n    var r: ref{a}/i32 = a\n    var u = x@ref\n    r = u\n" +
             "    return r\n",
-        ["m-write4-v"] = "func w4(slot: uniq/ref{origin a}/i32)\n    var x = 1\n    var r = x@ref\n    slot@follow = r\n    x = 2\n",
-        ["m-store-v"] = "func leakL(target: uniq/ref{origin a}/i32)\n    let local = 1\n    var r = local@ref\n    target@follow = r\n",
-        ["two-flows-v"] = "func tf(p: uniq/ref{origin a}/i32) -> ref{a}/i32\n    let local = 1\n    var r = local@ref\n    p@follow = r\n" +
+        ["m-write4-v"] = "func w4(slot: uniq/ref/i32)\n    var x = 1\n    var r = x@ref\n    slot@follow = r\n    x = 2\n",
+        ["m-store-v"] = "func leakL(target: uniq/ref/i32)\n    let local = 1\n    var r = local@ref\n    target@follow = r\n",
+        ["two-flows-v"] = "func tf {origin a} (p: uniq/ref{a}/i32) -> ref{a}/i32\n    let local = 1\n    var r = local@ref\n    p@follow = r\n" +
             "    return r\n",
         ["jregion2"] = "func jr2(input: ref/i32, slot: uniq/ref{input}/i32) -> ref{input}/i32\n    let local = 1\n" +
             "    var r = local@ref\n    slot@follow = r\n    return r\n",
-        ["loop-store-v"] = "func ls(p: uniq/uniq{origin a}/i32, flag: bool)\n    var x = 1\n    while flag\n        var r = x@uniq\n" +
+        ["loop-store-v"] = "func ls(p: uniq/uniq/i32, flag: bool)\n    var x = 1\n    while flag\n        var r = x@uniq\n" +
             "        p@follow = r\n",
         ["id-return-v"] = "func id(x: ref/i32) -> ref{x}/i32 => x\nfunc ir(p: ref/i32) -> ref{p}/i32\n    let local = 1\n" +
             "    var r = id(local@ref)\n    return r\n",
         ["rv-g-param"] = "struct Data\n    public var value: i32 = 0\nenum Packet {origin a}\n    Data(Data)\n    Link(ref{a}/Data)\n    Empty\n" +
-            "func keep(slot: uniq/ref{origin s}/Data, value: ref{s}/Data) -> bool => true\nfunc use<T>(value: ref/T) => ()\n" +
-            "func gp(packet: ref/Packet, target: uniq/ref{origin t}/Data) -> i32\n    match packet@follow\n" +
+            "func keep {origin s} (slot: uniq/ref{s}/Data, value: ref{s}/Data) -> bool => true\nfunc use<T>(value: ref/T) => ()\n" +
+            "func gp(packet: ref/Packet, target: uniq/ref/Data) -> i32\n    match packet@follow\n" +
             "        .Data(let d) if keep(target, d) => return 1\n        _ => return 0\n",
-        ["rv-g-param-i"] = "func keepI(slot: uniq/ref{origin a}/i32, value: ref{a}/i32) -> bool\n    slot@follow = value\n    return true\n" +
-            "func gp(target: uniq/ref{origin a}/i32, x: Option<i32>) -> i32\n    match x\n        .Some(let v) if keepI(target, v@ref) => return 1\n" +
+        ["rv-g-param-i"] = "func keepI {origin a} (slot: uniq/ref{a}/i32, value: ref{a}/i32) -> bool\n    slot@follow = value\n    return true\n" +
+            "func gp(target: uniq/ref/i32, x: Option<i32>) -> i32\n    match x\n        .Some(let v) if keepI(target, v@ref) => return 1\n" +
             "        _ => return 0\n",
-        ["r3-b1b"] = "func keepA(p: uniq/ref{origin a}/i32, q: uniq{a}/i32, c: bool)\n    let local: i32 = 1\n    var v = q@follow@ref\n" +
+        ["r3-b1b"] = "func keepA {origin a} (p: uniq/ref{a}/i32, q: uniq{a}/i32, c: bool)\n    let local: i32 = 1\n    var v = q@follow@ref\n" +
             "    if c\n        v = local@ref\n    p@follow = v\n    q@follow = 2\n",
         ["rf-block-v2"] = "func rb(x: ref/i32) -> ref{x}/i32\n    let local = 1\n    var l = local@ref\n    var r = x\n    r = label b: do\n" +
             "        exit to b l\n    return r\n",
@@ -59,29 +59,29 @@ public sealed partial class MirBorrowsTest
             "    r = if c => l else => x\n    return r\n",
         ["rf-match-v2"] = "func rm(x: ref/i32, o: Option<i32>) -> ref{x}/i32\n    let local = 1\n    var l = local@ref\n    var r = x\n" +
             "    r = match o\n        .Some(_) => l\n        _ => x\n    return r\n",
-        ["e3c4d30c20af"] = "func leak(values: Slice<i32>{origin s}) -> uniq{s}/Slice<i32>{s}\n    var local = values\n" +
+        ["e3c4d30c20af"] = "func leak(values: Slice<i32>) -> uniq{values.source}/Slice<i32>{values.source}\n    var local = values\n" +
             "    return local@uniq\n",
-        ["0433a531b1ba"] = "func leak(view: UniqSlice<uniq{origin a}/i32>{origin s}) -> uniq{a}/i32\n    var v = view@move\n" +
+        ["0433a531b1ba"] = "func leak {origin a} (view: UniqSlice<uniq{a}/i32>) -> uniq{a}/i32\n    var v = view@move\n" +
             "    return v[0]@follow@uniq\n",
-        ["38df74b325ce"] = "func leak(p: uniq{origin a}/i32) -> uniq{a}/i32\n    var slot = p\n    var rr = slot@uniq\n" +
+        ["38df74b325ce"] = "func leak(p: uniq/i32) -> uniq{p}/i32\n    var slot = p\n    var rr = slot@uniq\n" +
             "    return rr@follow@follow@uniq\n",
         ["27e4888a2ae9"] = "public struct Box<E>\n    public let item: E\n    public init(item: E) => self.item = item@move\n" +
-            "func f<s/T>(x: s/T, y: ref{origin c}/Box<s/T>) -> ref{c}/T\n    s is ref\n    return x@follow@ref\n" +
-            "func g(q: ref{origin t}/Box<ref{origin s}/i32>) -> ref{t}/i32\n    let m: i32 = 5\n    return f(m@ref, q)\n",
+            "func f<s/T>(x: s/T, y: ref/Box<s/T>) -> ref{y}/T\n    s is ref\n    return x@follow@ref\n" +
+            "func g(q: ref/Box<ref/i32>) -> ref{q}/i32\n    let m: i32 = 5\n    return f(m@ref, q)\n",
         ["d4a09871a00b"] = "func assign<T>(a: uniq/T, b: uniq/T) -> () => ()\nfunc g(p: ref/i32) -> ref{p}/i32\n    var x = p\n" +
             "    let local: i32 = 1\n    var y = local@ref\n    assign(x@uniq, y@uniq)\n    return x\n",
         ["write-through-store"] = "func w(p: ref/i32) -> ref{p}/i32\n    var x = p\n    let local = 1\n    let r = x@uniq\n" +
             "    r@follow = local@ref\n    return x\n",
-        ["content-retention"] = "func first(r: ref/ref{origin a}/i32) -> ref{a}/i32 => r@follow\nfunc cr(p: ref/i32) -> ref{p}/i32\n" +
+        ["content-retention"] = "func first {origin a} (r: ref/ref{a}/i32) -> ref{a}/i32 => r@follow\nfunc cr(p: ref/i32) -> ref{p}/i32\n" +
             "    let local = 1\n    var h = local@ref\n    return first(h@ref)\n",
         ["f02fb5c218bc"] = "func store(x: ref/i32, target: uniq/Array<ref{x}/i32>) -> ()\n    let local: i32 = 1\n" +
             "    target@follow.append(local@ref)\n",
-        ["container-deep"] = "func deep(x: ref/i32, target: uniq/uniq{origin y}/Array<ref{x}/i32>) -> ()\n    let local: i32 = 1\n" +
+        ["container-deep"] = "func deep(x: ref/i32, target: uniq/uniq/Array<ref{x}/i32>) -> ()\n    let local: i32 = 1\n" +
             "    target@follow@follow.append(local@ref)\n",
-        ["3c4ffb8ea44b"] = "func keep(slot: uniq/Array<ref{origin s}/i32>, v: ref{s}/i32) => slot@follow.append(v)\nfunc leak() -> i32\n" +
+        ["3c4ffb8ea44b"] = "func keep {origin s} (slot: uniq/Array<ref{s}/i32>, v: ref{s}/i32) => slot@follow.append(v)\nfunc leak() -> i32\n" +
             "    let arr = Array<ref/i32>.init(capacity: 0)\n    var f = func [var arr@move] () -> i32\n        let local: i32 = 1\n" +
             "        arr.append(local@ref)\n        return 0\n    return f@uniq()\n",
-        ["noncfl-candidate-v"] = "func inspect<T>(value: ref/T) => ()\nfunc h(p: uniq/ref{origin a}/i32)\n    var s = (1, 2)\n" +
+        ["noncfl-candidate-v"] = "func inspect<T>(value: ref/T) => ()\nfunc h(p: uniq/ref/i32)\n    var s = (1, 2)\n" +
             "    let keep = s.0@ref\n    var r = s.1@ref\n    p@follow = r\n    s.1 = 5\n    inspect(keep)\n",
         ["store-every-origin"] = "func se(x: ref/i32, p: uniq/ref{x}/ref{x}/i32)\n    var inner = x\n    let local = 1\n" +
             "    var r = local@ref\n    p@follow = r@ref\n",
@@ -89,32 +89,32 @@ public sealed partial class MirBorrowsTest
             "    var r = local@ref\n    var q = local@ref\n    if c\n        return r\n    p@follow = q\n    return x\n",
         ["chain-retention"] = ChainHolder + "func chainKept(q: ref/i32) -> Holder{q}\n    let local = 1\n    var h = local@ref\n    var h2 = h@ref\n" +
             "    return mkE(h2@ref)\n",
-        ["chain-generic"] = "struct Box<T>\n    public var v: T\nfunc mkC<T>(x: ref/ref{origin b}/T) -> Box<T>\n    loop => ()\n" +
+        ["chain-generic"] = "struct Box<T>\n    public var v: T\nfunc mkC<T>(x: ref/ref/T) -> Box<T>\n    loop => ()\n" +
             "func chainGen(q: ref/i32) -> Box<ref{q}/i32>\n    let local = 1\n    var h = local@ref\n    var h2 = h@ref\n" +
             "    return mkC(h2@ref)\n",
-        ["two-views"] = "func pp<s/T>(target: uniq/ref{origin a}/i32, x: s/T)\n    s is owner or ref\n    let local = 1\n    var r = local@ref\n" +
+        ["two-views"] = "func pp<s/T>(target: uniq/ref/i32, x: s/T)\n    s is owner or ref\n    let local = 1\n    var r = local@ref\n" +
             "    target@follow = r\n",
-        ["pair-application-part"] = "func pa<s/T>(x: s{origin b}/i32, m: s/T, target: uniq/ref{origin a}/s{b}/i32)\n" +
+        ["pair-application-part"] = "func pa<s/T> {origin b} (x: s{b}/i32, m: s/T, target: uniq/ref/s{b}/i32)\n" +
             "    s is owner or ref\n    var local = x@copy\n    target@follow = local@ref\n",
-        ["pair-application-null"] = "func write<T>(target: uniq{origin a}/T, q: raw/T, v: T) => ()\n" +
-            "func pn<s/U>(x: s{origin b}/i32, m: s/U, t: uniq{origin a}/ref{origin c}/s{b}/i32)\n" +
+        ["pair-application-null"] = "func write<T>(target: uniq/T, q: raw/T, v: T) => ()\n" +
+            "func pn<s/U> {origin b} (x: s{b}/i32, m: s/U, t: uniq/ref/s{b}/i32)\n" +
             "    s is owner or ref\n    var local = x@copy\n    write(t, null, local@ref)\n",
-        ["inv-var-bad"] = "func g(p: uniq{origin u}/ref{origin a}/i32) -> i32\n    let b = 1\n    var r = p@move\n    r@follow = b@ref\n    return 0\n",
-        ["tup-var-bad"] = "func g(p: uniq{origin u}/(ref{origin a}/i32, i32)) -> i32\n    let b = 1\n    var r = p@move\n    r@follow.0 = b@ref\n" +
+        ["inv-var-bad"] = "func g(p: uniq/ref/i32) -> i32\n    let b = 1\n    var r = p@move\n    r@follow = b@ref\n    return 0\n",
+        ["tup-var-bad"] = "func g(p: uniq/(ref/i32, i32)) -> i32\n    let b = 1\n    var r = p@move\n    r@follow.0 = b@ref\n" +
             "    return 0\n",
         ["fld-var-bad"] = "struct Holder<T>\n    public var value: T\n    public init(value: T) => self.value = value@move\n" +
-            "func g(p: uniq{origin u}/Holder<ref{origin a}/i32>) -> i32\n    let b = 1\n    var r = p@move\n    r@follow.value = b@ref\n    return 0\n",
-        ["call-store-var"] = "func put(t: uniq{origin w}/ref{origin c}/i32, v: ref{c}/i32)\n    t@follow = v\n" +
-            "func g(p: uniq{origin u}/ref{origin a}/i32) -> i32\n    let b = 1\n    var r = p@move\n    put(r@move, b@ref)\n    return 0\n",
-        ["pair-views-slot"] = "func pw<s/T>(p: uniq{origin u}/ref{origin a}/i32, m: ref/(s/T), o: ref/(Option<s{u}/ref{a}/i32>)) -> i32\n" +
+            "func g(p: uniq/Holder<ref/i32>) -> i32\n    let b = 1\n    var r = p@move\n    r@follow.value = b@ref\n    return 0\n",
+        ["call-store-var"] = "func put {origin c} (t: uniq/ref{c}/i32, v: ref{c}/i32)\n    t@follow = v\n" +
+            "func g(p: uniq/ref/i32) -> i32\n    let b = 1\n    var r = p@move\n    put(r@move, b@ref)\n    return 0\n",
+        ["pair-views-slot"] = "func pw<s/T> {origin u, origin a} (p: uniq{u}/ref{a}/i32, m: ref/(s/T), o: ref/(Option<s{u}/ref{a}/i32>)) -> i32\n" +
             "    s is owner or ref\n    let w: ref/(Option<s{u}/ref{a}/i32>) = o\n    let b = 1\n    var r = p@move\n    r@follow = b@ref\n" +
             "    return 0\n",
-        ["g786-four-causes"] = "func put(p: raw/ref{origin a}/i32, v: ref{a}/i32)\n    unsafe => *p = v\n" +
-            "func shape(c: i32, target: uniq/ref{origin a}/i32, q: ref{a}/i32)\n    var local: i32 = 1\n    var x0: ref{a}/i32 = q\n" +
+        ["g786-four-causes"] = "func put {origin a} (p: raw/ref{a}/i32, v: ref{a}/i32)\n    unsafe => *p = v\n" +
+            "func shape {origin a} (c: i32, target: uniq/ref{a}/i32, q: ref{a}/i32)\n    var local: i32 = 1\n    var x0: ref{a}/i32 = q\n" +
             "    var x1: ref{a}/i32 = q\n    var x2: ref{a}/i32 = q\n    var x3: ref{a}/i32 = q\n    var p = x0@raw\n" +
             "    if c == 1 => p = x1@raw\n    if c == 2 => p = x2@raw\n    if c == 3 => p = x3@raw\n    var r = local@ref\n    put(p, r)\n" +
             "    target@follow = x0\n    local = 2\n",
-        ["g786-four-causes-safe"] = "func four(c: i32, t: uniq/ref{origin a}/i32)\n    let local: i32 = 1\n    var r = local@ref\n" +
+        ["g786-four-causes-safe"] = "func four(c: i32, t: uniq/ref/i32)\n    let local: i32 = 1\n    var r = local@ref\n" +
             "    var r0 = r\n    var r1 = r\n    var r2 = r\n    var r3 = r\n    if c == 0 => t@follow = r0\n    if c == 1 => t@follow = r1\n" +
             "    if c == 2 => t@follow = r2\n    if c == 3 => t@follow = r3\n",
         // pins
@@ -131,37 +131,37 @@ public sealed partial class MirBorrowsTest
         ["same-root-v"] = "struct F\n    public var f: i32 = 0\n    public var g: i32 = 0\n    public init() => ()\n" +
             "func sr(p: ref/i32) -> ref{p}/i32\n    var x = F.init()\n    var pair = (x.f@ref, x.g@ref)\n    return pair.0\n",
         ["m-pair-v"] = "func pr(p: ref/i32) -> ref{p}/i32\n    var x = 1\n    var y = 2\n    var pair = (x@ref, y@ref)\n    return pair.0\n",
-        ["fK"] = "func k(x: (ref{origin o}/i32, ref{origin q}/i32)) -> ref{q}/i32\n    return x.1\n" +
-            "func fK(p: uniq/ref{origin a}/i32, p0: ref{a}/i32) -> ref{a}/i32\n    var x = 1\n    let r = x@ref\n    p@follow = r\n" +
+        ["fK"] = "func k {origin q} (x: (ref/i32, ref{q}/i32)) -> ref{q}/i32\n    return x.1\n" +
+            "func fK {origin a} (p: uniq/ref{a}/i32, p0: ref{a}/i32) -> ref{a}/i32\n    var x = 1\n    let r = x@ref\n    p@follow = r\n" +
             "    return k((r, p0))\n",
-        ["r3-b1c"] = "func fC(p: uniq/ref{origin a}/i32, slot: uniq/ref{a}/i32, p0: ref{a}/i32)\n    var x = 1\n    let r = x@ref\n" +
+        ["r3-b1c"] = "func fC {origin a} (p: uniq/ref{a}/i32, slot: uniq/ref{a}/i32, p0: ref{a}/i32)\n    var x = 1\n    let r = x@ref\n" +
             "    p@follow = r\n    let pair = (r, p0)\n    slot@follow = pair.1\n",
-        ["r3-b1d-v"] = "func make() -> uniq{origin q}/ref{q}/i32\n    loop => ()\nfunc fB(anchor: ref/i32)\n    var x = 1\n" +
+        ["r3-b1d-v"] = "func make {origin q} () -> uniq{q}/ref{q}/i32\n    loop => ()\nfunc fB(anchor: ref/i32)\n    var x = 1\n" +
             "    var r: ref{anchor}/i32 = anchor\n    var u = x@ref\n    r = u\n    let s = make()\n    s@follow = r\n",
-        ["rc-fT-v"] = "func fT(slot: uniq/ref{origin a}/i32, p0: ref{a}/i32)\n    var x = 1\n" +
+        ["rc-fT-v"] = "func fT {origin a} (slot: uniq/ref{a}/i32, p0: ref{a}/i32)\n    var x = 1\n" +
             "    var t: (ref{a}/i32, ref{a}/i32) = (p0, p0)\n    var u = x@ref\n    t.0 = u\n    slot@follow = t.1\n",
-        ["rc-flow"] = "func fI(slot: uniq/ref{origin a}/i32, p0: ref{a}/i32)\n    var x = 1\n    var v = p0\n    v = x@ref\n    let keep = v\n" +
+        ["rc-flow"] = "func fI {origin a} (slot: uniq/ref{a}/i32, p0: ref{a}/i32)\n    var x = 1\n    var v = p0\n    v = x@ref\n    let keep = v\n" +
             "    v = p0\n    let pair = (v, keep)\n    slot@follow = pair.0\n",
-        ["rc-flow-keep"] = "func fI(slot: uniq/ref{origin a}/i32, p0: ref{a}/i32)\n    var x = 1\n    var v = p0\n    v = x@ref\n    let keep = v\n" +
+        ["rc-flow-keep"] = "func fI {origin a} (slot: uniq/ref{a}/i32, p0: ref{a}/i32)\n    var x = 1\n    var v = p0\n    v = x@ref\n    let keep = v\n" +
             "    v = p0\n    let pair = (v, keep)\n    slot@follow = pair.1\n",
-        ["r2-b1a-v"] = "func b1a(p: uniq/((ref{origin a}/i32, ref{a}/i32)), q: uniq{a}/i32)\n    let local = 1\n    var l = local@ref\n" +
+        ["r2-b1a-v"] = "func b1a {origin a} (p: uniq/((ref{a}/i32, ref{a}/i32)), q: uniq{a}/i32)\n    let local = 1\n    var l = local@ref\n" +
             "    p@follow = (l, q@follow@ref)\n    q@follow = 2\n",
-        ["r2-b1b-v"] = "func b1b(p: uniq/ref{origin a}/i32, q: uniq{origin b}/i32)\n    var u = q@follow@ref\n    p@follow = u\n    q@follow = 2\n",
+        ["r2-b1b-v"] = "func b1b(p: uniq/ref/i32, q: uniq/i32)\n    var u = q@follow@ref\n    p@follow = u\n    q@follow = 2\n",
         ["g-two"] = "struct Data\n    public var value: i32 = 0\nenum Packet {origin a}\n    Data(Data)\n    Link(ref{a}/Data)\n    Empty\n" +
-            "func keep(slot: uniq/ref{origin s}/Data, value: ref{s}/Data) -> bool => true\nfunc use<T>(value: ref/T) => ()\n" +
+            "func keep {origin s} (slot: uniq/ref{s}/Data, value: ref{s}/Data) -> bool => true\nfunc use<T>(value: ref/T) => ()\n" +
             "func guardTwo(packet: ref/Packet, fallback: ref/Data) -> ref{packet}/Data\n    var saved = fallback\n    var other = fallback\n" +
             "    match packet@follow\n        .Data(let d) if keep(saved@uniq, d) and keep(other@uniq, d) => ()\n        _ => ()\n    use(other)\n" +
             "    return saved\n",
         ["g-return"] = "struct Data\n    public var value: i32 = 0\nenum Packet {origin a}\n    Data(Data)\n    Link(ref{a}/Data)\n    Empty\n" +
-            "func keep(slot: uniq/ref{origin s}/Data, value: ref{s}/Data) -> bool => true\nfunc use<T>(value: ref/T) => ()\n" +
+            "func keep {origin s} (slot: uniq/ref{s}/Data, value: ref{s}/Data) -> bool => true\nfunc use<T>(value: ref/T) => ()\n" +
             "func guardReturn(packet: ref/Packet, fallback: ref/Data) -> ref{packet}/Data\n    var saved = fallback\n    match packet@follow\n" +
             "        .Data(let d) if keep(saved@uniq, d) => ()\n        _ => ()\n    return saved\n",
         ["cf-g-reassign"] = "struct Data\n    public var value: i32 = 0\nenum Packet {origin a}\n    Data(Data)\n    Link(ref{a}/Data)\n    Empty\n" +
-            "func keep(slot: uniq/ref{origin s}/Data, value: ref{s}/Data) -> bool => true\nfunc use<T>(value: ref/T) => ()\n" +
+            "func keep {origin s} (slot: uniq/ref{s}/Data, value: ref{s}/Data) -> bool => true\nfunc use<T>(value: ref/T) => ()\n" +
             "func guardRe(packet: ref/Packet, fallback: ref/Data, fb2: ref/Data) -> ref{packet}/Data\n    var saved = fallback\n" +
             "    var other = fallback\n    match packet@follow\n        .Data(let d) if keep(saved@uniq, d) and keep(other@uniq, d) => ()\n" +
             "        _ => ()\n    use(other)\n    saved = fb2\n    return saved\n",
-        ["rv-g-annot-esc"] = "func keepI(slot: uniq/ref{origin a}/i32, value: ref{a}/i32) -> bool\n    slot@follow = value\n    return true\n" +
+        ["rv-g-annot-esc"] = "func keepI {origin a} (slot: uniq/ref{a}/i32, value: ref{a}/i32) -> bool\n    slot@follow = value\n    return true\n" +
             "func inspect<T>(value: ref/T) => ()\nfunc g(anchor: ref/i32, x: Option<i32>) -> i32\n    var t: ref{anchor}/i32 = anchor\n" +
             "    match x\n        .Some(let v) if keepI(t@uniq, v@ref) => ()\n        _ => ()\n    inspect(t)\n    return 0\n",
         ["no-twin"] = "func inspect<T>(value: ref/T) => ()\nfunc nt() -> i32\n    var x = 1\n    let r = x@ref\n    x = 2\n    inspect(r)\n" +
@@ -174,65 +174,65 @@ public sealed partial class MirBorrowsTest
         ["merge-derived-direct-v"] = "func inspect<T>(value: ref/T) => ()\nfunc g(x: ref/i32, c: bool) -> ref{x}/i32\n" +
             "    var outer: ref/i32 = x\n    if c\n        let local = 1\n        var r = local@ref\n        if c\n            return r\n" +
             "        outer = local@ref\n    inspect(outer)\n    return x\n",
-        ["rv-guard-annot"] = "func keepI(slot: uniq/ref{origin a}/i32, value: ref{a}/i32) -> bool\n    slot@follow = value\n    return true\n" +
+        ["rv-guard-annot"] = "func keepI {origin a} (slot: uniq/ref{a}/i32, value: ref{a}/i32) -> bool\n    slot@follow = value\n    return true\n" +
             "func g(anchor: ref/i32, x: Option<i32>) -> i32\n    var t: ref{anchor}/i32 = anchor\n    match x\n" +
             "        .Some(let v) if keepI(t@uniq, v@ref) => return 1\n        _ => return 0\n",
         ["j-bad"] = "func bad(x: ref/i32) -> ref{x}/i32\n    let local: i32 = 1\n    return local@ref\n",
-        ["m-write4"] = "func w4(slot: uniq/ref{origin a}/i32)\n    var x = 1\n    slot@follow = x@ref\n    x = 2\n",
+        ["m-write4"] = "func w4(slot: uniq/ref/i32)\n    var x = 1\n    slot@follow = x@ref\n    x = 2\n",
         ["j-bad-v.r1"] = "func inspect<T>(value: ref/T) => ()\nfunc bad(x: ref/i32) -> ref{x}/i32\n    let local: i32 = 1\n" +
             "    var r = local@ref\n    inspect(r)\n    return x\n",
         ["chain-through-e"] = ChainHolder + "func chainViaE(q: ref/i32, slot: uniq/ref{q}/i32) -> Holder{q}\n    let local = 1\n" +
             "    var h = local@ref\n    slot@follow = h\n    var r = slot@follow@ref\n    return mkE(r@ref)\n",
-        ["content-through-e"] = "func firstE(r: ref/ref{origin a}/i32) -> ref{a}/i32 => r@follow\n" +
+        ["content-through-e"] = "func firstE {origin a} (r: ref/ref{a}/i32) -> ref{a}/i32 => r@follow\n" +
             "func contentViaE(q: ref/i32, slot: uniq/ref{q}/i32) -> ref{q}/i32\n    let local = 1\n    var h = local@ref\n" +
             "    slot@follow = h\n    return firstE(slot@follow@ref)\n",
-        ["m-store-v.r1"] = "func inspect<T>(value: ref/T) => ()\nfunc leakL(target: uniq/ref{origin a}/i32)\n    let local = 1\n" +
+        ["m-store-v.r1"] = "func inspect<T>(value: ref/T) => ()\nfunc leakL(target: uniq/ref/i32)\n    let local = 1\n" +
             "    var r = local@ref\n    inspect(r)\n",
         ["g526-agg-arg"] = Optional + "func g(q: ref/i32) -> H2{q}\n    let v: i32 = 1\n    let h = mk(.Some(v@ref))\n    return h@move\n",
         ["g526-borrow-arg-v"] = Optional + "func g(q: ref/i32) -> H2{q}\n    let v: i32 = 1\n    let h: H2{q} = mkr(v@ref)\n    return h@move\n",
-        ["inv-var-gen"] = "func g<T>(p: uniq{origin u}/ref{origin a}/T, y: T) -> i32\n    var r = p@move\n    r@follow = y@ref\n    return 0\n",
+        ["inv-var-gen"] = "func g<T>(p: uniq/ref/T, y: T) -> i32\n    var r = p@move\n    r@follow = y@ref\n    return 0\n",
     };
 
     // Z19's programs (the design's f9 twins, the design reviews' r, rw and q twins), each with a `public func main`.
     private static readonly Dictionary<string, string> JudgedSources = new()
     {
         ["f9a"] = "func f(n: i32, y: ref/i32 = n@ref) -> i32 => y@follow\nfunc caller() -> i32 => f(3)\n",
-        ["f9b"] = "func f(x: uniq{origin a}/i32, y: ref{a}/i32 = x) => ()\n",
-        ["f9c"] = "func f(n: i32, y: ref{origin a}/i32 = n@ref) -> ref{a}/i32 => y\n",
-        ["f9d"] = "func f(x: uniq{origin a}/i32, y: (ref{a}/i32, i32) = (x, 1)) => ()\n",
-        ["f9e2"] = "func f(n: i32, y: (ref{origin a}/i32, i32) = (n@ref, 1)) -> ref{a}/i32 => y.0\n",
+        ["f9b"] = "func f {origin a} (x: uniq{a}/i32, y: ref{a}/i32 = x) => ()\n",
+        ["f9c"] = "func f(n: i32, y: ref/i32 = n@ref) -> ref{y}/i32 => y\n",
+        ["f9d"] = "func f {origin a} (x: uniq{a}/i32, y: (ref{a}/i32, i32) = (x, 1)) => ()\n",
+        ["f9e2"] = "func f {origin a} (n: i32, y: (ref{a}/i32, i32) = (n@ref, 1)) -> ref{a}/i32 => y.0\n",
         ["f9h"] = "func f(n: i32, y: ref/i32 = label w: do\n    let r = n@ref\n    exit to w r\n) -> i32 => y@follow\n",
         ["f9i"] = "func f(n: i32, y: ref/i32 = n@ref, z: ref/i32 = n@ref) -> i32 => y@follow\n",
-        ["f9j"] = "func f(n: i32, p: raw/ref{origin a}/i32, y: i32 = label w: do\n    unsafe => p[0] = n@ref\n    exit to w 0\n) => ()\n",
-        ["f9l"] = "func f(n: i32, q: ref{origin a}/i32, y: i32 = label w: do\n    let r: ref{a}/i32 = n@ref\n    exit to w 0\n) => ()\n",
-        ["r1"] = "func f(x: uniq{origin a}/i32, n: i32, y: ref{a}/i32 = n@ref, z: ref{a}/i32 = x) -> i32 => y@follow + z@follow\n",
-        ["r2"] = "func g(x: uniq{origin a}/i32, n: i32, c: bool, y: ref{a}/i32 = label w: do\n    if c\n        exit to w n@ref\n" +
+        ["f9j"] = "func f(n: i32, p: raw/ref/i32, y: i32 = label w: do\n    unsafe => p[0] = n@ref\n    exit to w 0\n) => ()\n",
+        ["f9l"] = "func f(n: i32, q: ref/i32, y: i32 = label w: do\n    let r: ref{q}/i32 = n@ref\n    exit to w 0\n) => ()\n",
+        ["r1"] = "func f {origin a} (x: uniq{a}/i32, n: i32, y: ref{a}/i32 = n@ref, z: ref{a}/i32 = x) -> i32 => y@follow + z@follow\n",
+        ["r2"] = "func g {origin a} (x: uniq{a}/i32, n: i32, c: bool, y: ref{a}/i32 = label w: do\n    if c\n        exit to w n@ref\n" +
             "    exit to w x\n) -> i32 => y@follow\n",
         ["r5"] = "func h2(n: i32, c: bool, y: ref/i32 = label w: do\n    var i = 0\n    while i < 3\n        if c\n            exit to w n@ref\n" +
             "        i = i + 1\n    $abort(\"none\")\n) -> i32 => y@follow\n",
-        ["r11"] = "func same(v: ref{origin q}/i32) -> ref{q}/i32 => v\nfunc sc(n: i32, y: ref{origin a}/i32 = same(n@ref)) -> i32 => y@follow\n",
-        ["r12"] = "func putr(p: raw/ref{origin a}/i32, v: ref{a}/i32) => unsafe => p[0] = v\n" +
-            "func cs(n: i32, p: raw/ref{origin a}/i32, y: i32 = label w: do\n    putr(p, n@ref)\n    exit to w 0\n) => ()\n",
-        ["r6"] = "func kv<s/T>(x: s{origin b}/i32, m: s/T, y: ref{b}/i32 = x@follow@ref) -> i32\n    s is owner or uniq\n    return y@follow\n",
-        ["r6g"] = "func ku2<s/T>(x: s{origin b}/i32, m: s/T, y: ref{b}/i32 = x@follow@ref) -> i32\n    s is uniq\n    return y@follow\n",
-        ["r6o"] = "func ko<s/T>(x: s{origin b}/i32, m: s/T, y: ref{b}/i32 = x@ref) -> i32\n    s is owner\n    return y@follow\n",
-        ["q6"] = "func q6<s/T>(x: s{origin b}/i32, m: s/T, y: ref{b}/i32 = x@follow@ref) -> i32\n    s is owner or ref or uniq\n" +
+        ["r11"] = "func same(v: ref/i32) -> ref{v}/i32 => v\nfunc sc(n: i32, y: ref/i32 = same(n@ref)) -> i32 => y@follow\n",
+        ["r12"] = "func putr {origin a} (p: raw/ref{a}/i32, v: ref{a}/i32) => unsafe => p[0] = v\n" +
+            "func cs(n: i32, p: raw/ref/i32, y: i32 = label w: do\n    putr(p, n@ref)\n    exit to w 0\n) => ()\n",
+        ["r6"] = "func kv<s/T> {origin b} (x: s{b}/i32, m: s/T, y: ref{b}/i32 = x@follow@ref) -> i32\n    s is owner or uniq\n    return y@follow\n",
+        ["r6g"] = "func ku2<s/T> {origin b} (x: s{b}/i32, m: s/T, y: ref{b}/i32 = x@follow@ref) -> i32\n    s is uniq\n    return y@follow\n",
+        ["r6o"] = "func ko<s/T> {origin b} (x: s{b}/i32, m: s/T, y: ref{b}/i32 = x@ref) -> i32\n    s is owner\n    return y@follow\n",
+        ["q6"] = "func q6<s/T> {origin b} (x: s{b}/i32, m: s/T, y: ref{b}/i32 = x@follow@ref) -> i32\n    s is owner or ref or uniq\n" +
             "    return y@follow\n",
-        ["q7"] = "func q7<s/T, t/U>(x: s{origin b}/t{b}/i32, m: s/T, n: t/U, y: ref{b}/i32 = x@follow@follow@ref) -> i32\n" +
+        ["q7"] = "func q7<s/T, t/U> {origin b} (x: s{b}/t{b}/i32, m: s/T, n: t/U, y: ref{b}/i32 = x@follow@follow@ref) -> i32\n" +
             "    s is owner or uniq\n    t is owner or uniq\n    return y@follow\n",
-        ["q10"] = "func q10<s/T>(x: s{origin b}/i32, m: s/T, p: raw/ref{origin c}/i32, y: i32 = label w: do\n" +
+        ["q10"] = "func q10<s/T>(x: s/i32, m: s/T, p: raw/ref/i32, y: i32 = label w: do\n" +
             "    unsafe => p[0] = x@follow@ref\n    exit to w 0\n)\n    s is owner or uniq\n    return\n",
-        ["tc"] = "func kc<s/T>(x: s{origin b}/i32, m: s/T, y: ref{origin c}/i32 = x@follow@ref) -> i32\n    s is owner or uniq\n    return y@follow\n",
-        ["rw3"] = "func kv3<s/T>(x: s{origin b}/i32, m: s/T, p: uniq/ref{b}/i32)\n    s is owner or uniq\n    var y = x@move\n" +
+        ["tc"] = "func kc<s/T>(x: s/i32, m: s/T, y: ref/i32 = x@follow@ref) -> i32\n    s is owner or uniq\n    return y@follow\n",
+        ["rw3"] = "func kv3<s/T> {origin b} (x: s{b}/i32, m: s/T, p: uniq/ref{b}/i32)\n    s is owner or uniq\n    var y = x@move\n" +
             "    p@follow = y@follow@ref\n    y@follow = 2\n",
-        ["rw3g"] = "func kv3g<s/T>(x: s{origin b}/i32, m: s/T, p: uniq/ref{b}/i32)\n    s is uniq\n    var y = x@move\n" +
+        ["rw3g"] = "func kv3g<s/T> {origin b} (x: s{b}/i32, m: s/T, p: uniq/ref{b}/i32)\n    s is uniq\n    var y = x@move\n" +
             "    p@follow = y@follow@ref\n    y@follow = 2\n",
-        ["rw3o"] = "func kv3o<s/T>(x: s{origin b}/i32, m: s/T, p: uniq/ref{b}/i32)\n    s is owner\n    var y = x@move\n" +
+        ["rw3o"] = "func kv3o<s/T> {origin b} (x: s{b}/i32, m: s/T, p: uniq/ref{b}/i32)\n    s is owner\n    var y = x@move\n" +
             "    p@follow = y@ref\n    y = 2\n",
-        ["q1"] = "func q1<s/T>(x: s{origin b}/i32, m: s/T, out: uniq/ref{origin c}/i32)\n    s is owner or uniq\n    out@follow = x@follow@ref\n",
+        ["q1"] = "func q1<s/T>(x: s/i32, m: s/T, out: uniq/ref/i32)\n    s is owner or uniq\n    out@follow = x@follow@ref\n",
         ["q5"] = "func q5<s/T>(x: ref/i32, z: s{x}/i32, m: s/T) -> ref{x}/i32\n    s is owner or uniq\n    let values = [1, 2, 3]\n" +
             "    let sl = values[0..2]\n    var view = z@follow@ref\n    view = sl[0]@ref\n    return view\n",
-        ["q13"] = "func id(v: ref{origin q}/i32) -> ref{q}/i32 => v\nfunc q13<s/T>(x: s{origin b}/i32, m: s/T, out: uniq/ref{b}/i32)\n" +
+        ["q13"] = "func id(v: ref/i32) -> ref{v}/i32 => v\nfunc q13<s/T> {origin b} (x: s{b}/i32, m: s/T, out: uniq/ref{b}/i32)\n" +
             "    s is owner or uniq\n    let r = id(x@follow@ref)\n    out@follow = r\n",
     };
 
@@ -427,7 +427,7 @@ public sealed partial class MirBorrowsTest
     [Fact]
     public void ADefaultArgumentBorrowRecordsNoCause()
     {
-        var program = MirBuildTest.Compile("func f(x: uniq{origin a}/i32, y: ref{a}/i32 = x) => ()\npublic func main() => ()\n").BuildMir();
+        var program = MirBuildTest.Compile("func f {origin a} (x: uniq{a}/i32, y: ref{a}/i32 = x) => ()\npublic func main() => ()\n").BuildMir();
         Assert.Contains(program.Problems.All.ToArray(), static x => x.Code == DiagnosticCode.DefaultArgumentBorrow_Kd);
         Assert.Empty(DerivedProblems(program));
     }
@@ -498,13 +498,13 @@ public sealed partial class MirBorrowsTest
         "q1",
         "x@follow@ref UnsatisfiedOriginRelation_Kd views 1",
         "x@follow@ref UnprovenOriginRelation_Kd views 2",
-        "s{origin b}/i32 ComparisonLoanConflict_Kd views 1 <- x@follow@ref")]
+        "s/i32 ComparisonLoanConflict_Kd views 1 <- x@follow@ref")]
     [InlineData(
         "q5",
         "view UnsatisfiedOriginRelation_Kd views 1",
         "view UnsatisfiedOriginRelation_Kd views 3",
         "let values = [1, 2, 3] ComparisonLoanConflict_Kd views 3")]
-    [InlineData("q13", "r UnsatisfiedOriginRelation_Kd views 1", "s{origin b}/i32 ComparisonLoanConflict_Kd views 1 <- r")]
+    [InlineData("q13", "r UnsatisfiedOriginRelation_Kd views 1", "s{b}/i32 ComparisonLoanConflict_Kd views 1 <- r")]
     public void ACaseDecidedBorrowLayerJudgesEachCase(string name, params string[] expected)
         => Assert.Equal(expected, Judged(JudgedSources[name]));
 
@@ -525,7 +525,7 @@ public sealed partial class MirBorrowsTest
         var (sizes, work, bytes, judged) = (new[] { 32, 64, 128 }, new long[3], new long[3], new long[3]);
         for (var i = 0; i < sizes.Length; i++)
         {
-            var text = new StringBuilder(Prelude).Append("func shape(flag: bool, p: uniq/ref{origin a}/i32)\n");
+            var text = new StringBuilder(Prelude).Append("func shape(flag: bool, p: uniq/ref/i32)\n");
             for (var n = 0; n < sizes[i]; n++)
             {
                 text.AppendFormat(System.Globalization.CultureInfo.InvariantCulture, each, n);
@@ -557,7 +557,7 @@ public sealed partial class MirBorrowsTest
         var (sizes, work, bytes, judged) = (new[] { 32, 64, 128 }, new long[3], new long[3], new long[3]);
         for (var i = 0; i < sizes.Length; i++)
         {
-            var text = new StringBuilder(Prelude).Append("func shape(p: uniq/ref{origin a}/i32)\n    var r0 = p@move\n");
+            var text = new StringBuilder(Prelude).Append("func shape(p: uniq/ref/i32)\n    var r0 = p@move\n");
             for (var n = 0; n < sizes[i]; n++)
             {
                 text.Append(System.Globalization.CultureInfo.InvariantCulture, $"    var x{n} = {n}\n    r{n}@follow = x{n}@ref\n    var r{n + 1} = r{n}@move\n");
@@ -604,7 +604,7 @@ public sealed partial class MirBorrowsTest
         var ratios = new List<double>();
         foreach (var size in new[] { 32, 64, 128 })
         {
-            var ruled = Measure("func shape(p: uniq/ref{origin a}/i32)\n", size);
+            var ruled = Measure("func shape(p: uniq/ref/i32)\n", size);
             var free = Measure("func shape()\n    var y = 0\n    var slot: ref/i32 = y@ref\n    let p = slot@uniq\n", size);
             Assert.Equal((size, size, 0, 0), (ruled.Problems, ruled.Derived, free.Problems, free.Derived));
             ratios.Add((double)ruled.Bytes / free.Bytes);

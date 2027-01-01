@@ -12,9 +12,9 @@ namespace XunitTest;
 
 public class VirtualOverrideConditionTest(ITestOutputHelper output)
 {
-    private const string Helper = "group Operations\n    public func duplicate<V>(value: ref/V) -> V\n        V is Copy\n        return value@follow\n";
+    private const string Helper = "group Operations\n    public func duplicate<V is Copy>(value: ref/V) -> V\n        return value@follow\n";
     private const string First = "contract First\n    associate Element\nopen struct Base<T>\n    public virtual func read(self: objref/Self, value: i32) -> T.(First).Element\n        T is First\n        $abort(\"unused\")\n";
-    private const string Choose = "open struct Base<T>\n    public virtual func choose(self: objref/Self, value: ref{origin source}/i32) -> ref{source}/i32\n        T is Copy\n        return value\n";
+    private const string Choose = "open struct Base<T>\n    public virtual func choose(self: objref/Self, value: ref/i32) -> ref{value}/i32\n        T is Copy\n        return value\n";
     private const string Read = "open struct Base<T>\n    public virtual func read(self: objref/Self, value: i32) -> i32\n        T is Copy\n        return value\n";
 
     [Theory]
@@ -60,7 +60,7 @@ public class VirtualOverrideConditionTest(ITestOutputHelper output)
     [Fact]
     public void EnclosingDerivedConstraintsCanEstablishTheCondition()
     {
-        var c = MinimalEmissionTest.Analyze("contract Marker\nopen struct Base<T>\n    public virtual func read(self: objref/Self) -> i32 => 1\nstruct Derived<U> : Base<U>\n    U is Copy\n    Self is Marker when U is Copy\n        override func read(self: objref/Self) -> i32 => 2\n()");
+        var c = MinimalEmissionTest.Analyze("contract Marker\nopen struct Base<T>\n    public virtual func read(self: objref/Self) -> i32 => 1\nstruct Derived<U is Copy> : Base<U>\n    Self is Marker when U is Copy\n        override func read(self: objref/Self) -> i32 => 2\n()");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 
@@ -129,13 +129,13 @@ public class VirtualOverrideConditionTest(ITestOutputHelper output)
     // over a refuted premise the kept limit (s3r, s1x) records only the premise's declaration error.
     [Theory]
     [InlineData("s3o", Choose + "struct Derived : Base<i32>\n    override func choose(self: objref/Self, renamed: ref{other}/i32) -> ref{other}/i32 => renamed", "2*MissingOriginBinding_Kd 1*OverrideContractMismatch_Kd")] // SPEC 15.3.4, 8.13.2: a restating header names no binder of its own, so nothing binds `other`.
-    [InlineData("s3v", Choose + "struct Derived : Base<i32>\n    override func choose(self: objref/Self, value: ref{source}/i32) -> ref{source}/i32 => value", "clean")]
+    [InlineData("s3v", Choose + "struct Derived : Base<i32>\n    override func choose(self: objref/Self, value: ref/i32) -> ref{value}/i32 => value", "clean")]
     [InlineData("s3r", Choose + "struct Derived : Base<string>\n    override func choose(self: objref/Self, value: ref{other}/i32) -> ref{other}/i32 => value", "1*InvalidConstraint_Kd")]
     [InlineData("x2t", Read + "struct Derived : Base<i32>\n    override func read(self: objref/Self, value: i32) -> i64 => 2", "1*OverrideContractMismatch_Kd")]
     [InlineData("x2n", Read + "struct Derived : Base<i32>\n    override func read(self: objref/Self, renamed: i32) -> i64 => 2", "2*OverrideContractMismatch_Kd")]
     [InlineData("s1x", Read + "struct Derived : Base<string>\n    override func read(self: objref/Self, value: i32) -> i64 => 2", "1*InvalidConstraint_Kd")]
     [InlineData("s4o", "contract Marker\nopen struct Base<T>\n    public virtual func read(self: objref/Self, value: i32) -> i32 => value\nstruct Derived<U> : Base<U>\n    Self is Marker when U is Copy\n        override func read(self: objref/Self, value: i32) -> i64 => 2", "1*OverrideContractMismatch_Kd 1*UnprovenOverrideCondition_Kd")]
-    [InlineData("x2o", "struct Duo<A, B>\n    public let first: A\n    public let second: B\nstruct Flip<B, A>\n    public let second: B\n    public let first: A\nopen struct Base<T>\n    public virtual func pick(self: objref/Self, a: ref{origin x}/i32, b: ref{origin y}/i32) -> Duo<ref{x}/i32, ref{y}/i32>\n        T is Copy\n        $abort(\"unused\")\nstruct Derived : Base<i32>\n    override func pick(self: objref/Self, a: ref{x}/i32, b: ref{y}/i32) -> Flip<ref{y}/i32, ref{x}/i32> => $abort(\"unused\")", "1*OverrideContractMismatch_Kd")]
+    [InlineData("x2o", "struct Duo<A, B>\n    public let first: A\n    public let second: B\nstruct Flip<B, A>\n    public let second: B\n    public let first: A\nopen struct Base<T>\n    public virtual func pick(self: objref/Self, a: ref/i32, b: ref/i32) -> Duo<ref{a}/i32, ref{b}/i32>\n        T is Copy\n        $abort(\"unused\")\nstruct Derived : Base<i32>\n    override func pick(self: objref/Self, a: ref/i32, b: ref/i32) -> Flip<ref{b}/i32, ref{a}/i32> => $abort(\"unused\")", "1*OverrideContractMismatch_Kd")]
     public void AnOverridesSignatureRecordsBesideItsOtherFailures(string form, string program, string records)
         => Assert.Equal($"{form}: {records}", $"{form}: {DiagnosticCorpus.RecordProfile(program + "\npublic func main() => ()\n")}");
 
@@ -156,7 +156,7 @@ public class VirtualOverrideConditionTest(ITestOutputHelper output)
     [InlineData("dupb", Helper + "open struct Base<T>\n    public virtual func copy(self: objref/Self, value: ref/T) -> T\n        T is Copy\n        return Operations.duplicate(value)\nstruct Derived<U> : Base<U>\n    override func copy(self: objref/Self, value: ref/U) -> U => Operations.duplicate(value)\n    override func copy(self: objref/Self, value: ref/U) -> U => Operations.duplicate(value)", "DuplicateOverride_Kd: *")]
     [InlineData("inc", "contract Marker\nopen struct Base<T>\n    public virtual func read(self: objref/Self) -> Missing => 1\nstruct Derived<U> : Base<U>\n    Self is Marker when U is Copy\n        override func read(self: objref/Self) -> i32 => 2", "UnresolvedBinding_Kd: * | UnprovenOverrideCondition_Kd: Self is Marker when U is Copy")]
     [InlineData("incr", "contract Marker\nopen struct Base<T>\n    public virtual func f(self: objref/Self, value: i32) -> Missing\n        T is Copy\n        return value\nstruct Derived<U> : Base<string>\n    Self is Marker when U is Copy\n        override func f(self: objref/Self, value: i32) -> i32 => value", "UnresolvedBinding_Kd: * | UnprovenOverrideCondition_Kd: Self is Marker when U is Copy | InvalidConstraint_Kd: override func f(self: objref/Self, value: i32) -> i32 => value")]
-    [InlineData("incs", "contract Marker\nopen struct Base<T>\n    public virtual func f(self: objref/Self, value: i32) -> Missing\n        T is Copy and Marker\n        return value\nstruct Derived<U> : Base<U>\n    U is not Copy\n    override func f(self: objref/Self, value: i32) -> i32 => value", "UnresolvedBinding_Kd: * | InvalidConstraint_Kd: override func f(self: objref/Self, value: i32) -> i32 => value")]
+    [InlineData("incs", "contract Marker\nopen struct Base<T>\n    public virtual func f(self: objref/Self, value: i32) -> Missing\n        T is Copy and Marker\n        return value\nstruct Derived<U is not Copy> : Base<U>\n    override func f(self: objref/Self, value: i32) -> i32 => value", "UnresolvedBinding_Kd: * | InvalidConstraint_Kd: override func f(self: objref/Self, value: i32) -> i32 => value")]
     public void AnOverridesConditionIsJudgedBesideItsOtherFailures(string form, string program, string records)
         => CompilationTestHelper.AssertBindingRecordsAtLines(form, program + "\npublic func main() => ()", records);
 
@@ -170,10 +170,10 @@ public class VirtualOverrideConditionTest(ITestOutputHelper output)
     // signature (8:38) is a use of it, which rests (DECISIONS R7-M63 "its uses rest"; G2200f). Counted codes, as the row above: no
     // UnprovenOverrideCondition_Kd and no InternalInvariant_Kd.
     [Theory]
-    [InlineData("o5r3", "contract Marker\ncontract Other\nopen struct Base<T>\n    public virtual func f(self: objref/Self, value: i32) -> i32\n        T is Copy and Marker\n        return value\nstruct Derived<U> : Base<U>\n    U is not Copy\n    Self is Other when U is Copy\n        override func f(self: objref/Self, value: i32) -> i32 => value", "InvalidConstraint_Kd InvalidConstraint_Kd")]
-    [InlineData("same1", "contract Marker\ncontract Other\nopen struct Base<T>\n    public virtual func f(self: objref/Self, value: i32) -> i32\n        T is Copy and Marker\n        return value\nstruct Derived<U> : Base<U>\n    U is not Copy\n    Self is Other when U is Marker\n        override func f(self: objref/Self, value: i32) -> i32 => value", "InvalidConstraint_Kd")]
-    [InlineData("dup3", "contract Marker\ncontract Other\ncontract Another\nopen struct Base<T>\n    public virtual func f(self: objref/Self, value: i32) -> i32\n        T is Copy and Marker\n        return value\nstruct Derived<U> : Base<U>\n    U is not Copy\n    Self is Other when U is Marker\n        override func f(self: objref/Self, value: i32) -> i32 => value\n    Self is Another when U is Marker\n        override func f(self: objref/Self, value: i32) -> i32 => value", "DuplicateOverride_Kd InvalidConstraint_Kd InvalidConstraint_Kd")]
-    [InlineData("and2", "contract Marker\ncontract Other\nopen struct Base<T>\n    public virtual func f(self: objref/Self, value: i32) -> i32 => value\nstruct Derived<U> : Base<U>\n    U is not Copy\n    Self is Other when U is Copy and Marker\n        override func f(self: objref/Self, value: i32) -> i32 => value", "InvalidConstraint_Kd")]
+    [InlineData("o5r3", "contract Marker\ncontract Other\nopen struct Base<T>\n    public virtual func f(self: objref/Self, value: i32) -> i32\n        T is Copy and Marker\n        return value\nstruct Derived<U is not Copy> : Base<U>\n    Self is Other when U is Copy\n        override func f(self: objref/Self, value: i32) -> i32 => value", "InvalidConstraint_Kd InvalidConstraint_Kd")]
+    [InlineData("same1", "contract Marker\ncontract Other\nopen struct Base<T>\n    public virtual func f(self: objref/Self, value: i32) -> i32\n        T is Copy and Marker\n        return value\nstruct Derived<U is not Copy> : Base<U>\n    Self is Other when U is Marker\n        override func f(self: objref/Self, value: i32) -> i32 => value", "InvalidConstraint_Kd")]
+    [InlineData("dup3", "contract Marker\ncontract Other\ncontract Another\nopen struct Base<T>\n    public virtual func f(self: objref/Self, value: i32) -> i32\n        T is Copy and Marker\n        return value\nstruct Derived<U is not Copy> : Base<U>\n    Self is Other when U is Marker\n        override func f(self: objref/Self, value: i32) -> i32 => value\n    Self is Another when U is Marker\n        override func f(self: objref/Self, value: i32) -> i32 => value", "DuplicateOverride_Kd InvalidConstraint_Kd InvalidConstraint_Kd")]
+    [InlineData("and2", "contract Marker\ncontract Other\nopen struct Base<T>\n    public virtual func f(self: objref/Self, value: i32) -> i32 => value\nstruct Derived<U is not Copy> : Base<U>\n    Self is Other when U is Copy and Marker\n        override func f(self: objref/Self, value: i32) -> i32 => value", "InvalidConstraint_Kd")]
     [InlineData("cpy1", "contract Marker\nopen struct Base<T>\n    public virtual func f(self: objref/Self, value: i32) -> i32 => value\nstruct Derived<U> : Base<U>\n    Self is Marker when U is Copyy\n        override func f(self: objref/Self, value: i32) -> i32 => value", "UnresolvedBinding_Kd")]
     [InlineData("cfail", "contract Marker: Missing\ncontract Other\nopen struct Base<T>\n    public virtual func f(self: objref/Self, value: i32) -> i32 => value\nstruct Derived<U> : Base<U>\n    Self is Other when U is Marker\n        override func f(self: objref/Self, value: i32) -> i32 => value", "UnresolvedBinding_Kd")]
     public void AConditionOverAFailedInputPublishesNoConditionRecord(string form, string program, string codes)
@@ -216,7 +216,7 @@ public class VirtualOverrideConditionTest(ITestOutputHelper output)
     public void ConditionDiagnosticsIdentifyTheUnprovenClauseInCliAndLsp(bool refuted)
     {
         const string Source = "contract Marker\nopen struct Base<T>\n    public virtual func read(self: objref/Self) -> i32 => 1\nstruct Derived<U> : Base<U>\n    Self is Marker when U is Copy\n        override func read(self: objref/Self) -> i32 => 2\nlet independent = missing";
-        var source = refuted ? Source.Replace("struct Derived<U> : Base<U>\n", "struct Derived<U> : Base<U>\n    U is not Copy\n", StringComparison.Ordinal) : Source;
+        var source = refuted ? Source.Replace("struct Derived<U> : Base<U>\n", "struct Derived<U is not Copy> : Base<U>\n", StringComparison.Ordinal) : Source;
         var path = Path.GetFullPath("virtual-override-condition.kimi");
         var c = MinimalEmissionTest.Analyze(source, path);
         c.Binding.ReportDiagnostics();

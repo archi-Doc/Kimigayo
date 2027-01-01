@@ -54,7 +54,7 @@ public class EffectBoundDeclarationTest
         // The Iterator pattern: an inherited lending requirement whose item the child fixes as step-independent.
         const string Declarations = "contract StableSource: Source\n    effect Source.take confined\n" +
             "contract View\n    func read(self: ref/Self) -> ref/i32\n        effect confined\n" +
-            "contract Lending\n    associate LentItem{origin step} for uniq{step}/Self\n    func next(self: uniq{origin step}/Self) -> Option<Self.LentItem{step}>\n" +
+            "contract Lending\n    associate LentItem{origin step} for uniq{step}/Self\n    func next(self: uniq/Self) -> Option<Self.LentItem{self}>\n" +
             "contract Stepping: Lending\n    associate Item\n    associate Lending.LentItem{_} is Item\n    effect Lending.next confined\n" +
             "contract Indexed<K>\n    func at(self: ref/Self, key: K) -> i32\ncontract StrictIndexed: Indexed<i32>\n    effect (Indexed<i32>).at confined\n" +
             "contract Settled: StableSource\n    effect Source.take confined\n" +
@@ -73,7 +73,7 @@ public class EffectBoundDeclarationTest
     [InlineData("Utf8Format", false)]
     public void APositionPremiseBoundsFormat(string premise, bool confined)
     {
-        var c = MinimalEmissionTest.Analyze($"func use<T>(value: T) -> i32\n    T is {premise}\n    return 1\n" + Main);
+        var c = MinimalEmissionTest.Analyze($"func use<T is {premise}>(value: T) -> i32\n    return 1\n" + Main);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var use = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>(), static x => x.Name == "use");
         var format = (FunctionKoto)c.Library.GetSymbol(KimiDeclarationId.Utf8Format)!.Contract!.OwnRequirement()!.Declaration;

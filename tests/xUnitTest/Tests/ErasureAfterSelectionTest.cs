@@ -72,11 +72,11 @@ public class ErasureAfterSelectionTest
     // makes the erasure candidate inapplicable and the F candidate is selected. `Owned` asks Origins alone, which no selection reads: a Closure holding a borrow of a
     // body local (not Owned, SPEC 15.6.5) leaves both candidates, neither better.
     [Theory]
-    [InlineData("F is Callable<(i32) -> i32>\n    return action(x)", "    let y: i32 = 2\n    let f = func [y@ref] (n: i32) => n + y@follow\n", "AmbiguousBinding_Kd")]
-    [InlineData("F is Callable<owner, (i32) -> i32>\n    return action@move(x)", "    var total = 0\n    var f = func [var total] (n: i32) -> i32\n        total = total + n\n        return total\n", "")]
-    public void AFailingErasureConditionMakesTheErasureCandidateInapplicable(string clause, string body, string records)
+    [InlineData("F is Callable<(i32) -> i32>", "action(x)", "    let y: i32 = 2\n    let f = func [y@ref] (n: i32) => n + y@follow\n", "AmbiguousBinding_Kd")]
+    [InlineData("F is Callable<owner, (i32) -> i32>", "action@move(x)", "    var total = 0\n    var f = func [var total] (n: i32) -> i32\n        total = total + n\n        return total\n", "")]
+    public void AFailingErasureConditionMakesTheErasureCandidateInapplicable(string slot, string result, string body, string records)
     {
-        var source = "func call(action: (i32) -> i32, x: i32) -> i32 => action(x)\nfunc call<F>(action: F, x: i32) -> i32\n    " + clause + "\npublic func main() -> ()\n" + body + "    let r = call(f@move, 1)\n";
+        var source = "func call(action: (i32) -> i32, x: i32) -> i32 => action(x)\nfunc call<" + slot + ">(action: F, x: i32) -> i32\n    return " + result + "\npublic func main() -> ()\n" + body + "    let r = call(f@move, 1)\n";
         Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.Check(source).Diagnostics.Select(static x => x.Code)));
     }
 
@@ -132,7 +132,7 @@ public class ErasureAfterSelectionTest
     // was invalid first, O-249 Q4 (a)).
     [Theory]
     [InlineData("q_v_nc_berr", ValueH + NonCopy + "    return h(f, 1)\nfunc z() -> i32\n    return \"x\"\n", "TransferRequired_Kd f; TypeMismatch_Kd \"x\"")]
-    [InlineData("r_geninst_nc", "func k<T>(h: ((i32) -> i32, i32) -> i32, t: T) -> i32\n    T is Owned\n" + NonCopy + "    return h(f, 1)\nfunc m(h: ((i32) -> i32, i32) -> i32) -> i32\n    return k(h, 1)\n", "TransferRequired_Kd f; TransferRequired_Kd h")]
+    [InlineData("r_geninst_nc", "func k<T is Owned>(h: ((i32) -> i32, i32) -> i32, t: T) -> i32\n" + NonCopy + "    return h(f, 1)\nfunc m(h: ((i32) -> i32, i32) -> i32) -> i32\n    return k(h, 1)\n", "TransferRequired_Kd f; TransferRequired_Kd h")]
     [InlineData("r_geninst_nc_unowned", "func k<T>(h: ((i32) -> i32, i32) -> i32, t: T) -> i32\n" + NonCopy + "    return h(f, 1)\nfunc m(h: ((i32) -> i32, i32) -> i32) -> i32\n    return k(h, 1)\n", "TransferRequired_Kd f; TransferRequired_Kd h")]
     [InlineData("p_typemis", "enum Act\n    Run((i32) -> i32)\nfunc k(h: ((i32) -> i32, i32) -> i32) -> Act\n" + NonCopy + "    return .Run(h(f, 1) + 0)\n", "TransferRequired_Kd f")]
     [InlineData("r_twice_nc", ValueH + NonCopy + "    return h(f, 1) + h(f, 2)\n", "TransferRequired_Kd f; TransferRequired_Kd f")]
@@ -211,10 +211,10 @@ public class ErasureAfterSelectionTest
     [InlineData("own-deep", DeepOpen + "((ref/i32) -> ref/i32)" + DeepClose + Owner + "func run(f: (DS) -> ref/i32) -> i32 => 0\n" + OwnedCall + "func [o@move] (d: DS) => o.first()\n    return run(c@move)\n", "NoApplicableOverload_Kd run(c@move)")]
     [InlineData("own-deep-arm", DeepOpen + "((ref/i32) -> ref/i32)" + DeepClose + Owner + "func run(f: (DS, ref/i32) -> ref/i32) -> i32 => 0\n" + OwnedCall + "func [o@move] (d: DS, x: ref/i32) => if x@follow == 0 => x else => o.first()\n    return run(c@move)\n", "NoApplicableOverload_Kd run(c@move)")]
     [InlineData("own-value", RunRef + "func k(g: (ref/i32) -> ref/i32) -> i32\n    let n: i32 = 3\n    let c = func [g@move, n] () => g(n@ref)\n    return run(c@move)\n", "")]
-    [InlineData("own-bound", RunRef + "func k<G>(g: G) -> i32\n    G is Callable<(ref/i32) -> ref/i32>\n    G is Owned\n    let n: i32 = 3\n    let c = func [g@move, n] () => g(n@ref)\n    return run(c@move)\n", "")]
-    [InlineData("own-contract", "contract Shows\n    func view(self: ref/Self) -> ref/i32\n" + RunRef + "func k<T>(t: T) -> i32\n    T is Shows\n    T is Owned\n    let c = func [t@move] () => t.view()\n    return run(c@move)\n", "")]
-    [InlineData("own-associate", "contract Lends\n    associate View{origin a}\n    func view(self: ref/Self) -> Self.View{self}\n    associate Item\n    func item(self: ref/Self) -> Self.Item\nfunc pick<R>(f: () -> R) -> i32 => 0\nfunc k<T>(t: T) -> i32\n    T is Lends\n    T is Owned\n    let c = func [t@move] () => t.view()\n    return pick(c@move)\n", "NoApplicableOverload_Kd pick(c@move)")]
-    [InlineData("own-associate-item", "contract Lends\n    associate View{origin a}\n    func view(self: ref/Self) -> Self.View{self}\n    associate Item\n    func item(self: ref/Self) -> Self.Item\nfunc pick<R>(f: () -> R) -> i32 => 0\nfunc k<T>(t: T) -> i32\n    T is Lends\n    T is Owned\n    let c = func [t@move] () => t.item()\n    return pick(c@move)\n", "")]
+    [InlineData("own-bound", RunRef + "func k<G is Callable<(ref/i32) -> ref/i32> and Owned>(g: G) -> i32\n    let n: i32 = 3\n    let c = func [g@move, n] () => g(n@ref)\n    return run(c@move)\n", "")]
+    [InlineData("own-contract", "contract Shows\n    func view(self: ref/Self) -> ref/i32\n" + RunRef + "func k<T is Shows and Owned>(t: T) -> i32\n    let c = func [t@move] () => t.view()\n    return run(c@move)\n", "")]
+    [InlineData("own-associate", "contract Lends\n    associate View{origin a}\n    func view(self: ref/Self) -> Self.View{self}\n    associate Item\n    func item(self: ref/Self) -> Self.Item\nfunc pick<R>(f: () -> R) -> i32 => 0\nfunc k<T is Lends and Owned>(t: T) -> i32\n    let c = func [t@move] () => t.view()\n    return pick(c@move)\n", "NoApplicableOverload_Kd pick(c@move)")]
+    [InlineData("own-associate-item", "contract Lends\n    associate View{origin a}\n    func view(self: ref/Self) -> Self.View{self}\n    associate Item\n    func item(self: ref/Self) -> Self.Item\nfunc pick<R>(f: () -> R) -> i32 => 0\nfunc k<T is Lends and Owned>(t: T) -> i32\n    let c = func [t@move] () => t.item()\n    return pick(c@move)\n", "")]
     [InlineData("own-heap", "func run(f: () -> Slice<u8>) -> i32 => 0\nfunc run<F>(f: F) -> i32 => 1\nfunc k() -> i32\n    let o = Text.heap(8)\n    let c = func [o@move] () => o.bytes()\n    return run(c@move)\n", "")]
     public void AClosureWhoseResultRetainsNoReceiverIsErased(string form, string source, string records)
         => AssertRecords(form, source, records);

@@ -18,7 +18,7 @@ internal static partial class FrameP
         new("use:defaultArgument lent:fixed source:!#lentT", "7.2.3: a default's result cannot keep a Reborrow of a preceding exclusive borrow"),
         new("position:captured use:closureInPlace,closureFromLocal", "7.7.4: the captured carrier stores b and e, so the Closure's environment is not Owned and it converts to no Function Type"),
         new("use:#compare evidence:callResult,annotatedLet,inferredLet,#slot", "15.3.7: the call goes through the required side, whose input is the weakened Type, and a carrier at the contract's Origins does not fit that one"),
-        new("lent:omitted use:#closure source:!#lentT", "15.3.4: an omitted Origin of an anonymous function's parameter is each call's own, and none of those outlives the caller's e"),
+        new("lent:omitted use:closureCall,closureFromLocal source:!#lentT", "7.7.1, 15.3.4: no expected signature gives the Origin that the parameter of this anonymous function omits, so it is each call's own, and none of those outlives the caller's e"),
         new("position:field parts:functionResult", "15.3.4, 15.6.1: a nested signature's result is judged where it stands, here in the struct Fh, which states no relation"),
         new("source:projectionOfPair route:closureBody", "7.7.3: the requirement low takes the lent value itself, and a Closure that moves its capture is not called through c9"),
     ];

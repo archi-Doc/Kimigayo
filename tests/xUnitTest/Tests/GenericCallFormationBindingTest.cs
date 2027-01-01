@@ -11,7 +11,7 @@ public class GenericCallFormationBindingTest
 {
     private const string SelfCallContainers = "struct P<A, B>\n    public var n: i32 = 0\nstruct G<T>\n    public var n: i32 = 0\n";
 
-    private const string AssociatedOverloads = "contract Source\n    associate Item\n    func item(self: ref/Self) -> Item\n\nstruct C\n    Self is Source\n    associate Source.Item is i32\n    public func item(self: ref/Self) -> i32 => 1\n\nstruct W<T>\n    T is Source\n";
+    private const string AssociatedOverloads = "contract Source\n    associate Item\n    func item(self: ref/Self) -> Item\n\nstruct C\n    Self is Source\n    associate Source.Item is i32\n    public func item(self: ref/Self) -> i32 => 1\n\nstruct W<T is Source>\n";
 
     // PLAN G464, E3e ruling 13 (SPEC 23.1.2, 15.3.4, 8.3): a use whose own syntax holds a written Type with a failed occurrence inside a
     // Function Type rests on it, as an explicit argument's call does (below): a reference's explicit Type argument (t5), a constructor's
@@ -31,7 +31,7 @@ public class GenericCallFormationBindingTest
     [InlineData("struct S\n    public init() => ()\n    public func take<V>(self: ref/Self) => ()\nfunc host(s: ref/S) -> i32\n    s.take<() -> Box<string>>()\n    return 0\n", "s.take<() -> Box<string>>()")] // t7
     public void AFailedOccurrenceInAUsesWrittenTypeRestsTheUse(string program, string use)
     {
-        var source = "struct Box<T>\n    T is i32\n" + program;
+        var source = "struct Box<T is i32>\n" + program;
         Assert.Equal("1*UnsatisfiedConstraint_Kd", DiagnosticCorpus.RecordProfile(source));
         var c = MinimalEmissionTest.Analyze(source);
         var node = KotoTree.Walk(c.Kotonoha.RootKoto).First(x => x is InvocationKoto or GenericsKoto or MemberAccessKoto && x.Span.Length == use.Length && source.Substring(x.Span.Start, x.Span.Length) == use);
@@ -69,7 +69,7 @@ public class GenericCallFormationBindingTest
     [InlineData("Holder<() -> Box<i32>>.make<i32>", "TypeMismatch_Kd x")] // r2rv
     public void AnInlineBoundQualifierUnderAnExplicitArgumentNameKeepsTheUsesType(string use, string records)
     {
-        var source = "struct Box<T>\n    T is i32\nstruct Holder<U>\n    public let u: i32\n    public init(u: i32) => self.u = u\n" +
+        var source = "struct Box<T is i32>\nstruct Holder<U>\n    public let u: i32\n    public init(u: i32) => self.u = u\n" +
             "    public func make<V>(v: V) -> i32 => 0\nfunc host() -> i32\n    let x = " + use + "\n    let y: bool = x\n    return 0\npublic func main() => ()\n";
         Assert.Equal(records, string.Join('|', DiagnosticCorpus.Check(source).Diagnostics.Select(x => x.Span is { } span ? $"{x.Code} {source.Substring(span.Start, span.Length)}" : x.Code).Order(StringComparer.Ordinal)));
     }
@@ -80,8 +80,8 @@ public class GenericCallFormationBindingTest
     [Fact]
     public void AUseOwesNothingToAStoredTypesConstraint()
     {
-        var source = "struct S<U>\n    U is Owned\n    public var u: U\nstruct Wrap<A>\n    public var a: A\nstruct R<T>\n    let next: Array<S<R<Wrap<T>>>>\n" +
-            "func needOwned<V>(v: ref/V)\n    V is Owned\n    ()\nfunc use1(r: ref/R<i32>) -> ()\n    needOwned(r)\npublic func main() => ()\n";
+        var source = "struct S<U is Owned>\n    public var u: U\nstruct Wrap<A>\n    public var a: A\nstruct R<T>\n    let next: Array<S<R<Wrap<T>>>>\n" +
+            "func needOwned<V is Owned>(v: ref/V)\n    ()\nfunc use1(r: ref/R<i32>) -> ()\n    needOwned(r)\npublic func main() => ()\n";
         Assert.Equal(
             ["UnprovenConstraint_Kd let next: Array<S<R<Wrap<T>>>>", "UnprovenConstraint_Kd S<R<Wrap<T>>>"],
             DiagnosticCorpus.Check(source).Diagnostics.Select(x => x.Span is { } span ? $"{x.Code} {source.Substring(span.Start, span.Length)}" : x.Code));
@@ -117,9 +117,9 @@ public class GenericCallFormationBindingTest
     // rests the call (no plan, InvalidExplicitArgumentCannotPublishCall) and the call records nothing of its own (DECISIONS Q13, rule W:
     // dev's NoApplicableOverload_Kd at the call, from the call's own formation of the nested result, goes), inside an Option too (o8c2).
     [Theory]
-    [InlineData("struct Box<T>\n    T is i32\ngroup Consumer\n    func take<T>() => ()\n    func call() => take<() -> Box<string>>()\n", "1*UnsatisfiedConstraint_Kd")] // o8c
-    [InlineData("struct Box<T>\n    T is i32\ngroup Consumer\n    func take<T>() => ()\n    func call() => take<Option<() -> Box<string>>>()\n", "1*UnsatisfiedConstraint_Kd")] // o8c2
-    [InlineData("struct Box<T>\n    T is i32\ngroup Consumer\n    func take<T>() => ()\n    func call() => take<() -> Box<i32>>()\n", "clean")] // o8v
+    [InlineData("struct Box<T is i32>\ngroup Consumer\n    func take<T>() => ()\n    func call() => take<() -> Box<string>>()\n", "1*UnsatisfiedConstraint_Kd")] // o8c
+    [InlineData("struct Box<T is i32>\ngroup Consumer\n    func take<T>() => ()\n    func call() => take<Option<() -> Box<string>>>()\n", "1*UnsatisfiedConstraint_Kd")] // o8c2
+    [InlineData("struct Box<T is i32>\ngroup Consumer\n    func take<T>() => ()\n    func call() => take<() -> Box<i32>>()\n", "clean")] // o8v
     public void AFailedOccurrenceInAnExplicitArgumentRestsTheCall(string source, string records) => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
     [Theory]
@@ -130,7 +130,7 @@ public class GenericCallFormationBindingTest
     [InlineData("() -> Box<string>")]
     public void InvalidExplicitArgumentCannotPublishCall(string argument)
     {
-        var c = MinimalEmissionTest.Analyze("struct Box<T>\n    T is i32\ngroup Consumer\n    func take<T>() => ()\n    func call() => take<" + argument + ">()");
+        var c = MinimalEmissionTest.Analyze("struct Box<T is i32>\ngroup Consumer\n    func take<T>() => ()\n    func call() => take<" + argument + ">()");
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Contains(c.Binding.Issues, x => x.Code == DiagnosticCode.UnsatisfiedConstraint_Kd);
@@ -145,7 +145,7 @@ public class GenericCallFormationBindingTest
     [Fact]
     public void InvalidInferredArgumentCannotPublishCall()
     {
-        var c = MinimalEmissionTest.Analyze("struct Box<T>\n    T is i32\ngroup Consumer\n    func take<T>(value: T) => ()\n    func call(value: Box<string>) => take(value)");
+        var c = MinimalEmissionTest.Analyze("struct Box<T is i32>\ngroup Consumer\n    func take<T>(value: T) => ()\n    func call(value: Box<string>) => take(value)");
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Null(Call(c).CallOf());
@@ -159,7 +159,7 @@ public class GenericCallFormationBindingTest
     [InlineData("() -> Box<i32>")]
     public void ValidExplicitArgumentsRemainApplicable(string argument)
     {
-        var c = MinimalEmissionTest.Analyze("struct Box<T>\n    T is i32\ngroup Consumer\n    func take<T>() => ()\n    func call() => take<" + argument + ">()");
+        var c = MinimalEmissionTest.Analyze("struct Box<T is i32>\ngroup Consumer\n    func take<T>() => ()\n    func call() => take<" + argument + ">()");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.NotNull(Call(c).CallOf());
         var restored = CompilationTestHelper.Reload(c);
@@ -172,7 +172,7 @@ public class GenericCallFormationBindingTest
     [InlineData("take(value@move)")]
     public void DependentArgumentsUseCallerEvidence(string expression)
     {
-        var c = MinimalEmissionTest.Analyze("struct Box<T>\n    T is Copy\ngroup Consumer\n    func take<T>(value: T) => ()\n    func call<U>(value: Box<U>)\n        U is Copy\n        " + expression);
+        var c = MinimalEmissionTest.Analyze("struct Box<T is Copy>\ngroup Consumer\n    func take<T>(value: T) => ()\n    func call<U is Copy>(value: Box<U>)\n        " + expression);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.True(CompilationTestHelper.Reload(c).Bind().IsComplete);
     }
@@ -215,26 +215,26 @@ public class GenericCallFormationBindingTest
     // Contract has no slots) (I, accepted before), and K is inapplicable where its Self, T, meets a B (ovr-v: J alone; V, AmbiguousBinding_Kd
     // before). Guards, unchanged: K's own `T` is the reference's B (cg-v, cg-i) and Self after five slots (wide-v).
     [Theory]
-    [InlineData("sf-tk-v", "contract I\n    associate Item\nstruct A\n    Self is I\n    associate Item is string\n    public init() => ()\nstruct B\n    Self is G<B>.K\n    Self is I\n    associate Item is i32\n    public init() => ()\n    public func take(x: B) -> i32 => 1\nstruct G<T>\n    T is G<B>.K\n    public contract K\n        func take(x: Self) -> i32\n    public func go(t: T) -> i32 => T.take(t@move)\n", "clean")]
-    [InlineData("ns-mk-v", "contract I\n    associate Item\nstruct A\n    Self is I\n    Self is G<B>.K\n    associate Item is i64\n    public let n: i64\n    public init(n: i64) => self.n = n\n    public func make() -> A => A.init(5)\nstruct B\n    Self is I\n    Self is G<B>.K\n    associate Item is string\n    public let t: string\n    public init(t: string) => self.t = t@move\n    public func make() -> B => B.init(\"bb\")\n    drop => Console.writeLine(\"drop \\(self.t)\")\nstruct G<T>\n    T is I\n    T is G<B>.K\n    public contract K\n        func make() -> Self\n    public func go() -> T\n        return T.make()\n", "clean")]
-    [InlineData("nl-v", "struct B\n    Self is G<B>.K\n    public init() => ()\n    public func make() -> B => B.init()\nstruct G<T>\n    T is G<B>.K\n    public contract K\n        func make() -> Self\n    public func go() -> T\n        let x = T.make()\n        return x@move\n", "clean")]
-    [InlineData("pj-v", "struct B\n    Self is G<B>.K\n    associate Item is i32\n    public init() => ()\n    public func it() -> i32 => 1\nstruct G<T>\n    T is G<B>.K\n    public contract K\n        associate Item\n        func it() -> Item\n    public func go() -> T.Item\n        return T.it()\n", "clean")]
-    [InlineData("rc-v", "struct B\n    Self is G<B>.K\n    public init() => ()\n    public func size(self: ref/Self) -> i32 => 1\nstruct G<T>\n    T is G<B>.K\n    public contract K\n        func size(self: ref/Self) -> i32\n    public func go(t: ref/T) -> i32\n        return t.size()\n", "clean")]
-    [InlineData("sf-tk-i", "contract I\n    associate Item\nstruct A\n    Self is I\n    associate Item is string\n    public init() => ()\nstruct B\n    Self is G<B>.K\n    Self is I\n    associate Item is i32\n    public init() => ()\n    public func take(x: B) -> i32 => 1\nstruct G<T>\n    T is G<B>.K\n    public contract K\n        func take(x: Self) -> i32\n    public func go(b: B) -> i32 => T.take(b@move)\n", "1*NoApplicableOverload_Kd")]
-    [InlineData("nl-i", "struct A\n    Self is G<B>.K\n    public let s: string\n    public init(s: string) => self.s = s@move\n    public func make() -> A => A.init(\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\")\nstruct B\n    Self is G<B>.K\n    public let n: i64\n    public init(n: i64) => self.n = n\n    public func make() -> B => B.init(5)\nstruct G<T>\n    T is G<B>.K\n    public contract K\n        func make() -> Self\n    public func go() -> B\n        let x = T.make()\n        return x@move\n", "1*TypeMismatch_Kd")]
-    [InlineData("ovr-v", "contract J\n    func make() -> B\nstruct B\n    Self is G<B>.K\n    Self is J\n    public init() => ()\n    public func make() -> B => B.init()\nstruct G<T>\n    T is G<B>.K\n    T is J\n    public contract K\n        func make() -> Self\n    public func go() -> i32\n        let x: B = T.make()\n        return 1\n", "clean")]
-    [InlineData("ovr-i", "contract J<U>\n    func make() -> U\nstruct B\n    Self is G<B>.K\n    Self is J<B>\n    public init() => ()\n    public func make() -> B => B.init()\nstruct G<T>\n    T is G<B>.K\n    T is J<T>\n    public contract K\n        func make() -> Self\n    public func go() -> T\n        let x: T = T.make()\n        return x@move\n", "1*AmbiguousBinding_Kd")]
-    [InlineData("ovra-i", "contract J<U>\n    func take(x: ref/U) -> i32\nstruct B\n    Self is G<B>.K\n    Self is J<B>\n    public init() => ()\n    public func take(x: ref/B) -> i32 => 1\nstruct G<T>\n    T is G<B>.K\n    T is J<T>\n    public contract K\n        func take(x: ref/Self) -> i32\n    public func go(r: ref/T) -> i32\n        return T.take(r)\n", "1*AmbiguousBinding_Kd")]
-    [InlineData("ovrc-i", "contract J\n    func size(self: ref/Self) -> i32\nstruct B\n    Self is G<B>.K\n    Self is J\n    public init() => ()\n    public func size(self: ref/Self) -> i32 => 1\nstruct G<T>\n    T is G<B>.K\n    T is J\n    public contract K\n        func size(self: ref/Self) -> i32\n    public func go(t: ref/T) -> i32\n        return t.size()\n", "1*AmbiguousBinding_Kd")]
-    [InlineData("at-lit-i", "contract J<U>\n    func take(x: ref/U, n: i64) -> i32\nstruct B\n    Self is G<B>.K\n    Self is J<B>\n    public init() => ()\n    public func take(x: ref/B, n: i32) -> i32 => 1\n    public func take(x: ref/B, n: i64) -> i32 => 2\nstruct G<T>\n    T is G<B>.K\n    T is J<T>\n    public contract K\n        func take(x: ref/Self, n: i32) -> i32\n    public func go(r: ref/T) -> i32\n        return T.take(r, 5)\n", "1*AmbiguousBinding_Kd")]
-    [InlineData("at-litm-i", "contract J<U>\n    func make(n: i64) -> U\nstruct B\n    Self is G<B>.K\n    Self is J<B>\n    public let q: i32\n    public init(q: i32) => self.q = q\n    public func make(n: i32) -> B => B.init(1)\n    public func make(n: i64) -> B => B.init(2)\nstruct G<T>\n    T is G<B>.K\n    T is J<T>\n    public contract K\n        func make(n: i32) -> Self\n    public func go() -> T\n        let x: T = T.make(5)\n        return x@move\n", "1*AmbiguousBinding_Kd")]
-    [InlineData("at-litr-i", "contract J\n    func size(self: ref/Self, n: i64) -> i32\nstruct B\n    Self is G<B>.K\n    Self is J\n    public init() => ()\n    public func size(self: ref/Self, n: i32) -> i32 => 1\n    public func size(self: ref/Self, n: i64) -> i32 => 2\nstruct G<T>\n    T is G<B>.K\n    T is J\n    public contract K\n        func size(self: ref/Self, n: i32) -> i32\n    public func go(t: ref/T) -> i32\n        return t.size(5)\n", "1*AmbiguousBinding_Kd")]
-    [InlineData("at-nest-i", "struct H<X>\n    public contract J\n        func take(x: ref/X, n: i64) -> i32\nstruct B\n    Self is G<B>.K\n    Self is H<B>.J\n    public init() => ()\n    public func take(x: ref/B, n: i32) -> i32 => 1\n    public func take(x: ref/B, n: i64) -> i32 => 2\nstruct G<T>\n    T is G<B>.K\n    T is H<T>.J\n    public contract K\n        func take(x: ref/Self, n: i32) -> i32\n    public func go(r: ref/T) -> i32\n        return T.take(r, 5)\n", "1*AmbiguousBinding_Kd")]
-    [InlineData("cz3-v", "struct A\n    Self is G<B>.K\n    public let k: i32\n    public init(k: i32) => self.k = k\n    public func apply(f: (ref/A) -> i32) -> i32 => f(A.init(10))\n    public func size(self: ref/Self) -> i32 => self.k\nstruct B\n    Self is G<B>.K\n    public let q: i32\n    public init(q: i32) => self.q = q\n    public func apply(f: (ref/B) -> i32) -> i32 => f(B.init(1))\n    public func size(self: ref/Self) -> i32 => 1\nstruct G<T>\n    T is G<B>.K\n    T is Owned\n    public contract K\n        func apply(f: (ref/Self) -> i32) -> i32\n        func size(self: ref/Self) -> i32\n    public func go() -> i32\n        return T.apply(func (x) => x.size())\n", "clean")]
-    [InlineData("cz2-i", "struct A\n    Self is G<B>.K\n    public let k: i32\n    public init(k: i32) => self.k = k\n    public func apply(f: (ref/A) -> i32) -> i32 => f(A.init(10))\nstruct B\n    Self is G<B>.K\n    public let q: i32\n    public init(q: i32) => self.q = q\n    public func apply(f: (ref/B) -> i32) -> i32 => f(B.init(1))\nstruct G<T>\n    T is G<B>.K\n    T is Owned\n    public contract K\n        func apply(f: (ref/Self) -> i32) -> i32\n    public func go() -> i32\n        return T.apply(func (x) => x.q)\n", "1*UnresolvedBinding_Kd")]
-    [InlineData("cg-v", "struct B\n    Self is G<B>.K\n    public init() => ()\n    public func mk2() -> B => B.init()\nstruct G<T>\n    T is G<B>.K\n    public contract K\n        func mk2() -> T\n    public func go() -> B\n        return T.mk2()\n", "clean")]
-    [InlineData("cg-i", "struct B\n    Self is G<B>.K\n    public init() => ()\n    public func mk2() -> B => B.init()\nstruct G<T>\n    T is G<B>.K\n    public contract K\n        func mk2() -> T\n    public func go() -> T\n        return T.mk2()\n", "1*NoApplicableOverload_Kd")]
-    [InlineData("wide-v", "struct B\n    Self is G<i32, i32, i32, i32>.K\n    public init() => ()\n    public func take<U>(x: B, u: U) -> i32 => 1\nstruct G<P, Q, R, W>\n    public contract K\n        func take<U>(x: Self, u: U) -> i32\nfunc go2<T>(t: T) -> i32\n    T is G<i32, i32, i32, i32>.K\n    let n: i32 = 5\n    return T.take(t@move, n)\n", "clean")]
+    [InlineData("sf-tk-v", "contract I\n    associate Item\nstruct A\n    Self is I\n    associate Item is string\n    public init() => ()\nstruct B\n    Self is G<B>.K\n    Self is I\n    associate Item is i32\n    public init() => ()\n    public func take(x: B) -> i32 => 1\nstruct G<T is G<B>.K>\n    public contract K\n        func take(x: Self) -> i32\n    public func go(t: T) -> i32 => T.take(t@move)\n", "clean")]
+    [InlineData("ns-mk-v", "contract I\n    associate Item\nstruct A\n    Self is I\n    Self is G<B>.K\n    associate Item is i64\n    public let n: i64\n    public init(n: i64) => self.n = n\n    public func make() -> A => A.init(5)\nstruct B\n    Self is I\n    Self is G<B>.K\n    associate Item is string\n    public let t: string\n    public init(t: string) => self.t = t@move\n    public func make() -> B => B.init(\"bb\")\n    drop => Console.writeLine(\"drop \\(self.t)\")\nstruct G<T is I and G<B>.K>\n    public contract K\n        func make() -> Self\n    public func go() -> T\n        return T.make()\n", "clean")]
+    [InlineData("nl-v", "struct B\n    Self is G<B>.K\n    public init() => ()\n    public func make() -> B => B.init()\nstruct G<T is G<B>.K>\n    public contract K\n        func make() -> Self\n    public func go() -> T\n        let x = T.make()\n        return x@move\n", "clean")]
+    [InlineData("pj-v", "struct B\n    Self is G<B>.K\n    associate Item is i32\n    public init() => ()\n    public func it() -> i32 => 1\nstruct G<T is G<B>.K>\n    public contract K\n        associate Item\n        func it() -> Item\n    public func go() -> T.Item\n        return T.it()\n", "clean")]
+    [InlineData("rc-v", "struct B\n    Self is G<B>.K\n    public init() => ()\n    public func size(self: ref/Self) -> i32 => 1\nstruct G<T is G<B>.K>\n    public contract K\n        func size(self: ref/Self) -> i32\n    public func go(t: ref/T) -> i32\n        return t.size()\n", "clean")]
+    [InlineData("sf-tk-i", "contract I\n    associate Item\nstruct A\n    Self is I\n    associate Item is string\n    public init() => ()\nstruct B\n    Self is G<B>.K\n    Self is I\n    associate Item is i32\n    public init() => ()\n    public func take(x: B) -> i32 => 1\nstruct G<T is G<B>.K>\n    public contract K\n        func take(x: Self) -> i32\n    public func go(b: B) -> i32 => T.take(b@move)\n", "1*NoApplicableOverload_Kd")]
+    [InlineData("nl-i", "struct A\n    Self is G<B>.K\n    public let s: string\n    public init(s: string) => self.s = s@move\n    public func make() -> A => A.init(\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\")\nstruct B\n    Self is G<B>.K\n    public let n: i64\n    public init(n: i64) => self.n = n\n    public func make() -> B => B.init(5)\nstruct G<T is G<B>.K>\n    public contract K\n        func make() -> Self\n    public func go() -> B\n        let x = T.make()\n        return x@move\n", "1*TypeMismatch_Kd")]
+    [InlineData("ovr-v", "contract J\n    func make() -> B\nstruct B\n    Self is G<B>.K\n    Self is J\n    public init() => ()\n    public func make() -> B => B.init()\nstruct G<T is G<B>.K and J>\n    public contract K\n        func make() -> Self\n    public func go() -> i32\n        let x: B = T.make()\n        return 1\n", "clean")]
+    [InlineData("ovr-i", "contract J<U>\n    func make() -> U\nstruct B\n    Self is G<B>.K\n    Self is J<B>\n    public init() => ()\n    public func make() -> B => B.init()\nstruct G<T is G<B>.K and J<T>>\n    public contract K\n        func make() -> Self\n    public func go() -> T\n        let x: T = T.make()\n        return x@move\n", "1*AmbiguousBinding_Kd")]
+    [InlineData("ovra-i", "contract J<U>\n    func take(x: ref/U) -> i32\nstruct B\n    Self is G<B>.K\n    Self is J<B>\n    public init() => ()\n    public func take(x: ref/B) -> i32 => 1\nstruct G<T is G<B>.K and J<T>>\n    public contract K\n        func take(x: ref/Self) -> i32\n    public func go(r: ref/T) -> i32\n        return T.take(r)\n", "1*AmbiguousBinding_Kd")]
+    [InlineData("ovrc-i", "contract J\n    func size(self: ref/Self) -> i32\nstruct B\n    Self is G<B>.K\n    Self is J\n    public init() => ()\n    public func size(self: ref/Self) -> i32 => 1\nstruct G<T is G<B>.K and J>\n    public contract K\n        func size(self: ref/Self) -> i32\n    public func go(t: ref/T) -> i32\n        return t.size()\n", "1*AmbiguousBinding_Kd")]
+    [InlineData("at-lit-i", "contract J<U>\n    func take(x: ref/U, n: i64) -> i32\nstruct B\n    Self is G<B>.K\n    Self is J<B>\n    public init() => ()\n    public func take(x: ref/B, n: i32) -> i32 => 1\n    public func take(x: ref/B, n: i64) -> i32 => 2\nstruct G<T is G<B>.K and J<T>>\n    public contract K\n        func take(x: ref/Self, n: i32) -> i32\n    public func go(r: ref/T) -> i32\n        return T.take(r, 5)\n", "1*AmbiguousBinding_Kd")]
+    [InlineData("at-litm-i", "contract J<U>\n    func make(n: i64) -> U\nstruct B\n    Self is G<B>.K\n    Self is J<B>\n    public let q: i32\n    public init(q: i32) => self.q = q\n    public func make(n: i32) -> B => B.init(1)\n    public func make(n: i64) -> B => B.init(2)\nstruct G<T is G<B>.K and J<T>>\n    public contract K\n        func make(n: i32) -> Self\n    public func go() -> T\n        let x: T = T.make(5)\n        return x@move\n", "1*AmbiguousBinding_Kd")]
+    [InlineData("at-litr-i", "contract J\n    func size(self: ref/Self, n: i64) -> i32\nstruct B\n    Self is G<B>.K\n    Self is J\n    public init() => ()\n    public func size(self: ref/Self, n: i32) -> i32 => 1\n    public func size(self: ref/Self, n: i64) -> i32 => 2\nstruct G<T is G<B>.K and J>\n    public contract K\n        func size(self: ref/Self, n: i32) -> i32\n    public func go(t: ref/T) -> i32\n        return t.size(5)\n", "1*AmbiguousBinding_Kd")]
+    [InlineData("at-nest-i", "struct H<X>\n    public contract J\n        func take(x: ref/X, n: i64) -> i32\nstruct B\n    Self is G<B>.K\n    Self is H<B>.J\n    public init() => ()\n    public func take(x: ref/B, n: i32) -> i32 => 1\n    public func take(x: ref/B, n: i64) -> i32 => 2\nstruct G<T is G<B>.K and H<T>.J>\n    public contract K\n        func take(x: ref/Self, n: i32) -> i32\n    public func go(r: ref/T) -> i32\n        return T.take(r, 5)\n", "1*AmbiguousBinding_Kd")]
+    [InlineData("cz3-v", "struct A\n    Self is G<B>.K\n    public let k: i32\n    public init(k: i32) => self.k = k\n    public func apply(f: (ref/A) -> i32) -> i32 => f(A.init(10))\n    public func size(self: ref/Self) -> i32 => self.k\nstruct B\n    Self is G<B>.K\n    public let q: i32\n    public init(q: i32) => self.q = q\n    public func apply(f: (ref/B) -> i32) -> i32 => f(B.init(1))\n    public func size(self: ref/Self) -> i32 => 1\nstruct G<T is G<B>.K and Owned>\n    public contract K\n        func apply(f: (ref/Self) -> i32) -> i32\n        func size(self: ref/Self) -> i32\n    public func go() -> i32\n        return T.apply(func (x) => x.size())\n", "clean")]
+    [InlineData("cz2-i", "struct A\n    Self is G<B>.K\n    public let k: i32\n    public init(k: i32) => self.k = k\n    public func apply(f: (ref/A) -> i32) -> i32 => f(A.init(10))\nstruct B\n    Self is G<B>.K\n    public let q: i32\n    public init(q: i32) => self.q = q\n    public func apply(f: (ref/B) -> i32) -> i32 => f(B.init(1))\nstruct G<T is G<B>.K and Owned>\n    public contract K\n        func apply(f: (ref/Self) -> i32) -> i32\n    public func go() -> i32\n        return T.apply(func (x) => x.q)\n", "1*UnresolvedBinding_Kd")]
+    [InlineData("cg-v", "struct B\n    Self is G<B>.K\n    public init() => ()\n    public func mk2() -> B => B.init()\nstruct G<T is G<B>.K>\n    public contract K\n        func mk2() -> T\n    public func go() -> B\n        return T.mk2()\n", "clean")]
+    [InlineData("cg-i", "struct B\n    Self is G<B>.K\n    public init() => ()\n    public func mk2() -> B => B.init()\nstruct G<T is G<B>.K>\n    public contract K\n        func mk2() -> T\n    public func go() -> T\n        return T.mk2()\n", "1*NoApplicableOverload_Kd")]
+    [InlineData("wide-v", "struct B\n    Self is G<i32, i32, i32, i32>.K\n    public init() => ()\n    public func take<U>(x: B, u: U) -> i32 => 1\nstruct G<P, Q, R, W>\n    public contract K\n        func take<U>(x: Self, u: U) -> i32\nfunc go2<T is G<i32, i32, i32, i32>.K>(t: T) -> i32\n    let n: i32 = 5\n    return T.take(t@move, n)\n", "clean")]
     public void ARequirementCallsSelfIsTheCallersType(string form, string program, string profile)
         => Assert.Equal((form, profile), (form, DiagnosticCorpus.RecordProfile(program)));
 
@@ -243,12 +243,12 @@ public class GenericCallFormationBindingTest
     // result (at-s1m-v) and the receiver (at-s1r-v); step 3 prefers K, with no generic parameter of its own, over J's take<V> (rk-v). K's
     // Self, T, meets no B, so J alone applies (at-kw2-v, at-kr2-v). Before, J was selected, or K and then InternalInvariant_Kd.
     [Theory]
-    [InlineData("at-s1b-v", "contract J<U>\n    func take(x: ref/U, n: ref/i64) -> i32\nstruct B\n    Self is G<B>.K\n    Self is J<B>\n    public init() => ()\n    public func take(x: ref/B, n: i32) -> i32 => 1\n    public func take(x: ref/B, n: ref/i64) -> i32 => 2\nstruct G<T>\n    T is G<B>.K\n    T is J<T>\n    public contract K\n        func take(x: ref/Self, n: i32) -> i32\n    public func go(r: ref/T) -> i32\n        return T.take(r, 5)\n", "K")]
-    [InlineData("at-s1m-v", "contract J<U>\n    func make(n: ref/i64) -> U\nstruct B\n    Self is G<B>.K\n    Self is J<B>\n    public let q: i32\n    public init(q: i32) => self.q = q\n    public func make(n: i32) -> B => B.init(1)\n    public func make(n: ref/i64) -> B => B.init(2)\nstruct G<T>\n    T is G<B>.K\n    T is J<T>\n    public contract K\n        func make(n: i32) -> Self\n    public func go() -> T\n        let x: T = T.make(5)\n        return x@move\n", "K")]
-    [InlineData("at-s1r-v", "contract J\n    func size(self: ref/Self, n: ref/i64) -> i32\nstruct B\n    Self is G<B>.K\n    Self is J\n    public init() => ()\n    public func size(self: ref/Self, n: i32) -> i32 => 1\n    public func size(self: ref/Self, n: ref/i64) -> i32 => 2\nstruct G<T>\n    T is G<B>.K\n    T is J\n    public contract K\n        func size(self: ref/Self, n: i32) -> i32\n    public func go(t: ref/T) -> i32\n        return t.size(5)\n", "K")]
-    [InlineData("at-kw2-v", "contract J\n    func take(x: ref/B, n: ref/i64) -> i32\nstruct A\n    Self is G<B>.K\n    Self is J\n    public let k: i32\n    public init(k: i32) => self.k = k\n    public func take(x: ref/A, n: i32) -> i32 => x.k\n    public func take(x: ref/B, n: ref/i64) -> i32 => 2\nstruct B\n    Self is G<B>.K\n    Self is J\n    public let q: i32\n    public init(q: i32) => self.q = q\n    public func take(x: ref/B, n: i32) -> i32 => 1\n    public func take(x: ref/B, n: ref/i64) -> i32 => 3\nstruct G<T>\n    T is G<B>.K\n    T is J\n    public contract K\n        func take(x: ref/Self, n: i32) -> i32\n    public func go(b: ref/B) -> i32\n        return T.take(b, 5)\n", "J")]
-    [InlineData("at-kr2-v", "contract J\n    func make(n: ref/i64) -> B\nstruct A\n    Self is G<B>.K\n    Self is J\n    public let k: i32\n    public init(k: i32) => self.k = k\n    public func make(n: i32) -> A => A.init(10)\n    public func make(n: ref/i64) -> B => B.init(2)\nstruct B\n    Self is G<B>.K\n    Self is J\n    public let q: i32\n    public init(q: i32) => self.q = q\n    public func make(n: i32) -> B => B.init(1)\n    public func make(n: ref/i64) -> B => B.init(3)\nstruct G<T>\n    T is G<B>.K\n    T is J\n    public contract K\n        func make(n: i32) -> Self\n    public func go() -> i32\n        let x: B = T.make(5)\n        return x.q\n", "J")]
-    [InlineData("rk-v", "contract J\n    func take<V>(x: ref/V) -> i32\nstruct B\n    Self is G<B>.K\n    Self is J\n    public init() => ()\n    public func take(x: ref/B) -> i32 => 1\n    public func take<V>(x: ref/V) -> i32 => 2\nstruct G<T>\n    T is G<B>.K\n    T is J\n    public contract K\n        func take(x: ref/Self) -> i32\n    public func go(r: ref/T) -> i32\n        return T.take(r)\n", "K")]
+    [InlineData("at-s1b-v", "contract J<U>\n    func take(x: ref/U, n: ref/i64) -> i32\nstruct B\n    Self is G<B>.K\n    Self is J<B>\n    public init() => ()\n    public func take(x: ref/B, n: i32) -> i32 => 1\n    public func take(x: ref/B, n: ref/i64) -> i32 => 2\nstruct G<T is G<B>.K and J<T>>\n    public contract K\n        func take(x: ref/Self, n: i32) -> i32\n    public func go(r: ref/T) -> i32\n        return T.take(r, 5)\n", "K")]
+    [InlineData("at-s1m-v", "contract J<U>\n    func make(n: ref/i64) -> U\nstruct B\n    Self is G<B>.K\n    Self is J<B>\n    public let q: i32\n    public init(q: i32) => self.q = q\n    public func make(n: i32) -> B => B.init(1)\n    public func make(n: ref/i64) -> B => B.init(2)\nstruct G<T is G<B>.K and J<T>>\n    public contract K\n        func make(n: i32) -> Self\n    public func go() -> T\n        let x: T = T.make(5)\n        return x@move\n", "K")]
+    [InlineData("at-s1r-v", "contract J\n    func size(self: ref/Self, n: ref/i64) -> i32\nstruct B\n    Self is G<B>.K\n    Self is J\n    public init() => ()\n    public func size(self: ref/Self, n: i32) -> i32 => 1\n    public func size(self: ref/Self, n: ref/i64) -> i32 => 2\nstruct G<T is G<B>.K and J>\n    public contract K\n        func size(self: ref/Self, n: i32) -> i32\n    public func go(t: ref/T) -> i32\n        return t.size(5)\n", "K")]
+    [InlineData("at-kw2-v", "contract J\n    func take(x: ref/B, n: ref/i64) -> i32\nstruct A\n    Self is G<B>.K\n    Self is J\n    public let k: i32\n    public init(k: i32) => self.k = k\n    public func take(x: ref/A, n: i32) -> i32 => x.k\n    public func take(x: ref/B, n: ref/i64) -> i32 => 2\nstruct B\n    Self is G<B>.K\n    Self is J\n    public let q: i32\n    public init(q: i32) => self.q = q\n    public func take(x: ref/B, n: i32) -> i32 => 1\n    public func take(x: ref/B, n: ref/i64) -> i32 => 3\nstruct G<T is G<B>.K and J>\n    public contract K\n        func take(x: ref/Self, n: i32) -> i32\n    public func go(b: ref/B) -> i32\n        return T.take(b, 5)\n", "J")]
+    [InlineData("at-kr2-v", "contract J\n    func make(n: ref/i64) -> B\nstruct A\n    Self is G<B>.K\n    Self is J\n    public let k: i32\n    public init(k: i32) => self.k = k\n    public func make(n: i32) -> A => A.init(10)\n    public func make(n: ref/i64) -> B => B.init(2)\nstruct B\n    Self is G<B>.K\n    Self is J\n    public let q: i32\n    public init(q: i32) => self.q = q\n    public func make(n: i32) -> B => B.init(1)\n    public func make(n: ref/i64) -> B => B.init(3)\nstruct G<T is G<B>.K and J>\n    public contract K\n        func make(n: i32) -> Self\n    public func go() -> i32\n        let x: B = T.make(5)\n        return x.q\n", "J")]
+    [InlineData("rk-v", "contract J\n    func take<V>(x: ref/V) -> i32\nstruct B\n    Self is G<B>.K\n    Self is J\n    public init() => ()\n    public func take(x: ref/B) -> i32 => 1\n    public func take<V>(x: ref/V) -> i32 => 2\nstruct G<T is G<B>.K and J>\n    public contract K\n        func take(x: ref/Self) -> i32\n    public func go(r: ref/T) -> i32\n        return T.take(r)\n", "K")]
     public void ARequirementCallSelectsUnderItsSelf(string form, string program, string contract)
     {
         var c = MinimalEmissionTest.Analyze(program, output: OutputKind.Library);
@@ -263,7 +263,7 @@ public class GenericCallFormationBindingTest
     // Target and ConformingType, the instance's StorageInstance).
     [Fact]
     public void ARequirementCallRunsTheWitnessItsSelfSelects()
-        => ScalarEmissionTest.EmitFixture("RequirementSelfArgument", "contract J<U>\n    func take(x: ref/U, n: ref/i64) -> i32\nstruct B\n    Self is G<B>.K\n    Self is J<B>\n    public init() => ()\n    public func take(x: ref/B, n: i32) -> i32 => 1\n    public func take(x: ref/B, n: ref/i64) -> i32 => 2\nstruct G<T>\n    T is G<B>.K\n    T is J<T>\n    public contract K\n        func take(x: ref/Self, n: i32) -> i32\n    public func go(r: ref/T) -> i32\n        return T.take(r, 5)\nlet b = B.init()\nConsole.writeLine(\"argument \\(G<B>.go(b))\")\n", "argument 1\n");
+        => ScalarEmissionTest.EmitFixture("RequirementSelfArgument", "contract J<U>\n    func take(x: ref/U, n: ref/i64) -> i32\nstruct B\n    Self is G<B>.K\n    Self is J<B>\n    public init() => ()\n    public func take(x: ref/B, n: i32) -> i32 => 1\n    public func take(x: ref/B, n: ref/i64) -> i32 => 2\nstruct G<T is G<B>.K and J<T>>\n    public contract K\n        func take(x: ref/Self, n: i32) -> i32\n    public func go(r: ref/T) -> i32\n        return T.take(r, 5)\nlet b = B.init()\nConsole.writeLine(\"argument \\(G<B>.go(b))\")\n", "argument 1\n");
 
     // SPEC 7.4.1-7.4.4, 10.1 (selfcall F1, c1-assoc-ovr and c1-assoc-ovr1): under `W<C>` the overloads `x: ref/T.(Source).Item` and
     // `x: ref/bool` differ in shape, and each call has one applicable candidate: the receiver fixes T before the parameter is read.
@@ -301,7 +301,7 @@ public class GenericCallFormationBindingTest
     [Fact]
     public void ChangingArgumentRevokesAndRestoresSameCallPlan()
     {
-        const string source = "struct Box<T>\n    T is i32\ngroup Consumer\n    func take<T>() => ()\n    func call() => take<Box<i32>>()";
+        const string source = "struct Box<T is i32>\ngroup Consumer\n    func take<T>() => ()\n    func call() => take<Box<i32>>()";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete);
         var call = Call(c);
@@ -352,7 +352,7 @@ public class GenericCallFormationBindingTest
     [InlineData("t10-ok", "func f<T>(x: ref/T, y: ref/Option<T>) -> i32\n    return f(x, y)\n", "")]
     [InlineData("t10-conf", "func f<T>(x: ref/T, y: ref/Option<T>) -> i32\n    return f(y, y)\n", "NoApplicableOverload_Kd: return f(y, y)")]
     [InlineData("t4-view", "struct View<T> {origin source}\n    let data: ref{source}/T\nfunc f<T>(x: View<T>) -> i32\n    return f(x@move)\n", "")]
-    [InlineData("t4-orig", "func f(x: ref{origin a}/i32) -> i32\n    return f(x)\n", "")]
+    [InlineData("t4-orig", "func f(x: ref/i32) -> i32\n    return f(x)\n", "")]
     public void ASelfCallMeetsEachSlotItsPatternNames(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [G1516]", program + "public func main() => ()\n", records);
 
@@ -378,15 +378,15 @@ public class GenericCallFormationBindingTest
     [InlineData("mmovepn", "func g<U>(x: ref/U, n: i32) -> i32\n    return n\nfunc f<T>(x: ref/T, n: i32) -> i32\n    let rx = x@ref\n    return g(rx@move, n - 1)\n", "")]
     [InlineData("mmove", "func f<T>(x: ref/T, n: i32) -> i32\n    if n == 0\n        return 0\n    let r = x\n    return f(r@move, n - 1)\n", "")]
     [InlineData("muniq", "func f<T>(x: uniq/T, n: i32) -> i32\n    if n == 0\n        return 0\n    return f(x@move, n - 1)\n", "")]
-    [InlineData("gself", "func f<T>(x: ref/T, n: i32) -> i32\n    T is PrimitiveInteger\n    if n == 0\n        return 0\n    var t: T = x\n    let u = t@uniq\n    return f(u@move, n - 1)\n", "")]
-    [InlineData("gnon", "func g<U>(x: ref/U, n: i32) -> i32\n    return n\nfunc f<T>(x: ref/T, n: i32) -> i32\n    T is PrimitiveInteger\n    var t: T = x\n    let u = t@uniq\n    return g(u@move, n - 1)\n", "")]
+    [InlineData("gself", "func f<T is PrimitiveInteger>(x: ref/T, n: i32) -> i32\n    if n == 0\n        return 0\n    var t: T = x\n    let u = t@uniq\n    return f(u@move, n - 1)\n", "")]
+    [InlineData("gnon", "func g<U>(x: ref/U, n: i32) -> i32\n    return n\nfunc f<T is PrimitiveInteger>(x: ref/T, n: i32) -> i32\n    var t: T = x\n    let u = t@uniq\n    return g(u@move, n - 1)\n", "")]
     [InlineData("fposc", "func g<t/U>(m: t/U, y: t/FromEnd<i32>, n: i32) -> i32\n    t is owner\n    return n\nfunc f<s/T>(m: s/T, y: s/FromEnd<i32>, n: i32) -> i32\n    s is owner\n    return g(m@move, y, n - 1)\n", "")]
     [InlineData("fposcs", "func f<s/T>(m: s/T, y: s/FromEnd<i32>, n: i32) -> i32\n    s is owner\n    if n == 0\n        return 0\n    return f(m@move, y, n - 1)\n", "")]
     [InlineData("fposi", "func f<s/T>(m: s/T, y: s/Option<s/FromEnd<i32>>, n: i32) -> i32\n    s is owner\n    if n == 0\n        return 0\n    return f(m@move, y@move, n - 1)\n", "")]
     [InlineData("fposin", "func g<t/U>(m: t/U, y: t/Option<t/FromEnd<i32>>, n: i32) -> i32\n    t is owner\n    return n\nfunc f<s/T>(m: s/T, y: s/Option<s/FromEnd<i32>>, n: i32) -> i32\n    s is owner\n    return g(m@move, y@move, n - 1)\n", "")]
     [InlineData("e5", "func g<T>(x: ref/T, n: i32) -> i32\n    if n == 0\n        return 0\n    let rx = x@ref\n    return g<T>(rx, n - 1)\n", "")]
     [InlineData("e6", "struct Box<T>\n    public let k: i32\n    public init(v: ref/T)\n        self.k = 0\n    public func h<U>(u: ref/U, t: ref/T) -> i32\n        let ru = u@ref\n        return Box<U>.h(t, ru)\n", "")]
-    [InlineData("mreadt", "func f<T>(x: T, n: i32) -> T\n    T is PrimitiveInteger\n    if n == 0\n        return x\n    let r = x@ref\n    return f(r, n - 1)\n", "")]
+    [InlineData("mreadt", "func f<T is PrimitiveInteger>(x: T, n: i32) -> T\n    if n == 0\n        return x\n    let r = x@ref\n    return f(r, n - 1)\n", "")]
     public void AnOpenSlotIsNeverReadAsTheCallersType(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [G1569]", program + "public func main() => ()\n", records);
 
@@ -397,14 +397,14 @@ public class GenericCallFormationBindingTest
     // whose declared signature is proven by its declaration's premises, not under the Contract reference it is called through (br-dc:
     // `P<T.Item>` there read the caller's T as B, whose Item is no Copy).
     [Theory]
-    [InlineData("dc-own", "struct G<T>\n    T is I\n    public func m<W>(x: W) -> W\n        T is B\n        return x@move\n    public func go(x: Option<T.Item>, o: Option<i32>)\n        let r = G<B>.m<Option<T.Item>>(@@)\n", "x@move", "o@move", "NoApplicableOverload")]
-    [InlineData("dc-cont", "struct G<T, U>\n    T is I\n    public func m(x: U) -> U\n        T is B\n        return x@move\n    public func go(x: Option<T.Item>, o: Option<i32>)\n        let r = G<B, Option<T.Item>>.m(@@)\n", "x@move", "o@move", "NoApplicableOverload")]
-    [InlineData("dc-swap", "struct G<T, U>\n    T is I\n    U is I\n    public func m<W>(x: W) -> W\n        T is B\n        return x@move\n    public func go(x: Option<T.Item>, o: Option<i32>)\n        U is B\n        let r = G<U, T>.m<Option<T.Item>>(@@)\n", "x@move", "o@move", "NoApplicableOverload")]
-    [InlineData("df-dc", "struct G<T>\n    T is I\n    public func m<W>(n: i32, x: Option<W> = .None) -> Option<W>\n        T is B\n        return x@move\n    public func go()\n        let r: Option<@@> = G<B>.m<T.Item>(3)\n", "T.Item", "i32", "NoApplicableOverload")]
-    [InlineData("cn-dc", "struct G<T, U>\n    T is I\n    public let u: Option<U>\n    public init(u: Option<U>)\n        T is B\n        self.u = u@move\n    public func go(x: Option<T.Item>, o: Option<i32>)\n        let n = G<B, T.Item>.init(@@)\n", "x@move", "o@move", "NoApplicableOverload")]
-    [InlineData("ns-fld", "struct G<T>\n    T is I\n    public struct N<U>\n        T is B\n        public let v: U\n        public init(v: U) => self.v = v@move\n    public func go(x: Option<T.Item>)\n        let n = G<B>.N<Option<T.Item>>.init(x@move)\n        let w: Option<@@> = n.v@move\n", "T.Item", "i32", "TypeMismatch")]
-    [InlineData("vs-dc", "open struct G<T, U>\n    T is I\n    public virtual func f(self: objref/Self, x: U) -> i32\n        T is B\n        return 0\n    public func go(k: obj/G<B, Option<T.Item>>, x: Option<T.Item>, o: Option<i32>) -> i32 => k.f(@@)\n", "x@move", "o@move", "NoApplicableOverload")]
-    [InlineData("br-dc", "struct P<E>\n    E is Copy\n    public let e: E\nstruct G<T>\n    T is I\n    public contract K<U>\n        U is Copy\n        func r(self: ref/Self, x: P<U>)\n    public func go<X>(k: ref/X, x: P<T.Item>, o: P<i32>)\n        T.Item is Copy\n        X is G<A>.K<T.Item>\n        k.r(@@)\n", "x@move", "o@move", "NoApplicableOverload")]
+    [InlineData("dc-own", "struct G<T is I>\n    public func m<W>(x: W) -> W\n        T is B\n        return x@move\n    public func go(x: Option<T.Item>, o: Option<i32>)\n        let r = G<B>.m<Option<T.Item>>(@@)\n", "x@move", "o@move", "NoApplicableOverload")]
+    [InlineData("dc-cont", "struct G<T is I, U>\n    public func m(x: U) -> U\n        T is B\n        return x@move\n    public func go(x: Option<T.Item>, o: Option<i32>)\n        let r = G<B, Option<T.Item>>.m(@@)\n", "x@move", "o@move", "NoApplicableOverload")]
+    [InlineData("dc-swap", "struct G<T is I, U is I>\n    public func m<W>(x: W) -> W\n        T is B\n        return x@move\n    public func go(x: Option<T.Item>, o: Option<i32>)\n        U is B\n        let r = G<U, T>.m<Option<T.Item>>(@@)\n", "x@move", "o@move", "NoApplicableOverload")]
+    [InlineData("df-dc", "struct G<T is I>\n    public func m<W>(n: i32, x: Option<W> = .None) -> Option<W>\n        T is B\n        return x@move\n    public func go()\n        let r: Option<@@> = G<B>.m<T.Item>(3)\n", "T.Item", "i32", "NoApplicableOverload")]
+    [InlineData("cn-dc", "struct G<T is I, U>\n    public let u: Option<U>\n    public init(u: Option<U>)\n        T is B\n        self.u = u@move\n    public func go(x: Option<T.Item>, o: Option<i32>)\n        let n = G<B, T.Item>.init(@@)\n", "x@move", "o@move", "NoApplicableOverload")]
+    [InlineData("ns-fld", "struct G<T is I>\n    public struct N<U>\n        T is B\n        public let v: U\n        public init(v: U) => self.v = v@move\n    public func go(x: Option<T.Item>)\n        let n = G<B>.N<Option<T.Item>>.init(x@move)\n        let w: Option<@@> = n.v@move\n", "T.Item", "i32", "TypeMismatch")]
+    [InlineData("vs-dc", "open struct G<T is I, U>\n    public virtual func f(self: objref/Self, x: U) -> i32\n        T is B\n        return 0\n    public func go(k: obj/G<B, Option<T.Item>>, x: Option<T.Item>, o: Option<i32>) -> i32 => k.f(@@)\n", "x@move", "o@move", "NoApplicableOverload")]
+    [InlineData("br-dc", "struct P<E is Copy>\n    public let e: E\nstruct G<T is I>\n    public contract K<U is Copy>\n        func r(self: ref/Self, x: P<U>)\n    public func go<X is G<A>.K<T.Item>>(k: ref/X, x: P<T.Item>, o: P<i32>)\n        T.Item is Copy\n        k.r(@@)\n", "x@move", "o@move", "NoApplicableOverload")]
     public void ACalleesInstanceReadsTheCallersTypesInNoPremiseOfItsOwn(string id, string program, string valid, string invalid, string record)
         => FunctionItemTest.AssertTwins(id, program, valid, invalid, record);
 
@@ -412,10 +412,10 @@ public class GenericCallFormationBindingTest
     // member of another instance (ok-go) and of its own (ok-str), and m's own a declared `T.Item` (ok-decl); never the other instance's:
     // `G<A>.p` takes a string under the caller's `T is B` (rv). By an Item and directly.
     [Theory]
-    [InlineData("ok-go", "struct G<T>\n    T is I\n    public func m<W>(x: W.Item) -> W.Item\n        W is I\n        return x@move\n    public func go()\n        T is B\n", "G<A>.m<T>", "let r: i32 = {0}(4)")]
-    [InlineData("ok-str", "struct G<T>\n    T is I\n    T is B\n    public func m<W>(x: W.Item) -> W.Item\n        W is I\n        return x@move\n    public func go()\n", "G<T>.m<T>", "let r: i32 = {0}(4)")]
-    [InlineData("ok-decl", "struct G<T>\n    T is I\n    public func m(x: T.Item) -> Option<T.Item>\n        T is B\n        return .Some(x@move)\n    public func go()\n", "G<B>.m", "let r: Option<i32> = {0}(4)")]
-    [InlineData("rv", "struct G<T>\n    T is I\n    public func p(z: T.Item) -> Option<T.Item> => .Some(z@move)\n    public func go()\n        T is B\n", "G<A>.p", "let r: Option<string> = {0}(\"s\")")]
+    [InlineData("ok-go", "struct G<T is I>\n    public func m<W is I>(x: W.Item) -> W.Item\n        return x@move\n    public func go()\n        T is B\n", "G<A>.m<T>", "let r: i32 = {0}(4)")]
+    [InlineData("ok-str", "struct G<T is I and B>\n    public func m<W is I>(x: W.Item) -> W.Item\n        return x@move\n    public func go()\n", "G<T>.m<T>", "let r: i32 = {0}(4)")]
+    [InlineData("ok-decl", "struct G<T is I>\n    public func m(x: T.Item) -> Option<T.Item>\n        T is B\n        return .Some(x@move)\n    public func go()\n", "G<B>.m", "let r: Option<i32> = {0}(4)")]
+    [InlineData("rv", "struct G<T is I>\n    public func p(z: T.Item) -> Option<T.Item> => .Some(z@move)\n    public func go()\n        T is B\n", "G<A>.p", "let r: Option<string> = {0}(\"s\")")]
     public void APremiseReadsTheTypesOfItsOwnScope(string id, string program, string callee, string use)
     {
         var direct = DiagnosticCorpus.RecordProfile(FunctionItemTest.TwoItems + program + $"        {string.Format(null, use, callee)}\n");
@@ -427,7 +427,7 @@ public class GenericCallFormationBindingTest
     [Fact]
     public void WarmGenericCallChecksAllocateNothing()
     {
-        var c = MinimalEmissionTest.Analyze("struct Box<T>\n    T is i32\ngroup Consumer\n    func take<T>() => ()\n    func call() => take<Box<i32>>()");
+        var c = MinimalEmissionTest.Analyze("struct Box<T is i32>\ngroup Consumer\n    func take<T>() => ()\n    func call() => take<Box<i32>>()");
         Assert.True(c.Bind().IsComplete);
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {

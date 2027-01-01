@@ -24,8 +24,7 @@ public class CallConstraintFailureTest
             func m(self: ref/Self) -> i32
         struct S
             public init() => ()
-        struct Box<T>
-            T is C
+        struct Box<T is C>
             public init() => ()
         contract D
             func n(self: ref/Self, b: ref/Box<S>) -> i32
@@ -33,8 +32,7 @@ public class CallConstraintFailureTest
             Self is D
             public init() => ()
             public func n(self: ref/Self, b: ref/Box<S>) -> i32 => 1
-        func use<T>(t: ref/T, b: ref/Box<S>) -> i32
-            T is D
+        func use<T is D>(t: ref/T, b: ref/Box<S>) -> i32
             return t.n(b)
         """;
 
@@ -43,11 +41,9 @@ public class CallConstraintFailureTest
             func z(self: ref/Self) -> i32
         contract C
             func m(self: ref/Self, other: ref/Box<Self>, w: ref/Zed<S>) -> i32
-        struct Box<T>
-            T is C
+        struct Box<T is C>
             public init() => ()
-        struct Zed<T>
-            T is Z
+        struct Zed<T is Z>
             public init() => ()
         struct S
             Self is C
@@ -95,8 +91,8 @@ public class CallConstraintFailureTest
     [InlineData(true)]
     public void AnUnreachedConditionDoesNotExplainAnInputMismatch(bool overload)
     {
-        var source = "func read<T>(value: bool) -> i32\n    T is Copy\n    return 1\n" +
-            (overload ? "func read<T>(value: i32) -> i32\n    T is Copy\n    return 2\n" : string.Empty) +
+        var source = "func read<T is Copy>(value: bool) -> i32\n    return 1\n" +
+            (overload ? "func read<T is Copy>(value: i32) -> i32\n    return 2\n" : string.Empty) +
             "let result = read<string>(\"wrong\")";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.False(c.Binding.Result.IsComplete);
@@ -109,7 +105,7 @@ public class CallConstraintFailureTest
     [Fact]
     public void FailedConditionsDoNotDisplaceAnApplicableOverload()
     {
-        var c = MinimalEmissionTest.Analyze("func read<T>(value: ref/T) -> i32\n    T is Copy\n    return 1\nfunc read(value: ref/string) -> i32 => 2\nlet text = \"text\"\nlet result = read(text@ref)");
+        var c = MinimalEmissionTest.Analyze("func read<T is Copy>(value: ref/T) -> i32\n    return 1\nfunc read(value: ref/string) -> i32 => 2\nlet text = \"text\"\nlet result = read(text@ref)");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.Empty(c.Binding.Issues);
     }

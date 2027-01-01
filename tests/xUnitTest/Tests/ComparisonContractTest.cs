@@ -9,7 +9,7 @@ namespace XunitTest;
 public class ComparisonContractTest
 {
     private const string PairTarget = "func f<s/T>(a: s/T, b: ref/T) -> bool\n    s is ref or uniq\n    T is ";
-    private const string Chain = "contract Holder\n    associate Item\nfunc f<H, T>(a: ref/T, b: ref/T) -> ";
+    private const string Chain = "contract Holder\n    associate Item\nfunc f<H is Holder, T is H.Item>(a: ref/T, b: ref/T) -> ";
 
     [Fact]
     public void LibraryDeclarationsHaveRecognizedIdentitiesAndRefinement()
@@ -36,11 +36,9 @@ public class ComparisonContractTest
                     if self.value < other.value => return -7
                     if self.value > other.value => return 9
                     return 0
-            func equal<T>(left: ref/T, right: ref/T) -> bool
-                T is Equatable
+            func equal<T is Equatable>(left: ref/T, right: ref/T) -> bool
                 return left.equals(right)
-            func order<T>(left: ref/T, right: ref/T) -> i32
-                T is Comparable
+            func order<T is Comparable>(left: ref/T, right: ref/T) -> i32
                 return left.compare(right)
             let first = Key.init(2)
             let same = Key.init(2)
@@ -77,10 +75,10 @@ public class ComparisonContractTest
     [InlineData("t3", PairTarget + "i32\n    return b < 1\n", "")]
     [InlineData("x6", PairTarget + "string\n    return b == 3\n", "TypeMismatch_Kd: return b == 3")]
     [InlineData("x7", PairTarget + "i32\n    return b < \"x\"\n", "TypeMismatch_Kd: return b < \"x\"")]
-    [InlineData("nf1", Chain + "bool\n    H is Holder\n    H.Item is f64\n    T is H.Item\n    return a < b\n", "")]
-    [InlineData("nb1", Chain + "bool\n    H is Holder\n    H.Item is bool\n    T is H.Item\n    return a < b\n", "OperatorNotDefined_Kd: return a < b")]
-    [InlineData("nc3", Chain + "i32\n    H is Holder\n    H.Item is [2 of i32]\n    T is H.Item\n    return a[1]\n", "")]
-    [InlineData("nc4", Chain + "i32\n    H is Holder\n    H.Item is i32\n    T is H.Item\n    return a[1]\n", "NotIndexable_Kd: return a[1]")]
+    [InlineData("nf1", Chain + "bool\n    H.Item is f64\n    return a < b\n", "")]
+    [InlineData("nb1", Chain + "bool\n    H.Item is bool\n    return a < b\n", "OperatorNotDefined_Kd: return a < b")]
+    [InlineData("nc3", Chain + "i32\n    H.Item is [2 of i32]\n    return a[1]\n", "")]
+    [InlineData("nc4", Chain + "i32\n    H.Item is i32\n    return a[1]\n", "NotIndexable_Kd: return a[1]")]
     public void AnOperandIsReadAtItsPremisedTerminal(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
 
@@ -95,10 +93,8 @@ public class ComparisonContractTest
             struct Src
                 Self is Holder
                 associate Item is f64
-            func rel<H, T>(a: ref/T, b: ref/T) -> string
-                H is Holder
+            func rel<H is Holder, T is H.Item>(a: ref/T, b: ref/T) -> string
                 H.Item is f64
-                T is H.Item
                 return "\(a == b) \(a != b)"
             let nan: f64 = 0.0 / 0.0
             Console.writeLine(rel<Src, f64>(nan@ref, nan@ref))

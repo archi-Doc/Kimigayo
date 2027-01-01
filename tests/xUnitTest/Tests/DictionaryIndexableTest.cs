@@ -97,14 +97,13 @@ public class DictionaryIndexableTest
     public void GenericMissingKeysReportTheIndexInsideTheGenericBody()
     {
         const string Source = """
-            func read<D, K>(values: ref/D, key: ref/K) -> ref{values}/D.Element
-                D is Indexable<K>
+            func read<D is Indexable<K>, K>(values: ref/D, key: ref/K) -> ref{values}/D.Element
                 return values[key]@ref
             var values = [1: 42]
             require read(values, 1) == 42 else => $abort("existing")
             require read(values, 9) == 0 else => $abort("unreachable")
             """;
-        ScalarEmissionTest.EmitFixture("DictionaryIndexableGenericMissing", Source, string.Empty, 1, "Hello.kimi:3:12: abort KIMI_E_MISSING_KEY: Dictionary key was not found\n");
+        ScalarEmissionTest.EmitFixture("DictionaryIndexableGenericMissing", Source, string.Empty, 1, "Hello.kimi:2:12: abort KIMI_E_MISSING_KEY: Dictionary key was not found\n");
     }
 
     [Theory]
@@ -132,11 +131,9 @@ public class DictionaryIndexableTest
     public void DictionaryPublishesPlacesThroughGenericIndexableConstraints()
     {
         const string Source = """
-            func read<D, K>(values: ref/D, key: ref/K) -> ref{values}/D.Element
-                D is Indexable<K>
+            func read<D is Indexable<K>, K>(values: ref/D, key: ref/K) -> ref{values}/D.Element
                 return values[key]@ref
-            func slot<D, K>(values: uniq/D, key: ref/K) -> uniq{values}/D.Element
-                D is UniqIndexable<K>
+            func slot<D is UniqIndexable<K>, K>(values: uniq/D, key: ref/K) -> uniq{values}/D.Element
                 return values[key]@uniq
             var values = [1: "before"]
             Console.writeLine(read(values, 1@i32))

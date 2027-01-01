@@ -30,7 +30,7 @@ public class UserArithmeticUpdateTest
     [Fact]
     public void GenericUpdateRetainsThePublishedContract()
     {
-        const string Program = "\nfunc doubled<T>(input: T) -> T\n    T is Addable<T>\n    T.(Addable<T>).Output is T\n    var value = input@move\n    value += value\n    return value@move\nlet result = doubled(Counter.init(21))\nrequire result.value == 42 else => $abort(\"generic update\")";
+        const string Program = "\nfunc doubled<T is Addable<T>>(input: T) -> T\n    T.(Addable<T>).Output is T\n    var value = input@move\n    value += value\n    return value@move\nlet result = doubled(Counter.init(21))\nrequire result.value == 42 else => $abort(\"generic update\")";
         ScalarEmissionTest.EmitFixture("UserArithmeticUpdateGeneric", Counter + Program, string.Empty);
     }
 
@@ -105,7 +105,7 @@ public class UserArithmeticUpdateTest
     public void InstalledElementContentsRetainTheirExternalLoans(bool overwrite, bool compound)
     {
         const string View = "struct View {origin a}\n    Self is Addable<Self>\n    associate Output is Self\n    public let value: ref{a}/i32\n    public init(value: ref{a}/i32) => self.value = value\n    public func added(self: ref/Self, right: ref/Self) -> Self => Self.init(right.value)\n";
-        var source = View + "func run(a: uniq{origin s}/i32, b: uniq{s}/i32) -> i32\n    var values: Array<View{s}> = [View.init(a@follow@ref)]\n    values[0] " + (compound ? "+=" : "=") + " View.init(b@follow@ref)\n" +
+        var source = View + "func run {origin s} (a: uniq{s}/i32, b: uniq{s}/i32) -> i32\n    var values: Array<View{s}> = [View.init(a@follow@ref)]\n    values[0] " + (compound ? "+=" : "=") + " View.init(b@follow@ref)\n" +
             (overwrite ? "    b@follow = 9\n" : string.Empty) + "    return values[0].value\nvar a = 1\nvar b = 2\nrequire run(a@uniq, b@uniq) == 2 else => $abort(\"content loan\")";
         // Workspace placement needs a fully qualified path; the fixture's location constants record the path, which must
         // not depend on the checkout.

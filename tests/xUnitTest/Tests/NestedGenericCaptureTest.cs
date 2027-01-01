@@ -30,7 +30,7 @@ public class NestedGenericCaptureTest
     [Fact]
     public void NestedOwnedErasureKeepsOneFinalDestructor()
     {
-        const string Source = "struct Item\n    public let text: string = \"owned\"\n    drop => Console.writeLine(\"drop\")\nfunc make<T>(value: T) -> () -> i32\n    T is Owned\n    let outer = func [value@move] () => func [value@move] () -> i32 => 9\n    let inner = outer@move()\n    return inner@move\nlet action = make(Item.init())\nrequire action() == 9 and action() == 9 else => $abort(\"nested\")";
+        const string Source = "struct Item\n    public let text: string = \"owned\"\n    drop => Console.writeLine(\"drop\")\nfunc make<T is Owned>(value: T) -> () -> i32\n    let outer = func [value@move] () => func [value@move] () -> i32 => 9\n    let inner = outer@move()\n    return inner@move\nlet action = make(Item.init())\nrequire action() == 9 and action() == 9 else => $abort(\"nested\")";
         ScalarEmissionTest.EmitFixture("NestedGenericCaptureErasure", Source, "drop\n");
     }
 
@@ -42,9 +42,9 @@ public class NestedGenericCaptureTest
     {
         const string Source = "func outer<length N>(values: [N of i32]) -> isize\n    func mid<T>(t: T) -> isize\n        func inner() -> isize => N\n" +
             "        return inner()\n    return mid(true) + mid(1)\n" +
-            "func pick<T>(x: T) -> T\n    T is Copy\n    func middle(a: T) -> T\n        func inner(z: T) -> T => z\n        return inner(a)\n" +
+            "func pick<T is Copy>(x: T) -> T\n    func middle(a: T) -> T\n        func inner(z: T) -> T => z\n        return inner(a)\n" +
             "    return middle(x)\n" +
-            "struct Box<T>\n    T is Copy\n    public var value: T\n    public init(value: T) => self.value = value\n    public computed got: T\n" +
+            "struct Box<T is Copy>\n    public var value: T\n    public init(value: T) => self.value = value\n    public computed got: T\n" +
             "        get()\n            func inner(z: T) -> T => z\n            return inner(self.value)\n" +
             "require outer([1, 2, 3]) == 6 and outer([1, 2]) == 4 else => $abort(\"length\")\n" +
             "require pick(2) == 2 and pick(true) else => $abort(\"two levels\")\n" +
@@ -60,10 +60,10 @@ public class NestedGenericCaptureTest
     {
         const string Source = "contract Tag\n    func tag() -> isize\nstruct A\n    Self is Tag\n    public init() => ()\n    public func tag() -> isize => 1\n" +
             "struct B\n    Self is Tag\n    public init() => ()\n    public func tag() -> isize => 2\n" +
-            "struct Box<T>\n    T is Tag\n    public init() => ()\n    public func f<U>(x: U) -> isize => 0\n" +
+            "struct Box<T is Tag>\n    public init() => ()\n    public func f<U>(x: U) -> isize => 0\n" +
             "    specialize func f<i32>(x: i32) -> isize\n        func inner() -> isize => T.tag() * 10 + 1\n        let g = inner\n        return g()\n" +
             "    specialize func f<i64>(x: i64) -> isize\n        func inner() -> isize => T.tag() * 10 + 2\n        let g = inner\n        return g()\n" +
-            "func run<T>(a: i32, w: i64) -> isize\n    T is Tag\n    return Box<T>.f(a) * 100 + Box<T>.f(w)\nlet a: i32 = 5\nlet w: i64 = 6\n" +
+            "func run<T is Tag>(a: i32, w: i64) -> isize\n    return Box<T>.f(a) * 100 + Box<T>.f(w)\nlet a: i32 = 5\nlet w: i64 = 6\n" +
             "require run<A>(a, w) == 1112 and run<B>(a, w) == 2122 else => $abort(\"spec items\")\nConsole.writeLine(\"ok\")";
         ScalarEmissionTest.EmitFixture("NestedGenericSpecializationItems", Source, "ok\n");
     }

@@ -131,7 +131,7 @@ public class ObjectCreationAdaptationTest(ITestOutputHelper output)
     [InlineData("arc")]
     public void GenericPayloadUsesTheExistingFactoryPlan(string mode)
     {
-        var source = $"func box<T>(value: T) -> {mode}/T\n    T is ObjectPayload\n    return value@move@{mode}\n" +
+        var source = $"func box<T is ObjectPayload>(value: T) -> {mode}/T\n    return value@move@{mode}\n" +
             "let number = box(7)\nlet flag = box(true)\nrequire number@follow == 7 and flag@follow else => $abort(\"generic\")";
         NativeAllocationAudit.WriteFixture("ObjectCreationGeneric" + mode, source, 2, 2, 37);
     }
@@ -262,7 +262,7 @@ public class ObjectCreationAdaptationTest(ITestOutputHelper output)
     [Fact]
     public void RepeatedBindingOwnershipAndEmissionAllocateNothing()
     {
-        const string Source = "func box<T>(value: T) -> rc/T\n    T is ObjectPayload\n    return value@move@rc\nlet n = box(7)\nlet b = box(true)\nlet direct = 1@obj";
+        const string Source = "func box<T is ObjectPayload>(value: T) -> rc/T\n    return value@move@rc\nlet n = box(7)\nlet b = box(true)\nlet direct = 1@obj";
         var c = MinimalEmissionTest.Analyze(Source);
         Assert.True(c.Generate(TextWriter.Null), MinimalEmissionTest.Describe(c));
         var valid = true;

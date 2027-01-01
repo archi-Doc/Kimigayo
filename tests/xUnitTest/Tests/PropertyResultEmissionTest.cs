@@ -57,7 +57,7 @@ public class PropertyResultEmissionTest
     {
         const string Source =
             OwnershipPropertyEmissionTest.Resource + EnumProperties +
-            "func bump<T>(x: uniq/T) -> i32\n    T is Leveled\n    x.level += 1\n    return x.level\nvar tank = Tank.Full(1)\ntank.level += 1\n" +
+            "func bump<T is Leveled>(x: uniq/T) -> i32\n    x.level += 1\n    return x.level\nvar tank = Tank.Full(1)\ntank.level += 1\n" +
             "Console.writeLine(\"level \\(tank.level) \\(bump(tank@uniq))\")\ntank.level = 0\nmatch tank\n    .Full(_) => Console.writeLine(\"full\")\n" +
             "    .Empty => Console.writeLine(\"empty\")\nlet handle = Tank.Full(4)@obj\nConsole.writeLine(\"handle \\(handle.level) \\(Slot<i32>.Item(7).count)\")\ndo\n" +
             "    var slot = Slot<Resource>.Item(Resource.init(8))\n    Console.writeLine(\"view \\(slot.view.id)\")\n    slot.view = Resource.init(9)\n" +
@@ -81,7 +81,7 @@ public class PropertyResultEmissionTest
 
     [Fact]
     public void GetterBorrowCanBeReturnedUnderTheReceiverContract()
-        => ScalarEmissionTest.EmitFixture("PropertyResultForward", OwnershipPropertyEmissionTest.Resource + Holder + "func view(h: ref{origin source}/Holder) -> ref{source}/Resource => h.view\nlet h = Holder.init(Resource.init(1))\nrequire view(h@ref).id == 1 else => $abort(\"forward\")", "1\n");
+        => ScalarEmissionTest.EmitFixture("PropertyResultForward", OwnershipPropertyEmissionTest.Resource + Holder + "func view(h: ref/Holder) -> ref{h}/Resource => h.view\nlet h = Holder.init(Resource.init(1))\nrequire view(h@ref).id == 1 else => $abort(\"forward\")", "1\n");
 
     [Fact]
     public void GenericGetterInstantiatesItsResultAndBody()
@@ -89,7 +89,7 @@ public class PropertyResultEmissionTest
 
     [Theory]
     [InlineData("get() => self.item@ref")]
-    [InlineData("get(self: ref{origin source}/Self) => self.item@ref")]
+    [InlineData("get(self: ref/Self) => self.item@ref")]
     public void GetterOriginSpellingsHaveTheSameLifetime(string getter)
         => ScalarEmissionTest.EmitFixture("PropertyResultOrigin" + (getter.Contains("self:", StringComparison.Ordinal) ? "Explicit" : "Implicit"), OwnershipPropertyEmissionTest.Resource + Holder.Replace("get() => self.item@ref", getter, StringComparison.Ordinal) + "let h = Holder.init(Resource.init(1))\nlet view = h.view\nrequire view.id == 1 else => $abort(\"origin\")", "1\n");
 

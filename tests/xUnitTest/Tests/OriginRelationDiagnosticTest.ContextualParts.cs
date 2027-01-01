@@ -29,7 +29,7 @@ public partial class OriginRelationDiagnosticTest
 
     private const string PairFunc = "func pair<T>(x: T) -> (T, i32) => (x@move, 1)\n";
 
-    private const string RbCall = "func mk<T>(x: (T, Option<ref{origin a}/ref{origin b}/i32>), z: ref{b}/i32) -> (T, ref{a}/i32) => $abort(\"mk\")\n";
+    private const string RbCall = "func mk<T> {origin a, origin b} (x: (T, Option<ref{a}/ref{b}/i32>), z: ref{b}/i32) -> (T, ref{a}/i32) => $abort(\"mk\")\n";
 
     private const string Mk2Call = "func mk2<T>(w: Option<ref{static}/T>) -> T => $abort(\"mk2\")\n";
 
@@ -69,26 +69,26 @@ public partial class OriginRelationDiagnosticTest
 
     private const string InnerTrailing = "    func inner(p: ref{q}/i32, o: Option<ref{r}/ref{q}/i32>) -> ref{r}/i32\n        return p\n";
 
-    private const string Put3 = "func put3(slot: uniq/ref{origin a}/i32, v: ref{origin b}/i32, w: (Option<ref{a}/ref{b}/i32>, i32))\n    slot@follow = v\n";
+    private const string Put3 = "func put3 {origin a, origin b} (slot: uniq/ref{a}/i32, v: ref{b}/i32, w: (Option<ref{a}/ref{b}/i32>, i32))\n    slot@follow = v\n";
 
-    private const string PutRef = "func putr(slot: uniq/ref{origin a}/i32, v: ref{origin b}/i32, w: ref/(Option<ref{a}/ref{b}/i32>, i32))\n    slot@follow = v\n";
+    private const string PutRef = "func putr {origin a, origin b} (slot: uniq/ref{a}/i32, v: ref{b}/i32, w: ref/(Option<ref{a}/ref{b}/i32>, i32))\n    slot@follow = v\n";
 
-    private const string Put4 = "func put4(slot: uniq/ref{origin a}/i32, v: ref{origin b}/i32, w: [1 of Option<ref{a}/ref{b}/i32>])\n    slot@follow = v\n";
+    private const string Put4 = "func put4 {origin a, origin b} (slot: uniq/ref{a}/i32, v: ref{b}/i32, w: [1 of Option<ref{a}/ref{b}/i32>])\n    slot@follow = v\n";
 
-    private const string Put5 = "func put5(slot: uniq/ref{origin a}/i32, v: ref{origin b}/i32, w: Array<ref{a}/ref{b}/i32>)\n    slot@follow = v\n";
+    private const string Put5 = "func put5 {origin a, origin b} (slot: uniq/ref{a}/i32, v: ref{b}/i32, w: Array<ref{a}/ref{b}/i32>)\n    slot@follow = v\n";
 
-    private const string Put6 = "func put6(slot: uniq/ref{origin a}/i32, v: ref{origin b}/i32, w: ((Option<ref{a}/ref{b}/i32>, i32), i32))\n    slot@follow = v\n";
+    private const string Put6 = "func put6 {origin a, origin b} (slot: uniq/ref{a}/i32, v: ref{b}/i32, w: ((Option<ref{a}/ref{b}/i32>, i32), i32))\n    slot@follow = v\n";
 
-    private const string PutBox = "func putBox(slot: uniq/ref{origin a}/i32, v: ref{origin b}/i32, w: Box<Option<ref{a}/ref{b}/i32>>)\n    slot@follow = v\n";
+    private const string PutBox = "func putBox {origin a, origin b} (slot: uniq/ref{a}/i32, v: ref{b}/i32, w: Box<Option<ref{a}/ref{b}/i32>>)\n    slot@follow = v\n";
 
     // A body whose `short` ends before `keep` is read, which put3 may store into only through a relation b outlives a.
     private const string KeepShort = "func outer() -> i32\n    let long = 1\n    var keep = long@ref\n    if true\n        let short = 2\n        put3(keep@uniq, short@ref, (Option.None, 1))\n";
 
     private const string TwoCopies = "func use(p: ref/i32) -> i32\n    let a = p\n    let b = p\n";
 
-    private const string CaseStore = "func g(x: Option<ref{origin q}/i32>, s: uniq/(Option<ref{q}/i32>)) -> ()\n    s@follow = x@move\n";
+    private const string CaseStore = "func g {origin q} (x: Option<ref{q}/i32>, s: uniq/(Option<ref{q}/i32>)) -> ()\n    s@follow = x@move\n";
 
-    private const string ClosureStore = "func use(p: uniq/(Option<ref{origin q}/i32>)) -> i32\n    let f = func [] (o: uniq/(Option<ref{q}/i32>)) -> ()\n        let short = 2\n";
+    private const string ClosureStore = "func use {origin q} (p: uniq/(Option<ref{q}/i32>)) -> i32\n    let f = func [] (o: uniq/(Option<ref{q}/i32>)) -> ()\n        let short = 2\n";
 
     private const string JoinHead = "func k(q: ref/i32, r: ref/i32, c: bool) -> ref{r}/i32\n";
 
@@ -99,9 +99,9 @@ public partial class OriginRelationDiagnosticTest
     private const string PayloadHead = "func k(q: ref/i32, r: ref/i32, v: ref{r}/ref{q}/i32) -> ref{r}/i32\n";
 
     private const string ClauseCall = "struct T {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\n\n" +
-        "func g(x: Option<T{origin q}>, y: ref{q}/i32) -> i32\n    return 0\nfunc k(p: ref/i32) -> i32\n";
+        "func g {origin q} (x: Option<T{q}>, y: ref{q}/i32) -> i32\n    return 0\nfunc k(p: ref/i32) -> i32\n";
 
-    private const string FxArray = "func fx(x: Array<ref{origin a}/i32>) -> () => ()\n";
+    private const string FxArray = "func fx(x: Array<ref/i32>) -> () => ()\n";
 
     private const string LitHead = "func k(c: bool, n: ref/i32, m: ref/i32) -> ()\n";
 
@@ -164,7 +164,7 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("d09_ok", Put3 + KeepShort + "        let seen = keep@follow\n    return 0\n", "")]
     [InlineData("q06", Put6 + ShortBody + "    put6(p, sr, ((Option.None, 1), 2))\n    return 0\n", "UnsatisfiedOriginRelation_Kd ((Option.None, 1), 2)")]
     [InlineData("q06_ok", Put6 + LongBody + "    put6(p, v, ((Option.None, 1), 2))\n    return 0\n", "")]
-    [InlineData("t03", "func same11<T>(x: [2 of (ref{origin c}/T, i32)]) => ()\n" + TwoCopies + "    let f = func [a, b] () -> ()\n        same11([(a@ref, 1), (b@ref, 1)])\n    f()\n    return 0\n", "")]
+    [InlineData("t03", "func same11<T>(x: [2 of (ref/T, i32)]) => ()\n" + TwoCopies + "    let f = func [a, b] () -> ()\n        same11([(a@ref, 1), (b@ref, 1)])\n    f()\n    return 0\n", "")]
     [InlineData("q05", ImpliedStore + ShortBody + "    put2(slot: p, v: sr, w: Option.None)\n    return 0\n", "UnsatisfiedOriginRelation_Kd Option.None")]
     [InlineData("q05_ok", ImpliedStore + LongBody + "    put2(slot: p, v: v, w: Option.None)\n    return 0\n", "")]
     [InlineData("q10", Put3 + PairFunc + ShortBody + "    put3(p, sr, pair(Option.None))\n    return 0\n", "UnsatisfiedOriginRelation_Kd pair(Option.None)")]
@@ -181,9 +181,9 @@ public partial class OriginRelationDiagnosticTest
     // stands alone: the failed relation passes no Loan, so `*s` does not carry `short`'s (SPEC 15.6.5, `store`; rule R, PLAN G3008).
     [Theory]
     [InlineData("r03_n", CaseStore + ClosureStore + "        g(.Some(short@ref), o)\n    f(p)\n    return 0\n", "UnsatisfiedOriginRelation_Kd short@ref", null)]
-    [InlineData("r04_n", "func g4(x: Option<uniq{origin q}/i32>, s: uniq/(Option<uniq{q}/i32>)) -> ()\n    s@follow = x@move\nfunc use(p: uniq/(Option<uniq{origin q}/i32>)) -> i32\n    let f = func [] (o: uniq/(Option<uniq{q}/i32>)) -> ()\n        var short = 2\n        g4(.Some(short@uniq), o)\n    f(p)\n    return 0\n", "UnsatisfiedOriginRelation_Kd short@uniq", null)]
-    [InlineData("r05_n", "func put7(slot: uniq/ref{origin a}/i32, v: ref{origin b}/i32, w: (ref{b}/i32, Option<ref{a}/ref{b}/i32>))\n    slot@follow = v\nfunc use(p: uniq/ref{origin q}/i32) -> i32\n    let f = func [] (s: uniq/ref{q}/i32) -> ()\n        let short = 2\n        put7(s, short@ref, (short@ref, .None))\n    f(p)\n    return 0\n", "UnsatisfiedOriginRelation_Kd (short@ref, .None); UnsatisfiedOriginRelation_Kd (short@ref, .None)", null)]
-    [InlineData("r06_n", "func put8(x: [2 of Option<ref{origin q}/i32>], s: uniq/(Option<ref{q}/i32>)) => ()\n" + ClosureStore + "        put8([.Some(short@ref), .None], o)\n    f(p)\n    return 0\n", "UnsatisfiedOriginRelation_Kd short@ref", null)]
+    [InlineData("r04_n", "func g4 {origin q} (x: Option<uniq{q}/i32>, s: uniq/(Option<uniq{q}/i32>)) -> ()\n    s@follow = x@move\nfunc use {origin q} (p: uniq/(Option<uniq{q}/i32>)) -> i32\n    let f = func [] (o: uniq/(Option<uniq{q}/i32>)) -> ()\n        var short = 2\n        g4(.Some(short@uniq), o)\n    f(p)\n    return 0\n", "UnsatisfiedOriginRelation_Kd short@uniq", null)]
+    [InlineData("r05_n", "func put7 {origin a, origin b} (slot: uniq/ref{a}/i32, v: ref{b}/i32, w: (ref{b}/i32, Option<ref{a}/ref{b}/i32>))\n    slot@follow = v\nfunc use {origin q} (p: uniq/ref{q}/i32) -> i32\n    let f = func [] (s: uniq/ref{q}/i32) -> ()\n        let short = 2\n        put7(s, short@ref, (short@ref, .None))\n    f(p)\n    return 0\n", "UnsatisfiedOriginRelation_Kd (short@ref, .None); UnsatisfiedOriginRelation_Kd (short@ref, .None)", null)]
+    [InlineData("r06_n", "func put8 {origin q} (x: [2 of Option<ref{q}/i32>], s: uniq/(Option<ref{q}/i32>)) => ()\n" + ClosureStore + "        put8([.Some(short@ref), .None], o)\n    f(p)\n    return 0\n", "UnsatisfiedOriginRelation_Kd short@ref", null)]
     public void AContextualPartInsideAClosureIsJudged(string form, string body, string records, string? payload)
         => AssertRecordsRelating(form, body, records, payload);
 
@@ -219,10 +219,10 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("cs1", NestedHead + InnerNested + "    return inner(Option.Some(Option.None), q)\n", "UnprovenOriginRelation_Kd Option.Some(Option.None)", null)]
     [InlineData("cs1_ok", NestedHead + WithPremise + InnerNested + "    return inner(Option.Some(Option.None), q)\n", "", null)]
     [InlineData("cs1_ty", NestedHead + "    let t: Option<Option<ref{r}/ref{q}/i32>> = Option.Some(Option.None)\n" + InnerNested + "    return inner(t, q)\n", "UnprovenOriginRelation_Kd ref{r}/ref{q}/i32", null)]
-    [InlineData("cr5", CaseStore + "func bad(p: uniq/(Option<ref{origin q}/i32>)) -> i32\n    let short = 2\n    g(.Some(short@ref), p)\n    return 0\n", "UnsatisfiedOriginRelation_Kd short@ref", null)]
-    [InlineData("cr5_ok", CaseStore + "func bad(p: uniq/(Option<ref{origin q}/i32>), v: ref{q}/i32) -> i32\n    g(.Some(v), p)\n    return 0\n", "", null)]
-    [InlineData("cr6", "func bad(p: uniq/(Option<ref{origin q}/i32>)) -> i32\n    let short = 2\n    p@follow = .Some(short@ref)\n    return 0\n", "UnsatisfiedOriginRelation_Kd short@ref", null)]
-    [InlineData("cr6_ok", "func good(p: uniq/(Option<ref{origin q}/i32>), v: ref{q}/i32) -> i32\n    p@follow = .Some(v)\n    return 0\n", "", null)]
+    [InlineData("cr5", CaseStore + "func bad(p: uniq/(Option<ref/i32>)) -> i32\n    let short = 2\n    g(.Some(short@ref), p)\n    return 0\n", "UnsatisfiedOriginRelation_Kd short@ref", null)]
+    [InlineData("cr5_ok", CaseStore + "func bad {origin q} (p: uniq/(Option<ref{q}/i32>), v: ref{q}/i32) -> i32\n    g(.Some(v), p)\n    return 0\n", "", null)]
+    [InlineData("cr6", "func bad(p: uniq/(Option<ref/i32>)) -> i32\n    let short = 2\n    p@follow = .Some(short@ref)\n    return 0\n", "UnsatisfiedOriginRelation_Kd short@ref", null)]
+    [InlineData("cr6_ok", "func good {origin q} (p: uniq/(Option<ref{q}/i32>), v: ref{q}/i32) -> i32\n    p@follow = .Some(v)\n    return 0\n", "", null)]
     public void AnArgumentsCaseIsJudgedAtTheArgument(string form, string body, string records, string? payload)
         => AssertRecordsRelating(form, body, records, payload);
 
@@ -263,14 +263,14 @@ public partial class OriginRelationDiagnosticTest
     // `.None`: the part waits, so T's Origin is a region of the call (15.3.6), which its layer `ref{static}/T` bounds from below; `static` alone is one, and `q` does not
     // outlive it: one failure, recorded at the input (23.1.2; DECISIONS Q13, rule W; PLAN G4065).
     [Theory]
-    [InlineData("j02", EmptyStruct + "func put8(slot: uniq/ref{origin a}/i32, v: ref{origin b}/i32, w: E<Option<ref{a}/ref{b}/i32>>)\n    slot@follow = v\n" + ShortBody + "    put8(p, sr, E.init())\n    return 0\n", "UnsatisfiedOriginRelation_Kd E.init()", null)]
-    [InlineData("j02_ok", EmptyStruct + "func put8(slot: uniq/ref{origin a}/i32, v: ref{origin b}/i32, w: E<Option<ref{a}/ref{b}/i32>>)\n    slot@follow = v\n" + LongBody + "    put8(p, v, E.init())\n    return 0\n", "", null)]
+    [InlineData("j02", EmptyStruct + "func put8 {origin a, origin b} (slot: uniq/ref{a}/i32, v: ref{b}/i32, w: E<Option<ref{a}/ref{b}/i32>>)\n    slot@follow = v\n" + ShortBody + "    put8(p, sr, E.init())\n    return 0\n", "UnsatisfiedOriginRelation_Kd E.init()", null)]
+    [InlineData("j02_ok", EmptyStruct + "func put8 {origin a, origin b} (slot: uniq/ref{a}/i32, v: ref{b}/i32, w: E<Option<ref{a}/ref{b}/i32>>)\n    slot@follow = v\n" + LongBody + "    put8(p, v, E.init())\n    return 0\n", "", null)]
     [InlineData("t7c_ok", ClauseCall + "    p outlives static\n    return g(.None, p)\n", "", null)]
     [InlineData("cx1", "enum W<T> {origin s}\n    Make(T, ref{s}/i32, Option<ref{s}/T>)\n    Empty\nfunc bad(p: ref/i32) -> i32\n    let short = 2\n    let w = W.Make(short@ref, p, .None)\n    return 0\n", "", null)]
     [InlineData("cx1_ok", "enum W<T> {origin s}\n    Make(T, ref{s}/i32, Option<ref{s}/T>)\n    Empty\nfunc ok(p: ref/i32) -> i32\n    let short = 2\n    let sr = short@ref\n    let w = W.Make(p, sr, .None)\n    return 0\n", "", null)]
     [InlineData("cx5", "enum W3 {origin a, origin s}\n    a outlives s\n    Make(ref{a}/i32, ref{s}/i32, Option<ref{s}/ref{a}/i32>)\n    Empty\nfunc ok(p: ref/i32) -> i32\n    let short = 2\n    let w = W3.Make(short@ref, p, .None)\n    return 0\n", "", null)]
-    [InlineData("cxc", "func mk<T>(t: T, x: ref{origin s}/i32, w: Option<ref{s}/T>) -> i32\n    return 0\nfunc ok(p: ref/i32) -> i32\n    let short = 2\n    return mk(short@ref, p, .None)\n", "", null)]
-    [InlineData("cxc2", "func mk(t: ref{origin a}/i32, x: ref{origin s}/i32, w: Option<ref{s}/ref{a}/i32>) -> i32\n    return 0\nfunc ok(p: ref/i32) -> i32\n    let short = 2\n    return mk(short@ref, p, .None)\n", "", null)]
+    [InlineData("cxc", "func mk<T> {origin s} (t: T, x: ref{s}/i32, w: Option<ref{s}/T>) -> i32\n    return 0\nfunc ok(p: ref/i32) -> i32\n    let short = 2\n    return mk(short@ref, p, .None)\n", "", null)]
+    [InlineData("cxc2", "func mk {origin a, origin s} (t: ref{a}/i32, x: ref{s}/i32, w: Option<ref{s}/ref{a}/i32>) -> i32\n    return 0\nfunc ok(p: ref/i32) -> i32\n    let short = 2\n    return mk(short@ref, p, .None)\n", "", null)]
     [InlineData("cx2", "enum W<T>\n    Make(T, Option<ref{static}/T>)\n    Empty\nfunc bad() -> i32\n    let short = 2\n    let w = W.Make(short@ref, .None)\n    return 0\n", "UnsatisfiedOriginRelation_Kd .None; UnsatisfiedOriginRelation_Kd W.Make(short@ref, .None)", null)]
     [InlineData("cx2_ok", "enum W<T>\n    Make(T, Option<ref{static}/T>)\n    Empty\nfunc ok(p: ref/i32) -> i32\n    p outlives static\n    let w = W.Make(p, .None)\n    return 0\n", "", null)]
     [InlineData("c3q", "enum W<T>\n    Make(T, Option<ref{static}/T>)\n    Empty\nfunc bad(q: ref/i32) -> i32\n    let w = W<ref{q}/i32>.Make(q, .None)\n    return 0\n", "UnprovenOriginRelation_Kd .None; UnprovenOriginRelation_Kd W<ref{q}/i32>", null)]
@@ -286,8 +286,8 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("cx2c_ok", "enum W<T>\n    Make(T, Option<ref{static}/T>)\n    Empty\nfunc ok(p: ref/i32) -> i32\n    p outlives static\n    let w: W<ref/i32> = .Make(p, .None)\n    return 0\n", "", null)]
     [InlineData("wf", "enum WF<T>\n    Make((T) -> i32, Option<ref{static}/T>)\n    Empty\nfunc bad(q: ref/i32) -> i32\n    let w: WF<ref{q}/i32> = WF.Make(func [] (x: ref{q}/i32) -> i32 => 0, .None)\n    return 0\n", "UnprovenOriginRelation_Kd .None; UnprovenOriginRelation_Kd WF<ref{q}/i32>", null)]
     [InlineData("wt", "enum WT<T>\n    Make((T, i32), Option<ref{static}/T>)\n    Empty\nfunc bad(q: ref/i32) -> i32\n    let w: WT<ref{q}/i32> = WT.Make((q, 1), .None)\n    return 0\n", "UnprovenOriginRelation_Kd .None; UnprovenOriginRelation_Kd WT<ref{q}/i32>", null)]
-    [InlineData("fn0", "func f(w: Option<ref{origin d}/ref{origin c}/i32>) -> i32\n    return 0\nfunc g() -> i32\n    return f(.None)\n", "", null)]
-    [InlineData("dl1_ok", ImpliedStore + "func good(p: uniq/ref{origin q}/i32, v: ref{q}/i32, ys: ref{q}/ref{q}/i32) -> i32\n    put2(p, v, .Some(ys))\n    return 0\n", "", null)]
+    [InlineData("fn0", "func f(w: Option<ref/ref/i32>) -> i32\n    return 0\nfunc g() -> i32\n    return f(.None)\n", "", null)]
+    [InlineData("dl1_ok", ImpliedStore + "func good {origin q} (p: uniq/ref{q}/i32, v: ref{q}/i32, ys: ref{q}/ref{q}/i32) -> i32\n    put2(p, v, .Some(ys))\n    return 0\n", "", null)]
     public void EachCallAndConstructionProvesItsInstantiatedTypes(string form, string body, string records, string? payload)
         => AssertRecordsRelating(form, body, records, payload);
 
@@ -317,7 +317,7 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("guard", "q1_run", MkAnyCall + RunCall + "func k(a: ref/i32) -> i32\n    return run(func [] (p: ref/ref{a}/i32) -> i32 => 0, mkAny())\n", "")]
     [InlineData("guard", "q1_join", MkAnyCall + RunCall + "func k(a: ref/i32, c: bool) -> i32\n    return run(func [] (p: ref/ref{a}/i32) -> i32 => 0, if c => mkAny() else => mkAny())\n", "")]
     [InlineData("guard", "q1_jelem", MkAnyCall + RunCall + "func k(a: ref/i32, c: bool) -> i32\n    return run(func [] (p: (ref/ref{a}/i32, i32)) -> i32 => 0, (if c => mkAny() else => mkAny(), 1))\n", "")]
-    [InlineData("guard", "q1_arg", MkAnyCall + "func look(x: ref/ref{origin a}/i32) -> i32 => 0\nfunc k(a: ref/i32) -> i32\n    return look(mkAny())\n", "")]
+    [InlineData("guard", "q1_arg", MkAnyCall + "func look(x: ref/ref/i32) -> i32 => 0\nfunc k(a: ref/i32) -> i32\n    return look(mkAny())\n", "")]
     [InlineData("guard", "q1_let", MkAnyCall + "func k(a: ref/i32) -> i32\n    let y: ref{a}/ref{a}/i32 = mkAny()\n    return 0\n", "")]
     [InlineData("guard", "q1_own", MkAnyCall + "func k(a: ref/i32) -> i32\n    let y: ref{a}/i32 = mkAny()\n    return 0\n", "UnsatisfiedOriginRelation_Kd: let y: ref{a}/i32 = mkAny()")]
     [InlineData("guard", "q1_ownarg", MkAnyCall + "func look(x: ref/i32) -> i32 => 0\nfunc k() -> i32\n    return look(mkAny())\n", "")]
@@ -383,16 +383,16 @@ public partial class OriginRelationDiagnosticTest
     [Theory]
     [InlineData("a01", FxArray + LitHead + "    fx([n, 1])\n", "")]
     [InlineData("y05", FxArray + LitHead + "    let r = fx([n, 1])\n", "")]
-    [InlineData("b04", "func ffa(x: [2 of ref{origin a}/i32]) -> () => ()\n" + LitHead + "    ffa([n, 1])\n", "")]
-    [InlineData("b05", "func fdi(x: Dictionary<string, ref{origin a}/i32>) -> () => ()\n" + LitHead + "    fdi([\"a\": n, \"b\": 1])\n", "")]
+    [InlineData("b04", "func ffa(x: [2 of ref/i32]) -> () => ()\n" + LitHead + "    ffa([n, 1])\n", "")]
+    [InlineData("b05", "func fdi(x: Dictionary<string, ref/i32>) -> () => ()\n" + LitHead + "    fdi([\"a\": n, \"b\": 1])\n", "")]
     [InlineData("b07", FxArray + LitHead + "    fx([n, if c => 1 else => 2])\n", "")]
     [InlineData("d01", FxArray + LitHead + "    fx([n, 1, 2])\n", "")]
-    [InlineData("d03", "func fxx(x: Array<Array<ref{origin a}/i32>>) -> () => ()\nfunc k(m: Array<ref{origin q}/i32>) -> ()\n    fxx([m@move, [1]])\n", "")]
-    [InlineData("a14", "func gr<T>(values: Array<ref{origin a}/T>) -> () => ()\n" + LitHead + "    gr<i32>([n, 1])\n", "")]
-    [InlineData("a20", "struct M\n    public init() => ()\n    public func put(self: ref/Self, values: Array<ref{origin a}/i32>) -> () => ()\n" + LitHead + "    let mm = M.init()\n    mm.put([n, 1])\n", "")]
-    [InlineData("a13_i", "func fk(x: Array<ref{origin a}/i32>) -> ref{a}/i32 => $abort(\"no\")\nfunc use(x: ref/i32) -> () => ()\n" + LitHead + "    let r = fk([n, 1])\n    use(r)\n", "ComparisonLoanConflict_Kd 1")]
-    [InlineData("a06", "func ft(x: (ref{origin a}/i32, ref{a}/i32)) -> () => ()\n" + LitHead + "    ft((n, 1))\n", "")]
-    [InlineData("b02", "func fd2(x: ref{origin a}/i32, y: ref{a}/i32) -> () => ()\n" + LitHead + "    fd2(n, 1)\n", "")]
+    [InlineData("d03", "func fxx(x: Array<Array<ref/i32>>) -> () => ()\nfunc k(m: Array<ref/i32>) -> ()\n    fxx([m@move, [1]])\n", "")]
+    [InlineData("a14", "func gr<T>(values: Array<ref/T>) -> () => ()\n" + LitHead + "    gr<i32>([n, 1])\n", "")]
+    [InlineData("a20", "struct M\n    public init() => ()\n    public func put(self: ref/Self, values: Array<ref/i32>) -> () => ()\n" + LitHead + "    let mm = M.init()\n    mm.put([n, 1])\n", "")]
+    [InlineData("a13_i", "func fk {origin a} (x: Array<ref{a}/i32>) -> ref{a}/i32 => $abort(\"no\")\nfunc use(x: ref/i32) -> () => ()\n" + LitHead + "    let r = fk([n, 1])\n    use(r)\n", "ComparisonLoanConflict_Kd 1")]
+    [InlineData("a06", "func ft {origin a} (x: (ref{a}/i32, ref{a}/i32)) -> () => ()\n" + LitHead + "    ft((n, 1))\n", "")]
+    [InlineData("b02", "func fd2 {origin a} (x: ref{a}/i32, y: ref{a}/i32) -> () => ()\n" + LitHead + "    fd2(n, 1)\n", "")]
     [InlineData("b08", "func mk() -> i32 => 1\n" + FxArray + LitHead + "    fx([n, mk()])\n", "")]
     [InlineData("a17_i", LitHead + "    let v: Array<ref{n}/i32> = [n, 1]\n", "UnsatisfiedOriginRelation_Kd 1")]
     public void ALiteralBesideTypedPartsBoundsTheCallsOrigin(string form, string body, string records)

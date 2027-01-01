@@ -10,11 +10,9 @@ public class BuiltinComparisonTest
     public void StringAndUnitRequirementsBorrowTheirOperands()
     {
         const string Source = """
-            func equal<T>(left: ref/T, right: ref/T) -> bool
-                T is Equatable
+            func equal<T is Equatable>(left: ref/T, right: ref/T) -> bool
                 return left.equals(right)
-            func order<T>(left: ref/T, right: ref/T) -> i32
-                T is Comparable
+            func order<T is Comparable>(left: ref/T, right: ref/T) -> i32
                 return left.compare(right)
             let first = "a\0é"
             let same = "a\0é"
@@ -47,11 +45,9 @@ public class BuiltinComparisonTest
     public void OrderedPrimitiveBoundaries(string type, string minimum, string maximum)
     {
         var source = $$"""
-            func equal<T>(left: ref/T, right: ref/T) -> bool
-                T is Equatable
+            func equal<T is Equatable>(left: ref/T, right: ref/T) -> bool
                 return left.equals(right)
-            func order<T>(left: ref/T, right: ref/T) -> i32
-                T is Comparable
+            func order<T is Comparable>(left: ref/T, right: ref/T) -> i32
                 return left.compare(right)
             let first: {{type}} = {{minimum}}
             let last: {{type}} = {{maximum}}
@@ -67,8 +63,7 @@ public class BuiltinComparisonTest
     public void FloatingEqualityIncludesNaNsInfinitiesAndZeros(string type)
     {
         var source = $$"""
-            func equal<T>(left: ref/T, right: ref/T) -> bool
-                T is Equatable
+            func equal<T is Equatable>(left: ref/T, right: ref/T) -> bool
                 return left.equals(right)
             let zero: {{type}} = 0.0
             let negativeZero: {{type}} = -0.0
@@ -88,11 +83,9 @@ public class BuiltinComparisonTest
     public void ScalarRequirementsPreserveContractEqualityAndOrdering()
     {
         const string Source = """
-            func equal<T>(left: ref/T, right: ref/T) -> bool
-                T is Equatable
+            func equal<T is Equatable>(left: ref/T, right: ref/T) -> bool
                 return left.equals(right)
-            func order<T>(left: ref/T, right: ref/T) -> i32
-                T is Comparable
+            func order<T is Comparable>(left: ref/T, right: ref/T) -> i32
                 return left.compare(right)
             let first: i32 = -2147483648
             let last: i32 = 2147483647
@@ -129,7 +122,7 @@ public class BuiltinComparisonTest
     [InlineData("let a = (1, 2)\nlet r = a.equals((1, 2))", "a.equals")]
     [InlineData("let a = (1, 2)\nlet r = a.compare((1, 3))", "a.compare")]
     [InlineData("func f(a: ref/i32) -> bool => a.equals(a)", "a.equals")]
-    [InlineData("func f<T>(p: ref/(T, T)) -> bool\n    T is Equatable\n    return p.equals(p)", "p.equals")]
+    [InlineData("func f<T is Equatable>(p: ref/(T, T)) -> bool\n    return p.equals(p)", "p.equals")]
     public void ABuiltinComparisonConformanceAddsNoMember(string source, string at)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -140,8 +133,8 @@ public class BuiltinComparisonTest
     // Tuple's element of that Type included.
     [Theory]
     [InlineData("struct Key\n    Self is Equatable\n    public let v: i32\n    public init(v: i32) => self.v = v\n    public func equals(self: ref/Self, other: ref/Self) -> bool => self.v == other.v\nfunc f(k: ref/Key) -> bool => k.equals(k)")]
-    [InlineData("func f<T>(a: ref/T) -> bool\n    T is Equatable\n    return a.equals(a)")]
-    [InlineData("func f<T>(p: ref/(T, T)) -> bool\n    T is Equatable\n    return p.0.equals(p.1@ref)")]
+    [InlineData("func f<T is Equatable>(a: ref/T) -> bool\n    return a.equals(a)")]
+    [InlineData("func f<T is Equatable>(p: ref/(T, T)) -> bool\n    return p.0.equals(p.1@ref)")]
     public void ADeclaredOrConstrainedComparisonStaysAMember(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -156,8 +149,7 @@ public class BuiltinComparisonTest
     public void NonOrderedScalarsDoNotSatisfyComparable(string type, string value)
     {
         var c = MinimalEmissionTest.Analyze($"""
-            func order<T>(left: ref/T, right: ref/T) -> i32
-                T is Comparable
+            func order<T is Comparable>(left: ref/T, right: ref/T) -> i32
                 return left.compare(right)
             let value: {type} = {value}
             let result = order(value@ref, value@ref)
@@ -174,7 +166,7 @@ public class BuiltinComparisonTest
     [InlineData("Position", false)]
     public void AGenericWrappingHasTheComparisonsOfItsArgument(string contract, bool valid)
     {
-        var c = MinimalEmissionTest.Analyze($"func need<U>(x: ref/U)\n    U is {contract}\n    ()\nfunc f<T>(w: ref/Wrapping<T>)\n    T is PrimitiveInteger\n    need(w)");
+        var c = MinimalEmissionTest.Analyze($"func need<U is {contract}>(x: ref/U)\n    ()\nfunc f<T is PrimitiveInteger>(w: ref/Wrapping<T>)\n    need(w)");
         Assert.Equal(valid, c.Binding.Result.IsComplete);
     }
 
@@ -185,25 +177,19 @@ public class BuiltinComparisonTest
     [InlineData("Addable<U>")]
     public void AnUnprovenArgumentIsTheOneRecordOfAWrappingsConformance(string contract)
         => Assert.Equal("1*UnprovenConstraint_Kd", DiagnosticCorpus.RecordProfile(
-            $"func need<U>()\n    U is {contract}\n    ()\nfunc f<T>()\n    need<Wrapping<T>>()\n"));
+            $"func need<U is {contract}>()\n    ()\nfunc f<T>()\n    need<Wrapping<T>>()\n"));
 
     [Fact]
     public void GenericWrappingComparisonsRunTheScalarOfTheInstance()
     {
         const string Source = """
-            func equal<U>(left: ref/U, right: ref/U) -> bool
-                U is Equatable
+            func equal<U is Equatable>(left: ref/U, right: ref/U) -> bool
                 return left.equals(right)
-            func order<U>(left: ref/U, right: ref/U) -> i32
-                U is Comparable
+            func order<U is Comparable>(left: ref/U, right: ref/U) -> i32
                 return left.compare(right)
-            func check<T>(a: ref/Wrapping<T>, b: ref/Wrapping<T>) -> bool
-                T is PrimitiveInteger
+            func check<T is PrimitiveInteger>(a: ref/Wrapping<T>, b: ref/Wrapping<T>) -> bool
                 return equal(a, a) and not equal(a, b) and order(a, b) < 0 and (a, 1) != (b, 1)
-            func same<U, T>(a: ref/U, b: ref/U) -> bool
-                T is PrimitiveInteger
-                U is Wrapping<T>
-                U is Equatable
+            func same<U is Wrapping<T> and Equatable, T is PrimitiveInteger>(a: ref/U, b: ref/U) -> bool
                 return U.equals(a, b)
             let first: Wrapping<u8> = 1
             let last: Wrapping<u8> = 255

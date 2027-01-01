@@ -13,9 +13,9 @@ namespace XunitTest;
 public class ValueReadTest
 {
     private const string Reads =
-        "func g<R>(r: R, n: isize) -> isize\n    R is PositionRange\n    match r.tryResolve(n)\n        .Some(let s) => return s.end\n        .None => return -1\n" +
-        "func double<T>(x: T) -> T\n    T is PrimitiveInteger\n    return x + x\n" +
-        "func f<P>(p: P, n: isize) -> isize\n    P is Position\n    match p.tryResolve(n)\n        .Some(let q) => return q\n        .None => return -1\n" +
+        "func g<R is PositionRange>(r: R, n: isize) -> isize\n    match r.tryResolve(n)\n        .Some(let s) => return s.end\n        .None => return -1\n" +
+        "func double<T is PrimitiveInteger>(x: T) -> T\n    return x + x\n" +
+        "func f<P is Position>(p: P, n: isize) -> isize\n    match p.tryResolve(n)\n        .Some(let q) => return q\n        .None => return -1\n" +
         "let values: [4 of i32] = [1, 2, 3, 4]\nlet whole = values.indices\nlet w = whole@ref\nlet copy: ResolvedRange = w\n" +
         "let n: i32 = 3\nlet r = n@ref\n" +
         "require copy.end == 4 and g(w, 4) == 4 and g(whole, 3) == -1 and double(r) == 6 and f(r, 5) == 3 else => $abort(\"read\")\n" +
@@ -46,8 +46,8 @@ public class ValueReadTest
     [InlineData("let a = 0..3\nlet r = if true => a@ref\nelse => 1..4")]
     [InlineData("let a = 0..3\nlet r = if true => 1..4\nelse => a@ref")]
     [InlineData("let a = ^1\nlet b = a@ref\nlet r = if true => b@ref\nelse => a")]
-    [InlineData("func select<P>(a: ref/P, b: P) -> P\n    P is Position\n    let r = if true => a\n    else => b\n    return r\n()")]
-    [InlineData("func select<R>(a: ref/R, b: R) -> R\n    R is PositionRange\n    let r = if true => a\n    else => b\n    return r\n()")]
+    [InlineData("func select<P is Position>(a: ref/P, b: P) -> P\n    let r = if true => a\n    else => b\n    return r\n()")]
+    [InlineData("func select<R is PositionRange>(a: ref/R, b: R) -> R\n    let r = if true => a\n    else => b\n    return r\n()")]
     [InlineData("let a = 0..3\nlet choice: Option<Range<i32, i32>> = .Some(1..4)\nlet r = match choice\n    .Some(let x) => x\n    .None => a")]
     public void BranchesUnifyReadTypesThroughReferences(string source)
     {

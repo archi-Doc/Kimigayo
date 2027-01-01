@@ -38,13 +38,13 @@ public partial class ClosureResultOriginTest
     private const string Keep = "func keep<T>(x: T) -> T => x@move\n";
 
     // A Closure whose maker relates its signature: InputCall by its input, SlotCall by a local of its body; CALL calls it or hands it on.
-    private const string InputHead = "func hand(f: (ref{q}/i32) -> ref{q}/i32, b: ref{origin q}/i32) -> ref{q}/i32 => f(b)\n" + MainUnit +
+    private const string InputHead = "func hand {origin q} (f: (ref{q}/i32) -> ref{q}/i32, b: ref{q}/i32) -> ref{q}/i32 => f(b)\n" + MainUnit +
         "func k(z: ref/i32, x: ref/i32, y: ref/i32) -> ref{z}/i32\n    x outlives z\n";
 
     private const string InputCall = "    let make = func [] (p: ref/i32)\n        return func [] (b: ref{p}/i32) -> ref{p}/i32 => b\n    let g = make(x)\n    return CALL\n";
 
     private const string SlotHead = "struct Inv {origin s}\n    public var f: Option<(ref{s}/i32) -> ref{s}/i32>\n    public init() => self.f = .None\n" + MainUnit +
-        "func apply(f: (uniq/ref{q}/i32, uniq/ref{p}/i32) -> i32, c: uniq/ref{origin q}/i32, b: uniq/ref{origin p}/i32) -> i32 => f(c, b)\n" +
+        "func apply {origin q, origin p} (f: (uniq/ref{q}/i32, uniq/ref{p}/i32) -> i32, c: uniq/ref{q}/i32, b: uniq/ref{p}/i32) -> i32 => f(c, b)\n" +
         "func k(z: ref/i32, x: ref/i32, y: ref/i32) -> ref{z}/i32\n    x outlives z\n";
 
     private const string SlotCall =
@@ -53,7 +53,7 @@ public partial class ClosureResultOriginTest
         "    let g = make()\n    var c0: ref{x}/i32 = x\n    var y1 = y\n    let r = CALL\n    return c0\n";
 
     // A Closure that keeps its argument in a captured binding and gives the one before (PLAN G2664).
-    private const string HeldRegion = "struct V {origin s}\n    public var v: Option<ref{s}/i32>\n    public init() => self.v = .None\nfunc mv() -> V{origin q} => V.init()\n";
+    private const string HeldRegion = "struct V {origin s}\n    public var v: Option<ref{s}/i32>\n    public init() => self.v = .None\nfunc mv {origin q} () -> V{q} => V.init()\n";
 
     private const string HeldHead = "func g() -> i32\n    let n: i32 = 9\n    let s0 = n@ref\n";
 
@@ -128,9 +128,9 @@ public partial class ClosureResultOriginTest
     private const string TwoMakers = "    let m: i32 = 3\n    let n: i32 = 4\n" +
         "    let mk = func [m, n] () => func [m@ref, n] () => func [m, n@ref] () => (m, n)\n    let b = mk()\n    let a = b()\n    let r = a()\n";
 
-    private const string CallableRef = "func apply<F>(f: ref/F) -> i32\n    F is Callable<() -> ref/i32>\n    return 0\n";
+    private const string CallableRef = "func apply<F is Callable<() -> ref/i32>>(f: ref/F) -> i32\n    return 0\n";
 
-    private const string CallableI32 = "func apply<F>(f: ref/F) -> i32\n    F is Callable<() -> i32>\n    return 0\n";
+    private const string CallableI32 = "func apply<F is Callable<() -> i32>>(f: ref/F) -> i32\n    return 0\n";
 
     private const string ApplyRef = "    let r = apply(a@ref)\n";
 
@@ -155,7 +155,7 @@ public partial class ClosureResultOriginTest
     private const string MidInOuter = "func use(p: ref/i32) -> i32\n    let outer = func (x: ref/i32) -> i32\n        let mid = func [x] () => func [x] () => x\n" +
         "        let a = mid()\n        return a()@follow\n    return outer(p)\n" + MainUnit;
 
-    private const string InputResult = "func apply<F>(f: ref/F, v: ref/i32) -> i32\n    F is Callable<(ref/i32) -> ref/i32>\n    return 0\n" + Use +
+    private const string InputResult = "func apply<F is Callable<(ref/i32) -> ref/i32>>(f: ref/F, v: ref/i32) -> i32\n    return 0\n" + Use +
         "    let n: i32 = 1\n    let k: i32 = 2\n    let outer = func [n] () => func [n@ref] (y: ref/i32) => y\n    let a = outer()\n    let r = apply(a@ref, k@ref)\n" + MainUnit;
 
     private const string RawStore = "struct Holder\n    var p: raw/i32\n    public init(p: raw/i32) => unsafe => self.p = p\nfunc use() -> i32\n    var local: i32 = 1\n" +
@@ -441,7 +441,7 @@ public partial class ClosureResultOriginTest
     [InlineData("func [] (x: ref{r}/i32) -> i32 => 0", "mk()", "")]
     [InlineData("func [] (x: ref/i32) -> i32 => 0", "run(mk@move)", "")]
     public void ARuleThatACallableClauseFetchesIsCalled(string rule, string fetch, string records)
-        => Assert.Equal(records, Records("func sink<T>(x: T) -> i32 => 0\nfunc run<F, R>(f: F) -> R\n    F is Callable<() -> R>\n    return f()\nfunc k(p: ref{static}/i32) -> i32\n" +
+        => Assert.Equal(records, Records("func sink<T>(x: T) -> i32 => 0\nfunc run<F is Callable<() -> R>, R>(f: F) -> R\n    return f()\nfunc k(p: ref{static}/i32) -> i32\n" +
             $"    let mk = func [] ()\n        let n: i32 = 1\n        let r = n@ref\n        return {rule}\n    let h = {fetch}\n    return h(p)\n" + MainUnit));
 
     // SPEC 15.4.3 rule 3, 15.6.1, 10.7: `Callable<() -> ref/i32>` has no borrowed input, so its omitted result Origin is `static`, and a
@@ -456,7 +456,7 @@ public partial class ClosureResultOriginTest
     [InlineData("q6_receiver", CallableRef + Use + "    let n: i32 = 1\n    let outer = func [n] () => func [n@ref] () => n\n    let a = outer()\n" + ApplyRef + MainUnit)]
     [InlineData(
         "q9_called",
-        "func apply<F>(f: ref/F) -> i32\n    F is Callable<() -> ref/i32>\n    _ = f()\n    return 0\n" + Use + InputMaker + "    let a = outer(local@ref)\n" + ApplyRef + MainUnit)]
+        "func apply<F is Callable<() -> ref/i32>>(f: ref/F) -> i32\n    _ = f()\n    return 0\n" + Use + InputMaker + "    let a = outer(local@ref)\n" + ApplyRef + MainUnit)]
     public void AReturnedClosureKeepsItsImagesAtACallableProof(string form, string source)
         => Assert.Equal((form, $"{nameof(DiagnosticCode.UnprovenConstraint_Kd)} a@ref"), (form, Records(source)));
 

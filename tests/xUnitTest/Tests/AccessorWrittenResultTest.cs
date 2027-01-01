@@ -28,7 +28,7 @@ public class AccessorWrittenResultTest
     [Theory]
     [InlineData("struct Button\n    public init() => ()\n    public computed handler: (ref/i32) -> i32\n        get() => func (n) => n@follow\n")]
     [InlineData("struct S {origin a, origin b}\n    a outlives b\n    b outlives a\n    public let f: ref{a}/i32\n    public let g: ref{b}/i32\n    public init(f: ref{a}/i32, g: ref{b}/i32)\n        self.f = f\n        self.g = g\n    public computed x: ref{a}/i32\n        get() => self.g\n")]
-    [InlineData("contract Has\n    associate Item\nstruct W<T>\n    T is Has\n    T.(Has).Item is i32\n    let n: i32\n    public init(n: i32) => self.n = n\n    public computed x: T.(Has).Item\n        get() => self.n\n")]
+    [InlineData("contract Has\n    associate Item\nstruct W<T is Has>\n    T.(Has).Item is i32\n    let n: i32\n    public init(n: i32) => self.n = n\n    public computed x: T.(Has).Item\n        get() => self.n\n")]
     public void AGettersResultIsItsPropertysType(string program) => AssertRecords(program, string.Empty);
 
     // SPEC 11.3, 3.8 (PLAN G3824): a stored setter takes its Property's Type, the relation both ways: two texts of one Function Type quantify their own
@@ -55,13 +55,13 @@ public class AccessorWrittenResultTest
     // an operand of `return` must fit Unit. A header that nothing makes Unit takes the value.
     [Theory]
     [InlineData("    public computed p: ()\n        get() => self.n\n", "")]
-    [InlineData("    public computed p: ()\n        get()\n            return self.n\n", "TypeMismatch_Kd 10:20 self.n")]
+    [InlineData("    public computed p: ()\n        get()\n            return self.n\n", "TypeMismatch_Kd 9:20 self.n")]
     [InlineData("    public computed p: Nothing.(Has).Item\n        get() => self.n\n", "")]
-    [InlineData("    public computed p: Nothing.(Has).Item\n        get()\n            return self.n\n", "TypeMismatch_Kd 10:20 self.n")]
-    [InlineData("    public computed p: T.(Has).Item\n        get() => self.n\n", "TypeMismatch_Kd 9:18 self.n")]
-    [InlineData("    public computed p: i32\n        get() => self.n\n        set(value: i32)\n            self.n = value\n            return 123\n", "TypeMismatch_Kd 12:20 123")]
+    [InlineData("    public computed p: Nothing.(Has).Item\n        get()\n            return self.n\n", "TypeMismatch_Kd 9:20 self.n")]
+    [InlineData("    public computed p: T.(Has).Item\n        get() => self.n\n", "TypeMismatch_Kd 8:18 self.n")]
+    [InlineData("    public computed p: i32\n        get() => self.n\n        set(value: i32)\n            self.n = value\n            return 123\n", "TypeMismatch_Kd 11:20 123")]
     public void AUnitAccessorDiscardsAndReturnsNothing(string accessors, string records)
-        => AssertRecords("contract Has\n    associate Item\nstruct Nothing\n    Self is Has\n    associate Has.Item is ()\nstruct S<T>\n    T is Has\n" + accessors + "    var n: i32\n    public init(n: i32) => self.n = n\n", records);
+        => AssertRecords("contract Has\n    associate Item\nstruct Nothing\n    Self is Has\n    associate Has.Item is ()\nstruct S<T is Has>\n" + accessors + "    var n: i32\n    public init(n: i32) => self.n = n\n", records);
 
     private static void AssertRecords(string program, string records)
         => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(program + "public func main() => ()\n")));

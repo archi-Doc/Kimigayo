@@ -53,8 +53,8 @@ public class BorrowedDictionaryIndexTest(ITestOutputHelper testOutput)
         => ScalarEmissionTest.EmitFixture("BorrowedDictionaryIndex" + name, source, stdout);
 
     [Theory]
-    [InlineData("TupleKey", "func read<K, V>(values: ref/Dictionary<K, V>, key: ref/K) -> ref{values}/V\n    K is Equatable\n    return values[key]@ref\nlet values = [(1, 2): \"ok\"]\nConsole.writeLine(read(values, (1, 2)))", "ok\n")]
-    [InlineData("GenericCopy", "func read<K, V>(values: ref/Dictionary<K, V>, key: ref/K) -> V\n    K is Equatable\n    V is Copy\n    return values[key]\nlet values = [1: (2, 3)]\nlet result = read(values, 1)\nrequire result.0 == 2 and result.1 == 3 else => $abort(\"value\")", "")]
+    [InlineData("TupleKey", "func read<K is Equatable, V>(values: ref/Dictionary<K, V>, key: ref/K) -> ref{values}/V\n    return values[key]@ref\nlet values = [(1, 2): \"ok\"]\nConsole.writeLine(read(values, (1, 2)))", "ok\n")]
+    [InlineData("GenericCopy", "func read<K is Equatable, V is Copy>(values: ref/Dictionary<K, V>, key: ref/K) -> V\n    return values[key]\nlet values = [1: (2, 3)]\nlet result = read(values, 1)\nrequire result.0 == 2 and result.1 == 3 else => $abort(\"value\")", "")]
     [InlineData("Unit", "func read(values: ref/Dictionary<i32, ()>) => values[1]\nlet values = [1: ()]\nread(values)", "")]
     [InlineData("ExclusiveResult", "func get(values: uniq/Dictionary<i32, i32>) -> uniq{values}/i32 => values[1]@uniq\nvar values = [1: 2]\nlet value = get(values@uniq)\nvalue@follow = 42\nrequire values[1] == 42 else => $abort(\"value\")", "")]
     [InlineData("OwnedExclusive", "var values = [1: 2]\nlet value = values[1]@uniq\nvalue@follow = 42\nrequire values[1] == 42 else => $abort(\"value\")", "")]

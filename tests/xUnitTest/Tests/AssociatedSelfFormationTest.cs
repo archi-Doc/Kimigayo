@@ -6,7 +6,7 @@ namespace XunitTest;
 
 public class AssociatedSelfFormationTest
 {
-    private const string Lending = "contract Lending\n    associate Item{origin step} for uniq{step}/Self\n    func next(self: uniq{origin step}/Self) -> Self.Item{step}\nstruct Counter\n    Self is Lending\n    var value: i32 = 0\n    public init() => ()\n    associate Lending.Item{origin a} is ref{a}/i32\n    public func next(self: uniq{origin step}/Self) -> ref{step}/i32\n        self.value += 1\n        return self.value@ref\nfunc advance<T>(iterator: uniq{origin step}/T) -> T.(Lending).Item{step}\n    T is Lending\n    return iterator.next()\n";
+    private const string Lending = "contract Lending\n    associate Item{origin step} for uniq{step}/Self\n    func next(self: uniq/Self) -> Self.Item{self}\nstruct Counter\n    Self is Lending\n    var value: i32 = 0\n    public init() => ()\n    associate Lending.Item{origin a} is ref{a}/i32\n    public func next(self: uniq/Self) -> ref{self}/i32\n        self.value += 1\n        return self.value@ref\nfunc advance<T is Lending>(iterator: uniq/T) -> T.(Lending).Item{iterator}\n    return iterator.next()\n";
 
     [Theory]
     [InlineData(false)]
@@ -19,11 +19,11 @@ public class AssociatedSelfFormationTest
     }
 
     [Theory]
-    [InlineData("ref{a}/T", true)]
+    [InlineData("ref{other}/T", true)]
     [InlineData("T", false)]
     public void GenericSelfNeedsFormationEvidence(string input, bool valid)
     {
-        var source = "contract C\n    associate Item{origin a} for ref{a}/Self\nfunc f<T>(value: " + input + ", other: ref{origin a}/i32) -> T.(C).Item{a}\n    T is C\n    $abort(\"unused\")";
+        var source = "contract C\n    associate Item{origin a} for ref{a}/Self\nfunc f<T is C>(value: " + input + ", other: ref/i32) -> T.(C).Item{other}\n    $abort(\"unused\")";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(valid == c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }

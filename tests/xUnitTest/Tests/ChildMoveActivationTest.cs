@@ -28,8 +28,8 @@ public sealed class ChildMoveActivationTest
     [InlineData("ImmutablePlacement", Child + "let pair = (c@move, 1)\n_ = pair.0@follow\n" + Done)]
     [InlineData("ChainedMove", Take + Child + "let d = c@move\ntake(d@move)\n" + Done)]
     [InlineData("Parameter", Take + "func g(p: uniq/i32, x: i32) -> ()\n    let c = p\n    take(c@move)\n    p@follow = x\nvar n: i32 = 1\ng(n@uniq, 2)\nrequire n == 2 else => $abort(\"parameter\")")]
-    [InlineData("GenericOrigin", Keep + "func g<T>(p: uniq{origin a}/T, x: T) -> ()\n    T is Copy\n    let c = p\n    let k = keep(c@move)\n    _ = k@follow\n    p@follow = x\nvar n: i32 = 1\ng(n@uniq, 2)\nrequire n == 2 else => $abort(\"origin\")")]
-    [InlineData("Generic", Keep + "func g<T>(p: uniq/T, x: T) -> ()\n    T is Copy\n    let c = p\n    let k = keep(c@move)\n    _ = k@follow\n    p@follow = x\nvar n: i32 = 1\ng(n@uniq, 2)\nrequire n == 2 else => $abort(\"generic\")")]
+    [InlineData("GenericOrigin", Keep + "func g<T is Copy>(p: uniq/T, x: T) -> ()\n    let c = p\n    let k = keep(c@move)\n    _ = k@follow\n    p@follow = x\nvar n: i32 = 1\ng(n@uniq, 2)\nrequire n == 2 else => $abort(\"origin\")")]
+    [InlineData("Generic", Keep + "func g<T is Copy>(p: uniq/T, x: T) -> ()\n    let c = p\n    let k = keep(c@move)\n    _ = k@follow\n    p@follow = x\nvar n: i32 = 1\ng(n@uniq, 2)\nrequire n == 2 else => $abort(\"generic\")")]
     public void AParentIsUsableAfterItsMovedChildsLastUse(string name, string source)
         => ScalarEmissionTest.EmitFixture("ChildMove" + name, source, string.Empty);
 
@@ -51,7 +51,7 @@ public sealed class ChildMoveActivationTest
     [InlineData(Keep + Child + "let k = keep(c@move)\np@follow = 2\n_ = k@follow", "p@follow = 2", "borrow 4:9 p | loan 7:5 k@follow")]
     [InlineData(Keep2 + Child + "let k = keep2(c@move)\np@follow = 2\n_ = k@follow", "p@follow = 2", "borrow 4:9 p | loan 7:5 k@follow")]
     [InlineData(Child + "var pair = (c@move, 1)\np@follow = 2\n_ = pair.0@follow", "p@follow = 2", "borrow 3:9 p | loan 6:5 pair.0@follow")]
-    [InlineData(Keep + "func g<T>(p: uniq/T, x: T) -> ()\n    T is Copy\n    let c = p\n    let k = keep(c@move)\n    p@follow = x\n    _ = k@follow\nvar n: i32 = 1\ng(n@uniq, 2)", "p@follow = x", "borrow 4:13 p | loan 7:9 k@follow")]
+    [InlineData(Keep + "func g<T is Copy>(p: uniq/T, x: T) -> ()\n    let c = p\n    let k = keep(c@move)\n    p@follow = x\n    _ = k@follow\nvar n: i32 = 1\ng(n@uniq, 2)", "p@follow = x", "borrow 3:13 p | loan 6:9 k@follow")]
     public void AParentUsedWhileTheMovedChildsLoanIsHeldIsRejectedAtTheUse(string source, string write, string related)
         => CallReservationTest.AssertMirRecord(source, DiagnosticCode.ComparisonLoanConflict_Kd, write, related);
 

@@ -53,33 +53,26 @@ public sealed partial class TyCtxtTest
             associate Output is i32
             public init() => ()
             public func added(self: ref/Self, right: ref/i32) -> i32 => 6
-        struct Wrap<V>
-            V is PrimitiveInteger
+        struct Wrap<V is PrimitiveInteger>
             Self is Addable<V>
             associate Output is i32
             public init() => ()
             public func added(self: ref/Self, right: ref/V) -> i32 => 7
-        func measure<T>(x: ref/T) -> i32
-            T is Shape
+        func measure<T is Shape>(x: ref/T) -> i32
             return x.area()
-        func bump<T>(x: uniq/T) -> i32
-            T is Counted
+        func bump<T is Counted>(x: uniq/T) -> i32
             x.count = x.count + 1
             return x.count
-        func add<T>(left: ref/T, right: ref/i32) -> i32
-            T is Addable<i32>
+        func add<T is Addable<i32>>(left: ref/T, right: ref/i32) -> i32
             T.(Addable<i32>).Output is i32
             return left.added(right)
-        func same<T>(x: T) -> bool
-            T is Equatable
+        func same<T is Equatable>(x: T) -> bool
             return x == x
-        func count<C>(items: ref/C) -> i32
-            C is Iterable
+        func count<C is Iterable>(items: ref/C) -> i32
             var n = 0
             for item in items => n += 1
             return n
-        func at<P>(p: P, length: isize) -> Option<isize>
-            P is Position
+        func at<P is Position>(p: P, length: isize) -> Option<isize>
             return p.tryResolve(length)
         let square = Square.init(3)
         let leaf = Leaf.init()
@@ -104,7 +97,7 @@ public sealed partial class TyCtxtTest
 
     // A generic function with a closure, called with two borrows of different Origins, one whose call binds an input Origin, and a
     // nongeneric function with Origins.
-    private const string EraseSource = "func keep<T>(value: T) -> T\n    T is Copy\n    let probe = func [] (x: T) -> T => x\n    return probe(value)\n" +
+    private const string EraseSource = "func keep<T is Copy>(value: T) -> T\n    let probe = func [] (x: T) -> T => x\n    return probe(value)\n" +
         "func view<T>(value: ref/T) -> i32 => 1\nfunc host(a: ref/i32, b: ref/i32) -> i32\n    _ = keep(a)\n    _ = keep(b)\n    _ = view(a)\n    return 0\n" +
         "let x = 1\nlet y = 2\n_ = host(x@ref, y@ref)\n";
 
@@ -137,12 +130,12 @@ public sealed partial class TyCtxtTest
 
     // Defaults that call a generic function, a length-generic one, one with an Origin, a requirement and, in a generic struct's method, a
     // function over the struct's Type parameter.
-    private const string ComposeSource = "func copy<T>(x: T) -> T\n    T is Copy\n    return x\nfunc f<T>(x: T, y: T = copy(x)) -> T\n    T is Copy\n    return y\n" +
+    private const string ComposeSource = "func copy<T is Copy>(x: T) -> T\n    return x\nfunc f<T is Copy>(x: T, y: T = copy(x)) -> T\n    return y\n" +
         "func count<length N>(values: ref/[N of i32]) -> isize => values.length\nfunc size<length N>(values: ref/[N of i32], k: isize = count(values)) -> isize => k\n" +
-        "func first<T>(values: ref{origin a}/[2 of T]) -> ref{a}/T => values[0]@ref/T\n" +
-        "func pick<T>(values: ref{origin s}/[2 of T], r: ref{s}/T = first(values)) -> ref{s}/T => r\n" +
-        "func same<T>(x: T, equal: bool = x == x) -> bool\n    T is Equatable\n    return equal\n" +
-        "struct Box<T>\n    T is Copy\n    public var value: T\n    public init(value: T) => self.value = value\n    public func get(self: ref/Self) -> T => self.value\n" +
+        "func first<T>(values: ref/[2 of T]) -> ref{values}/T => values[0]@ref/T\n" +
+        "func pick<T> {origin s} (values: ref{s}/[2 of T], r: ref{s}/T = first(values)) -> ref{s}/T => r\n" +
+        "func same<T is Equatable>(x: T, equal: bool = x == x) -> bool\n    return equal\n" +
+        "struct Box<T is Copy>\n    public var value: T\n    public init(value: T) => self.value = value\n    public func get(self: ref/Self) -> T => self.value\n" +
         "    public func orElse(self: ref/Self, other: T = self.get()) -> T => other\n" +
         "let fixed: [3 of i32] = [1, 2, 3]\nlet two: [2 of i32] = [4, 5]\nlet box = Box<i32>.init(6)\nlet p = pick(two@ref)\n" +
         "require f(7) == 7 and f(true) and size(fixed@ref) == 3 and p@follow == 4 and same(8) and same(true) and box.orElse() == 6 else => $abort(\"compose\")\n";
@@ -151,14 +144,14 @@ public sealed partial class TyCtxtTest
     // default; named functions nested one and two levels in a generic function and one in a block of it; one nested in a nongeneric function;
     // a generic struct whose method nests a function, with an accessor and a generic method whose specialization has a closure and a nested
     // function (the F3 reproducer spec2.kimi); a nongeneric struct with an accessor; a group's static.
-    private const string InstanceSource = "func plain(value: ref{origin a}/i32) -> ref{a}/i32 => value\n" +
-        "func pass<T>(value: T) -> T\n    T is Copy\n    let keep = func [] (inner: T) -> T => inner\n    return keep(value)\n" +
+    private const string InstanceSource = "func plain(value: ref/i32) -> ref{value}/i32 => value\n" +
+        "func pass<T is Copy>(value: T) -> T\n    let keep = func [] (inner: T) -> T => inner\n    return keep(value)\n" +
         "specialize func pass<i32>(value: i32) -> i32\n    let keep = func [] (inner: i32) -> i32 => inner\n    return keep(value)\n" +
         "func size<length N>(values: ref/[N of i32], k: isize = values.length) -> isize => k\n" +
-        "func outer<T>(x: T) -> T\n    T is Copy\n    func middle(y: T) -> T\n        func inner(z: T) -> T => z\n        return inner(y)\n" +
+        "func outer<T is Copy>(x: T) -> T\n    func middle(y: T) -> T\n        func inner(z: T) -> T => z\n        return inner(y)\n" +
         "    if true\n        func scoped() -> i32 => 1\n        _ = scoped()\n    return middle(x)\n" +
         "func host() -> i32\n    func helper() -> i32 => 1\n    return helper()\n" +
-        "struct Box<T>\n    T is Copy\n    public var value: T\n    public computed current: T\n        get() => self.value\n" +
+        "struct Box<T is Copy>\n    public var value: T\n    public computed current: T\n        get() => self.value\n" +
         "    public init(value: T) => self.value = value\n    public func get(self: ref/Self) -> T\n        func local() -> i32 => 1\n" +
         "        _ = local()\n        return self.value\n" +
         "    public func f<U>(self: ref/Self, x: U) -> T => self.value\n    specialize func f<i32>(self: ref/Self, x: i32) -> T\n" +
@@ -168,7 +161,7 @@ public sealed partial class TyCtxtTest
 
     // Nested definitions in a generic struct's Field initializer (a Closure and a function in it), getter (a function, a Closure and a
     // function in it) and setter, in its method, and a Closure in a static's initializer.
-    private const string EnclosingSource = "struct Box<T>\n    T is Copy\n    public var value: T\n" +
+    private const string EnclosingSource = "struct Box<T is Copy>\n    public var value: T\n" +
         "    public var count: isize = (func [] () -> isize\n        func size() -> isize => 2\n        return size()\n    )()\n" +
         "    public init(value: T) => self.value = value\n" +
         "    public computed got: T\n        get()\n            func inner(z: T) -> T => z\n            let keep = func [] (y: T) -> T\n" +
@@ -176,7 +169,7 @@ public sealed partial class TyCtxtTest
         "        set(value: T)\n            func store(z: T) -> T => z\n            self.value = store(value)\n" +
         "    public func get(self: ref/Self) -> T\n        func local(z: T) -> T => z\n        return local(self.value)\n" +
         "group Limits\n    public let limit: i32 = (func [] () -> i32 => 3)()\n" +
-        "func outer<T>(x: T) -> T\n    T is Copy\n    var box = Box<T>.init(x)\n    box.got = x\n    return box.got\n" +
+        "func outer<T is Copy>(x: T) -> T\n    var box = Box<T>.init(x)\n    box.got = x\n    return box.got\n" +
         "require outer(3) == 3 and Box<i32>.init(4).get() == 4 and Limits.limit == 3 else => $abort(\"enclosing\")\n";
 
     // C → B → A with a default and a nonvirtual member: C's base calls run B's override, B's runs the original.
@@ -185,11 +178,11 @@ public sealed partial class TyCtxtTest
 
     // P → Q → R whose slot takes and returns a borrow: R's base call runs Q's override, Q's runs the original.
     private const string BorrowingHierarchy = "open struct P\n    public init() => ()\n" +
-        "    public virtual func pick(self: objref/Self, values: ref{origin s}/[2 of i32]) -> ref{s}/i32 => values[0]@ref\n" +
+        "    public virtual func pick(self: objref/Self, values: ref/[2 of i32]) -> ref{values}/i32 => values[0]@ref\n" +
         "open struct Q : P\n    public init() => ()\n" +
-        "    override func pick(self: objref/Self, values: ref{s}/[2 of i32]) -> ref{s}/i32 => base.pick(values)\n" +
+        "    override func pick(self: objref/Self, values: ref/[2 of i32]) -> ref{values}/i32 => base.pick(values)\n" +
         "struct R : Q\n    public init() => ()\n" +
-        "    override func pick(self: objref/Self, values: ref{s}/[2 of i32]) -> ref{s}/i32 => base.pick(values)\n" +
+        "    override func pick(self: objref/Self, values: ref/[2 of i32]) -> ref{values}/i32 => base.pick(values)\n" +
         "let r = R.init()@obj\nlet two: [2 of i32] = [4, 5]\nrequire r.pick(two@ref)@follow == 4 else => $abort(\"pick\")\n";
 
     // X and Y, a ring through rc handles, X beside a Field whose Type did not bind, and Z, which stores Y inline.
@@ -312,7 +305,7 @@ public sealed partial class TyCtxtTest
     [Fact]
     public void ACallsInstanceMapsEachSlotOnce()
     {
-        var c = MinimalEmissionTest.Analyze("func f<T>(t: T, y: ref{origin k}/i32, z: ref{origin j}/i32) -> (T, ref{k}/i32)\n    let p: (ref{k}/i32, ref{j}/i32) = f<ref{k}/i32>(y, z, z)\n    return (t@move, y)\npublic func main() => ()\n");
+        var c = MinimalEmissionTest.Analyze("func f<T>(t: T, y: ref/i32, z: ref/i32) -> (T, ref{y}/i32)\n    let p: (ref{y}/i32, ref{z}/i32) = f<ref{y}/i32>(y, z, z)\n    return (t@move, y)\npublic func main() => ()\n");
         var nodes = KotoTree.Walk(c.Kotonoha.RootKoto).ToArray();
         var declared = nodes.OfType<VariableKoto>().Single(static x => x.NameKoto.IdentifierName == "p").TypeKoto!.TypeOf();
         var call = nodes.OfType<InvocationKoto>().Single().CallOf()!;
@@ -405,8 +398,8 @@ public sealed partial class TyCtxtTest
     [Theory]
     [InlineData("group G\n    public let item: i32 = 1\n", ConstraintProof.Proven)]
     [InlineData("group G\n    public let item: raw/i32 = null\n", ConstraintProof.Refuted)]
-    [InlineData("struct Cache<T>\n    T is Owned\n    public group G\n        public let item: Option<T> = .None\n", ConstraintProof.Unknown)]
-    [InlineData("struct Cache<T>\n    T is Owned and Transferable\n    public group G\n        public let item: Option<T> = .None\n", ConstraintProof.Proven)]
+    [InlineData("struct Cache<T is Owned>\n    public group G\n        public let item: Option<T> = .None\n", ConstraintProof.Unknown)]
+    [InlineData("struct Cache<T is Owned and Transferable>\n    public group G\n        public let item: Option<T> = .None\n", ConstraintProof.Proven)]
     [InlineData("group G\n    public let item: Missing = 1\n", ConstraintProof.Error)]
     [InlineData(MirEffectsTest.Undecided, ConstraintProof.Error, true)]
     public void AStaticIsTransferableUnderItsContainersPremises(string source, ConstraintProof expected, bool limit = false)
@@ -444,15 +437,15 @@ public sealed partial class TyCtxtTest
         var c = MinimalEmissionTest.Analyze("contract HasItem\n    associate Item\nstruct Src\n    Self is HasItem\n    associate HasItem.Item is raw/u8\n" +
             "struct Src2<T>\n    Self is HasItem\n    associate HasItem.Item is T\nopen struct BaseI<P>\n    Self is HasItem\n    associate HasItem.Item is P\n" +
             "struct DerI : BaseI<raw/u8>\n    var m: i32\nstruct Src3\n    Self is HasItem\n    associate HasItem.Item is i32\n" +
-            "struct HA<S>\n    S is HasItem\n    var x: S.Item\nstruct HH2\n    var h: HA<Src2<raw/u8>>\nstruct DerQ : BaseI<Src2<raw/u8>.Item>\n" +
+            "struct HA<S is HasItem>\n    var x: S.Item\nstruct HH2\n    var h: HA<Src2<raw/u8>>\nstruct DerQ : BaseI<Src2<raw/u8>.Item>\n" +
             "    var m: i32\nopen struct BaseF<P>\n    var f: P\nstruct DerF : BaseF<Src2<raw/u8>.Item>\n    var m: i32\n" +
-            "struct Nest<S>\n    S is HasItem\n    Self is HasItem\n    associate HasItem.Item is S.Item\nstruct SrcC<T>\n    Self is HasItem when T is Copy\n" +
+            "struct Nest<S is HasItem>\n    Self is HasItem\n    associate HasItem.Item is S.Item\nstruct SrcC<T>\n    Self is HasItem when T is Copy\n" +
             "        associate HasItem.Item is T\nstruct HHC\n    var h: HA<SrcC<raw/u8>>\nenum ESrc\n    Self is HasItem\n    associate HasItem.Item is raw/u8\n" +
-            "    A\nenum EH<S>\n    S is HasItem\n    A(S.Item)\n    B\nstruct HAd<S>\n    S is Addable<S>\n    var x: S.Output\n" +
+            "    A\nenum EH<S is HasItem>\n    A(S.Item)\n    B\nstruct HAd<S is Addable<S>>\n    var x: S.Output\n" +
             "func probe(a: HA<Src>, b: HA<Src2<raw/u8>>, d: HA<DerI>, e: HH2, f: HA<Src3>, q: HA<DerQ>, r: DerF, n: HA<Nest<Src>>, " +
             "n2: HA<Nest<Src2<raw/u8>>>, hc: HHC, c2: HA<SrcC<raw/u8>>, es: HA<ESrc>, w: HAd<Wrapping<i32>>) => ()\n" +
-            "func unbound<T>(g: HA<T>, eh: EH<Src>) -> ()\n    T is HasItem\n    return\n" +
-            "func wrapped<T>(w: HAd<Wrapping<T>>) -> ()\n    T is PrimitiveInteger\n    return\n");
+            "func unbound<T is HasItem>(g: HA<T>, eh: EH<Src>) -> ()\n    return\n" +
+            "func wrapped<T is PrimitiveInteger>(w: HAd<Wrapping<T>>) -> ()\n    return\n");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var functions = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().ToArray();
         var p = functions.Single(static x => x.Name == "probe").Parameters.Select(static x => x.Type.TypeOf()!).ToArray();
@@ -494,12 +487,12 @@ public sealed partial class TyCtxtTest
     {
         const string Forward = "    associate LendingIterator.LentItem{origin step} is I.(LendingIterator).LentItem{step}\n    var inner: I\n" +
             "    public init(inner: I) => self.inner = inner@move\n" +
-            "    public func next(self: uniq{origin step}/Self) -> Option<I.(LendingIterator).LentItem{step}> => self.inner.next()\n";
+            "    public func next(self: uniq/Self) -> Option<I.(LendingIterator).LentItem{self}> => self.inner.next()\n";
         var c = MinimalEmissionTest.Analyze("contract HasItem\n    associate Item\ncontract HasMore: HasItem\n    associate Elem\n" +
-            "    associate HasItem.Item is Elem\nstruct Src\n    Self is HasMore\n    associate HasMore.Elem is i32\nstruct W<S>\n    S is HasItem\n" +
+            "    associate HasItem.Item is Elem\nstruct Src\n    Self is HasMore\n    associate HasMore.Elem is i32\nstruct W<S is HasItem>\n" +
             "    Self is HasItem\n    associate HasItem.Item is S.(HasItem).Item\n    Self is HasMore when S is HasMore\n" +
             "        associate HasMore.Elem is S.(HasMore).Elem\nopen struct BaseS\n    Self is HasMore\n    associate HasMore.Elem is i32\n" +
-            "struct DerS : BaseS\n    var m: i32\nstruct HA<S>\n    S is HasItem\n    public var x: S.Item\nenum EH<S>\n    S is HasItem\n    A(S.Item)\n" +
+            "struct DerS : BaseS\n    var m: i32\nstruct HA<S is HasItem>\n    public var x: S.Item\nenum EH<S is HasItem>\n    A(S.Item)\n" +
             "    B\nstruct V<S>\n    Self is HasItem when S is HasItem\n        associate HasItem.Item is S.(HasItem).Item\n" +
             "    Self is HasMore when S is HasMore\n        associate HasItem.Item is S.(HasItem).Item\n" +
             "        associate HasMore.Elem is S.(HasMore).Elem\n" +
@@ -507,12 +500,12 @@ public sealed partial class TyCtxtTest
             "    match e\n        .A(let n) => return n + h.x + d.x + v.x + ww.x + wd.x\n        .B => return h.x\nstruct Counter\n    Self is Iterator\n    associate Iterator.Item is i32\n    public init() => ()\n" +
             "    public func next(self: uniq/Self) -> Option<i32> => .None\nstruct Cursor\n    Self is LendingIterator\n" +
             "    associate LentItem{origin step} is ref{step}/i32\n    var value: i32 = 0\n    public init() => ()\n" +
-            "    public func next(self: uniq{origin step}/Self) -> Option<ref{step}/i32> => .Some(self.value@ref)\nstruct Gen<T>\n" +
+            "    public func next(self: uniq/Self) -> Option<ref{self}/i32> => .Some(self.value@ref)\nstruct Gen<T>\n" +
             "    Self is Iterator\n    associate Iterator.Item is T\n    public init() => ()\n    public func next(self: uniq/Self) -> Option<T> => .None\n" +
-            "struct Wrapper<I>\n    I is LendingIterator\n    Self is LendingIterator\n" + Forward +
-            "    Self is Iterator when I is Iterator\n        associate Iterator.Item is I.(Iterator).Item\nstruct GenWrap<I>\n    I is Iterator\n" +
+            "struct Wrapper<I is LendingIterator>\n    Self is LendingIterator\n" + Forward +
+            "    Self is Iterator when I is Iterator\n        associate Iterator.Item is I.(Iterator).Item\nstruct GenWrap<I is Iterator>\n" +
             "    Self is LendingIterator\n" + Forward + "    Self is Iterator\n    associate Iterator.Item is I.(Iterator).Item\n" +
-            "func step<I>(it: uniq{origin s}/I) -> Option<I.(LendingIterator).LentItem{s}>\n    I is LendingIterator\n    return it.next()\n" +
+            "func step<I is LendingIterator>(it: uniq/I) -> Option<I.(LendingIterator).LentItem{it}>\n    return it.next()\n" +
             "var i1 = Kimi.Iteration.owning(Counter.init())\nlet x1 = step(i1@uniq)\nvar counter = Counter.init()\n" +
             "var i2 = Kimi.Iteration.borrowing(counter@uniq)\nlet x2 = step(i2@uniq)\nvar i3 = Wrapper<Counter>.init(Counter.init())\n" +
             "let x3 = step(i3@uniq)\nvar i4 = GenWrap<Counter>.init(Counter.init())\nlet x4 = step(i4@uniq)\nvar i5 = Counter.init()\n" +
@@ -546,9 +539,9 @@ public sealed partial class TyCtxtTest
     {
         var c = MinimalEmissionTest.Analyze("contract HasItem\n    associate Item\ncontract HasMore: HasItem\n    associate Elem\n" +
             "    associate HasItem.Item is Elem\nstruct Src\n    Self is HasMore\n    associate HasMore.Elem is i32\nstruct SrcI\n    Self is HasItem\n" +
-            "    associate HasItem.Item is i32\ncontract Iter<T>\n    func size(self: ref/Self) -> i32\nstruct B<S>\n    S is HasItem\n" +
+            "    associate HasItem.Item is i32\ncontract Iter<T>\n    func size(self: ref/Self) -> i32\nstruct B<S is HasItem>\n" +
             "    Self is Iter<S.(HasItem).Item>\n    var n: i32\n    public init(n: i32) => self.n = n\n" +
-            "    public func size(self: ref/Self) -> i32 => self.n\nfunc use<T>(x: ref/T) -> i32\n    T is Iter<i32>\n    return x.size()\n" +
+            "    public func size(self: ref/Self) -> i32 => self.n\nfunc use<T is Iter<i32>>(x: ref/T) -> i32\n    return x.size()\n" +
             "let a = B<SrcI>.init(n: 7)\nlet b = B<Src>.init(n: 8)\nrequire use(a@ref) == 7 and use(b@ref) == 8 else => $abort(\"size\")\n");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.Equal(
@@ -678,7 +671,7 @@ public sealed partial class TyCtxtTest
     [InlineData("T.(Addable<i32>).Output", 2)]
     public void ATypesHeightIsOneAboveItsHighestComponent(string type, int height)
     {
-        var c = MinimalEmissionTest.Analyze($"struct S\n    public var x: i32\nfunc probe<T>(x: {type}) -> i32\n    T is Addable<i32>\n    return 0\n");
+        var c = MinimalEmissionTest.Analyze($"struct S\n    public var x: i32\nfunc probe<T is Addable<i32>>(x: {type}) -> i32\n    return 0\n");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var probe = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "probe");
         Assert.Equal(height, probe.Parameters[0].Type.TypeOf()!.Height);
@@ -779,7 +772,7 @@ public sealed partial class TyCtxtTest
     [Theory]
     [InlineData("spelling", "(ref/i32) -> ()", "(ref/i32) -> ()", true)]
     [InlineData("fixed", "(ref/i32) -> ()", "(ref{static}/i32) -> ()", false)]
-    [InlineData("declared", "(ref{k}/i32) -> ()", "(ref{static}/i32) -> ()", true)]
+    [InlineData("declared", "(ref{x}/i32) -> ()", "(ref{static}/i32) -> ()", true)]
     [InlineData("place", "(ref/i32, ref{static}/i32) -> ()", "(ref{static}/i32, ref/i32) -> ()", false)]
     [InlineData("nested", "(i32, ((ref/i32) -> ())) -> ()", "(i32, ((ref{static}/i32) -> ())) -> ()", false)]
     [InlineData("height", "(ref/i32, ((ref/i32) -> ())) -> ()", "(ref/i32, ((ref/i32) -> ())) -> ()", true)]
@@ -787,7 +780,7 @@ public sealed partial class TyCtxtTest
     [InlineData("result", "(ref/i32) -> ref/i32", "(ref/i32) -> ref{static}/i32", false)]
     [InlineData("meet", "(a: ref/i32, b: ref/i32) -> ref{a and b}/i32", "(a: ref/i32, b: ref/i32) -> ref{a and b}/i32", true)]
     [InlineData("meet-one", "(a: ref/i32, b: ref/i32) -> ref{a and b}/i32", "(a: ref/i32, ref{static}/i32) -> ref{a}/i32", false)]
-    [InlineData("meet-fixed", "(a: ref/i32, ref{k}/i32) -> ref{a and k}/i32", "(a: ref/i32, ref{static}/i32) -> ref{a}/i32", true)]
+    [InlineData("meet-fixed", "(a: ref/i32, ref{x}/i32) -> ref{a and x}/i32", "(a: ref/i32, ref{static}/i32) -> ref{a}/i32", true)]
     [InlineData("argument", "Kp<(ref/i32) -> ()>", "Kp<(ref{static}/i32) -> ()>", false)]
     [InlineData("item", "(ref/i32, D.(Sel<(ref/i32) -> i32>).Item) -> ()", "(ref/i32, i64) -> ()", true)]
     [InlineData("item-function", "(ref/i32, D.(Sel<i32>).Item) -> ()", "(ref/i32, ((ref/i64) -> ())) -> ()", true)]
@@ -795,7 +788,7 @@ public sealed partial class TyCtxtTest
     {
         var c = MinimalEmissionTest.Analyze("contract Sel<T>\n    associate Item\nstruct Kp<T>\nstruct D\n    Self is Sel<(ref/i32) -> i32>\n    Self is Sel<i32>\n" +
             "    associate Sel<(ref/i32) -> i32>.Item is i64\n    associate Sel<i32>.Item is (ref/i64) -> ()\n" +
-            $"func g<T>() => ()\nfunc f(x: ref{{origin k}}/i32, y: Option<{a}>, z: Option<{b}>) => ()\n()");
+            $"func g<T>() => ()\nfunc f(x: ref/i32, y: Option<{a}>, z: Option<{b}>) => ()\n()");
         Assert.True(c.Binding.Result.IsComplete, form + ": " + MinimalEmissionTest.Describe(c));
         var types = c.Types;
         var functions = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().ToArray();
@@ -1118,7 +1111,7 @@ public sealed partial class TyCtxtTest
     {
         var c = MinimalEmissionTest.Analyze(
             $"contract Gen\n    func {requirement} -> bool\nstruct S\n    Self is Gen\n    public init() => ()\n    public func {witness} -> bool => true\n" +
-            $"func use<C>(c: ref/C) -> bool\n    C is Gen\n    return c.f({arguments})\nlet s = S.init()\n_ = use(s)\n");
+            $"func use<C is Gen>(c: ref/C) -> bool\n    return c.f({arguments})\nlet s = S.init()\n_ = use(s)\n");
         var call = Assert.Single(RequirementCalls(c, c.Kotonoha));
         var subst = Composed(c, call)!;
         var body = Witness(c, call);
@@ -1146,7 +1139,7 @@ public sealed partial class TyCtxtTest
     {
         var c = MinimalEmissionTest.Analyze(
             "struct Box<A>\n    Self is Equatable when A is Equatable\n        public func equals(self: ref/Self, other: ref/Self) -> bool => true\n    public init() => ()\n" +
-            "func inside<A>(b: Box<A>, k: Box<i32>)\n    A is Equatable\n    _ = 1\nfunc outside<A>(b: Box<A>)\n    _ = 1\n");
+            "func inside<A is Equatable>(b: Box<A>, k: Box<i32>)\n    _ = 1\nfunc outside<A>(b: Box<A>)\n    _ = 1\n");
         var functions = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Where(static x => x.Name is "inside" or "outside").ToDictionary(static x => x.Name);
         var contract = c.Library.GetSymbol(KimiDeclarationId.Equatable)!;
         var requirement = contract.Contract!.OwnRequirement()!;

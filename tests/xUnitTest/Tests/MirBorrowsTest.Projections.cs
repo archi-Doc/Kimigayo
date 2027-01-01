@@ -10,7 +10,7 @@ public sealed partial class MirBorrowsTest
 {
     private const string Opened = "    public func open(self: Self) -> C.Item\n        let me = self@move\n        return me.";
 
-    private const string Made = "Desk<Fill{a: a, w: w, d: d}>.init(Fill{a: a, w: w, d: d}.init(lines), item)";
+    private const string Made = "Desk<Fill{a: item, w: w, d: lines.source}>.init(Fill{a: item, w: w, d: lines.source}.init(lines), item)";
 
     private const string Columns = "contract Column<T>\n    associate Cursor\ncontract Left<T>: Column<T>\ncontract Right<T>: Column<T>\n" +
         "struct Table<L, R>\n    Self is Left<L>\n    associate Column<L>.Cursor is Option<L>\n    Self is Right<R>\n    associate Column<R>.Cursor is Option<R>\n";
@@ -31,13 +31,13 @@ public sealed partial class MirBorrowsTest
     // `Fill` shows `w` behind a Slice alone, and `Desk` stores an exclusive reference to a `ref{w}`, in a Field of its own, in a nested declaration, in an Option or
     // in a payload: `given` ends while `shown`, which is read later, may hold it (6:9). The twin reads `shown` before that.
     [Theory]
-    [InlineData("struct Desk<C>\n    C is Work\n    let kind: C\n    let item: C.Item\n    public init(kind: C, item: C.Item)\n    " + Kinds + "self.item = item@move\n" + Opened + "item@move\n", Made)]
-    [InlineData("struct Desk<C>\n    C is Work\n    let item: C.Item\n    public init(kind: C, item: C.Item) => self.item = item@move\n" + Opened + "item@move\n", Made)]
-    [InlineData("struct Desk<C>\n    C is Work\n    let kind: C\n    let item: Option<C.Item>\n    public init(kind: C, item: C.Item)\n    " + Kinds + "self.item = .Some(item@move)\n    public func open(self: Self) -> C.Item\n        let me = self@move\n        match me.item@move\n            .Some(let item) => return item@move\n            .None => $abort(\"no item\")\n", Made)]
-    [InlineData("enum Desk<C>\n    C is Work\n    Open(C, C.Item)\n    Done(C)\n    public func open(self: Self) -> C.Item\n        match self@move\n            .Open(_, let item) => return item@move\n            .Done(_) => $abort(\"no item\")\n", "Desk<Fill{a: a, w: w, d: d}>.Open(Fill{a: a, w: w, d: d}.init(lines), item)")]
-    [InlineData("struct Tray<T>\n    T is Work\n    public let item: T.Item\n    public init(item: T.Item) => self.item = item@move\nstruct Desk<C>\n    C is Work\n    let kind: C\n    let tray: Tray<C>\n    public init(kind: C, item: C.Item)\n    " + Kinds + "self.tray = Tray<C>.init(item@move)\n" + Opened + "tray.item@move\n", Made)]
-    [InlineData("struct Shelf<T>\n    T is Work\n    let kind: T\n    public let item: T.Item\n    public init(kind: T, item: T.Item)\n    " + Kinds + "self.item = item@move\nstruct Desk<C>\n    C is Work\n    let shelf: Shelf<C>\n    public init(kind: C, item: C.Item) => self.shelf = Shelf<C>.init(kind@move, item@move)\n" + Opened + "shelf.item@move\n", Made)]
-    [InlineData("struct Desk<C>\n    C is Work\n    let kind: C\n    public var item: Option<C.Item> = .None\n    public init(kind: C) => self.kind = kind@move\n    public func open(self: Self) -> C.Item\n        let me = self@move\n        match me.item@move\n            .Some(let item) => return item@move\n            .None => $abort(\"no item\")\nfunc put<C>(desk: Desk<C>, item: C.Item) -> Desk<C>\n    C is Work\n    var next = desk@move\n    next.item = .Some(item@move)\n    return next@move\n", "put(Desk<Fill{a: a, w: w, d: d}>.init(Fill{a: a, w: w, d: d}.init(lines)), item)")]
+    [InlineData("struct Desk<C is Work>\n    let kind: C\n    let item: C.Item\n    public init(kind: C, item: C.Item)\n    " + Kinds + "self.item = item@move\n" + Opened + "item@move\n", Made)]
+    [InlineData("struct Desk<C is Work>\n    let item: C.Item\n    public init(kind: C, item: C.Item) => self.item = item@move\n" + Opened + "item@move\n", Made)]
+    [InlineData("struct Desk<C is Work>\n    let kind: C\n    let item: Option<C.Item>\n    public init(kind: C, item: C.Item)\n    " + Kinds + "self.item = .Some(item@move)\n    public func open(self: Self) -> C.Item\n        let me = self@move\n        match me.item@move\n            .Some(let item) => return item@move\n            .None => $abort(\"no item\")\n", Made)]
+    [InlineData("enum Desk<C is Work>\n    Open(C, C.Item)\n    Done(C)\n    public func open(self: Self) -> C.Item\n        match self@move\n            .Open(_, let item) => return item@move\n            .Done(_) => $abort(\"no item\")\n", "Desk<Fill{a: item, w: w, d: lines.source}>.Open(Fill{a: item, w: w, d: lines.source}.init(lines), item)")]
+    [InlineData("struct Tray<T is Work>\n    public let item: T.Item\n    public init(item: T.Item) => self.item = item@move\nstruct Desk<C is Work>\n    let kind: C\n    let tray: Tray<C>\n    public init(kind: C, item: C.Item)\n    " + Kinds + "self.tray = Tray<C>.init(item@move)\n" + Opened + "tray.item@move\n", Made)]
+    [InlineData("struct Shelf<T is Work>\n    let kind: T\n    public let item: T.Item\n    public init(kind: T, item: T.Item)\n    " + Kinds + "self.item = item@move\nstruct Desk<C is Work>\n    let shelf: Shelf<C>\n    public init(kind: C, item: C.Item) => self.shelf = Shelf<C>.init(kind@move, item@move)\n" + Opened + "shelf.item@move\n", Made)]
+    [InlineData("struct Desk<C is Work>\n    let kind: C\n    public var item: Option<C.Item> = .None\n    public init(kind: C) => self.kind = kind@move\n    public func open(self: Self) -> C.Item\n        let me = self@move\n        match me.item@move\n            .Some(let item) => return item@move\n            .None => $abort(\"no item\")\nfunc put<C is Work>(desk: Desk<C>, item: C.Item) -> Desk<C>\n    var next = desk@move\n    next.item = .Some(item@move)\n    return next@move\n", "put(Desk<Fill{a: item, w: w, d: lines.source}>.init(Fill{a: item, w: w, d: lines.source}.init(lines)), item)")]
     public void AStoredProjectionMayBeWrittenWhateverItsSubjectShows(string holder, string made)
     {
         var declarations = $$"""
@@ -48,7 +48,7 @@ public sealed partial class MirBorrowsTest
                 associate Work.Item is uniq{a}/ref{w}/string
                 let earlier: Slice<ref{w}/string>{d}
                 public init(earlier: Slice<ref{w}/string>{d}) => self.earlier = earlier
-            {{holder}}func start(lines: Slice<ref{origin w}/string>{origin d}, item: uniq{origin a}/ref{w}/string) -> Desk<Fill{a: a, w: w, d: d}>
+            {{holder}}func start {origin w} (lines: Slice<ref{w}/string>, item: uniq/ref{w}/string) -> Desk<Fill{a: item, w: w, d: lines.source}>
                 return {{made}}
             """;
         Assert.Equal("6:9", Cells(WrittenLate("()", "Console.writeLine(shown)") + declarations));
@@ -59,11 +59,11 @@ public sealed partial class MirBorrowsTest
     // another part of the same Field that fails, which has its own record.
     [Theory]
     [InlineData("i32", "", "6:9", "")]
-    [InlineData("Need<C>", "", "6:9; 46:5 UnprovenConstraint_Kd; 46:32 UnprovenConstraint_Kd; 47:77 UnprovenConstraint_Kd", "46:5 UnprovenConstraint_Kd; 46:32 UnprovenConstraint_Kd; 47:77 UnprovenConstraint_Kd")]
-    [InlineData("C.(Named).Label", "", "6:9; 46:32 UnprovenConstraint_Kd; 47:60 UnprovenConstraint_Kd; 47:77 UnprovenConstraint_Kd", "46:32 UnprovenConstraint_Kd; 47:60 UnprovenConstraint_Kd; 47:77 UnprovenConstraint_Kd")]
-    [InlineData("i32", "    public func odd<X>(self: ref/Self, x: ref/X.(Named).Label) -> i32\n        X is Named\n        return 0\n", "6:9", "")]
-    [InlineData("i32", "    public func odd<X>(self: ref/Self, x: ref/X.(Named).Label) -> i32 => 0\n", "6:9; 51:47 UnprovenConstraint_Kd", "51:47 UnprovenConstraint_Kd")]
-    [InlineData("i32", "    let other: Option<C.(Named).Label> = .None\n", "6:9; 51:5 DeclarationOrderWarning_Kd; 51:23 UnprovenConstraint_Kd", "51:5 DeclarationOrderWarning_Kd; 51:23 UnprovenConstraint_Kd")]
+    [InlineData("Need<C>", "", "6:9; 43:5 UnprovenConstraint_Kd; 43:32 UnprovenConstraint_Kd; 44:77 UnprovenConstraint_Kd", "43:5 UnprovenConstraint_Kd; 43:32 UnprovenConstraint_Kd; 44:77 UnprovenConstraint_Kd")]
+    [InlineData("C.(Named).Label", "", "6:9; 43:32 UnprovenConstraint_Kd; 44:60 UnprovenConstraint_Kd; 44:77 UnprovenConstraint_Kd", "43:32 UnprovenConstraint_Kd; 44:60 UnprovenConstraint_Kd; 44:77 UnprovenConstraint_Kd")]
+    [InlineData("i32", "    public func odd<X is Named>(self: ref/Self, x: ref/X.(Named).Label) -> i32\n        return 0\n", "6:9", "")]
+    [InlineData("i32", "    public func odd<X>(self: ref/Self, x: ref/X.(Named).Label) -> i32 => 0\n", "6:9; 48:47 UnprovenConstraint_Kd", "48:47 UnprovenConstraint_Kd")]
+    [InlineData("i32", "    let other: Option<C.(Named).Label> = .None\n", "6:9; 48:5 DeclarationOrderWarning_Kd; 48:23 UnprovenConstraint_Kd", "48:5 DeclarationOrderWarning_Kd; 48:23 UnprovenConstraint_Kd")]
     public void AStoredProjectionIsKeptByAnIdentityAlone(string beside, string member, string late, string early)
     {
         var declarations = $$"""
@@ -85,21 +85,18 @@ public sealed partial class MirBorrowsTest
                 associate Carrier.Load is Box<Fill{a: a, w: w, d: d}>
                 let earlier: Slice<ref{w}/string>{d}
                 public init(earlier: Slice<ref{w}/string>{d}) => self.earlier = earlier
-            struct Tray<T, U>
-                T is Carrier
+            struct Tray<T is Carrier, U>
                 T.(Carrier).Load is Named
                 T.(Carrier).Load is Box<U>
                 public let item: Box<U>.(Named).Label
                 public init(item: Box<U>.(Named).Label) => self.item = item@move
-            struct Need<X>
-                X is Named
+            struct Need<X is Named>
                 public let held: Option<X>
             struct Pair<A, B>
                 public let one: A
                 public let two: Option<B> = .None
                 public init(one: A) => self.one = one@move
-            struct Desk<C, U>
-                C is Carrier
+            struct Desk<C is Carrier, U>
                 C.(Carrier).Load is Named
                 C.(Carrier).Load is Box<U>
                 let tray: Pair<Tray<C, U>, {{beside}}>
@@ -107,8 +104,8 @@ public sealed partial class MirBorrowsTest
                 public func open(self: Self) -> Box<U>.(Named).Label
                     let me = self@move
                     return me.tray.one.item@move
-            {{member}}func start(lines: Slice<ref{origin w}/string>{origin d}, item: uniq{origin a}/ref{w}/string) -> Desk<Cart{a: a, w: w, d: d}, Fill{a: a, w: w, d: d}>
-                return Desk<Cart{a: a, w: w, d: d}, Fill{a: a, w: w, d: d}>.init(item)
+            {{member}}func start {origin w} (lines: Slice<ref{w}/string>, item: uniq/ref{w}/string) -> Desk<Cart{a: item, w: w, d: lines.source}, Fill{a: item, w: w, d: lines.source}>
+                return Desk<Cart{a: item, w: w, d: lines.source}, Fill{a: item, w: w, d: lines.source}>.init(item)
 
             """;
         Assert.Equal(late, Cells(WrittenLate("()", "Console.writeLine(shown)") + declarations));
@@ -117,10 +114,10 @@ public sealed partial class MirBorrowsTest
 
     // Where no line says that `T` and `C` are `Work`, `C.Item` is no Type in `Desk`, which keeps none of it: the Fields have their records, and the use has none that rests on them (DECISIONS Q13). Where both say it, the use has its own.
     [Theory]
-    [InlineData("", "", "", "21:22 UnprovenConstraint_Kd; 22:23 UnprovenConstraint_Kd", "21:22 UnprovenConstraint_Kd; 22:23 UnprovenConstraint_Kd")]
-    [InlineData("", "", "    var other: Option<C.(Work).Other> = .None\n", "21:22 UnprovenConstraint_Kd; 22:23 UnprovenConstraint_Kd; 24:23 UnprovenConstraint_Kd", "21:22 UnprovenConstraint_Kd; 22:23 UnprovenConstraint_Kd; 24:23 UnprovenConstraint_Kd")]
-    [InlineData("    T is Work\n", "    C is Work\n", "", "6:9", "")]
-    [InlineData("    T is Work\n", "    C is Work\n", "    var other: Option<C.(Work).Other> = .None\n", "6:9", "")]
+    [InlineData("T", "C", "", "21:22 UnprovenConstraint_Kd; 22:23 UnprovenConstraint_Kd", "21:22 UnprovenConstraint_Kd; 22:23 UnprovenConstraint_Kd")]
+    [InlineData("T", "C", "    var other: Option<C.(Work).Other> = .None\n", "21:22 UnprovenConstraint_Kd; 22:23 UnprovenConstraint_Kd; 24:23 UnprovenConstraint_Kd", "21:22 UnprovenConstraint_Kd; 22:23 UnprovenConstraint_Kd; 24:23 UnprovenConstraint_Kd")]
+    [InlineData("T is Work", "C is Work", "", "6:9", "")]
+    [InlineData("T is Work", "C is Work", "    var other: Option<C.(Work).Other> = .None\n", "6:9", "")]
     public void AStoredProjectionIsKeptWhereItIsAType(string tray, string desk, string field, string late, string early)
     {
         var declarations = $$"""
@@ -133,17 +130,17 @@ public sealed partial class MirBorrowsTest
                 associate Work.Other is i32
                 let earlier: Slice<ref{w}/string>{d}
                 public init(earlier: Slice<ref{w}/string>{d}) => self.earlier = earlier
-            struct Tray<T>
-            {{tray}}    public let item: T.(Work).Item
+            struct Tray<{{tray}}>
+                public let item: T.(Work).Item
                 public init(item: T.(Work).Item) => self.item = item@move
-            struct Desk<C>
-            {{desk}}{{field}}    let tray: Tray<C>
+            struct Desk<{{desk}}>
+            {{field}}    let tray: Tray<C>
                 public init(tray: Tray<C>) => self.tray = tray@move
                 public func close(self: Self) -> Tray<C>
                     let me = self@move
                     return me.tray@move
-            func start(lines: Slice<ref{origin w}/string>{origin d}, item: uniq{origin a}/ref{w}/string) -> Desk<Fill{a: a, w: w, d: d}>
-                return Desk<Fill{a: a, w: w, d: d}>.init(Tray<Fill{a: a, w: w, d: d}>.init(item))
+            func start {origin w} (lines: Slice<ref{w}/string>, item: uniq/ref{w}/string) -> Desk<Fill{a: item, w: w, d: lines.source}>
+                return Desk<Fill{a: item, w: w, d: lines.source}>.init(Tray<Fill{a: item, w: w, d: lines.source}>.init(item))
 
             """;
         string Written(string inside, string outside) => WrittenLate(inside, outside).Replace(".open()", ".close().item@move", StringComparison.Ordinal) + declarations;
@@ -178,14 +175,12 @@ public sealed partial class MirBorrowsTest
                 associate Carrier.Load is Box<Fill{a: a, w: w, d: d}>
                 let earlier: Slice<ref{w}/string>{d}
                 public init(earlier: Slice<ref{w}/string>{d}) => self.earlier = earlier
-            struct Tray<T, U>
-                T is Carrier
+            struct Tray<T is Carrier, U>
                 T.(Carrier).Load is Named
                 T.(Carrier).Load is Box<U>
                 public let item: Box<U>.(Named).Label
                 public init(item: Box<U>.(Named).Label) => self.item = item@move
-            struct Desk<C, U>
-                C is Carrier
+            struct Desk<C is Carrier, U>
                 C.(Carrier).Load is Named
                 C.(Carrier).Load is Box<U>
                 let tray: Tray<C, U>
@@ -193,8 +188,8 @@ public sealed partial class MirBorrowsTest
                 public func open(self: Self) -> Box<U>.(Named).Label
                     let me = self@move
                     return me.tray.item@move
-            func start(lines: Slice<ref{origin w}/string>{origin d}, item: uniq{origin a}/ref{w}/string) -> Desk<Cart{a: a, w: w, d: d}, Fill{a: a, w: w, d: d}>
-                return Desk<Cart{a: a, w: w, d: d}, Fill{a: a, w: w, d: d}>.init({{made}})
+            func start {origin w} (lines: Slice<ref{w}/string>, item: uniq/ref{w}/string) -> Desk<Cart{a: item, w: w, d: lines.source}, Fill{a: item, w: w, d: lines.source}>
+                return Desk<Cart{a: item, w: w, d: lines.source}, Fill{a: item, w: w, d: lines.source}>.init({{made}})
 
             """;
         Assert.Equal("6:9", Cells(program));
@@ -204,12 +199,12 @@ public sealed partial class MirBorrowsTest
     // SPEC 8.3.3, 8.5.2 (PLAN G4338): the same where the label is a wrapper over the tag. No line of a holder names `U.Tag.Part`, which the wrapper keeps, so none that it forgets has a record
     // for it: each keeps it, by a Field or a base clause, where the premises of the one below are proven. Where no holder says that the load is Named, each Type that asks it has its record.
     [Theory]
-    [InlineData("Wrap<T.(Tagged).Tag>", "Wrap<MARK>.init(item)", "part", "Desk", "62:5; 62:16; 63:24; 64:37")]
-    [InlineData("Wrap<Crate<T.(Tagged).Tag>>", "Wrap<Crate<MARK>>.init((item, 1))", "part.0", "Desk", "62:5; 62:16; 63:24; 64:37")]
-    [InlineData("Peek<Numbered<T.(Tagged).Tag>>", "Peek<Numbered<MARK>>.init((1, item))", "first.1", "Desk", "62:5; 62:16; 63:24; 64:37")]
-    [InlineData("Wrap<T.(Tagged).Tag>", "Wrap<MARK>.init(item)", "part", "Desk Hall", "62:5; 62:16; 63:24; 64:37; 72:37; 74:16")]
-    [InlineData("Wrap<T.(Tagged).Tag>", "Wrap<MARK>.init(item)", "part", "Desk Hall House", "62:5; 62:16; 63:24; 64:37; 72:37; 74:16; 80:37; 82:16")]
-    [InlineData("Wrap<T.(Tagged).Tag>", "Wrap<MARK>.init(item)", "part", "", "59:20; 62:49")]
+    [InlineData("Wrap<T.(Tagged).Tag>", "Wrap<MARK>.init(item)", "part", "Desk", "57:5; 57:16; 58:24; 59:37")]
+    [InlineData("Wrap<Crate<T.(Tagged).Tag>>", "Wrap<Crate<MARK>>.init((item, 1))", "part.0", "Desk", "57:5; 57:16; 58:24; 59:37")]
+    [InlineData("Peek<Numbered<T.(Tagged).Tag>>", "Peek<Numbered<MARK>>.init((1, item))", "first.1", "Desk", "57:5; 57:16; 58:24; 59:37")]
+    [InlineData("Wrap<T.(Tagged).Tag>", "Wrap<MARK>.init(item)", "part", "Desk Hall", "57:5; 57:16; 58:24; 59:37; 66:37; 68:16")]
+    [InlineData("Wrap<T.(Tagged).Tag>", "Wrap<MARK>.init(item)", "part", "Desk Hall House", "57:5; 57:16; 58:24; 59:37; 66:37; 68:16; 73:37; 75:16")]
+    [InlineData("Wrap<T.(Tagged).Tag>", "Wrap<MARK>.init(item)", "part", "", "55:31; 57:49")]
     public void WhatAWrapperKeepsOfAStoredProjectionIsKept(string label, string made, string place, string holders, string forgotten)
     {
         const string Said = "    C.(Carrier).Load is Named\n";
@@ -217,18 +212,21 @@ public sealed partial class MirBorrowsTest
         var (declared, inner, value) = (string.Empty, Tray, $"Tray<Box<FILL>>.init({made})");
         foreach (var name in holders.Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
-            declared += $"struct {name}<C, U>\n    C is Carrier\n{Said}    C.(Carrier).Load is Box<U>\n    let inner: {inner}\n    public init(inner: {inner}) => self.inner = inner@move\n" +
+            declared += $"struct {name}<C is Carrier, U>\n{Said}    C.(Carrier).Load is Box<U>\n    let inner: {inner}\n    public init(inner: {inner}) => self.inner = inner@move\n" +
                 $"    public func open(self: Self) -> {Tray}\n        let me = self@move\n        return me.inner@move{(inner == Tray ? string.Empty : ".open()")}\n";
             (inner, value) = ($"{name}<C, U>", $"{name}<CART, FILL>.init({value})");
         }
 
         if (holders.Length == 0)
         {
-            declared = $"struct Desk<C, U>: {Tray}\n    C is Carrier\n{Said}    C.(Carrier).Load is Box<U>\n    public init(inner: {Tray}): base(inner.item@move) => ()\n";
+            declared = $"struct Desk<C is Carrier, U>: {Tray}\n{Said}    C.(Carrier).Load is Box<U>\n    public init(inner: {Tray}): base(inner.item@move) => ()\n";
             (inner, value) = ("Desk<C, U>", $"Desk<CART, FILL>.init({value})");
         }
 
-        var program = (WrittenLate("()", "Console.writeLine(shown)").Replace(".open()", (holders.Length == 0 ? string.Empty : ".open()") + ".item@move", StringComparison.Ordinal)
+        // A struct names its own Origins, `start` what its inputs say.
+        static string At(string text, string origins) => text.Replace("MARK", "Mark" + origins, StringComparison.Ordinal)
+            .Replace("FILL", "Fill" + origins, StringComparison.Ordinal).Replace("CART", "Cart" + origins, StringComparison.Ordinal);
+        var program = WrittenLate("()", "Console.writeLine(shown)").Replace(".open()", (holders.Length == 0 ? string.Empty : ".open()") + ".item@move", StringComparison.Ordinal)
             .Replace("variable@follow", $"variable.{place}@follow", StringComparison.Ordinal) + $$"""
             contract Sub
                 associate Part
@@ -238,20 +236,17 @@ public sealed partial class MirBorrowsTest
                 associate Label
             contract Carrier
                 associate Load
-            struct Wrap<X>
-                X is Sub
+            struct Wrap<X is Sub>
                 public let part: X.(Sub).Part
                 public init(part: X.(Sub).Part) => self.part = part@move
             struct Crate<E>
                 public let one: Option<E>
                 Self is Sub when E is Sub
                     associate Sub.Part is (E.(Sub).Part, i32)
-            struct Peek<X>
-                X is Iterator
+            struct Peek<X is Iterator>
                 public let first: X.(Iterator).Item
                 public init(first: X.(Iterator).Item) => self.first = first@move
-            struct Numbered<X>
-                X is Iterator
+            struct Numbered<X is Iterator>
                 Self is Iterator
                 associate Iterator.Item is (i32, X.(Iterator).Item)
                 public func next(self: uniq/Self) -> Option<(i32, X.(Iterator).Item)> => .None
@@ -274,14 +269,14 @@ public sealed partial class MirBorrowsTest
                 Self is Carrier
                 associate Carrier.Load is Box<FILL>
                 let earlier: Slice<ref{w}/string>{d}
-            open struct Tray<Q>
-                Q is Named
+            open struct Tray<Q is Named>
                 public let item: Q.(Named).Label
                 public init(item: Q.(Named).Label) => self.item = item@move
-            {{declared}}func start(lines: Slice<ref{origin w}/string>{origin d}, item: uniq{origin a}/ref{w}/string) -> {{inner.Replace("C, U", "CART, FILL", StringComparison.Ordinal)}}
-                return {{value}}
+            {{declared}}func start {origin w} (lines: Slice<ref{w}/string>, item: uniq/ref{w}/string) -> {{At(inner.Replace("C, U", "CART, FILL", StringComparison.Ordinal), "{a: item, w: w, d: lines.source}")}}
+                return {{At(value, "{a: item, w: w, d: lines.source}")}}
 
-            """).Replace("MARK", "Mark{a: a, w: w, d: d}", StringComparison.Ordinal).Replace("FILL", "Fill{a: a, w: w, d: d}", StringComparison.Ordinal).Replace("CART", "Cart{a: a, w: w, d: d}", StringComparison.Ordinal);
+            """;
+        program = At(program, "{a: a, w: w, d: d}");
         var ended = program.Replace("= given@ref", "= fallback@ref", StringComparison.Ordinal);
         Assert.Equal("6:9", Cells(program));
         Assert.Equal(string.Empty, Cells(ended));
@@ -292,19 +287,19 @@ public sealed partial class MirBorrowsTest
     // what a base keeps or a base of a base: nobody forgot a line, and what is written there is seen. Fail-before (Q-1929): left out as no Type, for which both programs ended in an exception; by an identity at a borrow
     // (the last two rows) the first was accepted and read freed memory. The base of a base in the row before them (PLAN G4383) is older than that.
     [Theory]
-    [InlineData("struct Hold<T, U>\n    T is i32\n    public let log: Last<Box<T, U>>\n    public init(log: Last<Box<T, U>>) => self.log = log@move\n", "Hold<i32, LENT>", "LOG", ".log.last")]
-    [InlineData("struct Hold<T, U, S>\n    T is i32\n    S is Sub\n    let other: Option<S.(Sub).Part> = .None\n    public let log: Last<Box<T, U>>\n    public init(log: Last<Box<T, U>>) => self.log = log@move\n", "Hold<i32, LENT, Note>", "LOG", ".log.last")]
-    [InlineData("struct Hold<T, U, V, S>\n    T is i32\n    S is Sub\n    let other: Option<S.(Sub).Part> = .None\n    let first: Option<V> = .None\n    public let log: Last<Box<T, U>>\n    public init(log: Last<Box<T, U>>) => self.log = log@move\n", "Hold<i32, LENT, uniq{a}/i32, Note>", "LOG", ".log.last")]
-    [InlineData("struct Hold<U, S>\n    S is Sub\n    let other: Option<S.(Sub).Part> = .None\n    public let log: Last<Box<i32, U>>\n    public init(log: Last<Box<i32, U>>) => self.log = log@move\n", "Hold<LENT, Note>", "LOG", ".log.last")]
-    [InlineData("struct Hold<T, U, S>\n    T is i32\n    S is Sub\n    let other: Option<S.(Sub).Part> = .None\n    public let log: Last<Box<T, U>>\n    public init(log: Last<Box<T, U>>) => self.log = log@move\nstruct Hall<T, U, S>\n    T is i32\n    S is Sub\n    public let hold: Hold<T, U, S>\n    public init(hold: Hold<T, U, S>) => self.hold = hold@move\n", "Hall<i32, LENT, Note>", "Hold<i32, LENT, Note>.init(LOG)", ".hold.log.last")]
-    [InlineData("struct Hold<T, U>\n    T is i32\n    alias Log = Last<Box<T, U>>\n    public let log: Log\n    public init(log: Log) => self.log = log@move\n", "Hold<i32, LENT>", "LOG", ".log.last")]
-    [InlineData("struct Hold<T, U>: Last<Box<T, U>>\n    T is i32\n    public init(last: U): base(last@move) => ()\n", "Hold<i32, LENT>", "item", ".last")]
-    [InlineData("struct Hold<T, U>\n    T is i32\n    public let log: Last<Crate<T, U>>\n    public init(log: Last<Crate<T, U>>) => self.log = log@move\n", "Hold<i32, LENT>", "Last<Crate<i32, LENT>>.init(item)", ".log.last")]
-    [InlineData("struct Hold<T, U>\n    T is i32\n    public let log: Deep<Box<T, Box<T, U>>>\n    public init(log: Deep<Box<T, Box<T, U>>>) => self.log = log@move\n", "Hold<i32, LENT>", "Deep<Box<i32, Box<i32, LENT>>>.init(item)", ".log.last")]
-    [InlineData("open struct Keep<K>\n    public let last: K\n    public init(last: K) => self.last = last@move\nopen struct Mid<Q>: Keep<Q.(Answers<i32>).Reply>\n    Q is Answers<i32>\n    public init(last: Q.(Answers<i32>).Reply): base(last@move) => ()\nstruct Hold<T, U>: Mid<Box<T, U>>\n    T is i32\n    public init(last: U): base(last@move) => ()\n", "Hold<i32, LENT>", "item", ".last")]
-    [InlineData("open struct Mid<T, U>: Last<Box<T, U>>\n    T is i32\n    public init(last: U): base(last@move) => ()\nstruct Hold<T, U>: Mid<T, U>\n    T is i32\n    public init(last: U): base(last@move) => ()\n", "Hold<i32, LENT>", "item", ".last")]
-    [InlineData("struct Near<Q> {origin y}\n    Q is Answers<ref{y}/i32>\n    public let last: Q.(Answers<ref{y}/i32>).Reply\n    public init(last: Q.(Answers<ref{y}/i32>).Reply) => self.last = last@move\nstruct Hold<T, U> {origin x}\n    T is ref{x}/i32\n    public let log: Near<Box<T, U>>{x}\n    public init(log: Near<Box<T, U>>{x}) => self.log = log@move\n", "Hold<ref{d}/i32, LENT>{d}", "Near<Box<ref{d}/i32, LENT>>{d}.init(item)", ".log.last")]
-    [InlineData("open struct Keep<K>\n    public let last: K\n    public init(last: K) => self.last = last@move\nopen struct Mid<Q> {origin y}: Keep<Q.(Answers<ref{y}/i32>).Reply>\n    Q is Answers<ref{y}/i32>\n    public init(last: Q.(Answers<ref{y}/i32>).Reply): base(last@move) => ()\nstruct Hold<T, U> {origin x}: Mid<Box<T, U>>{x}\n    T is ref{x}/i32\n    public init(last: U): base(last@move) => ()\n", "Hold<ref{d}/i32, LENT>{d}", "item", ".last")]
+    [InlineData("struct Hold<T is i32, U>\n    public let log: Last<Box<T, U>>\n    public init(log: Last<Box<T, U>>) => self.log = log@move\n", "Hold<i32, LENT>", "LOG", ".log.last")]
+    [InlineData("struct Hold<T is i32, U, S is Sub>\n    let other: Option<S.(Sub).Part> = .None\n    public let log: Last<Box<T, U>>\n    public init(log: Last<Box<T, U>>) => self.log = log@move\n", "Hold<i32, LENT, Note>", "LOG", ".log.last")]
+    [InlineData("struct Hold<T is i32, U, V, S is Sub>\n    let other: Option<S.(Sub).Part> = .None\n    let first: Option<V> = .None\n    public let log: Last<Box<T, U>>\n    public init(log: Last<Box<T, U>>) => self.log = log@move\n", "Hold<i32, LENT, uniq{item}/i32, Note>", "LOG", ".log.last")]
+    [InlineData("struct Hold<U, S is Sub>\n    let other: Option<S.(Sub).Part> = .None\n    public let log: Last<Box<i32, U>>\n    public init(log: Last<Box<i32, U>>) => self.log = log@move\n", "Hold<LENT, Note>", "LOG", ".log.last")]
+    [InlineData("struct Hold<T is i32, U, S is Sub>\n    let other: Option<S.(Sub).Part> = .None\n    public let log: Last<Box<T, U>>\n    public init(log: Last<Box<T, U>>) => self.log = log@move\nstruct Hall<T is i32, U, S is Sub>\n    public let hold: Hold<T, U, S>\n    public init(hold: Hold<T, U, S>) => self.hold = hold@move\n", "Hall<i32, LENT, Note>", "Hold<i32, LENT, Note>.init(LOG)", ".hold.log.last")]
+    [InlineData("struct Hold<T is i32, U>\n    alias Log = Last<Box<T, U>>\n    public let log: Log\n    public init(log: Log) => self.log = log@move\n", "Hold<i32, LENT>", "LOG", ".log.last")]
+    [InlineData("struct Hold<T is i32, U>: Last<Box<T, U>>\n    public init(last: U): base(last@move) => ()\n", "Hold<i32, LENT>", "item", ".last")]
+    [InlineData("struct Hold<T is i32, U>\n    public let log: Last<Crate<T, U>>\n    public init(log: Last<Crate<T, U>>) => self.log = log@move\n", "Hold<i32, LENT>", "Last<Crate<i32, LENT>>.init(item)", ".log.last")]
+    [InlineData("struct Hold<T is i32, U>\n    public let log: Deep<Box<T, Box<T, U>>>\n    public init(log: Deep<Box<T, Box<T, U>>>) => self.log = log@move\n", "Hold<i32, LENT>", "Deep<Box<i32, Box<i32, LENT>>>.init(item)", ".log.last")]
+    [InlineData("open struct Keep<K>\n    public let last: K\n    public init(last: K) => self.last = last@move\nopen struct Mid<Q is Answers<i32>>: Keep<Q.(Answers<i32>).Reply>\n    public init(last: Q.(Answers<i32>).Reply): base(last@move) => ()\nstruct Hold<T is i32, U>: Mid<Box<T, U>>\n    public init(last: U): base(last@move) => ()\n", "Hold<i32, LENT>", "item", ".last")]
+    [InlineData("open struct Mid<T is i32, U>: Last<Box<T, U>>\n    public init(last: U): base(last@move) => ()\nstruct Hold<T is i32, U>: Mid<T, U>\n    public init(last: U): base(last@move) => ()\n", "Hold<i32, LENT>", "item", ".last")]
+    [InlineData("struct Near<Q is Answers<ref{y}/i32>> {origin y}\n    public let last: Q.(Answers<ref{y}/i32>).Reply\n    public init(last: Q.(Answers<ref{y}/i32>).Reply) => self.last = last@move\nstruct Hold<T is ref{x}/i32, U> {origin x}\n    public let log: Near<Box<T, U>>{x}\n    public init(log: Near<Box<T, U>>{x}) => self.log = log@move\n", "Hold<ref{lines.source}/i32, LENT>{lines.source}", "Near<Box<ref{lines.source}/i32, LENT>>{lines.source}.init(item)", ".log.last")]
+    [InlineData("open struct Keep<K>\n    public let last: K\n    public init(last: K) => self.last = last@move\nopen struct Mid<Q is Answers<ref{y}/i32>> {origin y}: Keep<Q.(Answers<ref{y}/i32>).Reply>\n    public init(last: Q.(Answers<ref{y}/i32>).Reply): base(last@move) => ()\nstruct Hold<T is ref{x}/i32, U> {origin x}: Mid<Box<T, U>>{x}\n    public init(last: U): base(last@move) => ()\n", "Hold<ref{lines.source}/i32, LENT>{lines.source}", "item", ".last")]
     public void APartThatADeclaredSubjectGivesIsKept(string holder, string whole, string made, string read)
     {
         var program = (WrittenLate("()", "Console.writeLine(shown)").Replace(".open()", read + "@move", StringComparison.Ordinal) + $$"""
@@ -315,12 +310,10 @@ public sealed partial class MirBorrowsTest
             struct Note
                 Self is Sub
                 associate Sub.Part is i32
-            open struct Last<Q>
-                Q is Answers<i32>
+            open struct Last<Q is Answers<i32>>
                 public let last: Q.(Answers<i32>).Reply
                 public init(last: Q.(Answers<i32>).Reply) => self.last = last@move
-            struct Deep<Q>
-                Q is Answers<i32>
+            struct Deep<Q is Answers<i32>>
                 Q.(Answers<i32>).Reply is Answers<i32>
                 public let last: Q.(Answers<i32>).Reply.(Answers<i32>).Reply
                 public init(last: Q.(Answers<i32>).Reply.(Answers<i32>).Reply) => self.last = last@move
@@ -330,10 +323,10 @@ public sealed partial class MirBorrowsTest
                 public init() => ()
             struct Crate<E, F>: Box<E, F>
                 public init(): base() => ()
-            {{holder}}func start(lines: Slice<ref{origin w}/string>{origin d}, item: uniq{origin a}/ref{w}/string) -> {{whole}}
+            {{holder}}func start {origin w} (lines: Slice<ref{w}/string>, item: uniq/ref{w}/string) -> {{whole}}
                 return {{whole}}.init({{made}})
 
-            """).Replace("LOG", "Last<Box<i32, LENT>>.init(item)", StringComparison.Ordinal).Replace("LENT", "uniq{a}/ref{w}/string", StringComparison.Ordinal);
+            """).Replace("LOG", "Last<Box<i32, LENT>>.init(item)", StringComparison.Ordinal).Replace("LENT", "uniq{item}/ref{w}/string", StringComparison.Ordinal);
         Assert.Equal("6:9", Cells(program));
         Assert.Equal(string.Empty, Cells(program.Replace("= given@ref", "= fallback@ref", StringComparison.Ordinal)));
     }
@@ -365,8 +358,7 @@ public sealed partial class MirBorrowsTest
                         let item = (*store)@move
                         Raw.release(store)
                         return item
-            struct Desk<C>
-                C is Work
+            struct Desk<C is Work>
                 let kind: C
                 let item: C.Store
                 public init(kind: C, item: C.Item)
@@ -375,8 +367,8 @@ public sealed partial class MirBorrowsTest
                 public func open(self: Self) -> C.Item
                     let me = self@move
                     return me.kind.take(me.item@move)
-            func start(lines: Slice<ref{origin w}/string>{origin d}, item: uniq{origin a}/ref{w}/string) -> Desk<Fill{a: a, w: w, d: d}>
-                return Desk<Fill{a: a, w: w, d: d}>.init(Fill{a: a, w: w, d: d}.init(lines), item)
+            func start {origin w} (lines: Slice<ref{w}/string>, item: uniq/ref{w}/string) -> Desk<Fill{a: item, w: w, d: lines.source}>
+                return Desk<Fill{a: item, w: w, d: lines.source}>.init(Fill{a: item, w: w, d: lines.source}.init(lines), item)
             """;
         Assert.Equal("6:9", Cells(WrittenLate("()", "Console.writeLine(shown)") + declarations));
         Assert.Equal(string.Empty, Cells(WrittenLate("Console.writeLine(shown)", "()") + declarations));
@@ -404,14 +396,13 @@ public sealed partial class MirBorrowsTest
                 associate Check.Item is ref{w}/string
                 let isGood: (ref{w}/string) -> bool
                 public init(isGood: (ref{w}/string) -> bool) => self.isGood = isGood@move
-            struct Task<C>
-                C is Check
+            struct Task<C is Check>
             {{field}}    public let item: C.Item
                 public init(check: C, item: C.Item)
                     {{set}}
                     self.item = item@move
             func isEmpty(line: ref/string) -> bool => line@follow == ""
-            func checkLine(line: ref{origin w}/string) -> Task<ByLine{w}> => Task<ByLine{w}>.init(ByLine{w}.init(isEmpty), line)
+            func checkLine(line: ref/string) -> Task<ByLine{line}> => Task<ByLine{line}>.init(ByLine{line}.init(isEmpty), line)
             """;
         Assert.Equal("5:9", Cells(Main("do", "    ")));
         Assert.Equal(string.Empty, Cells(Main("()", string.Empty)));
@@ -586,15 +577,14 @@ public sealed partial class MirBorrowsTest
             associate Check.Key is i32
             public let isGood: (ref{w}/string) -> bool
             public init(isGood: (ref{w}/string) -> bool) => self.isGood = isGood@move
-        struct Task<C>
-            C is Check
+        struct Task<C is Check>
             public let check: C
             public let key: C.Key
             public init(check: C, key: C.Key)
                 self.check = check@move
                 self.key = key@move
         func isEmpty(line: ref/string) -> bool => line@follow == ""
-        func taskFor(line: ref{origin w}/string, key: i32) -> Task<ByLine{w}> => Task<ByLine{w}>.init(ByLine{w}.init(isEmpty), key)
+        func taskFor(line: ref/string, key: i32) -> Task<ByLine{line}> => Task<ByLine{line}>.init(ByLine{line}.init(isEmpty), key)
         """)]
     [InlineData("""
         contract Job
@@ -606,15 +596,14 @@ public sealed partial class MirBorrowsTest
             associate Job.Item is string
             public let all: uniq{m}/Array<T>
             public init(all: uniq{m}/Array<T>) => self.all = all
-        struct Desk<J> {origin a}
-            J is Job
+        struct Desk<J is Job> {origin a}
             public let job: J
             public let item: ref{a}/J.Item
             public init(job: J, item: ref{a}/J.Item)
                 self.job = job@move
                 self.item = item
-        func start(all: uniq{origin m}/Array<Check<ref{origin w}/string>>, item: ref{origin a}/string) -> Desk<Checks<Check<ref{w}/string>>{m}>{a}
-            return Desk<Checks<Check<ref{w}/string>>{m}>{a}.init(Checks<Check<ref{w}/string>>{m}.init(all), item)
+        func start {origin w} (all: uniq/Array<Check<ref{w}/string>>, item: ref/string) -> Desk<Checks<Check<ref{w}/string>>{all}>{item}
+            return Desk<Checks<Check<ref{w}/string>>{all}>{item}.init(Checks<Check<ref{w}/string>>{all}.init(all), item)
         public func main()
             let next = "next \(1)"
             var all = Array<Check<ref{static}/string>>.init(capacity: 2)
@@ -632,8 +621,7 @@ public sealed partial class MirBorrowsTest
             associate Job.Item is string
             public let tell: (ref/T) -> ()
             public init(tell: (ref/T) -> ()) => self.tell = tell@move
-        struct Desk<J>
-            J is Job
+        struct Desk<J is Job>
             public let job: J
             public let item: J.Item
             public init(job: J, item: J.Item)
@@ -653,9 +641,9 @@ public sealed partial class MirBorrowsTest
     // Whatever the conditions of a conformance name, an Origin that its contract names or one that a premise relates, the declaration's own Constraint says that it holds:
     // the item is what the associated Type says (6:9, as in the first).
     [Theory]
-    [InlineData("Work<X>", "Work<ref{w}/string>", "C, X", "C.(Work<X>).Item", "Desk<Fill{a: a, w: w, d: d}, ref{w}/string>", "")]
-    [InlineData("Work", "Work", "C", "C.Item", "Desk<Fill{a: a, w: w, d: d}>", "    d outlives a\n")]
-    public void AStoredProjectionIsReadWhateverItsConformanceNames(string contract, string given, string parameters, string item, string desk, string premise)
+    [InlineData("Work<X>", "Work<ref{w}/string>", "C is Work<X>, X", "C.(Work<X>).Item", "Desk<Fill{a: item, w: w, d: lines.source}, ref{w}/string>", "", "")]
+    [InlineData("Work", "Work", "C is Work", "C.Item", "Desk<Fill{a: item, w: w, d: lines.source}>", "    d outlives a\n", "    lines.source outlives item\n")]
+    public void AStoredProjectionIsReadWhateverItsConformanceNames(string contract, string given, string parameters, string item, string desk, string premise, string stated)
     {
         var declarations = $$"""
             contract {{contract}}
@@ -666,7 +654,6 @@ public sealed partial class MirBorrowsTest
                 let earlier: Slice<ref{w}/string>{d}
                 public init(earlier: Slice<ref{w}/string>{d}) => self.earlier = earlier
             struct Desk<{{parameters}}>
-                C is {{contract}}
                 let kind: C
                 let item: {{item}}
                 public init(kind: C, item: {{item}})
@@ -675,8 +662,8 @@ public sealed partial class MirBorrowsTest
                 public func open(self: Self) -> {{item}}
                     let me = self@move
                     return me.item@move
-            func start(lines: Slice<ref{origin w}/string>{origin d}, item: uniq{origin a}/ref{w}/string) -> {{desk}}
-            {{premise}}    return {{desk}}.init(Fill{a: a, w: w, d: d}.init(lines), item)
+            func start {origin w} (lines: Slice<ref{w}/string>, item: uniq/ref{w}/string) -> {{desk}}
+            {{stated}}    return {{desk}}.init(Fill{a: item, w: w, d: lines.source}.init(lines), item)
             """;
         Assert.Equal("6:9", Cells(WrittenLate("()", "Console.writeLine(shown)") + declarations));
         Assert.Equal(string.Empty, Cells(WrittenLate("Console.writeLine(shown)", "()") + declarations));
@@ -686,24 +673,24 @@ public sealed partial class MirBorrowsTest
     // view and one more row puts nothing there, whether a function that the view keeps names the row, the table or neither. By Type arguments (`R`) the row is as free; but
     // where no Field names the table, it stands where the view stands, and the view may keep what comes at its Origin (8:9).
     [Theory]
-    [InlineData("<C>", "rows: Slice<C.Row>{o}", "", "<Self>", "all.slice()", "<C>(w: Good<C>, like: ref/C.Row)", "")]
-    [InlineData("<C>", "rows: Slice<C.Row>{o}", "((ref/C.Row) -> bool)", "<Self>", "all.slice()", "<C>(w: Good<C>, like: ref/C.Row)", "")]
-    [InlineData("<C>", "rows: Slice<C.Row>{o}", "((ref/C) -> bool)", "<Self>", "all.slice()", "<C>(w: Good<C>, like: ref/C.Row)", "")]
-    [InlineData("<C>", "rows: Loan<ref{o}/C.Row>", "", "<Self>", "Loan.init(self@follow.all[0]@ref)", "<C>(w: Good<C>, like: ref/C.Row)", "")]
-    [InlineData("<C, R>", "rows: Loan<ref{o}/R>", "", "<Self, ref{n}/string>", "Loan.init(self@follow.all[0]@ref)", "<C, R>(w: Good<C, R>, like: ref/R)", "")]
-    [InlineData("<C, R>", "rows: Loan<ref{o}/R>", "", "<Self, ref{n}/string>", "Loan.init(self@follow.all[0]@ref)", "<C>(w: Good<C, C.Row>, like: ref/C.Row)", "8:9")]
+    [InlineData("<C is Table>", "rows: Slice<C.Row>{o}", "", "<Self>", "all.slice()", "<C is Table>(w: Good<C>, like: ref/C.Row)", "")]
+    [InlineData("<C is Table>", "rows: Slice<C.Row>{o}", "((ref/C.Row) -> bool)", "<Self>", "all.slice()", "<C is Table>(w: Good<C>, like: ref/C.Row)", "")]
+    [InlineData("<C is Table>", "rows: Slice<C.Row>{o}", "((ref/C) -> bool)", "<Self>", "all.slice()", "<C is Table>(w: Good<C>, like: ref/C.Row)", "")]
+    [InlineData("<C is Table>", "rows: Loan<ref{o}/C.Row>", "", "<Self>", "Loan.init(self@follow.all[0]@ref)", "<C is Table>(w: Good<C>, like: ref/C.Row)", "")]
+    [InlineData("<C is Table, R>", "rows: Loan<ref{o}/R>", "", "<Self, ref{n}/string>", "Loan.init(self@follow.all[0]@ref)", "<C is Table, R>(w: Good<C, R>, like: ref/R)", "")]
+    [InlineData("<C is Table, R>", "rows: Loan<ref{o}/R>", "", "<Self, ref{n}/string>", "Loan.init(self@follow.all[0]@ref)", "<C is Table>(w: Good<C, C.Row>, like: ref/C.Row)", "8:9")]
     public void AViewOfStoredProjectionsKeepsNothing(string parameters, string rows, string function, string arguments, string made, string many, string conflict)
     {
         var (field, input, set, asked, passed) = function.Length == 0 ? (string.Empty, string.Empty, string.Empty, string.Empty, string.Empty)
             : ($"    public let test: ref{{o}}/{function}\n", $", test: ref{{o}}/{function}", "        self.test = test\n",
-                $", test: ref{{q}}/{function.Replace("C.Row", "ref{n}/string", StringComparison.Ordinal).Replace("ref/C)", "ref/Self)", StringComparison.Ordinal)}", ", test");
+                $", test: ref{{self}}/{function.Replace("C.Row", "ref{n}/string", StringComparison.Ordinal).Replace("ref/C)", "ref/Self)", StringComparison.Ordinal)}", ", test");
         var row = function.Contains("Row", StringComparison.Ordinal);
         var source = $$"""
             public func main()
                 let a = "ann \(1)"
                 var names = Names.init()
                 names.all.append(a@ref)
-                {{(function.Length == 0 ? "()" : row ? "let test: (ref/ref{origin p}/string) -> bool = isLong" : "let test: (ref/Names{origin p}) -> bool = isFull")}}
+                {{(function.Length == 0 ? "()" : row ? "let test: (ref/ref/string) -> bool = isLong" : "let test: (ref/Names) -> bool = isFull")}}
                 let w = names.good({{(function.Length == 0 ? string.Empty : "test@ref")}})
                 do
                     let c = "ann \(1)"
@@ -717,18 +704,16 @@ public sealed partial class MirBorrowsTest
                 associate Table.Row is ref{n}/string
                 public var all: Array<ref{n}/string>
                 public init() => self.all = []
-                public func good(self: ref{origin q}/Self{{asked}}) -> Good{{arguments}}{q} => Good{{arguments}}.init({{(made == "all.slice()" ? "self@follow." + made : made)}}{{passed}})
+                public func good(self: ref/Self{{asked}}) -> Good{{arguments}}{self} => Good{{arguments}}.init({{(made == "all.slice()" ? "self@follow." + made : made)}}{{passed}})
             struct Good{{parameters}} {origin o}
-                C is Table
                 Self is Copy
                 public let {{rows}}
             {{field}}    public init({{rows}}{{input}})
                     self.rows = rows
-            {{set}}func isLong(line: ref/ref{origin p}/string) -> bool => line@follow@follow != ""
+            {{set}}func isLong(line: ref/ref/string) -> bool => line@follow@follow != ""
             func isFull(names: ref/Names) -> bool => names.all.length > 0
             func look<T>(value: ref/T) => ()
             func many{{many}} -> i32
-                C is Table
                 return 1
             """;
         Assert.Equal(conflict, Cells(source));
@@ -758,15 +743,13 @@ public sealed partial class MirBorrowsTest
                 let name: ref{n}/string
                 public init(name: ref{n}/string) => self.name = name
                 public func take(self: ref/Self) -> ref{self.n}/string => self.name
-            struct Desk<C> {origin o}
-                C is Source
+            struct Desk<C is Source> {origin o}
                 public let owner: ref{o}/C
                 public var item: C.Item
                 public init(owner: ref{o}/C, item: C.Item)
                     self.owner = owner
                     self.item = item@move
-            func fill<C>(desk: uniq/Desk<C>, other: ref/C)
-                C is Source
+            func fill<C is Source>(desk: uniq/Desk<C>, other: ref/C)
                 desk.item = other.take()
             """));
 
@@ -789,15 +772,14 @@ public sealed partial class MirBorrowsTest
             associate Check.Sample is ref{w}/string
             public let isGood: (ref{w}/string) -> bool
             public init(isGood: (ref{w}/string) -> bool) => self.isGood = isGood@move
-        struct Counted<C>
-            C is Check
+        struct Counted<C is Check>
             public let check: C
             public var sample: C.Sample
             public init(check: C, sample: C.Sample)
                 self.check = check@move
                 self.sample = sample@move
         func isEmpty(line: ref/string) -> bool => line@follow == ""
-        func ask(counted: uniq/Counted<ByLine{origin w}>, line: ref{w}/string) -> bool
+        func ask {origin w} (counted: uniq/Counted<ByLine{w}>, line: ref{w}/string) -> bool
             counted.sample = line
             return counted.check.isGood(line)
         """,
@@ -822,20 +804,18 @@ public sealed partial class MirBorrowsTest
             public init(left: ref{a}/string, right: ref{b}/string)
                 self.left = left
                 self.right = right
-        struct Desk<C>
-            C is Source
+        struct Desk<C is Source>
             public let owner: C
             public var item: C.Item
             public init(owner: C, item: C.Item)
                 self.owner = owner@move
                 self.item = item@move
-        func lay(desk: uniq/Desk<Either{a: origin a, b: origin b}>, line: ref{a and b}/string) -> () => desk.item = line
+        func lay {origin a, origin b} (desk: uniq/Desk<Either{a: a, b: b}>, line: ref{a and b}/string) -> () => desk.item = line
         """,
         "6:9")]
     [InlineData(
         """
-        func run<S>(style: ref/S) -> ()
-            S is Style
+        func run<S is Style>(style: ref/S) -> ()
             let first = "first \(1)"
             var shown = first@ref
             let lines = [first@ref]
@@ -847,29 +827,27 @@ public sealed partial class MirBorrowsTest
         contract Style
             associate Slot{origin a, origin o}
                 o outlives a
-            func open(self: ref/Self, slot: uniq{origin a}/ref{origin o}/string) -> Self.Slot{a, o}
-            func write(self: ref/Self, slot: Self.Slot{origin a, origin o}, line: ref{o}/string) -> ()
-        struct Page<S> {origin a, origin o, origin k}
-            S is Style
+            func open {origin o} (self: ref/Self, slot: uniq/ref{o}/string) -> Self.Slot{slot, o}
+            func write {origin a, origin o} (self: ref/Self, slot: Self.Slot{a, o}, line: ref{o}/string) -> ()
+        struct Page<S is Style> {origin a, origin o, origin k}
             public let lines: Slice<ref{o}/string>{k}
             public let slot: S.Slot{a, o}
             public init(lines: Slice<ref{o}/string>{k}, slot: S.Slot{a, o})
                 self.lines = lines
                 self.slot = slot@move
-        func write<S>(page: Page<S>{a: origin a, o: origin o, k: origin k}, style: ref/S, line: ref{o}/string) -> ()
-            S is Style
+        func write<S is Style> {origin o} (page: Page<S>{o: o}, style: ref/S, line: ref{o}/string) -> ()
             let me = page@move
             style.write(me.slot@move, line)
         public func main() => ()
         """,
-        "7:9")]
+        "6:9")]
     public void ACallMayLeaveALoanAtAStoredProjection(string source, string conflict) => Assert.Equal(conflict, Cells(source));
 
     // What only a destruction reads is read: an item whose `drop` shows its line, and a holder whose own `drop` shows its item. The line is written anew, or has ended, before the
     // holder is destroyed (4:5); in the twin it is not.
     [Theory]
-    [InlineData("Loud{w}", "Loud{w}.init(line)", "", "line = \"other \\(2)\"", "4:5")]
-    [InlineData("Loud{w}", "Loud{w}.init(line)", "", "()", "")]
+    [InlineData("Loud{w}", "Loud{line}.init(line)", "", "line = \"other \\(2)\"", "4:5")]
+    [InlineData("Loud{w}", "Loud{line}.init(line)", "", "()", "")]
     [InlineData("ref{w}/string", "line", "    drop => C.show(self.sample@ref)\n", "line = \"other \\(2)\"", "4:5")]
     [InlineData("ref{w}/string", "line", "    drop => C.show(self.sample@ref)\n", "()", "")]
     public void AStoredProjectionIsReadByADestruction(string sample, string made, string drop, string then, string conflict)
@@ -887,8 +865,7 @@ public sealed partial class MirBorrowsTest
                 let isGood: (ref{w}/string) -> bool
                 public init(isGood: (ref{w}/string) -> bool) => self.isGood = isGood@move
                 public func show(sample: ref/{{sample}}) -> () => ()
-            struct Sampled<C>
-                C is Check
+            struct Sampled<C is Check>
                 let check: C
                 let sample: C.Sample
                 public init(check: C, sample: C.Sample)
@@ -899,7 +876,7 @@ public sealed partial class MirBorrowsTest
                 public init(line: ref{w}/string) => self.line = line
                 drop => Console.writeLine(self.line)
             func isEmpty(line: ref/string) -> bool => line@follow == ""
-            func sampledBy(line: ref{origin w}/string) -> Sampled<ByLine{w}> => Sampled<ByLine{w}>.init(ByLine{w}.init(isEmpty), {{made}})
+            func sampledBy(line: ref/string) -> Sampled<ByLine{line}> => Sampled<ByLine{line}>.init(ByLine{line}.init(isEmpty), {{made}})
             """));
 
     // SPEC 8.15.3: a chain of 70 works, each a borrow of the next, has an end, and whether a Type leads to one is a fact of the Type: asked first at the top of the chain (`look`) or in
@@ -915,7 +892,7 @@ public sealed partial class MirBorrowsTest
         string Lines(int count, Func<int, string> line) => string.Concat(Enumerable.Range(0, count).Select(line));
         var source = "public func main()\n    var line = \"first \\(1)\"\n" + Lines(last + 1, static i => $"    let l{last - i} = Link<Step{last - i}>.Of({(i == 0 ? "line" : $"l{last - i + 1}")}@ref)\n") +
             $"    {(late ? "line = \"second \\(2)\"" : "()")}\n    look(l{first}@ref)\n    let x0 = l0@ref\n" + Lines(last, static i => $"    let x{i + 1} = match x{i}\n        .Of(let next) => next@follow\n") +
-            $"    match x{last}\n        .Of(let shown) => Console.writeLine(shown@follow)\nfunc look(value: ref/Link<Step{first}>) => ()\ncontract Work\n    associate Item\nenum Link<C>\n    C is Work\n    Of(C.Item)\n" +
+            $"    match x{last}\n        .Of(let shown) => Console.writeLine(shown@follow)\nfunc look(value: ref/Link<Step{first}>) => ()\ncontract Work\n    associate Item\nenum Link<C is Work>\n    Of(C.Item)\n" +
             Lines(last + 1, static i => $"struct Step{i} {{origin w, origin d}}\n    Self is Work\n    associate Work.Item is {(i == last ? "ref{w}/string" : $"ref{{d}}/Link<Step{i + 1}{{w: w, d: d}}>")}\n    let isGood: (ref{{w}}/string) -> bool\n");
         Assert.Equal(late ? "74:5" : string.Empty, Cells(source));
     }
@@ -937,8 +914,7 @@ public sealed partial class MirBorrowsTest
             {{fill}}
                 Self is Work
                 associate Work.Item is Option<rc/Grow<Fill<{{next}}>>>
-            struct Grow<C>
-                C is Work
+            struct Grow<C is Work>
                 let item: C.Item
                 public init(item: C.Item) => self.item = item@move
                 public func isEmpty(self: ref/Self) -> bool => true
@@ -977,8 +953,7 @@ public sealed partial class MirBorrowsTest
                 associate Kind.Next is ref{d}/Node<Turn{a: b, b: c, c: a, d: d}>
                 associate Kind.Other is ref{d}/Node<Turn{a: b, b: a, c: c, d: d}>
                 let isGood: (ref{a}/string, ref{b}/string, ref{c}/string) -> bool
-            struct Node<K>
-                K is Kind
+            struct Node<K is Kind>
                 public let line: K.Line
                 public let next: Option<K.Next>
                 public let other: Option<K.Other>
@@ -1000,24 +975,23 @@ public sealed partial class MirBorrowsTest
         string Places(Func<int, string> origin) => string.Join(", ", Enumerable.Range(0, count).Select(i => $"a{i}: {origin(i)}"));
         var turned = Places(i => Array.FindLastIndex(starts, x => x <= i) is var c ? $"a{starts[c] + ((i - starts[c] + 1) % circles[c])}" : string.Empty);
         var held = $"Node<Fill{{{Places(i => i < count - 1 ? $"a{i}" : "static")}}}>";
-        var given = $"Node<Fill{{{Places(i => i < count - 1 ? $"origin a{i}" : "static")}}}>";
+        string Header(int origins) => string.Join(", ", Enumerable.Range(0, origins).Select(static i => $"origin a{i}"));
         Assert.Equal(string.Empty, Cells($$"""
             public func main() => ()
             contract Kind
                 associate Left
                 associate Right
-            struct Fill {{{string.Join(", ", Enumerable.Range(0, count).Select(static i => $"origin a{i}"))}}}
+            struct Fill {{{Header(count)}}}
                 Self is Kind
                 associate Kind.Left is Option<rc/Node<Fill{{{Places(static i => $"a{(i < 2 ? 1 - i : i)}")}}}>>
                 associate Kind.Right is Option<rc/Node<Fill{{{turned}}}>>
                 let lines: ({{string.Join(", ", Enumerable.Range(0, count).Select(static i => $"ref{{a{i}}}/string"))}})
-            struct Node<K>
-                K is Kind
+            struct Node<K is Kind>
                 public let kind: K
                 public let left: K.Left
                 public let right: K.Right
-            func pass(node: Node<Fill{{{Places(static i => $"origin a{i}")}}}>, line: ref{a0}/string) -> Node<Fill{{{Places(static i => $"a{i}")}}}> => node@move
-            func again(node: {{given}}, line: ref{a0}/string) -> {{held}}
+            func pass {{{Header(count)}}} (node: Node<Fill{{{Places(static i => $"a{i}")}}}>, line: ref{a0}/string) -> Node<Fill{{{Places(static i => $"a{i}")}}}> => node@move
+            func again {{{Header(count - 1)}}} (node: {{held}}, line: ref{a0}/string) -> {{held}}
                 var held = node@move
                 let other = held@move
                 held = other@move
@@ -1056,8 +1030,7 @@ public sealed partial class MirBorrowsTest
             {{Columns}}struct Shelf<T>
                 public let one: T
                 public init(one: T) => self.one = one@move
-            struct Scan<X> {origin n}
-                X is Left<ref{n}/string>
+            struct Scan<X is Left<ref{n}/string>> {origin n}
                 Self is Addable<i32>
                 associate Addable<i32>.Output is i32
                 let cursor: X.(Column<ref{n}/string>).Cursor
@@ -1071,21 +1044,20 @@ public sealed partial class MirBorrowsTest
     // SPEC 8.2.3, 15.6.1 (PLAN G4280): the scan is made in the body that uses it, from a name that lives for the whole program, at either side of the table. One of a name that does not
     // has the record of the relation that it lacks, at the argument. It is so where the scan makes another one of its own Type, too.
     [Theory]
-    [InlineData("Left", "ref{static}/string, ref{a}/string", "scan + 1", "3:74")]
-    [InlineData("Right", "ref{a}/string, ref{static}/string", "scan + 1", "3:74")]
-    [InlineData("Left", "ref{static}/string, ref{a}/string", "-scan", "3:74")]
-    [InlineData("Left", "ref{static}/string, ref{a}/string", "if scan == OTHER => 1 else => 0", "3:74")]
+    [InlineData("Left", "ref{static}/string, ref{note}/string", "scan + 1", "3:77")]
+    [InlineData("Right", "ref{note}/string, ref{static}/string", "scan + 1", "3:77")]
+    [InlineData("Left", "ref{static}/string, ref{note}/string", "-scan", "3:77")]
+    [InlineData("Left", "ref{static}/string, ref{note}/string", "if scan == OTHER => 1 else => 0", "3:77")]
     [InlineData("Left", "ref{static}/string, ref{static}/string", "scan + 1", "3:79")]
     public void AScanMadeInTheBodyHoldsWhatItsSideGives(string side, string columns, string used, string at)
     {
         string Made(string given) => $"Scan<Table<{columns}>>.init(.Some({given}))";
         string Program(string given) => $$"""
             public func main() => ()
-            func count(name: ref{static}/string, note: ref{origin a}/string) -> i32
+            func count(name: ref{static}/string, note: ref/string) -> i32
                 let scan = {{Made(given)}}
                 return {{used.Replace("OTHER", Made("name"), StringComparison.Ordinal)}}
-            {{Columns}}struct Scan<X>
-                X is {{side}}<ref{static}/string>
+            {{Columns}}struct Scan<X is {{side}}<ref{static}/string>>
                 X.(Column<ref{static}/string>).Cursor is Copy
                 Self is Addable<i32>
                 associate Addable<i32>.Output is i32

@@ -70,14 +70,14 @@ public sealed partial class MirBorrowsTest
                 self.a = a
                 self.b = b
             drop => self.a@follow@swap(self.b@follow@uniq)
-        func make(p: uniq{origin e}/ref{e}/i32, q: uniq{origin f}/ref{f}/i32) -> Option<Both{e: e, f: f}>
+        func make {origin e, origin f} (p: uniq{e}/ref{e}/i32, q: uniq{f}/ref{f}/i32) -> Option<Both{e: e, f: f}>
             return .Some(Both.init(p, q))
         enum Pointers {origin e}
             Two(uniq{e}/ref{e}/i32, uniq{e}/ref{e}/i32)
             None
-        func lend(slot: uniq{origin s}/ref{origin a}/i32) -> uniq{s}/ref{a}/i32 => slot
-        func two<T>(h: uniq{origin m}/T, i: uniq{m}/T) -> (uniq{m}/T, uniq{m}/T) => (h@move, i@move)
-        func same(slot: ref{origin a}/ref{a}/i32) -> ref{a}/i32 => slot@follow
+        func lend {origin a} (slot: uniq/ref{a}/i32) -> uniq{slot}/ref{a}/i32 => slot
+        func two<T> {origin m} (h: uniq{m}/T, i: uniq{m}/T) -> (uniq{m}/T, uniq{m}/T) => (h@move, i@move)
+        func same {origin a} (slot: ref{a}/ref{a}/i32) -> ref{a}/i32 => slot@follow
         func give<T>(x: T) -> T => x@move
         func use<T>(value: T) => ()
 
@@ -95,7 +95,7 @@ public sealed partial class MirBorrowsTest
             Records(
                 "struct Row {origin w, origin v}\n    w outlives v\n    public var s: ref{w}/i32\n    public var n: Option<uniq{v}/ref{w}/i32>\n" +
                 "    public init(s: ref{w}/i32)\n        self.s = s\n        self.n = .None\n" +
-                "func knot(r: uniq{origin w}/ref{w}/i32, t: ref{w}/i32) => r@follow = t\nfunc see<T>(t: ref/T) -> i32 => 1\n" +
+                "func knot {origin w} (r: uniq{w}/ref{w}/i32, t: ref{w}/i32) => r@follow = t\nfunc see<T>(t: ref/T) -> i32 => 1\n" +
                 "public func main()\n    let one: i32 = 1\n    let two: i32 = 2\n    var x = Row.init(one@ref)\n    knot(x.s@uniq, two@ref)\n" + uses));
 
     // Per row of the groups' table: what each position of f's locals reaches. a and b are `ref/i32` locals of f.
@@ -132,15 +132,15 @@ public sealed partial class MirBorrowsTest
     [InlineData("", "", "var p = Ed.init(a@uniq)\n    var q = Ed.init(b@uniq)\n    let r = if flag => p@uniq else => q@uniq", "p: #1*; q: #1*; r: r.0 | #1*")]
 
     // A parameter: E, but at a storage of its own.
-    [InlineData("", "x: uniq/ref{origin k}/i32", "let p = a@uniq\n    let q = x@follow@uniq", "x: x.0 | E; p: p.0 | a.0; q: q.0 | E")]
-    [InlineData("", "x: uniq/ref{origin k}/i32", "let p = if flag => a@uniq else => x@follow@uniq", "x: x.0 | E; p: p.0 | E a.0")]
-    [InlineData("", "x: ref/ref{origin k}/i32", "let p = x@follow\n    let q = a@ref", "x: x.0 | x.1; p: p.0; q: q.0 | q.1")]
+    [InlineData("", "x: uniq/ref/i32", "let p = a@uniq\n    let q = x@follow@uniq", "x: x.0 | E; p: p.0 | a.0; q: q.0 | E")]
+    [InlineData("", "x: uniq/ref/i32", "let p = if flag => a@uniq else => x@follow@uniq", "x: x.0 | E; p: p.0 | E a.0")]
+    [InlineData("", "x: ref/ref/i32", "let p = x@follow\n    let q = a@ref", "x: x.0 | x.1; p: p.0; q: q.0 | q.1")]
     [InlineData("", "x: Ed", "let p = x@move\n    let q = a@ref", "x: E; p: E; q: q.0 | q.1")]
-    [InlineData("", "x: obj/Cup<ref{origin k}/i32>", "let p = x@move\n    let q = a@ref", "x: #1*; p: #1*; q: q.0 | q.1")]
+    [InlineData("", "x: obj/Cup<ref/i32>", "let p = x@move\n    let q = a@ref", "x: #1*; p: #1*; q: q.0 | q.1")]
 
     // A hidden position: none where the part is proven Owned.
     [InlineData("<T>", "x: T, y: uniq/Array<T>", "let p = x@move\n    let q = y@follow@uniq", "x: E; y: y.0 | E; p: E; q: q.0 | E")]
-    [InlineData("<T>", "x: T\n    T is Copy\n    T is Owned", "let p = x\n    let q = a@ref", "x: ; p: ; q: q.0 | q.1")]
+    [InlineData("<T is Copy and Owned>", "x: T", "let p = x\n    let q = a@ref", "x: ; p: ; q: q.0 | q.1")]
 
     // Inside a declared, abstract or Closure part, behind a raw layer, a call's result: a slot of the group's own.
     [InlineData("", "", "let e = Ed.init(a@uniq)", "e: #1")]
@@ -150,7 +150,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("", "", "let r = lend(a@uniq)", "r: r.0 | #1")]
     [InlineData("", "", "let r = lend(a@uniq)\n    let q = r@follow@uniq", "r: r.0 | #1*; q: q.0 | #1*")]
     [InlineData("", "", "let h = func [a@uniq] () -> () => ()", "h: h.0 | #1 a.0")]
-    [InlineData("", "x: raw/ref{origin k}/i32", "unsafe\n        let p = (*x)@uniq\n        use(p@follow)", "p: p.0 | #1")]
+    [InlineData("", "x: raw/ref/i32", "unsafe\n        let p = (*x)@uniq\n        use(p@follow)", "p: p.0 | #1")]
 
     // A holder that is neither written through nor read past a reference has one slot for all; one exclusive position, one behind a reference or an
     // exclusive borrow of it tells all of them apart.
@@ -208,7 +208,7 @@ public sealed partial class MirBorrowsTest
     [Fact]
     public void AChoiceOfWhatPointersReadMixesNoStorage()
         => Assert.Empty(Problems("""
-            func pick(a: uniq{origin p}/Array<ref{origin x}/i32>, b: uniq{origin q}/Array<ref{origin y}/i32>, c: bool) -> i32
+            func pick(a: uniq/Array<ref/i32>, b: uniq/Array<ref/i32>, c: bool) -> i32
                 let p = if c => a@follow.length else => b@follow.length
                 return 1
             public func main()
@@ -260,10 +260,10 @@ public sealed partial class MirBorrowsTest
                 "struct Pair {origin a, origin b}\n    public let p: ref{a}/i32\n    public let q: ref{b}/i32\n" +
                 "    public init(p: ref{a}/i32, q: ref{b}/i32)\n        self.p = p\n        self.q = q\n" +
                 "struct Guard {origin s}\n    let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\n    drop\n        Console.writeLine(\"\\(self.r@follow)\")\n" +
-                "func put(h: uniq/ref{origin b}/i32, x: (ref{origin a}/i32, ref{b}/i32), z: ref{b}/i32) => h@follow = z\n" +
-                "func tie(h: uniq/ref{origin b}/i32, x: (ref{origin a}/i32, ref{b}/i32), z: ref{b}/i32)\n    a outlives b\n    h@follow = z\n" +
-                "func pick(x: ref{origin s}/i32, y: ref{origin t}/i32) -> Result<ref{s}/i32, ref{t}/i32> => .Err(y)\nfunc same<T>(x: T) -> T => x@move\n" +
-                "func both(x: ref{origin a}/i32, y: ref{origin b}/i32) -> (ref{a}/i32, ref{b}/i32)\n    a outlives b\n    return (x, x)\n" +
+                "func put {origin b} (h: uniq/ref{b}/i32, x: (ref/i32, ref{b}/i32), z: ref{b}/i32) => h@follow = z\n" +
+                "func tie {origin b, origin a} (h: uniq/ref{b}/i32, x: (ref{a}/i32, ref{b}/i32), z: ref{b}/i32)\n    a outlives b\n    h@follow = z\n" +
+                "func pick(x: ref/i32, y: ref/i32) -> Result<ref{x}/i32, ref{y}/i32> => .Err(y)\nfunc same<T>(x: T) -> T => x@move\n" +
+                "func both(x: ref/i32, y: ref/i32) -> (ref{x}/i32, ref{y}/i32)\n    x outlives y\n    return (x, x)\n" +
                 "func f(flag: bool) -> i32\n    let q: i32 = 3\n    var y: i32 = 7\n    " + body + "\n    y = 5\n    return " + read + "\npublic func main() => ()\n"));
 
     // SPEC 15.1.3, 15.6 (PLAN G3048): a component, a Field or an element at a constant index is used alone, so a Loan that only another part has is not
@@ -316,8 +316,8 @@ public sealed partial class MirBorrowsTest
         => Assert.Equal(
             "ComparisonLoanConflict_Kd k = 5",
             Records(
-                "func lend(slot: uniq{origin s}/ref{origin a}/i32) -> uniq{s}/ref{a}/i32 => slot\n" +
-                "func put(slot: uniq/ref{origin a}/i32, t: ref{a}/i32) => slot@follow = t\n" +
+                "func lend {origin a} (slot: uniq/ref{a}/i32) -> uniq{slot}/ref{a}/i32 => slot\n" +
+                "func put {origin a} (slot: uniq/ref{a}/i32, t: ref{a}/i32) => slot@follow = t\n" +
                 "public func main()\n    let one: i32 = 1\n    var k: i32 = 2\n    var a = one@ref\n    " + body +
                 "\n    k = 5\n    Console.writeLine(\"\\(" + used + ")\")\n"));
 
@@ -328,7 +328,7 @@ public sealed partial class MirBorrowsTest
     [Theory]
     [InlineData("", "    var p = a@uniq\n«N:    p = a@uniq\n»    p@follow = x@ref\n", false)]
     [InlineData("", "    let q0 = a@uniq\n«N:    let q{1} = q{0}@move\n»    use(x)\n", false)]
-    [InlineData(", t: (uniq{origin k}/ref{k}/i32, «N:uniq{{k}}/ref{{k}}/i32, »i32)", "    let u = t@move\n    let v = u@move\n    use(v.0@follow)\n", false)]
+    [InlineData(", k: ref/i32, t: (uniq{k}/ref{k}/i32, «N:uniq{{k}}/ref{{k}}/i32, »i32)", "    let u = t@move\n    let v = u@move\n    use(v.0@follow)\n", false)]
     [InlineData("", "    let r0 = a@uniq\n«N:    let r{1} = lend(r{0}@move)\n»    use(x)\n", false)]
     [InlineData("", "«N:    var a{0} = x@ref\n    var p{0} = a{0}@uniq\n    if flag\n        p{0} = a{0}@uniq\n»    use(p0@follow)\n", true)]
     [InlineData("", "«N:    var a{0} = x@ref\n»    let t: Array<ref/(ref/i32)> = [«N:a{0}@ref, »a@ref]\n    use(x)\n", true)]
@@ -372,10 +372,10 @@ public sealed partial class MirBorrowsTest
     [InlineData("", "b = k@ref\n    do\n        let p = if flag => a@uniq else => b@uniq\n        use(p@follow)\n    b = one@ref\n    use(a) //!", "a.0: one; b.0: one; p.1: one")]
 
     // A parameter's storage is the caller's: what enters it stays, at a Field's meet too, and a local that a name bounds keeps its own Loans alone.
-    [InlineData("t: uniq{origin z}/Duo{a: origin qA, b: origin qB}, y: uniq{qA and qB}/i32", "do\n        let u = t@follow.r@uniq\n        u@follow = y@follow@ref\n    use(a) //!", "t.1: y*; t.2: y*; a.0: one; b.0: one; u.1: y*")]
-    [InlineData("x: uniq/ref{origin j}/i32, y: uniq{j}/i32", "let r: ref{j}/i32 = y@follow@ref\n    use(r) //!", "a.0: one; b.0: one; r.0: y*")]
-    [InlineData("x: uniq/ref{origin j}/i32, y: uniq{j}/i32", "x@follow = y@follow@ref\n    use(a) //!", "x.1: y*; a.0: one; b.0: one")]
-    [InlineData("x: ref{origin j}/i32, y: uniq{j}/i32", "var r: ref{j}/i32 = y@follow@ref\n    use(r)\n    r = x\n    use(r) //!", "a.0: one; b.0: one")]
+    [InlineData("t: uniq/Duo, y: uniq{t.a and t.b}/i32", "do\n        let u = t@follow.r@uniq\n        u@follow = y@follow@ref\n    use(a) //!", "t.1: y*; t.2: y*; a.0: one; b.0: one; u.1: y*")]
+    [InlineData("x: uniq/ref{y}/i32, y: uniq/i32", "let r: ref{y}/i32 = y@follow@ref\n    use(r) //!", "a.0: one; b.0: one; r.0: y*")]
+    [InlineData("x: uniq/ref{y}/i32, y: uniq/i32", "x@follow = y@follow@ref\n    use(a) //!", "x.1: y*; a.0: one; b.0: one")]
+    [InlineData("x: ref{y}/i32, y: uniq/i32", "var r: ref{y}/i32 = y@follow@ref\n    use(r)\n    r = x\n    use(r) //!", "a.0: one; b.0: one")]
 
     // A call: what comes to an exit from another place, by the callee's names; a Loan of `a` to a itself, where one name stands at both places.
     [InlineData("", "let e = Ed.init(a@uniq)\n    use(b) //!", "a.0: a one; b.0: one; e.0: a one")]

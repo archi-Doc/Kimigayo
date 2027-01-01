@@ -44,7 +44,7 @@ public class BlockEscapeLoanTest(ITestOutputHelper output)
 
     // SPEC 15.6.6: in a generic body with a loop over `C is Iterable`, the exit delivering z@ref keeps no Loan of n, so the escaping
     // exit has the record (review k06; it was at the z@ref exit only).
-    private const string GenericRequirement = "func show<C>(values: ref/C, c: bool) -> ()\n    C is Iterable\n    var count: i32 = 0\n    for a in values\n        count += 1\n" +
+    private const string GenericRequirement = "func show<C is Iterable>(values: ref/C, c: bool) -> ()\n    var count: i32 = 0\n    for a in values\n        count += 1\n" +
         "    let z = 1\n    let r = label block: do\n        let n = 5\n        if c\n            exit to block z@ref\n        exit to block n@ref\n    Console.writeLine(\"\\(r@follow) \\(count)\")\n\n" +
         "public func main() -> ()\n    let xs: Array<i32> = [1]\n    show(xs@ref, true)\n";
 
@@ -55,7 +55,7 @@ public class BlockEscapeLoanTest(ITestOutputHelper output)
 
     // SPEC 15.6.6: a holder whose Type has an abstract part is decided like any other, so the exit delivering `other` keeps no Loan of
     // n (the walk gave up on it while requirement calls had region dependencies, before the adoption of Abstract Calls Reach by Paths).
-    private const string AbstractHolder = "func show<C, T>(values: ref/C, other: ref/T, c: bool) -> ()\n    C is Iterable\n    T is Copy\n    var count: i32 = 0\n" +
+    private const string AbstractHolder = "func show<C is Iterable, T is Copy>(values: ref/C, other: ref/T, c: bool) -> ()\n    var count: i32 = 0\n" +
         "    for a in values\n        count += 1\n    let r = label block: do\n        let n: T = other@follow\n        if c\n            exit to block other\n" +
         "        exit to block n@ref\n    let k: T = r@follow\n    Console.writeLine(\"\\(count)\")\n\n" +
         "public func main() -> ()\n    let xs: Array<i32> = [1]\n    let v = 3\n    show(xs@ref, v@ref, true)\n";
@@ -130,7 +130,7 @@ public class BlockEscapeLoanTest(ITestOutputHelper output)
     // Escapes whose Borrow is found through a local's definition, a tuple payload and a constructor's argument, and one in a generic
     // body with requirement results.
     private const string FollowedWorkload = "struct Holder {origin a}\n    public let item: ref{a}/i32\n\n    public init(item: ref{a}/i32) => self.item = item\n" +
-        "func show<C>(values: ref/C, c: bool) -> ()\n    C is Iterable\n    var count: i32 = 0\n    for a in values\n        count += 1\n    let z = 1\n" +
+        "func show<C is Iterable>(values: ref/C, c: bool) -> ()\n    var count: i32 = 0\n    for a in values\n        count += 1\n    let z = 1\n" +
         "    let r = label block: do\n        let n = 5\n        if c\n            exit to block z@ref\n        exit to block n@ref\n    Console.writeLine(\"\\(r@follow) \\(count)\")\n" +
         "let r = label b: do\n    let n = 5\n    let q = n@ref\n    exit to b q\nlet t = label b: do\n    let m = 5\n    exit to b (m@ref, 1)\n" +
         "let h = label b: do\n    let k = 5\n    exit to b Holder.init(k@ref)\nConsole.writeLine(\"\\(r@follow) \\(t.0@follow) \\(h.item@follow)\")\n" +
@@ -282,7 +282,7 @@ public class BlockEscapeLoanTest(ITestOutputHelper output)
     [Fact]
     public void AnAbstractReceiverTemporaryEndsWithItsStatement()
     {
-        const string source = "func keep<C>(make: () -> C) -> ()\n    C is Iterable\n    var it = make().iterate()\n    _ = it.next()\n\npublic func main() -> ()\n    Console.writeLine(\"x\")\n";
+        const string source = "func keep<C is Iterable>(make: () -> C) -> ()\n    var it = make().iterate()\n    _ = it.next()\n\npublic func main() -> ()\n    Console.writeLine(\"x\")\n";
         var records = DiagnosticCorpus.Check(source).Diagnostics;
         Assert.Equal(
             [(nameof(DiagnosticCode.ComparisonLoanConflict_Kd), Locate(source, "var it = make().iterate()", "var it = make().iterate()")), (nameof(DiagnosticCode.ComparisonLoanConflict_Kd), Locate(source, "make()", "make()"))],
@@ -318,8 +318,8 @@ public class BlockEscapeLoanTest(ITestOutputHelper output)
     // (e) list, row "S2's self-row family" (the owner's O-9, 「(a) 加えて着地」): PLAN G416 restores the acceptance and moves the rows
     // back to BorrowsWithinTheirRootsScopeRun.
     [Theory]
-    [InlineData("GenericBothExits", "func show<C>(values: ref/C, c: bool) -> ()\n    C is Iterable\n    var count: i32 = 0\n    for a in values\n        count += 1\n    let z = 1\n    let r = label block: do\n        let n = 5\n        if c\n            exit to block z@ref\n        exit to block z@ref\n    Console.writeLine(\"\\(r@follow) \\(count)\")\nlet xs: Array<i32> = [1]\nshow(xs@ref, true)")]
-    [InlineData("AbstractBothExits", "func show<C, T>(values: ref/C, other: ref/T, c: bool) -> ()\n    C is Iterable\n    T is Copy\n    var count: i32 = 0\n    for a in values\n        count += 1\n    let r = label block: do\n        let n: T = other@follow\n        if c\n            exit to block other\n        exit to block other\n    let k: T = r@follow\n    Console.writeLine(\"\\(count)\")\nlet xs: Array<i32> = [1]\nlet v = 3\nshow(xs@ref, v@ref, true)")]
+    [InlineData("GenericBothExits", "func show<C is Iterable>(values: ref/C, c: bool) -> ()\n    var count: i32 = 0\n    for a in values\n        count += 1\n    let z = 1\n    let r = label block: do\n        let n = 5\n        if c\n            exit to block z@ref\n        exit to block z@ref\n    Console.writeLine(\"\\(r@follow) \\(count)\")\nlet xs: Array<i32> = [1]\nshow(xs@ref, true)")]
+    [InlineData("AbstractBothExits", "func show<C is Iterable, T is Copy>(values: ref/C, other: ref/T, c: bool) -> ()\n    var count: i32 = 0\n    for a in values\n        count += 1\n    let r = label block: do\n        let n: T = other@follow\n        if c\n            exit to block other\n        exit to block other\n    let k: T = r@follow\n    Console.writeLine(\"\\(count)\")\nlet xs: Array<i32> = [1]\nlet v = 3\nshow(xs@ref, v@ref, true)")]
     public void BorrowsOverAnAbstractIterableAreRefusedPendingG416(string name, string source)
     {
         var c = MinimalEmissionTest.Analyze(source);

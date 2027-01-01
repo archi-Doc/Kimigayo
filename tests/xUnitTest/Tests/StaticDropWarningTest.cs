@@ -70,11 +70,11 @@ public class StaticDropWarningTest
     public void AGenericContainersStaticIsJudgedAsWritten()
     {
         const string Source = Types + "contract Source\n    associate Item\nstruct Logs\n    Self is Source\n    associate Source.Item is Log\n" +
-            "struct Cache<T>\n    T is Source\n    T is Owned\n    T.(Source).Item is Owned\n    public group Shared\n        public var log: Log = Log.init(1)\n" +
+            "struct Cache<T is Source and Owned>\n    T.(Source).Item is Owned\n    public group Shared\n        public var log: Log = Log.init(1)\n" +
             "        public var key: Option<T> = .None\n        public var item: Option<T.(Source).Item> = .None\n" +
             "struct More\n    Self is Source\n    associate Source.Item is i32\n" +
             "public func main() => Console.writeLine(\"\\(Cache<Logs>.Shared.log.id) \\(Cache<More>.Shared.log.id)\")\n";
-        Assert.Equal(["StaticNotDestroyed_Kd 41:16 var log: Log = Log.init(1), this `drop` does not run"], DiagnosticCorpus.LocatedRecords(Source));
+        Assert.Equal(["StaticNotDestroyed_Kd 39:16 var log: Log = Log.init(1), this `drop` does not run"], DiagnosticCorpus.LocatedRecords(Source));
     }
 
     // SPEC 23.1.2: the Warning is independent of an Error: of the static's initializer, whose Type stands, and elsewhere; a Type that Binding refused shows none.

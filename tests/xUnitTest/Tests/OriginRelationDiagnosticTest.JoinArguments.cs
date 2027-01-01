@@ -48,11 +48,11 @@ public partial class OriginRelationDiagnosticTest
 
     private const string RunK = "func run(c: bool, k: ((i32) -> i32) -> i32) -> i32\n";
 
-    private const string Kf = "func kf(v: ref{origin x}/i64) -> ref{x}/i64 => v\n";
+    private const string Kf = "func kf(v: ref/i64) -> ref{v}/i64 => v\n";
 
     private const string Rr = "func rr(v: ref/i64) -> i64 => v\n";
 
-    private const string FollowP = "func g(a: bool, p: ref/i64, q: ref{origin y}/i64) -> ref{y}/i64\n";
+    private const string FollowP = "func g(a: bool, p: ref/i64, q: ref/i64) -> ref{q}/i64\n";
 
     private const string Kst = "func kst(v: ref{static}/i64) -> ref{static}/i64 => v\n";
 
@@ -73,10 +73,10 @@ public partial class OriginRelationDiagnosticTest
     // a join's well-formedness is recorded once at the argument (jt2, mj2). Each `_ok` twin passes a value that outlives `q` or states the
     // relation.
     [Theory]
-    [InlineData("js2_ok", PutT + "func good(p: uniq/(Option<ref{origin q}/i32>), c: bool, w: ref{q}/i32) -> i32\n    put(p, if c => .Some(w) else => .None)\n    return 0\n", "", null)]
-    [InlineData("js3_ok", PutT + "func good(p: uniq/(Option<ref{origin q}/i32>), w: ref{q}/i32) -> i32\n    put(p, .Some(w))\n    return 0\n", "", null)]
-    [InlineData("js4_ok", PutT + "func good(p: uniq/((Option<ref{origin q}/i32>, i32)), w: ref{q}/i32) -> i32\n    put(p, (.Some(w), 1))\n    return 0\n", "", null)]
-    [InlineData("js5_ok", PutT + "func good(p: uniq/((Option<ref{origin q}/i32>, i32)), c: bool, w: ref{q}/i32) -> i32\n    put(p, (if c => .Some(w) else => .None, 1))\n    return 0\n", "", null)]
+    [InlineData("js2_ok", PutT + "func good {origin q} (p: uniq/(Option<ref{q}/i32>), c: bool, w: ref{q}/i32) -> i32\n    put(p, if c => .Some(w) else => .None)\n    return 0\n", "", null)]
+    [InlineData("js3_ok", PutT + "func good {origin q} (p: uniq/(Option<ref{q}/i32>), w: ref{q}/i32) -> i32\n    put(p, .Some(w))\n    return 0\n", "", null)]
+    [InlineData("js4_ok", PutT + "func good {origin q} (p: uniq/((Option<ref{q}/i32>, i32)), w: ref{q}/i32) -> i32\n    put(p, (.Some(w), 1))\n    return 0\n", "", null)]
+    [InlineData("js5_ok", PutT + "func good {origin q} (p: uniq/((Option<ref{q}/i32>, i32)), c: bool, w: ref{q}/i32) -> i32\n    put(p, (if c => .Some(w) else => .None, 1))\n    return 0\n", "", null)]
     [InlineData("jt2_ok", JoinHead + WithPremise + NestedInner + "    return inner(if c => .None else => .None, q)\n", "", null)]
     [InlineData("mj2_ok", JoinHead + WithPremise + NestedInner + "    return inner((" + MatchNoneArms + "    ), q)\n", "", null)]
     public void AJoinArgumentIsRecordedOnceAtTheArgument(string form, string body, string records, string? payload)
@@ -86,7 +86,7 @@ public partial class OriginRelationDiagnosticTest
     // a payload at an opened position related (dn2p, D-1); each twin states the relation or passes a value that outlives `q`.
     [Theory]
     [InlineData("dn2_ok", DepthHead + WithPremise + InnerDepth + DepthJoin, "", null)]
-    [InlineData("dn2p_ok", PutT + "func good(p: uniq/((Option<ref{origin q}/i32>, i32)), c: bool, d: bool, w: ref{q}/i32) -> i32\n    put(p, if c => (if d => .Some(w) else => .None, 1) else => (.None, 2))\n    return 0\n", "", null)]
+    [InlineData("dn2p_ok", PutT + "func good {origin q} (p: uniq/((Option<ref{q}/i32>, i32)), c: bool, d: bool, w: ref{q}/i32) -> i32\n    put(p, if c => (if d => .Some(w) else => .None, 1) else => (.None, 2))\n    return 0\n", "", null)]
     public void ANestedJoinArgumentIsRecordedOnceAtTheArgument(string form, string body, string records, string? payload)
         => AssertRecordsRelating(form, body, records, payload);
 
@@ -202,13 +202,13 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("a9x", Rr + Kst + LocalN + "    return rr(kst(if a => n@ref else => m@ref))\n", "UnsatisfiedOriginRelation_Kd: return rr(kst(if a => n@ref else => m@ref))")]
     [InlineData("a9v", Rr + Kf + LocalN + "    return rr(kf(if a => n else => m))\n", "")]
     [InlineData("a9t", Rr + "func kt(t: (ref{static}/i64, i32)) -> ref{static}/i64 => t.0\n" + LocalN + "    return rr(kt((if a => n else => m, 1)))\n", "UnsatisfiedOriginRelation_Kd: return rr(kt((if a => n else => m, 1)))")]
-    [InlineData("a9tv", Rr + "func kt(t: (ref{origin x}/i64, i32)) -> ref{x}/i64 => t.0\n" + LocalN + "    return rr(kt((if a => n else => m, 1)))\n", "")]
+    [InlineData("a9tv", Rr + "func kt {origin x} (t: (ref{x}/i64, i32)) -> ref{x}/i64 => t.0\n" + LocalN + "    return rr(kt((if a => n else => m, 1)))\n", "")]
     [InlineData("a9o", "func ko(o: Option<ref{static}/i64>) -> i64 => 0\n" + LocalN + "    return ko(.Some(if a => n else => m))\n", "UnsatisfiedOriginRelation_Kd: return ko(.Some(if a => n else => m))")]
-    [InlineData("a9ov", "func ko(o: Option<ref{origin x}/i64>) -> i64 => 0\n" + LocalN + "    return ko(.Some(if a => n else => m))\n", "")]
+    [InlineData("a9ov", "func ko(o: Option<ref/i64>) -> i64 => 0\n" + LocalN + "    return ko(.Some(if a => n else => m))\n", "")]
     [InlineData("p1", Kf + FollowP + "    return kf(if a => p@follow else => q@follow)\n", "UnprovenOriginRelation_Kd: return kf(if a => p@follow else => q@follow) | UnsatisfiedOriginRelation_Kd: return kf(if a => p@follow else => q@follow)")]
     [InlineData("p1x", Kf + FollowP + "    return kf(if a => p@follow@ref else => q@follow@ref)\n", "UnprovenOriginRelation_Kd: return kf(if a => p@follow@ref else => q@follow@ref)")]
-    [InlineData("p3", Kf + "func g3(a: bool, q: ref{origin y}/i64) -> ref{y}/i64\n    var n: i64 = 1\n    return kf(if a => n else => q@follow)\n", "UnsatisfiedOriginRelation_Kd: return kf(if a => n else => q@follow)")]
-    [InlineData("kc2v", "func kc2(v: ref{origin x}/i64, w: ref{x}/i64) -> i64 => 0\n" + BothX + "    return kc2(if a => n else => m, sr)\n", "")]
+    [InlineData("p3", Kf + "func g3(a: bool, q: ref/i64) -> ref{q}/i64\n    var n: i64 = 1\n    return kf(if a => n else => q@follow)\n", "UnsatisfiedOriginRelation_Kd: return kf(if a => n else => q@follow)")]
+    [InlineData("kc2v", "func kc2 {origin x} (v: ref{x}/i64, w: ref{x}/i64) -> i64 => 0\n" + BothX + "    return kc2(if a => n else => m, sr)\n", "")]
     public void AJoinTakenThroughItsSourcesRelatesEachSourceAtItsPosition(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
 

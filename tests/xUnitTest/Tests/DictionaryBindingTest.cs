@@ -14,7 +14,7 @@ public class DictionaryBindingTest
     [InlineData("i32", "ref/i32", false)]
     public void EmptyCollectionOwnershipFollowsBothStoredTypes(string key, string value, bool owned)
     {
-        var source = "func keep<T>(value: T) -> isize\n    T is Owned\n    return 1\nlet entries: Dictionary<" + key + ", " + value + "> = [:]\nlet result = keep(entries@move)";
+        var source = "func keep<T is Owned>(value: T) -> isize\n    return 1\nlet entries: Dictionary<" + key + ", " + value + "> = [:]\nlet result = keep(entries@move)";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.Equal(owned, c.Binding.Result.IsComplete);
     }
@@ -22,7 +22,7 @@ public class DictionaryBindingTest
     [Theory]
     [InlineData("struct Key\n    public init() => ()\nlet entries: Dictionary<Key, i32> = [:]")]
     [InlineData("func use<K, V>(value: Dictionary<K, V>) => ()")]
-    [InlineData("func copy<T>(value: T)\n    T is Copy\n    ()\nlet entries: Dictionary<i32, i32> = [:]\ncopy(entries)")]
+    [InlineData("func copy<T is Copy>(value: T)\n    ()\nlet entries: Dictionary<i32, i32> = [:]\ncopy(entries)")]
     public void RejectsUnprovenEqualityAndImplicitDuplication(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);

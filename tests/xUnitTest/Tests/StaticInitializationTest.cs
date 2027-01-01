@@ -49,8 +49,7 @@ public class StaticInitializationTest
             public func start() -> i32
                 Console.writeLine("start")
                 return 10
-        struct Cache<T>
-            T is Owned
+        struct Cache<T is Owned>
             public group S
                 public var count: i32 = Fn.start()
                 public let first: Res<T> = Res<T>.init(count)
@@ -59,8 +58,7 @@ public class StaticInitializationTest
                     return count
                 public group Deep
                     public var inner: i32 = count * 2
-        func use<T>(by: i32) -> i32
-            T is Owned
+        func use<T is Owned>(by: i32) -> i32
             Cache<T>.S.count += by
             return Cache<T>.S.next()
         let a = use<i32>(1)
@@ -150,8 +148,7 @@ public class StaticInitializationTest
     {
         const string Source = """
             alias Box<i32>.Opened
-            struct Box<T>
-                T is Owned
+            struct Box<T is Owned>
                 public group G
                     public var n: i32 = 1
                         get
@@ -296,8 +293,7 @@ public class StaticInitializationTest
                 public init(names: ref{s}/Names) => self.names = names
                 public func say(self: ref/Self) => Console.writeLine(self.names.text)
                 drop => Console.writeLine("printer reads \(self.names.text)")
-            struct Cell<T>
-                T is Owned
+            struct Cell<T is Owned>
                 let at: raw/T
                 public init(value: T)
                     unsafe

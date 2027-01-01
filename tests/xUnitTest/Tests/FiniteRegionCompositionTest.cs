@@ -12,7 +12,7 @@ public class FiniteRegionCompositionTest
     private const string Values = "var a = 1\nvar b = 2\nlet root = a@ref\n";
     private const string Identity = "let f = func (value: ref{root}/i32) -> ref{root}/i32 => value\n";
     private const string Read = "require view@follow == 2 else => $abort(\"view\")\n";
-    private const string Store = "func put<T>(slot: uniq/T, value: T) => slot@follow = value@move\nfunc none() -> Option<ref{origin source}/i32> => .None\nvar a = none()\nvar b = none()\nvar slot = a@uniq\nslot = b@uniq\nvar n = 2\nput(slot, .Some(n@ref))\n";
+    private const string Store = "func put<T>(slot: uniq/T, value: T) => slot@follow = value@move\nfunc none {origin source} () -> Option<ref{source}/i32> => .None\nvar a = none()\nvar b = none()\nvar slot = a@uniq\nslot = b@uniq\nvar n = 2\nput(slot, .Some(n@ref))\n";
     private const string ReadStored = "match b\n    .Some(let value) => require value@follow == 2 else => $abort(\"value\")\n    .None => $abort(\"none\")\n";
 
     [Theory]

@@ -65,7 +65,7 @@ public sealed partial class MirBorrowsTest
                 y@follow = 5
             """,
         ["tripleNamedShownBad"] = """
-            func keepQ<T>(slot: raw/(raw/T), value: (T, ref{origin a}/i32, raw/u8)) => ()
+            func keepQ<T>(slot: raw/(raw/T), value: (T, ref/i32, raw/u8)) => ()
             func tripleNamedShown(y: uniq/i32)
                 let w = y@follow@ref
                 var cell: raw/i32 = null
@@ -73,7 +73,7 @@ public sealed partial class MirBorrowsTest
                 y@follow = 5
             """,
         ["tripleNamedCtlOk"] = """
-            func keepQ1(slot: raw/(raw/i32), value: (i32, ref{origin a}/i32, raw/u8)) => ()
+            func keepQ1(slot: raw/(raw/i32), value: (i32, ref/i32, raw/u8)) => ()
             func tripleNamedShownCtl(y: uniq/i32)
                 let w = y@follow@ref
                 var cell: raw/i32 = null
@@ -360,7 +360,7 @@ public sealed partial class MirBorrowsTest
                 y@follow = 5
             """,
         ["fillRefShownBad"] = """
-            func keepFR<T>(slot: raw/(raw/T), value: (ref{origin a}/T, u8), make: (u8) -> T) => ()
+            func keepFR<T>(slot: raw/(raw/T), value: (ref/T, u8), make: (u8) -> T) => ()
             func toI(n: u8) -> i32 => 0
             func fillRefShown(y: uniq/i32)
                 let w = y@follow@ref
@@ -369,7 +369,7 @@ public sealed partial class MirBorrowsTest
                 y@follow = 5
             """,
         ["fillRefCtlOk"] = """
-            func keepFR1(slot: raw/(raw/i32), value: (ref{origin a}/i32, u8), make: (u8) -> i32) => ()
+            func keepFR1(slot: raw/(raw/i32), value: (ref/i32, u8), make: (u8) -> i32) => ()
             func toI(n: u8) -> i32 => 0
             func fillRefShownCtl(y: uniq/i32)
                 let w = y@follow@ref
@@ -386,8 +386,7 @@ public sealed partial class MirBorrowsTest
                 public var n: u64
                 public init() => self.n = 0
                 public func make(p: raw/(raw/u8), q: raw/u8) -> Self => Wn.init()
-            func f<T>(dst: uniq/T, p: raw/u8)
-                T is MakeW
+            func f<T is MakeW>(dst: uniq/T, p: raw/u8)
                 return
             func mkConcWnBad()
                 var y: i32 = 1
