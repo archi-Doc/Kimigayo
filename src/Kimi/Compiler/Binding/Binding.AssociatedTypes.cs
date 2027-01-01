@@ -796,8 +796,8 @@ public sealed partial class Binding
     }
 
     // SPEC 8.5.2: the projection that a clause's `path` over an input names, as the clause keeps it (FormAssociatedProjection), searched by the clauses bound so far
-    // and recording nothing (AwaitsName). None where a name of it names no associated Type or several, and for a family, which names a Type only once its Origins are
-    // applied (SPEC 8.5.4).
+    // (AwaitsName). None where a name of it names no associated Type or several, and for a family without its Origins (SPEC 8.5.4); one with them is applied, whose
+    // failure has its record as at the clause (ApplyFamily).
     private BoundType? WrittenProjection(MemberAccessKoto path, BindingScope scope)
     {
         var qualified = path.Left is MemberAccessKoto { Right: ParenthesizedTypeKoto } written ? written : null;
