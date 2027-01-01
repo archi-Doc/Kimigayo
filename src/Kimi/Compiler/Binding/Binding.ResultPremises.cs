@@ -128,32 +128,11 @@ public sealed partial class Binding
 
     // R2' (SPEC 15.3.6; DECISIONS BU-99): a position that gives no evidence, a Signature leaf row or a default the call uses, makes each
     // Origin parameter of the callee that its instantiated Type `type` names a variable of the solve, which its premises then bound from above.
-    private static void DiscoverPremiseOrigins(OriginInference inference, BoundType type)
+    private void DiscoverPremiseOrigins(OriginInference inference, BoundType type)
     {
-        if (!type.CarriesOrigin)
+        foreach (var origin in this.SummaryOf(type).Nodes)
         {
-            return;
-        }
-
-        DiscoverPremiseOrigin(inference, type.Origin);
-        for (var i = 0; i < type.OriginArguments.Count; i++)
-        {
-            DiscoverPremiseOrigin(inference, type.OriginArguments[i]);
-        }
-
-        for (var i = 0; i < type.Components.Count; i++)
-        {
-            DiscoverPremiseOrigins(inference, type.Components[i]);
-        }
-
-        static void DiscoverPremiseOrigin(OriginInference inference, BoundOrigin? origin)
-        {
-            for (var i = 0; i < origin?.Operands.Count; i++)
-            {
-                DiscoverPremiseOrigin(inference, origin.Operands[i]);
-            }
-
-            if (origin is { Kind: OriginKind.Parameter } && IsOwnVariable(origin, inference.Binder))
+            if (origin.Kind == OriginKind.Parameter && IsOwnVariable(origin, inference.Binder))
             {
                 inference.Discover(origin, 0);
             }

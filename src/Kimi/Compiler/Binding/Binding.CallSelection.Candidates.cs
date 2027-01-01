@@ -187,16 +187,13 @@ public sealed partial class Binding
     {
         var inference = solution.BeginInference();
         inference.Source = (0, inference.Use, false);
-        this.slotCollectMemo = this.slotCollectTable;
         try
         {
-            this.CollectOriginInference(pattern, read, inference, inference.Use, result: true);
+            this.CollectOnce(pattern, read, inference, inference.Use, result: true);
             this.CollectProjections(declared, type, read, ref solution, scope, result: true);
         }
         finally
         {
-            this.slotCollectMemo = null;
-            this.slotCollectTable.Clear();
             inference.Source = default;
         }
     }
