@@ -19,7 +19,7 @@ internal sealed partial class MirBorrows
     private readonly List<int> placeSpots = []; // By graph and place: the spots there; ~spot for the storage of the spot's group alone (Placed).
     private readonly List<int> placeEnds = []; // Where each place's spots end.
     private readonly List<(BindingSymbol? Drop, BoundType Part)> dropBodies = []; // The `drop` bodies of a destruction, null for an erased one.
-    private readonly Dictionary<(BoundType Type, PairCase[] Cases), SlotRun> bodiesOf = []; // By numbered Type and the view's cases of what it reads.
+    private readonly Dictionary<(BoundType Type, PairCase[] Cases), (SlotRun Run, bool Deep)> bodiesOf = []; // By numbered Type and the view's cases of what it reads.
     private Delivery[] deliveries = []; // By location.
     private bool deep; // Whether a graph of the location that is checked is undecided past a walk's bound (R4-M153), read and reset by Check.
     private bool limit; // Whether one is a form that is not classified (R4-M154), likewise.
@@ -70,7 +70,7 @@ internal sealed partial class MirBorrows
             }
         }
 
-        this.deliveries[location] = new(graph, this.graphEnds.Count - 1 - graph, spots, result, end, this.placeSpots.Count);
+        this.deliveries[location] = new(graph, this.graphEnds.Count - 1 - graph, spots, result, end, this.placeSpots.Count, Deep: false);
     }
 
     // G136 (R4-M148): whether a Value call's declared signature numbers inputs other than its operands, a broken contract.
@@ -78,40 +78,17 @@ internal sealed partial class MirBorrows
         => call is { Kind: MirTerminatorKind.Call, Callee.Kind: MirCalleeKind.Value } && this.body.Consts[call.Callee.Arg].Type.Components[0] is var inputs &&
             (ReferenceEquals(inputs, BoundType.Unit) ? 0 : inputs.Components.Count) != call.Count;
 
-    // Whether what a Drop runs can use a Loan that its Place carries: a position of its `drop` bodies' values stands at one that the value carries. A
-    // Function value's environment is Owned, so its part has none.
-    private bool Observes(MirPlace place, int location)
-    {
-        var positions = types.Positions(cases.KnownTypeOf(place));
-        ref readonly var delivery = ref this.deliveries[location];
-        for (var graph = delivery.Graph; graph < delivery.Graph + delivery.Count; graph++)
-        {
-            var flow = this.Flow(graph);
-            for (var p = 0; p < flow.Nodes(0).Length; p++)
-            {
-                foreach (var q in flow.Nodes(0)[p] >= 0 ? flow.Stands(0, p) : default)
-                {
-                    if (positions[q].Held)
-                    {
-                        return true;
-                    }
-                }
-            }
-        }
-
-        return false;
-    }
-
     // The graphs of a Drop: one for each `drop` of each part that its group destroys whole; without a group, of its whole Place.
     private void Dropped(MirPlace place, SourceRef site, int block, int location)
     {
         var graph = this.graphEnds.Count - 1;
         var spots = this.placeSpots.Count;
         var whole = types.Numbered(cases.TypeOf(place));
+        var deep = false;
         var group = this.program.Drops.Group(this.body.Ordinal, block, this.view);
         if (group < 0)
         {
-            this.Destroys(whole, whole, place, site);
+            deep = this.Destroys(whole, whole, place, site);
         }
         else
         {
@@ -121,25 +98,28 @@ internal sealed partial class MirBorrows
             {
                 if (step.Kind is MirDropStepKind.Whole or MirDropStepKind.Run && !ReferenceEquals(step.Type, last))
                 {
-                    this.Destroys(last = step.Type, whole, place, site);
+                    deep |= this.Destroys(last = step.Type, whole, place, site);
                 }
             }
 
             this.dropSteps.Clear();
         }
 
-        this.deliveries[location] = new(graph, this.graphEnds.Count - 1 - graph, spots, spots, spots, this.placeSpots.Count);
+        this.deliveries[location] = new(graph, this.graphEnds.Count - 1 - graph, spots, spots, spots, this.placeSpots.Count, deep);
     }
 
-    // The graph of each `drop` that the destruction of a part of a Place runs, both Types numbered.
-    private void Destroys(BoundType part, BoundType whole, MirPlace place, SourceRef site)
+    // The graph of each `drop` that the destruction of a part of a Place runs, both Types numbered; whether a part lies past the walk's bound, so that
+    // one of its own is not among them.
+    private bool Destroys(BoundType part, BoundType whole, MirPlace place, SourceRef site)
     {
-        var (start, count) = this.DropBodies(part);
+        var ((start, count), deep) = this.DropBodies(part);
         for (var i = start; i < start + count; i++)
         {
             var flow = this.Flow(this.FormFlow(this.dropBodies[i].Drop, this.dropBodies[i].Part, whole, site));
             this.Stand(flow, 0, MirOperand.Copy(place));
         }
+
+        return deep;
     }
 
     // An input's places: where the operand's Place has the positions that stand there; none of a constant's.
@@ -181,7 +161,7 @@ internal sealed partial class MirBorrows
     }
 
     // The `drop` bodies that destroying a value of a numbered Type runs, in order.
-    private SlotRun DropBodies(BoundType type)
+    private (SlotRun Run, bool Deep) DropBodies(BoundType type)
     {
         if (this.bodiesFor != (this.body.Key.Decl, this.program.Version))
         {
@@ -197,7 +177,7 @@ internal sealed partial class MirBorrows
             this.entered.Clear();
             var bodies = new Bodies(this);
             MirTypes.Destruction(types, type, cases.View, ref bodies);
-            run = new(start, this.dropBodies.Count - start);
+            run = (new(start, this.dropBodies.Count - start), MirDepths.StaysPast(this.entered));
         }
 
         return run;
@@ -236,8 +216,9 @@ internal sealed partial class MirBorrows
     }
 
     /// <summary>What runs at a location: its graphs, a call's own first, and its run in placeSpots, in which a call's result has the part from Result
-    /// to ResultEnd.</summary>
-    private readonly record struct Delivery(int Graph, int Count, int Spots, int Result, int ResultEnd, int End);
+    /// to ResultEnd. Of a Drop that run is what it uses of its Place, what each `drop` is given (SPEC 15.6, 15.6.6), and Deep whether one past the walk's
+    /// bound may be given more.</summary>
+    private readonly record struct Delivery(int Graph, int Count, int Spots, int Result, int ResultEnd, int End, bool Deep);
 
     // The destruction walk's visitor for the `drop` bodies it runs (Runs).
     private struct Bodies(MirBorrows owner) : IMirDestruction

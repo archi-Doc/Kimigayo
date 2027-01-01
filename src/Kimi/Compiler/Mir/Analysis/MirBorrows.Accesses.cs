@@ -86,7 +86,7 @@ internal sealed partial class MirBorrows
             if (group < 0)
             {
                 kind = this.Destruction(type);
-                this.Observing(place, type);
+                this.Observing(place);
             }
             else
             {
@@ -107,7 +107,7 @@ internal sealed partial class MirBorrows
             types.CloseSite(site);
         }
 
-        this.lanes = this.dropUses.Exists(static x => x.Lane == Unsure) ? 2 : 1;
+        this.lanes = this.dropUses.Count > 0 ? 2 : 1;
         this.Work += this.body.Blocks.Length + this.dropUses.Count;
     }
 

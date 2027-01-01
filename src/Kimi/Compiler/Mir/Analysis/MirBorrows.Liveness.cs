@@ -10,12 +10,13 @@ namespace Kimi.Compiler.Mir;
 // or goes through it or a destruction observes it; its value ends where it is written whole, or its storage ends. Solved backward over the dataflow's
 // chains; the backward replay keeps the words of each touch after its location, from which the checks replay rebuilds every location's live paths.
 // After a Return local 0 is live, as the caller uses the value it delivers (the exit's fact, R4-M156). A second lane, of a view that has one, is the
-// use by a Drop past the destruction walk's bound, whose class is unknown: the check sets read it where the path is not used (DECISIONS R4-M153).
+// use by a Drop, which is one of what its `drop`s are given alone (SPEC 15.6, 15.6.6; dropSlots, by MirBorrows.Deliveries), and where a part lies past
+// the destruction walk's bound an unknown one of the rest (unsure, DECISIONS R4-M153): the check sets read the lane where the path is not used.
 // Where a part that a Drop uses may have been taken out of its local, A1 says whether it is there (Here; SPEC 15.1.6, 16.3.2; PLAN G4138).
 internal sealed partial class MirBorrows
 {
     private const byte Uses = 1 << 0; // The lanes, as a touch sets them.
-    private const byte Unsure = 1 << 1;
+    private const byte Drops = 1 << 1;
     private const byte Kills = 1 << 2; // A touch alone: both lanes end.
 
     private (int Start, int Count)[] touched = []; // By location: its touches.
@@ -25,7 +26,9 @@ internal sealed partial class MirBorrows
     private ulong[] liveGroups = []; // By 64 groups of 64 paths: those with a live one, so that a location's reading finds its live paths alone.
     private int touchCount;
     private int advanced; // The location after which those are live, -1 before a chain's first.
-    private int lanes; // 2 in a view that has a Drop past the destruction walk's bound, else 1.
+    private int lanes; // 2 in a view that has a Drop that uses a path, else 1.
+    private bool[] dropSlots = []; // By slot: whether a `drop` that a Drop runs is given what stands there.
+    private ulong[] unsure = []; // By 64 paths: those that a Drop past the destruction walk's bound uses.
     private ulong[] asked = []; // By 64 paths: those that a Drop uses only where they may be.
     private bool asks; // Whether there is one.
 
@@ -42,6 +45,10 @@ internal sealed partial class MirBorrows
         (this.touchCount, this.asks) = (0, false);
         MirDataflow.Grow(ref this.asked, (moves.Paths.Length + 63) >> 6);
         this.asked.AsSpan(0, (moves.Paths.Length + 63) >> 6).Clear();
+        MirDataflow.Grow(ref this.unsure, (moves.Paths.Length + 63) >> 6);
+        this.unsure.AsSpan(0, (moves.Paths.Length + 63) >> 6).Clear();
+        MirDataflow.Grow(ref this.dropSlots, this.slotCount);
+        this.dropSlots.AsSpan(0, this.slotCount).Clear();
         var visitor = new Touching(this);
         for (var block = 0; block < this.body.Blocks.Length; block++)
         {
@@ -78,18 +85,27 @@ internal sealed partial class MirBorrows
         }
     }
 
-    // A Drop's touches (A3 5, R4-M6): what its destruction observes (dropUses), where a `drop` that it runs can use a Loan there.
-    private void Dropped(MirPlace place, int block)
+    // A Drop's touches (A3 5, R4-M6): the parts that it destroys (dropUses), and the slots that its `drop`s are given; none where it runs none that is given one.
+    private void Dropped(int block)
     {
         var (_, start, count) = this.droppings[block];
-        var observes = count > 0 && this.Observes(place, this.Location(block, this.body.Blocks[block].Count));
+        ref readonly var delivery = ref this.deliveries[this.Location(block, this.body.Blocks[block].Count)];
+        foreach (var spot in CollectionsMarshal.AsSpan(this.placeSpots)[delivery.Spots..delivery.End])
+        {
+            foreach (var slot in this.SlotsOf(spot))
+            {
+                this.dropSlots[slot] = true;
+            }
+        }
+
         foreach (ref readonly var use in CollectionsMarshal.AsSpan(this.dropUses).Slice(start, count))
         {
-            if (observes || use.Lane == Unsure)
+            if (delivery.Deep || delivery.Spots < delivery.End)
             {
-                this.Touched(use.First, use.End, use.Lane);
+                this.Touched(use.First, use.End, Drops);
                 this.asks |= use.Asks;
                 MirDataflow.Apply(this.asked, 1, use.First, use.End, set: use.Asks ? 1 : 0, clear: 0);
+                MirDataflow.Apply(this.unsure, 1, use.First, use.End, set: delivery.Deep ? 1 : 0, clear: 0);
             }
         }
     }
@@ -205,7 +221,7 @@ internal sealed partial class MirBorrows
                     ref readonly var touch = ref owner.touches[t];
                     if (touch.Flags != Kills)
                     {
-                        state[(touch.Group * owner.lanes) + (touch.Flags == Unsure ? 1 : 0)] |= touch.Paths;
+                        state[(touch.Group * owner.lanes) + (touch.Flags == Drops ? 1 : 0)] |= touch.Paths;
                     }
                 }
 
@@ -256,7 +272,7 @@ internal sealed partial class MirBorrows
             }
             else if ((access & MirAccess.DropUse) != 0)
             {
-                owner.Dropped(place, this.block);
+                owner.Dropped(this.block);
             }
             else if ((access & (MirAccess.Reads | MirAccess.Moves | MirAccess.Borrows)) != 0)
             {

@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Numerics;
+using System.Runtime.InteropServices;
 
 namespace Kimi.Compiler.Mir;
 
@@ -10,7 +11,7 @@ namespace Kimi.Compiler.Mir;
 // and the parents that it goes through (Parented); an observing destruction's value (Observed); what an activated reservation's holder refers to
 // (Seeded); each operand's value in operand order, so a Loan keeps the first operand that has it (Valued); the part that each operand uses in reverse,
 // so it keeps the last (Rooted). Last the drop tier (DECISIONS R4-M153): from each part live after the location only by a Drop past the destruction
-// walk's bound, Based and Stored again.
+// walk's bound, Based and Stored again. A destruction, of a part live after the location or at it, takes what its `drop`s are given alone.
 // Input: the state before the location, the location's entries (MirBorrows.Carrying), each web's readings (MirBorrows.Readings), the live parts, what
 // each stands for (MirBorrows.Parts).
 // Invariants: a holder's Type names the positions of what it borrows, so its own readings have those Loans: no pass follows a Loan to the local that
@@ -101,7 +102,7 @@ internal sealed partial class MirBorrows
         this.TakenValues(state, at);
         for (int group = this.lanes > 1 ? this.NextLive(0) : -1, next = 0; group >= 0; group = this.NextLive(group + 1))
         {
-            for (var bits = this.Here(group, 1); bits != 0; bits &= bits - 1)
+            for (var bits = this.Here(group, 1) & this.unsure[group]; bits != 0; bits &= bits - 1)
             {
                 var path = (group << 6) + BitOperations.TrailingZeroCount(bits);
                 if (path >= next)
@@ -126,22 +127,23 @@ internal sealed partial class MirBorrows
         this.Work++;
         for (int group = this.NextLive(0), next = 0; group >= 0; group = this.NextLive(group + 1))
         {
-            for (var bits = this.Here(group, 0); bits != 0; bits &= bits - 1)
+            var used = this.Here(group, 0);
+            for (var bits = used | (this.lanes > 1 ? this.Here(group, 1) : 0); bits != 0; bits &= bits - 1)
             {
                 var path = (group << 6) + BitOperations.TrailingZeroCount(bits);
-                next = path < next ? next : this.Live(state, path, storing);
+                next = path < next ? next : this.Live(state, path, storing, drops: (used & (1UL << path)) == 0);
             }
         }
     }
 
-    // A live path: what stands at the positions that its own bit stands for, or, of one that the location replaces, what the location puts there. Gives
-    // the next path that is still to be read: a whole part has what those below it have.
-    private int Live(ulong[] state, int path, int storing)
+    // A live path: what stands at the positions that its own bit stands for, or, of one that the location replaces, what the location puts there; `drops`:
+    // of one that Drops alone use, what their `drop`s are given. Gives the next path that is still to be read: a whole part has what those below it have.
+    private int Live(ulong[] state, int path, int storing, bool drops = false)
     {
         var at = moves.Paths[path];
         var replaced = storing >= 0 && path >= storing && path < moves.Paths[storing].End;
         var web = replaced ? this.WebAfter(at.Local) : this.current[at.Local];
-        var whole = this.IsWhole(path);
+        var whole = !drops && (this.parts[path].Whole ??= this.IsWhole(path, drops));
         if (whole && at.Parent < 0)
         {
             foreach (var reading in this.ReadingsOf(web))
@@ -151,12 +153,16 @@ internal sealed partial class MirBorrows
         }
         else
         {
-            this.Work += this.Shown(path).Length + 1;
-            foreach (var shown in this.Shown(path))
+            var positions = this.Shown(path, drops);
+            this.Work += positions.Length + 1;
+            foreach (var shown in positions)
             {
                 foreach (var slot in this.SlotsOf(this.SpotOf(web, shown >> 1)))
                 {
-                    this.Hear(state, Reading(slot, (shown & 1) != 0), path, replaced);
+                    if (!drops || this.dropSlots[slot])
+                    {
+                        this.Hear(state, Reading(slot, (shown & 1) != 0), path, replaced);
+                    }
                 }
             }
         }
@@ -202,7 +208,18 @@ internal sealed partial class MirBorrows
         {
             var access = this.accesses[a];
             operands |= access.Taking >= 0;
-            if (access.Taking is TakesParents or TakesValue)
+            if (access.Taking == TakesValue && this.deliveries[this.planLocation] is { Deep: false } drop)
+            {
+                this.Pass(Observed);
+                foreach (var spot in CollectionsMarshal.AsSpan(this.placeSpots)[drop.Spots..drop.End])
+                {
+                    foreach (var slot in this.SlotsOf(spot))
+                    {
+                        this.Read(state, Reading(slot, shared: false), this.PathOf(access.Place.Root));
+                    }
+                }
+            }
+            else if (access.Taking is TakesParents or TakesValue)
             {
                 this.Pass(access.Taking == TakesParents ? Parented : Observed);
                 if (access.Taking == TakesParents)
