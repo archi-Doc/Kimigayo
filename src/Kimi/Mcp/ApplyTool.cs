@@ -44,8 +44,8 @@ internal sealed class ApplyTool(ClientStates client)
             "The first line says what was done and whether the files are the candidate now; below it stand each document, what others changed since you were last told, and what the checks of the candidate said. " +
             "Nothing is checked, built or run by it, and a candidate with errors is written too. The same request sent twice writes nothing twice. " +
             "To take a candidate back, give its documents their earlier text with try (\"as\") and apply that. " +
-            "Two things stay open. On Linux, what a program writes into a file that it had open before is lost if it writes in the very moment of the replacement. " +
-            "And while a document is deleted, on Linux also while it is replaced, no file has its name for about a millisecond, so run no git command beside it.")}},"inputSchema":{{TryTool.Schema("input", Name)}},"outputSchema":{{TryTool.Schema("output", Name)}},"annotations":{"readOnlyHint":false,"destructiveHint":true,"openWorldHint":false} }
+            "Two things stay open on Linux, where no program can be shut out. What one writes in that very moment into a file that it had open before is lost. " +
+            "And while a document is replaced or deleted no file has its name for about a millisecond: run no git command beside an apply.")}},"inputSchema":{{TryTool.Schema("input", Name)}},"outputSchema":{{TryTool.Schema("output", Name)}},"annotations":{"readOnlyHint":false,"destructiveHint":true,"openWorldHint":false} }
         """;
 
     /// <summary>Answers one call.</summary>

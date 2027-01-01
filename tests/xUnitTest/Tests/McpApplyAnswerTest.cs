@@ -167,7 +167,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
     {
         var s0 = await this.Take();
         var s3 = await this.Edit(s0, new { document = "main.kimi", quote = "=> 2", @new = "=> 4 - 2" }, new { document = "Old.kimi", delete = true });
-        this.writer = (path, before, after) => new DiskWriterTest.MeddledWriter(path, before, after, true)
+        this.writer = (path, before, after) => new DiskWriterTest.MeddledWriter(path, before, after, !after.Absent)
         {
             BeforeAway = () => File.AppendAllText(path, "// more\n"),
             BeforeIn = static _ => throw new UnauthorizedAccessException("Access is denied."),
@@ -266,7 +266,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
     {
         // The only document is missing; what the other program put there has no name either.
         var s0 = await this.Take();
-        this.writer = static (path, before, after) => new DiskWriterTest.MeddledWriter(path, before, after, true) { BeforeAway = () => File.AppendAllText(path, "// more\n"), BeforeIn = static _ => throw new UnauthorizedAccessException("Access is denied.") };
+        this.writer = static (path, before, after) => new DiskWriterTest.MeddledWriter(path, before, after, false) { BeforeAway = () => File.AppendAllText(path, "// more\n"), BeforeIn = static _ => throw new UnauthorizedAccessException("Access is denied.") };
         var gone = await this.Edit(s0, new { document = "Old.kimi", delete = true });
         Assert.Equal("Old.kimi is MISSING: its text is in Old.kimi.*.old. Nothing else was written. The files are candidate #1 now, which was ACCEPTED.", this.Line(await this.Apply(s0, gone, [], ["Old.kimi"])));
         foreach (var file in Directory.GetFiles(this.directory, "*.old"))
