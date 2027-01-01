@@ -186,7 +186,7 @@
   + Name="IncompatibleContractImplementation_Kd"
     Category="Language"
     Message="The identified implementation does not satisfy the Contract's constraints, Origins, result, or access contract"
-    Evidence="reason:Text"
+    Evidence="reason:Text,requirement:Text|reason:Text"
     Label="{0}"
 
   + Name="AssociatedTypeInferenceFailed_Kd"

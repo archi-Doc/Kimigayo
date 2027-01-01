@@ -353,7 +353,7 @@ public sealed partial class Binding
                     store,
                     problem.Requirement,
                     problem.Code,
-                    evidence: [problem.Code == DiagnosticCode.IncompatibleContractImplementation_Kd ? unmetText + " is not implemented as its Contract requires" : unmetText],
+                    evidence: problem.Code == DiagnosticCode.IncompatibleContractImplementation_Kd ? [unmetText + " is not implemented as its Contract requires", unmetText] : [unmetText],
                     related: [("requirement", unmet, null)],
                     condition: problem.Condition);
                 break;
