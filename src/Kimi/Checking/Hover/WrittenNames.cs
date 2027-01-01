@@ -42,6 +42,8 @@ internal enum NameKind : byte
     AssociatedType,
     Case,
     Alias,
+    Origin,
+    Label,
 }
 
 // Where a Name is written. A document is its identity: its SourceDocument is another object in another unit or state.
@@ -66,7 +68,7 @@ internal sealed class NameDeclaration(string module, NameKind kind, NamePlace[] 
 }
 
 // Names: the declaration, by its number in WrittenNames.Declarations, or -1. Through: what an alias stands for, or a specialization's
-// original. Call: the call whose callee the Name is. Node: the Name's own, or null at a declared Name without one.
+// original. Call: the call whose callee the Name is. Node: the Name's own, or null where it has none.
 internal readonly record struct WrittenName(NamePlace Place, NameState State, int Names, int Through = -1, InvocationKoto? Call = null, Koto? Node = null);
 
 /// <summary>Owns the rule of a written use: every Name that the bound text of a program writes, with the declaration it names, each document's in
@@ -83,12 +85,32 @@ internal sealed class WrittenNames
     private readonly List<NameDeclaration> declarations = [];
     private readonly List<WrittenName> walked = [];
 
+    // The Names that no node of their own holds, where the parser anchored them: by the place of the syntax, an argument for its label; in a later header by
+    // the parameter, or for an Origin by the container.
+    private readonly Dictionary<(SourceDocument Source, SourceSpan Syntax, Compilation.HoverToken Role), SourceSpan> tokens = [];
+    private readonly Dictionary<(BindingSymbol Of, string Name), List<NamePlace>> later = [];
+
+    // The written Origins' Names, which are read once every row that declares one is there.
+    private readonly List<IdentifierNameKoto> origins = [];
+
     internal WrittenNames(SemanticQuery query)
     {
         this.query = query;
         foreach (var anchor in query.Compilation.HoverAnchors)
         {
-            if (anchor.Syntax is DeclarationContainerKoto or FunctionKoto or PropertyKoto or GenericParameterKoto or AliasKoto && query.SymbolOf(anchor.Syntax) is { } symbol)
+            if (anchor.Role == Compilation.HoverToken.Later)
+            {
+                if (this.DocumentOf(anchor.Source) is { } document && query.SymbolOf(anchor.Syntax) is { } of)
+                {
+                    var key = (of, anchor.Source.SourceText.Substring(anchor.Token.Start, anchor.Token.Length));
+                    (CollectionsMarshal.GetValueRefOrAddDefault(this.later, key, out _) ??= []).Add(new(document, anchor.Token));
+                }
+            }
+            else if (anchor.Role == Compilation.HoverToken.Label || anchor.Syntax is CaptureKoto or LabeledKoto or JumpKoto)
+            {
+                this.tokens[(anchor.Source, anchor.Syntax.Span, anchor.Role)] = anchor.Token;
+            }
+            else if (anchor.Syntax is DeclarationContainerKoto or FunctionKoto or PropertyKoto or GenericParameterKoto or AliasKoto && query.SymbolOf(anchor.Syntax) is { } symbol)
             {
                 (CollectionsMarshal.GetValueRefOrAddDefault(this.fragments, symbol, out _) ??= []).Add(anchor);
             }
@@ -115,6 +137,11 @@ internal sealed class WrittenNames
             this.Declare(symbol);
         }
 
+        foreach (var name in this.origins)
+        {
+            this.Origin(name);
+        }
+
         for (var i = 0; i < this.declarations.Count; i++)
         {
             if (this.declarations[i] is { Word: null } row)
@@ -127,11 +154,11 @@ internal sealed class WrittenNames
         }
 
         // A Name's node comes before the entry of its place alone. Where the two meet, the node stays, and the place tells of a Name that did not
-        // resolve that it declares. Entries of one node are one answer (OneOf).
+        // resolve that it declares. Of several functions each has its entry (OneOf).
         var names = new List<WrittenName>(this.walked.Count);
         foreach (var name in this.walked.Where(static x => !x.Place.Document.IsBuiltIn).OrderBy(static x => x.Place.Document.Value, StringComparer.Ordinal).ThenBy(static x => x.Place.Name.Start))
         {
-            if (names.Count == 0 || names[^1].Place != name.Place || (name.Node is { } node && ReferenceEquals(names[^1].Node, node)))
+            if (names.Count == 0 || names[^1].Place != name.Place || (name.State == NameState.OneOf && names[^1].State == NameState.OneOf))
             {
                 names.Add(name);
             }
@@ -166,6 +193,15 @@ internal sealed class WrittenNames
 
         return syntax;
     }
+
+    // The Name at the end of a path.
+    internal static Koto? NameOf(Koto? syntax) => syntax switch
+    {
+        IdentifierNameKoto or TypeSemanticsKoto { Type: null } or SyntaxFormKoto { Akind: KotoKind.ConstructorReference } => syntax,
+        MemberAccessKoto member => NameOf(member.Right),
+        GenericsKoto { Identifier: var identifier } => NameOf(identifier),
+        _ => null,
+    };
 
     // The anchors of a declaration's Name, one for each of its parts, which have one symbol.
     internal IReadOnlyList<Compilation.HoverAnchor> Fragments(BindingSymbol? symbol) => symbol is null ? [] : this.fragments.GetValueOrDefault(symbol) ?? [];
@@ -210,8 +246,59 @@ internal sealed class WrittenNames
 
     private void Walk(Koto node)
     {
+        foreach (var entry in node switch
+            {
+                TypeSemanticsKoto type => type.OriginEntries,
+                OriginApplicationKoto application => application.OriginEntries,
+                FunctionKoto function => function.OriginHeader,
+                FunctionTypeKoto function => function.OriginHeader,
+                PropertyAccessorKoto accessor => accessor.OriginHeader,
+                _ => null,
+            } is { } entries ? entries.Items : [])
+        {
+            if (entry is { Kind: OriginEntryKind.Declaration, Value: IdentifierNameKoto { IdentifierName: not "_" } declared })
+            {
+                this.Row(declared, NameKind.Origin, this.Written(declared, [(declared.Span, declared.IdentifierName)]));
+            }
+
+            if (entry.Slot is { } slot)
+            {
+                this.Slot(node, new(entry.Span.Start, slot.Length), slot);
+            }
+        }
+
         switch (node)
         {
+            case BaseReferenceKoto reference:
+                this.Name(reference, reference.Span, "base", this.query.SymbolOf(reference));
+                break;
+            case FunctionTypeKoto { InputNames: { } inputs } function:
+                foreach (var input in inputs)
+                {
+                    this.Row(function, NameKind.Origin, this.Written(function, [(input.Span, input.Name ?? string.Empty)]));
+                }
+
+                break;
+            case InvocationKoto call:
+                for (var i = 0; i < call.ArgumentNodes.Count; i++)
+                {
+                    if (call.GetArgumentLabel(i) is { } label && this.TokenOf(call.ArgumentNodes[i], Compilation.HoverToken.Label) is { } token)
+                    {
+                        this.Label(call, token, label);
+                    }
+                }
+
+                break;
+            case CaptureKoto { Parent: FunctionKoto owner } capture when this.TokenOf(capture) is { } token:
+                this.Use(capture, token, this.Captured(this.query.ClosureOf(owner)?.Captures.FirstOrDefault(x => x.Environment.Name == capture.Name).Source) is { } source ? this.NumberOf(source) : -1);
+                break;
+            case LabeledKoto labeled when this.TokenOf(labeled) is { } token:
+                this.Row(labeled, NameKind.Label, this.Written(labeled, [(token, labeled.Label)]));
+                break;
+            case JumpKoto jump when this.TokenOf(jump) is { } token:
+                this.Use(jump, token, this.query.JumpTargetOf(jump)?.Parent is LabeledKoto target && this.TokenOf(target) is { } place
+                    ? this.Row(target, NameKind.Label, this.Written(target, [(place, target.Label)])) : -1);
+                break;
             case IdentifierNameKoto { IdentifierName: not "_", Parent: not AttributeKoto } name:
                 this.Name(name, name.Span, name.IdentifierName, this.query.SymbolOf(name));
                 break;
@@ -222,22 +309,18 @@ internal sealed class WrittenNames
                 this.Name(pair, new(pair.Span.Start, binder.Length), binder, this.query.SymbolOf(pair));
                 break;
             case SyntaxFormKoto { Akind: KotoKind.ConstructorReference } constructor:
-                // By one of two words; the base call that a constructor omits has the signature as its place.
-                this.Name(constructor, constructor.Span, "init", this.query.SymbolOf(constructor));
-                this.Name(constructor, constructor.Span, "base", this.query.SymbolOf(constructor));
+                // The base call that a constructor omits has the signature as its place.
+                this.Name(constructor, constructor.Span, constructor.Word, this.query.SymbolOf(constructor));
                 break;
             case PropertyAccessorKoto accessor:
-                foreach (var head in new[] { (accessor.ParameterNames.Receiver, "self"), (accessor.ParameterNames.Value, "value") })
-                {
-                    if (this.Written(accessor, [head]) is { Length: > 0 } places)
-                    {
-                        this.Row(accessor, NameKind.Parameter, places, null);
-                    }
-                }
-
+                this.Row(accessor, NameKind.Parameter, this.Written(accessor, [(accessor.ParameterNames.Receiver, "self")]));
+                this.Row(accessor, NameKind.Parameter, this.Written(accessor, [(accessor.ParameterNames.Value, "value")]));
                 break;
         }
     }
+
+    private SourceSpan? TokenOf(Koto syntax, Compilation.HoverToken role = Compilation.HoverToken.Own)
+        => syntax.CodeContext.SourceDocument is { } source && this.tokens.TryGetValue((source, syntax.Span, role), out var token) ? token : null;
 
     private void Name(Koto node, SourceSpan span, string text, BindingSymbol? symbol)
     {
@@ -256,32 +339,37 @@ internal sealed class WrittenNames
         }
 
         var call = callee.Parent is InvocationKoto invocation && ReferenceEquals(invocation.Method, callee) ? invocation : null;
+        var functions = symbol is { Kind: BindingSymbolKind.Function } ? this.Functions(path, call, symbol) : [];
         if (symbol is { Kind: BindingSymbolKind.Capture } && (symbol = this.Captured(symbol)) is null)
         {
             Add(NameState.Failed, -1);
         }
         else if (alias is not null)
         {
-            var (names, through) = (this.NumberOf(this.query.SymbolOf(alias)!), symbol is null ? -1 : this.NumberOf(symbol));
+            var (names, through) = (this.NumberOf(this.query.SymbolOf(alias)!), symbol is null || functions.Count > 1 ? -1 : this.NumberOf(functions.Count == 1 ? functions[0] : symbol));
             Add(NameState.Uses, names, through == names ? -1 : through);
         }
         else if (symbol is null)
         {
-            if (this.query.OriginOf(node) is null && !(path.Parent is IsKoto or BinaryKoto or UnaryKoto && SemanticsMaskHelper.TryParse(text, out SemanticsMask _)))
+            if (node is IdentifierNameKoto name && this.query.OriginOf(name) is not null)
+            {
+                this.origins.Add(name);
+            }
+            else if (!(path.Parent is IsKoto or BinaryKoto or UnaryKoto && SemanticsMaskHelper.TryParse(text, out SemanticsMask _)))
             {
                 Add(this.Unnamed(path), -1);
             }
         }
-        else if (symbol.Kind == BindingSymbolKind.Function && !this.Selects(path, call, ref symbol) && this.query.FunctionsAt(path) is { Count: > 1 } group)
+        else if (functions.Count > 1)
         {
-            foreach (var candidate in group)
+            foreach (var candidate in functions)
             {
                 Add(NameState.OneOf, this.NumberOf(candidate));
             }
         }
         else
         {
-            var number = this.NumberOf(symbol);
+            var number = this.NumberOf(functions.Count == 1 ? functions[0] : symbol);
             Add(this.declarations[number] is { Word: null } row && row.Places.Contains(place) ? NameState.Declares : NameState.Uses, number);
         }
 
@@ -300,23 +388,75 @@ internal sealed class WrittenNames
         return symbol;
     }
 
-    // Whether the pass selected a function here, which `symbol` then is: by the call, also where a part of it failed afterwards, or by the use of a
-    // function as a value. Otherwise the Name's node holds the head of its group.
-    private bool Selects(Koto path, InvocationKoto? call, ref BindingSymbol symbol)
+    // The functions that a Name stands for, whose node has `head`: the one that the pass selected, by the call, also where a part of it failed afterwards, or by
+    // the use of a function as a value; else those of its group, of which `head` is one.
+    private IReadOnlyList<BindingSymbol> Functions(Koto path, InvocationKoto? call, BindingSymbol head)
+        => call is not null && this.query.CallOf(call) is null && this.query.SelectedBy(call) is { } selected ? [selected]
+            : this.query.StateOf(call ?? path) != BindingState.Resolved && this.query.FunctionsAt(path) is { Count: > 0 } group ? group : [head];
+
+    // A Name that stands in `node` and has no node of its own: a use of the declaration `names`, or of none that Binding found.
+    private void Use(Koto node, SourceSpan token, int names)
     {
-        if (call is null)
+        if (node.CodeContext.SourceDocument is { } source && this.DocumentOf(source) is { } document)
         {
-            return this.query.StateOf(path) == BindingState.Resolved;
+            this.walked.Add(new(new(document, token), names < 0 ? NameState.Failed : NameState.Uses, names));
         }
-
-        if (this.query.CallOf(call) is null && this.query.SelectedBy(call) is { } selected)
-        {
-            symbol = selected;
-            return true;
-        }
-
-        return this.query.StateOf(call) == BindingState.Resolved;
     }
+
+    // SPEC 7.2.2: a label names a parameter of the function that the call selected, by its external Name, or of each that could be meant.
+    private void Label(InvocationKoto call, SourceSpan token, string label)
+    {
+        var named = new List<int>();
+        var path = call.Method;
+        while (path is ParenthesizedKoto group)
+        {
+            path = group.Operand;
+        }
+
+        if (NameOf(path) is { } callee && this.query.SymbolOf(callee) is { Kind: BindingSymbolKind.Function } head)
+        {
+            foreach (var candidate in this.Functions(Effective(callee), call, head))
+            {
+                if (candidate.Declaration is FunctionKoto function && function.Parameters.FirstOrDefault(x => x.ExternalName == label) is { } parameter)
+                {
+                    named.Add(this.Row(function, NameKind.Parameter, this.Places(function, parameter)));
+                }
+            }
+        }
+
+        if (named.Count < 2)
+        {
+            this.Use(call, token, named.Count == 0 ? -1 : named[0]);
+        }
+        else if (call.CodeContext.SourceDocument is { } source && this.DocumentOf(source) is { } document)
+        {
+            this.walked.AddRange(named.Select(x => new WrittenName(new(document, token), NameState.OneOf, x)));
+        }
+    }
+
+    // SPEC 15.3.1: a slot in braces after a Type's Name is an Origin that the Type declares.
+    private void Slot(Koto type, SourceSpan token, string slot)
+    {
+        var declaration = (this.query.SymbolOf(type) ?? this.query.TypeOf(type)?.Symbol)?.Declaration;
+        var origin = declaration is null ? null : this.query.SymbolOf(declaration)?.Schema?.Origins.FirstOrDefault(x => x.Name == slot);
+        this.Use(type, token, origin is null ? -1 : this.OriginRow(declaration!, origin.Span, slot));
+    }
+
+    private void Origin(IdentifierNameKoto name)
+    {
+        if (name.IdentifierName == "static" || this.Written(name, [(name.Span, name.IdentifierName)]) is not [var place])
+        {
+            return;
+        }
+
+        // At the place that declares it the Name is its own.
+        var number = this.rows.TryGetValue((ModuleOf(this.query.Compilation, name.CodeContext.SourceModule), place, null), out var own) ? own
+            : this.query.OriginNameOf(name) is { } found ? this.OriginRow(found.At, found.Name, name.IdentifierName) : -1;
+        this.walked.Add(new(place, number < 0 ? NameState.Failed : this.declarations[number].Places.Contains(place) ? NameState.Declares : NameState.Uses, number, Node: name));
+    }
+
+    private int OriginRow(Koto declaration, SourceSpan span, string name)
+        => this.Row(declaration, NameKind.Origin, this.AndLater(this.Written(declaration, [(span, name)]), declaration, name));
 
     private NameState Unnamed(Koto path)
         => this.query.IsRecovery(path) ? NameState.Syntax
@@ -333,6 +473,11 @@ internal sealed class WrittenNames
         }
 
         var number = this.NumberOf(symbol);
+        foreach (var origin in symbol.Declaration is DeclarationContainerKoto ? symbol.Schema?.Origins ?? [] : [])
+        {
+            this.OriginRow(symbol.Declaration, origin.Span, origin.Name);
+        }
+
         if (symbol is { Kind: BindingSymbolKind.SemanticsTarget, Pair: { } binder })
         {
             this.NumberOf(binder);
@@ -373,6 +518,9 @@ internal sealed class WrittenNames
         return number;
     }
 
+    // A declaration that no symbol has: its place tells it, and without one it is none.
+    private int Row(Koto declaration, NameKind kind, NamePlace[] places) => places.Length == 0 ? -1 : this.Row(declaration, kind, places, null);
+
     // The first place and the word tell a declaration, a module's own Name its module; one without a place is a row of its own.
     private int Row(Koto declaration, NameKind kind, NamePlace[] places, string? word)
     {
@@ -394,15 +542,17 @@ internal sealed class WrittenNames
         {
             case FunctionKoto function when symbol.Kind == BindingSymbolKind.Parameter:
                 // Its function declares a parameter at its slot (Binding.DeclareParameter). A constructor's `self` has none.
-                return (uint)symbol.Slot < (uint)function.Parameters.Count && function.Parameters[symbol.Slot] is { } parameter
-                    ? (this.Written(function, [(parameter.InternalNameSpan, symbol.Name), (parameter.ExternalNameSpan, parameter.ExternalName)]), null)
+                return (uint)symbol.Slot < (uint)function.Parameters.Count
+                    ? (this.Places(function, function.Parameters[symbol.Slot]), null)
                     : (this.Written(this.query.SymbolOf(function)), symbol.Name);
             case PropertyAccessorKoto accessor when symbol.Kind == BindingSymbolKind.Parameter:
                 // Without a head it is made at the accessor's own word.
                 return this.Written(accessor, [(symbol.Name == "self" ? accessor.ParameterNames.Receiver : accessor.ParameterNames.Value, symbol.Name)]) is { Length: > 0 } head ? (head, null)
                     : (this.Written(accessor, [(new(accessor.CodeContext.SourceDocument?.SourceText.IndexOf(accessor.AccessorText, accessor.Span.Start, StringComparison.Ordinal) ?? 0, accessor.AccessorText.Length), accessor.AccessorText)]), symbol.Name);
             case GenericParameterKoto { SemanticsParameter: { } binder } generic when symbol.Kind == BindingSymbolKind.SemanticsParameter:
-                return (this.Written(generic, [(new(generic.Span.Start, binder.Length), binder)]), null);
+                return (this.AndLater(this.Written(generic, [(new(generic.Span.Start, binder.Length), binder)]), generic, binder), null);
+            case GenericParameterKoto generic:
+                return (this.AndLater(this.Written(symbol), generic, generic.Identifier), null);
             case LengthParameterKoto length:
                 return (this.Written(length, [(new(length.Span.End - length.Identifier.Length, length.Identifier.Length), length.Identifier)]), null);
             case VariableKoto { NameKoto: var name } variable:
@@ -429,6 +579,13 @@ internal sealed class WrittenNames
             _ => default, // A recovery, which declares no Name.
         };
     }
+
+    private NamePlace[] Places(FunctionKoto function, FunctionParameterKoto parameter)
+        => this.Written(function, [(parameter.InternalNameSpan, parameter.InternalName), (parameter.ExternalNameSpan, parameter.ExternalName)]);
+
+    // SPEC 6.1.2: with the places of the later headers of a container in parts.
+    private NamePlace[] AndLater(NamePlace[] places, Koto of, string name)
+        => this.query.SymbolOf(of) is { } symbol && this.later.TryGetValue((symbol, name), out var more) ? [.. places, .. more] : places;
 
     private NamePlace[] Written(BindingSymbol? symbol)
         => [.. this.Fragments(symbol).Where(x => this.DocumentOf(x.Source) is not null).Select(x => new NamePlace(this.DocumentOf(x.Source)!.Value, x.Token))];

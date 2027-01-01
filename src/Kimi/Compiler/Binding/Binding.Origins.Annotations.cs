@@ -874,6 +874,46 @@ public sealed partial class Binding
         bool Sees(Koto local) => !ReferenceEquals(local, owner) ? local.Span.End <= use.Span.Start : local is not VariableKoto { InitializerKoto: { } initializer } || !IsWithin(use, initializer);
     }
 
+    // For a reader after the pass (SemanticQuery): the Name that declares what a written Origin's Name finds, with the syntax whose text has it: what its own lookup finds
+    // (OriginTargetOf), and behind a dot the slot in the Type of what stands before it (ProjectedSlot). Null for a parameter's and a local's Name outside a
+    // Function Type, whose symbol the node keeps, and where the lookup finds none.
+    internal (Koto At, SourceSpan Name)? OriginNameOf(IdentifierNameKoto name)
+    {
+        var scope = this.ConstraintScope(name);
+        if (name.Parent is MemberAccessKoto { Left: IdentifierNameKoto input, Right: var right } && ReferenceEquals(right, name))
+        {
+            var type = HirTables.Symbol(input)?.Type ??
+                (this.OriginTargetOf(input.IdentifierName, input, scope) is { Kind: OriginTargetKind.Input, Signature: { } around, Input: var at } ? this.BoundInputType(around, at) : null);
+            return this.ProjectedSlot(ref type, name.IdentifierName, scope) is >= 0 and var slot ? (type!.Symbol!.Declaration, type.Symbol.Schema!.Origins[slot].Span) : null;
+        }
+
+        var target = this.OriginTargetOf(name.IdentifierName, name, scope);
+        return target.Declared is { } declared ? (declared, declared.Span)
+            : target is { Kind: OriginTargetKind.Input, Signature: FunctionTypeKoto { InputNames: { } inputs } signature } ? (signature, inputs[target.Input].Span)
+            : target.Kind == OriginTargetKind.Scalar ? this.DeclaredOriginName(target.Signature ?? target.Scope!.Owner, name.IdentifierName) : null;
+    }
+
+    // The Name of an Origin that `owner` declares as `name`: a slot of its schema, a header's of a nested signature, an associated Type's parameter; what a
+    // specialization or an override inherits is the original's (SPEC 8.13.2).
+    private (Koto At, SourceSpan Name)? DeclaredOriginName(Koto owner, string name)
+    {
+        for (var i = 0; HirTables.Symbol(owner)?.Schema is { } schema && i < schema.Origins.Count; i++)
+        {
+            if (schema.Origins[i].Name == name)
+            {
+                return (owner, schema.Origins[i].Span);
+            }
+        }
+
+        if (owner is FunctionKoto { InheritsContract: true } header)
+        {
+            return (header.IsOverride ? this.TryGetVirtualOverride(header, out var inherited) ? inherited.Slot.Original : null : this.GetSpecializationOriginal(header)) is { } original
+                ? this.DeclaredOriginName(original, name) : null;
+        }
+
+        return (HeaderOf(owner) ?? (AssociatedHead(owner) as OriginApplicationKoto)?.OriginEntries) is { } entries && HeaderName(entries, name) is { } declared ? (declared, declared.Span) : null;
+    }
+
     // What the inputs of a signature lend to a layer or slot that its result omits (InputLoan): Origin, null for none; Every, whether an input lends in
     // every case; Several, whether two lend Origins that are not one object. Not known yet: Waits, for an input's Type that holds a value not inferred yet
     // (SPEC 8.5.5); Unsettled, for a pair layer's cases.

@@ -744,6 +744,10 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
         {
             Parser.JudgeProtectedPlacement(container, (DeclarationContainerKoto)container.Parent!);
         }
+        else
+        {
+            AnchorLaterHeader(ref reader, container, declaration.GenericArguments, declaration.Origins as OriginNameList);
+        }
 
         container.SetBases(declaration.Bases);
 
@@ -757,6 +761,22 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
         }
 
         return true;
+    }
+
+    // SPEC 6.1.2: a later fragment's header repeats the first one's, whose nodes alone stay: its Names are further places of the same declarations.
+    private static void AnchorLaterHeader(ref TokenReader reader, DeclarationContainerKoto container, List<TypeKoto>? parameters, OriginNameList? origins)
+    {
+        for (var i = 0; i < Math.Min(parameters?.Count ?? 0, container.GenericParameterNodes.Count); i++)
+        {
+            var (first, parameter) = (container.GenericParameterNodes[i], parameters![i]);
+            reader.Hover(first, new(parameter.Span.Start, parameter.SemanticsParameter?.Length ?? 0), Compilation.HoverToken.Later);
+            reader.Hover(first, new(parameter.Span.End - parameter.Identifier.Length, parameter.Identifier.Length), Compilation.HoverToken.Later);
+        }
+
+        foreach (var (span, _) in origins?.Places ?? [])
+        {
+            reader.Hover(container, span, Compilation.HoverToken.Later);
+        }
     }
 
     /// <summary>Parses an alias declaration at its word (SPEC F.6.1): <c>alias Name = Target</c> of the source root, a group or a struct,

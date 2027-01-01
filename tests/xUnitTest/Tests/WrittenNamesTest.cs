@@ -37,8 +37,8 @@ public sealed partial class WrittenNamesTest
                     return ⟨10 n⟩
                 return ⟨9 n⟩
             public func ⟦11 main⟧()
-                let ⟦12 box⟧ = ⟨1 Box⟩.⟨3 init⟩(n: ⟨8 twice⟩(1))
-                let ⟦13 xs⟧ = [⟨12 box⟩.⟨5 add⟩(count: 2)]
+                let ⟦12 box⟧ = ⟨1 Box⟩.⟨3 init⟩(⟨4 n⟩: ⟨8 twice⟩(1))
+                let ⟦13 xs⟧ = [⟨12 box⟩.⟨5 add⟩(⟨7 count⟩: 2)]
                 for ⟦14 xs⟧ in ⟨13 xs⟩
                     _ = ⟨14 xs⟩
                 _ = ⟨13 xs⟩.⟨? length⟩
@@ -57,7 +57,7 @@ public sealed partial class WrittenNamesTest
             group ⟦5 Tax⟧
                 public let ⟦6 rate⟧: i32 = 3
             public func ⟦7 main⟧()
-                let ⟦8 o⟧ = ⟨1 Order⟩.⟨3 init⟩(fee: ⟨5 Tax⟩.⟨9 half⟩())
+                let ⟦8 o⟧ = ⟨1 Order⟩.⟨3 init⟩(⟨4 fee⟩: ⟨5 Tax⟩.⟨9 half⟩())
                 _ = ⟨8 o⟩.⟨10 twice⟩()
             """;
         const string Second = """
@@ -129,15 +129,15 @@ public sealed partial class WrittenNamesTest
             func ⟦13 show⟧(⟦14 x⟧: string) -> i32 => 1
             func ⟦15 once⟧(⟦16 x⟧: i32) -> i32 => ⟨16 x⟩
             public func ⟦17 main⟧()
-                let ⟦18 a⟧ = ⟨1 Box⟩.⟨3 init⟩(n: 1)
+                let ⟦18 a⟧ = ⟨1 Box⟩.⟨3 init⟩(⟨4 n⟩: 1)
                 let ⟦19 bad⟧ = ⟨11|13 show⟩(true)
-                let ⟦20 worse⟧ = ⟨18 a⟩.⟨5|8 add⟩(by: "t")
+                let ⟦20 worse⟧ = ⟨18 a⟩.⟨5|8 add⟩(⟨7 by⟩: "t")
                 let ⟦21 rests⟧ = ⟨11|13 show⟩(⟨! absent⟩)
                 let ⟦22 alone⟧ = ⟨11|13 show⟩
                 let ⟦23 odd⟧ = ⟨15 once⟩("a")
                 let ⟦24 none⟧ = ⟨18 a⟩.⟨! missing⟩
                 let ⟦25 gone⟧ = ⟨! absent⟩(⟨18 a⟩.⟨2 n⟩)
-                let ⟦26 good⟧ = ⟨11 show⟩(1) + ⟨18 a⟩.⟨8 add⟩(word: "q")
+                let ⟦26 good⟧ = ⟨11 show⟩(1) + ⟨18 a⟩.⟨8 add⟩(⟨10 word⟩: "q")
                 match ⟨! absent⟩
                     .⟨! Some⟩(let ⟦30 v⟧) => _ = ⟨30 v⟩
             """));
@@ -154,7 +154,7 @@ public sealed partial class WrittenNamesTest
                 public virtual func ⟦6 sound⟧(⟦7 self⟧: objref/⟨3 Self⟩) -> i32 => 1
             struct ⟦8 Dog⟧ : ⟨3 Animal⟩
                 public ⟦9 init⟧() : ⟨4 base⟩(3) => ()
-                override func ⟦10 sound⟧(⟦11 self⟧: objref/⟨8 Self⟩) -> i32 => base.⟨6 sound⟩() + 1
+                override func ⟦10 sound⟧(⟦11 self⟧: objref/⟨8 Self⟩) -> i32 => ⟨11 base⟩.⟨6 sound⟩() + 1
             open struct ⟦13 Root⟧
                 public ⟦14 init⟧() => ()
             struct ⟦15 Leaf⟧ : ⟨13 Root⟩
@@ -162,6 +162,120 @@ public sealed partial class WrittenNamesTest
             public func ⟦12 main⟧()
                 _ = ⟨1 Plain⟩.⟨1.init init⟩().⟨2 n⟩
                 _ = ⟨8 Dog⟩.⟨9 init⟩()
+            """));
+
+    // SPEC 14.3, 9.4: a label is a declaration of its own, whatever local has its Name; a transfer names the construct's.
+    [Fact]
+    public void ATransferNamesTheLabelOfItsConstruct()
+        => Assert.Empty(Differences(
+            """
+            func ⟦1 find⟧(⟦2 n⟧: i32) -> i32
+                var ⟦3 seen⟧ = 0
+                label ⟦4 rows⟧: for ⟦5 rows⟧ in 0..3
+                    label ⟦6 cells⟧: for ⟦7 x⟧ in 0..3
+                        if ⟨7 x⟩ == ⟨5 rows⟩ => continue to ⟨4 rows⟩
+                        if ⟨7 x⟩ > 1 => exit to ⟨6 cells⟩
+                        ⟨3 seen⟩ += 1
+                return label ⟦8 work⟧: do
+                    if ⟨3 seen⟩ > ⟨2 n⟩ => exit to ⟨8 work⟩ ⟨3 seen⟩
+                    exit to ⟨8 work⟩ 0
+            """));
+
+    // SPEC 7.2.2, 10.1: a label at a call names the parameter of the function that was selected, `self` too; one that none has names nothing.
+    [Fact]
+    public void ALabelNamesAParameterOfWhatTheCallSelected()
+        => Assert.Empty(DifferencesBesideErrors(
+            """
+            struct ⟦1 Meter⟧
+                public var ⟦2 hits⟧: i32 = 0
+                public func ⟦3 update⟧(⟦4 self⟧: uniq/⟨1 Self⟩, ⟦5 hits⟧: i32) => ⟨4 self⟩.⟨2 hits⟩ = ⟨5 hits⟩
+            func ⟦6 show⟧(⟦7 x⟧: i32, ⟦8 by⟧: i32 = 1) -> i32 => ⟨7 x⟩
+            func ⟦9 show⟧(⟦10 x⟧: string, ⟦11 by⟧: i32 = 1) -> i32 => 1
+            public func ⟦12 main⟧()
+                var ⟦13 m⟧ = ⟨1 Meter⟩.⟨1.init init⟩()
+                ⟨1 Meter⟩.⟨3 update⟩(⟨4 self⟩: ⟨13 m⟩@uniq, ⟨5 hits⟩: 2)
+                _ = ⟨9 show⟩("a", ⟨11 by⟩: ⟨6 show⟩(⟨7 x⟩: 1))
+                _ = ⟨6|9 show⟩(true, ⟨8|11 by⟩: 1)
+                _ = ⟨6|9 show⟩(1, ⟨! of⟩: 1)
+            """));
+
+    // SPEC 15.3.1, 15.3.2, 15.3.4: the Origins that a Type's header, a signature's and an annotation declare; a parameter's Name as one; a slot by its Name.
+    [Fact]
+    public void AWrittenOriginNamesTheNameThatDeclaresIt()
+        => Assert.Empty(Differences(
+            """
+            struct ⟦1 Two⟧ {origin ⟦2 left⟧, origin ⟦3 right⟧}
+                ⟨3 right⟩ outlives ⟨2 left⟩
+                public let ⟦4 a⟧: ref{⟨2 left⟩}/i32
+                public let ⟦5 b⟧: ref{⟨3 right⟩}/i32
+                public ⟦6 init⟧(⟦7 a⟧: ref{⟨2 left⟩}/i32, ⟦8 b⟧: ref{⟨3 right⟩}/i32)
+                    ⟨6.self self⟩.⟨4 a⟩ = ⟨7 a⟩
+                    ⟨6.self self⟩.⟨5 b⟩ = ⟨8 b⟩
+            func ⟦9 make⟧(⟦10 a⟧: ref/i32, ⟦11 b⟧: ref/i32) -> ⟨1 Two⟩{⟨2 left⟩: ⟨10 a⟩, ⟨3 right⟩: ⟨11 b⟩}
+                ⟨11 b⟩ outlives ⟨10 a⟩
+                return ⟨1 Two⟩.⟨6 init⟩(⟨10 a⟩, ⟨11 b⟩)
+            func ⟦12 first⟧(⟦13 t⟧: ref/⟨1 Two⟩) -> ref{⟨13 t⟩.⟨2 left⟩}/i32 => ⟨13 t⟩.⟨4 a⟩
+            func ⟦14 pick⟧<⟦15 T⟧> {origin ⟦16 a⟧}(⟦17 x⟧: ref{⟨16 a⟩}/⟨15 T⟩, ⟦18 y⟧: ref{⟨16 a⟩}/⟨15 T⟩) -> ref{⟨16 a⟩}/⟨15 T⟩ => ⟨18 y⟩
+            func ⟦19 pair⟧(⟦20 x⟧: ref{origin ⟦21 p⟧}/i32, ⟦22 y⟧: ref/i32) -> ref{⟨21 p⟩}/i32 => ⟨20 x⟩
+            func ⟦28 both⟧(⟦29 t⟧: ref/⟨1 Two⟩{⟨2 left⟩: origin ⟦30 l⟧, ⟨3 right⟩: origin ⟦31 r⟧}, ⟦32 x⟧: ref{⟨30 l⟩}/i32) -> ref{⟨30 l⟩}/i32
+                ⟨31 r⟩ outlives ⟨30 l⟩
+                return ⟨29 t⟩.⟨4 a⟩
+            func ⟦23 visit⟧(⟦24 f⟧: ref/((⟦25 owner⟧: ref/i32, ⟦26 other⟧: i32) -> ref{⟨25 owner⟩}/i32), ⟦27 x⟧: ref/i32) -> ref{⟨27 x⟩}/i32 => ⟨24 f⟩(⟨27 x⟩, 1)
+            """));
+
+    // SPEC 8.5.4, 8.13.2, 15.3.4: an associated Type's Origin parameter, in its requirement and in each specification its own; what an override and a specialization
+    // inherit is the original's.
+    [Fact]
+    public void AnInheritedOriginIsTheOriginals()
+        => Assert.Empty(Differences(
+            """
+            contract ⟦1 Lending⟧
+                associate ⟦2 Lent⟧ {origin ⟦3 r⟧}
+                func ⟦4 lend⟧(⟦5 self⟧: uniq/⟨1 Self⟩) -> ⟨2 Lent⟩{⟨5 self⟩}
+            struct ⟦6 Counter⟧
+                ⟨6 Self⟩ is ⟨1 Lending⟩
+                associate ⟨2 Lent⟩{origin ⟦7 q⟧} is ref{⟨7 q⟩}/i32
+                public var ⟦8 count⟧: i32 = 0
+                public func ⟦9 lend⟧(⟦10 self⟧: uniq/⟨6 Self⟩) -> ref{⟨10 self⟩}/i32 => ⟨10 self⟩.⟨8 count⟩@ref
+            open struct ⟦11 Base⟧
+                public ⟦12 init⟧() => ()
+                public virtual func ⟦13 pick⟧ {origin ⟦14 a⟧}(⟦15 self⟧: objref/⟨11 Self⟩, ⟦16 x⟧: ref{⟨14 a⟩}/i32, ⟦17 y⟧: ref{⟨14 a⟩}/i32) -> ref{⟨14 a⟩}/i32 => ⟨16 x⟩
+            struct ⟦18 Leaf⟧ : ⟨11 Base⟩
+                override func ⟦19 pick⟧(⟦20 self⟧: objref/⟨18 Self⟩, ⟦21 x⟧: ref{⟨14 a⟩}/i32, ⟦22 y⟧: ref{⟨14 a⟩}/i32) -> ref{⟨14 a⟩}/i32 => ⟨22 y⟩
+            func ⟦23 same⟧<⟦24 T⟧> {origin ⟦25 b⟧}(⟦26 x⟧: ref{⟨25 b⟩}/⟨24 T⟩, ⟦27 y⟧: ref{⟨25 b⟩}/⟨24 T⟩) -> ref{⟨25 b⟩}/⟨24 T⟩ => ⟨26 x⟩
+            specialize func ⟦28>23 same⟧<i32>(⟦29 x⟧: ref{⟨25 b⟩}/i32, ⟦30 y⟧: ref{⟨25 b⟩}/i32) -> ref{⟨25 b⟩}/i32 => ⟨30 y⟩
+            """));
+
+    // SPEC 6.1.1, 6.1.2, 15.3.2: `A.B` declares a group in another; a later part's header repeats the first one's Names, each a further place of it.
+    [Fact]
+    public void APathAndALaterHeaderDeclareTheSameAgain()
+        => Assert.Empty(Differences(
+            """
+            public rootgroup ⟦1 App⟧.⟦2 Tools⟧
+                public let ⟦3 limit⟧: i32 = 7
+            public rootgroup ⟦1 App⟧.⟦2 Tools⟧
+                public func ⟦4 twice⟧(⟦5 n⟧: i32) -> i32 => ⟨5 n⟩ * ⟨1 App⟩.⟨2 Tools⟩.⟨3 limit⟩
+            struct ⟦6 Box⟧<⟦7 T⟧, ⟦8 s⟧/⟦9 U⟧> {origin ⟦11 a⟧}
+                public let ⟦12 view⟧: ref{⟨11 a⟩}/⟨7 T⟩
+                public ⟦13 init⟧(⟦14 view⟧: ref{⟨11 a⟩}/⟨7 T⟩) => ⟨13.self self⟩.⟨12 view⟩ = ⟨14 view⟩
+            struct ⟦6 Box⟧<⟦7 T⟧, ⟦8 s⟧/⟦9 U⟧> {origin ⟦11 a⟧}
+                public func ⟦15 peek⟧(⟦16 self⟧: ref/⟨6 Self⟩) -> ref{⟨11 a⟩}/⟨7 T⟩ => ⟨16 self⟩.⟨12 view⟩
+                public func ⟦17 size⟧(⟦18 self⟧: ref/⟨6 Self⟩, ⟦19 x⟧: ref/⟨8 s⟩/⟨9 U⟩) -> i32 => 1
+            """));
+
+    // SPEC 14.10.3, 15.8: a pattern's variable in its guard is the one that the pattern declares; `storage` is its Property's.
+    [Fact]
+    public void AGuardAndAStorageMeanWhatIsDeclaredAroundThem()
+        => Assert.Empty(Differences(
+            """
+            struct ⟦1 Gauge⟧
+                public var ⟦2 level⟧: i32 = 0
+                    get
+                    set(⟦3 self⟧: uniq/⟨1 Self⟩, ⟦4 value⟧: i32)
+                        ⟨2.storage storage⟩ = ⟨4 value⟩
+            func ⟦5 judge⟧(⟦6 o⟧: ⟨* Option⟩<i32>) -> i32 => match ⟨6 o⟩
+                .⟨* Some⟩(let ⟦7 n⟧) if ⟨7 n⟩ > 0 => ⟨7 n⟩
+                _ => 0
             """));
 
     // SPEC 11.3: an accessor's head names its inputs; without one the language does, each accessor its own.
@@ -186,9 +300,9 @@ public sealed partial class WrittenNamesTest
             func ⟦1 twice⟧(⟦2 x⟧: i32) -> i32 => ⟨2 x⟩ + ⟨2 x⟩
             func ⟦3 run⟧(⟦4 a⟧: i32) -> i32
                 let ⟦5 b⟧ = ⟨4 a⟩
-                let ⟦6 f⟧ = func [b] (⟦7 x⟧: i32) -> i32 => ⟨7 x⟩ + ⟨5 b⟩
-                let ⟦8 g⟧ = func [a, f@move] () -> i32
-                    let ⟦9 h⟧ = func [a] () -> i32 => ⟨4 a⟩
+                let ⟦6 f⟧ = func [⟨5 b⟩] (⟦7 x⟧: i32) -> i32 => ⟨7 x⟩ + ⟨5 b⟩
+                let ⟦8 g⟧ = func [⟨4 a⟩, ⟨6 f⟩@move] () -> i32
+                    let ⟦9 h⟧ = func [⟨4 a⟩] () -> i32 => ⟨4 a⟩
                     return ⟨6 f⟩(⟨9 h⟩()) + ⟨1 twice⟩(⟨4 a⟩)
                 return ⟨8 g⟩()
             """));

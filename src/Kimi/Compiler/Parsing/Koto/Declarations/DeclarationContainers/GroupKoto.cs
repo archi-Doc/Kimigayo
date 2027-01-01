@@ -95,6 +95,7 @@ public sealed class GroupKoto : DeclarationContainerKoto
         if (tokenKind == TokenKind.RootGroup)
         {
             reader.Advance();
+            var nameStart = reader.Position;
             var name = KotoHelper.ValidateAndGetNamespace(ref reader);
             if (name.IsEmpty)
             {
@@ -106,6 +107,13 @@ public sealed class GroupKoto : DeclarationContainerKoto
             var context = reader.TakeContext();
             var groupKoto = this.GetOrAddDeclarationContainer(name, TokenKind.Group, context, token.Span, codeContext: reader.CodeContext);
             reader.Document(groupKoto, reader.PreviousSyntaxEnd, context.AttributeKoto);
+            Koto part = groupKoto;
+            for (var i = name.Count(Constants.DotChar); i >= 0; i--)
+            {
+                reader.Hover(part, reader.TokenSpanAt(nameStart + (2 * i))); // `A.B` names a group and the one around it.
+                part = part.Parent!;
+            }
+
             if (groupKoto.AddHeader(context.ModifierKind, null, null, context.AttributeKoto))
             {
                 Parser.JudgeProtectedPlacement(groupKoto, (DeclarationContainerKoto)groupKoto.Parent!);

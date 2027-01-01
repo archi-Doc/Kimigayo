@@ -125,7 +125,7 @@ internal sealed partial class HoverBuilder
 
     private HoverInfo? VariableCall(InvocationKoto syntax, HoverInfo? call)
     {
-        if (call is null || Name(syntax.Method) is not { } name || this.ReferenceSymbol(WrittenNames.Effective(name)) is not { Kind: BindingSymbolKind.Local or BindingSymbolKind.Parameter, Type: { } type } symbol ||
+        if (call is null || WrittenNames.NameOf(syntax.Method) is not { } name || this.ReferenceSymbol(WrittenNames.Effective(name)) is not { Kind: BindingSymbolKind.Local or BindingSymbolKind.Parameter, Type: { } type } symbol ||
             this.Variable(symbol, query.TypeOf(name) ?? type, syntax) is not { } variable)
         {
             return call;

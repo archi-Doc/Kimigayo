@@ -42,7 +42,7 @@ public partial class Compilation
 
     private IReadOnlyList<HoverAnchor> OwnHoverAnchors => this.hoverAnchors ?? (IReadOnlyList<HoverAnchor>)Array.Empty<HoverAnchor>();
 
-    internal void RecordHover(Koto syntax, SourceDocument source, SourceSpan token)
+    internal void RecordHover(Koto syntax, SourceDocument source, SourceSpan token, HoverToken role)
     {
         if (this.CollectHover && this.HoverFailure is null && token.Length != 0)
         {
@@ -53,7 +53,7 @@ public partial class Compilation
                     throw new HoverLimitException("Hover anchor limit exceeded");
                 }
 
-                (this.hoverAnchors ??= []).Add(new(syntax, source, token));
+                (this.hoverAnchors ??= []).Add(new(syntax, source, token, role));
                 this.composedAnchors = null;
             }
             catch (Exception ex) when (HoverLimits.OptionalHoverFailure(ex))
@@ -132,9 +132,24 @@ public partial class Compilation
         }
     }
 
+    /// <summary>What an anchor's token is to its syntax.</summary>
+    internal enum HoverToken : byte
+    {
+        /// <summary>It stands for the syntax: its Name, its word or its sign.</summary>
+        Own,
+
+        /// <summary>The label in front of the syntax, an argument of a call.</summary>
+        Label,
+
+        /// <summary>A Name in a later header of a container in parts, one more place of what the first header declares: the syntax, a Type parameter, or an Origin of
+        /// the syntax, the container.</summary>
+        Later,
+    }
+
     /// <summary>A temporary parser fact. Only its immutable projection may enter a checking result.</summary>
     /// <param name="Syntax">The exact syntax whose semantic result owns the token.</param>
     /// <param name="Source">The source of this fragment, which may differ from the merged declaration's source.</param>
     /// <param name="Token">The representative token.</param>
-    internal readonly record struct HoverAnchor(Koto Syntax, SourceDocument Source, SourceSpan Token);
+    /// <param name="Role">What the token is to the syntax.</param>
+    internal readonly record struct HoverAnchor(Koto Syntax, SourceDocument Source, SourceSpan Token, HoverToken Role);
 }

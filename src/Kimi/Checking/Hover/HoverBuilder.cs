@@ -118,7 +118,7 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
         }
 
         // Explicit parser positions own their tokens. References supply names; selected direct calls augment those names.
-        foreach (var anchor in compilation.HoverAnchors)
+        foreach (var anchor in compilation.HoverAnchors.Where(static x => x.Role == Compilation.HoverToken.Own))
         {
             this.Add(anchor.Source, anchor.Token, WrittenNames.Effective(anchor.Syntax), anchor.Syntax is ConversionKoto ? 4 : 2);
         }
@@ -138,7 +138,7 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
             {
                 this.Add(source, name.Place.Name, call, 3);
             }
-            else if (node is IdentifierNameKoto)
+            else if (node is IdentifierNameKoto and not BaseReferenceKoto)
             {
                 this.Add(source, name.Place.Name, path, 1);
             }
@@ -183,14 +183,6 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
 
     private static bool IsDeclaration(Koto node)
         => node is StructKoto or EnumKoto or ContractKoto or PropertyKoto or GenericParameterKoto or AliasKoto { Name: not null } or FunctionKoto { IsAnonymous: false };
-
-    private static Koto? Name(Koto? syntax) => syntax switch
-    {
-        IdentifierNameKoto or TypeSemanticsKoto { Type: null } or SyntaxFormKoto { Akind: KotoKind.ConstructorReference } => syntax,
-        MemberAccessKoto member => Name(member.Right),
-        GenericsKoto { Identifier: var identifier } => Name(identifier),
-        _ => null,
-    };
 
     private BindingSymbol? ReferenceSymbol(Koto syntax) => syntax switch
     {

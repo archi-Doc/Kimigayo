@@ -315,11 +315,11 @@ public ref partial struct TokenReader
         }
     }
 
-    internal readonly void Hover(Koto syntax, SourceSpan token)
+    internal readonly void Hover(Koto syntax, SourceSpan token, Compilation.HoverToken role = Compilation.HoverToken.Own)
     {
         if (this.InSelectedSyntax && this.CodeContext.SourceDocument is { } source)
         {
-            this.compilation.RecordHover(syntax, source, token);
+            this.compilation.RecordHover(syntax, source, token, role);
         }
     }
 

@@ -31,6 +31,11 @@ internal sealed class SemanticQuery(Compilation compilation, Binding binding, Li
 
     internal BoundOrigin? OriginOf(Koto node) => HirTables.Meaning(node) is BoundOrigin origin ? binding.CompletedOrigin(origin) : null;
 
+    // The Name that declares what a written Origin's Name means, with the syntax whose text has it.
+    internal (Koto At, SourceSpan Name)? OriginNameOf(IdentifierNameKoto name) => binding.OriginNameOf(name);
+
+    internal Koto? JumpTargetOf(JumpKoto jump) => HirTables.JumpTarget(jump);
+
     internal BindingSymbol? SymbolOf(Koto node) => HirTables.Symbol(node);
 
     internal AliasKoto? AliasOf(Koto use) => binding.NamedAliasOf(use);
