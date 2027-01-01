@@ -51,7 +51,7 @@ public class ArchitectureRulesTest
         "Binding.ConstraintValidation.cs=2;" +
         "Binding.Constraints.Requirements.cs=1;" +
         "Binding.ContractSolver.cs=2;" +
-        "Binding.Contracts.cs=1;" +
+        "Binding.Contracts.cs=2;" +
         "Binding.EffectDeclarations.cs=1;" +
         "Binding.Indexers.cs=1;" +
         "Binding.InheritedConformances.cs=1;" +
@@ -79,7 +79,7 @@ public class ArchitectureRulesTest
         "Binding.Constraints.cs=9;" +
         "Binding.ContractAgreement.cs=1;" +
         "Binding.ContractMatching.cs=3;" +
-        "Binding.Contracts.cs=2;" +
+        "Binding.Contracts.cs=3;" +
         "Binding.ExplicitAdaptations.cs=1;" +
         "Binding.Indexers.cs=1;" +
         "Binding.InheritedConformances.cs=1;" +
@@ -929,7 +929,8 @@ public class ArchitectureRulesTest
     //   (GivenEvidence): the call has owed it; which alternatives of an `or` are proven (ConformanceConditions' AlternativeRows; PLAN G3160): the use owes what they need; which regions of a call its receiver's proof names unproven
     //   (ConformanceConditions' UnprovenRegions; SPEC 15.6.4 step 1): the call proves each proposition again at Final (RequireCallVerdicts). Constraints' ninth (Q-1638): in a selection's view, whether a contradiction is one Type's own, asked in the view's own
     //   scope. Q-1666: a projection's clause and a premise's Contract are read of the list (Supply), so AssociatedTypes and ContractCalls ask once less. ConformanceConditions' fifth (Q-1720, DECISIONS Q72): whether a use's Contract clause holds at the reference that the one conformance states, so that only the relations of its Origins
-    //   are left to the body (LeavesPlaces): the use owes them. Dispatch proves nothing again (RequirementWitness' WitnessPath).
+    //   are left to the body (LeavesPlaces): the use owes them. Dispatch proves nothing again (RequirementWitness' WitnessPath). Contracts' third (Q-1896; SPEC 8.6.2): whether an heir inherits,
+    //   under its own conditions, the conformance of which its line speaks (JudgeHeirSpecifications).
     [InlineData("Callers of a conformance's proof", "src/Kimi/Compiler/Binding", @"\bthis\.(?:ResolveConformance|ProveConformance|ProveConstraint|ProveProposition)\(", ConformanceProofSites)]
     // SPEC 8.3.2 (Q-1774): that proof's own evidence is positive alone, and a premise may state `not` beside it. The judge, JudgeConstraintAtom, asks for it,
     // and everyone else asks the judge, ProveConstraint, which looks both up.
@@ -958,6 +959,7 @@ public class ArchitectureRulesTest
     // search's or the projection's at the receiver (ReferenceAt), or the one its caller was asked with. Q-1666: who asks what the premises supply names the
     // proposition (Supply), where a row's reader named the Contract alone (Capabilities 3 -> 6, ConformanceConditions, ContractSolver, Contracts, Sequences). PLAN G3899: a clause's or a parent's name asks
     // which of its candidates stand without it (KeepStanding), which reads a parent's at the Contract's Self (AssociatedTypes 3 -> 4).
+    // Contracts' second (Q-1896): an inherited path's own, asked of the heir (JudgeHeirSpecifications).
     [InlineData("A Contract in a proposition", "src/Kimi/Compiler/Binding", PropositionContract, PropositionContractSites)]
     // R9-M37 (R9 G1733 (S)-op-1, op-2; R7-M214): the argument binder reads a call's positions only through PartAt and PartCount
     // (Binding.ArgumentParts.cs), so a prepared position is a part on every binder path; ArgumentNodes is read elsewhere in Binding only

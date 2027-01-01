@@ -792,7 +792,8 @@ public sealed partial class Binding
 
     // One conformance path's judgment at its use, ValidateConformances' step (R7-D2 R-b): the path is verified in a frame at its use that
     // takes the proof's reads of other nodes. An explicit path's verdict is required in that frame, except an Unsupported path in Final
-    // mode, whose frame is dropped and whose use fails as the limit's one location (SPEC 12.7, 23.1.1); an inherited path's frame is dropped.
+    // mode, whose frame is dropped and whose use fails as the limit's one location (SPEC 12.7, 23.1.1); an inherited path's frame is dropped,
+    // and what its heir says about the bindings is judged (JudgeHeirSpecifications).
     private void JudgeConformancePath(BoundConformancePath conformance, BindingMode mode)
     {
         this.failedCause = null;
@@ -813,6 +814,31 @@ public sealed partial class Binding
         {
             this.RecordConstraint(conformance.Use, BindingRequirement.Unsupported, [], BindingState.Invalid); // SPEC 12.7, 23.1.1: the limit's one location
             HirTables.WriteClauseFailed(conformance.Declaration, true);
+        }
+        else
+        {
+            this.JudgeHeirSpecifications(conformance, mode);
+        }
+    }
+
+    // SPEC 8.5.1, 8.6.2 (PLAN G3588): an `associate` line of an heir about a binding that it inherits is judged on the inherited path as a declared
+    // conformance's is on its own (ProveSpecification), and recorded at the line; a conformance that the heir does not inherit, by the base's condition
+    // or its mapping, has no binding to speak of (Refuted). Of the paths that Specified gives the line to, the one to the Contract that declares the associated
+    // Type judges it: a declaration, never a symbol, since the line's reference and the path's may be two spellings of one (SPEC 8.6.1), and no Contract refines itself (8.9.2).
+    private void JudgeHeirSpecifications(BoundConformancePath path, BindingMode mode)
+    {
+        var members = ((DeclarationContainerKoto)path.Type.Declaration).Members;
+        for (var i = 0; i < members.Count; i++)
+        {
+            if (members[i] is IsKoto clause && HirTables.State(clause) != BindingState.Invalid && this.Specified(path, clause, out _) is { } identity &&
+                ReferenceEquals(identity.Contract.Declaration, path.Contract.Declaration))
+            {
+                var self = this.ConformanceSelf(path);
+                var frame = this.BeginSite(clause);
+                var proof = this.ProveConstraint(self, path.Contract, this.scopes[path.Type.Declaration], clause);
+                proof = proof == ConstraintProof.Refuted ? proof : this.ProveSpecification(HirTables.Constraint(clause)!, path.Scope, self, null, clause);
+                this.RequireConstraintInFrame(clause, proof, mode, frame);
+            }
         }
     }
 

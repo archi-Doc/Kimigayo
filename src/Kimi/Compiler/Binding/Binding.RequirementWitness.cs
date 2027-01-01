@@ -12,7 +12,7 @@ namespace Kimi.Compiler;
 //   its library group (Binding.LibraryWitnesses).
 // - Outputs: Builtin; Conformance (the witness, its declaring instance and verified mapping with its base path); Property (the
 //   verified path and operation, the implementing Type's instance); LibraryWitness (a group's function and its row); Refused (a
-//   base-path witness whose requirement receiver is not `ref`, OCC-X); Joined (paths that map the requirement to different members hold at
+//   base-path witness whose requirement receiver is no shared borrow, OCC-X); Joined (paths that map the requirement to different members hold at
 //   one key, WitnessPath); None.
 // - Invariants: a caller forwards an abstract Self before it calls the core (SPEC 8.15) and keeps its own premise scope: the
 //   Binding's selection its call's ConstraintScope (ProjectReceiver), TyCtxt.Witness the library root's, or the reading
@@ -88,9 +88,9 @@ public sealed partial class Binding
             ? new(RequirementWitnessKind.Refused, null) : new(RequirementWitnessKind.Conformance, witness.Implementation, declaring, function);
     }
 
-    // OCC-X: an inherited witness with a receiver lends only its base prefix, which preserves no exclusive or owning requirement receiver.
+    // OCC-X: an inherited witness with a receiver has its base alone, which preserves no exclusive or owning requirement receiver.
     private static bool Refused(BoundMemberPath? basePath, bool receives, BoundType? requirementReceiver)
-        => basePath is not null && receives && requirementReceiver is not { Semantics: SemanticsKind.Ref };
+        => basePath is not null && receives && requirementReceiver is not { Semantics: SemanticsKind.Ref or SemanticsKind.ObjRef };
 
     // SPEC 8.6.4, 13.4.1: the premise a requirement call rests on, that its Self conforms to the Contract reference the call selected: a
     // composite comparison's by its parts (ComparisonProof), any other's as one proposition; and the premise of an index, whose call

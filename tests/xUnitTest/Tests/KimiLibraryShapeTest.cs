@@ -792,6 +792,24 @@ public partial class KimiLibraryShapeTest
         Assert.Equal(shape, string.Join('\n', lines));
     }
 
+    // SPEC 4.9.6, 15.6.6: a library Type's `drop` observes only what destroying the Type's arguments does (MirTypes.Observation), since these, all
+    // the library Types with one, have no Origin of their own and state no premise on an argument, by which the body could call a member of it.
+    [Theory]
+    [InlineData("")]
+    [InlineData("x86_64-unknown-linux-musl")]
+    [InlineData("x86_64-unknown-none")]
+    public void ADroppedLibraryTypeKnowsNothingOfItsArguments(string target)
+    {
+        var dropped = Within(LibraryOf(target).Library.Kotonoha.RootKoto).Where(static x => x.Members.Any(static m => m is FunctionKoto { IsDestructor: true })).ToArray();
+        Assert.Equal(
+            ["ArrayOwningIterator", "Storage.DictionaryOwnedRemainder", "Storage.FixedOwnedRemainder", "Text.HeapBuffer"],
+            dropped.Select(Path).Order(StringComparer.Ordinal));
+        Assert.All(dropped, static x => Assert.False(x.HasOriginHeader));
+        Assert.All(dropped.SelectMany(static x => x.ConstraintNodes), static x => Assert.True(x.IsAssociatedConstraint || x.Left is IdentifierNameKoto { IdentifierName: "Self" }, x.ToString()));
+
+        static IEnumerable<DeclarationContainerKoto> Within(DeclarationContainerKoto container) => container.NestedContainers.SelectMany(static x => Within(x).Prepend(x));
+    }
+
     // SPEC 22.1: the compiler manages these representations, so their declarations store nothing.
     [Theory]
     [InlineData("Array")]

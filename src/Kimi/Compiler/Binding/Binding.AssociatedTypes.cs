@@ -81,8 +81,8 @@ public sealed partial class Binding
 
     // SPEC 8.5.1 Qualification, 8.4.3, 8.11.1: the proper ancestor of the Contract `shape` that a selector's `reference` names in `scope` (its
     // associate clause's or its effect item's; a Contract is not its own ancestor), compared as two references are (SameConformanceType);
-    // `matches` counts them, none selected where several do. A struct's or an enum's selector names the conformances it declares and
-    // their ancestors One with it in the Type head (8.6.2; QualifiedSet, O-639 (e) A1b).
+    // `matches` counts them, none selected where several do. A struct's or an enum's selector names the conformances it has, inherited ones
+    // too, and their ancestors One with it in the Type head (8.6.2; QualifiedSet, O-639 (e) A1b).
     private BindingSymbol? NamedAncestor(BoundContract shape, BindingSymbol reference, BindingScope scope, QuerySite site, out int matches)
     {
         BindingSymbol? ancestor = null;
@@ -943,7 +943,7 @@ public sealed partial class Binding
     // SPEC 8.5.1 (Qualification), 8.5.3, 8.5.4: the associated Type that a specification's AssociatedTypeName names, as the projection of
     // its owner's Self, for every owner kind (BindAssociatedSpecification: a struct's, an enum's, a conditional block's, a Contract's). A
     // selector (`C.X`, `(C).X`, `::C.X`) is looked up once in its own row (UseRow) and names, with its Type arguments (QualifierReference
-    // on the reference WrittenReference reads), a direct conformance or an ancestor of the owner, judged on the selector
+    // on the reference WrittenReference reads), a direct or inherited conformance or an ancestor of one, judged on the selector
     // itself (NamedAncestor); the Name is found among that Contract's associated Types, an unqualified Name among all available ones;
     // the Origin parameters repeat the count. Null after the clause's failure, or with pending set and the clause unfailed when its
     // selector formed no reference for a missing name (PendingReference). A bound reference selecting a conformance of several members
@@ -996,7 +996,7 @@ public sealed partial class Binding
         {
             // SPEC 8.5.1 Qualification (O-639 (e) A1b): a struct's or an enum's clause groups every candidate of its name by the reference
             // relation (QualifiedSet over its search's range), never by a use's selection (FindAssociated, SelectConformance). A
-            // qualifier names a declared conformance or its ancestor (8.6.2), so a qualified clause's candidates are those of the Type's
+            // qualifier names a direct or inherited conformance or an ancestor of one (8.6.2), so a qualified clause's candidates are those of the Type's
             // conformances of the qualifier's declaration (ConformancesTo); an unqualified clause's, those of every Contract the Type has.
             // They are the tables' keys, in their Contract's terms, which the paths they specify are read by (DECISIONS R4-M253). A miss (no
             // candidate) is the shared one below.
