@@ -6,7 +6,7 @@
 //   storage Origin name (ReportUndeclaredStorageOrigin over Binding.Storage's StorageType, TypeNameSpan), a result that must write its
 //   Origin (ReportUnwrittenOrigin), an absent slot (ReportAbsentSlot), a name barred to a named nested function (ReportBarredOrigin) and a
 //   Name of a callable's header (ReportHeaderName, with its repair, WithoutHeaderName), each a ReportProblem row; the omitted-result Note
-//   (OmittedResultNote); an Origin relation record's end displays (OriginDisplay, OriginWords, SlotProjection, OriginIncludes), the atom that
+//   (OmittedResultNote); an Origin relation record's end displays (OriginDisplay, OriginWords, PlaceName, SlotProjection, OriginIncludes), the atom that
 //   supplied a row's record's end (RowSupplier) and the Borrow that supplies an end (BorrowSource, LocalBorrow), which the records of
 //   Binding.Diagnostics.cs and A5's through the publication's Relation row show and relate.
 // - Inputs: the failing node and the facts its check recorded in BindingReport (R7-E4 E4c: Related by role, Instance, Reasons and
@@ -89,9 +89,9 @@ public sealed partial class Binding
 
     // SPEC 23.1: an Origin by its display kind and string, one row per kind of Origin a record names, null for any other (PLAN G239): an
     // Origin expression for static, a parameter or receiver, a slot (a parameter's projection, SlotProjection) or a meet; the source
-    // text of a Borrow, or of its Place, for a body-local finite Origin; the Type occurrence of an omitted slot, the local of a region
-    // and the node of an Open stand-in, the one its fact names where the check failed (`node`: an evidence variable's occurrence; PLAN
-    // G2342), else its Binder.
+    // text of a Borrow, or its Place (PlaceName), for a body-local finite Origin; the Type occurrence of an omitted slot, the local of a
+    // region and the node of an Open stand-in, the one its fact names where the check failed (`node`: an evidence variable's occurrence;
+    // PLAN G2342), else its Binder. A declaration is shown by its Name and any other syntax by its first line (Words): no line break.
     private static DiagnosticOrigin? OriginWords(BoundOrigin origin, Koto? value, bool typeLevel, Koto? node)
     {
         switch (origin.Kind)
@@ -111,7 +111,7 @@ public sealed partial class Binding
 
                 return new("expression", "(" + string.Join(" and ", parts) + ")");
             case OriginKind.Parameter when origin.Occurrence is GenericParameterKoto declaration:
-                return new("omitted", declaration.ToString()); // SPEC 8.1.1, 23.1: the outer Origin `o` of a pair binder.
+                return Words("omitted", declaration); // SPEC 8.1.1, 23.1: the outer Origin `o` of a pair binder.
             case OriginKind.Parameter:
                 return new("expression", origin.Binder is DeclarationContainerKoto && !typeLevel ? "self." + origin.Name : origin.Name);
             case OriginKind.ConstraintSet when FixedByResult(origin):
@@ -121,32 +121,52 @@ public sealed partial class Binding
             case OriginKind.Inference when origin.Occurrence is null && SubjectOf(origin) is { } subject:
                 // SPEC 15.1.6: a Subject Place's region (slot -1) by the Borrow of its Subject; a variable its held Subject forms (FormBindingTypes)
                 // as the Subject's omitted Origin.
-                return new(origin.Slot == -1 ? "borrow" : "omitted", subject.ToString());
+                return Words(origin.Slot == -1 ? "borrow" : "omitted", subject);
             case OriginKind.Inference when origin is { Occurrence: null, Binder: { } local } && IsRegionOwner(local):
-                // A local's region (LocalRegionSlot) by the local's name, as a Closure body names it. A VariableKoto's name is its
-                // NameKoto's: its symbol, keyed by the declaration, keeps its first name when an edit replaces the NameKoto (Indexing
-                // redeclares only a renamed Pattern binding, and a for slot's name is its own key).
-                return new("omitted", local is VariableKoto declared ? declared.NameKoto.IdentifierName : HirTables.Symbol(local)!.Name);
+                return new("omitted", LocalName(local)); // A local's region (LocalRegionSlot), as a Closure body names it.
             case OriginKind.Input when NameOf(origin) is { } name:
                 return new("expression", name);
             case OriginKind.Input or OriginKind.Inference when OmittedAt(origin, node) is { } occurrence:
                 return SlotProjection(occurrence, origin.Kind == OriginKind.Input ? origin.TargetSlot : origin.Slot) is { } projection
-                    ? new("expression", projection) : new("omitted", occurrence.ToString());
+                    ? new("expression", projection) : Words("omitted", occurrence);
             case OriginKind.Projection when origin is { Binder: FunctionKoto { IsAnonymous: true }, Slot: ClosureValueSlot } && value is null: // ρ, unless a Borrow supplies it.
                 return new("closure", "call receiver");
             case OriginKind.Projection or OriginKind.Anchor:
-                // The Borrow that supplies it by its text, explicit or an implicit Borrow's argument; without one, the Place: a local or a
-                // parameter by name, a constructor's or destructor's receiver (and its helper borrow) as self, and a temporary by its text.
-                var text = value is not null ? KotoHelper.UnwrapParentheses(value).ToString()
-                    : origin.Slot is HelperSlot or ReceiverSlot ? "self"
-                    : origin.Binder is VariableKoto variable ? variable.NameKoto.IdentifierName
-                    : origin.Binder is FunctionKoto function && origin.Slot >= 0 && origin.Slot < function.Parameters.Count ? function.Parameters[origin.Slot].InternalName
-                    : origin.Binder!.ToString(); // OriginAtom gives every Projection and Anchor its binder.
-                return new("borrow", text);
+                // The Borrow that supplies it by its text, explicit or an implicit Borrow's argument; without one, the Place: by its Name, and a
+                // temporary by its text. OriginAtom gives every Projection and Anchor its binder.
+                return value is not null ? Words("borrow", KotoHelper.UnwrapParentheses(value))
+                    : PlaceName(origin) is { } place ? new("borrow", place) : Words("borrow", origin.Binder!);
             default:
                 return null;
         }
+
+        // A line that ends with an opening parenthesis, as the unparser writes one around a body, says nothing alone: the next one is joined to it.
+        static DiagnosticOrigin Words(string kind, Koto syntax)
+        {
+            var lines = syntax.ToString()!.ReplaceLineEndings("\n").Split('\n'); // A literal keeps the source's own line ends.
+            var (text, next) = (lines[0], 1);
+            for (; next < lines.Length && text.EndsWith('('); next++)
+            {
+                text += lines[next].TrimStart();
+            }
+
+            return new(kind, next < lines.Length ? text + DiagnosticText.Elision : text);
+        }
     }
+
+    // SPEC 23.1, 15.6.5: the Name of the Place that a Projection's binder declares, by the slot's role (RoleOf): a constructor's or destructor's
+    // receiver (and its helper borrow), an input, an environment binding, or a local or a Property; null for a temporary.
+    private static string? PlaceName(BoundOrigin origin) => RoleOf(origin) switch
+    {
+        ProjectionRole.Receiver or ProjectionRole.Helper => "self",
+        ProjectionRole.Parameter => InputName(origin.Binder!, origin.Slot),
+        ProjectionRole.Environment => HirTables.ClosureStorage((FunctionKoto)origin.Binder!)!.Storage[EnvironmentSlot(origin.Slot)].Source.Name, // EnvironmentSlot is its own inverse.
+        _ => ReferenceEquals(DeclaringPart(origin.Binder!), origin.Binder) ? LocalName(origin.Binder!) : null,
+    };
+
+    // The Name of a local, a Pattern binding or a for slot. A VariableKoto's is its NameKoto's: its symbol, keyed by the declaration, keeps its
+    // first name when an edit replaces the NameKoto (Indexing redeclares only a renamed Pattern binding, and a for slot's name is its own key).
+    private static string LocalName(Koto local) => local is VariableKoto declared ? declared.NameKoto.IdentifierName : HirTables.Symbol(local)!.Name;
 
     // Whether `atom` is `whole` or one of the operands of its meet, at any depth.
     private static bool OriginIncludes(BoundOrigin whole, BoundOrigin atom)

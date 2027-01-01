@@ -431,7 +431,9 @@ public sealed partial class Binding
     // has; for one that is no expression, a sign that no program can write.
     private static string Braced(BoundOrigin origin, Koto? value, bool typeLevel, Koto? node)
         => origin.Kind == OriginKind.Intersection ? string.Join(" and ", origin.Operands.Select(x => Braced(x, null, typeLevel, null)))
-            : OriginDisplay(origin, value, typeLevel, node) is var display && display.Kind == "expression" ? display.Text : $"<{display.Kind} origin: {display.Text}>";
+            : Sign(OriginDisplay(origin, value, typeLevel, node));
+
+    private static string Sign(DiagnosticOrigin display) => display.Kind == "expression" ? display.Text : $"<{display.Kind} origin: {display.Text}>";
 
     // The text of an Origin that a display writes for itself: every one in Hover, a projection's arguments in a record. An unnamed Origin
     // of a body is a sign as Braced's: in Hover its place; in a record, which no edit elsewhere may change, its words (OriginWords) or its kind.
@@ -461,9 +463,9 @@ public sealed partial class Binding
             return string.Join(" and ", origin.Operands.Select(x => DisplayOrigin(x, budget)));
         }
 
-        if (budget is null && OriginWords(origin, null, typeLevel: true, null) is not null)
+        if (budget is null && OriginWords(origin, null, typeLevel: true, null) is { } words)
         {
-            return Braced(origin, null, typeLevel: true, null);
+            return Sign(words);
         }
 
         var at = budget is null ? null : origin.Occurrence ?? origin.Binder;
