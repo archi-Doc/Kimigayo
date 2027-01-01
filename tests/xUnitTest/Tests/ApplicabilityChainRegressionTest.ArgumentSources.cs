@@ -1595,14 +1595,16 @@ public partial class ApplicabilityChainRegressionTest
     public void AResultsPairLayerHasItsArgumentsBinderBesideASlot(string form, string statement, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, Pairs + $"    {statement}\n    return own.name\n()", records);
 
-    // SPEC 15.3.6, 15.6.5 (PLAN G3966): the waiting `Box.init(.None)` gives y a value: its result's exclusive layer around `ref{q}` fixes the call's inner region at q, and y lies
-    // within the outer one, which the layer bounds by q. So w, whose a is not known to outlive q, does not fit a later Type that names y. A `.None` alone gives y no bound.
+    // SPEC 15.3.6 (PLAN G3966; DECISIONS Q157, Q164): the layer around `ref{q}` stands inside the Type argument of the waiting `Box.init(.None)`, so it is an own relation of that Type and gives y no
+    // candidate, as a `.None` alone gives it none: w gives y its Origin. A use that asks y to outlive q afterwards is refused there, as w's a is not known to.
     [Theory]
-    [InlineData("cell-beside-a-call", "let b: (Option<D{origin y}>, Box<Option<s{y}/ref{q}/i32>>) = (.None, Box.init(.None))\n    let e: Box<Option<s{y}/ref{q}/i32>> = Box.init(.Some(w@move))", "UnprovenOriginRelation_Kd: let e: Box<Option<s{y}/ref{q}/i32>> = Box.init(.Some(w@move))")]
-    [InlineData("option-beside-a-call", "let b: (Option<D{origin y}>, Box<Option<s{y}/ref{q}/i32>>) = (.None, Box.init(.None))\n    let e: Option<s{y}/ref{q}/i32> = .Some(w@move)", "UnprovenOriginRelation_Kd: let e: Option<s{y}/ref{q}/i32> = .Some(w@move)")]
+    [InlineData("cell-beside-a-call", "let b: (Option<D{origin y}>, Box<Option<s{y}/ref{q}/i32>>) = (.None, Box.init(.None))\n    let e: Box<Option<s{y}/ref{q}/i32>> = Box.init(.Some(w@move))", "")]
+    [InlineData("cell-asked-for-more", "let b: (Option<D{origin y}>, Box<Option<s{y}/ref{q}/i32>>) = (.None, Box.init(.None))\n    let e: Box<Option<s{y}/ref{q}/i32>> = Box.init(.Some(w@move))\n    let k: Box<Option<s{q}/ref{q}/i32>> = e@move", "UnprovenOriginRelation_Kd: let k: Box<Option<s{q}/ref{q}/i32>> = e@move")]
+    [InlineData("option-beside-a-call", "let b: (Option<D{origin y}>, Box<Option<s{y}/ref{q}/i32>>) = (.None, Box.init(.None))\n    let e: Option<s{y}/ref{q}/i32> = .Some(w@move)", "")]
+    [InlineData("option-asked-for-more", "let b: (Option<D{origin y}>, Box<Option<s{y}/ref{q}/i32>>) = (.None, Box.init(.None))\n    let e: Option<s{y}/ref{q}/i32> = .Some(w@move)\n    let k: Option<s{q}/ref{q}/i32> = e@move", "UnprovenOriginRelation_Kd: let k: Option<s{q}/ref{q}/i32> = e@move")]
     [InlineData("cell", "let b: Option<D{origin y}> = .None\n    let e: Box<Option<s{y}/ref{q}/i32>> = Box.init(.Some(w@move))", "")]
     [InlineData("option-through-a-local", "let b: Option<D{origin y}> = .None\n    let v = Option<s{a}/ref{q}/i32>.Some(w@move)\n    let e: Option<s{y}/ref{q}/i32> = v@move", "")]
-    public void AWaitingCallGivesALocalsRegionAValue(string form, string statements, string records)
+    public void AWaitingCallGivesALocalsRegionNoValue(string form, string statements, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, "struct D {origin s}\n    public let v: ref{s}/i32\nstruct Box<X>\n    public let item: X\n    public init(item: X) => self.item = item@move\nfunc f<s/T>(q: ref/i32, w: s{origin a}/ref{q}/i32) -> ()\n    s is owner or uniq\n    " + statements + "\n()", records);
 
     // SPEC 10.8, 15.3.6 (PLAN G3966): each place of a slot has its own bounds in every solve of the call. The function's per-call Origin stands at the first

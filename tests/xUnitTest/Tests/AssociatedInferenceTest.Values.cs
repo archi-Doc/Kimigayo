@@ -374,7 +374,7 @@ public partial class AssociatedInferenceTest
     [InlineData("AD", "ad-n2", AdN2, "AssociatedTypeInferenceFailed_Kd: Self is TwoOpt")]
     [InlineData("AD", "ad-o1", AdO1, "")]
     [InlineData("AD", "ad-o1n", AdO1n, "AssociatedTypeInferenceFailed_Kd: Self is Two")]
-    [InlineData("AD", "ad-s1", AdS1, "IncompatibleContractImplementation_Kd: Self is Two")]
+    [InlineData("AD", "ad-s1", AdS1, "")] // `s/V` is `rc/V` where `s is rc` (13.5.5; DECISIONS Q170)
     [InlineData("AD", "ad-s1n", AdS1n, "AssociatedTypeInferenceFailed_Kd: Self is Two")]
     [InlineData("AD", "inf-d", AdInfD, "AssociatedTypeInferenceFailed_Kd: Self is Two")]
     [InlineData("AD", "ad-c4", AdC4, "AssociatedTypeInferenceFailed_Kd: Self is C | AssociatedTypeInferenceFailed_Kd: Self is K | ...")]
@@ -695,7 +695,7 @@ public partial class AssociatedInferenceTest
 
     // PLAN G3554 (SPEC 15.4.3, 8.5.5, 23.1.2): an input whose value failed lends nothing, as any other failed input, so the default beside it is given and the
     // value's record is the only one: no source, a missing implementation, two that differ (a record at each conformance); a function's, a caller's and a local's Function
-    // Type. A clause that names such an input is not formed, so its call has no record of its own (the clause's is dev's, asserted under rule W (2)). A value
+    // Type. A clause that names such an input reads the layer that is written there (PLAN G4244), so its records are those without the Name (its call's is dev's, asserted under rule W (2)). A value
     // that an heir reads is no failed one: its default is the input's. An input that holds a value at a limit beside the failed one still waits (beside-limit): a
     // result that is wrong whatever the value is keeps its record (-i), and what lends nothing whatever the value is has none (-owned).
     [Theory]
@@ -705,7 +705,7 @@ public partial class AssociatedInferenceTest
     [InlineData("loan", "struct D\n    Self is C\n", "func h(n: ref/i32, v: ref/D.(C).X) -> ref/i32 => n\n", "AssociatedTypeInferenceFailed_Kd: Self is C")]
     [InlineData("caller", "struct D\n    Self is C\n", "func h(n: ref/i32, v: ref/D.(C).X) -> ref/i32 => $abort(\"x\")\nfunc r(n: ref/i32, v: ref/D.(C).X) -> ref/i32\n    let z: ref/i32 = h(n, v)\n    return n\n", "AssociatedTypeInferenceFailed_Kd: Self is C")]
     [InlineData("local", "struct D\n    Self is C\n", "func r() -> i32\n    let f: (Option<D.(C).X>) -> ref/i32 = func (v) -> ref/i32 => $abort(\"x\")\n    return 0\n", "AssociatedTypeInferenceFailed_Kd: Self is C")]
-    [InlineData("clause", "struct D\n    Self is C\n", "func h<F, U>(f: F, v: ref/D.(C).X) -> U\n    F is Callable<(ref{v}/D.(C).X) -> U>\n    return f(v)\n", "AssociatedTypeInferenceFailed_Kd: Self is C | InvalidOriginBinding_Kd: F is Callable<(ref{v}/D.(C).X) -> U>")]
+    [InlineData("clause", "struct D\n    Self is C\n", "func h<F, U>(f: F, v: ref/D.(C).X) -> U\n    F is Callable<(ref{v}/D.(C).X) -> U>\n    return f(v)\n", "AssociatedTypeInferenceFailed_Kd: Self is C | NotCallable_Kd: return f(v)")]
     [InlineData("heir", "open struct D\n    Self is C2\n    public func b(self: ref/Self) -> i32 => 0\nstruct E: D\n", "func h(v: ref/E.(C).X) -> ref/i32 => v\nfunc r(n: ref/i32) -> ref{n}/i32 => h(n)\n", "")]
     [InlineData("heir-i", "open struct D\n    Self is C2\n    public func b(self: ref/Self) -> i32 => 0\nstruct E: D\n", "func h(v: ref/E.(C).X) -> ref/i32 => v\nfunc r(n: ref/i32) -> ref{static}/i32 => h(n)\n", "UnprovenOriginRelation_Kd: func r(n: ref/i32) -> ref{static}/i32 => h(n)")]
     [InlineData("beside-limit", "struct D\n    Self is C\nstruct E<T>\n    T is B\n    Self is C\n    Self is C2 when T is Copy\n        public func b(self: ref/Self) -> i32 => $abort(\"x\")\nstruct B\n    Self is Copy\n", "contract K\n    func k(v: ref/(D.(C).X, E<B>.(C).X)) -> ref/i32\nstruct V\n    Self is K\n    public func k(v: ref/(D.(C).X, E<B>.(C).X)) -> ref/i32 => $abort(\"x\")\n", "AssociatedTypeInferenceFailed_Kd: Self is C | Unsupported_Kd: Self is C")]

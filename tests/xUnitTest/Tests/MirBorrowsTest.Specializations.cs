@@ -148,6 +148,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("owner or ref", "()")]
     [InlineData("owner", "()")]
     [InlineData("uniq", "()")]
+    [InlineData("uniq", "self.slot = .Some(v@move)")]
+    [InlineData("ref", "self.slot = .Some(v@move)")]
     public void AModeSlotInputIsReadInTheCaseChecked(string admitted, string original)
     {
         string Of(string body)
@@ -206,6 +208,30 @@ public sealed partial class MirBorrowsTest
         string Of(string first, string second) => Records("struct Tag<U>\n    public var n: i32\n    public init(n: i32) => self.n = n\nstruct Bx<T>\n    public var v: T\n" +
             $"    public init(v: T) => self.v = v@move\n{first}{second}public func main() => ()\n");
         Assert.Equal((records, records), (Of(original, specialization + "\n"), Of(specialization + "\n", original)));
+    }
+
+    // SPEC 8.2.3, 8.13.2 (Q-1889): a specialization's own statement of its Types and its original's are read as the premises make them, as the Places of
+    // its body are, so each row answers as its twin that writes the Type: what the method is given, it may keep where the contract does, by whichever
+    // name each of them writes, and `v` at `to`, which the contract gives `o` alone, stays the error (on dev all but the plain rows were the limit).
+    [Theory]
+    [InlineData("<T>", "T is ref{q}/i32", "T", "T", "self.slot = .Some(v)", "")]
+    [InlineData("<T>", "T is ref{q}/i32", "ref{q}/i32", "T", "self.slot = .Some(v)", "")]
+    [InlineData("<T>", "T is ref{q}/i32", "T", "T", "to@follow = v", "IncompatibleContractImplementation_Kd to@follow = v")]
+    [InlineData("<T, V>", "T is (V, i32)", "T", "(V, i32)", "self.slot = .Some(v@move)", "")]
+    [InlineData("<T, V>", "T is V", "V", "T", "self.slot = .Some(v@move)", "")]
+    [InlineData("<T>", "T is i32", "ref{q}/T", "ref{q}/i32", "self.slot = .Some(v)", "")]
+    [InlineData("<T>", "T is i32", "ref{q}/T", "ref{q}/i32", "to@follow = v", "IncompatibleContractImplementation_Kd to@follow = v")]
+    [InlineData("<s/T>", "s is uniq", "s/T", "s/T", "self.slot = .Some(v@move)", "")]
+    [InlineData("<s/T>", "s is obj", "s/T", "s/T", "self.slot = .Some(v@move)", "")]
+    [InlineData("<s/T>", "s is ref", "s{q}/i32", "ref{q}/i32", "self.slot = .Some(v)", "")]
+    [InlineData("<s/T>", "s is ref", "s{q}/i32", "ref{q}/i32", "to@follow = o", "")]
+    [InlineData("<s/T>", "s is ref", "s{q}/i32", "ref{q}/i32", "to@follow = v", "IncompatibleContractImplementation_Kd to@follow = v")]
+    [InlineData("<s/T>", "s is uniq", "s{q}/i32", "s{q}/i32", "to@follow = v@follow@ref", "IncompatibleContractImplementation_Kd to@follow = v@follow@ref")]
+    public void ASpecializationsStatedTypesAreReadAsItsBodysPlaces(string slots, string premise, string given, string kept, string body, string records)
+    {
+        string Put(string at) => $"func put<{at}>(self: uniq/Self, v: {given}, o: ref{{q}}/{at}, to: uniq/ref{{q}}/{at})";
+        Assert.Equal(records, Records($"struct Holder{slots} {{origin q}}\n    {premise}\n    public var slot: Option<{kept}> = .None\n    var mark: Option<ref{{q}}/i32> = .None\n" +
+            $"    public {Put("U")} => ()\n    specialize {Put("i32")} => {body}\npublic func main() => ()\n"));
     }
 
     // SPEC 8.2.3 (Q-1666): Mk's `Self.(Mk).Next.(Mk).Up is Self` states T again at each of its 40 levels; the one table holds them all, so what f states of `T` and of `i32` is read whole.
@@ -274,7 +300,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("result", "func mk<V>(o: ref{origin q}/i32) -> " + Gives + "\n    V is Lends\n    V is Owned\n    return keep<V>\nspecialize func mk<Cu>(o: ref{q}/i32) -> " + GivesAtCu + " => first\n")]
     [InlineData("within", "func mk<V>(o: ref{origin q}/i32) -> " + Gives + "\n    V is Lends\n    V is Owned\n    return keep<V>\nspecialize func mk<Cu>(o: ref{q}/i32) -> " + GivesAtCu + " => keep<Cu>\n")]
     [InlineData("tuple", "func mk<V>(o: ref{origin q}/i32) -> (i32, " + Gives + ")\n    V is Lends\n    V is Owned\n    return (0, keep<V>)\nspecialize func mk<Cu>(o: ref{q}/i32) -> (i32, " + GivesAtCu + ") => (0, first)\n")]
-    [InlineData("argument", "struct Cfg\n    public var f: (ref/i32, ref/i32) -> ref/i32\n    public init(f: (ref/i32, ref/i32) -> ref/i32) => self.f = f@move\nfunc mk<V>(o: ref{origin q}/i32, h: Cfg) -> " + Gives + "\n    V is Lends\n    V is Owned\n    return keep<V>\nspecialize func mk<Cu>(o: ref{q}/i32, h: Cfg) -> " + GivesAtCu + " => h.f@move\n")]
+    [InlineData("argument", "struct Cfg\n    public var f: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32\n    public init(f: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32) => self.f = f@move\nfunc mk<V>(o: ref{origin q}/i32, h: Cfg) -> " + Gives + "\n    V is Lends\n    V is Owned\n    return keep<V>\nspecialize func mk<Cu>(o: ref{q}/i32, h: Cfg) -> " + GivesAtCu + " => h.f@move\n")]
     [InlineData("nested", "func make<V>(o: ref{origin q}/i32) -> " + Gives + "\n    V is Lends\n    V is Owned\n    return keep<V>\nfunc late(o: ref{origin q}/i32) -> " + GivesAtCu + " => first\nfunc mk<V>(o: ref{origin q}/i32) -> (ref{q}/i32) -> (" + Gives + ")\n    V is Lends\n    V is Owned\n    return make<V>\nspecialize func mk<Cu>(o: ref{q}/i32) -> (ref{q}/i32) -> (" + GivesAtCu + ") => late\n")]
     [InlineData("slot", "struct Hold<V> {origin q}\n    V is Lends\n    V is Owned\n    public var f: Option<" + Gives + "> = .None\n    public init() => ()\nfunc fill<V>(s: uniq/Hold<V>{origin q}, o: ref{q}/i32)\n    V is Lends\n    V is Owned\n    s@follow.f = .Some(keep<V>)\nspecialize func fill<Cu>(s: uniq/Hold<Cu>{q}, o: ref{q}/i32) => s@follow.f = .Some(first)\n")]
     [InlineData("shared layer in a slot", "struct Lo<V>\n    V is Lends\n    V is Owned\n    public let h: obj/Base<V>\n    public init(h: obj/Base<V>) => self.h = h@move\nfunc fill<V>(s: uniq/Option<rc/Lo<V>>)\n    V is Lends\n    V is Owned\n    s@follow = .None\nspecialize func fill<Cu>(s: uniq/Option<rc/Lo<Cu>>) => s@follow = .Some(Lo<Cu>.init(h: " + LateView + ")@rc)\n")]
@@ -300,7 +326,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("selector", "func later<T>(a: ref{origin q}/T, b: ref{q}/T) -> ref{q}/T => b\nfunc before(a: ref{origin q}/i32, b: ref{q}/i32) -> ref{q}/i32 => a\nfunc mk<T>(o: ref{origin q}/T) -> (ref{q}/T, ref{q}/T) -> ref{q}/T\n    T is Owned\n    return later<T>\nspecialize func mk<i32>(o: ref{q}/i32) -> (ref{q}/i32, ref{q}/i32) -> ref{q}/i32 => before\n")]
     [InlineData("factory", "func none<T>(n: i32) -> T => $abort(\"x\")\nfunc same(n: i32) -> i32 => n\nfunc mk<T>() -> (i32) -> T\n    T is Owned\n    return none<T>\nspecialize func mk<i32>() -> (i32) -> i32 => same\n")]
     [InlineData("object", "open struct Cell<T>\n    T is Owned\n    public let v: T\n    public init(v: T) => self.v = v@move\n    public virtual func get(self: objref{origin q}/Self) -> ref{q}/T => self.v@ref\nfunc mk<T>(v: T) -> obj/Cell<T>\n    T is Owned\n    return Cell<T>.init(v@move)@obj\nspecialize func mk<i32>(v: i32) -> obj/Cell<i32> => Cell<i32>.init(v)@obj\n")]
-    [InlineData("container", "struct Best<W>\n    W is Owned\n    var held: i32\n    var better: (ref/W, ref/W) -> ref/W\n    var make: () -> W\n    public init(better: (ref/W, ref/W) -> ref/W, make: () -> W)\n        self.held = 0\n        self.better = better@move\n        self.make = make@move\n    public func tag<N>(self: uniq/Self, n: ref/N) => self.held = 0\n    specialize func tag<i32>(self: uniq/Self, n: ref/i32) => self.held = n@follow\n")]
+    [InlineData("container", "struct Best<W>\n    W is Owned\n    var held: i32\n    var better: (a: ref/W, b: ref/W) -> ref{a and b}/W\n    var make: () -> W\n    public init(better: (a: ref/W, b: ref/W) -> ref{a and b}/W, make: () -> W)\n        self.held = 0\n        self.better = better@move\n        self.make = make@move\n    public func tag<N>(self: uniq/Self, n: ref/N) => self.held = 0\n    specialize func tag<i32>(self: uniq/Self, n: ref/i32) => self.held = n@follow\n")]
     public void ASpecializationsCallableWithNoOpenPartHasNoLimit(string name, string program)
     {
         _ = name;

@@ -156,7 +156,7 @@ public sealed partial class Binding
         if (row.Minted)
         {
             this.placeRoots[SourceRef.Written(root)] = row with { Ended = true };
-            this.FixCallRegions(root, type, null, [], []);
+            this.FixCallRegions(root, type, null, [], [], [type]);
         }
 
         for (var i = this.placeParts.Count - 1; i >= 0; i--)

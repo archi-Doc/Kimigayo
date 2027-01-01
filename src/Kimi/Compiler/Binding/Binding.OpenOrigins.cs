@@ -662,7 +662,7 @@ public sealed partial class Binding
         var result = region.Binder is { } binder ? HirTables.TypeOf(binder) : null;
         return IsCallRegion(region) && result is not null && row is not { FixedBy: RegionFixing.Call } && this.OccurrenceVariance(result, region, null) switch
         {
-            OriginVariance.Covariant => !this.HasRecordedBound(region),
+            OriginVariance.Covariant => !this.HasBoundAbove(region),
             OriginVariance.Contravariant => row is not { BelowCount: not 0 },
             _ => false,
         };
