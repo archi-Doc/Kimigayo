@@ -45001,7 +45001,7 @@ Entries of the Compiler Server Protocol's stages ([part one](<../proposals/2026-
     the inverse of `Text` and stands beside it. It writes again what it read and compares: a place has one text, so the form is stated once.
   - **What is told.** `TestOutcome.TerminationLocation`, for a failed `$require` its site's place, so that it is there also where no failure is kept. The result has
     `terminationLocation` (`file`, `line`, `column`) for each case, `null` where no place was told; `kimi test` prints `file:line:column: Abort` behind the
-    case's failures, and no second line for a failed `$require`. Where the time limit ends a case that Aborts, `timeout` stays, and the place stands beside it.
+    case's failures, and none for a failed `$require` whose failure stands among them (the limits can leave it out). Where the time limit ends a case that Aborts, `timeout` stays, and the place stands beside it.
   - **`char` has a kind of its own, 5.** It was sent as 3, an unsigned integer, and the result's `type` said so: a reader could only show `97` for `'a'`. The text
     that the command prints of a value is as it was.
   - **The two versions stay 1:** the frames' (the executable and its runner come from one build, which `artifactId` compares) and the result document's
