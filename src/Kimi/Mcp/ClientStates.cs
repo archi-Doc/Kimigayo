@@ -109,6 +109,20 @@ internal sealed class ClientStates(string folder)
             x => x with { Targets = targets.Configured });
     }
 
+    /// <summary>Says what a state is, as an answer calls it.</summary>
+    /// <param name="state">The state.</param>
+    /// <param name="held">What is held once the answer is sent.</param>
+    /// <param name="now">Whether the state was read from the disk for this answer.</param>
+    /// <param name="from">The state on which the edits of this request made it; null without edits.</param>
+    /// <returns>The state's number, and what is known of it.</returns>
+    public static CheckedState Describe(HeldState state, HeldStates held, bool now, HeldState? from)
+    {
+        // One who mends a candidate must not take the disk's verdict for the candidate's.
+        var (project, candidate) = (state.Project, state.Candidate || from is not null);
+        string[] unwritten = !now || project.Made.Contains(state.Id) ? [] : [.. project.Made.Where(x => Array.Exists(held.States, y => y.Project == project && y.Id == x)).Select(x => held.Number(project, x))];
+        return new(held.Number(project, state.Id), now, candidate ? true : null, from is null ? null : held.Number(project, from.Id), candidate && !now && state.Seen ? true : null, unwritten is [] ? null : unwritten);
+    }
+
     /// <summary>Gets the project that a request names, else what <c>kimi check</c> selects in the folder. The disk is not asked where the request names a held state and
     /// its project as the answer named it, so a state outlives its files.</summary>
     /// <param name="project">The project that the request names, or null.</param>
@@ -165,23 +179,30 @@ internal sealed class ClientStates(string folder)
     public HeldState StateOf(Snapshot snapshot, OpenedProject project)
         => Array.Find(this.Held.States, x => x.Snapshot == snapshot) ?? new(project, snapshot.Id, snapshot);
 
-    /// <summary>Remembers a request whose answer is sent. A project is forgotten with its last state.</summary>
-    /// <param name="project">The project.</param>
-    /// <param name="held">What is held from now on.</param>
-    /// <param name="released">What no longer is.</param>
-    public void Keep(OpenedProject project, HeldStates held, HeldState[] released)
+    /// <summary>Remembers a request whose answer is sent, and what the answer told. A project is forgotten with its last state.</summary>
+    /// <param name="kept">What is held from now on, and what no longer is.</param>
+    /// <param name="about">The state that the answer is about; of an answer about edits the one that they were made on.</param>
+    /// <param name="now">Whether that state was read from the disk for this answer.</param>
+    /// <param name="named">The changed files that the answer names, as it names them.</param>
+    /// <param name="made">The candidates that the edits made; none without edits.</param>
+    public void Keep((HeldStates Held, HeldState[] Released) kept, HeldState about, bool now, IEnumerable<string> named, params HeldState[] made)
     {
-        this.Held = held;
+        var project = about.Project;
+        this.Held = kept.Held;
         this.opened[project.Input] = project;
-        foreach (var state in held.States.Where(x => x.Project == project))
+        foreach (var state in kept.Held.States.Where(x => x.Project == project))
         {
             project.Session.Hold(state.Snapshot);
         }
 
-        foreach (var gone in released)
+        Array.ForEach(made, static x => x.Candidate = true);
+        about.Seen |= now;
+        project.Made = made.Length != 0 ? Array.ConvertAll(made, static x => x.Id) : now && project.Made.Contains(about.Id) ? [] : project.Made;
+        project.Known.Tell(about.Snapshot, now, named.Select(x => SourceIdentity.FromPath(Path.Combine(Path.GetDirectoryName(project.Input.Value)!, x))));
+        foreach (var gone in kept.Released)
         {
             gone.Project.Session.Release(gone.Snapshot);
-            if (!Array.Exists(held.States, x => x.Project == gone.Project))
+            if (!Array.Exists(kept.Held.States, x => x.Project == gone.Project))
             {
                 this.opened.Remove(gone.Project.Input);
             }

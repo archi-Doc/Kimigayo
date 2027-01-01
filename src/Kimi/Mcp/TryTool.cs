@@ -63,8 +63,6 @@ internal sealed class TryTool(ClientStates client)
             // A state that the request names is asked for, too: a candidate does not release its own base.
             var (after, released) = client.Held.With([.. states.Select(static x => x.State), basis, .. compared is null ? Array.Empty<HeldState>() : [compared], .. (asked.Edits ?? []).SelectMany(static x => x).Where(static x => x.As is not null).Select(x => client.Find(x.As!, "as", project))]);
 
-            // One who mends a candidate must not take the disk's verdict for the candidate's.
-            string[] unwritten = !now || project.Made.Contains(basis.Id) ? [] : [.. project.Made.Where(x => Array.Exists(after.States, y => y.Project == project && y.Id == x)).Select(x => after.Number(project, x))];
             var (below, earlier) = ((ProjectsBelow?)null, (CheckUnitResult[]?)null);
             var answers = states.ConvertAll(Answer);
             asked = asked with { Project = answers[0].Project, From = compared is null ? null : after.Number(project, compared.Id) };
@@ -72,15 +70,11 @@ internal sealed class TryTool(ClientStates client)
             var (text, json) = answers is [var one] ? AnswerPage.Cut(one, asked with { Base = one.State.Number }, out named) : AnswerPage.Cut(ProposalsAnswer.Of([.. answers], asked));
             return (text, json, false, () =>
             {
-                client.Keep(project, after, released);
-                foreach (var ((state, changes, _), whole) in states.Zip(answers))
+                client.Keep((after, released), basis, now, named.Select(static x => x.File), [.. states.Where(static x => x.Changes is not null).Select(static x => x.State)]);
+                foreach (var (state, whole) in states.Zip(answers))
                 {
-                    state.Begun[key] = whole;
-                    (state.Candidate, state.Seen) = (state.Candidate || changes is not null, state.Seen || now);
+                    state.State.Begun[key] = whole;
                 }
-
-                project.Known.Tell(basis.Snapshot, now, named.Select(x => SourceIdentity.FromPath(Path.Combine(Path.GetDirectoryName(project.Input.Value)!, x.File))));
-                project.Made = asked.Edits is not null ? [.. states.Select(static x => x.State.Id)] : now && project.Made.Contains(basis.Id) ? [] : project.Made;
             });
 
             // The whole answer on a state. A continuation shows more of the one that was begun, which is not made again. Only an answer about the disk's state
@@ -104,10 +98,9 @@ internal sealed class TryTool(ClientStates client)
                     };
                 }
 
-                var candidate = state.Candidate || x.Changes is not null;
                 return whole with
                 {
-                    State = new(number, now, candidate ? true : null, edited, candidate && !now && state.Seen ? true : null, unwritten is [] ? null : unwritten),
+                    State = ClientStates.Describe(state, after, now, x.Changes is null ? null : basis),
                     Released = released.Length == 0 ? null : after.Names(released),
                 };
             }
