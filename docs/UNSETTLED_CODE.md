@@ -3875,3 +3875,26 @@ public func main()
 - **Today:** refused since Q-1472 (W-763); on W-776 `UnprovenOriginContract_Kd` at the second function, "the 1st parameter's well-formedness requires b outlives a" (before Q-1859, W-775, `UnprovenOriginRelation_Kd` at the call).
 - **Cause** (trace `artifacts/units/f-repairs/g4210/run/k2.out`): each header gives one Origin of T its lower bound and omits the other, which is the place's own; T becomes `ref{a}/ref{b}/i32`, and the layer's need, "the inner outlives the outer", is no lower bound of the inner one, only checked. No body takes part, so Q-1897's rule does not reach it.
 - **Why it is not fixed:** no one-line account of what such a pair of functions does was found; no harm. **Way out:** one of the two headers names both Origins.
+
+## UC302 A nested body names a local that took a bound without a candidate, where the relation is stated
+
+- **Programs:** `artifacts/units/next/g3113/named/p/{tk-end,tk-lay,tk-store,cb}-nam-v`, `p/x-taken-var-nam-v`, `artifacts/units/next/g3113/named/rv/p/{b-put,b-alias,b-aliasu,b-turn,b-lturn,b-exch,b-swaps,b-field,b-choose,b-newest,b-deep,b-swap,b-cyc,b-cyct,b-cyccase}-v`, `rv/p/f-cmpk-v`:
+
+  ```kimi
+  func mt(x: ref/i32, y: ref/i32) -> ref{x}/i32
+      y outlives x
+      let before: Option<ref{origin k}/i32> = .None
+      let z: ref{k}/i32 = y
+      var t = x
+      t = z                                                   // k has no candidate, so it gives t's candidate nothing
+      let g = func [] (w: ref{t}/i32) -> ref{x}/i32 => w      // names t and captures nothing
+      return g(t)
+  ```
+  **Right by SPEC:** valid (15.6.5: t outlives its candidate x, as y does). **Today:** `UnprovenOriginRelation_Kd` at the nested body's value, before R7-M922 too. **Cause:** a nested body is told that t outlives x only where no bound is left out of t's candidate or t's own body checks it for a capture (`Binding.OutlivesCandidate`); that the premise proves the left-out bound is not asked.
+- **Why it is not fixed:** nobody writes a region that only an empty local carries and then gives it a value by a later annotation. Way out, run: capture the local (`func [t]`). Without the line `y outlives x` the same programs read freed storage, so the gate stays as it is.
+
+## UC303 An empty slot whose region only the callback beside it fixes
+
+- **Programs:** `artifacts/units/next/g3113/named/p/{fk-tup-i,fk-tupvar-i}`: a Tuple of an empty `Option<ref{origin k}/..>` and a function literal that takes `k`, as a `let` and as a `var`.
+  **Right by SPEC:** invalid (15.6.5: "also where the nested body stands in the declaration that infers the region"). **Today:** accepted, the `let` before R7-M922 too, the `var` since. **Cause:** the bound that the literal gives is taken as a relation of the body around it, so both bodies agree.
+- **Why it is not fixed:** nobody can say what such a program is for, and no harm was found: a borrow that such a literal stores keeps its Loan and is refused by it (`p/hl-*`, `rvi/p/d-tup-*`).
