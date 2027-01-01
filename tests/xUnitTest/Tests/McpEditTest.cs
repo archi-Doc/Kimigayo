@@ -33,7 +33,7 @@ public sealed partial class McpEditTest : IDisposable
         Assert.Equal(
             """
             ACCEPTED as far as it was checked, Product and Test: 0 errors, 0 warnings. What NOT CHECKED lists was not looked at.
-            State #2: a candidate made from state #1; no file was changed.
+            Answer 2. State #2: a candidate made from state #1; no file was changed.
             Project C:/work/App/App.kimiproj, target x86_64-pc-windows-msvc, Debug false. Files are named from C:/work/App.
             Product: accepted, 0 errors, 0 warnings.
             Test: accepted, 0 errors, 0 warnings.
@@ -77,7 +77,7 @@ public sealed partial class McpEditTest : IDisposable
         Assert.Equal(
             """
             REJECTED: 1 error, 0 warnings.
-            State #2: a candidate made from state #1; no file was changed.
+            Answer 2. State #2: a candidate made from state #1; no file was changed.
             Project C:/work/App/App.kimiproj, target x86_64-pc-windows-msvc, Debug false. Files are named from C:/work/App.
             Product: rejected, 1 error, 0 warnings.
             Test: rejected, 1 error, 0 warnings.
@@ -288,7 +288,7 @@ public sealed partial class McpEditTest : IDisposable
 
         this.Write("App/main.kimi", Main + "// more\n");
         var (json, text) = await client.TryAsync(new { project = "App" });
-        Assert.StartsWith($"ACCEPTED as far as it was checked, Product and Test: 0 errors, 0 warnings. What NOT CHECKED lists was not looked at.\nState {number}: the files on the disk now, the same as the candidate of this number.\n", text, StringComparison.Ordinal);
+        Assert.StartsWith($"ACCEPTED as far as it was checked, Product and Test: 0 errors, 0 warnings. What NOT CHECKED lists was not looked at.\nAnswer {json.GetProperty("answer")}. State {number}: the files on the disk now, the same as the candidate of this number.\n", text, StringComparison.Ordinal);
         Assert.Contains($"CHANGED (1) on the disk since you were last told of each:\nmain.kimi: changed\n", text, StringComparison.Ordinal);
         Assert.Equal((true, true), (json.GetProperty("state").GetProperty("now").GetBoolean(), json.GetProperty("state").GetProperty("candidate").GetBoolean()));
         Assert.False(json.TryGetProperty("edited", out _));
@@ -312,7 +312,7 @@ public sealed partial class McpEditTest : IDisposable
         // Written with LF into a document with CRLF.
         this.Write("App/main.kimi", Main.Replace("=> 2", "=> 3", StringComparison.Ordinal));
         var (json, text) = await client.TryAsync(new { project = "App" });
-        Assert.Contains($"\nState {Number(json)}: the files on the disk now; they are not candidate {number}, which was made last.\n", text, StringComparison.Ordinal);
+        Assert.Contains($" State {Number(json)}: the files on the disk now; they are not candidate {number}, which was made last.\n", text, StringComparison.Ordinal);
         Assert.Equal(number, NotCandidate(json));
         Assert.False((await client.TryAsync(new { project = "App", @base = Number(json) })).Json.GetProperty("state").TryGetProperty("notCandidates", out _));
 
@@ -340,16 +340,16 @@ public sealed partial class McpEditTest : IDisposable
         foreach (var asked in (string[])[earlier, last])
         {
             var (json, text) = await client.TryAsync(new { project = "App" });
-            Assert.Contains($"\nState {earlier}: the files on the disk now, the same as the candidate of this number; they are not candidate {last}, which was made last.\n", text, StringComparison.Ordinal);
+            Assert.Contains($" State {earlier}: the files on the disk now, the same as the candidate of this number; they are not candidate {last}, which was made last.\n", text, StringComparison.Ordinal);
             Assert.Equal($$"""{"number":"{{earlier}}","now":true,"candidate":true,"notCandidates":["{{last}}"]}""", json.GetProperty("state").GetRawText());
             Assert.Null(NotCandidate((await client.TryAsync(new { project = "App", @base = asked })).Json));
         }
 
         Assert.Equal(last, NotCandidate((await client.TryAsync(new { project = "App" })).Json));
         this.Write("App/Util.kimi", Util);
-        Assert.Contains($"\nState {last}: the files on the disk now, the same as the candidate of this number.\n", (await client.TryAsync(new { project = "App" })).Text, StringComparison.Ordinal);
+        Assert.Contains($" State {last}: the files on the disk now, the same as the candidate of this number.\n", (await client.TryAsync(new { project = "App" })).Text, StringComparison.Ordinal);
         File.Delete(this.At("App/Util.kimi"));
-        Assert.Contains($"\nState {earlier}: the files on the disk now, the same as the candidate of this number.\n", (await client.TryAsync(new { project = "App" })).Text, StringComparison.Ordinal);
+        Assert.Contains($" State {earlier}: the files on the disk now, the same as the candidate of this number.\n", (await client.TryAsync(new { project = "App" })).Text, StringComparison.Ordinal);
     }
 
     // An edit is taken back by "as": the candidate is a state that was on the disk before, and is named where the disk is not it again.
@@ -363,7 +363,7 @@ public sealed partial class McpEditTest : IDisposable
         Assert.Equal(first, Number((await Edit(client, second, new { document = "main.kimi", @as = first })).Json));
         this.Write("App/main.kimi", Main.ReplaceLineEndings("\r\n"));
         var (json, text) = await client.TryAsync(new { project = "App" });
-        Assert.Contains($"\nState {Number(json)}: the files on the disk now; they are not candidate {first}, which was made last.\n", text, StringComparison.Ordinal);
+        Assert.Contains($" State {Number(json)}: the files on the disk now; they are not candidate {first}, which was made last.\n", text, StringComparison.Ordinal);
         Assert.Equal(first, NotCandidate(json));
     }
 

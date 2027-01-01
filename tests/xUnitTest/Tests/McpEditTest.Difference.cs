@@ -20,7 +20,7 @@ public sealed partial class McpEditTest
         Assert.Equal(
             """
             REJECTED: 2 errors, 0 warnings.
-            State #2: a candidate made from state #1; no file was changed.
+            Answer 2. State #2: a candidate made from state #1; no file was changed.
             Project C:/work/App/App.kimiproj, target x86_64-pc-windows-msvc, Debug false. Files are named from C:/work/App.
             Product: rejected, 2 errors, 0 warnings.
             Test: rejected, 2 errors, 0 warnings.

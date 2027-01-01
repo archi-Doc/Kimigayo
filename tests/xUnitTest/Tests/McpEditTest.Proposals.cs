@@ -20,7 +20,7 @@ public sealed partial class McpEditTest
         Assert.Equal(
             """
             2 proposals, each made and checked by itself on state #1. Edits that belong together stand in one list: [[a,b]].
-            Project C:/work/App/App.kimiproj, target x86_64-pc-windows-msvc, Debug false. Files are named from C:/work/App.
+            Answer 2. Project C:/work/App/App.kimiproj, target x86_64-pc-windows-msvc, Debug false. Files are named from C:/work/App.
 
             NOT CHECKED (1), of each proposal:
             - Nothing was built or run.
@@ -61,7 +61,7 @@ public sealed partial class McpEditTest
 
             """.ReplaceLineEndings("\n"),
             this.Neutral(text.Replace(Number(proposals[0]), "#3", StringComparison.Ordinal), state));
-        Assert.Equal("from project target debug notChecked lookedBelow proposals editedNotShown", string.Join(' ', json.EnumerateObject().Select(static x => x.Name)));
+        Assert.Equal("answer from project target debug notChecked lookedBelow proposals editedNotShown", string.Join(' ', json.EnumerateObject().Select(static x => x.Name)));
         Assert.Equal(
             """{"accepted":true,"outcome":"Completed","errors":0,"warnings":0,"state":{"number":"#3","now":false,"candidate":true,"from":"#1"},"units":[{"mode":"Product","outcome":"Completed","accepted":true,"errors":0,"warnings":0},{"mode":"Test","outcome":"Completed","accepted":true,"errors":0,"warnings":0}],"difference":{"since":"#1","units":[{"mode":"Product","stayed":0,"new":0,"gone":0},{"mode":"Test","stayed":0,"new":0,"gone":0}]},"diagnostics":{"count":0,"items":[]},"next":{"project":"C:/work/App/App.kimiproj","base":"#3","from":"#1","start":"notChecked:1"}}""",
             this.Neutral(proposals[0].GetRawText().Replace(Number(proposals[0]), "#3", StringComparison.Ordinal), state));
@@ -148,7 +148,7 @@ public sealed partial class McpEditTest
         Assert.Equal(made, json.GetProperty("state").GetProperty("notCandidates").EnumerateArray().Select(static x => x.GetString()));
         this.Write("App/main.kimi", Main.Replace("=> 2", "=> 4", StringComparison.Ordinal));
         (json, text) = await client.TryAsync(new { project = "App" });
-        Assert.Contains($"\nState {made[1]}: the files on the disk now, the same as the candidate of this number.\n", text, StringComparison.Ordinal);
+        Assert.Contains($" State {made[1]}: the files on the disk now, the same as the candidate of this number.\n", text, StringComparison.Ordinal);
         this.Write("App/main.kimi", Main);
         Assert.False((await client.TryAsync(new { project = "App" })).Json.GetProperty("state").TryGetProperty("notCandidates", out _));
     }

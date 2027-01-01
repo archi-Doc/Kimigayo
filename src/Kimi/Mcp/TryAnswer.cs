@@ -32,6 +32,9 @@ internal sealed record TryAnswer
 
     public required int Warnings { get; init; }
 
+    /// <summary>Gets the number of the answer among those that are sent and remembered (<see cref="ClientStates.Answers"/>).</summary>
+    public int? Answer { get; init; }
+
     public CheckedState State { get; init; }
 
     public required string? Project { get; init; }
@@ -152,10 +155,11 @@ internal sealed record TryAnswer
 
 /// <summary>The answer to several proposals: what is the same for all, once, and each with its state, its verdict and its counts, and its diagnostics, the new ones first
 /// (<see cref="AnswerPage"/>).</summary>
+/// <param name="Answer">The number of the answer.</param>
 /// <param name="From">The state on which each was made, by itself.</param>
 /// <param name="NotChecked">What no check looked at; what only some left out stands with them.</param>
 /// <param name="Proposals">The proposals in the order of the request.</param>
-internal sealed record ProposalsAnswer(string From, string Project, string? Target, bool Debug, StateName[]? Released, AnswerList<NotCheckedItem> NotChecked, LookedBelow? LookedBelow, TryAnswer[] Proposals)
+internal sealed record ProposalsAnswer(int Answer, string From, string Project, string? Target, bool Debug, StateName[]? Released, AnswerList<NotCheckedItem> NotChecked, LookedBelow? LookedBelow, TryAnswer[] Proposals)
 {
     /// <summary>Gets a value indicating whether what the edits changed, and which records are gone, stands in each proposal's whole answer alone, so that its absence is
     /// not read as "nothing".</summary>
@@ -168,10 +172,10 @@ internal sealed record ProposalsAnswer(string From, string Project, string? Targ
     public static ProposalsAnswer Of(TryAnswer[] wholes, TryArguments asked)
     {
         var (first, common) = (wholes[0], wholes.Select(static x => x.NotChecked!.Items!).Aggregate(static (x, y) => [.. x.Intersect(y)]));
-        return new(first.State.From!, first.Project!, first.Target, first.Debug == true, first.Released, AnswerList<NotCheckedItem>.Of(common), first.LookedBelow, Array.ConvertAll(wholes, x =>
+        return new(first.Answer!.Value, first.State.From!, first.Project!, first.Target, first.Debug == true, first.Released, AnswerList<NotCheckedItem>.Of(common), first.LookedBelow, Array.ConvertAll(wholes, x =>
         {
             var own = AnswerList<NotCheckedItem>.Of(x.NotChecked!.Items!.Except(common));
-            return x with { Project = null, Target = null, Debug = null, Released = null, NotChecked = own.Count == 0 ? null : own, LookedBelow = null, Edited = null, Gone = null, Repaired = null, Files = null, Next = asked with { Base = x.State.Number, Start = new AnswerPlace(0, 1).ToString() } };
+            return x with { Answer = null, Project = null, Target = null, Debug = null, Released = null, NotChecked = own.Count == 0 ? null : own, LookedBelow = null, Edited = null, Gone = null, Repaired = null, Files = null, Next = asked with { Base = x.State.Number, Start = new AnswerPlace(0, 1).ToString() } };
         }));
     }
 }

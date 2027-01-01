@@ -430,7 +430,7 @@ public sealed partial class McpTryTest : IDisposable
         Assert.Equal(
             """
             REJECTED: 3 errors, 0 warnings.
-            State #1: the files on the disk now.
+            Answer 2. State #1: the files on the disk now.
             Project C:/work/App/App.kimiproj, target x86_64-pc-windows-msvc, Debug false. Files are named from C:/work/App.
             Product: rejected, 2 errors, 0 warnings.
             Test: rejected, 3 errors, 0 warnings.
@@ -491,7 +491,7 @@ public sealed partial class McpTryTest : IDisposable
         Assert.Equal(
             """
             NOT ACCEPTED (Blocked): for a unit marked Blocked below, an input or the configuration could not be established, so that unit was not checked. 1 error, 0 warnings.
-            State #1: the files on the disk now.
+            Answer 1. State #1: the files on the disk now.
             Project C:/work/App/App.kimiproj, no target, Debug false. Files are named from C:/work/App.
             Product: Blocked, 1 error, 0 warnings.
             Tests: whether the project has any is not known.

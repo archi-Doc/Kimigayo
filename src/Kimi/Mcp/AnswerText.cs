@@ -18,7 +18,7 @@ internal static class AnswerText
     public static string Of(ProposalsAnswer answer)
     {
         var text = new StringBuilder(Invariant($"{Number(answer.Proposals.Length, "proposal")}, each made and checked by itself on state {answer.From}. Edits that belong together stand in one list: [[a,b]].\n"));
-        text.Append(Named(answer.Project, answer.Target, answer.Debug)).Append(Of(answer.Released));
+        text.Append(Numbered(answer.Answer)).Append(Named(answer.Project, answer.Target, answer.Debug)).Append(Of(answer.Released));
         List(text, answer.NotChecked, Invariant($"NOT CHECKED ({answer.NotChecked.Count}), of each proposal:"), string.Empty, static (x, _) => Of(x));
         text.Append(answer.NotChecked.Items?.Length == answer.NotChecked.Count ? string.Empty : Invariant($"NOT CHECKED: {answer.NotChecked.Count - (answer.NotChecked.Items?.Length ?? 0)} more, which the whole answer of each proposal lists.\n"));
         text.Append(Of(answer.LookedBelow)).Append("\nThe edited lines, the repairs made and the diagnostics that are no longer reported are not shown here: the whole answer of each proposal shows them.\n");
@@ -59,7 +59,7 @@ internal static class AnswerText
             { Accepted: true } => $"ACCEPTED as far as it was checked, {string.Join(" and ", answer.Units.Select(static x => x.Mode))}: {counts}. What NOT CHECKED lists was not looked at.",
             _ => $"REJECTED: {counts}.",
         });
-        Line($"State {answer.State.Number}: {Of(answer.State)}.");
+        Line($"{Numbered(answer.Answer)}State {answer.State.Number}: {Of(answer.State)}.");
         text.Append(answer.Project is { } project ? Named(project, answer.Target, answer.Debug == true) : string.Empty);
         foreach (var unit in answer.Units)
         {
@@ -168,6 +168,9 @@ internal static class AnswerText
     /// <param name="name">What one of them is called; more have an s.</param>
     /// <returns>The text.</returns>
     public static string Number(int count, string name) => Invariant($"{count:N0} {name}{(count == 1 ? string.Empty : "s")}");
+
+    // One of several proposals has no number of its own.
+    private static string Numbered(int? answer) => answer is null ? string.Empty : Invariant($"Answer {answer}. ");
 
     private static string Named(string project, string? target, bool debug)
         => $"Project {project}, {(target is null ? "no target" : "target " + target)}, Debug {(debug ? "true" : "false")}. Files are named from {project[..project.LastIndexOf('/')]}.\n";

@@ -161,6 +161,9 @@ internal sealed class McpTestClient : IAsyncDisposable
                 case JsonValueKind.Array when name is "stayed" or "new":
                     Contains(", " + name);
                     break;
+                case JsonValueKind.Number when name == "answer":
+                    Contains($"Answer {value}. ");
+                    break;
                 case JsonValueKind.Number when name is "stayed" or "new" or "gone":
                     Contains($"{value} {(name == "gone" ? "no longer reported" : name)}");
                     break;

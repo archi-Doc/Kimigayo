@@ -11,7 +11,7 @@
   },
   "$defs": {
     "check": {
-      "required": ["accepted", "outcome", "errors", "warnings", "state", "project", "debug", "units", "notChecked", "diagnostics", "files"],
+      "required": ["accepted", "outcome", "errors", "warnings", "answer", "state", "project", "debug", "units", "notChecked", "diagnostics", "files"],
       "additionalProperties": false,
       "properties": {
         "part": {
@@ -25,6 +25,7 @@
         "outcome": { "$ref": "#/$defs/outcome" },
         "errors": { "$ref": "#/$defs/count", "description": "Errors of all units, each once." },
         "warnings": { "$ref": "#/$defs/count" },
+        "answer": { "$ref": "#/$defs/answer" },
         "state": { "$ref": "#/$defs/state" },
         "project": { "type": "string", "description": "The full path. Files below its folder are named from there, others by their full path or as compiler://..." },
         "target": { "type": "string", "description": "Absent where no target could be selected." },
@@ -119,9 +120,10 @@
     },
     "proposals": {
       "description": "The answer to several proposals: what is the same for all once, then each with its verdict, its counts and its diagnostics, the new ones first.",
-      "required": ["from", "project", "debug", "notChecked", "proposals", "editedNotShown"],
+      "required": ["answer", "from", "project", "debug", "notChecked", "proposals", "editedNotShown"],
       "additionalProperties": false,
       "properties": {
+        "answer": { "$ref": "#/$defs/answer" },
         "from": { "$ref": "#/$defs/number", "description": "The state on which each proposal was made, by itself." },
         "project": { "type": "string" },
         "target": { "type": "string" },
@@ -156,6 +158,7 @@
         "editedNotShown": { "const": true, "description": "The edited lines, the repairs made and the diagnostics that are no longer reported are not in this answer; each proposal's next shows them." }
       }
     },
+    "answer": { "type": "integer", "minimum": 1, "description": "The number of this answer, counted over all projects." },
     "state": {
       "description": "The files that were checked. now: read from the disk for this answer; else as an earlier answer showed them, or a candidate, which try made in memory and wrote nowhere.",
       "type": "object",

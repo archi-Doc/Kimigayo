@@ -101,6 +101,7 @@ internal sealed class TryTool(ClientStates client)
 
                 return whole with
                 {
+                    Answer = client.Answers + 1,
                     State = ClientStates.Describe(state, after, now, x.Changes is null ? null : basis),
                     Released = released.Length == 0 ? null : after.Names(released),
                 };
