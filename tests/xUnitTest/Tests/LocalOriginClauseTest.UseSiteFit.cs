@@ -47,12 +47,12 @@ public partial class LocalOriginClauseTest
         { "c2", "func f(p: ref/i64, q: ref/i64) -> ref{p}/i64\n    var t = (p, p)\n    t.0 = q\n    return t.1\n", string.Empty },
         // invalid: the returned part holds `q`.
         { "c2n", "func f(p: ref/i64, q: ref/i64) -> ref{p}/i64\n    var t = (p, p)\n    t.0 = q\n    return t.0\n", "UnprovenOriginRelation_Kd@4:12 requires q outlives p, which is not proven" },
-        // invalid: a Type mismatch after a failing Origin position; the Origin relation beside it is dev's record selection.
-        { "c3n", "func f(p: ref/i64, q: ref/i64, b: bool) -> (ref{p}/i64, i32)\n    var t = (q, b)\n    return t\n", "TypeMismatch_Kd@3:12 expected (ref/i64, i32), found (ref/i64, bool)|UnprovenOriginRelation_Kd@3:12 requires q outlives p, which is not proven" },
+        // invalid: a Type mismatch after an Origin position: once the structure fails, no Origin relation forms (SPEC 15.6.1).
+        { "c3n", "func f(p: ref/i64, q: ref/i64, b: bool) -> (ref{p}/i64, i32)\n    var t = (q, b)\n    return t\n", "TypeMismatch_Kd@3:12 expected (ref/i64, i32), found (ref/i64, bool)" },
         // invalid: the Type mismatch first.
         { "c3bn", "func f(p: ref/i64, q: ref/i64, b: bool) -> (i32, ref{p}/i64)\n    var t = (b, q)\n    return t\n", "TypeMismatch_Kd@3:12 expected (i32, ref/i64), found (bool, ref/i64)" },
         // invalid: the Type mismatch one level down (as c3n).
-        { "c3cn", "func f(p: ref/i64, q: ref/i64, b: bool) -> ((ref{p}/i64, i32), ref{p}/i64)\n    var t = ((q, b), q)\n    return t\n", "TypeMismatch_Kd@3:12 expected ((ref/i64, i32), ref/i64), found ((ref/i64, bool), ref/i64)|UnprovenOriginRelation_Kd@3:12 requires q outlives p, which is not proven" },
+        { "c3cn", "func f(p: ref/i64, q: ref/i64, b: bool) -> ((ref{p}/i64, i32), ref{p}/i64)\n    var t = ((q, b), q)\n    return t\n", "TypeMismatch_Kd@3:12 expected ((ref/i64, i32), ref/i64), found ((ref/i64, bool), ref/i64)" },
         // valid: an exclusive borrow of a region local.
         { "c4", "func f(p: ref/i64) -> i64\n    var r = p\n    var s = r\n    let u = s@uniq\n    return 0\n", string.Empty },
         // valid: an inferred length at a fitted part.
@@ -200,13 +200,12 @@ public partial class LocalOriginClauseTest
         // invalid three times: n6o's pair, the later sibling's `c == d`, and the declared Type's `a outlives q`.
         { "y6o", Reader2 + "func f<s/T>(a: ref/i32, c: ref/i32, d: ref/i32, p: ref/i32, q: ref/i32, r0: R2<uniq{p}/(s/T), uniq{p}/ref{c}/i32>) -> i32\n    s is ref or uniq\n    q outlives p\n    d outlives q\n    let r: R2<uniq{q}/s{a}/T, uniq{q}/ref{d}/i32> = r0@move\n    return 0\n", "UnprovenOriginRelation_Kd@9:15 requires a outlives q, which is not proven|UnprovenOriginRelation_Kd@9:15 requires the omitted Origin of s/T outlives q, which is not proven|UnprovenOriginRelation_Kd@9:23 requires the omitted Origin of s/T outlives a, which is not proven|UnprovenOriginRelation_Kd@9:53 requires the omitted Origin of s/T == a, which is not proven|UnprovenOriginRelation_Kd@9:53 requires c == d, which is not proven" },
         // invalid: a failed Function part, then a nested part whose `c == d` comes before a Type mismatch, then `c == d`: the mismatch
-        // ends the fit (PLAN G900); the nested `c == d` before it is kept.
-        { "w2", "func f(b: ref/i32, c: ref/i32, d: ref/i32, p: ref/i32, q: ref/i32, r0: (uniq{p}/((ref/i32) -> i32), (uniq{p}/ref{c}/i32, uniq{p}/i32), uniq{p}/ref{c}/i32)) -> i32\n    p outlives q\n    b outlives q\n    c outlives q\n    d outlives q\n    let r: (uniq{q}/((ref{b}/i32) -> i32), (uniq{q}/ref{d}/i32, uniq{q}/i64), uniq{q}/ref{d}/i32) = r0@move\n    return 0\n", "TypeMismatch_Kd@6:101 expected (uniq/((ref/i32) -> i32), (uniq/ref/i32, uniq/i64), uniq/ref/i32), found (uniq/((ref/i32) -> i32), (uniq/ref/i32, uniq/i32), uniq/ref/i32)|UnprovenOriginRelation_Kd@6:101 requires c == d, which is not proven" },
-        // invalid: a Type mismatch (SPEC 3.8, 10.7); its UnprovenOriginRelation_Kd is G1344's counted form (SPEC 15.6.1 forms no Origin
-        // relation once the structure fails).
-        { "r3-d2", "func k {origin a} (p: ((i32, i32) -> i32, ref{a}/i32), x: ref{a}/i32, b: ref/i32) -> i32\n    let t: ((i32) -> i32, ref{b}/i32) = p@move\n    return 0\n", "TypeMismatch_Kd@2:41 expected ((i32) -> i32, ref/i32), found ((i32, i32) -> i32, ref/i32)|UnprovenOriginRelation_Kd@2:41 requires a outlives b, which is not proven" },
-        // invalid: a Type mismatch (SPEC 3.8, 10.7), r3-d2 with its parts swapped; its UnprovenOriginRelation_Kd is G1344's counted form.
-        { "r3-d2r", "func k {origin a} (p: (ref{a}/i32, (i32, i32) -> i32), x: ref{a}/i32, b: ref/i32) -> i32\n    let t: (ref{b}/i32, (i32) -> i32) = p@move\n    return 0\n", "TypeMismatch_Kd@2:41 expected (ref/i32, (i32) -> i32), found (ref/i32, (i32, i32) -> i32)|UnprovenOriginRelation_Kd@2:41 requires a outlives b, which is not proven" },
+        // is the one record (SPEC 15.6.1).
+        { "w2", "func f(b: ref/i32, c: ref/i32, d: ref/i32, p: ref/i32, q: ref/i32, r0: (uniq{p}/((ref/i32) -> i32), (uniq{p}/ref{c}/i32, uniq{p}/i32), uniq{p}/ref{c}/i32)) -> i32\n    p outlives q\n    b outlives q\n    c outlives q\n    d outlives q\n    let r: (uniq{q}/((ref{b}/i32) -> i32), (uniq{q}/ref{d}/i32, uniq{q}/i64), uniq{q}/ref{d}/i32) = r0@move\n    return 0\n", "TypeMismatch_Kd@6:101 expected (uniq/((ref/i32) -> i32), (uniq/ref/i32, uniq/i64), uniq/ref/i32), found (uniq/((ref/i32) -> i32), (uniq/ref/i32, uniq/i32), uniq/ref/i32)" },
+        // invalid: a Type mismatch alone (SPEC 3.8, 10.7): no Origin relation forms once the structure fails (15.6.1).
+        { "r3-d2", "func k {origin a} (p: ((i32, i32) -> i32, ref{a}/i32), x: ref{a}/i32, b: ref/i32) -> i32\n    let t: ((i32) -> i32, ref{b}/i32) = p@move\n    return 0\n", "TypeMismatch_Kd@2:41 expected ((i32) -> i32, ref/i32), found ((i32, i32) -> i32, ref/i32)" },
+        // invalid: a Type mismatch alone, r3-d2 with its parts swapped.
+        { "r3-d2r", "func k {origin a} (p: (ref{a}/i32, (i32, i32) -> i32), x: ref{a}/i32, b: ref/i32) -> i32\n    let t: (ref{b}/i32, (i32) -> i32) = p@move\n    return 0\n", "TypeMismatch_Kd@2:41 expected (ref/i32, (i32) -> i32), found (ref/i32, (i32, i32) -> i32)" },
         // invalid: a Function part failing on `a == b` (15.3.5), then a Type mismatch (3.8): the mismatch is the one record.
         { "r3-d1", "func k {origin b} (p: ((uniq/ref{b}/i32) -> i32, bool), x: ref/i32, y: ref{b}/i32) -> i32\n    let t: ((uniq/ref{x}/i32) -> i32, i32) = p@move\n    return 0\n", "TypeMismatch_Kd@2:46 expected ((uniq/ref/i32) -> i32, i32), found ((uniq/ref/i32) -> i32, bool)" },
 

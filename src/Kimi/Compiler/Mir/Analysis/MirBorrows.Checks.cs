@@ -177,7 +177,8 @@ internal sealed partial class MirBorrows
     }
 
     // hits(A, X, k) (A3 5, E1, E3): never where X is a raw Place borrow's Loan, its fresh anchor's, compared with no Place not derived from
-    // it (SPEC 5.2.2, 15.6.2; DECISIONS R4-M156), whatever k; else within(A, X), or within(X, A) where the access is deep, or no borrow Deref
+    // it (SPEC 5.2.2, 15.6.2; DECISIONS R4-M156), whatever k; else within(A, X), or within(X, A) where the access is deep, a destruction past a
+    // reference only where a `drop` is given that (Reaches), or no borrow Deref
     // of X lies below A, or it writes or destroys a prefix of a Loan that sits in its reservation holder across borrow
     // Derefs (E1, SPEC 15.6.7). At a parent Loan's Place the access is
     // every parent on the root at once, through the parents' trie (MirBorrows.Activations' Through), shallow, as no steps of its own. X's
@@ -201,7 +202,7 @@ internal sealed partial class MirBorrows
             return false;
         }
 
-        if (steps.Length >= loan.ReceiverSteps || Deep(kind))
+        if (steps.Length >= loan.ReceiverSteps || (Deep(kind) && kind != AccessKind.Observe))
         {
             return true;
         }
@@ -211,11 +212,27 @@ internal sealed partial class MirBorrows
         {
             if (!route && this.loanSteps[loan.Start + i].Class is MirStepClass.Shared or MirStepClass.Uniq)
             {
-                return false;
+                return kind == AccessKind.Observe && this.Reaches(loan.Place with { Projection = this.loanSteps[loan.Start + i].Prefix });
             }
         }
 
         return true;
+    }
+
+    // Whether the destruction at the location reaches what a reference in its Place refers to: a `drop` is given the reference, or one past the walk's
+    // bound may be (SPEC 15.6.6).
+    private bool Reaches(MirPlace reference)
+    {
+        var reaches = reference.IsStatic || this.deliveries[this.planLocation].Deep;
+        foreach (var position in reaches ? [] : this.Roots(this.Map(reference), 0))
+        {
+            foreach (var slot in this.SlotsOf(this.SpotOf(this.current[reference.Root], position)))
+            {
+                reaches |= this.dropSlots[slot];
+            }
+        }
+
+        return reaches;
     }
 
     // Whether a Loan of the check set sits in its reservation holder, where its two-phase mode is shared, as the access sees it (Unique).

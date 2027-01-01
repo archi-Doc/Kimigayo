@@ -23,13 +23,14 @@ internal sealed partial class MirBorrows
 
     // What a use of a Place at a location does (A3 5's access, E13 (1)), none for a use that accesses nothing: Copy, Deliver, FakeRead,
     // Discriminant, Len and an index read; Move; a Ref borrows (Borrowing), as a Reborrowing PairAcquire does, which its reader passes as a
-    // borrow in its marker's mode; a destination is written; StorageDead destroys, and a Drop as Dropping says.
+    // borrow in its marker's mode; a destination is written; StorageDead destroys, and a Drop as Dropping says. A constructor's exit request,
+    // the one Deliver of local 0 (MirBuilder.RequestExit), asks for initialization alone (SPEC 6.3.5), which A1 checks: the Return after the
+    // Scope Exit delivers the object (SPEC 6.3.4; DECISIONS R4-M156).
     private AccessKind? KindOf(MirLocation at, MirPlace place, MirAccess access, MirRefKind kind)
     {
         if ((access & MirAccess.Kills) != 0)
         {
-            return at.Index < this.body.Blocks[at.Block].Count && this.body.Statements[this.Location(at.Block, at.Index)].Kind == MirStatementKind.StorageDead
-                ? AccessKind.Destroy : null;
+            return this.Is(at, MirStatementKind.StorageDead) ? AccessKind.Destroy : null;
         }
 
         if ((access & MirAccess.DropUse) != 0)
@@ -52,8 +53,12 @@ internal sealed partial class MirBorrows
             return AccessKind.Move;
         }
 
-        return (access & MirAccess.Reads) != 0 ? AccessKind.Read : null;
+        return (access & MirAccess.Reads) != 0 && !(place.Root == 0 && this.Is(at, MirStatementKind.Deliver)) ? AccessKind.Read : null;
     }
+
+    // Whether a location is a statement of a kind.
+    private bool Is(MirLocation at, MirStatementKind kind)
+        => at.Index < this.body.Blocks[at.Block].Count && this.body.Statements[this.Location(at.Block, at.Index)].Kind == kind;
 
     // How a block's Drop under the view destroys its Place (A3 5's access, R4-M6), as Droppings found it.
     private AccessKind Dropping(int block) => this.droppings[block].Kind;
@@ -86,7 +91,7 @@ internal sealed partial class MirBorrows
             if (group < 0)
             {
                 kind = this.Destruction(type);
-                this.Observing(place, type);
+                this.Observing(place);
             }
             else
             {

@@ -20,6 +20,11 @@ public class InheritedStorageTest
         "struct Buffer\n    public var n: i32 = 0\n    public init() => ()\nstruct Holder {origin a}\n    var buffer: Buffer\n    public var view: ref{a}/Buffer\n" +
         "    public init(other: ref{a}/Buffer)\n        self.buffer = Buffer.init()\n        self.view = other\n";
 
+    // A constructor of Bag, none of whose Fields is placed, and a generic struct that keeps a value or a borrow of it.
+    private const string Bag = "struct Bag\n    var items: Array<i32>\n    var rows: Array<Array<i32>>\n    let kept: Array<i32>\n    public init(wide: bool)\n";
+    private const string Lamp = "contract Steps\n    func step(self: uniq/Self)\nstruct Lamp<s/T>\n    T is Steps\n";
+    private const string LampBody = "    var meter: s/T\n    public init(meter: s/T)\n        self.meter = meter@move\n        self.meter.step()\n";
+
     // A constructor of S whose body continues once its Field is placed.
     private const string Placed = "struct S\n    var a: i32\n    public init()\n        self.a = 1\n";
 
@@ -118,55 +123,99 @@ public class InheritedStorageTest
 
     // SPEC 6.3.4, IMPL A.4 (D-932): a constructor's own Field is found at every depth below `self` (OwnedPathRoot has no bound of its
     // own: SyntaxNesting's): a Take k steps below `self` is InvalidAssignment_Kd (no Non-Copy value is moved out of them) and an
-    // exclusive borrow the located Unsupported_Kd of PLAN G166; a 64-step bound let the Take through Binding at k = 65, refused only by
-    // MIR's MovedPlace_Kd at `init` (class 4), and refused the borrow with a Language error (class 3). A generic struct (Layout's
-    // 64-level window).
+    // exclusive borrow is valid; a 64-step bound let the Take through Binding at k = 65, refused only by MIR's MovedPlace_Kd at `init`
+    // (class 4), and refused the borrow with a Language error (class 3). A generic struct (Layout's 64-level window).
     [Theory]
     [InlineData(63, "@move", nameof(DiagnosticCode.InvalidAssignment_Kd))]
     [InlineData(64, "@move", nameof(DiagnosticCode.InvalidAssignment_Kd))]
     [InlineData(65, "@move", nameof(DiagnosticCode.InvalidAssignment_Kd))]
-    [InlineData(63, "@uniq", nameof(DiagnosticCode.Unsupported_Kd))]
-    [InlineData(64, "@uniq", nameof(DiagnosticCode.Unsupported_Kd))]
-    [InlineData(65, "@uniq", nameof(DiagnosticCode.Unsupported_Kd))]
-    public void AConstructorsDeepFieldIsItsOwnAtEveryDepth(int k, string acquisition, string code)
+    [InlineData(63, "@uniq")]
+    [InlineData(64, "@uniq")]
+    [InlineData(65, "@uniq")]
+    public void AConstructorsDeepFieldIsItsOwnAtEveryDepth(int k, string acquisition, params string[] codes)
     {
         var type = new string('(', k - 1) + "Array<i32>" + string.Concat(Enumerable.Repeat(", i32)", k - 1));
         var source = $"struct C<T>\n    internal var t: {type}\n    public init(t: {type})\n        self.t = t@move\n" +
             $"        let a = self.t{string.Concat(Enumerable.Repeat(".0", k - 1))}{acquisition}\npublic func main() => ()\n";
-        var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
-        Assert.Equal((code, source.IndexOf("let a = ", StringComparison.Ordinal) + 8), (error.Code, error.Span!.Value.Start));
+        var at = source.IndexOf("let a = ", StringComparison.Ordinal) + 8;
+        Assert.Equal(codes.Select(x => (x, at)), DiagnosticCorpus.Check(source).Diagnostics.Select(static x => (x.Code, x.Span!.Value.Start)));
     }
 
-    // SPEC 6.3.4, 15.1.5: a constructor's writable Fields are lent exclusively, but no analysis models those Loans yet ("Field borrows end
-    // before completion"; PLAN G166), so each exclusive borrow is one located Unsupported_Kd and the body reaches no analysis: no
-    // conflict is accepted, no read of `start` is a conflict and no check faults (DECISIONS BU-15). The rows are a write, a second
-    // borrow, a read, `exchange` and early exits while a borrow lives, and a stored reference Field lent to `exchange`.
+    // SPEC 6.3.4, 15.1.5, 15.6.2, 15.6.5 (DECISIONS R7-M939): a constructor's initialized Fields are lent exclusively, and their Loans are
+    // judged as any: a write, a second borrow, a read and an `exchange` while a borrow lives conflict, an early exit and a read of
+    // `start` do not, and a stored reference Field takes no borrow of an own Field or of a local. Each row: its records, each at the last
+    // place of its text.
     [Theory]
-    [InlineData(Tally + "        _ = self.total@exchange(5)\n", "self.total@exchange")]
-    [InlineData(Tally + "        let r = self.total@uniq/i32\n", "self.total@uniq/i32")]
-    [InlineData(Tally + "        let old = self.buffer@exchange(Buffer.init())\n", "self.buffer@exchange")]
-    [InlineData(Tally + "        Audit.change(self.buffer@uniq)\n", "self.buffer@uniq")]
-    [InlineData(Tally + "        let r = self.buffer@uniq\n        self.buffer = Buffer.init()\n        Audit.change(r)\n", "self.buffer@uniq")]
-    [InlineData(Tally + "        let r = self.buffer@uniq\n        let s = self.buffer@uniq\n        Audit.change(r)\n        Audit.change(s)\n", "self.buffer@uniq")]
-    [InlineData(Tally + "        let r = Audit.pass(self.buffer@uniq)\n        let n = Audit.read(self.buffer@ref)\n        Audit.change(r)\n", "self.buffer@uniq")]
-    [InlineData(Tally + "        let r = self.buffer@uniq\n        let old = self.buffer@exchange(Buffer.init())\n        Audit.change(r)\n", "self.buffer@uniq", "self.buffer@exchange")]
-    [InlineData(Tally + "        let r = self.buffer@uniq\n        if start > 0\n            return\n        Audit.change(r)\n", "self.buffer@uniq")]
-    [InlineData(Tally + "        let r = self.buffer@uniq\n        let k = start + 1\n        Audit.change(r)\n", "self.buffer@uniq")]
-    [InlineData(Holder + "        let old = self.view@exchange(self.buffer@ref)\n", "self.view@exchange")]
-    [InlineData(Holder + "        var local = Buffer.init()\n        let old = self.view@exchange(local@ref)\n", "self.view@exchange")]
-    public void AConstructorsExclusiveFieldBorrowIsUnsupported(string declarations, params string[] at)
-    {
-        var source = declarations + "public func main() => ()\n";
-        var expected = new List<(string, int, int)>();
-        foreach (var text in at)
-        {
-            for (var i = source.IndexOf(text, StringComparison.Ordinal); i >= 0; i = source.IndexOf(text, i + 1, StringComparison.Ordinal))
-            {
-                expected.Add((nameof(DiagnosticCode.Unsupported_Kd), i, text.Length));
-            }
-        }
+    [InlineData(Tally + "        _ = self.total@exchange(5)\n")]
+    [InlineData(Tally + "        let r = self.total@uniq/i32\n")]
+    [InlineData(Tally + "        let old = self.buffer@exchange(Buffer.init())\n")]
+    [InlineData(Tally + "        Audit.change(self.buffer@uniq)\n")]
+    [InlineData(Tally + "        let r = self.buffer@uniq\n        self.buffer = Buffer.init()\n        Audit.change(r)\n", "ComparisonLoanConflict_Kd|self.buffer = Buffer.init()")]
+    [InlineData(Tally + "        let r = self.buffer@uniq\n        let s = self.buffer@uniq\n        Audit.change(r)\n        Audit.change(s)\n", "ComparisonLoanConflict_Kd|self.buffer@uniq")]
+    [InlineData(Tally + "        let r = Audit.pass(self.buffer@uniq)\n        let n = Audit.read(self.buffer@ref)\n        Audit.change(r)\n", "ComparisonLoanConflict_Kd|self.buffer@ref")]
+    [InlineData(Tally + "        let r = self.buffer@uniq\n        let old = self.buffer@exchange(Buffer.init())\n        Audit.change(r)\n", "ComparisonLoanConflict_Kd|self.buffer@exchange")]
+    [InlineData(Tally + "        let r = self.buffer@uniq\n        if start > 0\n            return\n        Audit.change(r)\n")]
+    [InlineData(Tally + "        let r = self.buffer@uniq\n        let k = start + 1\n        Audit.change(r)\n")]
+    [InlineData(Holder + "        let old = self.view@exchange(self.buffer@ref)\n", "UnsatisfiedOriginRelation_Kd|self.buffer@ref")]
+    [InlineData(Holder + "        var local = Buffer.init()\n        let old = self.view@exchange(local@ref)\n", "UnsatisfiedOriginRelation_Kd|local@ref")]
+    [InlineData(Holder + "        let old = self.view@exchange(other)\n")]
+    public void AConstructorsFieldsAreLentExclusively(string declarations, params string[] records)
+        => AssertRecords(declarations, records);
 
-        Assert.Equal(expected.OrderBy(static x => x.Item2), DiagnosticCorpus.Check(source).Diagnostics.Select(static x => (x.Code, x.Span!.Value.Start, x.Span.Value.Length)));
+    // SPEC 6.3.4, 7.3, 4.7.1, 11.2 (DECISIONS R7-M939): a method with an exclusive receiver called on an initialized own Field of a constructor:
+    // on the Field, on an element of it (an Array's was a false InvalidAssignment_Kd) and on a pair layer (a false NoApplicableOverload_Kd),
+    // placed on each way; not on a Field that one way leaves unset, a `let` Field, or through a custom `set`.
+    [Theory]
+    [InlineData(Bag + "        self.items = []\n        self.items.append(1)\n        self.rows = [[], []]\n        self.rows[1].append(self.items.length@i32)\n        self.kept = []\n")]
+    [InlineData(Bag + "        self.rows = []\n        self.kept = []\n        if wide => self.items = [1]\n        else => self.items = []\n        self.items.append(2)\n")]
+    [InlineData(Bag + "        self.rows = []\n        self.kept = []\n        if wide => self.items = [1]\n        self.items.append(2)\n        self.items = []\n", "UninitializedPlace_Kd|self.items.append(2)")]
+    [InlineData(Bag + "        self.items = []\n        self.rows = []\n        self.kept = []\n        self.kept.append(1)\n", "InvalidAssignment_Kd|self.kept")]
+    [InlineData("struct Dial\n    var level: Array<i32>\n        get\n        set(value: Array<i32>) => storage = value@move\n    public init()\n        self.level = []\n        self.level.append(1)\n", "InvalidAssignment_Kd|self.level")]
+    [InlineData(Lamp + "    s is owner or uniq\n" + LampBody)]
+    [InlineData(Lamp + "    s is owner or ref\n" + LampBody, "SharedPathAccess_Kd|self.meter")]
+    public void AConstructorCallsAMethodWithAnExclusiveReceiverOnItsFields(string declarations, params string[] records)
+        => AssertRecords(declarations, records);
+
+    // SPEC 6.3.4, 6.3.5, 16.2, 16.3.2 (DECISIONS R7-M939): what a constructor writes through a lent Field, in its body, in a `defer` and in the
+    // `drop` of a local that holds the Field, on an early end and at its own, stands in the finished object, and each value is destroyed once.
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void AConstructorsLentFieldIsWrittenInItsObject()
+    {
+        const string Source = """
+            struct Meter
+                var steps: i32
+                public init(steps: i32) => self.steps = steps
+                public func step(self: uniq/Self) => self.steps += 1
+                public func shown(self) -> i32 => self.steps
+                drop => Console.writeLine("meter")
+            struct Closer {origin s}
+                public let meter: uniq{s}/Meter
+                public init(meter: uniq{s}/Meter) => self.meter = meter
+                drop
+                    self.meter.step()
+                    Console.writeLine("closer")
+            struct Log
+                public var lines: Array<i32>
+                public var meter: Meter
+                public init(short: bool)
+                    self.lines = []
+                    self.meter = Meter.init(1)
+                    self.lines.append(1)
+                    let closer = Closer.init(self.meter@uniq)
+                    defer => self.lines.append(2)
+                    if short => return
+                    closer.meter.step()
+                    _ = self.lines@exchange([7, 8, 9])
+            do
+                let log = Log.init(true)
+                Console.writeLine("short")
+                require log.lines.length == 2 and log.meter.shown() == 2 else => $abort("short")
+            let log = Log.init(false)
+            Console.writeLine("long")
+            require log.lines.length == 4 and log.lines[3] == 2 and log.meter.shown() == 3 else => $abort("long")
+            """;
+        NativeAllocationAudit.WriteFixture("InheritedStorageLent", Source, 3, 3, 48, "closer\nshort\nmeter\ncloser\nlong\nmeter\n");
     }
 
     // SPEC 6.3.4, 16.3.1, 15.6.5: the construction and the destruction receiver are Places of their own, never a parameter: a borrow of
@@ -330,5 +379,14 @@ public class InheritedStorageTest
             require owner is Leaf and owner is Base and owner is not Other else => $abort("dynamic identity")
             """;
         NativeAllocationAudit.WriteFixture("InheritedStorageObject", Source, 1, 1, 24, "leaf\nbase\n");
+    }
+
+    // The records a program publishes, each its code and, after `|`, the text at whose last place it stands.
+    private static void AssertRecords(string declarations, string[] records)
+    {
+        var source = declarations + "public func main() => ()\n";
+        Assert.Equal(
+            records.Select(static x => x.Split('|')).Select(x => (x[0], source.LastIndexOf(x[1], StringComparison.Ordinal))),
+            DiagnosticCorpus.Check(source).Diagnostics.Select(static x => (x.Code, x.Span!.Value.Start)));
     }
 }
