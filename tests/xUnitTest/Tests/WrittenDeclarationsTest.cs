@@ -172,6 +172,9 @@ public sealed class WrittenDeclarationsTest
     [InlineData("struct S<T>\n    Self is Stream when T is Copy\n        associate Item is T\n    Self is Show when T is Equatable\n        associate Item is i32\n    private\n        #Test\n        let a: T", "S: default | {Self is Stream when T is Copy [ / associate Item is T]; Self is Show when T is Equatable [ / associate Item is i32]}", "Item: -", "Item: -", ": -")]
     [InlineData("struct S\n    private #Test func f(\n        self,\n        x: i32\n    ) -> i32 => 1", "S: default", "f: Private")]
     [InlineData("struct S\n    public func f(x i32) -> i32\n        1\n    /// y's\n    private let y: i32", "S: default", "f: Public", "y: Private | /// y's")]
+    [InlineData("func f<T>(x: T)\n    T is Copy\n    #if T is i32\n        g()\n    #if T is\n        h()", "f: - | {T is Copy}")]
+    [InlineData("struct S<T>\n    #if T is i32\n        let a: T\n    #if Self is Copy\n    func b(self) => ()\n    #if linux\n        #if Self is Copy\n            T is Copy", "S: default | {T is Copy}", "a: default", "b: default")]
+    [InlineData("func f<T>(x: T)\n    #switch\n        #case T is i32\n            g()\n        #case _\n            T is Copy\n    #case T is u8\n        h()", "f: - | {T is Copy}")]
     [InlineData("struct S{origin a, origin b}\n    #if linux\n        a outlives b\n    #switch\n        #case linux\n            Self is Copy when i32 is Copy\n                func f(self) => ()\n    b outlives static", "S: default | {a outlives b; Self is Copy when i32 is Copy [ / func f(self) => ()]; b outlives static}", "f: default")]
     [InlineData("func f{origin a}(x: ref{a}/i32)\n    #if linux\n        a outlives static\n    g()\n    #if linux\n        g(x) is i32", "f: - | {a outlives static}")]
     [InlineData("struct S\n    computed y: i32\n        get(self: ref{a}/Self)\n            #if linux\n                a outlives static\n            1", "S: default", "y: default | {get(self: ref{a}/Self); a outlives static}")]
@@ -207,12 +210,13 @@ public sealed class WrittenDeclarationsTest
     [InlineData("#switch\n    #case linux\n        func f() => 1", "f: Error by #case linux")]
     [InlineData("#case windows\n    func f() => 1\nfunc g() => 2", "f: Error by #case windows", "g")]
     [InlineData("func f() => 1\n#if linux\nfunc f() => 2\nfunc f() => 3", "f", "f: False by linux", "f")]
+    [InlineData("struct S\n    #if linux\n    private let s: string = \"open\n    let t: i32", "S", "s: False by linux", "t")]
     public void WhatTheConditionsExcludeIsTold(string source, params string[] expected)
     {
         var document = new SourceDocument("p.kimi", source);
         var code = WrittenDeclarations.Excluded(Service, document, Of(source, TargetProfile.Windows.Target).Compilation.Variables);
         Assert.Equal(expected, WrittenDeclarations.Of(Service, document).Items.Select(x => Text(source, x.Name) +
-            (code.At(SourceSpan.FromBounds(x.Header, x.SignatureEnd)) is { } part ? $": {(part.InError ? "Error" : "False")} by {Text(source, part.Directive)}" : string.Empty)));
+            (code.At(x.Header) is { } part ? $": {(part.InError ? "Error" : "False")} by {Text(source, part.Directive)}" : string.Empty)));
     }
 
     // Over the stored programs: a declaration is excluded where only the source slots of the tree that a check with the same values makes hold its node.
@@ -232,7 +236,7 @@ public sealed class WrittenDeclarationsTest
             {
                 if (NameOf(program.Source, node) is { } name && written.Items.FirstOrDefault(x => x.Name == name) is { } record)
                 {
-                    var without = code.At(new(record.Header, 0)) is not null;
+                    var without = code.At(record.Header) is not null;
                     _ = without ? Interlocked.Increment(ref excluded) : 0;
                     if (without == selected.Contains(node))
                     {
