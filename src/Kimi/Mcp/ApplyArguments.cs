@@ -106,9 +106,9 @@ internal enum NoRequest : byte
 /// <param name="Request">The request; null for none.</param>
 /// <param name="Why">Why there is none.</param>
 /// <param name="From">The number of the state from which the candidate would be written; null where none of its states stood on the disk.</param>
-/// <param name="Documents">The documents that are otherwise, named as an answer names them, each with whether it stands as in that state now, so that only the client last knew
-/// it otherwise; null where the disk was not read for the answer, and the client last knew it otherwise.</param>
-internal sealed record ReadyRequest(ApplyArguments? Request, NoRequest? Why, string? From, (string File, bool? AsFrom)[] Documents)
+/// <param name="Documents">The documents that are otherwise, named as an answer names them, each with the answer that told it last, and with whether it stands as in that
+/// state now, so that only the client last knew it otherwise; null where the disk was not read for the answer, and the client last knew it otherwise.</param>
+internal sealed record ReadyRequest(ApplyArguments? Request, NoRequest? Why, string? From, (string File, int Answer, bool? AsFrom)[] Documents)
 {
     /// <summary>The most UTF-16 units of a request that is handed out, so that one for each of several proposals leaves an answer its room.</summary>
     public const int MaximumLength = 2_000;
@@ -132,5 +132,5 @@ internal sealed record ReadyRequest(ApplyArguments? Request, NoRequest? Why, str
     };
 
     private string Some(bool? asFrom, string one, string more)
-        => this.Documents.Where(x => x.AsFrom == asFrom).Select(static x => x.File).ToArray() is { Length: > 0 } files ? $"{AnswerText.Few(files)} {(files.Length == 1 ? one : more)}" : string.Empty;
+        => this.Documents.Where(x => x.AsFrom == asFrom).Select(static x => x is { AsFrom: null, Answer: > 0 } ? Invariant($"{x.File} (answer {x.Answer})") : x.File).ToArray() is { Length: > 0 } files ? $"{AnswerText.Few(files)} {(files.Length == 1 ? one : more)}" : string.Empty;
 }

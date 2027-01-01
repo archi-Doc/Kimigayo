@@ -171,7 +171,7 @@ internal sealed class ApplyTool(ClientStates client)
         }
 
         var documents = call.Done!.Documents;
-        if (documents.Any(static x => x.Written || x.Hinders))
+        if (documents.Any(static x => x.Hinders))
         {
             return null;
         }

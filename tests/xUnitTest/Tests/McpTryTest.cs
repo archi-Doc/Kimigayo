@@ -177,7 +177,7 @@ public sealed partial class McpTryTest : IDisposable
         var (first, firstText) = await client.TryAsync(new { project = "App" });
         Assert.True(first.GetProperty("accepted").GetBoolean());
         Assert.False(first.TryGetProperty("changed", out _));
-        Assert.Contains("\nCHANGED on the disk: not known, since no earlier answer about these files is remembered to compare them with.\n", firstText, StringComparison.Ordinal); // Its absence would read as "nothing changed".
+        Assert.Contains("\nCHANGED on the disk: not known, since no earlier answer about this project is remembered to compare with.\n", firstText, StringComparison.Ordinal); // Its absence would read as "nothing changed".
 
         this.Write("App/main.kimi", Broken + Valid);
         this.Write("App/new.kimi", "func three() -> i32 => 3\n");
@@ -502,7 +502,7 @@ public sealed partial class McpTryTest : IDisposable
             - Nothing was built or run.
             Looked for projects that use this one below C:/work (without bin, obj, links and names that begin with '.'), to the end: 1 project file looked at.
 
-            CHANGED on the disk: not known, since no earlier answer about these files is remembered to compare them with.
+            CHANGED on the disk: not known, since no earlier answer about this project is remembered to compare with.
 
             DIAGNOSTICS (1):
             1. error ProjectPreparationFailed_Kd, Input, in Product

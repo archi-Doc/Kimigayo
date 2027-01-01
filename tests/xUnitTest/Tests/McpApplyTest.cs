@@ -352,7 +352,7 @@ public sealed partial class McpApplyTest : IDisposable
         Assert.NotNull(this.Ready(s3).Request);
         var s5 = this.Take();
         Assert.Equal((null, NoRequest.Otherwise, s0), (this.Ready(s3).Request, this.Ready(s3).Why, this.Ready(s3).From));
-        Assert.Equal([("A.kimi", null)], this.Ready(s3).Documents);
+        Assert.Equal([("A.kimi", this.client.Answers, null)], this.Ready(s3).Documents);
         Assert.NotNull(this.Ready(this.Edit(s0, ("B.kimi", "// B3"))).Request); // What it does not change is no matter.
 
         // The client wrote a candidate with its own editor.

@@ -53,7 +53,7 @@ public sealed partial class McpEditTest
             - Nothing was built or run.
             Looked for projects that use this one below C:/work (without bin, obj, links and names that begin with '.'), to the end: 1 project file looked at.
 
-            CHANGED on the disk: not known, since no earlier answer about these files is remembered to compare them with.
+            CHANGED on the disk: not known, since no earlier answer about this project is remembered to compare with.
 
             DIAGNOSTICS (1), each once, with the units that gave it:
             1. error TransferRequired_Kd, Language, in Product and Test

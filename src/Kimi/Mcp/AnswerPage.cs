@@ -132,7 +132,7 @@ internal static class AnswerPage
         int[] counts = [whole.Checked?.Count ?? 0, whole.Candidates?.Count ?? 0, whole.Documents.Count, whole.Changed?.Count ?? 0, whole.Standing?.Count ?? 0, whole.NotChecked?.Count ?? 0];
         var (shown, best) = Fill(0, counts.Sum(), (maximum, maximum), x => Form(Page(x))) ?? throw new TryException(new(TryFailureKind.TooLarge, Invariant($"What an answer says of an apply in any case is longer than {maximum} characters.")));
         var page = Page(shown);
-        named = [.. (page.Changed?.Items ?? []).Select(static x => x.File), .. (page.Documents.Items ?? []).Where(static x => x.Told).Select(static x => x.File)];
+        named = [.. (page.Changed?.Items ?? []).Select(static x => x.File), .. (page.Documents.Items ?? []).Where(static x => x.Outcome == DocumentOutcome.Conflict).Select(static x => x.File)];
         return best;
 
         static (string Text, string Json) Form(ApplyAnswer part) => (AnswerText.Of(part), JsonSerializer.Serialize(part, McpJsonContext.Plain.ApplyAnswer));

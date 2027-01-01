@@ -48,6 +48,11 @@ public sealed partial class McpApplyTest
         McpTestClient.AssertForms(JsonElement.Parse(json), text, AnswerPage.Maximum, "apply");
         Assert.Equal((2, 3), (this.client.Answers, this.client.Known.NumberOf(this.In("A.kimi"))));
 
+        // A text that was moved away and is not there any more: it is said where it was, and not that it lies there.
+        var moved = this.In("B.kimi").Value + ".1.old";
+        var lost = call with { Done = call.Done! with { Documents = [call.Done.Documents[0], call.Done.Documents[1] with { Result = new(WriteOutcome.Missing, WriteProblem.Changed, null, null) { Moved = moved } }] } };
+        Assert.StartsWith("B.kimi is MISSING: its text was moved to, and is gone from, B.kimi.1.old. ", ApplyAnswer.Create(asked, lost, null, this.client).Message, StringComparison.Ordinal);
+
         // A state that only an apply has shown since it was let go has no check of its own.
         call.Candidate.Begun.Clear();
         Assert.Equal($"APPLIED: 1 document written, 1 deleted. The files are candidate {s3} now, which was not checked.", ApplyAnswer.Create(asked, call, null, this.client).Message);
@@ -96,9 +101,9 @@ public sealed partial class McpApplyTest
         Assert.Equal((request, null), new ReadyRequest(request, null, request.From, []).For(request.Candidate));
         Says("Nothing to write: when you were last told of the files, they had what this candidate has.", NoRequest.Nothing);
         Says("No request to write it: state 0123456789ab, from which it would be written, is no longer kept.", NoRequest.NotKept);
-        Says("No request to write it: when you were last told, A.kimi was otherwise than in state 0123456789ab, from which it would be written.", NoRequest.Otherwise, ("A.kimi", null));
-        Says("No request to write it: A.kimi and B.kimi stand otherwise than in state 0123456789ab, from which it would be written; C.kimi is as in state 0123456789ab again, which is not what you last knew.", NoRequest.Otherwise, ("A.kimi", false), ("B.kimi", false), ("C.kimi", true));
-        Assert.Equal("No request to write it: it was on the disk before, and when you were last told, A.kimi was otherwise.", new ReadyRequest(null, NoRequest.Otherwise, request.Candidate, [("A.kimi", null)]).For(request.Candidate).None);
+        Says("No request to write it: when you were last told, A.kimi (answer 5) and B.kimi were otherwise than in state 0123456789ab, from which it would be written.", NoRequest.Otherwise, ("A.kimi", 5, null), ("B.kimi", 0, null));
+        Says("No request to write it: A.kimi and B.kimi stand otherwise than in state 0123456789ab, from which it would be written; C.kimi is as in state 0123456789ab again, which is not what you last knew.", NoRequest.Otherwise, ("A.kimi", 5, false), ("B.kimi", 5, false), ("C.kimi", 5, true));
+        Assert.Equal("No request to write it: it was on the disk before, and when you were last told, A.kimi (answer 5) was otherwise.", new ReadyRequest(null, NoRequest.Otherwise, request.Candidate, [("A.kimi", 5, null)]).For(request.Candidate).None);
 
         // One that is too long is written by the client itself: what it needs for it stands in the sentence.
         var all = Enumerable.Range(0, 240).Select(static i => $"file{i:000}.kimi").ToArray();
@@ -106,6 +111,6 @@ public sealed partial class McpApplyTest
         Assert.Null(none);
         Assert.Equal("The request to write it names 240 documents, which is too long for an answer. Write it yourself: call apply with \"from\":\"0123456789ab\", \"candidate\":\"ba9876543210\", \"answer\":6 and all 240 of them in \"documents\". Where these do not match, its answer shows which they are.", sentence);
 
-        void Says(string expected, NoRequest why, params (string, bool?)[] documents) => Assert.Equal((null, expected), new ReadyRequest(null, why, request.From, documents).For(request.Candidate));
+        void Says(string expected, NoRequest why, params (string, int, bool?)[] documents) => Assert.Equal((null, expected), new ReadyRequest(null, why, request.From, documents).For(request.Candidate));
     }
 }

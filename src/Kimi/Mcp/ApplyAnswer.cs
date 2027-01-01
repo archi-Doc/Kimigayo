@@ -1,6 +1,5 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-using System.Text.Json.Serialization;
 using Kimi.Checking;
 using Kimi.Csp;
 using Kimi.Diagnostics;
@@ -40,12 +39,7 @@ internal enum DocumentOutcome : byte
 /// <param name="Outcome">What did.</param>
 /// <param name="Why">Why it is not simply done.</param>
 /// <param name="Kept">The files of the writer's that are still there.</param>
-internal sealed record DocumentItem(string File, DocumentChange Change, DocumentOutcome Outcome, string? Why = null, string[]? Kept = null)
-{
-    /// <summary>Gets a value indicating whether the entry tells that the document stands otherwise than the client knew it.</summary>
-    [JsonIgnore]
-    public bool Told { get; init; }
-}
+internal sealed record DocumentItem(string File, DocumentChange Change, DocumentOutcome Outcome, string? Why = null, string[]? Kept = null);
 
 /// <summary>A unit for which the candidate was checked.</summary>
 internal readonly record struct CheckedUnit(string? Target, bool Debug, UnitVerdict Unit);
@@ -158,7 +152,7 @@ internal sealed record ApplyAnswer
                 { Result: { Outcome: WriteOutcome.Written } reported } => (DocumentOutcome.InPlace, Problem(reported)),
                 { Result: { } result } => (DocumentOutcome.NotDone, Problem(result)),
             };
-            return new(Name(x.File), change, became, why, kept is [] ? null : kept) { Told = became == DocumentOutcome.Conflict || x.Result?.Problem == WriteProblem.Changed };
+            return new(Name(x.File), change, became, why, kept is [] ? null : kept);
         }
 
         static string Problem(WriteResult result) => result switch
@@ -178,7 +172,6 @@ internal sealed record ApplyAnswer
                 { Decision: ApplyDecision.Write, Result.Problem: WriteProblem.InUse } => "is used by another program",
                 { Decision: ApplyDecision.Write } => "changed for a moment and is as before: send the request again",
                 { Before: not { Established: true } } => $"could not be read in state {from}: make the candidate on a new base",
-                { After: not { Established: true } } => $"could not be read in candidate {candidate}: make the candidate on a new base",
                 { Standing: null } => "could not be looked at, since the project as it stands now does not say which files it has",
                 { Standing.Established: false } => "could not be read now",
                 { Standing: { } now } when now.SameDocument(x.Before) && !now.SameDocument(known) => $"{As(now, "state " + from, " again")}; you last knew it {(known is not null && Holder(x.File, known) is { } other ? "as in " + other : "otherwise")}",

@@ -97,7 +97,7 @@ internal static class AnswerText
         }
         else if (answer.State.Now)
         {
-            Line("\nCHANGED on the disk: not known, since no earlier answer about these files is remembered to compare them with.");
+            Line("\nCHANGED on the disk: not known, since no earlier answer about this project is remembered to compare with.");
         }
 
         var found = answer.Diagnostics;
@@ -175,7 +175,7 @@ internal static class AnswerText
     public static string Of(DocumentItem document)
     {
         var (done, why) = (Done(document.Change), document.Why);
-        return document.Outcome switch
+        var said = document.Outcome switch
         {
             DocumentOutcome.Conflict => why!,
             DocumentOutcome.Missing => "MISSING: " + why,
@@ -185,7 +185,9 @@ internal static class AnswerText
             DocumentOutcome.NotReached => $"NOT {done}: the writing did not come to it",
             DocumentOutcome.Done => done + (why is null ? string.Empty : ", and " + why),
             _ => "had what the candidate has",
-        } + string.Concat((document.Kept ?? []).Where(x => why?.Contains(x, StringComparison.Ordinal) != true).Select(static x => $", and its {(x.EndsWith(".old", StringComparison.Ordinal) ? "old" : "new")} text lies in {x}"));
+        };
+
+        return said + string.Concat((document.Kept ?? []).Where(x => why?.Contains(x, StringComparison.Ordinal) != true).Select(static x => $", and its {(x.EndsWith(".old", StringComparison.Ordinal) ? "old" : "new")} text lies in {x}"));
     }
 
     /// <summary>Says what became of a document, as a part of a sentence.</summary>
@@ -261,7 +263,11 @@ internal static class AnswerText
     private static string Named(string project, string? target, bool debug)
         => Named($"{project}, {(target is null ? "no target" : "target " + target)}, Debug {(debug ? "true" : "false")}", project);
 
-    private static string Named(string project, string? of = null) => $"Project {project}. Files are named from {(of ?? project)[..(of ?? project).LastIndexOf('/')]}.\n";
+    private static string Named(string said, string? project = null)
+    {
+        project ??= said;
+        return $"Project {said}. Files are named from {project[..project.LastIndexOf('/')]}.\n";
+    }
 
     private static string Of(UnitVerdict unit)
         => $"{unit.Mode}: {(unit.Outcome != CheckOutcome.Completed ? unit.Outcome.ToString() : unit.Accepted ? "accepted" : "rejected")}, {Number(unit.Errors, "error")}, {Number(unit.Warnings, "warning")}.";

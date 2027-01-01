@@ -216,7 +216,7 @@ internal sealed class ClientStates(string folder)
         var documents = ApplyPlan.Decide(from.Snapshot, candidate.Snapshot, standing is null ? known.StateOf : standing.StateOf, known.StateOf).Documents;
         var others = id == candidate.Id ? (known.ChangedIn(candidate.Snapshot) ?? []).Select(static x => (x.File, AsFrom: default(bool?))) :
             documents.Where(static x => x.Decision == ApplyDecision.Conflict).Select(x => (File: x.File.Value, AsFrom: standing is null ? default(bool?) : x.Standing?.SameDocument(x.Before) == true));
-        (string File, bool? AsFrom)[] names = [.. others.Select(x => (TryAnswer.Name(x.File, folder), x.AsFrom))];
+        (string File, int Answer, bool? AsFrom)[] names = [.. others.Select(x => (TryAnswer.Name(x.File, folder), known.NumberOf(SourceIdentity.FromPath(x.File)), x.AsFrom))];
         return names.Length != 0 ? new(null, NoRequest.Otherwise, number, names) :
             Array.TrueForAll(documents, static x => x.Decision == ApplyDecision.Already) ? new(null, NoRequest.Nothing, number, []) :
             new(new(SourceIdentity.Spelling(project.Input.Value), number!, held.Number(project, candidate.Id), ApplyDocuments.Of(documents, folder), answer), null, number, []);
