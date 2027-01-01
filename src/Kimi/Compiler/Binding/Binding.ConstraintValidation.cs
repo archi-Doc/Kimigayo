@@ -798,7 +798,8 @@ public sealed partial class Binding
     // SPEC 8.3.3 (held pending; E3e ruling 20): before the pass's final conformance decision (conformancesDecided) an answer that depends
     // on a judgment held pending (EndAnswer; a program path's Unknown, readsBodyBinding's second source) is no verdict: it is not kept, its
     // frame is dropped with what it read, so it records nothing and nothing rests on it (FailedPart reads the occurrence as not failed),
-    // and ValidateConstraintUses judges the occurrence after that decision. From the decision every answer is the verdict.
+    // and ValidateConstraintUses judges the occurrence after that decision. From the decision every answer is the verdict, but one that waits for
+    // the regions of its body (AwaitsRegions).
     private void JudgeOccurrence(Koto node, BindingMode mode)
     {
         if (this.JudgedOccurrence(node) is not { Symbol.Declaration: DeclarationContainerKoto container } type || this.judgedOccurrences.Contains(node))
@@ -839,8 +840,14 @@ public sealed partial class Binding
             result = this.JoinOrSettle(ConstraintProof.Error, refused, null); // SPEC 8.3.2: the clause itself supplies what its reference requires, but it is refused.
         }
 
-        if (this.EndAnswer(mark, result) && !this.conformancesDecided)
+        var awaits = mode == BindingMode.Final && this.AwaitsRegions(result, read);
+        if ((this.EndAnswer(mark, result) && !this.conformancesDecided) || awaits)
         {
+            if (awaits)
+            {
+                this.AddObligation(new(BindingObligationKind.TypeFormation, node, BindingDeadline.BodyOrigins)); // Judged again once they have closed (ProduceFailures), as the Type that `node` holds then: a construction completes its name's.
+            }
+
             this.judgedOccurrences.Set(node, false);
             this.EndSite(frame);
             return;
@@ -925,7 +932,7 @@ public sealed partial class Binding
             type.Components.Count == schema.GenericSlots.Count && FormedTypeRows.Contains(this.OccurrenceTypeNode(node)) ? type : null;
 
     // PLAN G1418-B1 (SPEC 15.3.4, 15.3.6): whether the occurrence `type` leaves to its body's inference an Origin slot of its declaration
-    // `container` (an omitted Origin argument, as a construction qualifier's; or an Inference atom with no value at the use) that a
+    // `container` (an omitted Origin argument, as a construction qualifier's; or an Inference atom that has no value once the regions have closed) that a
     // clause's Formed part names (ConditionNames). Per declaration, not per failing clause: where such a slot exists, an Unknown from a
     // Type-argument clause at the occurrence is the limit too, and the program is still rejected.
     private bool InfersConditionOrigin(BoundType type, DeclarationContainerKoto container)
@@ -937,7 +944,7 @@ public sealed partial class Binding
 
         for (var i = 0; i < origins.Count; i++)
         {
-            if (i < type.OriginArguments.Count && type.OriginArguments[i] is { Kind: not OriginKind.Inference })
+            if (i < type.OriginArguments.Count && type.OriginArguments[i] is { } argument && (argument.Kind != OriginKind.Inference || !NamesFollowed(this.ClosedValue(argument, RegionCases.Every).Value)))
             {
                 continue;
             }

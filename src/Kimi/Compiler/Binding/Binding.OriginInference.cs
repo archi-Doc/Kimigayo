@@ -593,6 +593,13 @@ public sealed partial class Binding
             return;
         }
 
+        // SPEC 15.3.5 Projections, 8.2.3: the arguments of an application of an associated Type stand opposite those of an application of the same associated Type alone, of whatever
+        // subject. Opposite any other Type it is what Type identity makes it, whose positions the instantiated Type tells (CollectProjections), so it gives no bound by its own.
+        if ((pattern.Kind == BoundTypeKind.AssociatedProjection || actual.Kind == BoundTypeKind.AssociatedProjection) && !ReferenceEquals(pattern.Symbol, actual.Symbol))
+        {
+            return;
+        }
+
         // G1128 (B2): BU-55's per-query table while a slot's bindings are collected: a repeated (pattern, actual, polarity) adds the
         // same bounds again. Scoped to that collection, whose queries share `result`, `known`, the comparison and the quantifiers.
         if (this.slotCollectMemo is { } memo)

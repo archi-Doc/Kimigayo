@@ -170,7 +170,8 @@ public class PatternTypeFormationBindingTest
             "7\n");
 
     // SPEC 14.8.4, 15.3.6, 23.1.2 (PLAN G4231): a match over a Type whose clause is proven only once the regions of the body have closed needs every arm, as one over a
-    // Type proven before does. Fail-before: no record at any row, and the match read the payload of a Case that the value has not.
+    // Type proven before does. The Origin that a written Type omits is the local's own region (15.4.4), so `written` and `written part` wait too. Fail-before: no record at any row, and the match read the payload of a Case that
+    // the value has not; at the two written ones the Type was refused, with all its arms too.
     [Theory]
     [InlineData("inferred", WaitingSlot + "    match v\n        .Full(let y) => return y@follow\n<arm>", "        .Empty => return 0\n", "match v")]
     [InlineData("value", WaitingSlot + "    return match v\n        .Full(let y) => y@follow\n<arm>", "        .Empty => 0\n", "return match v")]
@@ -183,6 +184,8 @@ public class PatternTypeFormationBindingTest
     [InlineData("closure", WaitingSlot + "    let f = func [v@ref] () -> i32\n        match v\n            .Full(let y) => return y@follow@follow\n<arm>    return f()\n", "            .Empty => return 0\n", "match v")]
     [InlineData("let", "    let v = Slot<P>.Full(e)\n    match v\n        .Full(let y) => return y@follow\n<arm>", "        .Empty => return 0\n", "match v")]
     [InlineData("owned", "    var v: Keep<ref/i32> = .Full(e)\n    v = .Empty\n    match v\n        .Full(let y) => return y@follow\n<arm>", "        .Empty => return 0\n", "match v")]
+    [InlineData("written", "    var v: Slot<P> = .Full(e)\n    v = .Empty\n    match v\n        .Full(let y) => return y@follow\n<arm>", "        .Empty => return 0\n", "match v")]
+    [InlineData("written part", "    var v: Option<Slot<P>> = .None\n    if e@follow > 9 => v = .Some(Slot<P>.Full(e))\n    match v@ref\n        .Some(let s) => return 1\n<arm>", "        .None => return 0\n", "match v@ref")]
     public void AMatchOverAWaitingTypeIsAskedForEveryArm(string form, string body, string arm, string match)
     {
         var program = Waiting + WaitingHead + body + "public func main() => ()\n";

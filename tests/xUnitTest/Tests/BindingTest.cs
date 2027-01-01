@@ -741,44 +741,44 @@ public class BindingTest
         Assert.Same(cause, c.SyntaxOf(Assert.Single(c.Binding.FailureCauses(node)!).Subject));
     }
 
-    // R7-N5 E (C5's foreign row; B4's precedent): a declaration's duplicate group row is stored by the recorder's decision and listed in
-    // the pass's working order of groups, so a library declaration a pairwise check pairs with a program one (RegisterConformanceDeclaration's
-    // library clause) keeps its row in the program part's entry, which its Duplicate problem made; no library column is written, and
-    // CompleteDuplicateGroups walks it in the order it joined, giving both problems their facts. No program pairs one today (a conformance
-    // is declared in its Type), so the row takes FailDuplicate's steps after a Final Bind through the private writers: both joins, which
-    // record both problems, and the group's rows with the library declaration first. (FailDuplicate itself would order the two by CompareDeclarations,
-    // whose KeyOf refuses a frozen library node: dev's code, which this unit leaves as it is.)
-    [Fact]
-    public void ALibraryDeclarationAPairwiseCheckPairsKeepsItsGroupRowInItsEntry()
+    // R7-N5 E (C5's foreign row; B4's precedent), PLAN G1083: a declaration's duplicate group row is stored by the recorder's decision and
+    // listed in the pass's working order of groups, so a library clause a pairwise check pairs with a program's keeps its row in the
+    // program part's entry, which its Duplicate problem made; no library column is written. The library's declaration is the earlier one,
+    // whichever the check names first, so the program's has the one Duplicate, related to it, and nothing is reported in the library. No
+    // program pairs one today (a conformance is declared in its Type), so the row gives the pair to FailDuplicate after a Final Bind.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ADuplicateOfALibraryDeclarationStandsInTheProgram(bool libraryFirst)
     {
-        var c = CompilationTestHelper.Parse("let x = 1\n");
+        var c = CompilationTestHelper.Parse("struct S\n    Self is Copy\n");
         Assert.True(c.Bind().IsComplete);
-        Koto declaration = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<VariableKoto>().Single();
-        Koto library = KotoTree.Walk(c.Library.Kotonoha.RootKoto).OfType<FunctionKoto>().First(x => x.StateOf(c) == BindingState.Resolved);
+        Koto declaration = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<IsKoto>().Single();
+        Koto library = KotoTree.Walk(c.Library.Kotonoha.RootKoto).OfType<IsKoto>().First(x => x.Parent is StructKoto && x.StateOf(c) == BindingState.Resolved);
+        Call("FailDuplicate", libraryFirst ? library : declaration, libraryFirst ? declaration : library, false, 0);
         var rows = typeof(Binding).GetField("duplicateDeclarations", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
-        var join = rows.GetType().GetMethod("Join", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        join.Invoke(rows, [library, false]);
-        join.Invoke(rows, [declaration, false]);
-        var row = rows.GetType().GetProperty("Item", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        var first = ((Koto? Parent, Koto? Next, int Problem, int Role))row.GetValue(rows, [library])!;
-        var later = ((Koto? Parent, Koto? Next, int Problem, int Role))row.GetValue(rows, [declaration])!;
-        row.SetValue(rows, first with { Next = declaration }, [library]);
-        row.SetValue(rows, later with { Parent = library }, [declaration]);
         var own = (Binding.PassPart)typeof(Binding).GetField("programPart", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
         Assert.Equal((library, BindingState.Invalid), (Assert.Single(own.ForeignFailures).Node, own.ForeignFailures[0].State));
         Assert.Equal((BindingState.Resolved, BindingRequirement.Duplicate), (library.StateOf(c), library.FailureOf(c)));
-        Assert.Equal((library, declaration, first.Problem, 0), ((Koto?, Koto?, int, int))row.GetValue(rows, [library])!);
+        Assert.Equal((library, declaration), (Row(library).Parent, Row(library).Next));
+        Assert.Equal((library, null), (Row(declaration).Parent, Row(declaration).Next));
         Assert.Equal(0, HirTables.In(c.Library.Kotonoha.Syntax).Families.DuplicateDeclarations.Used);
         var order = (List<Koto>)typeof(Binding).GetField("duplicateOrder", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(c.Binding)!;
-        Assert.Collection(order, x => Assert.Same(library, x), x => Assert.Same(declaration, x));
-        join.Invoke(rows, [library, false]); // A declaration already in a group keeps its row and its one listing.
+        Assert.Equal(libraryFirst ? [library, declaration] : [declaration, library], order);
+        rows.GetType().GetMethod("Join", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(rows, [library, false]); // A declaration already in a group keeps its row and its one listing.
         Assert.Equal(2, order.Count);
-        Assert.Equal(true, typeof(Binding).GetMethod("IsLaterDuplicate", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, [declaration]));
-        typeof(Binding).GetMethod("CompleteDuplicateGroups", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, [0, 2]); // Every rank, DeclarationRank to BodyRank.
+        Call("CompleteDuplicateGroups", 0, 2); // Every rank, DeclarationRank to BodyRank.
         c.Binding.CheckBound();
-        var issues = c.Binding.Issues.Concat(c.Binding.DerivedIssues).ToArray();
-        Assert.Contains(issues, x => ReferenceEquals(x.Node, library) && x.Failure == BindingRequirement.Duplicate);
-        Assert.Contains(issues, x => ReferenceEquals(x.Node, declaration) && x.Failure == BindingRequirement.Duplicate);
+        c.Binding.ReportDiagnostics();
+        var result = c.Diagnostics.Finalize();
+        var record = Assert.Single(result.Diagnostics);
+        Assert.Equal(nameof(DiagnosticCode.DuplicateBinding_Kd), record.Code);
+        Assert.DoesNotContain("compiler://", result.Sources[record.Source].Path, StringComparison.Ordinal);
+        Assert.Contains("compiler://", result.Sources[Assert.Single(record.Related!).Source].Path, StringComparison.Ordinal);
+
+        void Call(string method, params object[] arguments) => typeof(Binding).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(c.Binding, arguments);
+        (Koto? Parent, Koto? Next, int Problem, int Role) Row(Koto node)
+            => ((Koto?, Koto?, int, int))rows.GetType().GetProperty("Item", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(rows, [node])!;
     }
 
     // R7-E2 E2-1 (PLAN G1083, D-850): a fact-less family-1 problem a program pass records at a frozen library node goes through Core's one
