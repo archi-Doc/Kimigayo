@@ -168,7 +168,8 @@ public sealed class PairBarePositionTest
     // used later; an exclusive one of a `var` slot); the others are invalid with the concrete layer's records: `@uniq` of a `let` slot
     // (13.5.5's example), and, while the shared borrow `r` of `y` lives, an exclusive borrow of `y`, a Move of its source `p`, a
     // replacement of `y` and a Move of `y` (15.6). Under `s is objref or objuniq` `p@s` is the application `s/Node` (PLAN G759); the
-    // last four rows keep a family, `s is uniq or objuniq`, whose uniq case borrows `p`'s slot (`uniq/(obj/Node)`), with the same labels.
+    // four rows after them keep a family, `s is uniq or objuniq`, whose uniq case borrows `p`'s slot (`uniq/(obj/Node)`), with the same labels. The last three
+    // have the family in a Tuple, which is used as its parts (SPEC 15.6): the number beside it after `p` is gone, and not the borrow.
     [Theory]
     [InlineData("    let y = p@s\n    let r = y@ref\n", "")]
     [InlineData("    let y = p@s\n    let r = y@ref\n    let k = r\n    _ = k\n    _ = r\n", "")]
@@ -182,6 +183,9 @@ public sealed class PairBarePositionTest
     [InlineData("    var y = p@s\n    let u = y@uniq\n", "", "s is uniq or objuniq")]
     [InlineData("    let y = p@s\n    let u = y@uniq\n", nameof(DiagnosticCode.InvalidAssignment_Kd), "s is uniq or objuniq")]
     [InlineData("    var y = p@s\n    let r = y@ref\n    let u = y@uniq\n    let k = r\n", nameof(DiagnosticCode.ComparisonLoanConflict_Kd), "s is uniq or objuniq")]
+    [InlineData("    let y = (p@s, 1)\n    let r = y.0@ref\n", "", "s is uniq or objuniq")]
+    [InlineData("    let y = (p@s, 1)\n    let q = p@move\n    let k = y.1\n", "", "s is uniq or objuniq")]
+    [InlineData("    let y = (p@s, 1)\n    let q = p@move\n    let r = y.0@ref\n", nameof(DiagnosticCode.ComparisonLoanConflict_Kd), "s is uniq or objuniq")]
     public void AnAdaptationFamilySlotIsBorrowed(string body, string code, string premise = "s is objref or objuniq")
         => AssertCheck(
             "struct Node\n    public var n: i32\n    public init(n: i32) => self.n = n\n" +

@@ -182,7 +182,8 @@ internal sealed partial class MirBorrows
         for (var i = 0; i < locals.Length; i++)
         {
             (this.holding[i], this.grouped[i]) = (false, false);
-            var divides = this.MarkerOf(i) == Marker.Guard; // A guard's own Origin is its first position's alone (E7).
+            var (path, end) = this.PathsOf(i); // Each part with a path can be asked alone.
+            var divides = this.MarkerOf(i) == Marker.Guard || end > path + 1; // A guard's own Origin is its first position's alone (E7).
             foreach (ref readonly var at in types.Positions(cases.KnownType(locals[i].Type)))
             {
                 var stands = this.Stands(at);
@@ -746,13 +747,18 @@ internal sealed partial class MirBorrows
 
         var step = this.body.Projections[place.Projection];
         var prefix = place with { Projection = step.Prefix };
-        var outer = this.Map(prefix);
-        var part = this.flows.PartPositions(cases.TypeOf(prefix), step.Kind, step.Arg, cases.TypeOf(place));
+        var start = this.Compose(this.Map(prefix), this.flows.PartPositions(cases.TypeOf(prefix), step.Kind, step.Arg, cases.TypeOf(place)));
         MirDataflow.Grow(ref this.maps, this.mapCount + 1);
-        MirDataflow.Grow(ref this.mapStarts, this.mapStartCount + part.Count + 1);
-        var start = this.mapStartCount;
         this.maps[this.mapCount] = new(root, start, this.mapFirst[place.Projection]);
         this.mapFirst[place.Projection] = this.mapCount++;
+        return start;
+    }
+
+    // The map of a part to a root, by the part's map to what it is a part of and that one's to the root.
+    private int Compose(int outer, PositionMap part)
+    {
+        MirDataflow.Grow(ref this.mapStarts, this.mapStartCount + part.Count + 1);
+        var start = this.mapStartCount;
         for (var i = 0; i < part.Count; i++)
         {
             this.mapStarts[this.mapStartCount++] = this.mapItemCount;

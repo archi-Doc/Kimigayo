@@ -158,6 +158,45 @@ public sealed partial class Binding
     // Whether a Type has too many positions to list, which is not to have none.
     internal bool PastPositionLimit(BoundType? type) => type is not null && this.PositionsOf(type).IsPast;
 
+    // Whether a Type has a position, which its list is not formed for: a place of its own is one, else a part's. One whose declaration keeps a projection counts as one that
+    // has: what it keeps may hold the Type itself, and no walk ends by this answer alone. So does `p@s` before a case of it is chosen, for a list is of one case: in one of them it borrows.
+    internal bool HasPosition(BoundType type)
+    {
+        if (type.Kind == BoundTypeKind.SemanticsAdaptation)
+        {
+            return true;
+        }
+
+        var (own, parts) = PlacesOf(type);
+        if (own > 0 || this.Keeper(type) is not null)
+        {
+            return true;
+        }
+
+        if (parts == 0)
+        {
+            return false;
+        }
+
+        if (type.Id >= this.held.Length)
+        {
+            Array.Resize(ref this.held, Math.Max(type.Id + 1, this.held.Length * 2));
+        }
+
+        if (this.held[type.Id] >> 1 != this.positionsVersion)
+        {
+            var has = false;
+            for (var i = 0; !has && i < parts; i++)
+            {
+                has = this.HasPosition(Part(type, i));
+            }
+
+            this.held[type.Id] = (this.positionsVersion << 1) | (has ? 1UL : 0);
+        }
+
+        return (this.held[type.Id] & 1) != 0;
+    }
+
     internal ReadOnlySpan<OriginPlace> Positions(BoundType? type) => type is null ? [] : this.Listed(type).Positions;
 
     // The position at one of a Type's own places, which come before its components': a layer's own Origin or an abstract part, then the Origin arguments.
@@ -550,40 +589,6 @@ public sealed partial class Binding
         {
             this.typeScratch.Return(components, clearArray: true);
         }
-    }
-
-    // Whether a Type has a position, which its list is not formed for: a place of its own is one, else a part's. One whose declaration keeps a projection counts as one that
-    // has: what it keeps may hold the Type itself, and no walk ends by this answer alone.
-    private bool HasPosition(BoundType type)
-    {
-        var (own, parts) = PlacesOf(type);
-        if (own > 0 || this.Keeper(type) is not null)
-        {
-            return true;
-        }
-
-        if (parts == 0)
-        {
-            return false;
-        }
-
-        if (type.Id >= this.held.Length)
-        {
-            Array.Resize(ref this.held, Math.Max(type.Id + 1, this.held.Length * 2));
-        }
-
-        if (this.held[type.Id] >> 1 != this.positionsVersion)
-        {
-            var has = false;
-            for (var i = 0; !has && i < parts; i++)
-            {
-                has = this.HasPosition(Part(type, i));
-            }
-
-            this.held[type.Id] = (this.positionsVersion << 1) | (has ? 1UL : 0);
-        }
-
-        return (this.held[type.Id] & 1) != 0;
     }
 
     private TypePositions Listed(BoundType type)
