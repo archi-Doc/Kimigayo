@@ -103,7 +103,7 @@ public sealed partial class Binding
             if (!whole)
             {
                 var first = (int)patterns[0];
-                var lack = cases[i]!.Payload.Length == 1 ? Cover(positions, positions[first].SelectedType!, patterns[..count], positions[first - 1].Source) : new(MatchCoverageState.NonExhaustive);
+                var lack = cases[i]!.Payload.Length == 1 ? Cover(positions, BelowSubjectLayers(positions[first].MatchedType!), patterns[..count], positions[first - 1].Source) : new(MatchCoverageState.NonExhaustive);
                 if (lack.State != MatchCoverageState.Exhaustive)
                 {
                     return lack.Requirement == MatchCoverageReason.CatchAllRequired ? new(MatchCoverageState.NonExhaustive, MatchCoverageReason.WholePayloadRequired, i, within) : lack;
@@ -341,21 +341,21 @@ public sealed partial class Binding
         }
 
         var reach = new PatternReach(PatternAccessMode.Owned, null, OwnedPart: mode == SubjectMode.ByValue);
-        var option = this.SelectLayers(plan, subject, structural: true, scope, ref reach, out var layers);
+        var option = this.SelectLayers(plan, subject, scope, ref reach, out var layers);
         if (!ReferenceEquals(option.Symbol, this.Library.Option))
         {
             this.RecordTypeMismatch(term, expression, bound!, new(null, MismatchForm.Option), ComparisonFailure.Shape);
             return false;
         }
 
-        this.AddTest(plan, subject, option, reach, layers, AdtDef.Case(option, this.Library.OptionSome), end: 2);
+        this.AddTest(plan, subject, reach, layers, AdtDef.Case(option, this.Library.OptionSome), end: 2);
         this.BindPattern(name, option.Components[0], scope, plan, 0, 0, reach);
         return true;
     }
 
     // A position that a named term tests: the Some of an Option, or the handle of a checked cast. The test of a Place that the term moves from
     // reads it where the Move does, so a failure of both is one record.
-    private void AddTest(PatternPlan plan, BoundType matched, BoundType selected, in PatternReach reach, int layers, BoundEnumCase? some, int end)
+    private void AddTest(PatternPlan plan, BoundType matched, in PatternReach reach, int layers, BoundEnumCase? some, int end)
         => plan.PositionStorage.Add(new(
             plan.MovedPlace ?? plan.Owner,
             matched,
@@ -367,7 +367,6 @@ public sealed partial class Binding
             AccessMode: reach.Access,
             ImplicitFollows: layers,
             OwnedPart: reach.OwnedPart,
-            SelectedType: selected,
             Dependency: reach.Origin));
 
     // SPEC 15.1.6 subject rule: the Subject mode is the access that the Subject Place grants to its first layer that
@@ -480,11 +479,11 @@ public sealed partial class Binding
             plan.Invalid = true;
         }
 
-        // SPEC 14.8.1: a Wildcard (and a grouping, bound as its operand) selects nothing.
+        // SPEC 14.8.1: a Binding and a Wildcard (and a grouping, bound as its operand) select nothing.
         var wildcard = syntax is IdentifierNameKoto { IdentifierName: "_" };
         var structural = !wildcard && syntax is not SyntaxFormKoto { Akind: KotoKind.BindingPattern };
         var layers = 0;
-        var type = wildcard ? matched : this.SelectLayers(plan, matched, structural, outer, ref reach, out layers);
+        var type = structural ? this.SelectLayers(plan, matched, outer, ref reach, out layers) : matched;
 
         if (structural && type.Semantics != SemanticsKind.Owner)
         {
@@ -600,7 +599,6 @@ public sealed partial class Binding
             AccessMode = reach.Access,
             ImplicitFollows = layers,
             OwnedPart = reach.OwnedPart,
-            SelectedType = type,
             Dependency = reach.Origin,
         };
         plan.PositionStorage[index] = position;
@@ -795,8 +793,8 @@ public sealed partial class Binding
     }
 
     // SPEC 14.8.2, 14.8.3, 15.1.6: the one step that forms a construct's Pattern binding Types, run once its Patterns are bound (BindMatch,
-    // BindIteration): each standing Binding position's local takes BindingTypeOf of the part its layer step selected and the reach it
-    // published (SelectedType, AccessMode, Dependency), and its guard candidate a shared reference to the Place the binding takes during
+    // BindIteration): each standing Binding position's local takes BindingTypeOf of the part it matched and the reach its parent
+    // published (MatchedType, AccessMode, Dependency), and its guard candidate a shared reference to the Place the binding takes during
     // the guard alone, whatever the mode, the Copy capability and the Subject's own Origin, both read through the held value's opening.
     // A binding a Case leaf rested has no standing position (RestOnFailure), so it takes no Type and stores nothing.
     // The opening, SPEC 15.1.6, 14.8.3, 15.3.6 (O-735 (A): "A variable of that declaration, the local's or one that its initializer or
@@ -829,7 +827,7 @@ public sealed partial class Binding
                     {
                         declares = true;
                         opening.Store(position.Dependency);
-                        opening.Store(position.SelectedType!, visit);
+                        opening.Store(position.MatchedType!, visit);
                     }
                 }
             }
@@ -855,7 +853,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var selected = opening.Part(position.SelectedType!, OriginVariance.Covariant);
+                var selected = opening.Part(position.MatchedType!, OriginVariance.Covariant);
                 var dependency = position.Dependency is { } reached ? opening.Origin(reached, OriginVariance.Covariant) : null;
                 var shared = position.AccessMode == PatternAccessMode.Shared;
                 var borrow = position.Parent >= 0 && plan.PositionStorage[position.Parent].Kind == BoundPatternKind.Cast
