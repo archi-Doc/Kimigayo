@@ -4,7 +4,7 @@ Non-normative, compressed excerpts from [SPEC.md](SPEC.md), with conventions fro
 SPEC and its chapters control language meaning; STYLE controls conventions only. This guide adds no rules.
 Examples are independent fragments. Follow the links for omitted details. Check [LIBRARY.md](LIBRARY.md) for APIs
 and [STATUS.md](STATUS.md) for compiler support. A specification rule is not a claim of implementation.
-Source revision: SPEC at `81d0a63d1` (2026-12-28); its accessors at `191dab428` (2026-12-30).
+Source revision: SPEC at `2fb60375f` (2027-01-01).
 
 ## 1. Source and programs
 
@@ -48,8 +48,8 @@ public func main()
   Aborts); it is no index, range boundary or shift count. With `x: u32`, enter and leave it with `x@Wrapping<u32>`
   and `w@u32`. `x@wrap<u8>` wraps any integer to another width or signedness, and `f@bits<u32>` reinterprets a
   float's bits; neither fails.
-- Boolean operators are short-circuit `and`, `or`, and unary `not`; conditions require `bool`.
-  Write `not (a == b)` and `a < b and b < c`. Bitwise operators: `& | ^ << >>`.
+- Boolean operators are short-circuit `and`, `or`, and unary `not`; conditions require `bool` or a named
+  term (section 4). Write `not (a == b)` and `a < b and b < c`. Bitwise operators: `& | ^ << >>`.
 - Tuples: `(a, b)`, `(a,)`, fields `.0`, `.1`; Types `(A, B)`, `(A,)`. `(x)` is grouping.
 - `T?` means `Option<T>`; `ref/T?` means `Option<ref/T>`, while `ref/(T?)` borrows an Option.
   Construct `.Some(value)` / `.None` explicitly. `null` is only for raw pointers.
@@ -86,14 +86,16 @@ A **Place** is storage, such as a local or an element. `T` (= `owner/T`) owns a 
   positions and ranges only, a value read. With no expectation, `let x = sharedRef` copies the reference, not its
   target, and `let x = uniqRef` reborrows it exactly as `let x: uniq/T = uniqRef` does; `uniqRef` is usable again
   after `x`'s last use.
-- New exclusive borrows are explicit except for method/accessor/callable receivers: `values.append(item)`
-  acquires its mutable receiver implicitly. `let`-owned storage cannot be lent exclusively; a `uniq/T` held
-  in a `let` or parameter still permits referent mutation. No implicit borrowing of a reference/handle slot.
+- New exclusive borrows are explicit except for method/accessor/callable receivers, the Place of `@exchange` and
+  `@swap`, and a cast to `objuniq`: `values.append(item)` acquires its mutable receiver implicitly. `let`-owned
+  storage cannot be lent exclusively; a `uniq/T` held in a `let` or parameter still permits referent mutation.
+  No implicit borrowing of a reference/handle slot.
 - Borrows cannot outlive their source or conflict with mutation, Move or destruction. Temporaries normally
   end with the full expression: retain an owner before saving its view. Copying a view extends no lifetime.
 - Cannot Move out through a borrow or from dynamic collection indexing; use removal or consuming iteration.
-  Behind a `uniq`, take a value by leaving another: `Kimi.Intrinsics.exchange(job.name@uniq, with: value)` returns
-  the old value, `replace` destroys it and `swap(a@uniq, b@uniq)` trades two; pass a `uniq/T` itself bare.
+  Behind a `uniq`, take a value by leaving another: `job.name@exchange(value)` returns the old value, `=` destroys it
+  and `a@swap(b@uniq)` trades two. Each acts on the written Place: with `r: uniq/T` and `q: uniq/T`, write
+  `r@follow@exchange(value)` and `r@follow@swap(q)`.
   Partial Moves require trackable owned paths and obey `drop` restrictions. A Moved `let` cannot be restored.
 
 ## 4. Functions and control flow
@@ -111,7 +113,7 @@ let answer = do => 42
 
 - Named functions without `-> T` return Unit. `=>` supplies an expression result unless Unit is fixed.
   Indented bodies discard **every** direct expression, including the last: use `return` for a function,
-  `yield` for a value-producing `if`/`match`, or `exit to target value` for a labeled `do`.
+  `yield` for a value-producing `if`/`match`, or `exit value` for a `do`.
   Group an `if` inside another's `=>` body: `if a => (if b => 1 else => 2) else => 3`.
 - `!` replaces the comma before required-name parameters. Before it, arguments may be positional or named;
   after it, names are required. `external as internal` renames a parameter. Defaults control omission separately.
@@ -119,9 +121,13 @@ let answer = do => 42
   `for`/`while` return Unit; a value-used `loop` gets its result from `exit value`.
   Labels: `label outer: loop`, `exit to outer`, `continue to outer`, `yield to choice value`. The introducer
   `label` is contextual; named transfer operands have no colon.
-  Unnamed `yield` targets the nearest `if`/`match`, even inside another selection; label outer targets.
+  Unnamed `yield` targets the nearest `if`/`match`, even inside another selection, and unnamed `exit` the nearest loop
+  or `do`. Label an outer target, and also an `if`, `match` or `do` whose result is discarded, to leave it early.
 - `match` must be exhaustive. Patterns: `_`, literals, `let x` / `var x`, tuples, enum Cases; guards use `if`.
   There is no `if let`, bare-name binding Pattern or `case` keyword in runtime arms.
+- A condition can name the payload of `Some`: `if find(id) as user and user.active => greet(user)`, also in
+  `else if`, `while` and `require`; after `require find(id) as user else => return`, `user` stays in scope.
+  Only `and` joins such terms. A `Result` needs `match` or `try`.
 - `match x` / `for item in x` borrow a bare Place in place. For owned sources, `x@uniq` gives exclusive
   access; `x@move`, `x@copy` or a temporary gives by-value acquisition. A transferred reference keeps its mode.
   Match payload bindings are shared/exclusive references or transferred values according to the path.
@@ -246,7 +252,7 @@ struct View<T> {origin source}
   where no input's Name says it, as `item`.
 - A relation is a line at the start of the body: `a outlives b` (a lasts at least as long as b). The body relies on
   it and each call proves it; both directions together make the two equal.
-- An omitted input Origin is independent of all others (inside another Type, as in `Option<ref/T>`, see STATUS).
+- An omitted input Origin is independent of all others, also inside another Type, as in `Option<ref/T>`.
   An omitted result Origin is that of a borrowed `self` alone; otherwise that of the directly borrowed inputs where it
   is one. Where they have several, write which one the result has: `ref{x}/T`, or `ref{x and y}/T` where either may
   come back. A Function Type gives its inputs Names for that: `(x: ref/T, y: ref/T) -> ref{x and y}/T`. With no
@@ -311,14 +317,14 @@ struct View<T> {origin source}
   Non-Copy consuming closures need `callback@move()`. Erased `(T) -> U` values are Non-Copy, Shared-callable,
   and require an Owned environment. See [§7.7](spec/07-functions-and-callable-values.md#77-function-expressions).
 - Objects: `obj/T` owns exclusively; `rc/T` / `arc/T` share ownership; `objref/T` / `objuniq/T` borrow objects.
-  Create with `value@obj`, `value@rc` or `value@arc`; a Non-Copy Place needs `value@move@rc`. Only
-  `Kimi.Intrinsics.clone(handle@ref)` duplicates an `rc` or `arc` handle.
+  Create with `value@obj`, `value@rc` or `value@arc`; a Non-Copy Place needs `value@move@rc`. Only `handle@clone`
+  duplicates an `rc` or `arc` handle. `if pet as dog: objref/Dog => ...` is a checked cast, `pet is Dog` the test alone.
   See [§13.6](spec/13-operators-and-assignment.md#136-object-operations-runtime-tests-and-checked-casts)
-  before using views, runtime `is` tests or Weak.
+  before using views, runtime tests, casts or Weak.
 - Build text in steps in a buffer: `var buffer = Text.heap(0)`, `var writer = Text.writer(buffer@uniq)`, then
   `$tryWrite(writer@uniq, "id = \(id);")` for each part and `buffer@move.intoString()` at the end. Both return a
-  `Result`, so use them with `try`.
-- Raw pointers are `raw/T`; dereference `*p` only in `unsafe` code, which gives a value as `do` does:
+  `Result`, with the errors `BufferFull` and `Text.InvalidUtf8`; `try` converts no error, so `match` one of the two.
+- Raw pointers are `raw/T`; dereference `*p` only in `unsafe` code, which gives a value only as `=> expression`:
   `let first = unsafe => *p`. Safe references use `@follow`.
   See [§5](spec/05-raw-pointers-and-unsafe-memory.md) for validity and conversion obligations.
 - Target selection uses `#if condition` or `#switch` with indented `#case condition` / `#case _` arms; conditions
@@ -326,7 +332,7 @@ struct View<T> {origin source}
   runtime locals. See [§19](spec/19-compile-time-directives.md).
 - Consult SPEC before inheritance and virtual functions
   ([§6.4](spec/06-declarations-and-containers.md#64-virtual-members-and-overrides)), specialization, custom
-  indexing/iteration, FFI or buffer formatting. Do not invent extensions or runtime Contract Views and casts;
+  indexing/iteration, FFI or buffer formatting. Do not invent extensions or runtime Contract Views;
   [Appendix D](spec/appendices/D-deferred-features.md) lists these boundaries.
 
 ## 10. Style defaults
