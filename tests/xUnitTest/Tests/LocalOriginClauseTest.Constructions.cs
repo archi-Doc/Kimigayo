@@ -90,6 +90,8 @@ public partial class LocalOriginClauseTest
         "struct Cond<s/T> {origin b}\n    s is ref or uniq\n    public let y: ref{b}/i32\n    public let f: Option<Need<Host<s/T>{b}>>\n    public init(y: ref{b}/i32)\n        self.y = y\n        self.f = .None\n" +
         "func make<s/T>(y: ref/i32) -> Cond<s/T>{y}\n    s is ref or uniq\n    return Cond<s/T>{y}.init(y)\n";
 
+    private const string InferredConditionOfAPair = "contract Src<X>\n    associate Jt\n    func get(v: X) -> Self.Jt\nstruct Host<s/T> {origin h}\n    s is ref or uniq\n    Self is Src<s/T>\n    public let z: ref{h}/i32\n    public func get(v: s/T) -> Option<ref/ref{h}/i32> => .None\nstruct Need<U is Src<X>, X>\n    public let n: i32\nfunc mk<s/T>(v: s/T, y: ref/i32, n: Option<Need<Host<s/T>{y}, s/T>>) -> s/T\n    s is ref or uniq\n    return v@move\n";
+
     private const string AtO = "    let t = g.x\n    let u: ref{t}/i32 = o\n    return 0\n";
 
     private const string AtE = "    let t = g.x\n    let w: ref{p}/i32 = t\n    return 0\n";
@@ -471,7 +473,8 @@ public partial class LocalOriginClauseTest
     // SPEC 15.6.4 step 3, 15.3.6 (PLAN G4060, G2242; the owner's O-831 (B)): a conformance's condition over a pair's `o` bounds a construction's slot and a member's own
     // Origin once the construction's arguments or the receiver have given that `o`. Pairs alone: over a Type parameter a condition bounds nothing yet
     // (BoundsNone), so the twins of `member`, `own body`, `construction` and `input` are refused. Fail first on 3b585eaba: `construction` and the place of
-    // `construction-i`, and on d883725b0 `input` and the place of `input-i` (PLAN G2396); the others guard what it accepted and refused.
+    // `construction-i`, and on d883725b0 `input` and the place of `input-i` (PLAN G2396); the others guard what it accepted and refused. `inferred`: an omitted
+    // result takes the pair's `o` (SPEC 15.4.3 rule 2) and the associated Type inferred from it keeps it, so `h outlives o` is the condition, which bounds no `o`.
     [Theory]
     [InlineData("member", "contract Src\n    associate It\n    associate Jt\nstruct Host<s/T> {origin h}\n    s is ref or uniq\n    Self is Src\n    associate Src.It is i32\n    associate Src.Jt is ref{h}/s/T\n    public let z: ref{h}/i32\nstruct Need<U is Src>\n    public let n: i32\nstruct Shelf<s/T>\n    s is ref or uniq\n    public let v: s/T\n    public init(v: s/T) => self.v = v@move\n    public func walk(self: ref/Self, y: ref/i32) -> (ref{y}/i32, Option<Need<Host<s/T>{y}>>) => (y, .None)\nfunc number(shelf: ref/Shelf<ref/i32>, p: ref/i32) -> i32\n    let r = shelf.walk(p)\n    return r.0@follow\n", "")]
     [InlineData("member-i", "contract Src\n    associate It\n    associate Jt\nstruct Host<s/T> {origin h}\n    s is ref or uniq\n    Self is Src\n    associate Src.It is i32\n    associate Src.Jt is ref{h}/s/T\n    public let z: ref{h}/i32\nstruct Need<U is Src>\n    public let n: i32\nstruct Shelf<s/T>\n    s is ref or uniq\n    public let v: s/T\n    public init(v: s/T) => self.v = v@move\n    public func walk(self: ref/Self, y: ref/i32) -> (ref{y}/i32, Option<Need<Host<s/T>{y}>>) => (y, .None)\nfunc number(shelf: ref/Shelf<ref/i32>, p: ref/i32) -> ref{p}/i32\n    let r = shelf.walk(p)\n    return r.0\n", "UnprovenOriginRelation_Kd: return r.0")]
@@ -483,6 +486,8 @@ public partial class LocalOriginClauseTest
     [InlineData("input-i", "contract Src\n    associate It\n    associate Jt\nstruct Host<s/T> {origin h}\n    s is ref or uniq\n    Self is Src\n    associate Src.It is i32\n    associate Src.Jt is ref{h}/s/T\n    public let z: ref{h}/i32\nstruct Need<U is Src>\n    public let n: i32\nstruct Cond<s/T> {origin b}\n    s is ref or uniq\n    public let y: ref{b}/i32\n    public init(y: ref{b}/i32, f: Option<Need<Host<s/T>{b}>>) => self.y = y\nfunc number(p: ref/i32, q: ref/i32) -> ref{p}/i32\n    let d = Cond<ref{q}/i32>.init(p, .None)\n    return d.y\n", "UnprovenOriginRelation_Kd: return d.y")]
     [InlineData("function", ConditionOfAPair + "func number<s/T>(y: ref/i32) -> i32\n    s is ref or uniq\n    let d = make<s/T>(y)\n    return d.y@follow\n", "")]
     [InlineData("function-i", ConditionOfAPair + "func number<s/T>(y: ref/i32) -> ref{y}/i32\n    s is ref or uniq\n    let d = make<s/T>(y)\n    return d.y\n", "UnprovenOriginRelation_Kd: return d.y")]
+    [InlineData("inferred", InferredConditionOfAPair + "func use(v: ref/i32, y: ref/i32) -> ref{v}/i32\n    y outlives v\n    return mk(v, y, .None)\n", "")]
+    [InlineData("inferred-i", InferredConditionOfAPair + "func use(v: ref/i32, y: ref/i32) -> ref{v and y}/i32 => mk(v, y, .None)\n", "UnprovenOriginRelation_Kd: func use(v: ref/i32, y: ref/i32) -> ref{v and y}/i32 => mk(v, y, .None)")]
     public void AConditionOverAPairsOriginBoundsWhatTheUseGave(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
 

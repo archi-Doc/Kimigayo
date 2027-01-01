@@ -472,9 +472,8 @@ public sealed partial class Binding
             static BoundOrigin? ByArgument(BoundOrigin? end) => end is { GivenByArgument: true } ? end : null;
         }
 
-        // An end that the callee states, as the call's binding gives it. A condition's shorter end needs no image: where a Type argument gives it, the
-        // condition bounds none of the call's Origins (SPEC 15.6.4 step 3), and BoundsNone has left it out, since a pair's own Origin, which no source
-        // names, is outlived only by its target's owned atom.
+        // An end that the callee states, as the call's binding gives it. A condition's shorter end keeps the callee's terms: where a Type argument
+        // gives it, the condition bounds none of the call's Origins (SPEC 15.6.4 step 3), and a pair's own Origin of the callee is no variable of the solve.
         private readonly BoundOrigin AtUse(BoundOrigin end) => this.pairs.Binder is null ? end : this.binding.Substitute(end, this.pairs);
 
         // One step of a part above a borrow layer: its Type's next clause, in the pattern part's terms (the same clause of the pattern
