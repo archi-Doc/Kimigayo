@@ -94,6 +94,7 @@ internal sealed class TryTool(string folder)
             "The answer gives the verdict, what was not checked, each diagnostic with its place and source line, and a state number. " +
             "Send that number as \"base\" to check the same files again with another target, mode or debug setting, whatever changed since. " +
             "With \"base\" and \"edits\" it checks edits before they are written: they are made in memory, no file is changed, and the answer shows the edited lines and the number of the candidate, which you can edit further. " +
+            "A repair that a diagnostic offers is such an edit: send the text that the answer gives with it. " +
             "When you have written a candidate with your own editor, a call without \"base\" tells whether the disk is the same as it. " +
             Invariant($"The {HeldStates.Maximum} states last asked for are kept, over all projects."))}},"inputSchema":{{Schema("input")}},"outputSchema":{{Schema("output")}},"annotations":{"readOnlyHint":true,"openWorldHint":false} }
         """;
@@ -111,26 +112,30 @@ internal sealed class TryTool(string folder)
             var project = this.Select(asked, stop);
             var session = project.Session;
             var from = asked.Base is null ? null : this.Find(asked.Base, "base", project);
-            var (state, changes) = from is null ? (this.StateOf(session.Take(), project), null) : asked.Edits is { } edits ? this.Prepare(edits, from) : (from, null);
+            var basis = from ?? this.StateOf(session.Take(), project);
+
+            // Edits change no project file, so a candidate has the targets of its base.
+            var key = (Target: Target(asked, project, session.TargetsOf(basis.Snapshot)), asked.Mode, Debug: asked.Debug == true);
+            var (state, changes, repaired) = asked.Edits is { } edits ? this.Prepare(edits, basis, key.Target, key.Debug, stop) : (basis, null, []);
             var (snapshot, now) = (state.Snapshot, from is null);
-            var target = Target(asked, project, session.TargetsOf(snapshot));
 
             // A state that the request names is asked for, too: a candidate does not release its own base.
             HeldState[] named = [state, .. from is null ? Array.Empty<HeldState>() : [from], .. (asked.Edits ?? []).Where(static x => x.As is not null).Select(x => this.Find(x.As!, "as", project))];
             var (after, released) = this.held.With(named);
             var number = after.Number(project, state.Id);
             var edited = changes is null ? null : after.Number(project, from!.Id);
-            var key = (target, asked.Mode, asked.Debug == true);
 
             // A continuation shows more of the answer that was begun, which is not made again. Only an answer about the disk's state compares: with the
             // one that was last shown as the disk's, also where it is the same.
             var whole = asked.Start is not null && state.Begun.TryGetValue(key, out var begun) ? begun : TryAnswer.Create(
-                session.CheckUnits(snapshot, target, asked.Mode, key.Item3, stop),
+                session.CheckUnits(snapshot, key.Target, asked.Mode, key.Debug, stop),
+                number,
                 project.Input,
                 session.IsProjectFile ? ProjectsBelow.Look(folder, stop) : null,
                 now && project.Shown is { } shown ? (after.Number(project, shown.Id), snapshot.ChangedSince(shown)) : null) with
             {
                 Edited = changes is null ? null : AnswerList<EditedItem>.Of(changes) with { Since = edited },
+                Repaired = repaired is [] ? null : new(repaired.Count, [.. repaired], Since: edited),
             };
             var candidate = state.Candidate || changes is not null;
 
@@ -235,13 +240,50 @@ internal sealed class TryTool(string folder)
     private HeldState StateOf(Snapshot snapshot, OpenedProject project)
         => Array.Find(this.held.States, x => x.Snapshot == snapshot) ?? new(project, snapshot.Id, snapshot);
 
-    // The candidate that edits of a state make, with its changes as the answer tells them.
-    private (HeldState State, IEnumerable<EditedItem>? Changes) Prepare(WrittenEdit[] edits, HeldState from)
+    // The candidate that edits of a state make, with its changes and the repairs among them as the answer tells them.
+    private (HeldState State, IEnumerable<EditedItem>? Changes, List<RepairItem> Repaired) Prepare(WrittenEdit[] edits, HeldState from, string target, bool debug, CancellationToken stop)
     {
-        var (folder, number) = (Path.GetDirectoryName(from.Project.Input.Value)!, this.held.Number(from.Project, from.Id));
-        var (changes, candidate) = from.Project.Session.Prepare(from.Snapshot, Array.ConvertAll(edits, Edit));
-        return candidate is not null ? (this.StateOf(candidate, from.Project), EditedItem.Of(changes.Changes, folder)) :
-            throw new TryException(new([.. changes.Failures.Select(x => FailedEdit.Create(x, folder, number))], edits.Length, number));
+        var (folder, number, repaired) = (Path.GetDirectoryName(from.Project.Input.Value)!, this.held.Number(from.Project, from.Id), new List<RepairItem>());
+
+        // The edits of a repair have one number, the client's, and fail as one.
+        (int Number, DocumentEdit Edit)[] made = [.. edits.SelectMany((x, i) => (x.Repair is { } repair ? Repair(repair, i + 1) : [Edit(x)]).Select(y => (i + 1, y)))];
+        var (changes, candidate) = from.Project.Session.Prepare(from.Snapshot, Array.ConvertAll(made, static x => x.Edit));
+        var failed = changes.Failures.Select(x => x with { Edit = made[x.Edit - 1].Number, Other = x.Other == 0 ? 0 : made[x.Other - 1].Number }).DistinctBy(static x => x.Edit);
+        return candidate is not null ? (this.StateOf(candidate, from.Project), EditedItem.Of(changes.Changes, folder), repaired) :
+            throw new TryException(new([.. failed.Select(x => FailedEdit.Create(x, folder, number))], edits.Length, number));
+
+        // No inference looks for the repair: the unit's result on the state has it, and is made again only where it is not kept.
+        DocumentEdit[] Repair(RepairName x, int edit)
+        {
+            if (this.Find(x.State, "edits", from.Project) != from || x.Target != target || x.Debug != debug)
+            {
+                throw Refuse(
+                    RefusalReason.RepairOfAnotherCheck,
+                    $" is a repair for state {x.State}, target {x.Target}, Debug {Word(x.Debug)}; this call edits state {number}, target {target}, Debug {Word(debug)}. Send the repair's as \"base\", \"target\" and \"debug\".");
+            }
+
+            if (Array.FindIndex(edits, y => y.Repair is { } z && (z.Unit, z.Record) == (x.Unit, x.Record)) + 1 is var first && first != edit)
+            {
+                throw Refuse(RefusalReason.BadArgument, Invariant($" is a repair of the same diagnostic as edit {first}. The repairs of one diagnostic are alternatives: send one of them."));
+            }
+
+            var unit = from.Project.Session.CheckUnits(from.Snapshot, target, x.Unit, debug, stop).Document.Units[0];
+            var record = unit.Outcome == CheckOutcome.Completed ? unit.Diagnostics.ElementAtOrDefault(x.Record - 1) : null;
+            if (record?.Repairs?.ElementAtOrDefault(x.Repair - 1) is not { } repair)
+            {
+                var wanting = unit.Outcome != CheckOutcome.Completed ? $": the {x.Unit} unit of state {number} is {unit.Outcome}, and only a unit that was checked to its end offers repairs." :
+                    record is null ? Invariant($": the {x.Unit} unit of state {number} has {AnswerText.Number(unit.Diagnostics.Length, "diagnostic")}, and no number {x.Record}.") :
+                    Invariant($": diagnostic {x.Record} of the {x.Unit} unit of state {number} has {AnswerText.Number(record.Repairs?.Length ?? 0, "repair")}, and no number {x.Repair}.");
+                throw Refuse(RefusalReason.NoSuchRepair, wanting);
+            }
+
+            repaired.Add(RepairItem.Create(repair, unit.Sources, folder) with { Repair = x.ToString() });
+            return DocumentEdit.Of(repair, unit.Sources);
+
+            TryException Refuse(RefusalReason reason, string what) => TryException.Refuse(reason, "edits", Invariant($"Edit {edit}{what}"));
+
+            static string Word(bool value) => value ? "true" : "false";
+        }
 
         DocumentEdit Edit(WrittenEdit x)
         {
