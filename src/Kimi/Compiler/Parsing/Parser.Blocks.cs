@@ -161,42 +161,40 @@ public static partial class Parser
 
             var start = reader.CurrentTokenRange.Start;
             var unavailableDeclaration = ConsumeAttributeAndModifier(ref reader, stopAtCaseGroupBoundary);
+
+            // The prefix ended the list: at the source's end, or at the Case Group boundary its owner consumes.
+            var ended = !unavailableDeclaration && (!reader.CanRead || (stopAtCaseGroupBoundary && IsCaseGroupBoundary(ref reader)));
             if (unavailableDeclaration)
             {
                 hasSourceItem = true;
                 SkipUnavailableDeclaration(ref reader);
-                continue;
+            }
+            else if (!ended && reader.CurrentTokenKind is not (TokenKind.EndBlock or TokenKind.Separator))
+            {
+                // Source items count before selection; a directive counts with its required syntax (SPEC 14.2.1). A header left before an EndBlock
+                // is no item: it was reported with it, modifiers on a line of their own with that line.
+                hasSourceItem = true;
+                if (reader.IsExcluded)
+                {
+                    var region = BeginExcludedRegion(ref reader);
+                    ParseDirectiveOrItem(ref reader, ref list);
+                    EndExcludedRegion(ref reader, region);
+                }
+                else if (reader.HasCompileTimeIfPrefix || IsCompileTimeSwitchStart(ref reader))
+                {
+                    ParseDirectiveOrItem(ref reader, ref list);
+                }
+                else
+                {
+                    list.ParseItem(ref reader);
+                }
             }
 
-            // The prefix ended the list: at the source's end, or at the Case Group boundary its owner consumes.
-            if (!reader.CanRead || (stopAtCaseGroupBoundary && IsCaseGroupBoundary(ref reader)))
+            written?.EndItem(start, reader.PreviousSyntaxEnd); // The one end of every item, also of a prefix without one.
+            if (ended)
             {
                 break;
             }
-
-            if (reader.CurrentTokenKind is TokenKind.EndBlock or TokenKind.Separator)
-            {
-                continue; // A header left before the EndBlock was reported with it, modifiers on a line of their own with that line.
-            }
-
-            // Source items count before selection; a directive counts with its required syntax (SPEC 14.2.1).
-            hasSourceItem = true;
-            if (reader.IsExcluded)
-            {
-                var region = BeginExcludedRegion(ref reader);
-                ParseDirectiveOrItem(ref reader, ref list);
-                EndExcludedRegion(ref reader, region);
-            }
-            else if (reader.HasCompileTimeIfPrefix || IsCompileTimeSwitchStart(ref reader))
-            {
-                ParseDirectiveOrItem(ref reader, ref list);
-            }
-            else
-            {
-                list.ParseItem(ref reader);
-            }
-
-            written?.EndItem(start, reader.PreviousSyntaxEnd);
         }
 
         // The tokenizer closes every block at the end of the source; the loop ends here only after the block's EndBlock.
