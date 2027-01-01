@@ -68,7 +68,7 @@ public class SharedGuardTest
     public void AStoredReferenceCopyRetainsItsExternalOriginWhenReturnedFromAGuard()
     {
         const string Source = """
-            func get(value: ref/(ref{origin source}/string, i32)) -> ref{source}/string
+            func get {origin source} (value: ref/(ref{source}/string, i32)) -> ref{source}/string
                 match value
                     (let text, _) if (return text@follow) => ()
                     (_, _) => ()

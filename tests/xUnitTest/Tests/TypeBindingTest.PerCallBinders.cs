@@ -420,8 +420,7 @@ public partial class TypeBindingTest
         {
             "c1v",
             """
-            func need<T>(value: T) -> i32
-                T is Owned
+            func need<T is Owned>(value: T) -> i32
                 return 1
 
             struct S<T>
@@ -478,8 +477,7 @@ public partial class TypeBindingTest
         {
             "c4v",
             """
-            func need<T>(value: T) -> i32
-                T is Owned
+            func need<T is Owned>(value: T) -> i32
                 return 1
 
             struct S<T>
@@ -490,8 +488,7 @@ public partial class TypeBindingTest
 
             func add(a: ref/i32, x: i32) -> i32 => a@follow + x
 
-            func g<T>(s: S<T>) -> i32
-                T is Owned
+            func g<T is Owned>(s: S<T>) -> i32
                 return need(s.call@move)
             """,
             string.Empty
@@ -500,8 +497,7 @@ public partial class TypeBindingTest
         {
             "c5v",
             """
-            func need<T>(value: T) -> i32
-                T is Owned
+            func need<T is Owned>(value: T) -> i32
                 return 1
 
             struct S<T>
@@ -518,8 +514,7 @@ public partial class TypeBindingTest
         {
             "c6v",
             """
-            func need<T>(value: T) -> i32
-                T is Owned
+            func need<T is Owned>(value: T) -> i32
                 return 1
 
             struct S2<T>
@@ -541,8 +536,7 @@ public partial class TypeBindingTest
 
             func add(a: ref/i32, x: i32) -> i32 => a@follow + x
 
-            func g<T>(s: S<T>) -> () -> i32
-                T is Owned
+            func g<T is Owned>(s: S<T>) -> () -> i32
                 let call = s.call@move
                 return func [call@move] () -> i32 => 7
             """,
@@ -630,8 +624,7 @@ public partial class TypeBindingTest
         {
             "cb1i",
             """
-            func use<F>(f: ref/F) -> i32
-                F is Callable<(ref/i32, (ref/i32) -> i32) -> (ref/i32) -> i32>
+            func use<F is Callable<(ref/i32, (ref/i32) -> i32) -> (ref/i32) -> i32>>(f: ref/F) -> i32
                 return 0
 
             func h(b: ref/i32, u: (ref{b}/i32) -> i32) -> (ref{b}/i32) -> i32 => u@move
@@ -784,8 +777,7 @@ public partial class TypeBindingTest
         {
             "o0v",
             """
-            func need<T>(value: T) -> i32
-                T is Owned
+            func need<T is Owned>(value: T) -> i32
                 return 1
 
             func f(k: (ref/i32) -> i32) -> i32 => need(k@move)
@@ -796,8 +788,7 @@ public partial class TypeBindingTest
         {
             "o0i",
             """
-            func need<T>(value: T) -> i32
-                T is Owned
+            func need<T is Owned>(value: T) -> i32
                 return 1
 
             func f(c: ref/i32, k: (ref{c}/i32) -> i32) -> i32 => need(k@move)
@@ -808,8 +799,7 @@ public partial class TypeBindingTest
         {
             "o1v",
             """
-            func need<T>(value: T) -> i32
-                T is Owned
+            func need<T is Owned>(value: T) -> i32
                 return 1
 
             struct S<T>
@@ -823,8 +813,7 @@ public partial class TypeBindingTest
         {
             "o1i",
             """
-            func need<T>(value: T) -> i32
-                T is Owned
+            func need<T is Owned>(value: T) -> i32
                 return 1
 
             struct S<T>
@@ -838,12 +827,10 @@ public partial class TypeBindingTest
         {
             "o2v",
             """
-            func need<T>(value: T) -> i32
-                T is Owned
+            func need<T is Owned>(value: T) -> i32
                 return 1
 
-            func g<T>(k: (ref/i32, T) -> i32) -> i32
-                T is Owned
+            func g<T is Owned>(k: (ref/i32, T) -> i32) -> i32
                 return need(k@move)
 
             func h(a: ref/i32, x: i32) -> i32 => 0
@@ -856,8 +843,7 @@ public partial class TypeBindingTest
         {
             "o3v",
             """
-            func need<T>(value: T) -> i32
-                T is Owned
+            func need<T is Owned>(value: T) -> i32
                 return 1
 
             func f(k: (ref/i32, ref{static}/i32) -> i32) -> i32 => need((k@move, 1))
@@ -1129,7 +1115,7 @@ public partial class TypeBindingTest
         {
             "rv18v",
             """
-            func h(u: (ref{b}/i32) -> i32) -> ref{origin b}/i32 => $abort("no")
+            func h {origin b} (u: (ref{b}/i32) -> i32) -> ref{b}/i32 => $abort("no")
 
             func f(c: ref/i32, d: ref/i32) -> i32
                 d outlives c
@@ -1142,7 +1128,7 @@ public partial class TypeBindingTest
         {
             "rv18u",
             """
-            func h(u: (ref{b}/i32) -> i32) -> ref{origin b}/i32 => $abort("no")
+            func h {origin b} (u: (ref{b}/i32) -> i32) -> ref{b}/i32 => $abort("no")
 
             func f(c: ref/i32, d: ref/i32) -> i32
                 let k: ((ref{c}/i32) -> i32) -> ref{d}/i32 = h
@@ -1154,7 +1140,7 @@ public partial class TypeBindingTest
         {
             "rv14u",
             """
-            func h(x: i32) -> (ref{origin b}/i32, ref{b}/i32) => $abort("no")
+            func h {origin b} (x: i32) -> (ref{b}/i32, ref{b}/i32) => $abort("no")
 
             func f(c: ref/i32, d: ref/i32) -> i32
                 let k: (i32) -> (ref{c}/i32, ref{d}/i32) = h
@@ -1166,7 +1152,7 @@ public partial class TypeBindingTest
         {
             "rv17v",
             """
-            func h(x: i32) -> (ref{origin b}/i32, ref{b}/i32) => $abort("no")
+            func h {origin b} (x: i32) -> (ref{b}/i32, ref{b}/i32) => $abort("no")
 
             func f(c: ref/i32, d: ref/i32) -> i32
                 let r: (ref{c}/i32, ref{d}/i32) = h(1)
@@ -1292,7 +1278,7 @@ public partial class TypeBindingTest
         {
             "rv19v",
             """
-            func h(e: ref/i32, x: ref{b and e}/i32, u: (ref{origin b}/i32) -> i32, w: (ref{b}/i32) -> i32) -> i32 => 0
+            func h {origin b} (e: ref/i32, x: ref{b and e}/i32, u: (ref{b}/i32) -> i32, w: (ref{b}/i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32, d: ref/i32, g: ref/i32) -> i32
                 d outlives c
@@ -1305,7 +1291,7 @@ public partial class TypeBindingTest
         {
             "rv19u",
             """
-            func h(e: ref/i32, x: ref{b and e}/i32, u: (ref{origin b}/i32) -> i32, w: (ref{b}/i32) -> i32) -> i32 => 0
+            func h {origin b} (e: ref/i32, x: ref{b and e}/i32, u: (ref{b}/i32) -> i32, w: (ref{b}/i32) -> i32) -> i32 => 0
 
             func f(c: ref/i32, d: ref/i32, g: ref/i32) -> i32
                 let k: (ref{g}/i32, ref{g}/i32, (ref{c}/i32) -> i32, (ref{d}/i32) -> i32) -> i32 = h
@@ -1613,7 +1599,7 @@ public partial class TypeBindingTest
         {
             "ru4v",
             """
-            func h(u: (((ref{o}/i32) -> i32) -> i32) -> i32) -> ref{origin o}/i32 => $abort("no")
+            func h {origin o} (u: (((ref{o}/i32) -> i32) -> i32) -> i32) -> ref{o}/i32 => $abort("no")
 
             func f(c: ref/i32) -> i32
                 let k: ((((ref/i32) -> i32) -> i32) -> i32) -> ref{c}/i32 = h
@@ -1700,7 +1686,7 @@ public partial class TypeBindingTest
                 Self is Fn
                 associate Fn.T0 is (ref/U, V) -> Option<ref/i32>
 
-            func g(x: ref/i32, z: (ref{origin m}/i32, i32)) -> Option<ref{m}/i32> => .None
+            func g {origin m} (x: ref/i32, z: (ref{m}/i32, i32)) -> Option<ref{m}/i32> => .None
 
             func f(b: ref/i32)
                 let h: W<((W<i32, (ref{b}/i32, i32)>.(Fn).T0) -> i32, (ref{b}/i32, i32)), i32>.(Fn).T0 = func [] (p, i)
@@ -1720,7 +1706,7 @@ public partial class TypeBindingTest
                 Self is Fn
                 associate Fn.T0 is (ref/U, V) -> Option<ref/i32>
 
-            func g(x: ref/i32, z: (ref{origin m}/i32, i32)) -> Option<ref{x}/i32> => .None
+            func g(x: ref/i32, z: (ref/i32, i32)) -> Option<ref{x}/i32> => .None
 
             func f(b: ref/i32)
                 let h: W<((W<i32, (ref{b}/i32, i32)>.(Fn).T0) -> i32, (ref{b}/i32, i32)), i32>.(Fn).T0 = func [] (p, i)
@@ -1737,8 +1723,7 @@ public partial class TypeBindingTest
 
             func take<V>(x: V) -> ((V) -> i32) => take(x@move)
 
-            func app<F, A, R>(f: F, x: A) -> R
-                F is Callable<(A) -> R>
+            func app<F is Callable<(A) -> R>, A, R>(f: F, x: A) -> R
                 return f(x@move)
 
             func f(b: ref/i32, n: (ref/i32) -> (i32, ref/i32)) -> i32
@@ -1754,8 +1739,7 @@ public partial class TypeBindingTest
             """
             func mk<U, V>(x: U, y: V) -> ((ref/U, V) -> Option<ref/i32>) => mk(x@move, y@move)
 
-            func own<F>(f: F) -> i32
-                F is Owned
+            func own<F is Owned>(f: F) -> i32
                 return 0
 
             func f(b: ref/i32) -> i32 => own(mk(mk(0, 0), 0))
@@ -1768,8 +1752,7 @@ public partial class TypeBindingTest
             """
             func mk<U, V>(x: U, y: V) -> ((ref/U, V) -> Option<ref/i32>) => mk(x@move, y@move)
 
-            func own<F>(f: F) -> i32
-                F is Owned
+            func own<F is Owned>(f: F) -> i32
                 return 0
 
             func f(b: ref/i32) -> i32 => own(mk(mk(0, (b, 0)), 0))
@@ -1847,7 +1830,7 @@ public partial class TypeBindingTest
                 Self is Fn
                 associate Fn.T0 is (ref/U) -> ref/i32
 
-            func g(p: ref/(W<i32>.(Fn).T0, ref{origin b}/i32)) -> ref{p}/i32 => $abort("no")
+            func g(p: ref/(W<i32>.(Fn).T0, ref/i32)) -> ref{p}/i32 => $abort("no")
 
             func f(b: ref/i32)
                 let h: W<((ref/i32) -> ref{b}/i32, ref{b}/i32)>.(Fn).T0 = g
@@ -1865,7 +1848,7 @@ public partial class TypeBindingTest
                 Self is Fn
                 associate Fn.T0 is (ref/U) -> ref/i32
 
-            func g(p: ref/(W<i32>.(Fn).T0, ref{origin b}/i32)) -> ref{p}/i32 => $abort("no")
+            func g(p: ref/(W<i32>.(Fn).T0, ref/i32)) -> ref{p}/i32 => $abort("no")
 
             func f(b: ref/i32)
                 let h: W<((ref/i32) -> ref/i32, ref{b}/i32)>.(Fn).T0 = g
@@ -1883,7 +1866,7 @@ public partial class TypeBindingTest
                 Self is Fn
                 associate Fn.T0 is (ref/U) -> (R, ref/i32)
 
-            func g(x: ref/ref{origin b}/i32) -> ((ref/i32) -> (i32, ref{x}/i32), ref{x}/i32) => $abort("no")
+            func g(x: ref/ref/i32) -> ((ref/i32) -> (i32, ref{x}/i32), ref{x}/i32) => $abort("no")
 
             func f(b: ref/i32)
                 let h: W<ref{b}/i32, W<i32, i32>.(Fn).T0>.(Fn).T0 = g
@@ -1901,7 +1884,7 @@ public partial class TypeBindingTest
                 Self is Fn
                 associate Fn.T0 is (ref/U) -> (R, ref/i32)
 
-            func g(x: ref/ref{origin b}/i32) -> ((ref/i32) -> (i32, ref/i32), ref{x}/i32) => $abort("no")
+            func g(x: ref/ref/i32) -> ((ref/i32) -> (i32, ref/i32), ref{x}/i32) => $abort("no")
 
             func f(b: ref/i32)
                 let h: W<ref{b}/i32, W<i32, i32>.(Fn).T0>.(Fn).T0 = g
@@ -1919,7 +1902,7 @@ public partial class TypeBindingTest
                 Self is Fn
                 associate Fn.T0 is (ref/U) -> (R, ref/i32)
 
-            func g(x: ref/ref{origin b}/i32) -> (W<i32, ref{x}/i32>.(Fn).T0, ref{x}/i32) => $abort("no")
+            func g(x: ref/ref/i32) -> (W<i32, ref{x}/i32>.(Fn).T0, ref{x}/i32) => $abort("no")
 
             func f(b: ref/i32)
                 let h: W<ref{b}/i32, (ref/i32) -> (ref/i32, ref/i32)>.(Fn).T0 = g
@@ -1937,7 +1920,7 @@ public partial class TypeBindingTest
                 Self is Fn
                 associate Fn.T0 is (ref/U) -> (R, ref/i32)
 
-            func g(x: ref/ref{origin b}/i32) -> ((ref/i32) -> (ref/i32, ref/i32), ref{x}/i32) => $abort("no")
+            func g(x: ref/ref/i32) -> ((ref/i32) -> (ref/i32, ref/i32), ref{x}/i32) => $abort("no")
 
             func f(b: ref/i32)
                 let h: W<ref{b}/i32, (ref/i32) -> (ref/i32, ref/i32)>.(Fn).T0 = g
@@ -2099,7 +2082,7 @@ public partial class TypeBindingTest
                 Self is Fn
                 associate Fn.T0 is (ref/U) -> ref/i32
 
-            func g<U>(p: ref/(W<i32>.(Fn).T0, ref{origin b}/i32, U)) -> ref{p}/i32 => $abort("no")
+            func g<U>(p: ref/(W<i32>.(Fn).T0, ref/i32, U)) -> ref{p}/i32 => $abort("no")
 
             func f(b: ref/i32)
                 let h: W<((ref/i32) -> ref{b}/i32, ref{b}/i32, i32)>.(Fn).T0 = g
@@ -2117,7 +2100,7 @@ public partial class TypeBindingTest
                 Self is Fn
                 associate Fn.T0 is (ref/U) -> ref/i32
 
-            func g<U>(p: ref/(W<i32>.(Fn).T0, ref{origin b}/i32, U)) -> ref{p}/i32 => $abort("no")
+            func g<U>(p: ref/(W<i32>.(Fn).T0, ref/i32, U)) -> ref{p}/i32 => $abort("no")
 
             func f(b: ref/i32)
                 let h: W<((ref/i32) -> ref/i32, ref{b}/i32, i32)>.(Fn).T0 = g
@@ -2135,7 +2118,7 @@ public partial class TypeBindingTest
                 Self is Fn
                 associate Fn.T0 is (ref/U, V) -> (R, ref/i32)
 
-            func g(x: ref/ref{origin b}/i32, u: W<i32, i32, ref{x}/i32>.(Fn).T0) -> (i32, ref{x}/i32) => $abort("no")
+            func g(x: ref/ref/i32, u: W<i32, i32, ref{x}/i32>.(Fn).T0) -> (i32, ref{x}/i32) => $abort("no")
 
             func f(b: ref/i32)
                 let h: W<ref{b}/i32, (ref/i32, i32) -> (ref{b}/i32, ref{b}/i32), i32>.(Fn).T0 = g
@@ -2153,7 +2136,7 @@ public partial class TypeBindingTest
                 Self is Fn
                 associate Fn.T0 is (ref/U, V) -> (R, ref/i32)
 
-            func g(x: ref/ref{origin b}/i32, u: W<i32, i32, ref{x}/i32>.(Fn).T0) -> (i32, ref{x}/i32) => $abort("no")
+            func g(x: ref/ref/i32, u: W<i32, i32, ref{x}/i32>.(Fn).T0) -> (i32, ref{x}/i32) => $abort("no")
 
             func f(b: ref/i32)
                 let h: W<ref{b}/i32, (ref/i32, i32) -> (ref{b}/i32, ref/i32), i32>.(Fn).T0 = g
@@ -2276,7 +2259,7 @@ public partial class TypeBindingTest
         {
             "tw-v",
             """
-            func k<s/T>(p: ref{static}/i32, x: s{origin o}/i32, w: (s/i32) -> i32) -> i32
+            func k<s/T> {origin o} (p: ref{static}/i32, x: s{o}/i32, w: (s/i32) -> i32) -> i32
                 s is owner or ref
                 var r = p
                 let c = func [] (y: s{r}/i32) -> i32 => 0
@@ -2292,9 +2275,9 @@ public partial class TypeBindingTest
         {
             "tw-i",
             """
-            func k<s/T>(p: ref{origin q}/i32, x: s{origin o}/i32, w: (s/i32) -> i32) -> i32
+            func k<s/T> {origin o} (p: ref/i32, x: s{o}/i32, w: (s/i32) -> i32) -> i32
                 s is owner or ref
-                let b: (s{q}/i32) -> i32 = w@move
+                let b: (s{p}/i32) -> i32 = w@move
                 let d: (s{o}/i32) -> i32 = b@move
                 return 0
             """,
@@ -2311,7 +2294,7 @@ public partial class TypeBindingTest
                 Self is Fn
                 associate Fn.T0 is (ref/U, V) -> Option<ref/i32>
 
-            func f(x: ref{origin a}/i32, g: (ref/i32, i32) -> Option<ref{a}/i32>) -> Option<ref{a}/i32> => .None
+            func f {origin a} (x: ref{a}/i32, g: (ref/i32, i32) -> Option<ref{a}/i32>) -> Option<ref{a}/i32> => .None
 
             func k()
                 let h: W<i32, W<i32, i32>.(Fn).T0>.(Fn).T0 = f
@@ -2329,7 +2312,7 @@ public partial class TypeBindingTest
                 Self is Fn
                 associate Fn.T0 is (ref/U, V) -> Option<ref/i32>
 
-            func f(x: ref{origin a}/i32, g: (ref/i32, i32) -> Option<ref/i32>) -> Option<ref{a}/i32> => .None
+            func f(x: ref/i32, g: (ref/i32, i32) -> Option<ref/i32>) -> Option<ref{x}/i32> => .None
 
             func k()
                 let h: W<i32, W<i32, i32>.(Fn).T0>.(Fn).T0 = f
@@ -2384,7 +2367,7 @@ public partial class TypeBindingTest
                 Self is Fn
                 associate Fn.T0 is (ref/U) -> ref/i32
 
-            func f(p: ref{origin a}/((ref/i32) -> ref{a}/i32)) -> ref{a}/i32 => $abort("no")
+            func f {origin a} (p: ref{a}/((ref/i32) -> ref{a}/i32)) -> ref{a}/i32 => $abort("no")
 
             func k()
                 let h: W<W<i32>.(Fn).T0>.(Fn).T0 = f

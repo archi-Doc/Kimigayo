@@ -37,7 +37,7 @@ public sealed class GenericCaseAllocationTest
     public void WarmBindOfANestedOwnerCaseAllocatesNothing()
     {
         var c = MinimalEmissionTest.Analyze(
-            "func exclusive<s/T>(value: s/uniq{origin a}/i32) -> ()\n    s is owner or uniq\n    let local = value\n    _ = local\n" +
+            "func exclusive<s/T>(value: s/uniq/i32) -> ()\n    s is owner or uniq\n    let local = value\n    _ = local\n" +
             "func nested<t/U, s/T>(value: s/t/U) -> ()\n    s is owner or uniq\n    t is owner or uniq\n    U is Copy\n    let local = value\n" +
             "    _ = local\npublic func main() => ()\n");
         Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
@@ -55,8 +55,8 @@ public sealed class GenericCaseAllocationTest
     public void WarmBindOfAShortenedOwnerCaseReborrowAllocatesNothing()
     {
         var c = MinimalEmissionTest.Analyze(
-            "func f<s/T, U>(m: s/T, h: uniq{origin c}/s{origin a}/uniq{origin b}/U) -> ()\n    s is owner or ref\n    let x = h@follow\n    _ = x\n" +
-            "func g<s/T, t/V, U>(m: s/T, n: t/V, h: uniq{origin c}/s{origin a}/t{origin b}/uniq{origin d}/U) -> ()\n    s is owner or ref\n" +
+            "func f<s/T, U>(m: s/T, h: uniq/s/uniq/U) -> ()\n    s is owner or ref\n    let x = h@follow\n    _ = x\n" +
+            "func g<s/T, t/V, U>(m: s/T, n: t/V, h: uniq/s/t/uniq/U) -> ()\n    s is owner or ref\n" +
             "    t is owner or ref\n    let x = h@follow\n    _ = x\npublic func main() => ()\n");
         Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
         var success = true;

@@ -95,7 +95,7 @@ public class DefaultOwnershipTest
     [Theory]
     [InlineData("func f(x: i32, y: i32 = x@move) -> i32 => x + y\n", "x")]
     [InlineData("func f(x: (i32, i32), y: i32 = x.0@move) -> i32 => y\n", "x.0")]
-    [InlineData("func f<T>(x: T, y: T = x@move) -> T\n    T is Copy\n    return y\n", "x")]
+    [InlineData("func f<T is Copy>(x: T, y: T = x@move) -> T\n    return y\n", "x")]
     [InlineData("func runC(offset: i32, action: (i32) -> i32 = func [offset@move] (x) => x + offset) -> i32 => action(1)\n", "func [offset@move] (x) => x + offset")]
     [InlineData("func runG(text: string, action: () -> () = func [text@move] () => ()) -> () => action()\n", "func [text@move] () => ()")]
     public void CopyTransfersOfPreparedSlotsAreDefaultMoves(string declaration, string text)
@@ -109,9 +109,9 @@ public class DefaultOwnershipTest
     [InlineData("func f(x: i32, y: i32 = x) => ()\nf(1)")]
     [InlineData("func f(x: string, y: bool = x == \"a\") => ()")]
     [InlineData("func f(x: string, y: string = \"independent\") => ()")]
-    [InlineData("func f<T>(x: T, y: T = x)\n    T is Copy\n    ()")]
+    [InlineData("func f<T is Copy>(x: T, y: T = x)\n    ()")]
     [InlineData("func inspect(value: ref/string) -> i32 => 1\nfunc f(x: string, y: i32 = inspect(x)) => ()")]
-    [InlineData("func f(x: ref{origin a}/string, y: ref{a}/string = x) => ()")]
+    [InlineData("func f {origin a} (x: ref{a}/string, y: ref{a}/string = x) => ()")]
     public void CopyAndInspectionDoNotBecomeDefaultMoveErrors(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);

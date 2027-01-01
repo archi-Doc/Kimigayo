@@ -68,8 +68,8 @@ public partial class TypeDagScalingTest
         var records = await Task.Run(
             () => MirBorrowsTest.Records(
                 "contract Kk<F>\nstruct Two<X, Y>\n    public init() => ()\nstruct Z<X>\n    Self is Kk<X>\n    public init(x: ref/X) => ()\nfunc two<X>(x: ref/X) -> Two<X, X> => Two<X, X>.init()\n" +
-                "func f<T, X>(t: ref/T, x: ref/X)\n    T is Kk<X>\n    return\nfunc g<X>(x: ref/X)\n    return\n" +
-                "func go(one: ref{origin a}/i32, still: Option<ref{static}/i32>, callee: Option<ref{static}/((ref/i32) -> ref/i32)>, named: Option<() -> ref{a}/i32>)\n" +
+                "func f<T is Kk<X>, X>(t: ref/T, x: ref/X)\n    return\nfunc g<X>(x: ref/X)\n    return\n" +
+                "func go {origin a} (one: ref{a}/i32, still: Option<ref{static}/i32>, callee: Option<ref{static}/((ref/i32) -> ref/i32)>, named: Option<() -> ref{a}/i32>)\n" +
                 $"    let a0 = two({leaf}@ref)\n{string.Concat(Enumerable.Range(1, 28).Select(static i => $"    let a{i} = two(a{i - 1}@ref)\n"))}    {call}\npublic func main() => ()\n"),
             TestContext.Current.CancellationToken);
         Assert.Equal(past ? string.Concat(Enumerable.Range(10, 19).Select(static i => $"Unsupported_Kd two(a{i - 1}@ref); ")) + $"Unsupported_Kd {call}" : string.Empty, records);
@@ -87,7 +87,7 @@ public partial class TypeDagScalingTest
         for (var i = 1; i <= size; i++)
         {
             var indent = new string(' ', 4 * (i - 1));
-            text.Append($"{indent}func level{i}<T{i}>(x{i}: T{i}) -> T{i}\n{indent}    T{i} is Copy\n");
+            text.Append($"{indent}func level{i}<T{i} is Copy>(x{i}: T{i}) -> T{i}\n");
         }
 
         text.Append(new string(' ', 4 * size)).Append($"return x{size}\n");
@@ -134,8 +134,8 @@ public partial class TypeDagScalingTest
     {
         var chain = string.Concat(Enumerable.Range(0, size).Select(static i => $"struct N{i}\n    public var a: N{i + 1}\n    public var b: N{i + 1}\n"));
         var c = MirBuildTest.Compile(chain + $"struct N{size}\n    public var v: i32\npublic func main() => ()\n" +
-            $"func fw<T, E>(x: uniq/T, y: E, ku: ref{{origin u}}/i32, set: ({slot}, E) -> ()) -> ()\n    return\n" +
-            $"func gw<T>(x: uniq/T, y: uniq{{origin o}}/i32, ku: ref{{origin u}}/i32, set: ({slot}, uniq{{o}}/i32) -> ()) => fw<T, uniq{{o}}/i32>(x, y, ku, set@move)\n");
+            $"func fw<T, E> {{origin u}} (x: uniq/T, y: E, ku: ref{{u}}/i32, set: ({slot}, E) -> ()) -> ()\n    return\n" +
+            $"func gw<T> {{origin o, origin u}} (x: uniq/T, y: uniq{{o}}/i32, ku: ref{{u}}/i32, set: ({slot}, uniq{{o}}/i32) -> ()) => fw<T, uniq{{o}}/i32>(x, y, ku, set@move)\n");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var gw = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "gw");
         var call = KotoTree.Walk(gw).OfType<InvocationKoto>().Single().CallOf()!;
@@ -171,7 +171,7 @@ public partial class TypeDagScalingTest
         }
 
         var c = MirBuildTest.Compile("contract HasItem\n    associate Item\nstruct Dup<T>\n    Self is HasItem\n    associate HasItem.Item is (T, T)\n" +
-            $"struct H<T>\n    internal var x: {type}\nfunc rd<T>(h: ref/H<T>) -> ()\n    T is Copy\n    let v = h.x\n    return\nfunc pass<T>(h: H<T>) -> H<T> => h@move\n" +
+            $"struct H<T>\n    internal var x: {type}\nfunc rd<T is Copy>(h: ref/H<T>) -> ()\n    let v = h.x\n    return\nfunc pass<T>(h: H<T>) -> H<T> => h@move\n" +
             "public func main() => ()\n");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var read = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<VariableKoto>().Single(static x => x.NameKoto.IdentifierName == "v").NameKoto.TypeOf()!;
@@ -246,13 +246,13 @@ public partial class TypeDagScalingTest
         static int Walks(int n, string intrinsic)
         {
             var text = new System.Text.StringBuilder("contract Has2\n    associate Out\ncontract K\n    associate B\nstruct H<X>\n    let x: X\nstruct Q<X>\n    Self is K\n" +
-                "    associate K.B is H<X>\nstruct PH<T>\n    T is Has2\n    T.(Has2).Out is K\n    let v: T.(Has2).Out.(K).B\n");
+                "    associate K.B is H<X>\nstruct PH<T is Has2>\n    T.(Has2).Out is K\n    let v: T.(Has2).Out.(K).B\n");
             for (var i = 1; i <= n; i++)
             {
                 text.Append($"struct A{i}<Y>\n    Self is Has2\n    associate Has2.Out is {(i < n ? $"Q<PH<A{i + 1}<Y>>>" : "Q<i32>")}\n    let y: Y\n");
             }
 
-            text.Append($"func need<T>(x: T)\n    T is {intrinsic}\n    ()\nstruct S<Y>\n    Y is {intrinsic}\n    let p: PH<A1<Y>>\nfunc inspect<Y>(a: S<Y>)\n    Y is {intrinsic}\n    need(a@move)\n");
+            text.Append($"func need<T is {intrinsic}>(x: T)\n    ()\nstruct S<Y is {intrinsic}>\n    let p: PH<A1<Y>>\nfunc inspect<Y is {intrinsic}>(a: S<Y>)\n    need(a@move)\n");
             var c = CompilationTestHelper.ParseSuccess(text.Append("public func main() -> ()\n    return\n").ToString());
             Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
             return c.Binding.SummaryWalks;
@@ -271,11 +271,11 @@ public partial class TypeDagScalingTest
 
         static int Walks(int n, string intrinsic)
         {
-            var text = new System.Text.StringBuilder("contract C\n    associate T\nstruct W\n    Self is C\n    associate C.T is i32\nstruct D<Z>\n    Z is C\n    let v: Z.(C).T\n" +
-                "struct X2<Z>\n    Z is C\n    Self is C\n    associate C.T is D<Z>\n");
+            var text = new System.Text.StringBuilder("contract C\n    associate T\nstruct W\n    Self is C\n    associate C.T is i32\nstruct D<Z is C>\n    let v: Z.(C).T\n" +
+                "struct X2<Z is C>\n    Self is C\n    associate C.T is D<Z>\n");
             for (var k = 3; k <= n; k++)
             {
-                text.Append($"struct X{k}<Z>\n    Z is C\n    Self is C\n    associate C.T is X{k - 1}<Z>.(C).T\n");
+                text.Append($"struct X{k}<Z is C>\n    Self is C\n    associate C.T is X{k - 1}<Z>.(C).T\n");
             }
 
             text.Append("struct R\n");
@@ -284,7 +284,7 @@ public partial class TypeDagScalingTest
                 text.Append($"    let a{k}: X{k}<W>.(C).T\n");
             }
 
-            text.Append($"func need<T>(x: T)\n    T is {intrinsic}\n    ()\nfunc inspect(a: R) => need(a@move)\n");
+            text.Append($"func need<T is {intrinsic}>(x: T)\n    ()\nfunc inspect(a: R) => need(a@move)\n");
             var c = CompilationTestHelper.ParseSuccess(text.Append("public func main() -> ()\n    return\n").ToString());
             Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
             return c.Binding.SummaryWalks;
@@ -330,7 +330,7 @@ public partial class TypeDagScalingTest
             text.Append(form == "enum" ? $"enum D{i}<T>\n    A({part})\n    B\n" : $"struct D{i}<T>\n    public var x: {part}\n");
         }
 
-        var root = form switch { "raw" => "D1<raw/i32>", "ref" => "D1<ref{origin a}/i32>", _ => "D1<i32>" };
+        var root = form switch { "raw" => "D1<raw/i32>", "ref" => "D1<ref/i32>", _ => "D1<i32>" };
         text.Append($"func f(d: uniq/{root}, p: raw/i32) => ()\nfunc g(d: uniq/{root}) => f(d, null)\npublic func main() => ()\n");
         if (form == "enum")
         {
@@ -339,15 +339,15 @@ public partial class TypeDagScalingTest
 
         var path = string.Concat(Enumerable.Repeat(".x", n));
         text.Append($"func h<T>(d: uniq/T, p: raw/i32) => ()\nfunc k(d: uniq/{root}) => h(d{path[..^2]}@uniq, null)\n")
-            .Append($"func cp<T>(x: T) -> (T, T)\n    T is Copy\n    return (x, x)\nfunc copies(d: ref/{root}) -> ()\n    let p = cp(d{path})\n    return\n")
+            .Append($"func cp<T is Copy>(x: T) -> (T, T)\n    return (x, x)\nfunc copies(d: ref/{root}) -> ()\n    let p = cp(d{path})\n    return\n")
             .Append($"func captures(d: ref/{root}) -> ()\n    let v = d{path}\n    let f = func [v] () => v\n    let w = f()\n    return\n");
         return form switch
         {
             "tuple" => text.Append($"func equal(a: ref/{root}, b: ref/{root}) -> bool => a{path} == b{path}\n").ToString(),
-            "ref" => text.Append($"func both(d: ref/{root}, e: ref/D1<ref{{origin b}}/i32>) -> ()\n    let v = d{path}\n    let u = e{path}\n")
+            "ref" => text.Append($"func both(d: ref/{root}, e: ref/D1<ref/i32>) -> ()\n    let v = d{path}\n    let u = e{path}\n")
                 .Append("    let f = func [v, u] () => v\n    let w = f()\n    return\n")
                 .Append($"func patterns(d: ref/{root}) -> ()\n    match d{path}\n        (let a, let b)\n            let f = func [a, b] () => a\n")
-                .Append($"            let w = f()\n            return\n    return\nfunc loops(d: ref/Array<({root}, {root.Replace("origin ", string.Empty, StringComparison.Ordinal)})>) -> ()\n    for (u, v) in d\n")
+                .Append($"            let w = f()\n            return\n    return\nfunc loops {{origin a}} (d: ref/Array<(D1<ref{{a}}/i32>, D1<ref{{a}}/i32>)>) -> ()\n    for (u, v) in d\n")
                 .Append($"        let g = func [u, v] () => u{path}\n        let z = g()\n    return\n").ToString(),
             _ => text.ToString(),
         };
@@ -392,7 +392,7 @@ public partial class TypeDagScalingTest
             => string.Concat(Enumerable.Range(0, k).Select(static i => $"contract A{i}<Rhs>\n    associate Output\n    func op{i}(self: ref/Self, right: ref/Rhs) -> Self.Output\n")) +
                 $"contract P: Copy, Owned, {string.Join(", ", Enumerable.Range(0, k).Select(static i => $"A{i}<Self>"))}\n" +
                 string.Concat(Enumerable.Range(0, k).Select(static i => $"    Self.(A{i}<Self>).Output is Self\n")) +
-                "struct Box<T>\n    T is P\n    public let value: T\n    public init(value: T)\n        self.value = value\n" +
-                "    public func get(self: ref/Self) -> T\n        return self.value\nfunc g<U>(b: Box<U>) -> U\n    U is P\n    return b.get()\npublic func main() => ()\n";
+                "struct Box<T is P>\n    public let value: T\n    public init(value: T)\n        self.value = value\n" +
+                "    public func get(self: ref/Self) -> T\n        return self.value\nfunc g<U is P>(b: Box<U>) -> U\n    return b.get()\npublic func main() => ()\n";
     }
 }

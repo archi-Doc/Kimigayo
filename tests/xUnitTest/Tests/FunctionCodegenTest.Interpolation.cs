@@ -23,7 +23,7 @@ public sealed partial class FunctionCodegenTest
         "func ipPlain(s: ref/string) -> string => \"\\(s)\"\n" +
         "func ipRead(ok: bool) -> Result<i32, ()>\n    if ok => return .Ok(5)\n    return .Err(())\n" +
         "func ipTry(ok: bool) -> Result<(), ()>\n    Console.writeLine(\"v=\\(try ipRead(ok))!\")\n    return .Ok(())\n" +
-        "func ipShow<T>(value: ref/T)\n    T is Utf8Format\n    Console.writeLine(\"value=\\(value)\")\n" +
+        "func ipShow<T is Utf8Format>(value: ref/T)\n    Console.writeLine(\"value=\\(value)\")\n" +
         "func ipUse() -> ()\n    ipShow(42)\n    ipShow(true)\n" +
         "func ipPrefix(s: ref/string) -> string => \"prefix\\(s):\\(42)\"\n" +
         "func ipTail(s: ref/string) -> string => \"\\(s)!\"\n";
@@ -135,7 +135,7 @@ public sealed partial class FunctionCodegenTest
     [Fact]
     public void AnOwningInstancesRegionHasNoBytes()
     {
-        var c = Analyze("func gs<T>(v: ref/T)\n    T is Utf8Format\n    Console.writeLine(\"v=\\(v)\")\nfunc use() -> ()\n    gs(\"abc\")\n", OutputKind.Library);
+        var c = Analyze("func gs<T is Utf8Format>(v: ref/T)\n    Console.writeLine(\"v=\\(v)\")\nfunc use() -> ()\n    gs(\"abc\")\n", OutputKind.Library);
         var ir = GeneratedIr.Parse(Generate(c));
         var function = Assert.Single(FunctionsOf(ir, c, "gs"));
         Assert.DoesNotContain(function.Instructions, static x => x.Shape.StartsWith(RegionShape, StringComparison.Ordinal));

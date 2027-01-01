@@ -7,7 +7,7 @@ namespace XunitTest;
 public class GenericCaptureStorageTest
 {
     private const string Take = "func take<length N, T>(values: [N of T]) -> [N of T]\n    let action = func [values@move] () -> [N of T] => values@move\n    return action@move()\n";
-    private const string Replace = "func replace<T>(value: uniq/T, next: T) -> T\n    T is Copy\n    var action = func [value@move] (item: T) -> T\n        let previous = value@follow\n        value@follow = item\n        return previous\n    return action(next)\n";
+    private const string Replace = "func replace<T is Copy>(value: uniq/T, next: T) -> T\n    var action = func [value@move] (item: T) -> T\n        let previous = value@follow\n        value@follow = item\n        return previous\n    return action(next)\n";
 
     [Theory]
     [InlineData("Scalars", "let values = take([2, 4, 6])\nrequire values[2] == 6 else => $abort(\"array\")", "")]
@@ -36,7 +36,7 @@ public class GenericCaptureStorageTest
     [Fact]
     public void SharedGenericCapturesCopyTheBorrowAndReadTheReferent()
     {
-        const string Source = "func inspect<T>(value: ref/T) -> T\n    T is Copy\n    let action = func [value] () -> T => value@follow\n    return action()\nlet value = 7\nrequire inspect(value@ref) == 7 else => $abort(\"shared\")";
+        const string Source = "func inspect<T is Copy>(value: ref/T) -> T\n    let action = func [value] () -> T => value@follow\n    return action()\nlet value = 7\nrequire inspect(value@ref) == 7 else => $abort(\"shared\")";
         ScalarEmissionTest.EmitFixture("GenericCaptureStorageShared", Source, string.Empty);
     }
 

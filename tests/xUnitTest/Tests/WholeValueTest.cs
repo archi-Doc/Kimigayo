@@ -46,7 +46,7 @@ public class WholeValueTest
     [InlineData("arc", "uniq", false)]
     public void GenericPayloadProjectionRequiresCapability(string source, string target, bool expected)
     {
-        var c = CompilationTestHelper.Parse($"func project<T>(x: {source}/T)\n    T is Sealed and ObjectPayload\n    let p = x@follow@{target}\n    ()");
+        var c = CompilationTestHelper.Parse($"func project<T is Sealed and ObjectPayload>(x: {source}/T)\n    let p = x@follow@{target}\n    ()");
         Assert.Equal(expected, c.Bind().IsComplete);
         if (!expected)
         {
@@ -154,7 +154,7 @@ public class WholeValueTest
     [InlineData("not (Sealed and ObjectPayload)", false)]
     public void ProjectionUsesDeclaredProofRules(string constraint, bool expected)
     {
-        var c = CompilationTestHelper.Parse($"func f<T>(x: objref/T) -> ref{{x}}/T\n    T is {constraint}\n    return x@follow@ref");
+        var c = CompilationTestHelper.Parse($"func f<T is {constraint}>(x: objref/T) -> ref{{x}}/T\n    return x@follow@ref");
         Assert.Equal(expected, c.Bind().IsComplete);
     }
 

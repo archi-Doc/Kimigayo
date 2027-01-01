@@ -92,13 +92,13 @@ public class VirtualEntryErasureTest(ITestOutputHelper output)
     {
         const string Leaf = "struct Leaf<T> : Middle<T>\n";
         var source = Source("        " + body).Replace("other: objref/Leaf<T>", "other: objref/Middle<T>", StringComparison.Ordinal)
-            .Replace("struct Leaf<T> : Base<T>\n", "open struct Middle<U> : Base<U>\n    public func pick(self: objref/Self, given: objref{origin o}/Middle<U>) -> objref{o}/Middle<U> => given\n" + Leaf, StringComparison.Ordinal);
+            .Replace("struct Leaf<T> : Base<T>\n", "open struct Middle<U> : Base<U>\n    public func pick(self: objref/Self, given: objref/Middle<U>) -> objref{given}/Middle<U> => given\n" + Leaf, StringComparison.Ordinal);
         var c = MinimalEmissionTest.Analyze(source);
         c.Binding.ReportDiagnostics();
         var failure = Assert.Single(TestDiagnostics.Of(c));
         Assert.Equal("UnprovenConstraint_Kd", failure.Code);
         Assert.Equal(use, failure.Text);
-        var proven = MinimalEmissionTest.Analyze(source.Replace(Leaf, Leaf + "    T is Owned\n", StringComparison.Ordinal));
+        var proven = MinimalEmissionTest.Analyze(source.Replace(Leaf, "struct Leaf<T is Owned> : Middle<T>\n", StringComparison.Ordinal));
         Assert.True(proven.Binding.Result.IsComplete, MinimalEmissionTest.Describe(proven));
     }
 

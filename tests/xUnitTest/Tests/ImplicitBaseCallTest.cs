@@ -173,7 +173,7 @@ public partial class ImplicitBaseCallTest
     [Fact]
     public void AnUnsatisfiedBaseClauseLeavesTheConstructionDerived()
     {
-        const string Source = "struct NoEq\n    public var v: i32 = 0\nopen struct Base<T>\n    T is Equatable\n    protected init() => ()\nstruct Leaf: Base<NoEq>\nlet leaf = Leaf.init()";
+        const string Source = "struct NoEq\n    public var v: i32 = 0\nopen struct Base<T is Equatable>\n    protected init() => ()\nstruct Leaf: Base<NoEq>\nlet leaf = Leaf.init()";
         var diagnostics = DiagnosticCorpus.Check(Source).Diagnostics;
         Assert.Contains(diagnostics, static x => x.Code == nameof(DiagnosticCode.UnsatisfiedConstraint_Kd));
         Assert.DoesNotContain(diagnostics, x => x.Span!.Value.Start >= Source.IndexOf("Leaf.init", StringComparison.Ordinal));
@@ -227,7 +227,7 @@ public partial class ImplicitBaseCallTest
     [InlineData("open struct Base\n    protected init(x: i32 = 1) => ()\n    protected init(y: string = \"x\") => ()\nstruct Leaf: Base\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Dependent))] // Two duplicates (SPEC 9.1, DECISIONS Q80).
     [InlineData("open struct Base\n    public var count: i32\nstruct Leaf: Base\n    public init() => ()\n()", nameof(OmittedBaseOutcome.NoBaseConstructor))]
     [InlineData("open struct Base<T>\n    protected init()\n        T is Equatable\n        ()\nstruct Leaf: Base<i32>\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Selected))]
-    [InlineData("open struct Base<T>\n    protected init()\n        T is Equatable\n        ()\nstruct Leaf<U>: Base<U>\n    U is Equatable\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Selected))]
+    [InlineData("open struct Base<T>\n    protected init()\n        T is Equatable\n        ()\nstruct Leaf<U is Equatable>: Base<U>\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Selected))]
     [InlineData("open struct Base<T>\n    protected init()\n        T is Equatable\n        ()\nstruct Leaf<U>: Base<U>\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Unproven))]
     [InlineData("open struct Base<T>\n    protected init() => ()\nstruct Leaf: Base<i64>\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Selected))]
     [InlineData("open struct Base {origin a}\n    public var n: i32 = 1\n    public init() => ()\nstruct Leaf {origin b}: Base{b}\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Selected))]
@@ -237,7 +237,7 @@ public partial class ImplicitBaseCallTest
     [InlineData(LimitedBumps + "open struct Holder<T>\n    protected init()\n        T is Bumps and Owned\n        ()\nstruct Derived: Holder<Leaf>\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Dependent))]
     [InlineData(LimitedBumps + "open struct Holder<T>\n    protected init()\n        T is not Bumps\n        ()\nstruct Derived: Holder<Leaf>\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Dependent))]
     [InlineData(LimitedBumps + "struct GLeaf<U>: Base0\n    var item: U\nopen struct Holder<T>\n    protected init()\n        T is Bumps and Owned\n        ()\nstruct Derived<U>: Holder<GLeaf<U>>\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Unproven))]
-    [InlineData(LimitedBumps + "struct GLeaf<U>: Base0\n    var item: U\nopen struct Holder<T>\n    protected init()\n        T is Bumps and Owned\n        ()\nstruct Derived<U>: Holder<GLeaf<U>>\n    U is Owned\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Dependent))]
+    [InlineData(LimitedBumps + "struct GLeaf<U>: Base0\n    var item: U\nopen struct Holder<T>\n    protected init()\n        T is Bumps and Owned\n        ()\nstruct Derived<U is Owned>: Holder<GLeaf<U>>\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Dependent))]
     public void OmittedBaseQueryAgreesWithTheBoundCall(string source, string outcome)
         => AssertOmittedBaseAgreement(source, outcome, static x => CompilationTestHelper.ParseSuccess(x));
 

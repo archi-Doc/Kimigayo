@@ -12,7 +12,7 @@ public partial class CallOriginRelationTest
     private const string Pair = "{origin a, origin b}\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n    public init(x: ref{a}/i32, y: ref{b}/i32)\n        self.x = x\n        self.y = y\n";
     private const string First = "    public computed first: ref{b}/i32\n        get()\n            a outlives b\n            return self.x\n    public func take(self: ref/Self) -> ref{b}/i32\n        a outlives b\n        return self.x\n";
     private const string Local = "(p: ref/i32, q: ref/i32) -> i32\n    let t = Two.init(p, q)\n    ";
-    private const string Kept = "(p: ref/i32, q: ref{origin k}/i32) -> ref{k}/i32\n    let t = Two.init(p, q)\n    ";
+    private const string Kept = "(p: ref/i32, q: ref/i32) -> ref{q}/i32\n    let t = Two.init(p, q)\n    ";
     private const string Related = "struct It {origin a, origin b}\n    a outlives b\n    Self is Iterator\n    associate Iterator.Item is ref{b}/i32\n    public let x: ref{a}/i32\n    public let y: ref{b}/i32\n" +
         "    public init(x: ref{a}/i32, y: ref{b}/i32)\n        self.x = x\n        self.y = y\n    public func next(self: uniq/Self) -> Option<ref{b}/i32> => .None\n";
 
@@ -28,26 +28,26 @@ public partial class CallOriginRelationTest
     [InlineData("local-v", "", Local + "return t.first@follow\n", "")]
     [InlineData("local-i", "", Kept + "return t.first\n", "UnprovenOriginRelation_Kd: return t.first")]
     [InlineData("written-v", "", "(p: ref/i32, q: ref/i32) -> i32\n    var t = Two.init(p, q)\n    return t.first@follow\n", "")]
-    [InlineData("written-i", "", "(p: ref/i32, q: ref{origin k}/i32) -> ref{k}/i32\n    var t = Two.init(p, q)\n    return t.first\n", "UnprovenOriginRelation_Kd: return t.first")]
+    [InlineData("written-i", "", "(p: ref/i32, q: ref/i32) -> ref{q}/i32\n    var t = Two.init(p, q)\n    return t.first\n", "UnprovenOriginRelation_Kd: return t.first")]
     [InlineData("temporary-v", "", "(p: ref/i32, q: ref/i32) -> i32\n    return Two.init(p, q).first@follow\n", "")]
-    [InlineData("temporary-i", "", "(p: ref/i32, q: ref{origin k}/i32) -> ref{k}/i32\n    return Two.init(p, q).first\n", "UnprovenOriginRelation_Kd: return Two.init(p, q).first")]
+    [InlineData("temporary-i", "", "(p: ref/i32, q: ref/i32) -> ref{q}/i32\n    return Two.init(p, q).first\n", "UnprovenOriginRelation_Kd: return Two.init(p, q).first")]
     [InlineData("parameter-v", "", "(t: ref/Two) -> i32\n    return t.first@follow\n", "")]
-    [InlineData("parameter-i", "", "(t: ref/Two{a: origin s, b: origin u}) -> ref{u}/i32\n    return t.first\n", "UnprovenOriginRelation_Kd: return t.first")]
-    [InlineData("layers-v", "", "(t: ref/ref{origin i}/Two) -> i32\n    return t.first@follow\n", "")]
-    [InlineData("layers-i", "", "(t: ref/ref{origin i}/Two{a: origin s, b: origin u}) -> ref{u}/i32\n    return t.first\n", "UnprovenOriginRelation_Kd: return t.first")]
+    [InlineData("parameter-i", "", "(t: ref/Two) -> ref{t.b}/i32\n    return t.first\n", "UnprovenOriginRelation_Kd: return t.first")]
+    [InlineData("layers-v", "", "(t: ref/ref/Two) -> i32\n    return t.first@follow\n", "")]
+    [InlineData("layers-i", "", "(t: ref/ref/Two) -> ref{t.b}/i32\n    return t.first\n", "UnprovenOriginRelation_Kd: return t.first")]
     [InlineData("shared-v", "", "(p: ref/i32, q: ref/i32) -> i32\n    let t = Two.init(p, q)@rc\n    return t.first@follow\n", "")]
-    [InlineData("shared-i", "", "(p: ref/i32, q: ref{origin k}/i32) -> ref{k}/i32\n    let t = Two.init(p, q)@rc\n    return t.first\n", "UnprovenOriginRelation_Kd: return t.first")]
+    [InlineData("shared-i", "", "(p: ref/i32, q: ref/i32) -> ref{q}/i32\n    let t = Two.init(p, q)@rc\n    return t.first\n", "UnprovenOriginRelation_Kd: return t.first")]
     [InlineData("captured-v", "", Local + "let g = func [t@ref] () -> i32 => t.first@follow\n    return g()\n", "")]
     [InlineData("inner-v", "    public func value(self: ref/Self) -> i32 => self.first@follow\n", Local + "return t.value()\n", "")]
     [InlineData("inner-i", "    public func value(self: ref/Self) -> ref{b}/i32 => self.first\n", Local + "return t.value()@follow\n", "UnprovenOriginRelation_Kd: public func value(self: ref/Self) -> ref{b}/i32 => self.first")]
     [InlineData("derived-v", "derived", "(p: ref/i32, q: ref/i32) -> i32\n    let t = Leaf.init(p, q)\n    return t.first@follow\n", "")]
-    [InlineData("derived-i", "derived", "(p: ref/i32, q: ref{origin k}/i32) -> ref{k}/i32\n    let t = Leaf.init(p, q)\n    return t.first\n", "UnprovenOriginRelation_Kd: return t.first")]
-    [InlineData("nested-v", "nested", "(t: ref/Outer{origin s}.Inner{origin u}) -> i32\n    return t.first@follow\n", "")]
-    [InlineData("nested-i", "nested", "(t: ref/Outer{origin s}.Inner{origin u}) -> ref{u}/i32\n    return t.first\n", "UnprovenOriginRelation_Kd: return t.first")]
+    [InlineData("derived-i", "derived", "(p: ref/i32, q: ref/i32) -> ref{q}/i32\n    let t = Leaf.init(p, q)\n    return t.first\n", "UnprovenOriginRelation_Kd: return t.first")]
+    [InlineData("nested-v", "nested", "(t: ref/Outer.Inner) -> i32\n    return t.first@follow\n", "")]
+    [InlineData("nested-i", "nested", "(t: ref/Outer.Inner) -> ref{t.b}/i32\n    return t.first\n", "UnprovenOriginRelation_Kd: return t.first")]
     [InlineData("variant-v", "variant", "(p: ref/i32, q: ref/i32) -> i32\n    let t = Two.Both(p, q)\n    return t.first@follow\n", "")]
-    [InlineData("variant-i", "variant", "(p: ref/i32, q: ref{origin k}/i32) -> ref{k}/i32\n    let t = Two.Both(p, q)\n    return t.first\n", "UnprovenOriginRelation_Kd: return t.first")]
-    [InlineData("invariant-v", "invariant", "(t: ref/Seen{a: origin s, b: origin u}) -> i32\n    s outlives u\n    return t.first@follow\n", "")]
-    [InlineData("invariant-i", "invariant", "(t: ref/Seen{a: origin s, b: origin u}) -> i32\n    return t.first@follow\n", "UnprovenOriginRelation_Kd: return t.first@follow")]
+    [InlineData("variant-i", "variant", "(p: ref/i32, q: ref/i32) -> ref{q}/i32\n    let t = Two.Both(p, q)\n    return t.first\n", "UnprovenOriginRelation_Kd: return t.first")]
+    [InlineData("invariant-v", "invariant", "(t: ref/Seen) -> i32\n    t.a outlives t.b\n    return t.first@follow\n", "")]
+    [InlineData("invariant-i", "invariant", "(t: ref/Seen) -> i32\n    return t.first@follow\n", "UnprovenOriginRelation_Kd: return t.first@follow")]
     [InlineData("lent-v", "", "(p: ref/i32, q: ref/i32) -> i32\n    var n = 3\n    let t = Two.init(n@ref, q)\n    let r = t.first@follow\n    n = 4\n    return r + n\n", "")]
     [InlineData("lent-i", "", "(p: ref/i32, q: ref/i32) -> i32\n    var n = 3\n    let t = Two.init(n@ref, q)\n    let r = t.first\n    n = 4\n    return r@follow\n", "ComparisonLoanConflict_Kd: n = 4")]
     public void AGettersClauseHasTheVerdictOfAMethods(string form, string types, string body, string records)
@@ -75,7 +75,7 @@ public partial class CallOriginRelationTest
     [InlineData("shorter-v", "    public MEMBER It{a: a, b: b} => It.init(self.x, self.y)\n", Local + "return t.first.y@follow\n", "")]
     [InlineData("shorter-i", "    public MEMBER It{a: a, b: b} => It.init(self.x, self.y)\n", Kept + "return t.first.y\n", "UnprovenOriginRelation_Kd: return t.first.y")]
     [InlineData("kept-v", "    public MEMBER It{a: a, b: b} => It.init(self.x, self.y)\n", "(t: ref/Two) -> i32\n    let c = t.first\n    return c.x@follow + c.y@follow\n", "")]
-    [InlineData("kept-i", "    public MEMBER It{a: a, b: b} => It.init(self.x, self.y)\n", "(t: ref/Two{a: origin s, b: origin u}) -> ref{s}/i32\n    let c = t.first\n    return c.y\n", "UnprovenOriginRelation_Kd: return c.y")]
+    [InlineData("kept-i", "    public MEMBER It{a: a, b: b} => It.init(self.x, self.y)\n", "(t: ref/Two) -> ref{t.a}/i32\n    let c = t.first\n    return c.y\n", "UnprovenOriginRelation_Kd: return c.y")]
     [InlineData("argument-v", "    public MEMBER Option<ref{b}/ref{a}/i32> => .None\n", Local + "let r = t.first\n    return 1\n", "")]
     [InlineData("argument-i", "    public MEMBER Option<ref{b}/ref{a}/i32> => .None\n", "(p: ref/i32, q: ref/i32) -> i32\n    var n = 3\n    let t = Two.init(n@ref, q)\n    let r = t.first\n    n = 4\n    let z = r\n    return 1\n", "ComparisonLoanConflict_Kd: n = 4")]
     [InlineData("condition-v", "    public MEMBER Zip{p: a, q: b}.(Pairing).Joined => .None\n", Local + "let r = t.first\n    return 1\n", "")]
@@ -95,21 +95,21 @@ public partial class CallOriginRelationTest
     [Theory]
     [InlineData("getter", "    public computed first: Option<Need{c: c, v: v}>\n        get() => .None\n", "h.first")]
     [InlineData("method", "    public func first(self: ref/Self) -> Option<Need{c: c, v: v}> => .None\n", "h.first()")]
-    [InlineData("an Origin of its own", "    public func first(self: ref/Self, at: uniq/ref{origin w}/i32) -> Option<Need{c: c, v: w}> => .None\n", "h.first(at)")]
+    [InlineData("an Origin of its own", "    public func first {origin w} (self: ref/Self, at: uniq/ref{w}/i32) -> Option<Need{c: c, v: w}> => .None\n", "h.first(at)")]
     public void ALongerEndOfAResultOpensTheReceiver(string form, string member, string call)
     {
         var program = "struct Need {origin c, origin v}\n    c outlives v\n" + Sink + "struct Hold {origin c, origin v}\n" + Sink + member +
-            $"func f(h: ref/Hold{{c: origin p, v: origin q}}, at: uniq/ref{{origin r}}/i32) -> i32\n    let need = {call}\n    return 1\n" + Main;
+            $"func f(h: ref/Hold, at: uniq/ref/i32) -> i32\n    let need = {call}\n    return 1\n" + Main;
         CompilationTestHelper.AssertRecordsAtLines(form, program, string.Empty);
     }
 
     // SPEC 11.3.1, 13.7.2, 15.3.5, 11.9, 11.9.2, 8.6.1: a setter and an update borrow their receiver exclusively, so its slots are equal to the call's: the relation stands between the receiver's own Origins, a `var`'s regions or fixed
     // ones. An accessor that a Constraint's Contract requires keeps that Contract's Type: the argument's conformance is asked at its own Origins. All are guards but `implementation`.
     [Theory]
-    [InlineData("setter-v", "(p: ref{origin s}/i32, q: ref{origin u}/i32) -> i32\n    s outlives u\n    var t = Two.init(p, q)\n    t.level = 2\n    return 1\n", "")]
-    [InlineData("setter-i", "(t: uniq/Two{a: origin s, b: origin u}) -> i32\n    t.level = 2\n    return 1\n", "UnprovenOriginRelation_Kd: t.level = 2")]
+    [InlineData("setter-v", "(p: ref/i32, q: ref/i32) -> i32\n    p outlives q\n    var t = Two.init(p, q)\n    t.level = 2\n    return 1\n", "")]
+    [InlineData("setter-i", "(t: uniq/Two) -> i32\n    t.level = 2\n    return 1\n", "UnprovenOriginRelation_Kd: t.level = 2")]
     [InlineData("update-v", "(p: ref/i32, q: ref/i32) -> i32\n    var t = Two.init(p, q)\n    t.level += 1\n    return t.level\n", "")]
-    [InlineData("update-i", "(t: uniq/Two{a: origin s, b: origin u}) -> i32\n    t.level += 1\n    return 1\n", "UnprovenOriginRelation_Kd: t.level += 1")]
+    [InlineData("update-i", "(t: uniq/Two) -> i32\n    t.level += 1\n    return 1\n", "UnprovenOriginRelation_Kd: t.level += 1")]
     [InlineData("implementation-v", Local + "let r = t.seen\n    return 1\n", "")]
     [InlineData("required-v", "(p: ref/i32, q: ref/i32) -> i32\n    p outlives q\n    let t = Two.init(p, q)\n    return look(t@ref)\n", "")]
     [InlineData("required-i", Local + "return look(t@ref)\n", "UnprovenOriginRelation_Kd: return look(t@ref)")]
@@ -117,7 +117,7 @@ public partial class CallOriginRelationTest
     {
         var program = "contract Shown\n    associate Seen\n    property seen: Self.Seen has get\nstruct Two {origin a, origin b}\n    Self is Shown\n    associate Shown.Seen is Option<ref{b}/ref{a}/i32>\n" + Pair[(Pair.IndexOf('\n') + 1)..] +
             "    public computed seen: Option<ref{b}/ref{a}/i32>\n        get() => .None\n    public computed level: i32\n        get()\n            a outlives b\n            return 1\n        set(value: i32)\n            a outlives b\n            ()\n" +
-            "func look<T>(t: ref/T) -> i32\n    T is Shown\n    let r = t.seen\n    return 1\nfunc f" + body + Main;
+            "func look<T is Shown>(t: ref/T) -> i32\n    let r = t.seen\n    return 1\nfunc f" + body + Main;
         CompilationTestHelper.AssertRecordsAtLines(form, program, records);
     }
 
@@ -145,7 +145,7 @@ public partial class CallOriginRelationTest
     public void AGenericFunctionAsksAConformanceAtTheOriginsOfItsArgument(string given, string records)
     {
         var program = Related + "struct Two {origin a, origin b}\n    Self is IntoIterable\n    associate IntoIterable.IteratorType is It{a: a, b: b}\n" + Pair[(Pair.IndexOf('\n') + 1)..] + "    public func intoIterator(self: Self) -> It{a: a, b: b} => It.init(self.x, self.y)\n" +
-            $"func enter<T>(t: T) -> i32\n    T is IntoIterable\n    let i = t@move.intoIterator()\n    return 0\nfunc f(p: ref/i32, q: ref/i32) -> i32\n{given}    let t = Two.init(p, q)\n    return enter(t@move)\n" + Main;
+            $"func enter<T is IntoIterable>(t: T) -> i32\n    let i = t@move.intoIterator()\n    return 0\nfunc f(p: ref/i32, q: ref/i32) -> i32\n{given}    let t = Two.init(p, q)\n    return enter(t@move)\n" + Main;
         CompilationTestHelper.AssertRecordsAtLines(given, program, records);
     }
 
@@ -170,9 +170,9 @@ public partial class CallOriginRelationTest
     // longer: SPEC 15.3.6, only the longer end of the relation names a slot, at a contravariant position. The others are guards. wider: the member's parameter names no slot, the conformance's
     // counterpart does, and bounds it. in a function: 8.6.1, 10.8, the argument's conformance is asked at its own Origins.
     [Theory]
-    [InlineData("longer", "Negatable", "Option<Need{c: c, v: v}>", "negated(self: ref/Self)", ".None", "(h: ref/Hold{c: origin p, v: origin q}) -> i32\n    let need = -h@follow\n    return 1\n", "")]
-    [InlineData("wider", "Addable<(ref{v}/i32, i32)>", "i32", "added(self: ref/Self, right: ref/(ref{origin o}/i32, i32))", "self.y@follow", "(h: ref/Hold{c: origin p, v: origin q}) -> i32\n    let near = 5\n    return h@follow + (near@ref, 1)\n", "")]
-    [InlineData("in a function", "Negatable", "Option<Need{c: c, v: v}>", "negated(self: ref/Self)", ".None", "(h: ref/Hold{c: origin p, v: origin q}) -> i32\n    return flip(h)\nfunc flip<T>(t: ref/T) -> i32\n    T is Negatable\n    let r = -t@follow\n    return 1\n", "UnprovenOriginRelation_Kd: return flip(h)")]
+    [InlineData("longer", "Negatable", "Option<Need{c: c, v: v}>", "negated(self: ref/Self)", ".None", "(h: ref/Hold) -> i32\n    let need = -h@follow\n    return 1\n", "")]
+    [InlineData("wider", "Addable<(ref{v}/i32, i32)>", "i32", "added(self: ref/Self, right: ref/(ref/i32, i32))", "self.y@follow", "(h: ref/Hold) -> i32\n    let near = 5\n    return h@follow + (near@ref, 1)\n", "")]
+    [InlineData("in a function", "Negatable", "Option<Need{c: c, v: v}>", "negated(self: ref/Self)", ".None", "(h: ref/Hold) -> i32\n    return flip(h)\nfunc flip<T is Negatable>(t: ref/T) -> i32\n    let r = -t@follow\n    return 1\n", "UnprovenOriginRelation_Kd: return flip(h)")]
     public void AnOperatorOpensByEitherEndAndByItsCounterpart(string form, string contract, string output, string member, string value, string body, string records)
     {
         var program = $"struct Need {{origin c, origin v}}\n    c outlives v\n{Sink}struct Hold {{origin c, origin v}}\n    Self is {contract}\n    associate Output is {output}\n{Sink}    public func {member} -> {output} => {value}\nfunc f{body}{Main}";

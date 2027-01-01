@@ -28,7 +28,7 @@ public sealed partial class InstanceCollectorTest
     // method's) and a getter's; a constructor after a Field; a getter's body declaring a function; a closed struct's Field initializer with
     // a Closure.
     private const string FieldHead = "struct Box<T>\n    var v: isize = ";
-    private const string ItemBox = "struct Box<T>\n    T is Owned\n    public var p: () -> (() -> isize) = func [] ()\n        func size() -> isize => " + Capacity + "\n        return size" + Init;
+    private const string ItemBox = "struct Box<T is Owned>\n    public var p: () -> (() -> isize) = func [] ()\n        func size() -> isize => " + Capacity + "\n        return size" + Init;
     private const string GroupStaticHead = "struct Box<T>\n    public init() => ()\n    public group G\n        public let s: () -> isize = ";
     private const string GroupStaticCall = "\nlet n = Box<i32>.G.s()\n";
     private const string NestedHead = "struct Outer<T>\n    public struct Inner\n        var v: isize = ";
@@ -44,8 +44,8 @@ public sealed partial class InstanceCollectorTest
         { "initializer", $"{FieldHead}({Sized})(){Init}{Built}", 2, string.Empty },
         { "two constructors", $"{FieldHead}({Sized})(){Init}    public init(n: isize) => ()\n{Built}", 2, string.Empty },
         { "two constructors of one instance", $"{FieldHead}({Sized})(){Init}    public init(n: isize) => ()\nlet a = Box<i32>.init()\nlet b = Box<i32>.init(n: 1)\n", 1, string.Empty },
-        { "erased", $"struct Box<T>\n    T is Owned\n    var f: () -> isize = {Sized}{Init}{Built}", 2, string.Empty },
-        { "stored, called in a method", $"struct Box<T>\n    T is Owned\n    var f: () -> isize = {Sized}{Init}{Stored}", 2, string.Empty },
+        { "erased", $"struct Box<T is Owned>\n    var f: () -> isize = {Sized}{Init}{Built}", 2, string.Empty },
+        { "stored, called in a method", $"struct Box<T is Owned>\n    var f: () -> isize = {Sized}{Init}{Stored}", 2, string.Empty },
         { "nested Type", $"{NestedHead}({Sized})()\n        public init() => ()\n{Inner}", 2, string.Empty },
         { "naming no slot", $"{FieldHead}({Four})(){Init}{Built}", 2, string.Empty },
         { "function in the initializer", $"{FieldHead}({Sizer}\n    )(){Init}{Built}", 2, string.Empty },
@@ -58,7 +58,7 @@ public sealed partial class InstanceCollectorTest
         { "specialization, an inherited Origin binder", $"{Plain}0\n    public func f<U>(x: ref/U) -> isize => 1\n    specialize func f<i32>(x: ref/i32) -> isize\n        let c = func () -> isize\n            _ = x\n            return {Capacity}\n        return c()\nlet five: i32 = 5\nlet a = Box<i32>.f(five@ref)\nlet b = Box<i64>.f(five@ref)\n", 2, string.Empty },
         { "closed struct", $"{ClosedField}{Init}let a = Box.init()\n", 1, string.Empty },
         { "no definition", $"{FieldHead}{Capacity}{Init}{Built}", 0, string.Empty },
-        { "stored, called through another instance", $"struct Box<T>\n    T is Owned\n    var f: () -> isize = {Sized}{Init}{Cross}", 2, string.Empty },
+        { "stored, called through another instance", $"struct Box<T is Owned>\n    var f: () -> isize = {Sized}{Init}{Cross}", 2, string.Empty },
         { "a function's Closure in a held context", Program(GenericClosureIdentityTest.HeldContext), 4, string.Empty },
         { "the same with an Origin parameter", Program(GenericClosureIdentityTest.HeldContextRef), 4, string.Empty },
     };
@@ -135,7 +135,7 @@ public sealed partial class InstanceCollectorTest
     [InlineData(Four)]
     [InlineData(Sized)]
     public void AGroupStaticsClosureIsCalledInItsSlot(string closure)
-        => Assert.Empty(CheckRecords($"struct Box<T>\n    T is Owned\n    public init() => ()\n    public group G\n        public let s: () -> isize = {closure}\nlet n = Box<i32>.G.s()\n"));
+        => Assert.Empty(CheckRecords($"struct Box<T is Owned>\n    public init() => ()\n    public group G\n        public let s: () -> isize = {closure}\nlet n = Box<i32>.G.s()\n"));
 
     // SPEC 7.7.4, 15.2.3 (PLAN G2986; the owner's O-1112 question 1 (A), which supersedes O-249 Q4 (a); DECISIONS R7-M595): `T is Owned` changes
     // nothing in the rows above: a Closure in `Box<T>` that captures nothing is erased in a Field

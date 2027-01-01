@@ -10,13 +10,13 @@ namespace XunitTest;
 public partial class TypeBindingTest
 {
     [Theory]
-    [InlineData("func f(x: ref{origin a}/i32)")]
-    [InlineData("func f(x: ref{origin a}/uniq{origin b}/i32)")]
-    [InlineData("func f(x: owner/ref{origin a}/i32)")]
+    [InlineData("func f(x: ref/i32)")]
+    [InlineData("func f(x: ref/uniq/i32)")]
+    [InlineData("func f(x: owner/ref/i32)")]
     [InlineData("struct View<T> {origin source}\n    let value: ref{source}/T\nfunc f(x: View<i32>)")]
     [InlineData("struct View<T> {origin source}\n    let value: ref{source}/T\n    func f(self: ref/Self) -> ref{self.source}/T => self.value")]
     [InlineData("func identity<s/T>(x: s/T) -> s/T => x@move\nlet x = identity(1)")]
-    [InlineData("struct Box<T>\n    let value: T\nfunc f(x: Box<ref{origin a}/i32>)")]
+    [InlineData("struct Box<T>\n    let value: T\nfunc f(x: Box<ref/i32>)")]
     [InlineData("func f(x: raw/obj/Thing)\nstruct Thing")]
     [InlineData("func f()\n    var value: ref/i32")]
     public void SupportedCompleteTypesBind(string source)
@@ -30,7 +30,7 @@ public partial class TypeBindingTest
     [InlineData("struct S {origin a, origin a}", DiagnosticCode.DuplicateBinding_Kd)]
     [InlineData("func f<s/s>(x: s/s)", DiagnosticCode.DuplicateBinding_Kd)]
     [InlineData("func f<T>(x: T)\nfunc f<s/U>(x: s/U)", DiagnosticCode.DuplicateBinding_Kd)]
-    [InlineData("func f(x: ref{origin a}/i32)\nfunc f(x: ref{origin b}/i32)", DiagnosticCode.DuplicateBinding_Kd)]
+    [InlineData("func f(x: ref/i32)\nfunc f(x: ref/i32)", DiagnosticCode.DuplicateBinding_Kd)]
     [InlineData("struct S\n    let x: ref{absent}/i32", DiagnosticCode.MissingOriginBinding_Kd)]
     [InlineData("func f(x: i32, y: ref{x}/i32)", DiagnosticCode.InvalidOriginBinding_Kd)]
     [InlineData("func f(x: obj/ref{static}/i32)", DiagnosticCode.InvalidTypeFormation_Kd)]
@@ -62,21 +62,21 @@ public partial class TypeBindingTest
     [Fact]
     public void OriginDeclarationSpansAndExpressionBindingsAreRetained()
     {
-        var c = Parse("func f(x: ref{origin first}/i32, y: ref{origin second}/i32, z: ref{first and second}/i32) => ()");
+        var c = Parse("func f {origin first, origin second} (x: ref{first}/i32, y: ref{second}/i32, z: ref{first and second}/i32) => ()");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var f = Nodes(c).OfType<FunctionKoto>().Single(x => x.Name == "f");
         var schema = f.SymbolOf()!.Schema!;
         var document = f.CodeContext.SourceDocument!;
         Assert.Equal("second", document.AsSpan().Slice(schema.Origins[1].Span.Start, schema.Origins[1].Span.Length).ToString());
         var origins = Nodes(c).OfType<IdentifierNameKoto>().Where(x => x.OriginOf() is not null).ToArray();
-        Assert.Equal(4, origins.Length);
+        Assert.Equal(6, origins.Length);
         Assert.Same(schema.Origins[0].Origin, origins[2].OriginOf());
     }
 
     [Fact]
     public void ExclusiveReferentsRemainInvariantWhileSharedOriginsMayShorten()
     {
-        var c = Parse("func f(x: ref{origin a}/i32, y: ref{a and b}/i32, u: uniq{a}/ref{a}/i32, v: uniq{a}/ref{a and b}/i32, pb: ref{origin b}/i32) => ()");
+        var c = Parse("func f {origin a, origin b} (x: ref{a}/i32, y: ref{a and b}/i32, u: uniq{a}/ref{a}/i32, v: uniq{a}/ref{a and b}/i32, pb: ref{b}/i32) => ()");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var f = Nodes(c).OfType<FunctionKoto>().Single(x => x.Name == "f");
         Assert.True(c.Binding.FitsType(f.Parameters[0].Type.TypeOf()!, f.Parameters[1].Type.TypeOf()!));
@@ -146,7 +146,7 @@ public partial class TypeBindingTest
         var text = new System.Text.StringBuilder("struct View<T> {origin a, origin b}\n    let x: ref{a}/T\n    let y: ref{b}/T\n");
         for (var i = 0; i < 128; i++)
         {
-            text.Append($"func function{i}(x: View<i32>{{a: a, b: b}}, y: ref{{origin b}}/ref{{origin a}}/i32)\n    ()\n");
+            text.Append($"func function{i} {{origin b, origin a}} (x: View<i32>{{a: a, b: b}}, y: ref{{b}}/ref{{a}}/i32)\n    ()\n");
         }
 
         var c = Parse(text.ToString());
@@ -184,7 +184,7 @@ public partial class TypeBindingTest
     [Fact]
     public void IntersectionsNormalizeWithoutLosingNestedOrigins()
     {
-        var c = Parse("func f(x: ref{a and b}/ref{origin a}/i32, y: ref{b and a and a}/ref{a}/i32, pb: ref{origin b}/i32)");
+        var c = Parse("func f {origin a, origin b} (x: ref{a and b}/ref{a}/i32, y: ref{b and a and a}/ref{a}/i32, pb: ref{b}/i32)");
         Assert.True(c.Bind().IsComplete, Describe(c));
         var f = Nodes(c).OfType<FunctionKoto>().Single(x => x.Name == "f");
         Assert.Same(f.Parameters[0].Type.TypeOf(), f.Parameters[1].Type.TypeOf());

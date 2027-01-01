@@ -17,9 +17,8 @@ public partial class TypeDagScalingTest
         var within = true;
         foreach (var n in new[] { 10, 20, 40, 80 })
         {
-            string[] clauses = [.. new[] { "Node", "Mid<U#.Item>", "Keeper<U#.M>" }.SelectMany(x => Enumerable.Range(0, n).Select(i => $"    U{i} is {x.Replace("#", $"{i}", StringComparison.Ordinal)}\n"))];
-            var (good, goodTime) = Work(string.Concat(clauses));
-            var (bad, badTime) = Work(string.Concat(clauses.Reverse()));
+            var (good, goodTime) = Work(string.Join(", ", Enumerable.Range(0, n).Select(static i => $"U{i} is Node and Mid<U{i}.Item> and Keeper<U{i}.M>")));
+            var (bad, badTime) = Work(string.Join(", ", Enumerable.Range(0, n).Reverse().Select(static i => $"U{i} is Keeper<U{i}.M> and Mid<U{i}.Item> and Node")));
             text.Add($"n {n}: {good}, turned {bad}; {goodTime} ms, {badTime} ms");
             within &= bad <= good * 3;
 
@@ -27,7 +26,7 @@ public partial class TypeDagScalingTest
             {
                 var watch = System.Diagnostics.Stopwatch.StartNew();
                 var c = MinimalEmissionTest.Analyze($"contract Node\n    associate Item\ncontract Mid<K>\n    associate M\ncontract Keeper<K>\n" +
-                    $"func f<{string.Join(", ", Enumerable.Range(0, n).Select(static i => $"U{i}"))}>(x: ref/U0) -> i32\n{list}    return 1\n");
+                    $"func f<{list}>(x: ref/U0) -> i32\n    return 1\n");
                 Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
                 return (c.Binding.ClosureIndexWork, watch.ElapsedMilliseconds);
             }

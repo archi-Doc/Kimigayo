@@ -18,14 +18,14 @@ public partial class AssociatedOriginDomainTest
     // SPEC 8.6.1, 15.6.1: what the family of a written application needs is a premise of the signature, stated beside it or not: the body assumes it, and
     // each use proves it.
     [Theory]
-    [InlineData("    a outlives b\n")]
+    [InlineData("    x outlives y\n")]
     [InlineData("")]
     public void ApplicationStatesPublishedRelations(string relation)
     {
-        foreach (var given in new[] { "    p outlives q\n", string.Empty })
+        foreach (var given in new[] { "    x outlives y\n", string.Empty })
         {
-            var source = Related + "func f(x: ref{origin a}/i32, y: ref{origin b}/i32) -> S.(C).Item{a, b}\n" + relation + "    return y\n" +
-                "func g(x: ref{origin p}/i32, y: ref{origin q}/i32) -> ref{q}/i32\n" + given + "    return f(x, y)";
+            var source = Related + "func f(x: ref/i32, y: ref/i32) -> S.(C).Item{x, y}\n" + relation + "    return y\n" +
+                "func g(x: ref/i32, y: ref/i32) -> ref{y}/i32\n" + given + "    return f(x, y)";
             source += "\npublic func main() => ()\n";
             string[] records = given.Length != 0 ? [] : ["UnprovenOriginRelation_Kd f(x, y)"];
             var c = MinimalEmissionTest.Analyze(source);
@@ -45,7 +45,7 @@ public partial class AssociatedOriginDomainTest
     [Fact]
     public void RelatedFamilyExecutes()
     {
-        var source = Related + "func f(x: ref{origin a}/i32) -> S.(C).Item{a, a} => x\nlet value = 7\nlet result = f(value@ref)\nrequire result == 7 else => $abort(\"domain\")\nConsole.writeLine(\"domain\")";
+        var source = Related + "func f(x: ref/i32) -> S.(C).Item{x, x} => x\nlet value = 7\nlet result = f(value@ref)\nrequire result == 7 else => $abort(\"domain\")\nConsole.writeLine(\"domain\")";
         ScalarEmissionTest.EmitFixture("AssociatedDomainRelation", source, "domain\n");
     }
 

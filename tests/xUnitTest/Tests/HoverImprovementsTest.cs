@@ -72,7 +72,7 @@ public sealed class HoverImprovementsTest
     [Fact]
     public void WholeTypeParametersDoNotInventOwnerSemanticsOrAConcreteCore()
     {
-        const string source = "func inspect<T>(value: T)\n    T is Copy\n    _ = value\n";
+        const string source = "func inspect<T is Copy>(value: T)\n    _ = value\n";
         var entry = At(Project(source), source.LastIndexOf("value", StringComparison.Ordinal));
         Assert.Equal("Type parameter: T", entry.Info.Variable!.Target);
         Assert.StartsWith("Undetermined for T.", entry.Info.Variable.Semantics);

@@ -14,7 +14,7 @@ public partial class LayoutAttributeBindingTest
 {
     private const string EquatableP = "#Layout(\"C\")\nstruct P<T>\n    Self is Equatable\n    public var n: i32\n    public var value: T\n" +
         "    public func equals(self: ref/Self, other: ref/Self) -> bool => true\n" +
-        "func same<T>(x: ref/T, y: ref/T) -> bool\n    T is Equatable\n    return x == y\n";
+        "func same<T is Equatable>(x: ref/T, y: ref/T) -> bool\n    return x == y\n";
 
     private const string Peek = "func peek<T>(flag: bool) -> i32\n    let q: raw/P<T> = null\n    var r = 0\n    if flag\n        unsafe\n" +
         "            r = (*q).n\n    return r\n";
@@ -45,25 +45,25 @@ public partial class LayoutAttributeBindingTest
 
     // The key selections over X whose key is decided in an instance (PLAN G597): a key of an open Type, a start boundary of one, a
     // default and a closure reading the key, and a caller passing its own key on, to h or to the library's slice.
-    private const string ByKey = "func h<R>(a: ref/Array<X>, r: R) -> isize\n    R is PositionRange\n    return a[r].length\n";
+    private const string ByKey = "func h<R is PositionRange>(a: ref/Array<X>, r: R) -> isize\n    return a[r].length\n";
 
-    private const string ByBoundary = "func h<K>(a: ref/Array<X>, r: Range<K, End>) -> isize\n    K is Position\n    return a[r].length\n";
+    private const string ByBoundary = "func h<K is Position>(a: ref/Array<X>, r: Range<K, End>) -> isize\n    return a[r].length\n";
 
-    private const string ByDefault = "func h<R>(a: ref/Array<X>, r: R, n: isize = a[r].length) -> isize\n    R is PositionRange\n    return n\n";
+    private const string ByDefault = "func h<R is PositionRange>(a: ref/Array<X>, r: R, n: isize = a[r].length) -> isize\n    return n\n";
 
-    private const string ByClosure = "func h<R>(a: ref/Array<X>, r: R) -> isize\n    R is PositionRange\n    R is Copy\n" +
+    private const string ByClosure = "func h<R is PositionRange and Copy>(a: ref/Array<X>, r: R) -> isize\n" +
         "    let c = func () -> isize => a[r].length\n    return c()\n";
 
-    private const string Forward = "func g<Q>(a: ref/Array<X>, q: Q) -> isize\n    Q is PositionRange\n    return h(a, q)\n";
+    private const string Forward = "func g<Q is PositionRange>(a: ref/Array<X>, q: Q) -> isize\n    return h(a, q)\n";
 
-    private const string ForwardSlice = "func g<Q>(a: ref/Array<X>, q: Q) -> isize\n    Q is PositionRange\n    return a.slice(q).length\n";
+    private const string ForwardSlice = "func g<Q is PositionRange>(a: ref/Array<X>, q: Q) -> isize\n    return a.slice(q).length\n";
 
-    private const string KeyElement = "func h<R>(a: ref/Array<X>, r: R) -> i32\n    R is PositionRange\n    let s = a[r]\n    return s[0].n\n" +
+    private const string KeyElement = "func h<R is PositionRange>(a: ref/Array<X>, r: R) -> i32\n    let s = a[r]\n    return s[0].n\n" +
         "func f(a: ref/Array<X>) -> i32 => h(a, ..)\n";
 
     // The exclusive selections over X (PLAN G597's L2): a key of an open Type passed to the library's sliceUniq, an exclusive view's
     // receiver, and an element projected past a whole view.
-    private const string ByUniqKey = "func k<R>(a: uniq/Array<X>, r: R) -> isize\n    R is PositionRange\n    return a.sliceUniq(r).length\n";
+    private const string ByUniqKey = "func k<R is PositionRange>(a: uniq/Array<X>, r: R) -> isize\n    return a.sliceUniq(r).length\n";
 
     private const string UniqView = "func f(a: uniq/Array<X>) -> isize\n    var v = a.sliceUniq()\n";
 

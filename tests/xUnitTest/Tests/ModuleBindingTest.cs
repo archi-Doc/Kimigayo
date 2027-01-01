@@ -528,8 +528,8 @@ public partial class ModuleBindingTest
     [InlineData("internal", true, "let value: Source.(C).Element = 1")]
     [InlineData("public", false, "enum Result\n        Item(Source.(C).Element)")]
     [InlineData("internal", true, "enum Result\n        Item(Source.(C).Element)")]
-    [InlineData("public", false, "struct Result<T>\n        T is Source.(C).Element")]
-    [InlineData("internal", true, "struct Result<T>\n        T is Source.(C).Element")]
+    [InlineData("public", false, "struct Result<T is Source.(C).Element>")]
+    [InlineData("internal", true, "struct Result<T is Source.(C).Element>")]
     public void UnusedDependencyApisRetainProjectionAccess(string access, bool valid, string declaration)
     {
         var c = Create("public func main() => ()", "public group Api\n    internal contract C\n        associate Element\n    public struct Source\n        Self is C\n        associate C.Element is i32\n    " + access + " " + declaration);
@@ -577,7 +577,7 @@ public partial class ModuleBindingTest
     [InlineData(true, "string", false)]
     public void ImportedGenericCallArgumentsRequireValidCompleteTypes(bool defaults, string argument, bool valid)
     {
-        var c = Create((defaults ? string.Empty : "alias Lib.Api\n") + "group Consumer\n    func take<T>() => ()\n    func call() => take<Box<" + argument + ">>()", "public group Api\n    public struct Box<T>\n        T is i32", configure: (root, _) => root.Alias = defaults ? ["Lib.Api"] : []);
+        var c = Create((defaults ? string.Empty : "alias Lib.Api\n") + "group Consumer\n    func take<T>() => ()\n    func call() => take<Box<" + argument + ">>()", "public group Api\n    public struct Box<T is i32>", configure: (root, _) => root.Alias = defaults ? ["Lib.Api"] : []);
         Verify();
         foreach (var module in c.SourceModules)
         {
@@ -601,7 +601,7 @@ public partial class ModuleBindingTest
     [InlineData(true, "internal", false)]
     public void ImportedCallTypesObserveLateLibraryApiValidation(bool defaults, string access, bool valid)
     {
-        var library = "public group Api\n    " + access + " contract Hidden\n    public struct Source\n        Self is Hidden\n    public enum E<T>\n        T is Hidden\n        A\n    public func take(value: E<Source>) -> E<Source> => value@move";
+        var library = "public group Api\n    " + access + " contract Hidden\n    public struct Source\n        Self is Hidden\n    public enum E<T is Hidden>\n        A\n    public func take(value: E<Source>) -> E<Source> => value@move";
         var c = Create((defaults ? string.Empty : "alias Lib.Api\n") + "group Consumer\n    func call(value: E<Source>) => take(value@move)", library, configure: (root, _) => root.Alias = defaults ? ["Lib.Api"] : []);
         Verify();
         foreach (var module in c.SourceModules)
@@ -631,7 +631,7 @@ public partial class ModuleBindingTest
     [InlineData(true, "internal", false)]
     public void ImportedPropertyAndPatternTypesObserveLateLibraryApiValidation(bool defaults, string access, bool valid)
     {
-        var library = "public group Api\n    " + access + " contract Hidden\n    public struct Source\n        Self is Hidden\n    public enum E<T>\n        T is Hidden\n        A";
+        var library = "public group Api\n    " + access + " contract Hidden\n    public struct Source\n        Self is Hidden\n    public enum E<T is Hidden>\n        A";
         var c = Create((defaults ? string.Empty : "alias Lib.Api\n") + "struct Storage\n    var value: E<Source>\ngroup Consumer\n    func inspect(value: E<Source>) => match value\n        _ => ()", library, configure: (root, _) => root.Alias = defaults ? ["Lib.Api"] : []);
         Verify();
         foreach (var module in c.SourceModules)
@@ -728,7 +728,7 @@ public partial class ModuleBindingTest
     [InlineData(true, "string", false)]
     public void ImportedBaseConstraintsControlDerivedCertificates(bool defaults, string argument, bool valid)
     {
-        var c = Create((defaults ? string.Empty : "alias Lib.Api\n") + "contract C\nstruct S: Base<" + argument + ">\n    Self is C", "public group Api\n    public open struct Base<T>\n        T is i32", configure: (root, _) => root.Alias = defaults ? ["Lib.Api"] : []);
+        var c = Create((defaults ? string.Empty : "alias Lib.Api\n") + "contract C\nstruct S: Base<" + argument + ">\n    Self is C", "public group Api\n    public open struct Base<T is i32>", configure: (root, _) => root.Alias = defaults ? ["Lib.Api"] : []);
         Verify();
         foreach (var module in c.SourceModules)
         {
@@ -752,7 +752,7 @@ public partial class ModuleBindingTest
     [InlineData(true, "string", false)]
     public void ImportedAssociatedDefinitionsRequireValidInputs(bool defaults, string argument, bool valid)
     {
-        var c = Create((defaults ? string.Empty : "alias Lib.Api\n") + "struct S\n    Self is C\n    associate C.Item is Box<" + argument + ">", "public group Api\n    public struct Box<T>\n        T is i32\n    public contract C\n        associate Item", configure: (root, _) => root.Alias = defaults ? ["Lib.Api"] : []);
+        var c = Create((defaults ? string.Empty : "alias Lib.Api\n") + "struct S\n    Self is C\n    associate C.Item is Box<" + argument + ">", "public group Api\n    public struct Box<T is i32>\n    public contract C\n        associate Item", configure: (root, _) => root.Alias = defaults ? ["Lib.Api"] : []);
         Verify();
         foreach (var module in c.SourceModules)
         {
@@ -777,7 +777,7 @@ public partial class ModuleBindingTest
     [InlineData(true, "string", false)]
     public void ImportedRuntimeTestTargetsRequireValidInputs(bool defaults, string argument, bool valid)
     {
-        var c = Create((defaults ? string.Empty : "alias Lib.Api\n") + "group Consumer\n    func f(x: objref/Box<i32>) -> bool => x is Box<" + argument + ">", "public group Api\n    public struct Box<T>\n        T is i32", configure: (root, _) => root.Alias = defaults ? ["Lib.Api"] : []);
+        var c = Create((defaults ? string.Empty : "alias Lib.Api\n") + "group Consumer\n    func f(x: objref/Box<i32>) -> bool => x is Box<" + argument + ">", "public group Api\n    public struct Box<T is i32>", configure: (root, _) => root.Alias = defaults ? ["Lib.Api"] : []);
         Verify();
         foreach (var module in c.SourceModules)
         {
@@ -806,7 +806,7 @@ public partial class ModuleBindingTest
     [InlineData(true, true, "string", false)]
     public void ImportedExpressionProjectionsRetainInputConstraints(bool defaults, bool runtime, string argument, bool valid)
     {
-        var library = "public group Api\n    public contract Origin\n        associate Item\n    public struct Source<T>\n        T is i32\n        Self is Origin\n        associate Origin.Item is i32";
+        var library = "public group Api\n    public contract Origin\n        associate Item\n    public struct Source<T is i32>\n        Self is Origin\n        associate Origin.Item is i32";
         var c = Create((defaults ? string.Empty : "alias Lib.Api\n") + ProjectionConsumer(runtime, "Source<" + argument + ">.(Origin).Item"), library, configure: (root, _) => root.Alias = defaults ? ["Lib.Api"] : []);
         VerifyImportedProjectionCertificate(c, runtime, valid);
     }

@@ -11,7 +11,7 @@ public class DependentPointerEmissionTest
     [Theory]
     [InlineData("Shared", "let value = 42\nlet entries = [1: value@ref]\nfor (key, item) in entries@move => require item == 42 else => $abort(\"shared\")")]
     [InlineData("Exclusive", "var value = 0\nlet entries = [1: value@uniq]\nfor (key, item) in entries@move => item@follow = 42\nrequire value == 42 else => $abort(\"exclusive\")")]
-    [InlineData("NamedInput", "func run(value: uniq{origin a}/i32)\n    let entries = [1: value@move]\n    for (key, item) in entries@move => item@follow = 42\nvar value = 0\nrun(value@uniq)\nrequire value == 42 else => $abort(\"named\")")]
+    [InlineData("NamedInput", "func run(value: uniq/i32)\n    let entries = [1: value@move]\n    for (key, item) in entries@move => item@follow = 42\nvar value = 0\nrun(value@uniq)\nrequire value == 42 else => $abort(\"named\")")]
     [InlineData("Tuple", "let value = 42\nlet entries = [1: (value@ref, \"ok\")]\nfor (key, item) in entries@move => require item.0 == 42 else => $abort(\"tuple\")")]
     [InlineData("Array", "var value = 0\nlet entries = [value@uniq]\nfor item in entries@move => item@follow = 42\nrequire value == 42 else => $abort(\"array\")")]
     [InlineData("Fixed", "var value = 0\nlet entries: [1 of uniq/i32] = [value@uniq]\nfor item in entries@move => item@follow = 42\nrequire value == 42 else => $abort(\"fixed\")")]
@@ -26,8 +26,7 @@ public class DependentPointerEmissionTest
     [InlineData("[2 of ref{a}/i32]")]
     public void RawReadsAndReplacementKeepExplicitPointeeOrigins(string type)
     {
-        var first = type.Replace("{a}", "{origin a}");
-        var source = "func read(pointer: raw/(" + first + ")) -> " + type + "\n    unsafe => return (*pointer)@move\nfunc replace(pointer: raw/(" + first + "), value: " + type + ")\n    unsafe => *pointer = value@move\npublic func main() => ()";
+        var source = "func read {origin a} (pointer: raw/(" + type + ")) -> " + type + "\n    unsafe => return (*pointer)@move\nfunc replace {origin a} (pointer: raw/(" + type + "), value: " + type + ")\n    unsafe => *pointer = value@move\npublic func main() => ()";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
@@ -57,7 +56,7 @@ public class DependentPointerEmissionTest
     [Fact]
     public void RawAcquisitionCannotExtendThePointeesOrigin()
     {
-        var c = MinimalEmissionTest.Analyze("func read(pointer: raw/ref{origin a}/i32) -> ref{static}/i32\n    unsafe => return *pointer");
+        var c = MinimalEmissionTest.Analyze("func read(pointer: raw/ref/i32) -> ref{static}/i32\n    unsafe => return *pointer");
         Assert.False(c.Binding.Result.IsComplete && c.Analysis.IsVerified); // R7-O1 H: the analysis rejects it (A5's record; Binding judges no body relation, F-H1-5).
         Assert.False(c.Generate(TextWriter.Null));
     }

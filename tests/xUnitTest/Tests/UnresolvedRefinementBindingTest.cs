@@ -16,7 +16,7 @@ public class UnresolvedRefinementBindingTest
     public void MissingParentIsPendingUntilSourceIsAppended(bool qualified, bool indirect)
     {
         var name = indirect ? "Leaf" : "Child";
-        var c = Parse((qualified ? "public group Api\n" : string.Empty) + "public contract Child: " + (qualified ? "Api.Future" : "Future") + "\n" + (indirect ? "public contract Leaf: Child\n" : string.Empty) + "public struct Target\n    Self is " + name + "\ngroup G\n    func inspect<T>(value: T)\n        T is " + name + "\n        ()");
+        var c = Parse((qualified ? "public group Api\n" : string.Empty) + "public contract Child: " + (qualified ? "Api.Future" : "Future") + "\n" + (indirect ? "public contract Leaf: Child\n" : string.Empty) + "public struct Target\n    Self is " + name + "\ngroup G\n    func inspect<T is " + name + ">(value: T)\n        ()");
         Assert.Equal(0, c.Binding.Bind(BindingMode.Provisional).InvalidCount);
         var contract = Container(c, name);
         Assert.Equal(BindingState.Unresolved, contract.StateOf());
@@ -54,7 +54,7 @@ public class UnresolvedRefinementBindingTest
     [InlineData(true)]
     public void IncompleteRefinementCannotSupplyAKnownAncestor(bool independent)
     {
-        var c = Parse("public contract Child: Copy, Future\ngroup G\n    func inspect<T>(value: T)\n        T is Child" + (independent ? "\n        T is Copy" : string.Empty) + "\n        ()");
+        var c = Parse("public contract Child: Copy, Future\ngroup G\n    func inspect<T is Child" + (independent ? " and Copy" : string.Empty) + ">(value: T)\n        ()");
         Assert.Equal(0, c.Binding.Bind(BindingMode.Provisional).InvalidCount);
         var function = Container(c, "G").Members.OfType<FunctionKoto>().Single();
         Assert.Equal(independent ? ConstraintProof.Proven : ConstraintProof.Unknown, c.Binding.ProveCopy(function.Parameters[0].Type.TypeOf()!, function));
@@ -95,7 +95,7 @@ public class UnresolvedRefinementBindingTest
     [InlineData("public contract Child: Future", "public struct Future", "UnresolvedBinding_Kd Future")]
     [InlineData("public group G\n    group Future\n        func z() -> i32 => 0\n    public contract Child: Future", "public contract Future", "")]
     // A requirement's Type argument (Core): a Contract of its name (v11).
-    [InlineData("public contract C\n    func m(self: ref/Self) -> i32\npublic struct Box<T>\ngroup G\n    func f<T>(x: T)\n        T is Box<C>\n        ()", null, "UnresolvedBinding_Kd C")]
+    [InlineData("public contract C\n    func m(self: ref/Self) -> i32\npublic struct Box<T>\ngroup G\n    func f<T is Box<C>>(x: T)\n        ()", null, "UnresolvedBinding_Kd C")]
     public void ADeclarationTheRoleExcludesLeavesTheNameMissing(string source, string? supplied, string records)
     {
         var c = Parse(source);

@@ -49,18 +49,18 @@ public class PositionModelTest
 
     // SPEC 8.13: integer positions resolved through generic dispatch, FromEnd<T> and Array.insert.
     private const string Specializations =
-        "func at<P>(p: P) -> isize\n    P is Position\n    match p.tryResolve(4)\n        .Some(let q) => return q\n        .None => return -1\n" +
+        "func at<P is Position>(p: P) -> isize\n    match p.tryResolve(4)\n        .Some(let q) => return q\n        .None => return -1\n" +
         "var values: Array<i32> = [1, 2, 3]\nvalues.insert(^1, 9)\n" +
         "require at(3) == 3 and at(^1) == 3 and at(5@isize) == -1 and at(^(2@usize)) == 2 and values[2] == 9 else => $abort(\"special\")\nConsole.writeLine(\"ok\")";
 
     // SPEC 4.6.1, 4.7.1: the selections at a position of a Type parameter, which each instance runs: an element read (line 3) and write
     // (line 14), a written ^x (line 6) and a range (line 9); row prints them at 1 and 2 of one integer Type.
     private const string Generic =
-        "func at<I>(values: [3 of i32], p: I) -> i32\n    I is PrimitiveInteger\n    return values[p]\n" +
-        "func last<I>(values: [3 of i32], p: I) -> i32\n    I is PrimitiveInteger\n    return values[^p]\n" +
-        "func span<I>(values: ref/Array<i32>, a: I, b: I) -> isize\n    I is PrimitiveInteger\n    let s = values[a..b]\n    return s.length\n" +
-        "func put<I>(p: I, v: i32) -> i32\n    I is PrimitiveInteger\n    var values: [3 of i32] = [1, 2, 3]\n    values[p] = v\n" +
-        "    return values[0] + values[1] + values[2]\nfunc row<I>(a: [3 of i32], d: ref/Array<i32>, one: I, two: I)\n    I is PrimitiveInteger\n" +
+        "func at<I is PrimitiveInteger>(values: [3 of i32], p: I) -> i32\n    return values[p]\n" +
+        "func last<I is PrimitiveInteger>(values: [3 of i32], p: I) -> i32\n    return values[^p]\n" +
+        "func span<I is PrimitiveInteger>(values: ref/Array<i32>, a: I, b: I) -> isize\n    let s = values[a..b]\n    return s.length\n" +
+        "func put<I is PrimitiveInteger>(p: I, v: i32) -> i32\n    var values: [3 of i32] = [1, 2, 3]\n    values[p] = v\n" +
+        "    return values[0] + values[1] + values[2]\nfunc row<I is PrimitiveInteger>(a: [3 of i32], d: ref/Array<i32>, one: I, two: I)\n" +
         "    Console.writeLine(\"\\(at(a, one)) \\(at(a, two)) \\(last(a, one)) \\(span(d, one, two)) \\(put(two, 9))\")\n" +
         "let a: [3 of i32] = [10, 20, 30]\nlet d: Array<i32> = [1, 2, 3, 4]\n";
 
@@ -80,7 +80,7 @@ public class PositionModelTest
     public void PositionsResolveAsTheModel()
     {
         var source = new StringBuilder();
-        source.Append("func expect<P>(p: P, length: isize, valid: bool, value: isize) -> bool\n    P is Position\n    match p.tryResolve(length)\n        .Some(let q) => return valid and q == value\n        .None => return not valid\n");
+        source.Append("func expect<P is Position>(p: P, length: isize, valid: bool, value: isize) -> bool\n    match p.tryResolve(length)\n        .Some(let q) => return valid and q == value\n        .None => return not valid\n");
         var checks = 0;
         foreach (var (name, min, max) in Integers)
         {
@@ -182,11 +182,11 @@ public class PositionModelTest
     // a negative element, write, ^x and range start.
     [Theory]
     [InlineData("Widths", null, null)]
-    [InlineData("Wide", "at(a, 18446744073709551617@u128)", "3:12")]
-    [InlineData("Negative", "at(a, -1@i8)", "3:12")]
-    [InlineData("NegativeWrite", "put(-1@isize, 9)", "14:5")]
-    [InlineData("NegativeFromEnd", "last(a, -1@i64)", "6:12")]
-    [InlineData("NegativeStart", "span(d, -1@i16, 1@i16)", "9:13")]
+    [InlineData("Wide", "at(a, 18446744073709551617@u128)", "2:12")]
+    [InlineData("Negative", "at(a, -1@i8)", "2:12")]
+    [InlineData("NegativeWrite", "put(-1@isize, 9)", "10:5")]
+    [InlineData("NegativeFromEnd", "last(a, -1@i64)", "4:12")]
+    [InlineData("NegativeStart", "span(d, -1@i16, 1@i16)", "6:13")]
     public void GenericPositionsResolveAtEveryWidth(string name, string? outside, string? location)
         => ScalarEmissionTest.EmitFixture(
             "PositionModelGeneric" + name,

@@ -266,7 +266,7 @@ public partial class LayoutAttributeBindingTest
     [InlineData("#Foo", "contract C\n    {A}\n    func g(self: ref/Self) -> i32\nstruct W\n    Self is C\n    public func g(self: ref/Self) -> i32 => 1")]
     [InlineData("#LibraryImport(\"codec\", \"symbol\")", "contract C\n    {A}\n    unsafe func required() -> i32")]
     [InlineData("#Layout(\"C\")", "contract C\n    {A}\n    func g(self: ref/Self) -> i32")]
-    [InlineData("#Test", "contract Counted\n    {A}\n    property count: i32 has get\nstruct W\n    Self is Counted\n    public let count: i32 = 1\nfunc use<T>(t: ref/T) -> i32\n    T is Counted\n    return t.count")]
+    [InlineData("#Test", "contract Counted\n    {A}\n    property count: i32 has get\nstruct W\n    Self is Counted\n    public let count: i32 = 1\nfunc use<T is Counted>(t: ref/T) -> i32\n    return t.count")]
     [InlineData("#Layout(\"C\")", "contract Counted\n    {A}\n    property count: i32 has get\nstruct W\n    Self is Counted\n    public let count: i32 = 1")]
     [InlineData("#Test", "struct S\n    {A}\n    drop => ()")]
     [InlineData("#LibraryImport(\"codec\", \"d\")", "struct S\n    {A}\n    drop => ()")]

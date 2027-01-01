@@ -9,28 +9,22 @@ namespace XunitTest;
 public class BuiltinArithmeticContractTest
 {
     private const string Source = """
-        func sum<T>(left: ref/T, right: ref/T) -> T
-            T is Addable<T>
+        func sum<T is Addable<T>>(left: ref/T, right: ref/T) -> T
             T.(Addable<T>).Output is T
             return left.added(right)
-        func difference<T>(left: ref/T, right: ref/T) -> T
-            T is Subtractable<T>
+        func difference<T is Subtractable<T>>(left: ref/T, right: ref/T) -> T
             T.(Subtractable<T>).Output is T
             return left.subtracted(right)
-        func product<T>(left: ref/T, right: ref/T) -> T
-            T is Multipliable<T>
+        func product<T is Multipliable<T>>(left: ref/T, right: ref/T) -> T
             T.(Multipliable<T>).Output is T
             return left.multiplied(right)
-        func quotient<T>(left: ref/T, right: ref/T) -> T
-            T is Dividable<T>
+        func quotient<T is Dividable<T>>(left: ref/T, right: ref/T) -> T
             T.(Dividable<T>).Output is T
             return left.divided(right)
-        func remainder<T>(left: ref/T, right: ref/T) -> T
-            T is RemainderProvider<T>
+        func remainder<T is RemainderProvider<T>>(left: ref/T, right: ref/T) -> T
             T.(RemainderProvider<T>).Output is T
             return left.remainder(right)
-        func negative<T>(value: ref/T) -> T
-            T is Negatable
+        func negative<T is Negatable>(value: ref/T) -> T
             T.(Negatable).Output is T
             return value.negated()
         require sum(40, 2) == 42 and difference(44, 2) == 42 else => $abort("add/sub")
@@ -58,14 +52,14 @@ public class BuiltinArithmeticContractTest
     [InlineData("bool", "Addable<bool>", false)]
     public void BuiltinMatrixHasNoMixedOrLeftConformances(string type, string contract, bool valid)
     {
-        var c = MinimalEmissionTest.Analyze("func accept<T>(value: ref/T)\n    T is " + contract + "\n    ()\nlet value: " + type + " = " + (type == "bool" ? "false" : type.StartsWith('f') ? "1.0" : "1") + "\naccept(value)");
+        var c = MinimalEmissionTest.Analyze("func accept<T is " + contract + ">(value: ref/T)\n    ()\nlet value: " + type + " = " + (type == "bool" ? "false" : type.StartsWith('f') ? "1.0" : "1") + "\naccept(value)");
         Assert.Equal(valid, c.Binding.Result.IsComplete);
     }
 
     [Fact]
     public void PrimitiveIntegerEvidenceSuppliesSameTypeOutput()
     {
-        const string Program = "func add<T>(left: ref/T, right: ref/T) -> T\n    T is PrimitiveInteger\n    return left.added(right)\nrequire add(40, 2) == 42 else => $abort(\"generic\")";
+        const string Program = "func add<T is PrimitiveInteger>(left: ref/T, right: ref/T) -> T\n    return left.added(right)\nrequire add(40, 2) == 42 else => $abort(\"generic\")";
         ScalarEmissionTest.EmitFixture("BuiltinArithmeticPrimitiveInteger", Program, string.Empty);
     }
 
@@ -73,9 +67,9 @@ public class BuiltinArithmeticContractTest
     public void GenericWrappingEvidenceSuppliesBinaryAndUnaryRequirements()
     {
         // SPEC 13.3.3: Wrapping<T> gains no named members; its entailed conformances serve generic use.
-        const string Program = "func sum<U>(left: ref/U, right: ref/U) -> U\n    U is Addable<U>\n    U.(Addable<U>).Output is U\n    return left.added(right)\n" +
-            "func opposite<U>(value: ref/U) -> U\n    U is Negatable\n    U.(Negatable).Output is U\n    return value.negated()\n" +
-            "func add<T>(left: ref/Wrapping<T>, right: ref/Wrapping<T>) -> Wrapping<T>\n    T is PrimitiveInteger\n    return sum(left, right)\nfunc negative<T>(value: ref/Wrapping<T>) -> Wrapping<T>\n    T is PrimitiveInteger\n    return opposite(value)\nlet value: Wrapping<u8> = 255\nrequire add(value, 1) == 0 and negative(value) == 1 else => $abort(\"wrapping\")";
+        const string Program = "func sum<U is Addable<U>>(left: ref/U, right: ref/U) -> U\n    U.(Addable<U>).Output is U\n    return left.added(right)\n" +
+            "func opposite<U is Negatable>(value: ref/U) -> U\n    U.(Negatable).Output is U\n    return value.negated()\n" +
+            "func add<T is PrimitiveInteger>(left: ref/Wrapping<T>, right: ref/Wrapping<T>) -> Wrapping<T>\n    return sum(left, right)\nfunc negative<T is PrimitiveInteger>(value: ref/Wrapping<T>) -> Wrapping<T>\n    return opposite(value)\nlet value: Wrapping<u8> = 255\nrequire add(value, 1) == 0 and negative(value) == 1 else => $abort(\"wrapping\")";
         ScalarEmissionTest.EmitFixture("BuiltinArithmeticGenericWrapping", Program, string.Empty);
     }
 
@@ -126,8 +120,8 @@ public class BuiltinArithmeticContractTest
     [InlineData("let value: i32 = 1\nlet result = value.added(value)", "value.added")]
     [InlineData("let value: Wrapping<i32> = 1\nlet result = value.added(value)", "value.added")]
     [InlineData("let value: f32 = 1.0\nlet result = value.added(value)", "value.added")]
-    [InlineData("func f<T>(value: ref/Wrapping<T>) -> Wrapping<T>\n    T is PrimitiveInteger\n    return value.added(value)", "value.added")]
-    [InlineData("func f<T>(value: ref/Wrapping<T>) -> Wrapping<T>\n    T is PrimitiveInteger\n    return value.negated()", "value.negated")]
+    [InlineData("func f<T is PrimitiveInteger>(value: ref/Wrapping<T>) -> Wrapping<T>\n    return value.added(value)", "value.added")]
+    [InlineData("func f<T is PrimitiveInteger>(value: ref/Wrapping<T>) -> Wrapping<T>\n    return value.negated()", "value.negated")]
     public void ConformanceDoesNotCreateNamedNumericMembers(string source, string at)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -139,8 +133,8 @@ public class BuiltinArithmeticContractTest
     [InlineData("Dividable", "divided", "6", "0", "KIMI_E_INT_DIV_ZERO: Integer division or remainder by zero")]
     public void WitnessChecksAbortAtTheirRequirementCall(string contract, string method, string left, string right, string reason)
     {
-        var program = "func operation<T>(left: ref/T, right: ref/T) -> T\n    T is " + contract + "<T>\n    T.(" + contract + "<T>).Output is T\n    return left." + method + "(right)\nlet value = operation(" + left + ", " + right + ")";
-        ScalarEmissionTest.EmitFixture("BuiltinArithmeticAbort" + contract, program, string.Empty, 1, "Hello.kimi:4:12: abort " + reason + "\n");
+        var program = "func operation<T is " + contract + "<T>>(left: ref/T, right: ref/T) -> T\n    T.(" + contract + "<T>).Output is T\n    return left." + method + "(right)\nlet value = operation(" + left + ", " + right + ")";
+        ScalarEmissionTest.EmitFixture("BuiltinArithmeticAbort" + contract, program, string.Empty, 1, "Hello.kimi:3:12: abort " + reason + "\n");
     }
 
     [Trait("Purpose", "Allocation")]

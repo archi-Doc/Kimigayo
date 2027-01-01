@@ -69,9 +69,9 @@ public class ExpressionInputFormationBindingTest
     public void DependentInputUsesCallerEvidence(bool runtime)
     {
         var source = runtime
-            ? "struct Target<T>\ngroup G\n    func call<U>(x: objref/Target<i32>) -> bool\n        U is i32\n" +
+            ? "struct Target<T>\ngroup G\n    func call<U is i32>(x: objref/Target<i32>) -> bool\n" +
                 "        return x is Target<Source<U>.(Origin).Item>"
-            : "group G\n    func take<T>() => ()\n    func call<U>()\n        U is i32\n        take<Source<U>.(Origin).Item>()";
+            : "group G\n    func take<T>() => ()\n    func call<U is i32>()\n        take<Source<U>.(Origin).Item>()";
         var c = MinimalEmissionTest.Analyze(Prefix + source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.True(CompilationTestHelper.Reload(c).Bind().IsComplete);
@@ -130,7 +130,7 @@ public class ExpressionInputFormationBindingTest
         }));
     }
 
-    private const string Prefix = "contract Origin\n    associate Item\nstruct Source<T>\n    T is i32\n    Self is Origin\n    associate Origin.Item is i32\n";
+    private const string Prefix = "contract Origin\n    associate Item\nstruct Source<T is i32>\n    Self is Origin\n    associate Origin.Item is i32\n";
 
     private static Koto Expression(Compilation c)
         => c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "G").Members.OfType<FunctionKoto>().Single(x => x.Name == "call").ExpressionBody!;
