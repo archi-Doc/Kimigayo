@@ -20,8 +20,7 @@ public struct Slice<T> {origin source}
         return self
 
     #CallerLocation
-    public func slice<R>(self: Self, range: R) -> Slice<T>{source}
-        R is PositionRange
+    public func slice<R is PositionRange>(self: Self, range: R) -> Slice<T>{source}
         return self[range]
 
     /// Copies the elements in order into independent storage, retaining only their inner dependencies.
@@ -51,8 +50,7 @@ public struct Slice<T> {origin source}
     /// The result retains `source` and is a reference whatever T's Copy capability (SPEC 4.8.2). A position that
     /// resolves to the length is a boundary, not an element, and yields `None`. Only this operation's own bounds
     /// failure becomes `None`.
-    public func tryGet<P>(self: Self, index: P) -> Option<ref{source}/T>
-        P is Position
+    public func tryGet<P is Position>(self: Self, index: P) -> Option<ref{source}/T>
         match index.tryResolve(self.length)
             .Some(let position)
                 require position < self.length else => return .None
@@ -60,8 +58,7 @@ public struct Slice<T> {origin source}
             .None => return .None
 
     /// Returns the sub-Slice `range` selects, or `None` when `range` does not resolve against this Slice's length.
-    public func trySlice<R>(self: Self, range: R) -> Option<Slice<T>{source}>
-        R is PositionRange
+    public func trySlice<R is PositionRange>(self: Self, range: R) -> Option<Slice<T>{source}>
         match range.tryResolve(self.length)
             .Some(let resolved) => return .Some(self[resolved])
             .None => return .None
@@ -72,14 +69,12 @@ public struct Slice<T> {origin source}
     ///
     /// - abort: `index` does not resolve within `[0, self.length]`.
     #CallerLocation
-    public func splitAt<P>(self: Self, index: P) -> (Slice<T>{source}, Slice<T>{source})
-        P is Position
+    public func splitAt<P is Position>(self: Self, index: P) -> (Slice<T>{source}, Slice<T>{source})
         let position = PositionSyntax.resolved(index, self.length)
         return (self[..position], self[position..])
 
     /// Splits this Slice at the boundary `index` resolves to, returning `None` when it does not resolve.
-    public func trySplitAt<P>(self: Self, index: P) -> Option<(Slice<T>{source}, Slice<T>{source})>
-        P is Position
+    public func trySplitAt<P is Position>(self: Self, index: P) -> Option<(Slice<T>{source}, Slice<T>{source})>
         match index.tryResolve(self.length)
             .Some(let position) => return .Some((self[..position], self[position..]))
             .None => return .None
@@ -101,8 +96,7 @@ public struct Slice<T> {origin source}
     /// Returns the first index for whose element `predicate` returns true, or `None` when it returns true for none.
     ///
     /// `predicate` is called with a shared reference to each element in increasing index order, up to the first match.
-    public func firstIndexWhere<F>(self: Self, predicate: F) -> Option<isize>
-        F is Callable<(ref/T) -> bool>
+    public func firstIndexWhere<F is Callable<(ref/T) -> bool>>(self: Self, predicate: F) -> Option<isize>
         for index in self.indices
             if predicate(self[index]@ref/T) => return .Some(index)
         return .None

@@ -74,16 +74,14 @@ group DictionaryStorage
 
     /// Reads a Dictionary's `capacity` (SPEC 4.9.5).
     #Lang("DictionaryStorageCapacity")
-    internal func capacity<K, V>(value: ref/Dictionary<K, V>) -> isize
-        K is Equatable
+    internal func capacity<K is Equatable, V>(value: ref/Dictionary<K, V>) -> isize
         unsafe => return (*(value@follow@raw@raw/Handle)).capacity
 
     // The bodies below read a Dictionary's Handle through the path their borrow gives: a Dictionary's one component is
     // its `Handle` (IMPL 21.1.3), so `value@follow@raw@raw/Handle` addresses it with the capability of that path, which
     // a shared layer makes read-only (SPEC 5.2.1).
     #CallerLocation
-    internal func clearEntries<K, V>(value: uniq/Dictionary<K, V>)
-        K is Equatable
+    internal func clearEntries<K is Equatable, V>(value: uniq/Dictionary<K, V>)
         unsafe
             let handle = value@follow@raw@raw/Handle
             let stride = slotStride<K, V>()
@@ -100,8 +98,7 @@ group DictionaryStorage
                 slot += stride
             clearLinks(handle)
 
-    internal func removeEntry<K, V>(value: uniq/Dictionary<K, V>, key: ref/K) -> Option<(K, V)>
-        K is Equatable
+    internal func removeEntry<K is Equatable, V>(value: uniq/Dictionary<K, V>, key: ref/K) -> Option<(K, V)>
         // The search's shared Borrow ends before the exclusive handle is taken (SPEC 5.2.1).
         let link = findEntry(value@follow@ref, key)
         require link != 0 else => return .None
@@ -116,8 +113,7 @@ group DictionaryStorage
     /// is placed.
     ///
     /// - safety: `link` is the link of a live entry of `value`.
-    internal unsafe func replaceValue<K, V>(value: uniq/Dictionary<K, V>, link: isize, replacement: V) -> V
-        K is Equatable
+    internal unsafe func replaceValue<K is Equatable, V>(value: uniq/Dictionary<K, V>, link: isize, replacement: V) -> V
         unsafe
             let slot = (*(value@follow@raw@raw/Handle)).buffer + slotOffset(link, slotStride<K, V>())
             let previous = (*valueAt<K, V>(slot))@move
@@ -126,14 +122,12 @@ group DictionaryStorage
 
     // The capacity operations carry the standard operation's caller location to each failure they detect (SPEC 22.5.1).
     #CallerLocation
-    internal func reserveEntries<K, V>(value: uniq/Dictionary<K, V>, additional: isize)
-        K is Equatable
+    internal func reserveEntries<K is Equatable, V>(value: uniq/Dictionary<K, V>, additional: isize)
         unsafe
             _ = reserve(value@follow@raw@raw/Handle, slotStride<K, V>(), additional)
 
     #CallerLocation
-    internal func shrinkEntries<K, V>(value: uniq/Dictionary<K, V>)
-        K is Equatable
+    internal func shrinkEntries<K is Equatable, V>(value: uniq/Dictionary<K, V>)
         unsafe
             shrinkToFit(value@follow@raw@raw/Handle, slotStride<K, V>())
 
@@ -197,8 +191,7 @@ group DictionaryStorage
     /// - safety: `dictionary` stores no key equal to `key`, as the ordinary source decides.
     #Lang("DictionaryStoragePlaceEntry")
     #CallerLocation
-    internal unsafe func placeEntry<K, V>(dictionary: uniq/Dictionary<K, V>, key: K, value: V)
-        K is Equatable
+    internal unsafe func placeEntry<K is Equatable, V>(dictionary: uniq/Dictionary<K, V>, key: K, value: V)
         unsafe
             let slot = append(dictionary@follow@raw@raw/Handle, slotStride<K, V>())
             Raw.initialize(keyAt<K, V>(slot), key@move)
@@ -267,8 +260,7 @@ group DictionaryStorage
             return buffer
 
     #Lang("DictionaryStorageFindEntry")
-    internal func findEntry<K, V>(value: ref/Dictionary<K, V>, key: ref/K) -> isize
-        K is Equatable
+    internal func findEntry<K is Equatable, V>(value: ref/Dictionary<K, V>, key: ref/K) -> isize
         var state = Storage.borrowStorage(value)
         return Storage.findDictionaryLink(state@uniq, key)
 

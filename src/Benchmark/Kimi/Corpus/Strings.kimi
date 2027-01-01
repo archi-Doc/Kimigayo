@@ -105,8 +105,7 @@ func destruction(held: uniq/Array<string>, state: uniq/i64) -> i64
     return sum
 
 // Writes `value` into the cleared `buffer` and returns the written length plus the last byte.
-func written<T>(buffer: uniq/Text.FixedBuffer, value: T) -> i64
-    T is Utf8Format
+func written<T is Utf8Format>(buffer: uniq/Text.FixedBuffer, value: T) -> i64
     buffer.clear()
     var writer = Text.writer(buffer)
     match $tryWrite(writer@uniq, "\(value)")

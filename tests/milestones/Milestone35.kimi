@@ -9,15 +9,13 @@ struct Order
         self.amount = amount
     drop => Console.writeLine("Order \(self.id) destroyed.")
 
-func countMatching<F>(orders: Slice<Order>, predicate: ref/F) -> i32
-    F is Callable<ref, (ref/Order) -> bool>
+func countMatching<F is Callable<ref, (ref/Order) -> bool>>(orders: Slice<Order>, predicate: ref/F) -> i32
     var count: i32 = 0
     for order in orders
         if predicate(order) => count += 1
     return count
 
-func applyAll<F>(orders: Slice<Order>, action: uniq/F) -> i32
-    F is Callable<uniq, (ref/Order) -> i32>
+func applyAll<F is Callable<uniq, (ref/Order) -> i32>>(orders: Slice<Order>, action: uniq/F) -> i32
     var last: i32 = 0
     for order in orders
         last = action(order)

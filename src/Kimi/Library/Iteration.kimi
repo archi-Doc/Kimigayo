@@ -2,18 +2,15 @@
 /// enumerable value that forwards each item with its actual dependencies, without allocation or advance collection.
 public group Iteration
     /// Transfers `iterator` into an adapter that owns it; a Non-Copy Place is written `@move`.
-    public func owning<I>(iterator: I) -> OwningIterator<I>
-        I is LendingIterator
+    public func owning<I is LendingIterator>(iterator: I) -> OwningIterator<I>
         return OwningIterator<I>.init(iterator@move)
 
     /// Adapts an exclusively borrowed iterator; the adapter retains the borrow and advances the iterator in place.
-    public func borrowing<I>(iterator: uniq/I) -> BorrowingIterator<I>{iterator}
-        I is LendingIterator
+    public func borrowing<I is LendingIterator>(iterator: uniq/I) -> BorrowingIterator<I>{iterator}
         return BorrowingIterator<I>.init(iterator)
 
     /// Owns a LendingIterator and forwards its items; it is an Iterator exactly when `I` is.
-    public struct OwningIterator<I>
-        I is LendingIterator
+    public struct OwningIterator<I is LendingIterator>
         Self is LendingIterator
         associate LendingIterator.LentItem{origin step} is I.(LendingIterator).LentItem{step}
         Self is IntoIterable
@@ -39,8 +36,7 @@ public group Iteration
             return borrowing(self)
 
     /// Exclusively borrows a LendingIterator and forwards its items; it is an Iterator exactly when `I` is.
-    public struct BorrowingIterator<I> {origin source}
-        I is LendingIterator
+    public struct BorrowingIterator<I is LendingIterator> {origin source}
         Self is LendingIterator
         associate LendingIterator.LentItem{origin step} is I.(LendingIterator).LentItem{step}
         Self is IntoIterable

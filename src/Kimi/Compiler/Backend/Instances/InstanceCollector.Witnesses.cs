@@ -23,16 +23,15 @@ internal sealed partial class InstanceCollector
     }
 
     /// <summary>Gets the node a comparison item compares (SPEC 13.4, 13.4.1; DECISIONS R5-M166), the one its targets and its shim's function
-    /// follow: TyCtxt.Comparison of its function's Contract (TyCtxt.Contract) on its key's Type at the template when that has a parameter,
-    /// else on its representative Self, under source operators for an operator mode, else the Contract's mapping; its parts' Types in the
-    /// instance are the representative Self's components.</summary>
+    /// follow: TyCtxt.Comparison of its function's Contract (TyCtxt.Contract) on its key's Type, at the template where the instance makes that
+    /// another, under source operators for an operator mode, else the Contract's mapping; its parts' Types in the instance are the
+    /// representative Self's components.</summary>
     /// <param name="item">The Builtin item of an Equatable or Comparable shim.</param>
     /// <returns>The node.</returns>
     internal ComparisonNode Comparison(int item)
     {
-        var entry = this.Set.Items[item];
-        var self = entry.Key.Type!.ContainsParameter ? entry.Key.Type : entry.RepresentativeType!;
-        return this.types.Comparison(TyCtxt.Contract(entry.Key.Symbol!), self, operators: entry.Key.Variant != (byte)ComparisonMode.Mapping);
+        var key = this.Set.Items[item].Key;
+        return this.types.Comparison(TyCtxt.Contract(key.Symbol!), key.Type!, operators: key.Variant != (byte)ComparisonMode.Mapping);
     }
 
     // K 4.5 rows 2, 3, 5, 6, 12 and 13: what a requirement's non-Body witness runs in the item's instance (Called's row for a Builtin,
@@ -182,8 +181,8 @@ internal sealed partial class InstanceCollector
     }
 
     // SPEC 13.4 (DECISIONS R5-M166): a tuple operator's call runs the comparison item of its Self under its mode (the callee's Arg), the
-    // Builtin target its requirement selects for a composite Self, keyed by the settled Self at the template and, when that has a parameter,
-    // the calling item's instance (SPEC 13.4's generic rule: the template decides which leaves run a Contract mapping), represented
+    // Builtin target its requirement selects for a composite Self, keyed by the settled Self at the template and, where the instance makes
+    // that another, the calling item's instance (SPEC 13.4's generic rule: the template decides which leaves run a Contract mapping), represented
     // by the target's substitution (one Abi per key, R5-M126); the call is a use of each Tuple it compares past its operands' storage
     // (Uses); any other target is a broken contract.
     private int Compared(int item, SourceRef subject, in MirCallee callee, in RequirementTarget target)
@@ -200,8 +199,9 @@ internal sealed partial class InstanceCollector
 
     // DECISIONS R5-M166: the comparison item of a composite node's Type under a mode, requested at a site with the Builtin target its
     // requirement selects on the instance Self: keyed by the target's compiler function, the mode and the node's settled Type, which is at
-    // the template, with the requesting instance, when it has a parameter; represented by the target's substitution and its Self. Any
-    // other target is a broken contract. The target's resolution formed (its caller read the cause, Formed). -1 when refused.
+    // the template, with the requesting instance, where that makes it another Type: by a Type, a length or a Closure's context (PLAN G4305);
+    // represented by the target's substitution and its Self. Any other target is a broken contract. The target's resolution formed (its
+    // caller read the cause, Formed). -1 when refused.
     private int Comparing(int item, SourceRef subject, in RequirementTarget target, BoundType node, Instantiation instance, byte mode)
     {
         if (target.Kind != RequirementTargetKind.Builtin)
@@ -210,8 +210,9 @@ internal sealed partial class InstanceCollector
             return -1;
         }
 
-        var key = new MonoKey(MonoKind.Builtin, node.ContainsParameter ? instance : default, this.types.Settled(node), target.Target, mode, null);
-        return this.AdmitType(item, subject, key, target.Subst!.Self!, target.Subst);
+        var (template, self) = (this.types.Settled(node), this.types.Settled(target.Subst!.Self!));
+        var key = new MonoKey(MonoKind.Builtin, ReferenceEquals(template, self) ? default : instance, template, target.Target, mode, null);
+        return this.AdmitType(item, subject, key, self, target.Subst);
     }
 
     // SPEC 8.15.3, 23.1.2 (DECISIONS R5-M149, R5-M166): a comparison call is a use, at its site, of each compared Tuple's offsets past its
@@ -247,8 +248,8 @@ internal sealed partial class InstanceCollector
 
     // SPEC 13.4, 13.4.1 (DECISIONS R5-M166): a comparison item's targets, one per direct part of its node (Comparison) that is not a
     // Builtin leaf, in order, each at the part's instance Type (the representative's component): a Composite part's own item (the same
-    // function and mode, keyed at the template while the part's Type has a parameter, as Compared), a Witness leaf's body under its
-    // substitution, a Requirement leaf's witness on the instance part (Runs: a body or a Mapping item); a None leaf is a broken contract. A
+    // function and mode, Comparing), a Witness or Requirement leaf's witness on the instance part (Runs: a body or a Mapping item), as the
+    // node's own may be open in a length or a Closure's context; a None leaf is a broken contract. A
     // Composite part's witness resolution that formed a Type past the height is the item's site's TypeHeightLimit_Kd (Formed).
     private void Parts(MirProgram program, int item, SourceRef site, in MonoKey key, BoundType self)
     {
@@ -263,13 +264,9 @@ internal sealed partial class InstanceCollector
                 var target = this.types.Witness(requirement, contract, this.types.Synthesized(requirement, type, contract.Type!), null);
                 this.Target(item, this.Formed(target.Cause, item, site, site) ? this.Comparing(item, site, target, part.Type, key.Body, key.Variant) : -1);
             }
-            else if (part.Kind == ComparisonKind.Witness)
+            else if (part.Kind is ComparisonKind.Witness or ComparisonKind.Requirement)
             {
-                this.Target(item, this.Implementation(program, item, site, part.Target!, part.Subst));
-            }
-            else if (part.Kind == ComparisonKind.Requirement)
-            {
-                this.Target(item, this.Runs(program, item, site, part.Target!, type));
+                this.Target(item, this.Runs(program, item, site, requirement, type));
             }
             else if (part.Kind != ComparisonKind.Builtin)
             {

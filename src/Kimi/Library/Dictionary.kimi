@@ -1,8 +1,7 @@
 // Compiler-managed physical handle (SPEC 4.5, 4.9).
 // Ordered storage algorithms are ordinary source in DictionaryStorage.kimi.
 #Lang("Dictionary")
-public struct Dictionary<K, V>
-    K is Equatable
+public struct Dictionary<K is Equatable, V>
     Self is UniqIndexable<K>
     associate Element is V
     Self is Iterable
@@ -124,8 +123,7 @@ public struct DictionaryUniqIterator<K, V> {origin source}
 /// The standard owning Dictionary iterator: each `next` transfers the next unreturned entry out (SPEC 22.2.2). It holds
 /// the consumed Dictionary's storage whole, its Handle's words (SPEC 4.9.7, 5.2.1, 5.7).
 #Lang("DictionaryOwningIterator")
-public struct DictionaryOwningIterator<K, V>
-    K is Equatable
+public struct DictionaryOwningIterator<K is Equatable, V>
     Self is Iterator
     associate Iterator.Item is (K, V)
     var state: Storage.DictionaryOwnedRemainder<K, V>
