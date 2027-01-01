@@ -95,7 +95,7 @@ internal static class NativeRun
         await Parallel.ForAsync(0, c.Tests.Cases.Count, new ParallelOptions { MaxDegreeOfParallelism = Lanes }, async (i, token) =>
         {
             var outcome = new TestOutcome(c.Tests.Cases[i], c.Tests) { Selected = true };
-            await TestWorker.Run(paths.Executable, folder, Path.GetTempPath(), folder, i, new TestSettings(), Variables, outcome, new TestBudget(TestOptions.Read([])), token);
+            await TestWorker.Run(paths.Executable, folder, Path.GetTempPath(), folder, i, new TestSettings(), Variables, outcome, new TestBudget(new TestLimits()), token);
             pack[int.Parse(outcome.Test.Name.AsSpan(1), CultureInfo.InvariantCulture)].Value = ValueOf(outcome);
         });
         Directory.Delete(folder, recursive: true);

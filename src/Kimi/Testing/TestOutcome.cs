@@ -35,8 +35,12 @@ internal sealed class TestOutcome(TestCase test, TestCatalog catalog)
 
     internal List<TestFailure> Failures { get; } = new();
 
+    // What left the case's run unclassified, or what its reader threw (TestRun.Run).
+    internal Exception? Fault { get; set; }
+
     internal long Microseconds { get; set; }
 
+    // The path of the log, of a passing case too, until the run's reader drops it.
     internal string? Stdout { get; set; }
 
     internal string? Stderr { get; set; }

@@ -125,6 +125,7 @@ public static partial class Parser
     /// <param name="reader">The token reader.</param>
     internal static void RejectAccessWord(ref TokenReader reader)
     {
+        reader.Written?.Bar(in reader);
         var access = reader.ModifierKind.ExtractAccessibilityModifiers();
         if (access != ModifierKind.NoModifier)
         {

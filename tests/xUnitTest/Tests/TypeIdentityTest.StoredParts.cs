@@ -97,7 +97,7 @@ public partial class TypeIdentityTest
     }
 
     // SPEC 8.2.3, 15.3.5, 15.6: a store keeps a loader by the name that its family gives it; at the store's Type the family's own conformance says what the part is, whatever two Origins the
-    // regions of the two arguments are (Binding.KeptType), so the end of the store reads no key. Its Type names the key's Origin (15.6), so no use of it follows the change. Fail-before: where a Field's Type is its header's alone, the first two were
+    // regions of the two arguments are (Binding.KeptType), so the end of the store reads no key. Its Type names the key's Origin (15.6), so no use of it follows the change; its count is used alone. Fail-before: where a Field's Type is its header's alone, the first two were
     // refused at the change of the key.
     [Theory]
     [InlineData("a family", "{origin o}", "{_}", "{o}", " {origin o}", "{static}", "")]
@@ -112,7 +112,7 @@ public partial class TypeIdentityTest
             $"struct Store<K, V, F>{slot}\n    F is Kept<K, V>\n    Self is Gets<K, V>\n    public let loader: F.(Kit<K, V>).Part{named}\n    public var asked: i32\n    public init(loader: F.(Kit<K, V>).Part{named})\n        self.loader = loader@move\n        self.asked = 0\n" +
             "    public func get(self: uniq/Self, k: K) -> V\n        self.asked += 1\n        return (self.loader.load)(k@move)\nfunc ask<S, K, V>(s: uniq/S, k: K) -> V\n    S is Gets<K, V>\n    return s.get(k@move)\nfunc row(n: ref/i32) -> Array<i32> => [n@follow, n@follow + 1]\n" +
             $"func made<K, V>(r: Load<K, V>) -> Store<K, V, Own<K, V>>{made} => Store<K, V, Own<K, V>>.init(r@move)\npublic func main()\n    let f = row\n    var n = 3\n    var s = made(Load.init(f))\n    let a: Array<i32> = ask(s@uniq, n@ref)\n" +
-            (record.Length == 0 ? "    let c = s.asked\n    n = 8\n" : "    n = 8\n    let c = s.asked\n") + "    Console.writeLine(\"\\(a[1]) \\(c) \\(n)\")\n";
+            (record.Length == 0 ? "    n = 8\n    let c = s.asked\n" : "    n = 8\n    let whole = s@ref\n    let c = whole.asked\n") + "    Console.writeLine(\"\\(a[1]) \\(c) \\(n)\")\n";
         CompilationTestHelper.AssertRecordsAtLines(part, program, record);
     }
 

@@ -1177,6 +1177,7 @@ public sealed class CommandExecutionTest : IDisposable
                 Assert.Equal(0, document.RootElement.GetProperty("errors").GetArrayLength());
                 Assert.True(File.Exists(Path.Combine(run, ".kimi-test-run")));
                 Assert.False(File.Exists(Path.Combine(run, ".active")));
+                Assert.Empty(Directory.GetFiles(run, "*.std*")); // A passing case's logs are dropped.
             }
         }
 
@@ -1230,6 +1231,94 @@ public sealed class CommandExecutionTest : IDisposable
                     File.SetAttributes(entry, FileAttributes.Normal);
                 }
             }
+        }
+
+        // Prune deletes the folder of a run that did not come to store its result, as it does a finished run's, and nothing else: each row is one
+        // folder older than ten finished runs. A run holds `.active` while it runs (`held`; `held by an older kimi`, which shares nothing), and
+        // its process's end lets it go: `killed` (by the mark, and by the name alone, as an older kimi leaves it: the mark comes last). Another
+        // tool's folder may have an `.active` of its own, and one whose `.active` cannot be opened counts as a run's that goes on. Fail-before:
+        // the two killed rows stayed, since the file's existence counted. No production seam.
+        [Theory]
+        [InlineData("killed, marked", false)]
+        [InlineData("killed", false)]
+        [InlineData("finished", false)]
+        [InlineData("held", true)]
+        [InlineData("held by an older kimi", true)]
+        [InlineData("another tool's", true)]
+        [InlineData("another tool's, 32 letters", true)]
+        [InlineData("no mark and no .active", true)]
+        [InlineData("read-only", true)]
+        public void RetentionPrunesARunThatWasKilled(string origin, bool stays)
+        {
+            Assert.SkipUnless(OperatingSystem.IsWindows(), "Another handle's hold and a read-only file fail an open on Windows.");
+            var root = Path.Combine(this.directory, "results");
+            var name = origin switch { "another tool's" => "fold1", "another tool's, 32 letters" => new('x', 32), _ => Guid.NewGuid().ToString("N") };
+            var folder = Directory.CreateDirectory(Path.Combine(root, "run-" + name));
+            var active = Path.Combine(folder.FullName, ".active");
+            if (origin is not ("finished" or "no mark and no .active"))
+            {
+                File.WriteAllText(active, string.Empty);
+            }
+
+            if (origin is "finished" or "killed, marked" or "held" or "read-only")
+            {
+                File.WriteAllText(Path.Combine(folder.FullName, ".kimi-test-run"), "1");
+            }
+
+            if (origin == "read-only")
+            {
+                File.SetAttributes(active, FileAttributes.ReadOnly);
+            }
+
+            folder.CreationTimeUtc = DateTime.UtcNow.AddDays(-30);
+            for (var i = 0; i < 10; i++)
+            {
+                File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(root, "run-" + Guid.NewGuid().ToString("N"))).FullName, ".kimi-test-run"), "1");
+            }
+
+            using (origin.StartsWith("held", StringComparison.Ordinal) ? new FileStream(active, FileMode.Open, FileAccess.ReadWrite, origin == "held" ? FileShare.Delete : FileShare.None) : null)
+            {
+                TestResultStore.Prune(root);
+            }
+
+            Assert.Equal((stays, stays ? 11 : 10), (Directory.Exists(folder.FullName), Directory.GetDirectories(root).Length));
+            if (origin == "read-only")
+            {
+                File.SetAttributes(active, FileAttributes.Normal);
+            }
+        }
+
+        // A run that cannot store its result leaves its `.active`, held by nobody, and no mark, so that a later run prunes the folder as a killed
+        // run's: a folder stands in the result file's place, made at the build's last line. Fail-before: no `.active` and no mark, so it stayed for
+        // good. A run that stores it leaves the mark alone (TestRecordsEachIndependentFaultOfItsResultStep's run row). No production seam.
+        [Fact]
+        public async Task ARunThatCannotStoreItsResultLeavesItsActiveFile()
+        {
+            Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
+            Assert.SkipUnless(TargetProfile.Host == TargetProfile.Windows, "The run needs a host that runs the Windows target.");
+            var input = WriteTests(Path.Combine(this.directory, "A", "A.kimiproj"), string.Empty);
+            var results = Path.Combine(this.directory, "A", "bin", "test-results");
+            var console = new DiagnosticContractTest.DiagnosticConsole
+            {
+                LineAction = ("Built: ", () => Directory.CreateDirectory(Path.Combine(Assert.Single(Directory.GetDirectories(results)), "result.json"))),
+            };
+            var kimigayo = new Kimigayo(console);
+            using var stdout = new StringWriter();
+            var (exit, _) = await Test(new TestCommand(kimigayo, new Solution(kimigayo)), [input], stdout, TestContext.Current.CancellationToken);
+
+            Assert.Equal(3, exit);
+            Assert.StartsWith("Result persistence failed: ", Assert.Single(Entries(console.Text)), StringComparison.Ordinal);
+            var run = Assert.Single(Directory.GetDirectories(results));
+            Assert.False(File.Exists(Path.Combine(run, ".kimi-test-run")));
+            Assert.True(File.Exists(Path.Combine(run, ".active")));
+            Directory.SetCreationTimeUtc(run, DateTime.UtcNow.AddDays(-30));
+            for (var i = 0; i < 10; i++)
+            {
+                File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(results, "run-" + Guid.NewGuid().ToString("N"))).FullName, ".kimi-test-run"), "1");
+            }
+
+            TestResultStore.Prune(results);
+            Assert.False(Directory.Exists(run));
         }
 
         // IMPL 20.6.4: a cancelled run returns 130, the first applicable code, on every path, decided once by the result step before the

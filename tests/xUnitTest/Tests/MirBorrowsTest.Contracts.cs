@@ -650,7 +650,7 @@ public sealed partial class MirBorrowsTest
             """));
     }
 
-    // A requirement is asked for a key of a bag that the caller knows: the item is no projection there, but the key's Type, so this rule tells nothing (PLAN G<n>: an implementation may give back one of the
+    // A requirement is asked for a key of a bag that the caller knows: the item is no projection there, but the key's Type, so this rule tells nothing (PLAN G4341: an implementation may give back one of the
     // bag's all the same). With the result written as the item the caller is told.
     [Theory]
     [InlineData("Option<K>", "")]
