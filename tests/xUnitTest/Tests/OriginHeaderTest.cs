@@ -95,7 +95,9 @@ public class OriginHeaderTest
     [InlineData("func f {origin a} (x: ref/Array<ref{a}/i32>) -> isize\n    func g(a: ref/i32) -> ref{a}/i32 => a\n    let n: i32 = 1\n    _ = g(n)\n    return x.length", "1:16 an omitted Origin is new for each call too", "func f(x: ref/Array<ref/i32>) -> isize\n    func g(a: ref/i32) -> ref{a}/i32 => a\n    let n: i32 = 1\n    _ = g(n)\n    return x.length")]
     [InlineData("func f {origin a} (x: ref/Array<ref{a}/i32>) -> isize\n    if x.length > 1\n        let n: isize = 1\n        let a = n@ref\n        let z: ref{a}/isize = a\n        return z@follow\n    return x.length", "1:16 an omitted Origin is new for each call too", "func f(x: ref/Array<ref/i32>) -> isize\n    if x.length > 1\n        let n: isize = 1\n        let a = n@ref\n        let z: ref{a}/isize = a\n        return z@follow\n    return x.length")]
     [InlineData("func f<s/T> {origin a} (x: s{a}/i32, y: s/T) -> i32\n    s is ref or uniq\n    return x@follow", "1:21 an omitted Origin is new for each call too", "func f<s/T>(x: s/i32, y: s/T) -> i32\n    s is ref or uniq\n    return x@follow")]
+    [InlineData("func f<T is ref{a}/i32 and Copy> {origin a} (v: T, y: ref{a}/i32) -> ref{a}/i32 => y", "1:42 the Name y says this Origin: {y}", "func f<T is ref{y}/i32 and Copy>(v: T, y: ref/i32) -> ref{y}/i32 => y")]
     [InlineData("func f {origin a} (x: i32) -> i32\n    let y: Option<ref{a}/i32> = .None\n    return x", "1:16 a stands in no input and not in the result", null)]
+    [InlineData("func f<T is ref{a}/i32> {origin a} (x: T) -> i32 => 0", "1:33 a stands in no input and not in the result", null)]
     [InlineData("struct Bag {origin s}\n    public let n: i32\n    public init {origin o} (n: i32)\n        s outlives o\n        self.n = n", "3:25 o stands in no input and not in the result", null)]
     public void ANameThatTheSignatureDoesNotNeedIsAnError(string source, string record, string? text)
     {
@@ -124,6 +126,7 @@ public class OriginHeaderTest
     [InlineData("struct S {origin s}\n    let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n    public func f {origin o} (self: ref/Self, x: Self{o}) -> i32 => x.v@follow")]
     [InlineData(Lens + "func f<L> {origin a} (x: L.(Lens).Out{a}, n: i32) -> i32\n    L is Lens\n    return n")]
     [InlineData("contract Source\n    associate Item\n" + Lens + "func f<T> {origin k} (x: ref/T, y: Option<ref{k}/i32>) -> i32\n    T is Source\n    T.(Source).Item is Cursor{k}\n    return 0")]
+    [InlineData("func f<T is ref{a}/i32> {origin a} (x: T, y: Option<ref{a}/i32>) -> i32 => 0")]
     [InlineData("func f {origin a} (x: (ref/Array<ref{a}/i32>) -> i32, y: () -> Option<ref{a}/i32>) -> i32 => 0")]
     [InlineData("func f {origin a} (x: ref/Array<(Array<ref{a}/i32>) -> i32>) -> i32 => 0")]
     public void ANameThatNothingElseSaysStands(string source) => Assert.Equal(string.Empty, Records(source));
@@ -170,6 +173,7 @@ public class OriginHeaderTest
 
     [Theory]
     [InlineData("func f<T> {origin a, origin b} (x: ref/ref{a}/T, y: ref/ref{b}/T) -> ref{a and b}/T => x@follow")]
+    [InlineData("func f<T is Copy and Owned> {origin a} (x: ref{a}/T, y: ref{a}/T) -> ref{a}/T => x")]
     [InlineData("struct Bag\n    public init {origin o} (list: ref/ref{o}/i32, p: ref{o}/i32) => ()")]
     [InlineData("contract K\n    func f {origin a} (self: ref/Self, x: ref/ref{a}/i32) -> ref{a}/i32")]
     [InlineData("struct S\n    public computed n: i32\n        get(self: ref/Self) => 0\n        set {origin v} (self: uniq/Self, value: (ref{v}/i32, ref{v}/i32)) => ()")]

@@ -30,6 +30,16 @@ internal sealed class KnownFiles
 
         this.last = state;
         var (changes, told) = (state.Since(this.states).ToArray(), named.ToHashSet());
+
+        // A listing names files that nobody read, as where the project's settings are refused: what was known of them stays, also that they were not there.
+        foreach (var file in state.States.Values.SelectMany(static x => x.Names ?? []).Select(SourceIdentity.FromPath).Where(x => state.StateOf(x) is null))
+        {
+            if (Snapshot.StateOf(this.states, file) is { } known)
+            {
+                this.states[InputKey.File(file)] = known;
+            }
+        }
+
         foreach (var (key, input) in state.States.Where(static x => x.Key.Kind == InputKind.File || x.Value.Names is not null))
         {
             this.states[key] = input; // A listing that failed says nothing of its files.

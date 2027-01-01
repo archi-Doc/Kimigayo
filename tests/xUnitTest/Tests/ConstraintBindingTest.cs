@@ -14,6 +14,8 @@ public class ConstraintBindingTest
     // Declarations a row adds after S: a nested generic B, and Containers with an Origin header for a qualifier with Origin braces.
     private const string BoundSubjects = "struct A\n    public struct B<U>\n        public struct C\n            Self is K\n            public init() => ()\nstruct Outer<T> {origin a}\n    public struct Cell\n        Self is K\n        public init() => ()\nstruct Plain {origin a}\n    public struct Cell\n        Self is K\n        public init() => ()\nstruct DO<T> {origin a}\n    Self is HasItem\n    associate HasItem.Item is T\n    public init() => ()\n";
 
+    private const string SlotContracts = "contract Source\n    associate Item\ncontract Other\n    associate Item\ncontract A<K>\n    associate Y\ncontract B<K>\n    associate X\ncontract Keeper<K>\nstruct Cell<K>\n    K is Copy\n    public init() => ()\n";
+
     private const string LateClause = """
         contract Z
             func z(self: ref/Self) -> i32
@@ -178,6 +180,31 @@ public class ConstraintBindingTest
     private const string PutShown = "contract Show<T>\n    func show(self: ref/Self) -> T\ncontract Put<T>\n    func put<U>(self: uniq/Self, u: U)\n        U is Show<T>\n";
     private const string PutGet = Put + "contract Get<T>\n    func get<U>(self: ref/Self, u: U) -> T\n        U is T\n";
     private const string Run = "group M\n    public func run";
+
+    // SPEC 8.2.1: a clause on its slot is the Constraint that it is in the body, record by record. `slots` is the header's list, `names` the bare one.
+    [Theory]
+    [InlineData("T is Source and Keeper<T.Item>", "T", "T is Source;T is Keeper<T.Item>", "")]
+    [InlineData("T is Keeper<T.Item> and Source", "T", "T is Keeper<T.Item>;T is Source", "")]
+    [InlineData("T is Copy and Keeper<Cell<T>>", "T", "T is Copy;T is Keeper<Cell<T>>", "")]
+    [InlineData("T is Option<U>, U is Copy", "T, U", "T is Option<U>;U is Copy", "")]
+    [InlineData("T is Keeper<U>, U is Keeper<T>", "T, U", "T is Keeper<U>;U is Keeper<T>", "")]
+    [InlineData("T is ref{o}/U, U", "T, U", "T is ref{o}/U", "")]
+    [InlineData("length is Copy, T", "length, T", "length is Copy", "")]
+    [InlineData("T is Copy and not Copy", "T", "T is Copy;T is not Copy", "InvalidConstraint_Kd")]
+    [InlineData("T is Option<U> and Array<U>, U", "T, U", "T is Option<U>;T is Array<U>", "InvalidConstraint_Kd")]
+    [InlineData("T is Missing and Absent", "T", "T is Missing;T is Absent", "UnresolvedBinding_Kd UnresolvedBinding_Kd")]
+    [InlineData("T is (Source or Copy) and Keeper<T.Item>", "T", "T is (Source or Copy);T is Keeper<T.Item>", "UnresolvedBinding_Kd")]
+    [InlineData("T is Source and Other and Keeper<T.Item>", "T", "T is Source;T is Other;T is Keeper<T.Item>", "AmbiguousBinding_Kd")]
+    [InlineData("T is A<T.X> and B<T.Y>", "T", "T is A<T.X>;T is B<T.Y>", "UnresolvedBinding_Kd UnresolvedBinding_Kd")]
+    [InlineData("T is Equatable and Copy", "T", "T is Equatable;T is Copy", "NoApplicableOverload_Kd", "func use(s: ref/string, i: ref/i32) -> i32 => f(s, i) + f(i, i)\n")]
+    public void AClauseOnItsSlotSaysWhatItSaysInTheBody(string slots, string names, string clauses, string codes, string use = "")
+    {
+        var onSlots = Check($"func f<{slots}>(x: ref/T, o: ref/i32) -> i32 => 1\n");
+        Assert.Equal(Check($"func f<{names}>(x: ref/T, o: ref/i32) -> i32\n    {clauses.Replace(";", "\n    ")}\n    return 1\n"), onSlots);
+        Assert.Equal(codes, onSlots);
+
+        string Check(string function) => string.Join(' ', DiagnosticCorpus.Check(SlotContracts + function + use + "public func main() => Console.writeLine(\"ok\")\n").Diagnostics.Select(static x => x.Code));
+    }
 
     // The owner's O-44: a conformance reads no signature's formation, so a declaration that fails after the bodies keeps its own record and fails
     // no conformance naming it. LateAssociated's goes through the binding's own formation (R7-V5's S3). DECISIONS Q13 for the removed records.

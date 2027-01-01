@@ -89,8 +89,7 @@ func inc(value: i32) -> i32 => value + 1
 func label(x: string, y: string = Text.toString(x)) => ()  // Borrows x; y is independent.
 func bad(x: string, y: string = x) => ()                   // Error: a default cannot Move x.
 func erased(action: (i32) -> i32 = inc) => ()              // Valid: inc is erased.
-func run<F>(action: F = inc)                               // Error: inc's Type is not every such F.
-    F is Callable<(i32) -> i32>
+func run<F is Callable<(i32) -> i32>>(action: F = inc)     // Error: inc's Type is not every such F.
     return
 ```
 
@@ -112,7 +111,7 @@ func laterParameter(a: ref/i32, k: i32 = label w: do
 
 A function declared directly in a struct or enum, or a Contract function requirement, is an **instance function** exactly when one parameter's internal Name is `self`; otherwise it is a **Type function**. At most one parameter has the internal Name `self`: the receiver. It may stand at any position after the task slot ([§24.2.1](24-suspension-and-asynchronous-tasks.md#2421-form)) and has neither an `as` clause nor a default.
 
-The receiver's normalized Type is `S/Self` for one concrete Semantics `S` other than `raw`: `Self`, `ref/Self`, `uniq/Self`, `obj/Self`, `rc/Self`, `arc/Self`, `objref/Self` or `objuniq/Self`, under the ordinary Type formation rules (object Semantics need `Self` to be an ObjectPayload). Origin braces follow the ordinary parameter rules. Any other receiver Type is an error: `raw/Self`, a generic Semantics `s/Self` whether or not `s` is constrained, extra reference layers such as `ref/(ref/Self)`, or another target. Virtual functions use object-borrow receivers ([§6.4.1](06-declarations-and-containers.md#641-declarations)).
+The receiver's normalized Type is `S/Self` for one concrete Semantics `S` other than `raw`: `Self`, `ref/Self`, `uniq/Self`, `obj/Self`, `rc/Self`, `arc/Self`, `objref/Self` or `objuniq/Self`, under the ordinary Type formation rules (object Semantics need `Self` to be an ObjectPayload). Origin braces follow the ordinary parameter rules. Any other receiver Type is an error: `raw/Self`, a generic Semantics `s/Self` whether or not `s` is constrained, extra reference layers such as `ref/(ref/Self)`, or another target. Virtual functions use object-borrow receivers ([§6.4.1](06-declarations-and-containers.md#641-declarations)). In an open struct, [§12.7](12-expressions.md#127-exclusive-receivers-of-open-structs) limits what a `uniq/Self` body does with the whole of `self`.
 
 Every other function (at the source root, local, or in a group or rootgroup) has no receiver: a parameter whose internal Name is `self` is an ordinary parameter there. The enclosing function's contextual `self` is not visible inside a local named function, which captures nothing.
 
@@ -161,7 +160,7 @@ In `receiver.method(arguments)`, the receiver is evaluated and acquired first an
 
 A pair layer ([§13.5.5](13-operators-and-assignment.md#1355-follow)) on the path is followed like a borrow value; through it a by-value receiver gets only the value read of a read Type.
 
-The call is an error unless, in order: (1) the supplied operation is legal under its explicit rules (static storage, generic Semantics, shared-only `rc`/`arc`, Property permissions, getter-result storage, exclusive acquisition: [§15.2.3](15-ownership-and-lifetime-analysis.md#1523-static-and-owned), [§8.14](08-generics-constraints-and-contracts.md#814-generic-access-effects), [§13.5.5](13-operators-and-assignment.md#1355-follow), [§11.2](11-properties.md#112-standard-access), [§11.5](11-properties.md#115-getter-results), [§15.1.5](15-ownership-and-lifetime-analysis.md#1515-access-operations-and-acquisition)); (2) the path's receiver compatibility holds: on a value-kind path the complete Type fits the required Type; object-borrow and base-projection paths follow [§12.6](12-expressions.md#126-object-member-calls), [§12.7](12-expressions.md#127-object-receiver-compatibility) and [§9.6.1](09-names-signatures-and-access.md#961-base-subobject-receiver-projection), so `objuniq/T` satisfies `uniq/Self` by the path rule, not by conversion; (3) after selection, a protected object borrow or base projection is ObjectCallCompatible Proven ([§12.7](12-expressions.md#127-object-receiver-compatibility)), and a missing proof never reselects.
+The call is an error unless, in order: (1) the supplied operation is legal under its explicit rules (static storage, generic Semantics, shared-only `rc`/`arc`, Property permissions, getter-result storage, exclusive acquisition: [§15.2.3](15-ownership-and-lifetime-analysis.md#1523-static-and-owned), [§8.14](08-generics-constraints-and-contracts.md#814-generic-access-effects), [§13.5.5](13-operators-and-assignment.md#1355-follow), [§11.2](11-properties.md#112-standard-access), [§11.5](11-properties.md#115-getter-results), [§15.1.5](15-ownership-and-lifetime-analysis.md#1515-access-operations-and-acquisition)); (2) the path's receiver compatibility holds: on a value-kind path the complete Type fits the required Type; object-borrow and base-projection paths follow [§12.6](12-expressions.md#126-object-member-calls) and [§9.6.1](09-names-signatures-and-access.md#961-base-subobject-receiver-projection), so `objuniq/T` satisfies `uniq/Self` by the path rule, not by conversion.
 
 A failed check never falls back to another acquisition, so a Copy is never modified and discarded. Writing the table's operation explicitly means the same; a different one means what it says (`tasks@uniq.length` lends `tasks` exclusively, then reads it). In a chain, each call acquires the previous result by the table.
 
@@ -267,17 +266,14 @@ func record<T>(value: T, code: i32) -> (T, i32) => (value@move, code)
 func record<T>(value: T, name: string) -> (i64, T) => (0, value@move)
 let entry = record([1, 2], 0)  // (Array<i32>, i32): both candidates bind T from the same literal.
 
-func put<T>(value: T, at: i32) -> ()
-    T is PrimitiveInteger
+func put<T is PrimitiveInteger>(value: T, at: i32) -> ()
     return ()
 func put<T>(value: T, at: string) -> () => ()
 // n: ref/i32. put(n, "a") is an Error: T = i32 in one, ref/i32 in the other. put(n@follow, "a") binds i32 in both.
 
-func largest<T>(a: T, b: T) -> T
-    T is PrimitiveInteger
+func largest<T is PrimitiveInteger>(a: T, b: T) -> T
     return if a > b => a else => b
-func largest<T>(a: T, b: T, c: T) -> T
-    T is PrimitiveInteger
+func largest<T is PrimitiveInteger>(a: T, b: T, c: T) -> T
     return largest(largest(a, b), c)
 let top = largest(3, 7, 5)     // The second: a and b are themselves the common sources.
 
@@ -297,16 +293,16 @@ If these constructors also took a second parameter, `witness: Tag<T>` before `co
 
 The indented body of a function, constructor, destructor or accessor begins with a **leading region**: the longest leading sequence of unparenthesized Constraint Clauses ([§8.2](08-generics-constraints-and-contracts.md#82-constraints-and-requirement-expressions); each with its indented Callable effect list, [§8.11.4](08-generics-constraints-and-contracts.md#8114-callable-effect-bounds)), Origin clauses ([§15.3.3](15-ownership-and-lifetime-analysis.md#1533-declaration-attached-relations)) and, in an original virtual function only, effect items ([§8.11.1](08-generics-constraints-and-contracts.md#8111-declarations)), in any order. Blank lines and comments do not end it; a parenthesized test such as `(value is Dog)` is an executable item and ends it; items inside compile-time directives count by their own kinds, in every arm ([§19.4](19-compile-time-directives.md#194-excluded-syntax)). A later Constraint Clause whose subject is rooted in a generic parameter is a misplaced-Constraint error, and any other later one is an executable item; an Origin clause or an effect item elsewhere is an error. An accessor's leading region may hold only Origin clauses; a destructor body has no leading region items.
 
-Each subject is rooted in a generic parameter of the function or of the declaring Type. A subject is rooted in a generic parameter when it names that parameter or is an associated projection ([§8.5](08-generics-constraints-and-contracts.md#85-associated-types)) whose projection chain's base names it: `U.(C).X` and `U.(C).X.(D).Y` are rooted in `U`, while `Box<U>.(C).X` and `(U, i32).(C).X` are rooted in no parameter, since a projection of a constructed Type is that Type's conformance binding ([§8.2.3](08-generics-constraints-and-contracts.md#823-type-identity-and-identity-premises)) and a premise on it would re-spell a premise on the binding. The signature, including the result Type, may rely on the leading Constraints; identity premises follow [§8.2](08-generics-constraints-and-contracts.md#82-constraints-and-requirement-expressions). Function requirements have their own indented region ([§8.4.2](08-generics-constraints-and-contracts.md#842-function-requirements)).
+Each subject is rooted in a generic parameter of the function or of the declaring Type. A subject is rooted in a generic parameter when it names that parameter or is an associated projection ([§8.5](08-generics-constraints-and-contracts.md#85-associated-types)) whose projection chain's base names it: `U.(C).X` and `U.(C).X.(D).Y` are rooted in `U`, while `Box<U>.(C).X` and `(U, i32).(C).X` are rooted in no parameter, since a projection of a constructed Type is that Type's conformance binding ([§8.2.3](08-generics-constraints-and-contracts.md#823-type-identity-and-identity-premises)) and a premise on it would re-spell a premise on the binding. The signature, including the result Type, may rely on the function's Constraints; identity premises follow [§8.2](08-generics-constraints-and-contracts.md#82-constraints-and-requirement-expressions). Function requirements have their own indented region ([§8.4.2](08-generics-constraints-and-contracts.md#842-function-requirements)).
 
 Every generic argument at a call must satisfy the clauses, and the body may rely on them. Constraints are not part of the Signature: declarations that differ only in Constraints conflict.
 
 A member function or constructor whose clauses constrain a generic parameter of its declaring Type is a **conditional member**. Its premise is those clauses and any enclosing `when` condition, with the receiver's or qualifier's Type arguments substituted, and it decides applicability as in [§8.8.2](08-generics-constraints-and-contracts.md#882-verification-and-use): a Refuted premise makes the member inapplicable without changing lookup, a premise error of its identity atoms ([§8.2.3](08-generics-constraints-and-contracts.md#823-type-identity-and-identity-premises)) is reported at the member, and a generic caller must prove the premise. A conditional member needs no target Contract and grants no conformance.
 
 ```kimi
-func pick<T>(a: ref/T, b: ref/T) -> ref{a}/T
+func pick<T is Iterator>(a: ref/T, b: ref/T) -> ref{a}/T
     b outlives a
-    T is Copy                         // Still in the leading region.
+    T.Item is Copy                    // Still in the leading region.
     return a
 
 struct Box<E>
@@ -498,8 +494,7 @@ struct H {origin q}
 contract Reads
     func read(self: ref/Self) -> i32
 
-func later<T>(x: T) -> () -> i32
-    T is Reads
+func later<T is Reads>(x: T) -> () -> i32
     return func [x@move] () => x.read()                                    // Error: the capture has the Type T, which is not proven Owned.
 
 func reversed<T>(order: (ref/T, ref/T) -> i32) -> (ref/T, ref/T) -> i32

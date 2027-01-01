@@ -203,6 +203,10 @@ internal enum BindingRequirement : byte
 
     // SPEC 7.2.3 (O-563 (a)): a default's bare Move of a preceding argument.
     DefaultArgumentMove,
+
+    // SPEC 12.7 (the owner's O-982 (A)): the body of a `uniq/Self` receiver of an open struct uses the whole of `self` exclusively only to
+    // reach a part of it or as a receiver.
+    WholeReceiverUse,
 }
 
 /// <summary>

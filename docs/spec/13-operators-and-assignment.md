@@ -123,8 +123,7 @@ var total = a + 2.0 * a // LeftMultipliable<f64>, then Addable<Vec2>.
 total += total          // Both operands are shared borrows; no Copy is needed.
 // let b = a * 2.0      // Error: Vec2 has no Multipliable<f64>.
 
-func sumPair<T>(left: ref/T, right: ref/T) -> T
-    T is Addable<T>
+func sumPair<T is Addable<T>>(left: ref/T, right: ref/T) -> T
     T.(Addable<T>).Output is T
     let add = T.added   // A Function Item.
     return add(left, right)
@@ -152,12 +151,10 @@ On the fixed provider, the applicable conformances are checked for eligibility a
 
 ```kimi
 // Vec2 as in the previous example (Addable<Vec2>, LeftMultipliable<f64>); func make<T>() -> T; func none<U>() -> Option<U>.
-func sum<T>(a: T, b: T) -> T
-    T is PrimitiveInteger and Addable<T>
+func sum<T is PrimitiveInteger and Addable<T>>(a: T, b: T) -> T
     return a + b          // Built-in route: operands are read as values.
 
-func addNone<T>(a: T) -> T
-    T is PrimitiveInteger and Addable<Option<i32>>
+func addNone<T is PrimitiveInteger and Addable<Option<i32>>>(a: T) -> T
     T.(Addable<Option<i32>>).Output is T
     return a + none()     // Contract route: the premise fixes it first, and Option<i32> guides none (U = i32).
 
@@ -355,11 +352,10 @@ let child = r@follow@uniq // Exclusive Reborrow of number through r.
 | `objuniq/T`, also through a `let` slot | Exclusive within the borrow |
 | `rc/T`, `arc/T`, `objref/T`, or any shared path | Shared only |
 
-These permissions also govern View borrows, upcasts and implicit receiver borrows; open Views keep their own rules ([§12.7](12-expressions.md#127-object-receiver-compatibility)). A Borrow whose lending point lies in an object reached through an `obj`, `rc` or `arc` handle keeps its Loan, in its own mode, on an access path through that handle Place with no dereference between ([§15.6.2](15-ownership-and-lifetime-analysis.md#1562-place-overlap-and-conflicts)): while it is live, that handle cannot be Moved, replaced, exclusively borrowed or destroyed ([§16.3.3](16-scope-exit-and-destruction.md#1633-handles-and-object-release)), though a shared Borrow permits reading and cloning it. Through an `objref` or `objuniq` handle, a borrow, the Borrow carries that handle's Loans, which keep the owning handle in place; replacing or destroying the borrow handle releases nothing, and assigning it, when it is a Move Path, ends the child Loans whose access paths it exactly prefixes ([§15.6.3](15-ownership-and-lifetime-analysis.md#1563-reborrowing-and-region-splitting)).
+These permissions also govern View borrows, upcasts and implicit receiver borrows; open Views keep their own rules ([§12.6](12-expressions.md#126-object-member-calls)). A Borrow whose lending point lies in an object reached through an `obj`, `rc` or `arc` handle keeps its Loan, in its own mode, on an access path through that handle Place with no dereference between ([§15.6.2](15-ownership-and-lifetime-analysis.md#1562-place-overlap-and-conflicts)): while it is live, that handle cannot be Moved, replaced, exclusively borrowed or destroyed ([§16.3.3](16-scope-exit-and-destruction.md#1633-handles-and-object-release)), though a shared Borrow permits reading and cloning it. Through an `objref` or `objuniq` handle, a borrow, the Borrow carries that handle's Loans, which keep the owning handle in place; replacing or destroying the borrow handle releases nothing, and assigning it, when it is a Move Path, ends the child Loans whose access paths it exactly prefixes ([§15.6.3](15-ownership-and-lifetime-analysis.md#1563-reborrowing-and-region-splitting)).
 
 ```kimi
-func borrowPayload<T>(source: objref/T) -> ref{source}/T
-    T is Sealed and ObjectPayload
+func borrowPayload<T is Sealed and ObjectPayload>(source: objref/T) -> ref{source}/T
     return source@follow@ref
 ```
 

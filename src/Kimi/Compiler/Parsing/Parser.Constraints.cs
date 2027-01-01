@@ -8,8 +8,8 @@ namespace Kimi.Compiler;
 
 #pragma warning disable SA1202 // Parsing helpers are grouped by syntax.
 
-// Constraint clauses (SPEC 8.2, Appendix F.6): `subject is requirement` in a `when` list, a function's Constraint prefix and an associated
-// Type's specification, with the lookahead that tells a Constraint from an expression statement (SPEC 7.5).
+// Constraint clauses (SPEC 8.2, Appendix F.6): `subject is requirement` in a `when` list, a function's Constraint prefix, on a Type slot of a
+// header and in an associated Type's specification, with the lookahead that tells a Constraint from an expression statement (SPEC 7.5).
 // Input: a reader at the subject, or at an item whose start the lookahead classifies. Output: an IsKoto; the lookahead consumes nothing.
 // Invariants: a Constraint a part of which failed stays a recovery, so Binding judges none of its parts; a complete requirement
 // that its production does not admit is the recovery alone, so Binding checks the subject and each operand (DIAGNOSTICS.md §4.3).
@@ -124,10 +124,40 @@ public static partial class Parser
             reader.CodeContext.RecordRecovery(name, rejected);
         }
 
-        return RecoverUngroupedNegation(ref reader, FinishConstraint(ref reader, name, lastError, finishLine: false));
+        var ends = reader.CurrentTokenKind == TokenKind.Is;
+        var constraint = RecoverUngroupedNegation(ref reader, FinishConstraint(ref reader, name, lastError, finishLine: false));
+        if (!ends)
+        {
+            reader.SkipLine(); // No production derives the line behind the head, where the "is" was expected.
+        }
+
+        return constraint;
     }
 
-    /// <summary>Judges the IsRequirement of a ConstraintClause or an associated Type's item (SPEC 8.2.2, F.6.2): <c>is not</c> takes one
+    /// <summary>Parses a Type slot's requirement at its <c>is</c> (SPEC F.5, 8.2.1): one Constraint Clause for each operand of its top <c>and</c>,
+    /// as lines of a body would write them, since a conjunction supplies each of its parts (SPEC 8.3.2).</summary>
+    /// <param name="reader">The token reader positioned at <c>is</c>.</param>
+    /// <param name="slot">The slot, the subject of each clause.</param>
+    /// <param name="constraints">The list that takes the clauses, each spanning its own part; a requirement that failed stays whole.</param>
+    private static void ParseSlotConstraints(ref TokenReader reader, GenericParameterKoto slot, List<IsKoto> constraints)
+    {
+        var whole = RecoverUngroupedNegation(ref reader, FinishConstraint(ref reader, new IdentifierNameKoto(slot, slot.Identifier), reader.Diagnostic.LastError, finishLine: false));
+        var requirement = whole.Right;
+        var first = constraints.Count;
+        if (reader.CodeContext.RecoveryCause(whole) is null && reader.CodeContext.RecoveryCause(requirement) is null)
+        {
+            for (; requirement is BinaryKoto { Akind: KotoKind.And } both; requirement = both.Left)
+            {
+                constraints.Insert(first, new(ref reader, both.Right.Span, new IdentifierNameKoto(slot, slot.Identifier), both.Right) { IsSlotConstraint = true });
+            }
+        }
+
+        whole = ReferenceEquals(requirement, whole.Right) ? whole : new(ref reader, SourceSpan.FromBounds(slot.Span.Start, requirement.Span.End), whole.Left, requirement);
+        whole.IsSlotConstraint = true;
+        constraints.Insert(first, whole);
+    }
+
+    /// <summary>Judges the IsRequirement of a ConstraintClause, a Type slot or an associated Type's item (SPEC 8.2.2, F.6.2): <c>is not</c> takes one
     /// requirement, so an <c>and</c> or <c>or</c> after it at its level leaves two groupings open, and the record offers both. The parts of a
     /// ConditionalConformance have productions of their own (<see cref="ParseConformanceConditions"/>).</summary>
     /// <param name="reader">The token reader after the Constraint.</param>
@@ -287,7 +317,8 @@ public static partial class Parser
                 reader.CurrentTokenKind is TokenKind.Invalid or
                 TokenKind.Separator or
                 TokenKind.EndBlock or
-                TokenKind.CloseParenthesis)
+                TokenKind.CloseParenthesis ||
+                IsTypeClose(reader.CurrentTokenKind))
             {
                 reader.Expect(SyntaxForm.Expression);
                 return reader.NewErrorKoto();

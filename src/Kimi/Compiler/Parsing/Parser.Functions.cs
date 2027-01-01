@@ -103,18 +103,19 @@ public static partial class Parser
         var context = reader.TakeContext();
         var captures = form == FunctionForm.Expression && reader.CurrentTokenKind == TokenKind.OpenBracket ? ParseCaptures(ref reader) : null;
         var methodToken = reader.CurrentToken;
-        if (!TryParseFunctionName(ref reader, form, out var methodName))
+        if (!TryParseFunctionName(ref reader, form, out var methodName, out var nameSpan))
         {
             return Omitted(ref reader, form);
         }
 
         // The header's form selects the list's production: a specialization's TypeArguments, else GenericParameters (SPEC F.6.3).
         List<TypeKoto>? genericArguments = null;
+        List<IsKoto>? slotConstraints = null;
         if (reader.CurrentTokenKind == TokenKind.LessThan)
         {
             genericArguments = form == FunctionForm.Specialization
                 ? ParseSpecializationArguments(ref reader)
-                : ParseGenericParameters(ref reader, allowLength: true);
+                : ParseGenericParameters(ref reader, out slotConstraints, allowLength: true);
         }
 
         var originHeader = ParseSignatureHeader(ref reader);
@@ -152,6 +153,11 @@ public static partial class Parser
             IsSpecialization = form == FunctionForm.Specialization,
         };
         functionKoto.SetCaptures(captures);
+        for (var i = 0; i < slotConstraints?.Count; i++)
+        {
+            functionKoto.AddTypeConstraint(slotConstraints[i]);
+        }
+
         functionKoto.SetOriginHeader(originHeader);
         RestHeader(ref reader, originHeader, list.Lost);
         if (form == FunctionForm.Expression)
@@ -163,7 +169,6 @@ public static partial class Parser
         }
         else
         {
-            reader.Document(functionKoto, functionKoto.Span.End, context.AttributeKoto);
             reader.Hover(functionKoto, methodToken.Span);
         }
 
@@ -215,9 +220,14 @@ public static partial class Parser
         {
             reader.ReportMisplacedAttributes();
         }
-        else if (reader.CurrentTokenKind != TokenKind.EqualsGreaterThan)
+        else
         {
-            reader.ExpectLineEnd(bodyMayFollow: true);
+            if (reader.CurrentTokenKind != TokenKind.EqualsGreaterThan)
+            {
+                reader.ExpectLineEnd(bodyMayFollow: true);
+            }
+
+            reader.Declare(functionKoto, nameSpan, functionKoto.Span.End, context.AttributeKoto, genericArguments);
         }
 
         return functionKoto;
@@ -238,7 +248,7 @@ public static partial class Parser
     /// Reads the Name of a function declaration, <c>init</c> of a constructor, or the omitted Name of a function expression; a
     /// qualified Name is read in full and reported. A failed Name ends the header, which the caller then skips with its body.
     /// </summary>
-    private static bool TryParseFunctionName(ref TokenReader reader, FunctionForm form, [NotNullWhen(true)] out string? name)
+    private static bool TryParseFunctionName(ref TokenReader reader, FunctionForm form, [NotNullWhen(true)] out string? name, out SourceSpan span)
     {
         // An attribute precedes the declaration (SPEC 6.7); one before the Name, or before a function expression's parameter
         // list, is reported and the header continues after it.
@@ -248,6 +258,7 @@ public static partial class Parser
         }
 
         var token = reader.CurrentToken;
+        span = token.Span;
         if (form == FunctionForm.Expression && token.Kind is TokenKind.OpenParenthesis or TokenKind.OpenBrace)
         {
             name = string.Empty;
@@ -267,7 +278,7 @@ public static partial class Parser
             reader.Advance();
             name = "init";
         }
-        else if (!reader.TryReadName(out name, out _))
+        else if (!reader.TryReadName(out name, out span))
         {
             return false;
         }
@@ -275,13 +286,14 @@ public static partial class Parser
         while (reader.TryConsume(TokenKind.Dot))
         {
             reader.Unexpected(SyntaxForm.QualifiedFunctionName, token.Span);
-            if (!reader.TryReadName(out var memberName, out _))
+            if (!reader.TryReadName(out var memberName, out var member))
             {
                 name = null;
                 return false;
             }
 
             name += "." + memberName;
+            span = SourceSpan.FromBounds(span.Start, member.End);
         }
 
         return true;

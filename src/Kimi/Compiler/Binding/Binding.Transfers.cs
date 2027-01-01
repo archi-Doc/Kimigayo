@@ -12,7 +12,8 @@
 // - Inputs: each module's published Op, Adjust and PlaceShape rows and its nodes; Binding's bare acquisition (BareAcquire); for S4, the
 //   Adjust rule's take of a result source (ChildAdjust) and its targets' by-value fact (AcquiresByValue, Binding.JoinFormation).
 // - Outputs: the failed nodes; whether one failed, after which Check publishes once more and asserts the result.
-// - Invariants: one scan of each module, 0 B, whose only walks are S4's, at a result source published Syntax (its targets outward,
+// - Invariants: one scan of each module, 0 B, which also gives each node to CheckReceiverUse (SPEC 12.7, Binding.ReceiverUses; it fails
+//   none), whose only walks are S4's, at a result source published Syntax (its targets outward,
 //   then its ancestors to the Error); the republication creates no new subject (an InternalInvariant_Kd if it does).
 // - Must not: decide an acquisition (the column's writers and the Adjust rule do) or judge a node Binding failed before (its row is Error).
 
@@ -74,7 +75,13 @@ public sealed partial class Binding
             var nodes = this.pass[i].Syntax.Nodes;
             for (var id = 1; id < nodes.Length; id++)
             {
-                if (nodes[id] is not { } node || this.TransferFailure(node) is not (var failure and not BindingRequirement.None))
+                if (nodes[id] is not { } node)
+                {
+                    continue;
+                }
+
+                this.CheckReceiverUse(node); // SPEC 12.7: over the first publication, whose rows no failure below has replaced yet.
+                if (this.TransferFailure(node) is not (var failure and not BindingRequirement.None))
                 {
                     continue;
                 }

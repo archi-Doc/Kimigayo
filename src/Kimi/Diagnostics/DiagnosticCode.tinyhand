@@ -639,6 +639,11 @@
     Evidence="required:Text"
     Label="a {0} receiver is {2}"
 
+  + Name="WholeReceiverUse_Kd"
+    Category="Language"
+    Message="In an open struct, the self of a uniq/Self body may be a part of a larger object: reach a part of it or call a function on it, never hold or write the whole exclusively"
+    Evidence="use:Enumeration"
+
   + Name="ParameterShapeMismatch_Kd"
     Category="Language"
     Message="Call candidates acquire a corresponding parameter in one mode where the parameter Types overlap; the acquisition mode of this parameter is {0}, that of the corresponding earlier parameter {1}"

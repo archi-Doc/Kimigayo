@@ -11,6 +11,5 @@ func nested(a: ((f64, f64), Key), b: ((f64, f64), Key)) -> bool => a > b
 // A string element is inspected through shared borrows.
 func text(a: (string, i32), b: (string, i32)) -> bool => a != b
 // With T = f64, (nan, 1.0) == (nan, 1.0) is true: the T leaf runs Equatable's NaN-reflexive equals, the f64 leaf IEEE ==.
-func generic<T>(a: (T, f64), b: (T, f64)) -> bool
-    T is Equatable
+func generic<T is Equatable>(a: (T, f64), b: (T, f64)) -> bool
     return a == b

@@ -12,6 +12,30 @@ namespace XunitTest;
 
 public class InheritedConformanceTest
 {
+    // A shelf's entries, and a base that says what they are.
+    private const string Entry = "contract Shelf\n    associate Entry\n";
+    private const string Top = Entry + "    func first(self: ref/Self) -> Self.Entry\nfunc top<S>(s: ref/S) -> S.(Shelf).Entry\n    S is Shelf\n    return s.first()\n";
+    private const string Books = Top + "open struct Books\n    Self is Shelf\n    associate Shelf.Entry is string\n    public init() => ()\n    public func first(self: ref/Self) -> string => \"atlas\"\n";
+    private const string OldBooks = "    public init(): base() => ()\nfunc read(o: ref/Old) -> string => top(o)\n";
+    private const string BoxOfOne = Top + "open struct Box<T>\n    T is Copy\n    Self is Shelf\n    associate Shelf.Entry is T\n    public let item: T\n    public init(item: T) => self.item = item\n    public func first(self: ref/Self) -> T => self.item\nstruct Old<T>: Box<T>\n    T is Copy\n";
+    private const string OldBox = "    public init(item: T): base(item) => ()\nfunc read(o: ref/Old<i32>) -> i32 => top(o)\n";
+    private const string BoxWhenCopy = Entry + "open struct Box<T>\n    public let item: Option<T>\n    public init() => self.item = .None\n    Self is Shelf when T is Copy\n        associate Shelf.Entry is T\n";
+    private const string BaseTwice = "contract Named: Shelf\nopen struct Base\n    Self is Named\n    Self is Shelf\n    associate Shelf.Entry is string\n";
+    private const string Indexed = "contract Indexed<K>\n    associate Element\nopen struct Row\n    Self is Indexed<i32>\n    associate Indexed<i32>.Element is string\nstruct Wide: Row\n    Self is Indexed<i64>\n    associate Indexed<i64>.Element is bool\n";
+    private const string ByKey = "contract HasKey\n    associate Key\n    func key(self: ref/Self) -> Self.Key\ncontract Indexed<K>\n    associate Element\ncontract CopyIndexed<K>: Indexed<K>\n";
+    private const string Keyed = ByKey + "open struct Row\n    Self is HasKey\n    Self is Indexed<Self.(HasKey).Key>\n    associate Indexed<Self.(HasKey).Key>.Element is string\n    public init() => ()\n    public func key(self: ref/Self) -> i32 => 3\n";
+
+    private const string CopiedByKey = ByKey + "open struct Row<T>\n    Self is HasKey\n    Self is Indexed<i32>\n    associate Indexed<i32>.Element is T\n    public init() => ()\n    public func key(self: ref/Self) -> i32 => 3\n" +
+        "struct Short<T>: Row<T>\n    Self is CopyIndexed<Self.(HasKey).Key> when T is Copy\n    public init(): base() => ()\n";
+
+    private const string Shape = "contract Same\n    associate Key\n    func same(self: ref/Self, other: ref/Self) -> bool\nopen struct Shape\n    Self is Same\n    associate Same.Key is i32\n    public init() => ()\n    public func same(self: ref/Self, other: ref/Self) -> bool => true\n";
+
+    private const string ObjectReader = "contract Reader: ObjectPayload\n    func score(self: objref/Self) -> i32\nfunc call<T>(value: objref/T) -> i32\n    T is Reader\n    return value.score()\n";
+    private const string ObjectBase = "open struct Base\n    public init() => ()\n    public virtual func score(self: objref/Self) -> i32 => 1\n";
+    private const string ObjectConforming = "open struct Base\n    Self is Reader\n    public init() => ()\n    public virtual func score(self: objref/Self) -> i32 => 1\n";
+    private const string ObjectShelf = "struct Shelf<T>\n    T is Reader\n    public var items: Array<obj/T>\n    public init() => self.items = []\n";
+    private const string ObjectExclusive = "contract Bumps: ObjectPayload\n    func bump(self: objuniq/Self) -> ()\nfunc up<T>(x: objuniq/T) -> ()\n    T is Bumps\n    x.bump()\n";
+
     private const string InheritedNamesItsBase = """
         contract C
             func m(self: ref/Self, other: ref/Box<B>) -> i32
@@ -306,7 +330,9 @@ public class InheritedConformanceTest
     [InlineData(Bumps + "open struct Base\n    Self is Bumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    public init() => ()\nfunc up<T>(x: uniq/T) -> ()\n    T is Bumps\n    x.bump()\nvar x = Leaf.init()\nup(x@uniq)\nup(x@uniq)\n", "struct Leaf: |Base")]
     [InlineData(Bumps + "open struct Base\n    Self is Bumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    public init() => ()\nfunc up<T>(x: uniq/T) -> ()\n    T is Bumps\n    x.bump()\nfunc up(x: uniq/Leaf) -> () => ()\nvar x = Leaf.init()\nup(x@uniq)\n", "struct Leaf: |Base")] // Reduction regression: no longer selected past the limit (STATUS).
     [InlineData(Bumps + "open struct Base\n    Self is Bumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    public init() => ()\nstruct Box<T>\n    T is Bumps\n    var item: T\nfunc peek(b: ref/Box<Leaf>) -> () => ()\nvar x = Leaf.init()\n", "struct Leaf: |Base")]
-    [InlineData("contract Reader: ObjectPayload\n    func score(self: objref/Self, bias: i32) -> i32\nopen struct Base\n    Self is Reader\n    public init() => ()\n    public virtual func score(self: objref/Self, bias: i32 = 1) -> i32 => bias\nfunc call<T>(value: objref/T) -> i32\n    T is Reader\n    return value.score(1)\nstruct Leaf: Base\n    public init() : base() => ()\n    override func score(self: objref/Self, bias: i32) -> i32 => base.score(bias) + 1\nlet value = Leaf.init()@obj\n_ = call(value@objref)\n", "struct Leaf: |Base")] // An object receiver projection is the same kind of limit (R1g; it refuted the conformance).
+    [InlineData("contract Reader: ObjectPayload\n    func score(self: objref/Self, bias: i32) -> i32\nopen struct Base\n    Self is Reader\n    public init() => ()\n    public virtual func score(self: objref/Self, bias: i32 = 1) -> i32 => bias\nfunc call<T>(value: objref/T) -> i32\n    T is Reader\n    return value.score(1)\nstruct Leaf: Base\n    public init() : base() => ()\n    override func score(self: objref/Self, bias: i32) -> i32 => base.score(bias) + 1\nlet value = Leaf.init()@obj\n_ = call(value@objref)\n", null)] // PLAN G83: a shared object receiver is projected; an exclusive one is the limit of a value's.
+    [InlineData(ObjectExclusive + "open struct Base\n    Self is Bumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: objuniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    public init() => ()\nvar x = Leaf.init()@obj\nup(x@objuniq)\n", "struct Leaf: |Base")]
+    [InlineData(ObjectExclusive + "open struct Base\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: objuniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    Self is Bumps\n    public init() => ()\nvar x = Leaf.init()@obj\nup(x@objuniq)\n", "|Self is Bumps")]
     public void AnUncomputedExclusiveWitnessIsOneLimitAtItsConformance(string source, string? at)
     {
         var diagnostics = DiagnosticCorpus.Check(source).Diagnostics;
@@ -324,6 +350,40 @@ public class InheritedConformanceTest
         // The limit is published from its recorded cause only; an independent error is still reported.
         var independent = DiagnosticCorpus.Check(source + "let bad: bool = 1\n").Diagnostics;
         Assert.Equal([nameof(DiagnosticCode.TypeMismatch_Kd), nameof(DiagnosticCode.Unsupported_Kd)], independent.Select(static x => x.Code).Order());
+    }
+
+    // SPEC 6.4.5, 8.6.2, 9.6.1 (PLAN G83, G3685): a member of a base implements a requirement with an `objref/Self` receiver for a derived Type that
+    // its own declaration proves Owned: at the call where the conformance is inherited, at the clause where the Type declares it. An
+    // override is no member of its own, a member of its own is not projected, and a `ref/Self` receiver erases nothing. A Type that stores
+    // itself behind the conformance is the located limit there (`circle*`; PLAN G1020); where the Contract asks Owned itself, its Field is unproven, and no
+    // use says that the conformance is refuted (`circle-kept`).
+    [Theory]
+    [InlineData("borrowed", ObjectConforming + "struct Leaf {origin a}: Base\n    public let r: ref{a}/i32\n    public init(r: ref{a}/i32) : base() => self.r = r\nfunc run(n: ref/i32) -> i32\n    let x = Leaf.init(n)@obj\n    return call(x@objref)\n", "UnprovenConstraint_Kd: call(x@objref)")]
+    [InlineData("borrowed-declared", ObjectBase + "struct Leaf {origin a}: Base\n    Self is Reader\n    public let r: ref{a}/i32\n    public init(r: ref{a}/i32) : base() => self.r = r\n", "UnprovenConstraint_Kd: Self is Reader")]
+    [InlineData("borrowed-override", ObjectBase + "struct Leaf {origin a}: Base\n    Self is Reader\n    public let r: ref{a}/i32\n    public init(r: ref{a}/i32) : base() => self.r = r\n    override func score(self: objref/Self) -> i32 => self.r@follow\n", "UnprovenConstraint_Kd: Self is Reader")]
+    [InlineData("borrowed-own", "open struct Base\n    public init() => ()\nstruct Leaf {origin a}: Base\n    Self is Reader\n    public let r: ref{a}/i32\n    public init(r: ref{a}/i32) : base() => self.r = r\n    public func score(self: objref/Self) -> i32 => self.r@follow\nfunc run(n: ref/i32) -> i32\n    let x = Leaf.init(n)@obj\n    return call(x@objref)\n", "")]
+    [InlineData("borrowed-unused", ObjectConforming + "struct Leaf {origin a}: Base\n    public let r: ref{a}/i32\n    public init(r: ref{a}/i32) : base() => self.r = r\n", "")]
+    [InlineData("generic", ObjectConforming + "struct Leaf<T>: Base\n    public let t: T\n    public init(t: T) : base() => self.t = t@move\nfunc run() -> i32\n    let x = Leaf.init(1)@obj\n    return call(x@objref)\n", "UnprovenConstraint_Kd: call(x@objref)")]
+    [InlineData("generic-owned", ObjectConforming + "struct Leaf<T>: Base\n    T is Owned\n    public let t: T\n    public init(t: T) : base() => self.t = t@move\nfunc run() -> i32\n    let x = Leaf.init(1)@obj\n    return call(x@objref)\n", "")]
+    [InlineData("generic-declared", ObjectBase + "struct Leaf<T>: Base\n    Self is Reader\n    public let t: T\n    public init(t: T) : base() => self.t = t@move\n", "UnprovenConstraint_Kd: Self is Reader")]
+    [InlineData("generic-when", ObjectBase + "struct Leaf<T>: Base\n    Self is Reader when T is Owned\n    public let t: T\n    public init(t: T) : base() => self.t = t@move\nfunc run() -> i32\n    let x = Leaf.init(1)@obj\n    return call(x@objref)\n", "")]
+    [InlineData("generic-middle", ObjectConforming + "open struct Middle<T>: Base\n    public let t: T\n    public init(t: T) : base() => self.t = t@move\nstruct Leaf: Middle<i32>\n    public init() : base(1) => ()\nfunc run() -> i32\n    let x = Leaf.init()@obj\n    return call(x@objref)\n", "UnprovenConstraint_Kd: call(x@objref)")]
+    [InlineData("other-self", "contract Pairs: ObjectPayload\n    func with(self: objref/Self, other: objref/Self) -> i32\nopen struct Base\n    Self is Pairs\n    public init() => ()\n    public func with(self: objref/Self, other: objref/Self) -> i32 => 1\nstruct Leaf: Base\n    public init() => ()\nfunc use<T>(value: objref/T) -> i32\n    T is Pairs\n    return value.with(value)\nfunc run() -> i32\n    let x = Leaf.init()@obj\n    return use(x@objref)\n", "NoApplicableOverload_Kd: use(x@objref)")]
+    [InlineData("refuted-when", "contract Named\nstruct Shelf\n    public init() => ()\nopen struct Table<R>\n    Self is Reader when R is Named\n        public func score(self: objref/Self) -> i32 => 1\n    public init() => ()\nstruct Leaf: Table<Shelf>\n    public init() : base() => ()\nstruct Twig<R>: Table<R>\n    R is not Named\n    public init() : base() => ()\n", "")]
+    [InlineData("contradicted-when", "contract Named\nopen struct Table<R>\n    Self is Reader when R is i32\n        public func score(self: objref/Self) -> i32 => 1\n    public init() => ()\nstruct Leaf<R>: Table<R>\n    R is Named\n    R is Owned\n    public init() : base() => ()\n", "")]
+    [InlineData("contradicted-part", "open struct Table<R>\n    Self is Reader when R is Option<i32>\n        public func score(self: objref/Self) -> i32 => 1\n    public init() => ()\nstruct Leaf<V>: Table<Option<V>>\n    V is not i32\n    V is Owned\n    public init() : base() => ()\n", "")]
+    [InlineData("contradicted-parent", "contract Named\ncontract Kept: Reader, Owned\nopen struct Table<R>\n    Self is Kept when R is i32\n        public func score(self: objref/Self) -> i32 => 1\n    public init() => ()\nstruct Leaf<R>: Table<R>\n    R is Named\n    R is Owned\n    public init() : base() => ()\n", "")]
+    [InlineData("circle", ObjectConforming + ObjectShelf + "struct Leaf: Base\n    public var leaves: Shelf<Leaf>\n    public init() : base() => self.leaves = Shelf<Leaf>.init()\nfunc run() -> i32\n    let x = Leaf.init()@obj\n    return call(x@objref)\n", "Unsupported_Kd: Base")]
+    [InlineData("circle-two", ObjectConforming + ObjectShelf + "struct Leaf: Base\n    public var leaves: Shelf<Twig>\n    public init() : base() => self.leaves = Shelf<Twig>.init()\nstruct Twig: Base\n    public var leaves: Shelf<Leaf>\n    public init() : base() => self.leaves = Shelf<Leaf>.init()\nfunc run() -> i32\n    let x = Leaf.init()@obj\n    return call(x@objref)\n", "Unsupported_Kd: Base | Unsupported_Kd: Base")]
+    [InlineData("circle-declared", ObjectBase + ObjectShelf + "struct Leaf: Base\n    Self is Reader\n    public var leaves: Shelf<Leaf>\n    public init() : base() => self.leaves = Shelf<Leaf>.init()\nfunc run() -> i32\n    let x = Leaf.init()@obj\n    return call(x@objref)\n", "Unsupported_Kd: Self is Reader")]
+    [InlineData("circle-none", ObjectConforming + ObjectShelf + "struct Tile<U>: Base\n    public let u: U\n    public init(u: U) : base() => self.u = u@move\nstruct Leaf: Base\n    public var leaves: Shelf<Tile<i32>>\n    public init() : base() => self.leaves = Shelf<Tile<i32>>.init()\nfunc run() -> i32\n    let x = Leaf.init()@obj\n    return call(x@objref)\n", "UnprovenConstraint_Kd: var leaves: Shelf<Tile<i32>> | UnprovenConstraint_Kd: Shelf<Tile<i32>> | UnprovenConstraint_Kd: Shelf<Tile<i32>> | UnprovenConstraint_Kd: Shelf<Tile<i32>>.init()")]
+    [InlineData("circle-borrowed", ObjectConforming + ObjectShelf + "struct Leaf {origin a}: Base\n    public let r: ref{a}/i32\n    public let leaves: Option<rc/Shelf<Leaf{a}>>\n    public init(r: ref{a}/i32) : base()\n        self.r = r\n        self.leaves = .None\n", "UnprovenConstraint_Kd: let leaves: Option<rc/Shelf<Leaf{a}>> | UnprovenConstraint_Kd: Shelf<Leaf{a}>")]
+    [InlineData("circle-kept", "contract Kept: ObjectPayload, Owned\n    func get(self: objref/Self) -> i32\nopen struct Root\n    Self is Kept\n    public init() => ()\n    public func get(self: objref/Self) -> i32 => 1\nstruct Rack<T>\n    T is Kept\n    public var items: Array<obj/T>\n    public init() => self.items = []\nstruct Leaf: Root\n    public var leaves: Rack<Leaf>\n    public init() : base() => self.leaves = Rack<Leaf>.init()\nfunc use<T>(value: objref/T) -> i32\n    T is Kept\n    return value.get()\nfunc run() -> i32\n    let x = Leaf.init()@obj\n    return use(x@objref)\n", "UnprovenConstraint_Kd: var leaves: Rack<Leaf> | UnprovenConstraint_Kd: Rack<Leaf> | UnprovenConstraint_Kd: Rack<Leaf>")]
+    public void AnInheritedObjectReceiverNeedsAnOwnedType(string form, string program, string records)
+    {
+        var source = ObjectReader + program;
+        var actual = string.Join(" | ", DiagnosticCorpus.Check(source, "Library").Diagnostics.Select(x => $"{x.Code}: {source.Substring(x.Span!.Value.Start, x.Span.Value.Length)}"));
+        Assert.True(records == actual, $"{form}: {actual}");
     }
 
     // SPEC 8.3.2, 8.3.3 Limits, 12.7, 23.1.1, 23.1.2 (G1585's guards): a judgment that depends on an OCC-X limit alone is that limit's one
@@ -372,6 +432,19 @@ public class InheritedConformanceTest
         Assert.True(c.Binding.CheckStartup(OutputKind.Application).IsComplete);
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Analyze().IsVerified));
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Generate(TextWriter.Null)));
+        Assert.True(valid);
+    }
+
+    // An heir's line is given to its conformance by the relation of two references, which a warm rebind asks again without storage.
+    [Trait("Purpose", "Allocation")]
+    [Theory]
+    [InlineData(Keyed + "struct Short: Row\n    associate Indexed<i32>.Element is string\n    public init(): base() => ()\n")]
+    [InlineData(CopiedByKey + "    associate Indexed<i32>.Element is T and Copy\n")]
+    public void AnHeirsLineReusesStorage(string source)
+    {
+        var c = CompilationTestHelper.ParseSuccess(source);
+        var valid = c.Bind().IsComplete;
+        Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete));
         Assert.True(valid);
     }
 
@@ -459,6 +532,45 @@ public class InheritedConformanceTest
         var c = CompilationTestHelper.ParseSuccess("contract C\n    associate E\nopen struct Base\n    Self is C\n    associate E is i32\nstruct Derived: Base\n    Self is C\n    associate E is " + associated);
         Assert.Equal(valid, c.Bind().IsComplete);
     }
+
+    // SPEC 8.6.2, 8.5.1: an heir's `associate` line about a binding that it inherits only checks it: the binding must satisfy all of the line under the inherited
+    // conformance's conditions. A line that does not hold is one record at the line, whatever uses the heir.
+    [Theory]
+    [InlineData(Books + "struct Old: Books\n    associate Shelf.Entry is string\n" + OldBooks, "")]
+    [InlineData(Books + "struct Old: Books\n    associate Shelf.Entry is Equatable\n" + OldBooks, "")]
+    [InlineData(Books + "struct Old: Books\n    associate Shelf.Entry is string or i32\n" + OldBooks, "")]
+    [InlineData(Books + "struct Old: Books\n    associate Shelf.Entry is i32\n" + OldBooks, "UnsatisfiedConstraint_Kd Shelf.Entry is i32")]
+    [InlineData(Books + "struct Old: Books\n    associate Shelf.Entry is Copy\n" + OldBooks, "UnsatisfiedConstraint_Kd Shelf.Entry is Copy")]
+    [InlineData(Books + "struct Old: Books\n    associate Shelf.Entry is string and Copy\n" + OldBooks, "UnsatisfiedConstraint_Kd Shelf.Entry is string and Copy")]
+    [InlineData(Books + "open struct Old: Books\n    associate Shelf.Entry is i32\n" + OldBooks + "struct Older: Old\n    associate Shelf.Entry is Copy\n    public init(): base() => ()\n", "UnsatisfiedConstraint_Kd Shelf.Entry is i32|UnsatisfiedConstraint_Kd Shelf.Entry is Copy")]
+    [InlineData(BoxOfOne + "    associate Shelf.Entry is T\n" + OldBox, "")]
+    [InlineData(BoxOfOne + "    associate Shelf.Entry is Copy\n" + OldBox, "")]
+    [InlineData(BoxOfOne + "    associate Shelf.Entry is i32\n" + OldBox, "UnprovenConstraint_Kd Shelf.Entry is i32")]
+    // A Function Type is the same by other Names (8.2.3), not where it lends another input.
+    [InlineData(Entry + "open struct Base\n    Self is Shelf\n    associate Shelf.Entry is {origin a} (ref/Array<ref{a}/i32>) -> ref{a}/i32\nstruct Old: Base\n    associate Shelf.Entry is {origin k} (all: ref/Array<ref{k}/i32>) -> ref{k}/i32\n", "")]
+    [InlineData(Entry + "open struct Base\n    Self is Shelf\n    associate Shelf.Entry is (p: ref/i32) -> ref{p}/i32\nstruct Old: Base\n    associate Shelf.Entry is (first: ref/i32) -> ref{first}/i32\n", "")]
+    [InlineData(Entry + "open struct Base\n    Self is Shelf\n    associate Shelf.Entry is (p: ref/i32, q: ref/i32) -> ref{p}/i32\nstruct Old: Base\n    associate Shelf.Entry is (p: ref/i32, q: ref/i32) -> ref{q}/i32\n", "UnsatisfiedConstraint_Kd Shelf.Entry is (p: ref/i32, q: ref/i32) -> ref{q}/i32")]
+    // Two inherited paths to one Contract are one conformance: one record.
+    [InlineData(Entry + BaseTwice + "struct Old: Base\n    associate Shelf.Entry is string\n", "")]
+    [InlineData(Entry + BaseTwice + "struct Old: Base\n    associate Shelf.Entry is i32\n", "UnsatisfiedConstraint_Kd Shelf.Entry is i32")]
+    // The heir declares a conformance to another bound reference, so this line speaks of the inherited one.
+    [InlineData(Indexed + "    associate Indexed<i32>.Element is string\n", "")]
+    [InlineData(Indexed + "    associate Indexed<i32>.Element is i64\n", "UnsatisfiedConstraint_Kd Indexed<i32>.Element is i64")]
+    // SPEC 8.6.1: Row's key is an i32, so Indexed<Self.(HasKey).Key> and Indexed<i32> are one reference: the line is of the conformance to it, in either spelling, the one that the heir
+    // declares (Copy is its condition's) or else the one that it inherits, and a false line is one record: at the line, or at the conformance declared.
+    [InlineData(Keyed + "struct Short: Row\n    associate Indexed<i32>.Element is string\n    public init(): base() => ()\n", "")]
+    [InlineData(Keyed + "struct Short: Row\n    associate Indexed<i32>.Element is i64\n    public init(): base() => ()\n", "UnsatisfiedConstraint_Kd Indexed<i32>.Element is i64")]
+    [InlineData(Keyed + "struct Short: Row\n    associate Indexed<Self.(HasKey).Key>.Element is i64\n    public init(): base() => ()\n", "UnsatisfiedConstraint_Kd Indexed<Self.(HasKey).Key>.Element is i64")]
+    [InlineData(CopiedByKey + "    associate Indexed<i32>.Element is T and Copy\n", "")]
+    [InlineData(CopiedByKey + "    associate Indexed<i32>.Element is T and Equatable\n", "UnprovenConstraint_Kd Self is CopyIndexed<Self.(HasKey).Key>")]
+    // The inherited conformance's condition gives Copy, and nothing gives Equatable.
+    [InlineData(BoxWhenCopy + "struct Old<T>: Box<T>\n    associate Shelf.Entry is Copy\n    public init(): base() => ()\n", "")]
+    [InlineData(BoxWhenCopy + "struct Old<T>: Box<T>\n    associate Shelf.Entry is Equatable\n    public init(): base() => ()\n", "UnprovenConstraint_Kd Shelf.Entry is Equatable")]
+    // The heir does not inherit the conformance, by the base's condition or by its mapping (`other: ref/Self`), so its line is an error.
+    [InlineData(BoxWhenCopy + "struct Old: Box<string>\n    associate Shelf.Entry is string\n    public init(): base() => ()\n", "UnsatisfiedConstraint_Kd Shelf.Entry is string")]
+    [InlineData(Shape + "struct Circle: Shape\n    public init(): base() => ()\n", "")]
+    [InlineData(Shape + "struct Circle: Shape\n    associate Same.Key is i32\n    public init(): base() => ()\n", "UnsatisfiedConstraint_Kd Same.Key is i32")]
+    public void AnHeirsLineChecksTheBindingThatItInherits(string source, string records) => Assert.Equal(records, Records(source));
 
     // SPEC 8.2.3, 8.6.2, 8.8.2 (PLAN G695): an inherited path whose condition is an identity premise is verified with its Self normalized
     // in its conformance scope, as a declared path is: it is available at an heir, two heirs down, and through a base clause's Type

@@ -469,6 +469,7 @@ public static partial class Parser
         var start = reader.CurrentTokenRange.Start;
         reader.Advance(2); // The caller saw '#' and 'if'.
         var condition = ParseRequiredCompileTimeCondition(ref reader);
+        reader.Written?.Control(start, reader.PreviousSyntaxEnd);
         var invalidHeader = !ExpectCompileTimeHeaderEnd(ref reader);
         var result = CompileTimeConditionEvaluator.Evaluate(reader.CodeContext.Compilation, condition, out var cause);
         var owner = OwningMarker(ref reader);
