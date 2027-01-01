@@ -1033,13 +1033,13 @@ public class ArchitectureRulesTest
     }
 
     // Q-1839: a component whose type names other components use too is ruled by its namespace. The windows, the editors' (Kimi.Lsp) and
-    // the AI clients' (Kimi.Mcp), are read by their command and its registration alone, so the core that they call (Kimi.Csp) knows no type of them. Kimi.Execution, which starts programs, is read by the one that prepares them. A reader is a file of
+    // the AI clients' (Kimi.Mcp), are read by their command and its registration alone, so the core that they call (Kimi.Csp) knows no type of them. Kimi.Execution, which starts programs, is read by the one that prepares them and by the list of those that run. A reader is a file of
     // src/Kimi outside the namespace's folder that imports or declares the namespace (Opens) or writes a name qualified through it, in full
     // or from Kimi on (Kimi.Lsp.X, Lsp.X). Roslyn reads the syntax, so comments and strings do not count.
     [Theory]
     [InlineData("Kimi.Lsp", "Unit/Command/CspCommand.cs;Unit/CommandUnit.cs")]
     [InlineData("Kimi.Mcp", "Unit/Command/CspCommand.cs")]
-    [InlineData("Kimi.Execution", "Csp/Session.cs")]
+    [InlineData("Kimi.Execution", "Csp/Executions.cs;Csp/Session.cs")]
     public void ANamespaceIsReadOnlyByItsReaders(string name, string readers)
     {
         var last = name["Kimi.".Length..];

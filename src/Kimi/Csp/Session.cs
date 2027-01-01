@@ -217,19 +217,13 @@ internal sealed class Session(SourceIdentity input)
     {
         // Where the project does not load or has no target, both modes would give one failure twice.
         _ = this.Load(target, new(snapshot.Read), out var project);
-        var tested = project?.ProjectFile.TestSources.Length > 0;
         List<CheckedUnit> units = [this.Check(snapshot, target, mode ?? CheckMode.Product, debug, cancellationToken)];
-        var presence = tested ? TestPresence.Yes : units[0].Output.Presence;
-        if (mode is null && project is not null && target.Length != 0 && CheckService.ChecksTests(tested, presence))
+        if (mode is null && project is not null && target.Length != 0 && CheckService.ChecksTests(HasTestSources(project), units[0].Output.Presence))
         {
             units.Add(this.Check(snapshot, target, CheckMode.Test, debug, cancellationToken));
         }
 
-        return new(
-            CheckDocument.Create([.. units.Select(x => CheckUnitResult.Create(x.Output, input.Value, x.Target, x.Mode, x.Debug, x.Inputs))]),
-            this.IsProjectFile && project is not null ? project.ProjectFile.Targets : [],
-            presence,
-            units.Exists(static x => x.Output.ReadsDebug == true) ? true : units.Exists(static x => x.Output.ReadsDebug is null) ? null : false);
+        return this.Told(project, [.. units]);
     }
 
     /// <summary>Checks one unit on a Snapshot as <c>kimi check</c> checks it on the disk, or gives the result that stands for it: that of a check of
@@ -259,8 +253,8 @@ internal sealed class Session(SourceIdentity input)
     /// <param name="choice">The cases that are wanted; where there is none, nothing is generated.</param>
     /// <param name="host">The server's host.</param>
     /// <param name="cancellationToken">Cancels it: a check that has ended keeps its result, and no folder stays.</param>
-    /// <returns>The program, or why there is none, and the unit's result; no result where this host does not run the target, which is asked first.</returns>
-    public (Preparation Preparation, CheckedUnit? Unit) PrepareRun(Snapshot snapshot, string target, bool debug, TestChoice choice, ExecutionHost host, CancellationToken cancellationToken)
+    /// <returns>The program, or why there is none, and the unit's check; none where this host does not run the target, which is asked first.</returns>
+    public (Preparation Preparation, SnapshotCheck? Check) PrepareRun(Snapshot snapshot, string target, bool debug, TestChoice choice, ExecutionHost host, CancellationToken cancellationToken)
     {
         if (this.Load(target, new(snapshot.Read), out var project) is null && !ExecutionHost.Runs(project!, target))
         {
@@ -270,7 +264,7 @@ internal sealed class Session(SourceIdentity input)
         var standing = this.Standing(snapshot, target, CheckMode.Test, debug);
         if (standing is { Output.Accepted: false })
         {
-            return (new(PreparationEnd.Rejected), standing);
+            return (new(PreparationEnd.Rejected), this.Told(project, standing));
         }
 
         // An accepted unit whose result stands is checked once more: its compilation is gone.
@@ -280,8 +274,17 @@ internal sealed class Session(SourceIdentity input)
             this.Record(unit);
         }
 
-        return (unit.Output.Accepted ? host.Prepare(context, choice, cancellationToken) : new(PreparationEnd.Rejected), unit);
+        return (unit.Output.Accepted ? host.Prepare(context, choice, cancellationToken) : new(PreparationEnd.Rejected), this.Told(project, unit));
     }
+
+    private static bool HasTestSources(Project? project) => project?.ProjectFile.TestSources.Length > 0;
+
+    // What the checks of one target give, with the facts of the project, which is null where it does not load. It holds no compilation.
+    private SnapshotCheck Told(Project? project, params CheckedUnit[] units) => new(
+        CheckDocument.Create(Array.ConvertAll(units, x => CheckUnitResult.Create(x.Output, input.Value, x.Target, x.Mode, x.Debug, x.Inputs))),
+        this.IsProjectFile && project is not null ? project.ProjectFile.Targets : [],
+        HasTestSources(project) ? TestPresence.Yes : units[0].Output.Presence,
+        Array.Exists(units, static x => x.Output.ReadsDebug == true) ? true : Array.Exists(units, static x => x.Output.ReadsDebug is null) ? null : false);
 
     // The result of a check whose every input the Snapshot gives.
     private CheckedUnit? Standing(Snapshot snapshot, string target, CheckMode mode, bool debug)
