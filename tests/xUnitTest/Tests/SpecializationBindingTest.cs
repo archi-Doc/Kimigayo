@@ -618,8 +618,8 @@ public partial class SpecializationBindingTest
     // a borrowed item, a projection of a projection, a Function Type with a borrowed input and a result; another key runs the original.
     [Fact]
     public void ASpecializationThatRestatesAProjectionRuns()
-        => ScalarEmissionTest.EmitFixture(
-            "SpecializationProjectedParameters",
+    {
+        const string Program =
             "contract Source\n    associate Item\nstruct Ages\n    Self is Source\n    associate Source.Item is i32\n    public init() => ()\nstruct Names\n    Self is Source\n    associate Source.Item is string\n    public init() => ()\nstruct Calls\n    Self is Source\n    associate Source.Item is (ref/i32) -> i32\n    public init() => ()\n" +
             "contract Shelf\n    associate Kept is Source\nstruct Room\n    Self is Shelf\n    associate Shelf.Kept is Ages\n    public init() => ()\n" +
             "struct Log\n    public var total: i32\n    public init() => self.total = 0\n    public func add<S>(self: uniq/Self, s: ref/S, item: S.(Source).Item)\n        S is Source\n        self.total = self.total + 1\n    specialize func add<Ages>(self: uniq/Self, s: ref/Ages, item: i32) => self.total = self.total + item\n" +
@@ -628,8 +628,9 @@ public partial class SpecializationBindingTest
             "func call<S>(s: ref/S, n: i32, item: S.(Source).Item) -> i32\n    S is Source\n    return 0\nspecialize func call<Calls>(s: ref/Calls, n: i32, item: (ref/i32) -> i32) -> i32 => item(n@ref)\n" +
             "func give<S>(s: ref/S, item: S.(Source).Item) -> S.(Source).Item\n    S is Source\n    return item@move\nspecialize func give<Ages>(s: ref/Ages, item: i32) -> i32 => item + 1\n" +
             "let ages = Ages.init()\nlet names = Names.init()\nlet calls = Calls.init()\nlet room = Room.init()\nlet n: i32 = 5\nlet t = \"text\"\nvar log = Log.init()\nlog.add(ages@ref, 40)\nlog.add(names@ref, \"x\")\nrequire log.total == 41 else => $abort(\"method\")\nrequire show(ages@ref, n@ref) == 5 and relay(ages@ref, n@ref) == 5 and relay(names@ref, t@ref) == 0 else => $abort(\"relay\")\n" +
-            "require size(room@ref, 8) == 8 else => $abort(\"chain\")\nrequire call(calls@ref, 7, func [] (z: ref/i32) -> i32 => z@follow) == 7 else => $abort(\"callable\")\nrequire give(ages@ref, 5) == 6 else => $abort(\"result\")\nConsole.writeLine(give(names@ref, \"ok\"))",
-            "ok\n");
+            "require size(room@ref, 8) == 8 else => $abort(\"chain\")\nrequire call(calls@ref, 7, func [] (z: ref/i32) -> i32 => z@follow) == 7 else => $abort(\"callable\")\nrequire give(ages@ref, 5) == 6 else => $abort(\"result\")\nConsole.writeLine(give(names@ref, \"ok\"))";
+        ScalarEmissionTest.EmitFixture("SpecializationProjectedParameters", Program, "ok\n");
+    }
 
     // SPEC 8.13.2: "Origin relations are never written under a specialization": the clause belongs to no declaration (F.6.3).
     [Theory]
