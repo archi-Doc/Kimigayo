@@ -2104,6 +2104,7 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G4270** (HARM: the compiler did not end over a Type that nests itself, with one forgotten line, and in VALID programs, two declarations in a ring; part 1 was W-778) by Q-1929 part 2 (W-785, DECISIONS R7-M923).
   - **G4338** (HARM: INVALID programs accepted that read freed memory, since W-775; a declaration left out a part that its stored Type keeps and that no line of it names; what is left of its cause is G4357) by Q-1929 part 2 (W-785, DECISIONS R7-M923).
   - **G3562** (a VALID program refused, `artifacts/units/harm-rows-m/conv/p/q1668-atk/p/mreerh-0-v`) by Q-1929 part 2 (W-785, DECISIONS R7-M923).
+  - **G4337** (tooling, no harm: `scripts/verify.ps1 -Class` failed before its first test where the selection was long; it reaches the runner by a file now) by Q-1962 (W-785, DECISIONS Q187).
   - **G4286** (harm: a wrong value at O0 and O2; over a pair `s/T` one instance of a generic function ran another's code) by Q-1929 (W-778, DECISIONS R7-M909): row `FunctionCodegenTest.ATupleOverAPairsTargetHasItsShimInEachInstance`.
   - **G4280** (harm: an internal error on a VALID program: `n + 1` ended in `CheckFaulted_Kd`) by Q-1928 (W-778, DECISIONS R7-M910).
   - **G4252** (harm: freed text at O0 and O2; what the proof of a Constraint relates inside a nested body was never told to the outer judgement) by Q-1912 (W-778, DECISIONS R7-M898); what is left of it is G4306.
