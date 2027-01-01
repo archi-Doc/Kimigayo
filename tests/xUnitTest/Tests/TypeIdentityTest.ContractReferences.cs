@@ -9,6 +9,11 @@ namespace XunitTest;
 // normalized form under all of a declaration's premises, and a Type identical with a proper part of itself is a premise error.
 public partial class TypeIdentityTest
 {
+    // A Contract nested in a struct without Type parameters.
+    private const string NestedK = "struct A\n    public contract K\n        associate X\n        func take(self: ref/Self) -> i32\n";
+
+    private const string HeirsNote = "open struct Desk\n    public contract Note\n        func text(self: ref/Self) -> string\nstruct Wide: Desk\n    public let size: i32\nstruct Memo\n    Self is Wide.Note\n    public init() => ()\n    public func text(self: ref/Self) -> string => \"memo\"\nfunc show<V>(v: ref/V) -> string\n    V is Wide.Note\n    return v.text()\nfunc plain<V>(v: ref/V) -> string\n    V is Desk.Note\n    return v.text()\nlet m = Memo.init()\nConsole.writeLine(\"\\(show(m@ref)) \\(plain(m@ref))\")\n";
+
     private const string PairStruct = "struct Pair\n    public var a: i32 = 1\n    public init() => ()\n";
 
     private const string HasItem = "contract HasItem\n    associate Item\nstruct SrcI\n    Self is HasItem\n    associate HasItem.Item is i32\n    public init() => ()\nstruct SrcU\n    Self is HasItem\n    associate HasItem.Item is u8\n    public init() => ()\n";
@@ -787,8 +792,22 @@ public partial class TypeIdentityTest
     // written identity and at depth 2.
     [InlineData("guard", "fg-d", "contract K0\n    associate Lent{origin a}\ncontract B: K0\n    associate K0.Lent{_} is i32\ncontract K1: K0\n    associate Inner is B\n    associate K0.Lent{origin a} is Inner.(K0).Lent{a}\ncontract K2: K0\n    associate Inner is K1\n    associate K0.Lent{origin a} is Inner.(K0).Lent{a}\nfunc f<U>(w: ref{origin b}/U, x: U.(K0).Lent{b}) -> i32\n    U is K1\n    U.(K0).Lent{b} is U.Inner.(K0).Lent{b}\n    return x\nfunc g<U>(w: ref{origin b}/U, x: U.(K0).Lent{b}) -> i32\n    U is K1\n    return x\nfunc h<U>(w: ref{origin b}/U, x: U.(K0).Lent{b}) -> i32\n    U is K2\n    return x\n", "")]
     [InlineData("guard", "fg-d-i", "contract K0\n    associate Lent{origin a}\ncontract B: K0\n    associate K0.Lent{_} is i32\ncontract K1: K0\n    associate Inner is B\n    associate K0.Lent{origin a} is Inner.(K0).Lent{a}\nfunc f<U>(w: ref{origin b}/U, x: U.(K0).Lent{b}) -> i64\n    U is K1\n    return x\n", "TypeMismatch_Kd: return x")]
+    // SPEC 9.7.1: a Contract's path is read in every position, so a segment's Type argument that its struct does not take is reported there.
+    [InlineData("guard", "e-par-i", NestedK + "contract Z: A<i32>.K\n", "InvalidTypeFormation_Kd: contract Z: A<i32>.K")]
+    [InlineData("guard", "e-prem-i", NestedK + "func f<T>(t: ref/T) -> i32\n    T is A<i32>.K\n    return t.take()\n", "InvalidTypeFormation_Kd: T is A<i32>.K | UnresolvedBinding_Kd: return t.take()")]
+    [InlineData("guard", "e-conf-i", NestedK + "struct W\n    Self is A<i32>.K\n    associate A.K.X is i32\n    public func take(self: ref/Self) -> i32 => 1\n", "InvalidAssociatedType_Kd: associate A.K.X is i32 | InvalidTypeFormation_Kd: Self is A<i32>.K")]
+    [InlineData("guard", "e-assoc-i", NestedK + "struct W\n    Self is A.K\n    associate A<i32>.K.X is i32\n    public func take(self: ref/Self) -> i32 => 1\n", "AssociatedTypeInferenceFailed_Kd: Self is A.K | InvalidTypeFormation_Kd: associate A<i32>.K.X is i32")]
+    [InlineData("guard", "e-proj-i", NestedK + "func f<T>(t: ref/T, x: Option<T.(A<i32>.K).X>) -> i32\n    T is A.K\n    return t.take()\n", "InvalidTypeFormation_Kd: func f<T>(t: ref/T, x: Option<T.(A<i32>.K).X>) -> i32")]
+    // SPEC 9.6, 9.7.1: a Contract named through an heir of its container keeps its defining declaration, so it is the one that the container names.
+    [InlineData("guard", "x-plain-v", HeirsNote, "")]
+    [InlineData("guard", "x-gen-v", "open struct Desk\n    public contract Note\n        func text(self: ref/Self) -> string\nstruct Wide<T>: Desk\n    public let size: i32\nstruct Memo\n    Self is Wide<i32>.Note\n    public init() => ()\n    public func text(self: ref/Self) -> string => \"memo\"\nfunc show<V>(v: ref/V) -> string\n    V is Wide<string>.Note\n    return v.text()\nfunc plain<V>(v: ref/V) -> string\n    V is Desk.Note\n    return v.text()\nfunc both(m: ref/Memo) -> (string, string) => (show(m), plain(m))\n", "")]
     public void ContractReferencesAreIdentifiedByTheirNormalizedForm(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [{unit}]", program + "()", records);
+
+    // The same natively: a premise by each of the two paths calls the one implementation.
+    [Fact]
+    public void AContractNamedThroughAnHeirOfItsContainerIsTheOneItNames()
+        => ScalarEmissionTest.EmitFixture("TypeIdentityHeirsContract", HeirsNote, "memo memo\n");
 
     // SPEC 8.9.2 as revised (14b) (O-639 (e) A1a r1.5; DECISIONS R7-M272): a warm rebind of pairs whose joint head scopes hold Types
     // (a1a-gnd's S9, `count` copies over one Bx) allocates nothing: the head scopes, their Types and their tables are kept.

@@ -411,8 +411,6 @@ public sealed partial class Binding
             HirTables.WriteClosureStorage(function, plan = new());
         }
 
-        plan.Walk.Clear();
-        plan.WalkVersion = -1;
         plan.Receiver = plan.CaseFreeReceiver = SemanticsKind.Ref;
         plan.ExclusiveUse = null;
         plan.ExclusiveReborrow = false;
@@ -441,7 +439,7 @@ public sealed partial class Binding
         effects.Classify(function, plan);
 
         // The Closure's receiver atoms now read by its receiver (the receiver resolution's Closure row, ResolveReceiver), so a reading
-        // cached from them before is stale: the one invalidation point of the region graph's sources, solutions, carried walks and
+        // cached from them before is stale: the one invalidation point of the region graph's sources, solutions and
         // ValueIn's memo (PLAN G922 envr R1.2).
         this.regionVersion++;
         this.OriginProofMetrics?.ClassifyMove();

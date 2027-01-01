@@ -441,6 +441,30 @@ public sealed partial class MirEffectsTest
         public func main() => ()
         """;
 
+    private const string InheritedObjRef = """
+        contract Consume: ObjectPayload
+            func consume(self: objref/Self) -> i32
+        open struct Base
+            public init() => ()
+            public func consume(self: objref/Self) -> i32 => 1
+        struct Leaf : Base
+            Self is Consume
+            public init() : base() => ()
+        contract Runner
+            func run(self: ref/Self) -> i32
+                effect confined
+        group Helpers
+            public func evaluate<T>(sample: objref/T, marker: i32 = sample.consume()) -> i32
+                T is Consume
+                return marker
+        struct Worker
+            Self is Runner
+            public var held: obj/Leaf
+            public init(held: obj/Leaf) => self.held = held@move
+            public func run(self: ref/Self) -> i32 => Helpers.evaluate(self.held@objref)
+        public func main() => ()
+        """;
+
     private const string PremiseContradicted = """
         struct S<A>
             public init() => ()
@@ -768,6 +792,7 @@ public sealed partial class MirEffectsTest
     [InlineData(RefusedOwner, "MissingContractImplementation_Kd@7:5")]
     [InlineData(RefusedOwnerUnderConfined, "MissingContractImplementation_Kd@7:5 | UnsatisfiedConstraint_Kd@7:5")]
     [InlineData(InheritedRef, "")]
+    [InlineData(InheritedObjRef, "")]
     public void ARefusedWitnessIsBindingsRecordAlone(string source, string expected)
         => Assert.Equal(expected, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(source + "\n"), source));
 
