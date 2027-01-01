@@ -99,6 +99,14 @@ public sealed class WrittenDeclarationsTest
     [InlineData("struct S\n    let x: i32 = 5 junk\n        private get", false, "S: [struct S] {let x: i32 = 5 junk / private get}", "x?: [let x: i32 = 5 junk] {private get}")]
     [InlineData("struct S\n    public abstract func f()\n        g()\n    let x: i32\nvirtual struct T\n    let y: i32", false, "S: [struct S] {public abstract func f() / g() / let x: i32}", "?: [public abstract func f() / g()]", "x: [let x: i32]", "?: [virtual struct T / let y: i32]")]
     [InlineData("struct ) P\n    let x: i32", false, "P?: [struct ) P] {let x: i32}", "x: [let x: i32]")]
+    [InlineData("func name() -> string => \"Kimigayo\nfunc age() -> i32 => 3", false, "name()?: [func name() -> string] {\"Kimigayo}", "age(): [func age() -> i32] {3}")]
+    [InlineData("struct S\n    func c() -> char => 'a\n    let s: string = \"abc\nfunc d() => ()", false, "S?: [struct S] {func c() -> char => 'a / let s: string = \"abc}", "c()?: [func c() -> char] {'a}", "s?: [let s: string = \"abc]", "d(): [func d()] {()}")]
+    [InlineData("func f() -> string => \"n \\(g(1)\"\nfunc h() => ()", false, "f()?: [func f() -> string] {\"n \\(g(1)\"}", "h(): [func h()] {()}")]
+    [InlineData("func h(n: i32) => print(\"n = \\(n\")\nfunc g() => ()", false, "h(i32)?: [func h(n: i32)] {print(\"n = \\(n\")}", "g(): [func g()] {()}")]
+    [InlineData("struct S\n    \"n \\(g(1)\"\nfunc d() => '", false, "S?: [struct S] {\"n \\(g(1)\"}", "?: [\"n \\(g(1)\"]", "d()?: [func d()] {'}")]
+    [InlineData("struct Account\n    public\n        let id: i32\n        let name: string\n    private\n        let balance: i32\n    /// s\n    #Test\n    func show(self: ref/Self) => ()\n    public\n    func g() => ()", false, "Account: [struct Account] {public / let id: i32 / let name: string / private / let balance: i32 / /// s / #Test / func show(self: ref/Self) => () / public / func g() => ()}", "?: [public / let id: i32 / let name: string]", "?: [private / let balance: i32]", "show(ref/Self): /// s / #Test / [func show(self: ref/Self)] {()}", "g(): public / [func g()] {()}")]
+    [InlineData("struct S\n    func g() => )\n    func h() => else\n    let x: i32", false, "S: [struct S] {func g() => ) / func h() => else / let x: i32}", "g()?: [func g() =>]", "?: [)]", "h()?: [func h() =>]", "?: [else]", "x: [let x: i32]")]
+    [InlineData("func f(x: (i32), y: ((i32) -> i32), w: (i32)?) -> Box<Box<i32>>=> g(x)", true, "f((i32), ((i32) -> i32), (i32)?): [func f(x: (i32), y: ((i32) -> i32), w: (i32)?) -> Box<Box<i32>>] {g(x)}")]
     [InlineData("enum E\n    a\u0301\n    Red junk\n    Blue\n        1", false, "E: [enum E] {a\u0301 / Red junk / Blue / 1}", "?: [a\u0301]", "Red?: [Red junk]", "Blue: [Blue] {1}")]
     [InlineData("func f() =>\nfunc g() => \"\\(func () -> i32\n    func h() => 1\n    h()\n)\"", false, "f()?: [func f() =>]", "g(): [func g()] {\"\\(func () -> i32 / func h() => 1 / h() / )\"}", "h(): [func h()] {1}")]
     public void EachRuleOfTheRecordHolds(string source, bool complete, params string[] expected)
@@ -224,7 +232,7 @@ public sealed class WrittenDeclarationsTest
             }
 
             // Within one part of what encloses it, a member's comment too.
-            Check(!enclosing.TryPeek(out var outer) || item.End <= outer.SignatureEnd || (outer.Body.Start <= item.Start && item.End <= outer.Body.End), $"crossing: {Text(item.Name)}");
+            Check(!enclosing.TryPeek(out var outer) || (outer.Header <= item.Start && item.End <= outer.SignatureEnd) || (outer.Body.Start <= item.Start && item.End <= outer.Body.End), $"crossing: {Text(item.Name)}");
             enclosing.Push(item);
             if (written.Complete)
             {

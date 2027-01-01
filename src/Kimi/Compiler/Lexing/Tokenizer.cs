@@ -109,7 +109,8 @@ internal ref struct Tokenizer
 
     internal bool CollectDocumentation { get; set; }
 
-    internal Compilation? OptionalHoverOwner { get; set; }
+    /// <summary>Gets or sets the compilation that the source is read for, or null where nobody asks it for more than the tokens.</summary>
+    internal Compilation? Compilation { get; set; }
 
     internal bool DocumentationFailed { get; private set; }
 
@@ -119,6 +120,8 @@ internal ref struct Tokenizer
     /// Gets the character following the current one, or NUL at the end of the source.
     /// </summary>
     private readonly char NextChar => this.span.Length > 1 ? this.span[1] : '\0';
+
+    private readonly Compilation? OptionalHoverOwner => this.Compilation is { CollectHover: true } asked ? asked : null;
 
     #endregion
 
@@ -1558,7 +1561,7 @@ EndOfFile:
         {
             var opening = this.NewRange(1);
             this.Report(opening, DiagnosticCode.MissingCharLiteralEnd_Kd);
-            this.RecoverLexicalToken(opening, length);
+            this.RecoverLiteral(opening, length);
         }
     }
 
@@ -1602,8 +1605,14 @@ EndOfFile:
                     break;
             }
 
-            this.RecoverLexicalToken(opening, stringLiteralLength);
+            this.RecoverLiteral(opening, stringLiteralLength);
         }
+    }
+
+    private void RecoverLiteral(SourceSpan opening, int consumed)
+    {
+        this.Compilation?.Declarations?.Unclosed(opening, new(this.position, consumed));
+        this.RecoverLexicalToken(opening, consumed);
     }
 
     // The scan consumed text that may have contained the enclosing closers. Keep one invalid token at its lexical

@@ -173,9 +173,9 @@ public static partial class Parser
                 break;
             }
 
-            if (reader.CurrentTokenKind == TokenKind.EndBlock)
+            if (reader.CurrentTokenKind is TokenKind.EndBlock or TokenKind.Separator)
             {
-                continue; // A header left before the EndBlock was reported with it.
+                continue; // A header left before the EndBlock was reported with it, modifiers on a line of their own with that line.
             }
 
             // Source items count before selection; a directive counts with its required syntax (SPEC 14.2.1).

@@ -11,8 +11,9 @@ namespace Kimi.Compiler;
 
 // Where the declarations of one text are written: what the tree cannot say, since a merged container is one node for its fragments and a
 // declaration whose header cannot be read has none. The parser keeps it, asked for alone.
-// Input: the parser's calls while it reads one document: the hook of every written declaration (TokenReader.Declare), the end of each item
-// (Parser.ParseItems) and each item that could not be read (Omit). Output: the list by Start.
+// Input: the calls while one document is read: the lexer's for each literal that is not closed (Unclosed), then the parser's, which are the
+// hook of every written declaration (TokenReader.Declare), the end of each item (Parser.ParseItems) and each item that could not be read
+// (Omit). Output: the list by Start.
 // Invariants: two ranges are apart or one holds the other; a parse that nobody asks (Compilation.Declarations is null) pays nothing.
 // Prohibitions: no node, no kind, no exclusion and no enclosing declaration in a record; a reader asks the tree, or the ranges.
 
@@ -47,8 +48,8 @@ internal sealed class WrittenDeclaration(int header, SourceSpan name)
     /// <summary>Gets or sets the end of its last token.</summary>
     public int End { get; set; }
 
-    /// <summary>Gets or sets a value indicating whether a syntax Error begins in its signature, so that its Name, lists, signature and body are a
-    /// recovery's.</summary>
+    /// <summary>Gets or sets a value indicating whether a syntax Error begins in its signature, no body follows its <c>=&gt;</c>, or a literal that
+    /// is not closed ends it, so that its Name, lists, signature and body are a recovery's.</summary>
     public bool Guessed { get; set; }
 }
 
@@ -57,11 +58,13 @@ internal sealed class WrittenDeclarations
 {
     private readonly List<WrittenDeclaration> items = [];
     private readonly Stack<WrittenDeclaration> open = []; // Each within the one before it.
+    private readonly Dictionary<int, SourceSpan> unclosed = []; // What each literal that is not closed took, by the end of its one token.
 
     /// <summary>Gets the declarations, each before those it holds.</summary>
     public IReadOnlyList<WrittenDeclaration> Items => this.items;
 
-    /// <summary>Gets a value indicating whether the text has no syntax Error, so that no declaration of it is missing here.</summary>
+    /// <summary>Gets a value indicating whether the text has no syntax Error, so that no declaration of it is missing here; an unknown Name of a
+    /// Condition is none.</summary>
     public bool Complete { get; private set; }
 
     /// <summary>Lists the declarations of one text, read alone and for no target.</summary>
@@ -96,21 +99,14 @@ internal sealed class WrittenDeclarations
     internal void Open(in TokenReader reader, Koto declaration, SourceSpan name, List<TypeKoto>? generics, DocumentationComment? comment)
     {
         var header = reader.TokenSpanAt(reader.HeaderPosition).Start;
-        var block = 0;
-        while (reader.PeekKind(block) == TokenKind.Separator)
-        {
-            block++;
-        }
-
+        var ahead = reader;
         this.open.Push(new(header, name)
         {
             Start = comment?.Span.Start ?? header,
             Generics = generics?.Select(static x => x.Span).ToArray(),
             Parameters = declaration is FunctionKoto { IsDestructor: false } function ? function.Parameters.Select(static x => x.Type.Span).ToArray() : null,
-            SignatureEnd = reader.PreviousSyntaxEnd,
-            Body = reader.CurrentTokenKind == TokenKind.EqualsGreaterThan ? new(reader.PeekToken(1).Start, 0)
-                : reader.PeekKind(block) == TokenKind.StartBlock ? new(reader.PeekToken(block).Start, 0)
-                : default,
+            SignatureEnd = this.EndOf(reader.PreviousSyntaxEnd),
+            Body = ahead.TryConsume(TokenKind.EqualsGreaterThan) || ahead.TrySkipSeparatorsTo(TokenKind.StartBlock) ? new(this.StartOf(ahead.CurrentTokenRange), 0) : default,
         });
     }
 
@@ -126,14 +122,16 @@ internal sealed class WrittenDeclarations
 
         this.open.Pop();
         item.Start = Math.Min(item.Start, start);
-        item.End = end;
+        item.End = this.EndOf(end);
         if (item.Body.Start < end && item.Body != default)
         {
-            item.Body = SourceSpan.FromBounds(item.Body.Start, end);
+            item.Body = SourceSpan.FromBounds(item.Body.Start, item.End);
+            item.Guessed = this.unclosed.ContainsKey(end);
         }
         else
         {
-            (item.SignatureEnd, item.Body) = (end, default);
+            item.Guessed = item.Body != default;
+            (item.SignatureEnd, item.Body) = (item.End, default);
         }
 
         this.items.Add(item);
@@ -151,14 +149,23 @@ internal sealed class WrittenDeclarations
     /// <param name="reader">The reader behind the item.</param>
     internal void Omit(in TokenReader reader)
     {
-        var header = reader.TokenSpanAt(reader.HeaderPosition).Start;
-        var end = reader.PreviousSyntaxEnd;
+        var header = this.StartOf(reader.TokenSpanAt(reader.HeaderPosition));
+        var end = this.EndOf(reader.PreviousSyntaxEnd);
         if (header < end)
         {
             // Else a closer that the lexer inserted is the whole item, and nothing is written.
             this.items.Add(new(header, default) { Start = header, SignatureEnd = end, End = end });
         }
     }
+
+    /// <summary>Takes what a literal that is not closed took of the text; the parser sees of it one token at the opening that failed.</summary>
+    /// <param name="opening">The token.</param>
+    /// <param name="taken">The text, from the literal's start.</param>
+    internal void Unclosed(SourceSpan opening, SourceSpan taken) => this.unclosed[opening.End] = taken;
+
+    private int StartOf(SourceSpan token) => this.unclosed.GetValueOrDefault(token.End, token).Start;
+
+    private int EndOf(int end) => this.unclosed.TryGetValue(end, out var taken) ? taken.End : end;
 
     // Which Conditions a target or a project gives is no fact of the text: without them each Name of a Condition is unknown.
     private void Finish(DiagnosticOwner diagnostics)
@@ -171,7 +178,7 @@ internal sealed class WrittenDeclarations
         {
             var first = Array.BinarySearch(errors, item.Header);
             first = first < 0 ? ~first : first;
-            item.Guessed = first < errors.Length && errors[first] <= item.SignatureEnd;
+            item.Guessed |= first < errors.Length && errors[first] <= item.SignatureEnd;
         }
 
         this.items.Sort(static (x, y) => x.Start != y.Start ? x.Start.CompareTo(y.Start) : y.End.CompareTo(x.End));
