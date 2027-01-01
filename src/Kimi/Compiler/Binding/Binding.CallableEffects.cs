@@ -150,7 +150,7 @@ public sealed partial class Binding
             problem.Requirement,
             problem.Code,
             evidence: [$"the implementation requires {Constants.ConfinedKeyword}, but the premises of requirement {HirTables.Symbol(requirement)!.Name} " +
-                "do not declare it"],
+                "do not declare it", RequirementText(requirement)],
             related: [("bound", this.compilation.SyntaxOf(facts[0].Site), "the implementation's bounded Callable Constraint"), ("requirement", requirement, "the requirement whose premises lack the bound")],
             condition: problem.Condition);
     }

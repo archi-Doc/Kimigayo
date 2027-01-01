@@ -11,7 +11,7 @@ using Xunit;
 namespace XunitTest;
 
 // SPEC 23.5: the tool `try` with edits, as an AI client uses it: a state that it has seen, edited in memory, checked, and edited further. No file is written.
-public sealed class McpEditTest : IDisposable
+public sealed partial class McpEditTest : IDisposable
 {
     private const string Main = "public group G\n    public func one() -> i32 => 1\n    public func two() -> i32 => 2\n";
     private const string Tests = "#Test\nfunc works()\n    $expect(G.one() == 1)\n";
@@ -190,6 +190,9 @@ public sealed class McpEditTest : IDisposable
     [InlineData("[[{\"document\":1,\"delete\":true}]]", "BadArgument", "needs a text in \"document\"")]
     [InlineData("[[{\"document\":\"a\",\"declaration\":\"G.one\",\"new\":\"\"}]]", "UnknownArgument", "Edit 1 has a member \"declaration\", which try does not know")]
     [InlineData("[[{\"document\":\"a\",\"start\":3}]]", "UnknownArgument", "has a member \"start\"")]
+    [InlineData("[[{\"repair\":\"0123456789ab:t:false:Product:1:1\",\"document\":\"a\"}]]", "BadArgument", "Edit 1 has \"repair\" with another member: a repair holds its document, its places and its texts.")]
+    [InlineData("[[{\"repair\":1}]]", "BadArgument", "Edit 1 needs a text in \"repair\".")]
+    [InlineData("[[{\"repair\":\"Product:17:1\"}]]", "BadArgument", "Edit 1 needs in \"repair\" the text that an answer gives with a repair, such as 0570a0227154:x86_64-pc-windows-msvc:false:Product:17:1.")]
     public void AWrongEditIsRefusedByItsNumber(string edits, string reason, string said)
     {
         var failure = Assert.Throws<TryException>(() => TryArguments.Read(JsonElement.Parse($"{{\"base\":\"0123456789ab\",\"edits\":{edits}}}"))).Failure;

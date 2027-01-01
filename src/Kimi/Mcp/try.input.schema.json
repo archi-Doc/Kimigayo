@@ -12,26 +12,26 @@
       "type": "array",
       "minItems": 1,
       "maxItems": 1,
-      "description": "Checks base with these edits, in memory: a list of one proposal, which is a list of edits, [[{...},{...}]]. It needs base. Each edit does one thing to one document. All places are those of base, whatever the other edits do. If one edit cannot be made, none is.",
+      "description": "Checks base with these edits, in memory: a list of one proposal, which is a list of edits, [[{...},{...}]]. It needs base. Each edit does one thing to one document, or is a repair that an answer offers. All places are those of base, whatever the other edits do; insertions at one place stand in the order of their edits. If one edit cannot be made, none is.",
       "items": {
         "type": "array",
         "minItems": 1,
         "items": {
           "type": "object",
-          "required": ["document"],
           "additionalProperties": false,
           "properties": {
-            "document": { "type": "string", "description": "A source of the project, named from the project's folder, as answers name it: main.kimi." },
+            "document": { "type": "string", "description": "A source of the project, named from the project's folder, as answers name it: main.kimi. Every edit but a repair needs it." },
             "quote": { "type": "string", "description": "Text that stands in the document exactly once, character by character; it may have several lines. new takes its place." },
             "new": { "type": "string", "description": "The text that takes the place of quote, as it is written: nothing is indented for you. Empty: the quotation is deleted." },
             "content": { "type": "string", "description": "A new text for the whole document, which must be there." },
             "create": { "type": "string", "description": "The text of a new document, whose name must be free." },
             "delete": { "const": true, "description": "Deletes the document." },
-            "as": { "type": "string", "pattern": "^[0-9a-f]{12,64}$", "description": "The number of a kept state: the document becomes what it is there, or is deleted, if that state does not have it." }
+            "as": { "type": "string", "pattern": "^[0-9a-f]{12,64}$", "description": "The number of a kept state: the document becomes what it is there, or is deleted, if that state does not have it." },
+            "repair": { "type": "string", "pattern": "^[0-9a-f]{12,64}:[^:]*:(true|false):(Product|Test):[1-9][0-9]*:[1-9][0-9]*$", "description": "The text that an answer gives with a repair; it stands alone in its edit. Send the base, target and debug of that answer, which the text names; a candidate's own answer offers its repairs anew. Send one repair of a diagnostic: they are alternatives." }
           }
         }
       }
     },
-    "start": { "type": "string", "pattern": "^(notChecked|edited|diagnostics|changed|files):[1-9][0-9]*$", "description": "Where an answer goes on, as an answer named it; it needs base and never stands with edits." }
+    "start": { "type": "string", "pattern": "^(notChecked|edited|repaired|diagnostics|changed|files):[1-9][0-9]*$", "description": "Where an answer goes on, as an answer named it; it needs base and never stands with edits." }
   }
 }
