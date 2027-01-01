@@ -145,7 +145,8 @@ public sealed class McpTryTest : IDisposable
 
     // An argument that try does not have, or a value that one cannot have, is refused by its name, before anything is read; so no argument is passed over.
     [Theory]
-    [InlineData("{\"edits\":[]}", "UnknownArgument", "edits")]
+    [InlineData("{\"from\":\"0123456789ab\"}", "UnknownArgument", "from")]
+    [InlineData("{\"edits\":[]}", "BadArgument", "edits")]
     [InlineData("{\"Project\":\"App\"}", "UnknownArgument", "Project")]
     [InlineData("{\"project\":1}", "BadArgument", "project")]
     [InlineData("{\"project\":null}", "BadArgument", "project")]
@@ -426,8 +427,8 @@ public sealed class McpTryTest : IDisposable
         Assert.Equal(
             """
             REJECTED: 3 errors, 0 warnings.
-            Project C:/work/App/App.kimiproj, target x86_64-pc-windows-msvc, Debug false. Files are named from C:/work/App.
             State #2: the files on the disk now.
+            Project C:/work/App/App.kimiproj, target x86_64-pc-windows-msvc, Debug false. Files are named from C:/work/App.
             Product: rejected, 2 errors, 0 warnings.
             Test: rejected, 3 errors, 0 warnings.
 
@@ -486,8 +487,8 @@ public sealed class McpTryTest : IDisposable
         Assert.Equal(
             """
             NOT ACCEPTED (Blocked): for a unit marked Blocked below, an input or the configuration could not be established, so that unit was not checked. 1 error, 0 warnings.
-            Project C:/work/App/App.kimiproj, no target, Debug false. Files are named from C:/work/App.
             State #1: the files on the disk now.
+            Project C:/work/App/App.kimiproj, no target, Debug false. Files are named from C:/work/App.
             Product: Blocked, 1 error, 0 warnings.
             Tests: whether the project has any is not known.
 

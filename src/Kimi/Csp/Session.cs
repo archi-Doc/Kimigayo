@@ -94,9 +94,27 @@ internal sealed class Session(SourceIdentity input)
             var state = DiskReader.Read(key);
             return last?.States.GetValueOrDefault(key) is { } before && before.SameIdentity(state) ? before : state;
         });
-        this.current = this.Kept.FirstOrDefault(x => x.States.Count == taken.States.Count && x.Gives(taken.States!)) ?? taken;
+        this.current = this.KeptOr(taken);
         this.Forget();
         return this.current;
+    }
+
+    /// <summary>Makes a candidate: the Snapshot that the disk would give if it held a state's files with edits made to them. Nothing is written, and nothing is
+    /// kept: a state that the edits leave as it is, too, is shared with the base, and the base itself is not needed any more.</summary>
+    /// <param name="base">The state that is edited, of this project.</param>
+    /// <param name="edits">The edits, at least one; all places are the base's.</param>
+    /// <returns>The changes with the candidate: the kept Snapshot with these inputs, or a new one; or the failed edits without one.</returns>
+    public (ChangeSet Changes, Snapshot? Candidate) Prepare(Snapshot @base, IReadOnlyList<DocumentEdit> edits)
+    {
+        _ = this.Load(null, new(@base.Read), out var project);
+        var changes = ChangeSet.Decide(@base, new(@base, !this.IsProjectFile, project), edits);
+        if (changes.Failures.Count != 0)
+        {
+            return (changes, null);
+        }
+
+        var states = changes.States(@base);
+        return (changes, this.KeptOr(Snapshot.Close(this.kimigayo, input, key => states.GetValueOrDefault(key) ?? @base.Read(key))));
     }
 
     /// <summary>Keeps a Snapshot of the project, with the results that it gives, until <see cref="Release"/>.</summary>
@@ -178,6 +196,10 @@ internal sealed class Session(SourceIdentity input)
 
         return result;
     }
+
+    // The kept Snapshot with the inputs of another one, or that one.
+    private Snapshot KeptOr(Snapshot other)
+        => this.Kept.FirstOrDefault(x => x.States.Count == other.States.Count && x.Gives(other.States!)) ?? other;
 
     private CheckOutput? Load(string? target, UnitInputs reader, out Project? project)
         => Project.Load(this.kimigayo, null, input.Value, reader, target, out project);
