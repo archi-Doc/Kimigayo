@@ -11,9 +11,11 @@ namespace Kimi.Compiler;
 
 // Where the declarations of one text are written: what the tree cannot say, since a merged container is one node for its fragments and a
 // declaration whose header cannot be read has none. The parser keeps it, asked for alone.
-// Input: the calls while one document is read: the lexer's for each literal that is not closed (Unclosed), then the parser's, which are the
-// hook of every written declaration (TokenReader.Declare), the end of each item (Parser.ParseItems) and each item that could not be read
-// (Omit). Output: the list by Start.
+// Input: the calls while one document is read: the lexer's for each literal or comment that is not closed (Unclosed), then the parser's,
+// which are the hook of every written declaration (TokenReader.Declare), each #if (Control), the end of each item (Parser.ParseItems) and
+// each item that could not be read (Omit). Output: the declarations by Start, and the #if directives by theirs (Directives): an entry for
+// each #if, so two above one item end together; where the item could not be read (Omit), its entry ends with what was skipped for it.
+// A #case has none: without its line another arm would be selected, and a #switch whose arm is emptied is an Error.
 // Invariants: two ranges are apart or one holds the other; a parse that nobody asks (Compilation.Declarations is null) pays nothing.
 // Prohibitions: no node, no kind, no exclusion and no enclosing declaration in a record; a reader asks the tree, or the ranges.
 
@@ -53,15 +55,26 @@ internal sealed class WrittenDeclaration(int header, SourceSpan name)
     public bool Guessed { get; set; }
 }
 
+/// <summary>Where one written <c>#if</c> stands, and what it controls: the item or the block below its line (SPEC 19.1).</summary>
+/// <param name="Start">The start of its <c>#</c>.</param>
+/// <param name="ConditionEnd">The end of its Condition.</param>
+/// <param name="End">The end of the last token that it controls.</param>
+internal readonly record struct WrittenDirective(int Start, int ConditionEnd, int End);
+
 /// <summary>The written declarations of one text, in the order of their starts.</summary>
 internal sealed class WrittenDeclarations
 {
     private readonly List<WrittenDeclaration> items = [];
     private readonly Stack<WrittenDeclaration> open = []; // Each within the one before it.
+    private readonly List<WrittenDirective> directives = [];
+    private readonly Stack<WrittenDirective> controlling = []; // Each within the one before it or above the same item, without its End.
     private readonly Dictionary<int, SourceSpan> unclosed = []; // What each literal that is not closed took, by the end of its one token.
 
     /// <summary>Gets the declarations, each before those it holds.</summary>
     public IReadOnlyList<WrittenDeclaration> Items => this.items;
+
+    /// <summary>Gets the <c>#if</c> directives, each before those within what it controls.</summary>
+    public IReadOnlyList<WrittenDirective> Directives => this.directives;
 
     /// <summary>Gets a value indicating whether the text has no syntax Error, so that no declaration of it is missing here; an unknown Name of a
     /// Condition is none.</summary>
@@ -110,11 +123,21 @@ internal sealed class WrittenDeclarations
         });
     }
 
-    /// <summary>Ends an item: closes the record of the declaration it is, if it is one.</summary>
+    /// <summary>Opens the entry of an <c>#if</c>; the end of the item in front of which it stands closes it.</summary>
+    /// <param name="start">The start of its <c>#</c>.</param>
+    /// <param name="conditionEnd">The end of its Condition.</param>
+    internal void Control(int start, int conditionEnd) => this.controlling.Push(new(start, this.EndOf(conditionEnd), 0));
+
+    /// <summary>Ends an item: closes the entries of the directives before it, and the record of the declaration it is, if it is one.</summary>
     /// <param name="start">The start of the item's first token.</param>
     /// <param name="end">The end of its last token.</param>
     internal void EndItem(int start, int end)
     {
+        while (this.controlling.TryPeek(out var directive) && directive.Start >= start)
+        {
+            this.directives.Add(this.controlling.Pop() with { End = this.EndOf(end) });
+        }
+
         if (!this.open.TryPeek(out var item) || item.Header < start)
         {
             return; // It declared nothing; an enclosing declaration's record stays open.
@@ -123,10 +146,10 @@ internal sealed class WrittenDeclarations
         this.open.Pop();
         item.Start = Math.Min(item.Start, start);
         item.End = this.EndOf(end);
-        if (item.Body.Start < end && item.Body != default)
+        if (item.Body.Start < item.End && item.Body != default)
         {
             item.Body = SourceSpan.FromBounds(item.Body.Start, item.End);
-            item.Guessed = this.unclosed.ContainsKey(end);
+            item.Guessed = this.unclosed.GetValueOrDefault(end).Length != 0;
         }
         else
         {
@@ -158,9 +181,9 @@ internal sealed class WrittenDeclarations
         }
     }
 
-    /// <summary>Takes what a literal that is not closed took of the text; the parser sees of it one token at the opening that failed.</summary>
+    /// <summary>Takes what a literal or a comment that is not closed took of the text; the parser sees of it one token at the opening that failed.</summary>
     /// <param name="opening">The token.</param>
-    /// <param name="taken">The text, from the literal's start.</param>
+    /// <param name="taken">The text, from the literal's start; of a comment, which is no part of an item, the empty place behind the token before it.</param>
     internal void Unclosed(SourceSpan opening, SourceSpan taken) => this.unclosed[opening.End] = taken;
 
     private int StartOf(SourceSpan token) => this.unclosed.GetValueOrDefault(token.End, token).Start;
@@ -182,5 +205,6 @@ internal sealed class WrittenDeclarations
         }
 
         this.items.Sort(static (x, y) => x.Start != y.Start ? x.Start.CompareTo(y.Start) : y.End.CompareTo(x.End));
+        this.directives.Sort(static (x, y) => x.Start.CompareTo(y.Start));
     }
 }

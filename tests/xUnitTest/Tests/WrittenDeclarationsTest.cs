@@ -87,7 +87,13 @@ public sealed class WrittenDeclarationsTest
     [InlineData("struct Box\n    func total(self -> i32\n        return 1\n    func other(self) -> i32 => bad", false, "Box: [struct Box] {func total(self -> i32 / return 1 / func other(self) -> i32 => bad}", "total(self)?: [func total(self -> i32 / return 1]", "other(self): [func other(self) -> i32] {bad}")]
     [InlineData("pubic struct Point\n    public let x: i32\ngroup Shapes\n    pubic struct Line\n        let y: i32\n    let z: i32 = 0", false, "?: [pubic struct Point / public let x: i32]", "Shapes: [group Shapes] {pubic struct Line / let y: i32 / let z: i32 = 0}", "?: [pubic struct Line / let y: i32]", "z: [let z: i32 = 0]")]
     [InlineData("#if linux\n    pubic struct Point\nstruct A", false, "?: [pubic struct Point]", "A: [struct A]")]
-    [InlineData("struct A\n    let x: i32\n/* open\nstruct B", false, "A: [struct A] {let x: i32 / /*}", "x?: [let x: i32 / /*]")]
+    [InlineData("struct A\n    let x: i32\n/* open\nstruct B", false, "A: [struct A] {let x: i32}", "x: [let x: i32]")]
+    [InlineData("func f() => 1\n\n// far\n/*\nfunc g() => 2", false, "f(): [func f()] {1}")]
+    [InlineData("group G\n    func f()\n        /* open\n        b()\nfunc g() => 2", false, "G: [group G] {func f()}", "f(): [func f()]")]
+    [InlineData("func f() => 1 /* one */ /* open", false, "f(): [func f()] {1}")]
+    [InlineData("func f() => /* open", false, "f()?: [func f() =>]")]
+    [InlineData("/* open\nfunc f() => 1", false)]
+    [InlineData("pubic /* open", false, ": [pubic]")]
     [InlineData("/// far\n#if windows\n/// f's\n#Test\nfunc f() => ()\n#if custom\n    /// g's\n    func g() => ()", true, "f(): #if windows / /// f's / #Test / [func f()] {()}", "g(): /// g's / [func g()] {()}")]
     [InlineData("/// G's\ngroup G\n\n    /// H's\n    /// too\n    group H\n        /// f's\n        #Test\n        func f()\n            // none\n            /// g's\n            func g() => ()\n            g()\n        /// h's\n        func h()\n            /// a's\n            let a = 1\n    // none\nstruct S\n    // none\n    let x: i32", true, "G: /// G's / [group G] {/// H's / /// too / group H / /// f's / #Test / func f() / // none / /// g's / func g() => () / g() / /// h's / func h() / /// a's / let a = 1}", "H: /// H's / /// too / [group H] {/// f's / #Test / func f() / // none / /// g's / func g() => () / g() / /// h's / func h() / /// a's / let a = 1}", "f(): /// f's / #Test / [func f()] {/// g's / func g() => () / g()}", "g(): /// g's / [func g()] {()}", "h(): /// h's / [func h()] {let a = 1}", "S: [struct S] {let x: i32}", "x: [let x: i32]")]
     [InlineData("struct S : B\n    let x: i32 = 5\n        private get\n    computed y: i32\n        get() => 1\n    public init(limit: i32 ! x: ref/i32 = 1) : base(func (y: i32) -> i32\n        func deep() => ()\n        y\n    )\n        self.x = limit\n    drop => ()", true, "S: [struct S : B] {let x: i32 = 5 / private get / computed y: i32 / get() => 1 / public init(limit: i32 ! x: ref/i32 = 1) : base(func (y: i32) -> i32 / func deep() => () / y / ) / self.x = limit / drop => ()}", "x: [let x: i32 = 5] {private get}", "y: [computed y: i32] {get() => 1}", "init(i32, ref/i32): [public init(limit: i32 ! x: ref/i32 = 1) : base(func (y: i32) -> i32 / func deep() => () / y / )] {self.x = limit}", "deep(): [func deep()] {()}", "drop: [drop] {()}")]
@@ -114,6 +120,33 @@ public sealed class WrittenDeclarationsTest
         var written = WrittenDeclarations.Of(Service, new("p.kimi", source));
         Assert.Equal(string.Join('\n', expected), List(source, written));
         Assert.Equal(complete, written.Complete);
+    }
+
+    // Each #if with what it controls: [from its # to the end of its Condition] {what stands behind that, to the end}.
+    [Theory]
+    [InlineData("#Test\n#if windows // here\nfunc f() => 1\nfunc g() => 2", "[#if windows] { // here / func f() => 1}")]
+    [InlineData("#if (os == \"linux\"\n    or os == \"macos\")\n    func f() => 1\n\n    func g() => 2\nfunc h() => 3", "[#if (os == \"linux\" / or os == \"macos\")] { / func f() => 1 /  / func g() => 2}")]
+    [InlineData("#if linux or\n    debug\nfunc f() => 1", "[#if linux or] { / debug}")]
+    [InlineData("#if linux\n#if debug\nfunc f() => 1\nfunc g() => 2", "[#if linux] { / #if debug / func f() => 1}", "[#if debug] { / func f() => 1}")]
+    [InlineData("#if linux\n#if debug\n    func f() => 1\nfunc g() => 2", "[#if linux] { / #if debug / func f() => 1}", "[#if debug] { / func f() => 1}")]
+    [InlineData("#if windows\n    a()\n    #if linux\n        b()\n    c()\nd()", "[#if windows] { / a() / #if linux / b() / c()}", "[#if linux] { / b()}")]
+    [InlineData("#if linux\ngroup G\n    #if debug\n    let x: i32 = 1 // x\n    // none\nlet y = 2", "[#if linux] { / group G / #if debug / let x: i32 = 1}", "[#if debug] { / let x: i32 = 1}")]
+    [InlineData("func f()\n    #if debug\n        func t() => 1\n    a()", "[#if debug] { / func t() => 1}")]
+    [InlineData("#if debug\n    #switch\n        #case linux\n            #if x86\n                a()\n        #case _\n            b()\nc()", "[#if debug] { / #switch / #case linux / #if x86 / a() / #case _ / b()}", "[#if x86] { / a()}")]
+    [InlineData("#if linux\n    pubic struct Point\n        let x: i32\nstruct A", "[#if linux] { / pubic struct Point / let x: i32}")]
+    [InlineData("#if linux\npubic struct Point\n    let x: i32\nstruct A", "[#if linux] { / pubic struct Point / let x: i32}")]
+    [InlineData("group G\n    func f() => 1\n    #if linux\nfunc g() => 2", "[#if linux] {}")]
+    [InlineData("#if linux\npublic\nfunc f() => 1\nfunc g() => 2", "[#if linux] { / public / func f() => 1}")]
+    [InlineData("func f()\n    if a\n        #if linux\n    else\n        b()", "[#if linux] {}")]
+    [InlineData("#if linux junk\nfunc f() => 1\nfunc g() => 2", "[#if linux] { junk / func f() => 1}")]
+    [InlineData("#if\nfunc f() => 1\nfunc g() => 2", "[#if] { / func f() => 1}")]
+    [InlineData("#if os == \"linux\nfunc f() => 1\nfunc g() => 2", "[#if os == \"linux] { / func f() => 1}")]
+    [InlineData("#if linux\n    func f() => 1\n/* open\nfunc g() => 2", "[#if linux] { / func f() => 1}")]
+    [InlineData("#case linux\n    #if debug\n        func f() => 1", "[#if debug] { / func f() => 1}")]
+    public void EachDirectiveIsListed(string source, params string[] expected)
+    {
+        var written = WrittenDeclarations.Of(Service, new("p.kimi", source));
+        Assert.Equal(expected, written.Directives.Select(x => $"[{Text(source, SourceSpan.FromBounds(x.Start, x.ConditionEnd))}] {{{Text(source, SourceSpan.FromBounds(x.ConditionEnd, x.End))}}}"));
     }
 
     // Declarations of the library and of an example by the lines of their parts, counted from the first line of the whole.
@@ -241,6 +274,24 @@ public sealed class WrittenDeclarationsTest
             }
         }
 
+        // Each #if that the lexer finds has its one entry, which ends with the declaration in front of which it stands; no two entries cross.
+        var starts = written.Directives.Select(static x => x.Start).ToHashSet();
+        Check(starts.Count == written.Directives.Count, "a second entry of a directive");
+        var tokenizer = new Tokenizer(compilation.Diagnostics.GetOrAddCollection("tokens"), new SourceDocument("tokens", source));
+        tokenizer.ReadAll();
+        for (var i = 1; i < tokenizer.Tokens.Length; i++)
+        {
+            Check(!written.Complete || tokenizer.Tokens[i].Kind != TokenKind.If || tokenizer.Tokens[i - 1].Kind != TokenKind.Sharp || starts.Contains(tokenizer.Tokens[i - 1].Start), $"no entry of the directive at {tokenizer.Tokens[i].Start}");
+        }
+
+        tokenizer.Dispose();
+        foreach (var directive in written.Directives)
+        {
+            Check(source.AsSpan(directive.Start).StartsWith("#if") && directive.Start < directive.ConditionEnd && directive.ConditionEnd <= directive.End, $"a directive at {directive.Start}");
+            Check(written.Directives.All(x => x.Start <= directive.Start || x.Start >= directive.End || x.End <= directive.End), $"crossing directives at {directive.Start}");
+            Check(written.Items.All(x => x.End <= directive.Start || x.Start >= directive.End || (x.Start > directive.Start && x.End <= directive.End) || (x.Start <= directive.Start && (directive.Start < x.Header ? x.End == directive.End : directive.End <= x.End))), $"another end of the directive at {directive.Start}");
+        }
+
         return differences;
 
         void Check(bool holds, string difference)
@@ -283,8 +334,11 @@ public sealed class WrittenDeclarationsTest
             $"{Text(x.Name)}{Entries(x.Generics, "<>")}{Entries(x.Parameters, "()")}{(x.Guessed ? "?" : string.Empty)}: " +
             $"{(x.Start < x.Header ? Text(SourceSpan.FromBounds(x.Start, x.Header)) : string.Empty)}[{Text(SourceSpan.FromBounds(x.Header, x.SignatureEnd))}]{(x.Body.Length == 0 ? string.Empty : $" {{{Text(x.Body)}}}")}"));
 
-        string Text(SourceSpan span) => string.Join(" / ", source.Substring(span.Start, span.Length).Split('\n').Select(static (x, i) => i == 0 ? x : x.TrimStart()));
+        string Text(SourceSpan span) => WrittenDeclarationsTest.Text(source, span);
 
         string Entries(SourceSpan[]? entries, string brackets) => entries is null ? string.Empty : $"{brackets[0]}{string.Join(", ", entries.Select(Text))}{brackets[1]}";
     }
+
+    // Lines as one, each without its indentation.
+    private static string Text(string source, SourceSpan span) => string.Join(" / ", source.Substring(span.Start, span.Length).Split('\n').Select(static (x, i) => i == 0 ? x : x.TrimStart()));
 }

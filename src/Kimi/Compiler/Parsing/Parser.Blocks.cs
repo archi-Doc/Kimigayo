@@ -164,6 +164,7 @@ public static partial class Parser
             {
                 hasSourceItem = true;
                 SkipUnavailableDeclaration(ref reader);
+                written?.EndItem(start, reader.PreviousSyntaxEnd);
                 continue;
             }
 
@@ -175,6 +176,7 @@ public static partial class Parser
 
             if (reader.CurrentTokenKind is TokenKind.EndBlock or TokenKind.Separator)
             {
+                written?.EndItem(start, reader.PreviousSyntaxEnd);
                 continue; // A header left before the EndBlock was reported with it, modifiers on a line of their own with that line.
             }
 
