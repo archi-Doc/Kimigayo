@@ -224,7 +224,7 @@ public partial class ContractBindingTest
         program = program.Replace(show, show + show.Replace("show(", "again(", StringComparison.Ordinal) + "    func size(self: ref/Self) -> i32\n", StringComparison.Ordinal)
             .Replace(member, member + member.Replace("show(", "again(", StringComparison.Ordinal) + "    public func size(self: ref/Self) -> i64 => 0\n", StringComparison.Ordinal);
         const string owed = "what a call passes on requires self.y outlives u, which ";
-        Assert.Equal([string.Empty, owed + "again does not state", owed + "show does not state"], DiagnosticCorpus.Check(program).Diagnostics.Select(x => x.Label ?? string.Empty).Order(StringComparer.Ordinal));
+        Assert.Equal(["Show.size(ref/Self) is not implemented as its Contract requires", owed + "again does not state", owed + "show does not state"], DiagnosticCorpus.Check(program).Diagnostics.Select(x => x.Label ?? string.Empty).Order(StringComparer.Ordinal));
     }
 
     // The form that a Contract itself fixes shows its function to every caller, in a Field, a payload and a base too (PLAN G4179); one that a refining Contract fixes is not that of the Contract which the requirement names.

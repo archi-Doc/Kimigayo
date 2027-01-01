@@ -160,9 +160,9 @@ public sealed partial class Binding
         throw new InvalidOperationException("A parameter shape party names no parameter Type (InternalInvariant).");
     }
 
-    // Source order, with the declarations of the owning Contract after those it inherits. The lists are tiny, and an insertion
+    // CompareDeclarations' order, with the declarations of the owning Contract after those it inherits. The lists are tiny, and an insertion
     // sort needs no comparer delegate, so a warm bind allocates nothing.
-    private static void OrderDeclarations(List<BindingSymbol> symbols, Koto? owner)
+    private void OrderDeclarations(List<BindingSymbol> symbols, Koto? owner)
     {
         for (var i = 1; i < symbols.Count; i++)
         {
@@ -180,7 +180,7 @@ public sealed partial class Binding
         int Compare(BindingSymbol x, BindingSymbol y)
         {
             var own = (ReferenceEquals(x.Declaration.Parent, owner) ? 1 : 0) - (ReferenceEquals(y.Declaration.Parent, owner) ? 1 : 0);
-            return owner is not null && own != 0 ? own : CompareDeclarations(x.Declaration, y.Declaration);
+            return owner is not null && own != 0 ? own : this.CompareDeclarations(x.Declaration, y.Declaration);
         }
     }
 
@@ -449,7 +449,7 @@ public sealed partial class Binding
 
         if (scratch.Count > 1)
         {
-            OrderDeclarations(scratch, null);
+            this.OrderDeclarations(scratch, null);
             this.ValidateParameterShapes(scratch, null);
         }
 
@@ -478,7 +478,7 @@ public sealed partial class Binding
             }
         }
 
-        OrderDeclarations(members, null);
+        this.OrderDeclarations(members, null);
         for (var b = 1; b < members.Count; b++)
         {
             var later = (FunctionKoto)members[b].Declaration;
@@ -514,7 +514,7 @@ public sealed partial class Binding
 
         if (scratch.Count > 1)
         {
-            OrderDeclarations(scratch, contract);
+            this.OrderDeclarations(scratch, contract);
             this.ValidateParameterShapes(scratch, contract);
         }
 

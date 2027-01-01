@@ -126,8 +126,8 @@ public class MatchOwnershipTest
         Assert.Equal(2, AdtDef.CaseTypes(c.Types, rebuilt)!.Length);
     }
 
-    // DECISIONS BU-14 (SPEC 13.5.5, 15.1.6): a Binding that may borrow a part of the owned Subject or item past a pair layer admitting
-    // owner, or that selects a pair layer, was the old path's located Unsupported_Kd at its match or loop, although Binding accepts it and
+    // SPEC 13.5.5, 15.1.6 (DECISIONS BU-14, Q161): a Binding that may borrow a part of the owned Subject or item past a pair layer admitting
+    // owner, or that takes such a layer's slot, was the old path's located Unsupported_Kd at its match or loop, although Binding accepts it and
     // the MIR builds it. Since the MIR decides acceptance (R6-check H5; 1a, the owner 2026-11-03), check accepts it with no record and
     // generation emits `f`, as the instance `main` calls.
     [Theory]

@@ -103,7 +103,7 @@ internal sealed class TryTool(string folder)
             "An edit takes the place of a text that you quote or, without a quotation, of a declaration that you name, such as Type.init, or of a part of it. " +
             "A repair that a diagnostic offers is such an edit: send the text that the answer gives with it. " +
             "Alternatives can be sent in one call: each proposal is checked by itself. " +
-            "The diagnostics of a candidate are compared with those of its base, or of the state named by \"from\": stayed, new, or no longer reported. That one stayed does not say that its cause did, and that one is no longer reported not that it is mended. " +
+            "The diagnostics of a candidate are compared with those of its base, or of the state named by \"from\": stayed, new, or no longer reported. That one stayed does not say that its cause did, and that one is no longer reported not that it is mended. While a unit has an error, others may be hidden behind it, those of your edits too. " +
             "When you have written a candidate with your own editor, a call without \"base\" tells whether the disk is the same as it. " +
             Invariant($"The {HeldStates.Maximum} states last asked for are kept, over all projects."))}},"inputSchema":{{Schema("input")}},"outputSchema":{{Schema("output")}},"annotations":{"readOnlyHint":true,"openWorldHint":false} }
         """;

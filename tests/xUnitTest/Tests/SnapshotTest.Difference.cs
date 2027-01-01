@@ -203,7 +203,9 @@ public sealed partial class SnapshotTest
         Assert.Equal("Product - True; Test NoUnitNow", Told([unit, test], [unit]));
         Assert.Equal("Product NotCompletedBefore; Test NoUnitBefore", Told([blocked], [unit, test]));
         Assert.Equal("Product NotCompletedNow", Told([unit], [blocked]));
-        Assert.Equal("Product NotCompletedBefore", Told([blocked], [blocked]));
+        Assert.Equal("Product NotCompletedBefore", Told([blocked], [unit]));
+        Assert.Equal("Product NotCompletedNow", Told([blocked], [blocked]));
+        Assert.Equal("Product NotCompletedNow", Told([], [blocked]));
         Assert.Equal("Product NoUnitBefore", Told([], [unit]));
 
         string Told(CheckUnitResult[] before, CheckUnitResult[] after)

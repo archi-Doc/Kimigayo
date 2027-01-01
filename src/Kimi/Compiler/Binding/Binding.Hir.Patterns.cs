@@ -30,8 +30,8 @@ public sealed partial class Binding
     }
 
     // A Pattern binding its plan borrows, below a reference layer, designates the payload of its Case position or an element of its Tuple
-    // position (SPEC 15.1.6), followed by the pair layer its plan selects (SPEC 13.5.5, DECISIONS BU-14); a binding of the whole Subject
-    // acquires it, and the name of a checked cast designates the object of the handle that its position tests (SPEC 13.6.5).
+    // position (SPEC 15.1.6); a binding of the whole Subject acquires it, and the name of a checked cast designates the object of the handle that
+    // its position tests (SPEC 13.6.5).
     private static void Bindings<T>(PatternPlan? plan, ref T uses)
         where T : IHirUses
     {
@@ -45,7 +45,7 @@ public sealed partial class Binding
                     BoundPatternKind.Cast => HirPlaceKind.Deref,
                     _ => HirPlaceKind.Field,
                 };
-                uses.FixAdjust(position.Source, adjust, new(place, (ushort)position.ImplicitFollows));
+                uses.FixAdjust(position.Source, adjust, new(place, 0));
             }
         }
     }
