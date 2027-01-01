@@ -398,6 +398,8 @@ public sealed partial class Binding
             HeaderFault.Misplaced => "a signature declares its Origins in the header before its inputs",
             _ => throw new InvalidOperationException("A header's Name has no fault (InternalInvariant)."),
         };
+        var repairs = store is null || (fault == HeaderFault.Named && input.Length == 0) ? null
+            : fault == HeaderFault.Misplaced ? IntoHeader(store, name) : place is null ? null : this.WithoutHeaderName(store, name, place, input, said);
         name.ReportIn(
             store,
             problem.Requirement,
@@ -405,8 +407,7 @@ public sealed partial class Binding
             evidence: [reason],
             condition: problem.Condition,
             relatedSpans: place is null ? null : [("origin", place, place.BorrowOriginSpan, null)],
-            repairs: store is null || (fault == HeaderFault.Named && input.Length == 0) ? null
-                : fault == HeaderFault.Misplaced ? IntoHeader(store, name) : place is null ? null : this.WithoutHeaderName(store, name, place, input, said));
+            repairs: repairs);
     }
 
     // SPEC 23.1.3, 15.3.4: the one text that says the same without a header's Name: the input omits the Origin at `place`, and each other use is `said`.
