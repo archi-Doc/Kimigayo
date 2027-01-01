@@ -159,7 +159,7 @@ public sealed partial class Binding
             // SPEC 4.7.1: the element's stored Type is Element. The implementation's own result may be finer, and what index lends as
             // `ref{static}/..` indexUniq may lend as `uniq{a}/..`, so no use reads it: the calls agree on Element alone (PLAN G3032).
             element = this.ConformanceBinding(conformance, core, scope, source, out var path) ?? this.CompleteDependent(source, path.Use);
-            this.OweStatement(shared!, element, scope); // For indexUniq too: it is of the same conformance (step 3).
+            this.OweStatement(shared!, scope); // For indexUniq too: it is of the same conformance (step 3).
         }
 
         if (element is null)
@@ -302,11 +302,9 @@ public sealed partial class Binding
     // SPEC 4.7.1 step 1, 8.6.1, 15.6.1 (PLAN G3032): the comparison of 8.6.3 proves the element that a conformance states for a call of its
     // requirement, `index(self: ref/Self, key: ref/Key) -> ref{self}/Element`, and the call here is the member's, whose own signature
     // may ask less. So the index owes what the requirement's signature at this Self asks of these arguments: the key's fit into `ref/Key`,
-    // whatever the form of its operation, and Key and Element well formed. The receiver is the member's own `ref/Self`, and the premises
-    // are owed with the call (OweEvidence). An abstract Self's call is the requirement's own.
-    // Temporary (PLAN G2242 (g)): the last two, whose conditions a conformance publishes now, `when` blocks and Contracts included (R7-M460). They still
-    // refuse valid programs, and their removal also takes a record from refused ones, so it is a unit of its own.
-    private void OweStatement(InvocationKoto call, BoundType? element, BindingScope scope)
+    // whatever the form of its operation. The receiver is the member's own `ref/Self`. That Key and Element are well formed, the conformance
+    // publishes (R7-M460): its conditions and the premises are owed with the call (OweEvidence). An abstract Self's call is the requirement's own.
+    private void OweStatement(InvocationKoto call, BindingScope scope)
     {
         var (plan, argument) = (this.CallOf(call)!, call.Arguments[0]);
         var key = this.ContractType(plan.Rests!.Value.Contract.Type!.Components[0], scope);
@@ -315,13 +313,6 @@ public sealed partial class Binding
         if (!this.FitsValueAt(supplied, parameter, argument, out var failure))
         {
             this.FailMismatch(argument, argument, supplied, parameter, failure);
-        }
-
-        // The requirement writes only its slots Key and Element, so no end here is one of a declared relation (a null pattern).
-        this.RequireInputPremises(call, null, default, key, null, Contribution.Signature, null, solved: null, call: null);
-        if (element is not null)
-        {
-            this.RequireInputPremises(call, null, default, element, null, Contribution.Signature, null, solved: null, call: null);
         }
     }
 
