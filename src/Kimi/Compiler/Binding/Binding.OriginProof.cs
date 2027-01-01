@@ -455,8 +455,8 @@ public sealed partial class Binding
     private BoundOrigin OriginAtUse(BoundOrigin origin, in BindingObligation obligation)
         => this.ResolveReceiver(this.SuppliedAtUse(origin, obligation));
 
-    // An Origin at its use as written: OriginAtUse with a region kept as the slot, not its value (RegionValueAtUse). A written Origin
-    // binds so (BindOrigin); Binding.LocalRegions.cs's contract.
+    // An Origin at its use as written: OriginAtUse with a region kept as the slot, not its value (RegionValueAtUse), but where its
+    // initializer's own Origin names it (InitializerValue). A written Origin binds so (BindOrigin); Binding.LocalRegions.cs's contract.
     private BoundOrigin SlotAtUse(BoundOrigin origin, Koto use) => this.ResolveReceiver(this.DeclaredAtUse(origin, use));
 
     // SPEC 15.3.6 ("equal and solved as one"; the owner's O-725 (a); PLAN G2255): `origin`, resolved at its use, with each region of the
@@ -506,7 +506,8 @@ public sealed partial class Binding
         public BoundOrigin Of(BoundOrigin atom) => binding.ResolveReceiver(atom);
     }
 
-    // The Origin declarations and local initializers that enclose the use applied, innermost first.
+    // The Origin declarations and local initializers that enclose the use applied, innermost first, then, of an Origin that an initializer omitted and the use names from outside it, by a
+    // kept function's own contract or a call's solution, what the local's declaration made of it (InitializerValue; PLAN G4210).
     private BoundOrigin DeclaredAtUse(BoundOrigin origin, Koto use)
     {
         origin = this.CompletedOrigin(origin);
@@ -523,7 +524,7 @@ public sealed partial class Binding
             }
         }
 
-        return origin;
+        return this.InitializerValue(origin, use);
     }
 
     // SPEC 15.2.2, 15.2.3 (PLAN G2080): a meet read at `use` is normalized under the premises of the declaration being checked: an

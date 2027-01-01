@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Kimi.Checking;
@@ -70,13 +71,36 @@ internal sealed record TryArguments(string? Project = null, string? Target = nul
     public static bool IsNumber(string text) => text.Length is >= HeldStates.Digits and <= 64 && !text.AsSpan().ContainsAnyExcept("0123456789abcdef");
 }
 
-/// <summary>An edit as a client writes it: a document, named from the project's folder, and the one thing that becomes of it.</summary>
-internal sealed record WrittenEdit(string? Document = null, string? Quote = null, string? New = null, string? Content = null, string? Create = null, bool Delete = false, string? As = null)
+/// <summary>A repair that an answer offers, as a client asks for it: with all that it rests on, in one text such as
+/// <c>0570a0227154:x86_64-pc-windows-msvc:false:Product:17:1</c>.</summary>
+/// <param name="State">The number of the state.</param>
+/// <param name="Target">The target.</param>
+/// <param name="Debug">The <c>Debug</c> setting.</param>
+/// <param name="Unit">The unit whose result offers it.</param>
+/// <param name="Record">The record's number in that result, whatever the answer shows of it, counted from 1.</param>
+/// <param name="Repair">The repair's number in the record, counted from 1.</param>
+internal sealed record RepairName(string State, string Target, bool Debug, CheckMode Unit, int Record, int Repair)
+{
+    /// <summary>Reads a repair's name.</summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The name, or null where the text is not written as an answer writes one.</returns>
+    public static RepairName? Read(string text)
+        => text.Split(':') is [var state, var target, var debug, var unit, var record, var repair] && TryArguments.IsNumber(state) && Counted(record) is { } x && Counted(repair) is { } y &&
+            new RepairName(state, target, debug == "true", unit == "Test" ? CheckMode.Test : CheckMode.Product, x, y) is var read && read.ToString() == text ? read : null;
+
+    /// <inheritdoc/>
+    public override string ToString() => Invariant($"{this.State}:{this.Target}:{(this.Debug ? "true" : "false")}:{this.Unit}:{this.Record}:{this.Repair}");
+
+    private static int? Counted(string text) => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 0 ? number : null;
+}
+
+/// <summary>An edit as a client writes it: a document, named from the project's folder, and the one thing that becomes of it; or a repair.</summary>
+internal sealed record WrittenEdit(string? Document = null, string? Quote = null, string? New = null, string? Content = null, string? Create = null, bool Delete = false, string? As = null, RepairName? Repair = null)
 {
     /// <summary>Reads an edit.</summary>
     /// <param name="edit">The object.</param>
     /// <param name="number">Its number in the list, counted from 1.</param>
-    /// <returns>The edit with its document and the one thing.</returns>
+    /// <returns>The edit with its document and the one thing, or with a repair alone.</returns>
     /// <exception cref="TryException">It has a member or a combination of members that no edit has.</exception>
     public static WrittenEdit Read(JsonElement edit, int number)
     {
@@ -93,7 +117,8 @@ internal sealed record WrittenEdit(string? Document = null, string? Quote = null
                 "create" => read with { Create = Text() },
                 "delete" => value.ValueKind == JsonValueKind.True ? read with { Delete = true } : throw Bad($"has \"delete\":{DiagnosticText.Bound(value.GetRawText()).Text}: send \"delete\":true, or leave it out"),
                 "as" => read with { As = TryArguments.IsNumber(Text()) ? value.GetString() : throw Bad("needs in \"as\" the number of a state that an answer showed") },
-                _ => throw TryException.Refuse(RefusalReason.UnknownArgument, "edits", Invariant($"Edit {number} has a member \"{DiagnosticText.Bound(name).Text}\", which try does not know; an edit has document with quote and new, content, create, delete or as.")),
+                "repair" => read with { Repair = RepairName.Read(Text()) ?? throw Bad("needs in \"repair\" the text that an answer gives with a repair, such as 0570a0227154:x86_64-pc-windows-msvc:false:Product:17:1") },
+                _ => throw TryException.Refuse(RefusalReason.UnknownArgument, "edits", Invariant($"Edit {number} has a member \"{DiagnosticText.Bound(name).Text}\", which try does not know; an edit has document with quote and new, content, create, delete or as, or it has repair alone.")),
             };
 
             string Text() => value.ValueKind == JsonValueKind.String ? value.GetString()! : throw Bad($"needs a text in \"{name}\"");
@@ -102,6 +127,7 @@ internal sealed record WrittenEdit(string? Document = null, string? Quote = null
         var whole = (read.Content is null ? 0 : 1) + (read.Create is null ? 0 : 1) + (read.Delete ? 1 : 0) + (read.As is null ? 0 : 1);
         return read switch
         {
+            { Repair: not null } => read == new WrittenEdit(Repair: read.Repair) ? read : throw Bad("has \"repair\" with another member: a repair holds its document, its places and its texts"),
             { Document: null or "" } => throw Bad("names no \"document\""),
             { Quote: null, New: not null } when whole == 0 => throw Bad("has \"new\" without \"quote\": \"new\" takes the place of a quotation. To replace the whole document send \"content\""),
             { Quote: not null, New: null } when whole == 0 => throw Bad("has \"quote\" without \"new\": say what takes its place, an empty text to delete it"),

@@ -123,6 +123,9 @@ This document owns who plans, designs, reviews, implements and lands a change. P
    - a Minor change's table includes its exposure programs (step 3);
    - the rows become test rows in their owning test classes, at the lowest public layer that observes them; rows that earlier units
      wrote for the same SPEC text are reused by name, not written again.
+   - **Before the first run of the test classes,** and again before the first run on a changed rule, the implementer writes down which
+     existing tests will change their expectation, each with its ground (SPEC, an answer of the owner, DECISIONS Q13), or "none". A red
+     test outside that list is explained before its expectation is touched (DECISIONS Q185).
    The change passes every row before its first implementation review, except on unrealistic code without harm: that test row states
    today's answer and names its entry of UNSETTLED_CODE (AGENTS, Agent Rule). The table lives in its test rows, each with its section and
    label; a Major design and a Minor commit name the rows by section and copy no table into prose (DECISIONS Q23).
