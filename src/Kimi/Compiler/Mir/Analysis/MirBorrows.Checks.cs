@@ -110,7 +110,7 @@ internal sealed partial class MirBorrows
     private int Carrier(ulong[] state, in Access access, int count)
     {
         var place = access.Place;
-        if (access is not { Kind: AccessKind.Read or AccessKind.SharedBorrow, Reborrow: false, Reserves: false } || place.Root < 0 || this.holders[place.Root] < 0)
+        if (access is not { Kind: AccessKind.Read or AccessKind.SharedBorrow, Reborrow: false, Reserves: false } || place.Root < 0 || !this.holding[place.Root])
         {
             return 0;
         }
@@ -141,9 +141,6 @@ internal sealed partial class MirBorrows
 
         return carried;
     }
-
-    // Whether a local has a part holder and none of the parts that it asks for is used after the location.
-    private bool LivesAlone(int local) => this.partHolders[local] is >= 0 and var part && !this.IsLive(part);
 
     // Whether a value counts as a shared reference (SPEC 15.6.2): a `ref`, an `objref`, a Slice, or another Copy value that shows no exclusive reference.
     // One without a position, a raw pointer too, has nothing that a Loan stands at.
@@ -240,7 +237,7 @@ internal sealed partial class MirBorrows
     {
         var mark = Markers + candidate;
         var met = (this.markSeen[mark] == this.stamp ? MirOutcome.Decided : MirOutcome.None)
-            .Join(this.drops.Count > 0 && this.markDropped[mark].Stamp == this.stamp ? MirOutcome.Deep : MirOutcome.None);
+            .Join(this.lanes > 1 && this.markDropped[mark].Stamp == this.stamp ? MirOutcome.Deep : MirOutcome.None);
         if (met.IsNone || this.Covered(this.body.Common(this.Source(at).Scope, this.body.Locals[candidate].Source.Scope), -1, -1))
         {
             return;
