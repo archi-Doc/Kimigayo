@@ -31,11 +31,11 @@ change does not make that change documentation-only. When each check runs, at ev
 
 - Compiler, Kimi library or compiler tests: select the relevant native fixtures and milestones explicitly; Verify adds the
   common `ArchitectureRulesTest`, which a Unit run that selects nothing runs alone. A unit that lands in a window also runs the
-  diagnostic snapshot against the shared base of the commit it starts from ([below](#shared-heavy-runs-and-bases)) and, for a
+  diagnostic snapshot against the shared base of the dev that its head has joined ([below](#shared-heavy-runs-and-bases)) and, for a
   behavior-preserving claim, the semantic HIR and MIR comparison ([Behavior-preserving commits](#behavior-preserving-commits)).
   Before review, its planning session checks a new recursion with a scaling row of shared shape (a diamond or tree chain, N of
-  30 or more, timed before and after), runs every test class that uses a changed type for a behavior-preserving claim, and
-  finds no `InternalInvariant_Kd` on the valid programs and their twins (DECISIONS Q20). Before its queue row, a unit that
+  30 or more, timed before and after) and finds no `InternalInvariant_Kd` on the valid programs and their twins; after the
+  ACCEPT it runs every test class that uses a changed type for a behavior-preserving claim (DECISIONS Q20). Before its queue row, a unit that
   moves A5's verdicts or acceptance runs the combined A5 oracle (the Middle's shared runner) on its head merged with the newest
   dev; a clean refresh merge with no hunk within 3 lines keeps its result (DECISIONS Q23). A unit that changes runtime code or
   code generation runs the O2 kernel A/B in a quiet timing slot: `benchmark-o2-corpus.ps1` at O2, A the newest dev and B the
@@ -196,7 +196,7 @@ from: `diagnostic-snapshot.json` (the snapshot step checks its fixed corpus what
 `native-fixtures/native-results.json`), optionally `semantic/` (`KIMI_SEMANTIC_SNAPSHOT=write`
 output, with the `KIMI_SEMANTIC_HIR`/`KIMI_SEMANTIC_MIR` flags it used) and `README.txt` naming the commit, the commands, the
 evidence directory and the date. Reuse an existing base for the same commit; produce a missing one and copy it there. Never edit a base in place: delete a wrong one whole and remake it. A unit compares
-against the base of the commit it starts from; pass `-DiagnosticBaseline` an absolute Windows path (`C:/...` or `C:\...`),
+against the base of the dev that its head has joined; pass `-DiagnosticBaseline` an absolute Windows path (`C:/...` or `C:\...`),
 since `verify.ps1` does not resolve a Git Bash path such as `/c/...`.
 
 `test-scalars.ps1` writes `native-results.json` beside `results.json`: an environment key (hashes of the compiler's `tatara.dll`,
@@ -238,12 +238,12 @@ unit's base) and the one after it compile the same stored programs, and only the
 **When it runs.** The slow part is the slowest 1 % of the programs (about 1,200) and those over the limit; `measure.md` names its list.
 Without such a list each unit runs every program.
 
-- **Each unit** that can move a verdict runs all programs but the slow part before its first review, and once more only after a mend that
-  can move a verdict; never after a join without conflict, and never on a sample (DECISIONS Q187).
+- **Each unit** that can move a verdict runs all programs but the slow part before its first review, and once more in all,
+  on the accepted head, where a mend since then, or a join with a conflict, can move a verdict; never on a sample (DECISIONS Q187).
 - **Each window** runs the slow part once, on the merge, beside its tests. What moves there is handled as [WORKFLOW](WORKFLOW.md#windows)
   (Run) states; other code alone is counted and stops nothing.
-- **After each landing** every program runs once on the new dev. Its answers are compared with those of the dev before, and the next
-  units are compared with them.
+- **After each landing** every program runs once on the new dev. Its answers are compared with those of the dev before: a move that
+  no unit of the window named becomes a PLAN row. The next units are compared with them.
 
 **What it does not show:** a defect that dev has too, a program that the tool cannot compile (one of several modules, for example), a
 fault that only a run of the program shows, and whether an executable can be built from the LLVM text.
