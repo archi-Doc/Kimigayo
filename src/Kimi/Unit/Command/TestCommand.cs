@@ -170,7 +170,7 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
 
                 var stem = Path.Combine(directory, "tests");
                 var paths = ArtifactPaths.Create(stem + ".ll", project.ProjectFile.Optimization, TargetProfile.Host!); // The host rule's row.
-                if (!project.PublishArtifacts(compilation, paths, null))
+                if (project.PublishArtifacts(compilation, paths) is not null)
                 {
                     errors.Add("Test generation failed: " + project.Name); // Its records are rendered, as kimi build's (R5 C0a).
                     exit = 2;

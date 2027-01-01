@@ -396,10 +396,12 @@ public sealed partial class Binding
     // Type with it in `scope`, as a projection naming it is (`i32 is Addable<U.(HasItem).Item>` with SrcI for U). A Refuted argument is no
     // conformance of the row; while it is Unknown (`Indexable<K>`), neither is the conformance known (SPEC 8.3.2). `Wrapping<T>`'s
     // Entailed row applies by its head: `T is PrimitiveInteger` is its formation, SPEC 3.1.1 (O-639 (e) A3); an abstract T's arithmetic is
-    // PrimitiveInteger's refinement, SPEC 8.7.4, no row.
+    // PrimitiveInteger's refinement, SPEC 8.7.4, no row. A pair layer that qualifies in `scope` has the comparison rows of a reference layer
+    // (SPEC 3.4.3, 13.4.1).
     private ImplTable.BuiltinRow BuiltinConformance(BoundType type, BindingSymbol contract, BindingScope scope, QuerySite site, out ConstraintProof named)
     {
-        var row = ImplTable.Builtin(type, contract);
+        var row = contract.LibraryDeclaration is { } id && KimiLibraryCatalog.IsComparisonContract(id) && this.LayerBelow(type, scope) is not null
+            ? new(ImplTable.BuiltinKind.Composed, id) : ImplTable.Builtin(type, contract);
         named = row.Kind == ImplTable.BuiltinKind.None || ImplTable.FixedArgument(row.Contract, type) is not { } argument ? ConstraintProof.Proven
             : this.ConformanceTypeProof(contract.Type is { Components: [var counterpart] } ? counterpart : null, argument, scope, site);
         return row;

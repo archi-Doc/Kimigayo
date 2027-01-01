@@ -54,7 +54,7 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 8.1.1, 13.5.5, 15.2.3 (PLAN G2134): the parts a well-formedness walk reads below a Type: a pair layer's one target in either
+    // SPEC 8.1.1, 13.5.5, 15.2.3 (PLAN G2134): the parts a walk of well-formedness or of a comparison reads below a Type: a pair layer's one target in either
     // representation (TryPairLayer: an original's projection, an application's component), none of an abstract Type, whose owned atom
     // stands for its Origins (OwnedOrigin: a projection's subject is no part of its value), every other Type's components.
     internal static int PartCount(BoundType type) => TryPairLayer(type, out _, out _) ? 1 : type.IsAbstractType ? 0 : type.Components.Count;
@@ -215,7 +215,7 @@ public sealed partial class Binding
         }
 
         var admitted = this.AdmittedSemantics(whole, scope);
-        return (admitted & ~(SemanticsMask.Owner | SemanticsMask.ValueBorrow)) == 0 ? admitted : null;
+        return PairBinder.Qualifies(admitted) ? admitted : null;
     }
 
     // SPEC 3.4.3: the Type a selection continues at below a safe reference layer (its referent) or an object layer in every case (its View
