@@ -116,6 +116,19 @@ internal sealed class Session(SourceIdentity input)
         return (changes, this.KeptOr(Snapshot.Close(this.kimigayo, input, key => states.GetValueOrDefault(key) ?? @base.Read(key))));
     }
 
+    /// <summary>Gives what the texts of a Snapshot's own sources say, without a check.</summary>
+    /// <param name="snapshot">The Snapshot of the project.</param>
+    /// <param name="target">The target whose Conditions select, or empty where none could be selected.</param>
+    /// <param name="debug">The <c>Debug</c> setting.</param>
+    /// <param name="cancellationToken">Cancels it.</param>
+    /// <returns>The texts.</returns>
+    public WrittenProject Written(Snapshot snapshot, string target, bool debug, CancellationToken cancellationToken)
+    {
+        var (sources, reader) = (this.SourcesOf(snapshot), new UnitInputs(snapshot.Read));
+        _ = this.Load(target, reader, out var project); // Of its own, since its options are set.
+        return new(this.kimigayo, snapshot, sources, project is null || sources.None is not null ? null : CheckService.Conditions(project, target, debug, reader, cancellationToken));
+    }
+
     /// <summary>Gives the changes that make one state of the project from another, whatever lies between the two.</summary>
     /// <param name="before">The state that is changed.</param>
     /// <param name="after">The state that the changes make: <see cref="Prepare"/> with each as a <see cref="DocumentEdit.Put"/> gives its identity.</param>

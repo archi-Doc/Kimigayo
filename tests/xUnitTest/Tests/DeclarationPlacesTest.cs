@@ -534,7 +534,7 @@ public sealed class DeclarationPlacesTest
     private static (Session Session, Snapshot State) Project(string settings, params (string File, string Text)[] sources)
         => Close(At("App.kimiproj"), new(sources.Select(static x => KeyValuePair.Create(At(x.File), x.Text))) { [At("App.kimiproj")] = $"OutputKind=\"Library\" {(settings.StartsWith("Targets", StringComparison.Ordinal) ? string.Empty : $"Targets={{\"{TargetProfile.Windows.Target}\"}} ")}{settings}" });
 
-    private static (Session Session, Snapshot State) Close(SourceIdentity input, Dictionary<SourceIdentity, string> files)
+    internal static (Session Session, Snapshot State) Close(SourceIdentity input, Dictionary<SourceIdentity, string> files)
         => (new(input), Snapshot.Close(Service, input, key => key.Kind == InputKind.Listing ? new() { Names = [.. files.Keys.Where(x => InputKey.TryGetListing(x, out var listing) && listing == key).Select(static x => x.Value).Order(StringComparer.Ordinal)] } :
             !files.TryGetValue(key.Identity, out var text) ? DiskReader.Absent(key.Identity.Value) : text == "!" ? InputState.Unestablished(new(new UnauthorizedAccessException("denied"))) :
             new() { Content = text == "?" ? SourceContent.FromBytes([0xFF]) : SourceContent.FromText(text, false) }));

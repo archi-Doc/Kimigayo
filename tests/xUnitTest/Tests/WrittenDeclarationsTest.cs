@@ -450,7 +450,7 @@ public sealed class WrittenDeclarationsTest
     }
 
     // The Name of a node that is a written declaration of its own, or null.
-    private static SourceSpan? NameOf(string source, Koto node) => node switch
+    internal static SourceSpan? NameOf(string source, Koto node) => node switch
     {
         // A function's header begins with its Name, or with an Attribute misplaced before it.
         FunctionKoto { IsAnonymous: false, IsImplicitConstructor: false } function when function.Span.Length != 0 => new(source.IndexOf(function.Name, function.SignatureSpan.Start, StringComparison.Ordinal), function.Name.Length),
