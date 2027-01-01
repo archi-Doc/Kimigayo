@@ -2060,6 +2060,8 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G4272** (harm: a `rootgroup App.Files` under one directive, then a `group App` under the next one, ended in `CheckFaulted_Kd`; VALID, realistic code) by Q-1919 (W-776, DECISIONS BU-319): the lookup is emptied with the list of containers (`artifacts/units/f-repairs/q1919-rv/p/{y01-path-then-group,y02-path-then-rootgroup}`).
   - **G4244** (a VALID program refused: a clause that named the Origin of an input's borrow layer asked the whole Type of the input, which was not known yet) by Q-1911 (W-776, DECISIONS R7-M901).
   - **G4100** (VALID everyday programs refused: a part of a holder handed to its Contract's own function where a premise says what the part is) by Q-1852 parts 2a and 2b (W-776, DECISIONS R7-M879, R7-M904); its programs `make-v` and `kv-read-v` go to G4268.
+  - **G3412** (VALID forms refused: the tokenizer took a `<` for a list whenever some later `>` matched) by Q-1920 (W-777, DECISIONS R7-M905); the two layouts that it also named, accepted against SPEC, are G4277.
+  - **G1498** (n nested lists and n comparisons cost the square of their length) by Q-1920 (W-777, DECISIONS R7-M905).
   - **G4245** closed 01-01: it is G664, shown by a trace (`artifacts/units/two-refused/state.md`, A).
   - **G4163** (a function kept in a holder and called with a borrow was refused) by Q-1859 (W-775, DECISIONS R7-M900), for every argument that is written; a default argument is G4264.
   - **G4183** (an INVALID program accepted: a `let` whose Type has an Origin at a function's input alone counted as Owned) by Q-1859 (W-775, DECISIONS R7-M900), for every argument that is written; a default argument is G4264.

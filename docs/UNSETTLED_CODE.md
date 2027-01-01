@@ -3784,6 +3784,14 @@ public func main()
 - **Cause:** by reading, `AddInlinePart` leaves out a projection without evidence as a dependent of an error, though an identity alone tells here that `Box<U>` has the Contract (`artifacts/units/next/dual/design.md`, section 10).
 - **Why it is not fixed:** nobody can say in one line what the program does. No harm has been shown. (Q-1905, 2027-01-01)
 
+## UC290 A comparison whose operand looks like a Type, beside a second one before a `(`
+
+- **Program:** `f(i<1e5, c>(d))`; also `i<p.x/c`, `i<(p).x`, `i<[1, 2].length`, and `f(a<b,` with `c>(d))` in the next line (`artifacts/units/f-repairs/less/p/w-*`).
+- **Right by SPEC:** valid (F.9.3, rule 2: `<1e5, c>` is no TypeArguments).
+- **Today:** read as `f(i<..>(d))`, records at the call (dev and W-777).
+- **Cause:** `Tokenizer.ReadsAsTypeArguments` is no parser of Types: it knows the last character and the open brackets.
+- **Why it is not fixed:** only a `(` or a `.` directly behind the `>` shows it, where the second comparison needs no parentheses at all; a space before the `<` ends it. (Q-1920, 2027-01-01)
+
 ## UC292 The direction of an arithmetic Contract is not asked where one side is read through a projection
 
 - **Programs:** `artifacts/units/f-repairs/g170c2/c5/q/ar-proj{,-mk}{,-rev}-i`, `artifacts/units/f-repairs/g170c2/c5/r/sum{,-beside}{,-rev}-i` (eight): a struct with `S<V>.(Q).Z is Addable<W>` beside `S<W>.(Q).Z is LeftAddable<V>`.
