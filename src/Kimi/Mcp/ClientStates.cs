@@ -1,6 +1,5 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-using System.Text.Json;
 using Kimi.Checking;
 using Kimi.Csp;
 using Kimi.Diagnostics;
@@ -279,7 +278,7 @@ internal sealed class ClientStates(string folder)
     }
 
     /// <summary>Finds the documents that a candidate has otherwise than the files had when the client's edits of them began. Whoever makes it once more, on another state or behind an
-    /// apply, adds to them, so that none is missing where somebody is asked to allow a run.</summary>
+    /// apply, adds to them, so that none is missing where somebody is asked to allow a run. Of an older state of the files they are those that it has otherwise than the newest one.</summary>
     /// <param name="candidate">The candidate, or a state that no edits made.</param>
     /// <param name="held">What is held once the answer is sent.</param>
     /// <param name="base">The state on which the edits of this request make the candidate; null for an earlier candidate.</param>
@@ -289,16 +288,16 @@ internal sealed class ClientStates(string folder)
         var (lineage, own) = (candidate.Project.Lineage, candidate.Project.Lineage.DocumentsOf(candidate.Id));
         if (@base is null)
         {
-            return own;
+            return lineage.IsCandidate(candidate.Id) ? own : Otherwise(candidate.Project.Session.Current!);
         }
 
         // The edits began where the candidate is to be written from, or before, where edits have made that state, too. Where it is not kept, or is the candidate itself, which stood before, the
         // base is as far back as anybody can look.
         var id = lineage.From(candidate.Id, @base.Id);
         var from = Array.Find(held.States, x => x.Project == candidate.Project && x.Id == id && id != candidate.Id) ?? @base;
-        return own.Union(lineage.DocumentsSince(from.Id)).Union(Otherwise(from));
+        return own.Union(lineage.DocumentsSince(from.Id)).Union(Otherwise(from.Snapshot));
 
-        IEnumerable<SourceIdentity> Otherwise(HeldState state) => ApplyPlan.Decide(state.Snapshot, candidate.Snapshot, static _ => null, static _ => null).Documents.Select(static x => x.File);
+        IEnumerable<SourceIdentity> Otherwise(Snapshot state) => ApplyPlan.Decide(state, candidate.Snapshot, static _ => null, static _ => null).Documents.Select(static x => x.File);
     }
 
     /// <summary>Forms the request by which the tests of a candidate are run.</summary>
@@ -310,11 +309,9 @@ internal sealed class ClientStates(string folder)
     /// <returns>The request, or the sentence on why none is handed out.</returns>
     public (RunArguments? Request, string? None) RunRequest(HeldState candidate, HeldStates held, HeldState? @base, string target, bool debug)
     {
-        var (folder, number) = (Path.GetDirectoryName(candidate.Project.Input.Value)!, held.Number(candidate.Project, candidate.Id));
-        string[] documents = [.. this.DocumentsOf(candidate, held, @base).Select(x => TryAnswer.Name(x.Value, folder)).Order(StringComparer.Ordinal)];
-        var request = new RunArguments(SourceIdentity.Spelling(candidate.Project.Input.Value), RunArguments.Test, target, debug ? true : null, number, documents);
-        return JsonSerializer.Serialize(request, McpJsonContext.Plain.ToolRequest).Length <= RunArguments.MaximumLength ? (request, null) :
-            (null, Invariant($"The request to run its tests names {documents.Length} documents, which is too long for an answer. Write it yourself: call run with \"kind\":\"test\", \"at\":\"{number}\" and all {documents.Length} of them in \"documents\". Where these do not match, its answer says what is missing."));
+        var request = RunArguments.Of(new(candidate.Project.Input, candidate.Id, target, debug, default), held.Number(candidate.Project, candidate.Id), this.DocumentsOf(candidate, held, @base));
+        return request.Fits(RunArguments.MaximumLength) ? (request, null) :
+            (null, Invariant($"The request to run its tests names {request.Documents!.Length} documents, which is too long for an answer. Write it yourself: call run with \"kind\":\"test\", \"at\":\"{request.At}\" and all {request.Documents.Length} of them in \"documents\". Where these do not match, its answer gives the right request."));
     }
 
     /// <summary>Remembers a request whose answer is sent: what it holds (<see cref="Hold"/>), and what the answer told (<see cref="Tell"/>).</summary>

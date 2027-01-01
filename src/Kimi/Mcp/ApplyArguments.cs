@@ -109,7 +109,11 @@ internal sealed record ApplyDocuments(string[] Write, string[] Delete)
         HashSet<SourceIdentity?> Files(string[] names) => [.. names.Select(x => File(x, folder))];
     }
 
-    private static SourceIdentity? File(string name, string folder) => SourceIdentity.TryFromPath(Path.Combine(folder, name), out var file) ? file : null;
+    /// <summary>Gets the document that a request names.</summary>
+    /// <param name="name">The name.</param>
+    /// <param name="folder">The project's folder.</param>
+    /// <returns>The document; null where none can have the name.</returns>
+    public static SourceIdentity? File(string name, string folder) => SourceIdentity.TryFromPath(Path.Combine(folder, name), out var file) ? file : null;
 }
 
 /// <summary>Why no request is handed out for a candidate. Otherwise: a document that it changes, or one of a candidate that stood already, is otherwise than in the

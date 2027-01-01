@@ -17,7 +17,7 @@ internal sealed class McpTestClient : IAsyncDisposable
     /// <summary>The <c>_meta</c> of a request of the newer revision.</summary>
     public const string Meta = "\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}";
 
-    private static readonly Dictionary<string, JsonSchema> Schemas = new() { ["try"] = new(Resource("output")), ["look"] = new(TryTool.Schema("output", "look")), ["apply"] = new(Resource("output", "apply")) };
+    private static readonly Dictionary<string, JsonSchema> Schemas = new() { ["try"] = new(Resource("output")), ["look"] = new(TryTool.Schema("output", "look")), ["apply"] = new(Resource("output", "apply")), ["run"] = new(TryTool.Schema("output", "run")) };
 
     private readonly Pipe input = new();
     private readonly Pipe output = new();
@@ -87,6 +87,12 @@ internal sealed class McpTestClient : IAsyncDisposable
         Assert.Empty(Schemas[tool].Errors(json.GetRawText()));
         Assert.InRange(json.GetRawText().Length, 1, maximum);
         Assert.InRange(text.Length, 1, maximum);
+
+        if (tool == "run" && !json.TryGetProperty("failure", out _))
+        {
+            AssertTold(json, text);
+            return;
+        }
 
         // Each of several proposals says it in its own part of the text.
         var parts = json.TryGetProperty("proposals", out var proposals) ? text.Split("\nPROPOSAL ") : [text];
@@ -166,6 +172,50 @@ internal sealed class McpTestClient : IAsyncDisposable
     {
         await this.SendAsync(this.Apply(arguments));
         return Read(await this.ReceiveAsync(), "apply");
+    }
+
+    // Of an answer of run: each text and number of the data stands in the text, a time of this day as the clock shows it; what the text says in words of its own is pinned with the answers.
+    private static void AssertTold(JsonElement json, string text)
+    {
+        Assert.StartsWith(json.GetProperty("message").GetString()!, text, StringComparison.Ordinal);
+        Says(json, string.Empty);
+
+        void Says(JsonElement value, string name)
+        {
+            switch (value.ValueKind)
+            {
+                case JsonValueKind.Object when name is "next" or "again" or "look" or "full":
+                    Contains(value.GetRawText());
+                    break;
+                case JsonValueKind.Object:
+                    foreach (var member in value.EnumerateObject().Where(static x => x.Name is not ("outcome" or "phase" or "end" or "what" or "mode" or "severity" or "change" or "from" or "first" or "counts" or "tookWith" or "unit" or "start" or "length")))
+                    {
+                        Says(member.Value, member.Name);
+                    }
+
+                    break;
+                case JsonValueKind.Array:
+                    Assert.All(value.EnumerateArray(), x => Says(x, name));
+                    break;
+                case JsonValueKind.Number when name == "exitCode":
+                    Contains($"0x{value.GetUInt32():X8}");
+                    break;
+                case JsonValueKind.Number when name is "took" or "seconds":
+                    Contains(value.GetDouble() < 0.05 ? "less than 0.1 s" : value.GetDouble().ToString("0.0", CultureInfo.InvariantCulture) + " s");
+                    break;
+                case JsonValueKind.Number:
+                    Assert.True(text.Contains(value.GetRawText(), StringComparison.Ordinal) || text.Contains(value.GetInt64().ToString("N0", CultureInfo.InvariantCulture), StringComparison.Ordinal), $"{name} {value}: {text}");
+                    break;
+                case JsonValueKind.String when name is "readAt" or "earlierOf" or "built":
+                    Contains(AnswerText.Time(value.GetDateTimeOffset()));
+                    break;
+                case JsonValueKind.String:
+                    Assert.All(value.GetString()!.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n'), Contains); // Each line on one of its own.
+                    break;
+            }
+
+            void Contains(string said) => Assert.Contains(said, text, StringComparison.Ordinal);
+        }
     }
 
     private static void AssertSays(JsonElement json, string text)
@@ -264,7 +314,7 @@ internal sealed class McpTestClient : IAsyncDisposable
                         ("applied", var x) => x switch { "Applied" => "APPLIED: ", "AlreadyApplied" => "ALREADY APPLIED: nothing was written.", "NothingWritten" => "NOTHING WRITTEN: ", _ => string.Empty },
                         ("failure", "Conflict") when json.TryGetProperty("candidate", out _) => "CONFLICT, nothing was written: ",
                         ("failure", "UnsupportedCapability") => "unsupported capability",
-                        ("failure", var x) => x switch { "InvalidRequest" => "invalid request (", "NoLongerKept" => "no longer kept", "PlaceNotDecided" => "place not decided", "Conflict" => "conflict", "InvalidChangeSet" => "invalid edits", _ => "too large" },
+                        ("failure", var x) => x switch { "InvalidRequest" => "invalid request (", "NoLongerKept" => "no longer kept", "PlaceNotDecided" => "place not decided", "Conflict" => "conflict", "InvalidChangeSet" => "invalid edits", "OutcomeUnknown" => "OUTCOME UNKNOWN", _ => "too large" },
                         ("severity", var x) => x.ToLowerInvariant(),
                         ("checked", "True") => json.GetProperty("unit").GetProperty("accepted").GetBoolean() ? "CHECKED: " : "NOT KNOWN which tests there are: ",
                         ("checked", _) => "NOT CHECKED: ",

@@ -29,8 +29,12 @@ internal sealed record RunQuestion(SourceIdentity Project, string SnapshotId, st
 /// <summary>What one execution is about.</summary>
 /// <param name="Question">The question.</param>
 /// <param name="Files">Whether the state was the files on the disk, read for it; else it was one that an answer had shown.</param>
-/// <param name="At">When the state was taken.</param>
-internal sealed record RunSubject(RunQuestion Question, bool Files, DateTimeOffset At);
+/// <param name="Candidate">Whether edits made the state.</param>
+/// <param name="At">When the state was taken: of the files, when they were read.</param>
+/// <param name="Number">The number by which an answer named the state then.</param>
+/// <param name="Documents">The documents that it has otherwise: a candidate than the files had when the edits that made it began (<see cref="Lineage.DocumentsOf"/>), an older state
+/// than the files had when they were last read.</param>
+internal sealed record RunSubject(RunQuestion Question, bool Files, bool Candidate, DateTimeOffset At, string Number, SourceIdentity[] Documents);
 
 /// <summary>What an execution is at. Waiting: the requests before it are not answered, and nothing was read for it. Behind: another one runs in the project's folder.</summary>
 internal enum ExecutionPhase : byte
@@ -85,6 +89,18 @@ internal sealed class RunExecution(int count, string number, CancellationToken r
     /// <summary>Gets or sets the result of its unit's check; null where there was none.</summary>
     public SnapshotCheck? Check { get; set; }
 
+    /// <summary>Gets or sets the cases of its unit, chosen or not; null where they are not known. They are plain data, which stay when the program is let go.</summary>
+    public TestCatalog? Catalog { get; set; }
+
+    /// <summary>Gets or sets the number of the run for which its program was made, where that is an earlier one; else null.</summary>
+    public string? MadeFor { get; set; }
+
+    /// <summary>Gets or sets those that run in the project's folder before it, while it waits for them.</summary>
+    public RunExecution[] Before { get; set; } = [];
+
+    /// <summary>Gets or sets a value indicating whether there were such.</summary>
+    public bool Waited { get; set; }
+
     /// <summary>Gets how it ended, or will.</summary>
     public Task<ExecutionEnd> End => this.end.Task;
 
@@ -115,16 +131,20 @@ internal sealed class RunExecution(int count, string number, CancellationToken r
 /// <param name="host">The server's host, which goes with them.</param>
 internal sealed class Executions(ExecutionHost host) : IAsyncDisposable
 {
-    private const int MaximumEnded = 16; // Of each project.
+    /// <summary>How many ended executions of each project are kept.</summary>
+    public const int MaximumEnded = 16;
+
     private const int ServerDigits = 4;
 
     private readonly Lock gate = new();
     private readonly List<RunExecution> all = []; // In the order of their counts.
-    private readonly string server = RandomNumberGenerator.GetHexString(ServerDigits, lowercase: true) + "-";
     private int count;
     private bool disposed;
 
     public ExecutionHost Host { get; } = host;
+
+    /// <summary>Gets what the numbers of this server's runs begin with.</summary>
+    public string Server { get; } = RandomNumberGenerator.GetHexString(ServerDigits, lowercase: true);
 
     /// <summary>Gets how many bytes the folders of a project's ended executions may have together.</summary>
     public long MaximumBytes { get; init; } = 1L << 30;
@@ -158,7 +178,7 @@ internal sealed class Executions(ExecutionHost host) : IAsyncDisposable
     {
         lock (this.gate)
         {
-            var execution = new RunExecution(++this.count, this.server + this.count.ToString(CultureInfo.InvariantCulture), request);
+            var execution = new RunExecution(++this.count, $"{this.Server}-{this.count.ToString(CultureInfo.InvariantCulture)}", request);
             this.all.Add(execution);
             if (this.disposed)
             {
@@ -187,7 +207,7 @@ internal sealed class Executions(ExecutionHost host) : IAsyncDisposable
     {
         lock (this.gate)
         {
-            return number.StartsWith(this.server, StringComparison.Ordinal) && int.TryParse(number.AsSpan(this.server.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var given) && given >= 1 && given <= this.count ? given : null;
+            return number.StartsWith(this.Server + "-", StringComparison.Ordinal) && int.TryParse(number.AsSpan(this.Server.Length + 1), NumberStyles.None, CultureInfo.InvariantCulture, out var given) && given >= 1 && given <= this.count ? given : null;
         }
     }
 
@@ -244,7 +264,7 @@ internal sealed class Executions(ExecutionHost host) : IAsyncDisposable
 
             if (last.End.IsCompleted && again >= last.Count)
             {
-                (execution.Program, execution.Check) = (last.Program, last.Check);
+                (execution.Program, execution.Check, execution.MadeFor) = (last.Program, last.Check, last.MadeFor ?? last.Number);
                 return true;
             }
 
@@ -263,12 +283,13 @@ internal sealed class Executions(ExecutionHost host) : IAsyncDisposable
     /// <param name="read">Reads a case as it ends, several at a time, and one that never began. Behind the end of the run nobody has it any more.</param>
     public void Begin(RunExecution execution, PreparedProgram program, Func<TestOutcome, RanCase> read)
     {
-        Task[] earlier;
+        RunExecution[] earlier;
         lock (this.gate)
         {
             // All of them, not the last alone: one that is stopped while it waits ends before the one that it waits for.
-            earlier = [.. this.all.Where(x => x != execution && x.Phase >= ExecutionPhase.Behind && !x.End.IsCompleted && SourceIdentity.PathComparer.Equals(x.Program?.Directory, program.Directory)).Select(static x => x.End)];
-            (execution.Program, execution.Phase) = (program, earlier.Length == 0 ? ExecutionPhase.Building : ExecutionPhase.Behind);
+            earlier = [.. this.all.Where(x => x != execution && x.Phase >= ExecutionPhase.Behind && !x.End.IsCompleted && SourceIdentity.PathComparer.Equals(x.Program?.Directory, program.Directory))];
+            (execution.Program, execution.Catalog, execution.Before, execution.Waited) = (program, program.Catalog, earlier, earlier.Length != 0);
+            execution.Phase = earlier.Length == 0 ? ExecutionPhase.Building : ExecutionPhase.Behind; // Last: who reads it asks for the others then.
         }
 
         _ = Task.Run(Run);
@@ -278,7 +299,8 @@ internal sealed class Executions(ExecutionHost host) : IAsyncDisposable
             ExecutionEnd end;
             try
             {
-                await Task.WhenAll(earlier).WaitAsync(execution.Stop.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                await Task.WhenAll(earlier.Select(static Task (x) => x.End)).WaitAsync(execution.Stop.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                execution.Before = []; // It would hold each that went before it.
                 var result = await this.Host.Run(program, execution.Subject!.Question.Choice, Began, x => execution.Ended.Enqueue(read(x)), execution.Stop.Token).ConfigureAwait(false);
                 var ended = execution.Ended.ToDictionary(static x => x.Told);
                 end = new(Result: result) { Cases = Array.ConvertAll(result.Cases, x => ended.GetValueOrDefault(x) ?? read(x)) };

@@ -67,14 +67,14 @@ public sealed class ExecutionsTest : IAsyncDisposable
         var asked = Array.ConvertAll(all, x =>
         {
             var execution = this.Open();
-            Assert.True(this.executions.Ask(execution, new(x, true, default), null));
+            Assert.True(this.executions.Ask(execution, new(x, true, false, default, "s", []), null));
             return execution;
         });
         Array.ForEach(asked, x => this.executions.Close(x, new(new Preparation(PreparationEnd.NoneChosen))));
         Assert.All(all.Zip(asked), x =>
         {
             var later = this.Open();
-            Assert.False(this.executions.Ask(later, new(x.First, false, default), null));
+            Assert.False(this.executions.Ask(later, new(x.First, false, false, default, "s", []), null));
             Assert.Same(x.Second, this.executions.ActualOf(later));
         });
     }
@@ -97,7 +97,7 @@ public sealed class ExecutionsTest : IAsyncDisposable
     public async Task OnlyAnEndThatSaysSomethingIsFoundAgain(string end, bool found)
     {
         var first = this.Open();
-        this.executions.Ask(first, new(this.Question("s"), true, default), null);
+        this.executions.Ask(first, new(this.Question("s"), true, false, default, "s", []), null);
         var outcome = end == "faulted" ? CheckOutcome.Faulted : CheckOutcome.Completed;
         first.Check = new(new("s", "c", outcome, false, [], [], []), [], TestPresence.Yes, false);
         ExecutionEnd how = end switch
@@ -143,14 +143,14 @@ public sealed class ExecutionsTest : IAsyncDisposable
 
         this.host.Stands = static _ => false;
         var made = this.Open();
-        this.executions.Begin(made, Prepare(made, this.host).Program!, NoCase);
+        this.executions.Begin(made, Prepare(made, this.host).Program!, Read);
         Assert.Equal(RunEnd.Ran, (await this.Ended(made)).Result!.End);
         GC.Collect();
         Assert.Equal((false, true, 1), (this.host.Compilation!.IsAlive, made.Check!.Document.Accepted, made.Program!.Catalog.Cases.Count));
 
         Preparation Prepare(RunExecution execution, ExecutionHost host)
         {
-            Assert.True(this.executions.Ask(execution, new(question, true, default), null));
+            Assert.True(this.executions.Ask(execution, new(question, true, false, default, "s", []), null));
             (var preparation, execution.Check) = session.PrepareRun(session.Take(), question.Target, false, default, host, TestContext.Current.CancellationToken);
             return preparation;
         }
@@ -207,7 +207,7 @@ public sealed class ExecutionsTest : IAsyncDisposable
         await this.host.At("building");
         var second = this.Open();
         this.executions.Stop(second);
-        Assert.Throws<OperationCanceledException>(() => this.executions.Ask(second, new(this.Question("s"), true, default), null));
+        Assert.Throws<OperationCanceledException>(() => this.executions.Ask(second, new(this.Question("s"), true, false, default, "s", []), null));
         this.executions.Close(second, new());
         var third = this.Turn("s");
         Assert.False(first.Stop.IsCancellationRequested);
@@ -276,7 +276,7 @@ public sealed class ExecutionsTest : IAsyncDisposable
         var others = Enumerable.Range(1, 16).Select(x =>
         {
             var other = this.Open();
-            this.executions.Ask(other, new(this.Question($"{x}"), true, default), null);
+            this.executions.Ask(other, new(this.Question($"{x}"), true, false, default, "s", []), null);
             this.executions.Close(other, new(new Preparation(PreparationEnd.Rejected)));
             return other;
         }).ToArray();
@@ -361,8 +361,7 @@ public sealed class ExecutionsTest : IAsyncDisposable
         await this.Ended(execution);
     }
 
-    // No run of these has a case.
-    private static RanCase NoCase(TestOutcome outcome) => throw new InvalidOperationException(outcome.Test.Name);
+    private static RanCase Read(TestOutcome x) => new(x, x.Started ? CaseEnd.Passed : CaseEnd.NotBegun, [], null, null, null, null);
 
     private RunQuestion Question(string state, string project = "App") => new(SourceIdentity.FromPath(Path.Combine(this.directory, project, "App.kimiproj")), state, "t", false, default);
 
@@ -379,9 +378,9 @@ public sealed class ExecutionsTest : IAsyncDisposable
     private RunExecution Turn(string state, string project = "App", string? again = null, int bytes = 0)
     {
         var execution = this.Open();
-        if (this.executions.Ask(execution, new(this.Question(state, project), true, default), again is null ? null : this.executions.CountOf(again)))
+        if (this.executions.Ask(execution, new(this.Question(state, project), true, false, default, "s", []), again is null ? null : this.executions.CountOf(again)))
         {
-            this.executions.Begin(execution, execution.Program ?? this.host.Make(new(), Path.Combine(this.directory, project), bytes), NoCase);
+            this.executions.Begin(execution, execution.Program ?? this.host.Make(new(), Path.Combine(this.directory, project), bytes), Read);
         }
 
         return execution;

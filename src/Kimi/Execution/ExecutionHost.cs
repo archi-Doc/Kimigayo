@@ -100,6 +100,9 @@ internal class ExecutionHost(string root) : IDisposable
     {
     }
 
+    /// <summary>Gets the target whose executables this host runs; null for none.</summary>
+    internal static string? Target => TargetProfile.Host?.Target;
+
     /// <summary>Deletes the server's folder. Every run has ended.</summary>
     public virtual void Dispose() => Interlocked.Exchange(ref this.folder, null)?.Dispose();
 

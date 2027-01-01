@@ -49,6 +49,7 @@ public sealed class McpRunRequestTest : IAsyncLifetime
 
         Assert.True((await this.Edit(s0, [Change("B.kimi", 1)], debug: true)).Json.GetProperty("run").GetProperty("debug").GetBoolean());
         Assert.False((await this.client.TryAsync()).Json.TryGetProperty("run", out _)); // The files.
+        Assert.False((await this.Edit(s0, [Change("B.kimi", 0)])).Json.GetProperty("run").TryGetProperty("documents", out _)); // Nothing is otherwise.
         Assert.False((await this.Edit(s0, [new { document = "B.kimi", content = "func f() -> i32 => none\n" }])).Json.TryGetProperty("run", out _)); // Rejected.
         Assert.False((await this.Edit(s0, [Change("B.kimi", 1)], "x86_64-unknown-linux-musl")).Json.TryGetProperty("run", out _));
         Assert.False((await this.Edit(s0, [new { document = "main.kimi", content = string.Empty }])).Json.TryGetProperty("run", out _)); // No tests.

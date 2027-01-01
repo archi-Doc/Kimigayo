@@ -166,7 +166,7 @@ public sealed partial class McpRunTest : IDisposable
         Assert.SkipUnless(TargetProfile.Host == TargetProfile.Windows, NotHere);
         await using var site = new Site(this.Folder("App"));
         var (candidate, _) = await site.Client.TryAsync(new { project = site.Project, @base = await site.State(), edits = new[] { new[] { new { document = "main.kimi", content = Works + "// 1\n" } } } });
-        var run = await site.Run(new { site.Project, At = candidate.GetProperty("state").GetProperty("number").GetString() });
+        var run = await site.Run(new { site.Project, At = candidate.GetProperty("state").GetProperty("number").GetString(), Documents = new[] { "main.kimi" } });
         await site.Host.Pass("checking");
         var step = await site.Host.At("building");
         await Others(8);
@@ -249,7 +249,7 @@ public sealed partial class McpRunTest : IDisposable
         site.Host.Stands = static _ => false;
         var (candidate, _) = await site.Client.TryAsync(new { project = site.Project, @base = await site.State(), edits = new[] { new[] { new { document = "main.kimi", content = Works + "// 1\n" } } } });
         var number = candidate.GetProperty("state").GetProperty("number").GetString();
-        await site.Run(new { site.Project, At = number });
+        await site.Run(new { site.Project, At = number, Documents = new[] { "main.kimi" } });
         AssertRun(await site.Client.ReceiveAsync(), 1, number, now: false);
         Assert.Equal("Applied", (await site.Client.ApplyAsync(candidate.GetProperty("apply"))).Json.GetProperty("applied").GetString());
         await site.Run(new { });
@@ -465,7 +465,12 @@ public sealed partial class McpRunTest : IDisposable
             this.server = first.Number[..^1];
             this.Protocol = new(folder);
             var tool = new RunTool(this.Protocol.Client, this.Executions, () => this.Clock(this.read++).Task);
-            this.Client = new(this.Answer, beside: x => x.Method == "run" ? tool.Read(x.Params.Deserialize<RunArguments>(Options)!, x.Stop, Words) : null);
+            this.Client = new(this.Answer, beside: x => x.Method switch
+            {
+                "run" => tool.Read(x.Params.Deserialize<RunArguments>(Options)!, x.Stop, Words),
+                "tools/call" when x.Params.GetProperty("name").GetString() == RunTool.Name => tool.Call(x.Params.GetProperty("arguments"), x.Stop, static (text, json, failed) => $"{{\"content\":[{{\"type\":\"text\",\"text\":{McpProtocol.Json(text)}}}],\"structuredContent\":{json},\"isError\":{(failed ? "true" : "false")}}}"),
+                _ => null,
+            });
         }
 
         public string Folder { get; }
@@ -496,6 +501,15 @@ public sealed partial class McpRunTest : IDisposable
 
         public void Write(string text, bool works = true) => File.WriteAllText(Path.Combine(this.Folder, "main.kimi"), (works ? Works : string.Empty) + text);
 
+        /// <summary>Gives the project the five tests of the page.</summary>
+        public void Shop()
+        {
+            File.WriteAllText(this.Project, Settings + " TestSources={\"tests.kimi\"} Test={Timeout=\"2s\"}");
+            File.WriteAllText(Path.Combine(this.Folder, "Cart.kimi"), Cart);
+            File.WriteAllText(Path.Combine(this.Folder, "tests.kimi"), CartTests);
+            File.Delete(Path.Combine(this.Folder, "main.kimi"));
+        }
+
         public async Task Ping()
         {
             await this.Client.SendAsync(Ours);
@@ -513,6 +527,24 @@ public sealed partial class McpRunTest : IDisposable
             var line = this.Client.Request("run", JsonSerializer.Serialize(arguments)[1..^1]);
             await this.Client.SendAsync(line);
             return (JsonElement.Parse(line).GetProperty("id").GetInt32(), this.sent++);
+        }
+
+        /// <summary>Sends a call of the tool as an AI does.</summary>
+        /// <param name="arguments">The arguments.</param>
+        /// <returns>The place of its clock among those that wait. One that is refused as it is read has none.</returns>
+        public async Task<int> Call(object arguments)
+        {
+            await this.Client.SendAsync(this.Client.Request("tools/call", $"\"name\":\"run\",\"arguments\":{JsonSerializer.Serialize(arguments)}"));
+            return this.sent++;
+        }
+
+        /// <summary>Calls the tool and takes its answer.</summary>
+        /// <param name="arguments">The arguments.</param>
+        /// <returns>Both forms.</returns>
+        public async Task<(JsonElement Json, string Text)> Ask(object arguments)
+        {
+            await this.Call(arguments);
+            return McpTestClient.Read(await this.Client.ReceiveAsync(), "run");
         }
 
         public async Task Entered() => Assert.True(await this.entered.WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken));
@@ -540,7 +572,7 @@ public sealed partial class McpRunTest : IDisposable
             }
         }
 
-        private static (string Json, IEnumerable<string> Named) Words(RunAnswer answer)
+        private static (string Json, IEnumerable<string>? Named) Words(RunStanding answer)
         {
             string[] changed = answer is { TellsChanges: true, Head.Changed: { } all } ? [.. all.Select(static x => Path.GetFileName(x.File))] : [];
             var (run, head) = (answer.Run, answer.Head);

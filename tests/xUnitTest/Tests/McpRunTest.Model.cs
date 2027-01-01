@@ -405,7 +405,7 @@ public sealed partial class McpRunTest
             }
 
             (LateAnswer Late, RunExecution Run, string[] Texts, (int Read, int Told)? Moves) one = default;
-            var late = this.tool.Read(new() { Project = "App.kimiproj", At = at?.Id }, CancellationToken.None, x => this.Hear(x, one));
+            var late = this.tool.Read(new() { Project = "App.kimiproj", At = at?.Id, Documents = at is null ? null : [.. this.client.DocumentsOf(at, this.client.Held, null).Select(static x => x.Value)] }, CancellationToken.None, x => this.Hear(x, one));
             late.Turn!();
             this.moves.Read += at is null ? 1 : 0;
             var run = this.executions.Find($"{this.server}{++this.runs + 1}")!;
@@ -430,7 +430,7 @@ public sealed partial class McpRunTest
             one.Late.Form();
         }
 
-        private (string Json, IEnumerable<string> Named) Hear(RunAnswer answer, (LateAnswer Late, RunExecution Run, string[] Texts, (int Read, int Told)? Moves) one)
+        private (string Json, IEnumerable<string>? Named) Hear(RunStanding answer, (LateAnswer Late, RunExecution Run, string[] Texts, (int Read, int Told)? Moves) one)
         {
             var (run, head) = (answer.Run!, answer.Head!);
             this.met(run.End.IsCompleted ? Met.EndedFirst : one.Moves is not { } moves ? Met.NoneOfTheFiles : moves == this.moves ? Met.Told : moves.Read == this.moves.Read ? Met.NotToldBehindAnAnswer : Met.NotToldBehindAReading);

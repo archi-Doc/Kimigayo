@@ -1,0 +1,249 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "How a run of a project's tests ended or how far it is, or a part of it that is cut at 20,000 UTF-16 units; or a failure, with isError, where nothing could be run or nothing is known. Tests that do not pass are no failure of the call. The text beside it says the same.",
+  "type": "object",
+  "if": { "required": ["failure"] },
+  "then": { "$ref": "#/$defs/failure" },
+  "else": { "$ref": "#/$defs/result" },
+  "$defs": {
+    "result": {
+      "required": ["outcome", "message", "execution"],
+      "additionalProperties": false,
+      "properties": {
+        "part": { "$ref": "#/$defs/part" },
+        "outcome": { "enum": ["Passed", "Failed", "NoneSelected", "NotAccepted", "NotBuilt", "NotRun", "Stopped", "Running"], "description": "Passed: every selected test passed. Failed: one did not. NoneSelected: no test is, and nothing was built. NotAccepted: the check did not accept the Test unit. NotBuilt: it did, but no program could be made. NotRun: this server could not run it. Stopped: on request. Running: no result yet. Only Passed is a pass." },
+        "message": { "type": "string", "description": "The first line of the text: the verdict, what it is of, and the counts." },
+        "execution": { "$ref": "#/$defs/execution", "description": "The number of the run that answers, which may be an earlier one." },
+        "phase": { "enum": ["Waiting", "Checking", "Behind", "Building", "Running"], "description": "Of Running alone. Waiting: an earlier request is still being answered. Behind: another run goes on in the project's folder." },
+        "stopping": { "const": true, "description": "Of Running: it was asked to stop." },
+        "earlierOf": { "$ref": "#/$defs/time", "description": "Present where an earlier run answers and nothing was run now: when its state was taken. Files outside the state may have changed since." },
+        "readAt": { "$ref": "#/$defs/time", "description": "When the files were read that this is about. Absent where a state was named." },
+        "took": { "$ref": "#/$defs/seconds", "description": "From the reading of the state that was run to the end." },
+        "tookWith": { "type": "array", "minItems": 1, "items": { "enum": ["Check", "Wait", "Build"] }, "description": "What took has in it besides the tests. Wait: for another run in the project's folder." },
+        "state": { "$ref": "#/$defs/state", "description": "now: the files were read for this answer, at readAt." },
+        "project": { "type": "string", "description": "The full path. Files below its folder are named from there, others by their full path." },
+        "target": { "type": "string" },
+        "debug": { "type": "boolean" },
+        "released": { "$ref": "#/$defs/states", "description": "States that are not kept any more." },
+        "changed": { "$ref": "#/$defs/changed", "description": "The files that stand otherwise on the disk than you were last told, as the answers of try and look have them. What this answer leaves out of it the next one of these names." },
+        "changedNotTold": { "const": true, "description": "The files were read again behind this request, so the next answer of try or look on them tells what changed." },
+        "counts": {
+          "description": "Absent where the tests are not known.",
+          "type": "object",
+          "required": ["all", "selected", "endedThemselves", "passed"],
+          "additionalProperties": false,
+          "properties": {
+            "all": { "$ref": "#/$defs/count" },
+            "selected": { "$ref": "#/$defs/count" },
+            "endedThemselves": { "$ref": "#/$defs/count", "description": "Those whose process ended by itself: a failure, an Abort and a crash count, a timeout and a stop do not." },
+            "passed": { "$ref": "#/$defs/count" },
+            "notBegun": { "$ref": "#/$defs/count", "description": "Of a run that has ended: those that never began, where cases does not have them, as full does." }
+          }
+        },
+        "unit": { "$ref": "#/$defs/verdict", "description": "Of NotAccepted: how the check of the tests ended." },
+        "diagnostics": { "$ref": "#/$defs/diagnostics", "description": "Of NotAccepted: those of the Test unit. Of NotBuilt: why no program could be made of it." },
+        "reason": { "type": "string", "description": "Of NotBuilt: what the compiler wrote, where it did not build the program. Of NotRun: what the server met." },
+        "cases": {
+          "description": "The tests that began and did not pass, and those that could not begin; with full all that were selected, those that did not pass first.",
+          "type": "object",
+          "required": ["count"],
+          "additionalProperties": false,
+          "properties": { "count": { "$ref": "#/$defs/count" }, "first": { "$ref": "#/$defs/first" }, "items": { "type": "array", "items": { "$ref": "#/$defs/case" } } }
+        },
+        "tests": {
+          "description": "Of NoneSelected: the full names of the tests, at most 40 of them.",
+          "type": "object",
+          "required": ["count", "items"],
+          "additionalProperties": false,
+          "properties": { "count": { "$ref": "#/$defs/count" }, "items": { "type": "array", "items": { "type": "string" } } }
+        },
+        "otherCase": { "const": true, "description": "The first of tests have the filter with other capital and small letters." },
+        "look": { "type": "object", "description": "The arguments by which look lists all tests, where tests does not." },
+        "printed": {
+          "description": "What tests that passed wrote, which full shows.",
+          "type": "object",
+          "required": ["tests", "bytes"],
+          "additionalProperties": false,
+          "properties": { "tests": { "$ref": "#/$defs/count" }, "bytes": { "$ref": "#/$defs/count" } }
+        },
+        "notChecked": {
+          "type": "object",
+          "required": ["count", "items"],
+          "additionalProperties": false,
+          "properties": {
+            "count": { "$ref": "#/$defs/count" },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["what"],
+                "additionalProperties": false,
+                "properties": {
+                  "what": { "enum": ["Target", "Mode", "Debug", "Tests", "OtherFiles", "Surroundings"], "description": "Tests: those that were not selected; name is how many. OtherFiles: such as data files, which the tests could read and change. Surroundings: the clock, the network, other programs and the environment." },
+                  "name": { "type": "string" },
+                  "known": { "const": false, "description": "It is not known whether the setting selects other code." }
+                }
+              }
+            }
+          }
+        },
+        "evidence": {
+          "description": "What the result rests on.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "snapshot": { "$ref": "#/$defs/hash", "description": "The whole identity of the state." },
+            "built": { "$ref": "#/$defs/time" },
+            "builtFor": { "$ref": "#/$defs/execution", "description": "The earlier run for which the program was built. Absent where this one built it." },
+            "optimization": { "type": "string" },
+            "executable": { "$ref": "#/$defs/hash" },
+            "full": { "$ref": "#/$defs/request", "description": "The request for the rest of it." },
+            "kimi": { "type": "string" },
+            "tataraBuild": { "type": "string" },
+            "ir": { "$ref": "#/$defs/hash" },
+            "libraries": {
+              "type": "object",
+              "required": ["count", "items"],
+              "additionalProperties": false,
+              "properties": {
+                "count": { "$ref": "#/$defs/count" },
+                "items": { "type": "array", "items": { "type": "object", "required": ["name", "sha256"], "additionalProperties": false, "properties": { "name": { "type": "string" }, "sha256": { "$ref": "#/$defs/hash" } } } }
+              }
+            },
+            "system": { "type": "string" },
+            "processors": { "$ref": "#/$defs/count" },
+            "atATime": { "$ref": "#/$defs/count", "description": "How many tests ran at a time at most." }
+          }
+        },
+        "again": { "$ref": "#/$defs/request", "description": "The request that runs the same anew. Absent where there is no need, and where it is too long: then send yours once more with execution as its again." },
+        "next": { "$ref": "#/$defs/request", "description": "Of Running: the request for the result." }
+      }
+    },
+    "case": {
+      "type": "object",
+      "required": ["name", "file", "line", "end"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "description": "The full name." },
+        "file": { "type": "string" },
+        "line": { "$ref": "#/$defs/line", "description": "The line of its func." },
+        "end": { "enum": ["Passed", "Failed", "Aborted", "Crashed", "TimedOut", "Stopped", "NotBegun", "NotRecovered", "NoResult"], "description": "NotRecovered: it ended without a failure, but what it left could not be removed. NoResult: its process ended and told no result, or the runner failed." },
+        "seconds": { "$ref": "#/$defs/seconds" },
+        "failures": {
+          "description": "The verifications that did not hold, the first ones.",
+          "type": "object",
+          "required": ["count", "items"],
+          "additionalProperties": false,
+          "properties": {
+            "count": { "$ref": "#/$defs/count" },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["at"],
+                "additionalProperties": false,
+                "properties": {
+                  "at": { "$ref": "#/$defs/place" },
+                  "excerpt": { "$ref": "#/$defs/excerptLine" },
+                  "expression": { "type": "string" },
+                  "left": { "type": "string", "description": "The value of the left operand as Kimigayo writes it. Both are there only where two numbers, bool or char were compared." },
+                  "right": { "type": "string" },
+                  "message": { "type": "string" },
+                  "messageCut": { "const": true, "description": "The message is not whole, or lost." },
+                  "phase": { "$ref": "#/$defs/phase" },
+                  "endedTheTest": { "const": true, "description": "It is a $require." }
+                }
+              }
+            }
+          }
+        },
+        "abort": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "at": { "$ref": "#/$defs/place" },
+            "excerpt": { "$ref": "#/$defs/excerptLine" },
+            "projects": { "type": "array", "minItems": 2, "items": { "type": "string" }, "description": "The projects that each have a file of this name: which one is meant is not known." },
+            "phase": { "$ref": "#/$defs/phase" }
+          }
+        },
+        "exitCode": { "type": "integer", "description": "Of Crashed: the process's, which the text writes in hexadecimal." },
+        "limit": { "type": "string", "description": "Of TimedOut: the time that a test has." },
+        "runner": { "type": "string", "description": "What the runner says of it." },
+        "stdout": { "$ref": "#/$defs/output" },
+        "stderr": { "$ref": "#/$defs/output" },
+        "notKept": { "$ref": "#/$defs/count", "description": "How many later bytes of both were not kept." }
+      }
+    },
+    "output": {
+      "description": "What it wrote.",
+      "type": "object",
+      "required": ["bytes"],
+      "additionalProperties": false,
+      "properties": {
+        "bytes": { "$ref": "#/$defs/count" },
+        "shown": { "$ref": "#/$defs/count", "description": "How many of them text has, the last ones. Absent for all." },
+        "text": { "type": "string" },
+        "unread": { "type": "string", "description": "Why it could not be read." }
+      }
+    },
+    "phase": { "enum": ["cleanup", "initialization"], "description": "Where the test was. Absent for its body." },
+    "verdict": {
+      "type": "object",
+      "required": ["mode", "outcome", "accepted", "errors", "warnings"],
+      "additionalProperties": false,
+      "properties": { "mode": { "const": "Test" }, "outcome": { "$ref": "#/$defs/outcome" }, "accepted": { "type": "boolean" }, "errors": { "$ref": "#/$defs/count" }, "warnings": { "$ref": "#/$defs/count" } }
+    },
+    "part": {
+      "description": "Present in a part of an answer: where it begins, and the request for the next part, absent in the last one.",
+      "type": "object",
+      "required": ["from"],
+      "additionalProperties": false,
+      "properties": { "from": { "type": "string" }, "next": { "$ref": "#/$defs/request" } }
+    },
+    "execution": { "type": "string", "pattern": "^[0-9a-f]{4}-[1-9][0-9]*$" },
+    "hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "line": { "type": "integer", "minimum": 1 },
+    "seconds": { "type": "number", "minimum": 0 },
+    "time": { "type": "string" },
+    "request": {
+      "description": "The arguments of a call of run, ready to send.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "project": { "type": "string" },
+        "kind": { "const": "test" },
+        "target": { "type": "string" },
+        "debug": { "const": true },
+        "at": { "$ref": "#/$defs/number" },
+        "documents": { "type": "array", "items": { "type": "string" } },
+        "filter": { "type": "string" },
+        "again": { "$ref": "#/$defs/execution" },
+        "execution": { "$ref": "#/$defs/execution" },
+        "detail": { "enum": ["minimal", "normal", "full"] },
+        "start": { "type": "string" }
+      }
+    },
+    "failure": {
+      "required": ["failure", "message"],
+      "additionalProperties": false,
+      "properties": {
+        "failure": { "enum": ["InvalidRequest", "NoLongerKept", "TooLarge", "UnsupportedCapability", "OutcomeUnknown"], "description": "NoLongerKept: the state. UnsupportedCapability: this machine does not run the target. OutcomeUnknown: the number names no run that this server knows." },
+        "reason": { "enum": ["UnknownArgument", "BadArgument", "NoProject", "SeveralProjects", "UnknownTarget", "TargetNeeded", "AmbiguousBase", "StartPastTheEnd", "OtherDocuments"] },
+        "argument": { "type": "string" },
+        "message": { "type": "string" },
+        "targets": { "type": "array", "items": { "type": "string" } },
+        "states": { "$ref": "#/$defs/states", "description": "Kept states that may be meant, the one last asked for first." },
+        "released": { "$ref": "#/$defs/states", "description": "States that are not kept any more." },
+        "projects": {
+          "type": "object",
+          "required": ["count"],
+          "additionalProperties": false,
+          "properties": { "count": { "$ref": "#/$defs/count" }, "items": { "type": "array", "items": { "type": "string" } } }
+        },
+        "lookedBelow": { "$ref": "#/$defs/lookedBelow" },
+        "next": { "$ref": "#/$defs/request", "description": "Of OtherDocuments: the right request. Of TooLarge: the one for what stands behind." }
+      }
+    }
+  }
+}

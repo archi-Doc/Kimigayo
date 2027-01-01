@@ -171,7 +171,7 @@
     "run": {
       "description": "Of an accepted candidate that may have tests: the arguments by which run builds and runs them, ready to send.",
       "type": "object",
-      "required": ["project", "kind", "target", "at", "documents"],
+      "required": ["project", "kind", "target", "at"],
       "additionalProperties": false,
       "properties": {
         "project": { "type": "string" },
@@ -179,7 +179,7 @@
         "target": { "type": "string" },
         "debug": { "const": true },
         "at": { "$ref": "#/$defs/number" },
-        "documents": { "type": "array", "items": { "type": "string" }, "description": "Those that it has otherwise than the files had when your edits began, for the person who allows the call." }
+        "documents": { "type": "array", "items": { "type": "string" }, "description": "Those that it has otherwise than the files had when your edits began, for the person who allows the call. Absent where there is none." }
       }
     },
     "noRun": { "type": "string", "description": "Of such a candidate: why no request to run its tests is handed out." },

@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "kind": { "enum": ["test"], "description": "What is run: the project's tests. Needed where execution is not named." },
+    "project": { "type": "string", "description": "The project, as try takes it. Without it: what kimi check selects in the folder in which the server was started." },
+    "target": { "type": "string", "description": "One of the project's targets that this machine runs. Without it: the project's only one, else this machine's." },
+    "debug": { "type": "boolean", "description": "The Debug setting. Without it: false." },
+    "at": { "type": "string", "pattern": "^[0-9a-f]{12,64}$", "description": "The number of a state that an answer showed, a candidate's too. Without it: the files as they are on the disk now." },
+    "documents": { "type": "array", "items": { "type": "string" }, "description": "Needed with \"at\": of a candidate every document that your edits made, changed or deleted, as the answer of try on it lists them; of an older state of the files every one that was changed since. So a person who is asked to allow the call sees them. If the list is wrong, nothing runs and the answer gives the right request." },
+    "filter": { "type": "string", "minLength": 1, "description": "Runs only the tests whose full name, such as CartTests.averageOfTwo, contains this text; case-sensitive. Or the one test with this CaseId, c1-..., which look shows where a name does not take its test alone. Without it: all." },
+    "again": { "type": "string", "pattern": "^[0-9a-f]{4}-[1-9][0-9]*$", "description": "The number of the earlier run whose result is not enough: runs the same request anew, unless a newer run of it is there. It builds only what has changed." },
+    "execution": { "type": "string", "pattern": "^[0-9a-f]{4}-[1-9][0-9]*$", "description": "The number of a run that an answer showed: gives its result, for which it waits up to 30 seconds. Goes with stop, detail and start alone." },
+    "stop": { "type": "boolean", "description": "With execution: ends the run with every process that it started." },
+    "detail": { "enum": ["minimal", "normal", "full"], "description": "minimal: of each test that did not pass how it ended and where. full: the tests that passed, too, more of what each one wrote, and the whole evidence. Without it: normal." },
+    "start": { "type": "string", "pattern": "^(diagnostics|cases):[1-9][0-9]*$", "description": "With execution: where an answer goes on, as it named it." }
+  }
+}

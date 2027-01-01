@@ -18,7 +18,8 @@ namespace Kimi.Csp;
 internal sealed record CheckedUnit(string Target, CheckMode Mode, bool Debug, CheckOutput Output, IReadOnlyDictionary<InputKey, InputState?> Inputs);
 
 /// <summary>What a check of a Snapshot did not look at: a configured target, the Product or the Test unit, the other <c>Debug</c> setting, a project that
-/// names this one as a dependency, and what only a build or a run shows.</summary>
+/// names this one as a dependency, and what only a build or a run shows. The last three a run of tests leaves out: tests that were not chosen, files besides the state, and what
+/// else a program can depend on.</summary>
 internal enum UncheckedKind : byte
 {
     Target,
@@ -26,6 +27,9 @@ internal enum UncheckedKind : byte
     Debug,
     Project,
     Execution,
+    Tests,
+    OtherFiles,
+    Surroundings,
 }
 
 /// <summary>One thing that a check did not look at.</summary>
@@ -83,6 +87,9 @@ internal sealed class Session(SourceIdentity input)
 
     /// <summary>Gets a value indicating whether the input is a project file, which other projects can name, and not a lone <c>.kimi</c>.</summary>
     public bool IsProjectFile => !input.Value.EndsWith(Constants.KimiExtension, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Gets the state of the files that was read last; null before the first reading.</summary>
+    public Snapshot? Current => this.current;
 
     private IEnumerable<Snapshot> Kept => this.current is null ? this.held : this.held.Append(this.current);
 
