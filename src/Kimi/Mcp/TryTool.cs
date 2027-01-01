@@ -61,7 +61,8 @@ internal sealed class TryTool(ClientStates client)
             var (states, now) = (asked.Edits is { } edits ? this.Prepare(edits, basis, key.Target, key.Debug, stop) : [new(basis, null, [])], from is null);
 
             // A state that the request names is asked for, too: a candidate does not release its own base.
-            var (after, released) = client.Held.With([.. states.Select(static x => x.State), basis, .. compared is null ? Array.Empty<HeldState>() : [compared], .. (asked.Edits ?? []).SelectMany(static x => x).Where(static x => x.As is not null).Select(x => client.Find(x.As!, "as", project))]);
+            HeldState[] made = asked.Edits is null ? [] : [.. states.Select(static x => x.State)];
+            var (after, released) = client.With(made, basis, [.. compared is null ? Array.Empty<HeldState>() : [compared], .. (asked.Edits ?? []).SelectMany(static x => x).Where(static x => x.As is not null).Select(x => client.Find(x.As!, "as", project))]);
 
             var (below, earlier) = ((ProjectsBelow?)null, (CheckUnitResult[]?)null);
             var answers = states.ConvertAll(Answer);
@@ -70,7 +71,7 @@ internal sealed class TryTool(ClientStates client)
             var (text, json) = answers is [var one] ? AnswerPage.Cut(one, asked with { Base = one.State.Number }, out named) : AnswerPage.Cut(ProposalsAnswer.Of([.. answers], asked));
             return (text, json, false, () =>
             {
-                client.Keep((after, released), basis, now, named.Select(static x => x.File), [.. states.Where(static x => x.Changes is not null).Select(static x => x.State)]);
+                client.Keep((after, released), basis, now, named.Select(static x => x.File), made);
                 foreach (var (state, whole) in states.Zip(answers))
                 {
                     state.State.Begun[key] = whole;

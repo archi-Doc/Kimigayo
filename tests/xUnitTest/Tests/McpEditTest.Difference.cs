@@ -213,7 +213,7 @@ public sealed partial class McpEditTest
         static string First(JsonElement json) => string.Join(", ", json.GetProperty("diagnostics").GetProperty("items").EnumerateArray().Take(3).Select(static x => $"{x.GetProperty("at").GetProperty("line")} {(x.TryGetProperty("new", out _) ? "new" : "stayed")}"));
     }
 
-    // The state compared with is kept as the base is, next behind it; and "from" stands in the requests that go on.
+    // The state compared with is kept as the base is, next behind the candidate; and "from" stands in the requests that go on.
     [Fact]
     public async Task TheStateComparedWithIsKept()
     {
@@ -227,7 +227,7 @@ public sealed partial class McpEditTest
 
         var (json, _) = await client.TryAsync(new { project = "App", @base = states[1], @from = states[0], edits = new object[][] { [new { document = "main.kimi", @as = states[2] }, new { document = "more.kimi", create = Util }] } });
         var kept = (await client.TryAsync(new { project = "App", @base = "0123456789ab" })).Json.GetProperty("states").EnumerateArray().Select(static x => x.GetProperty("number").GetString()!);
-        Assert.Equal([Number(json), states[1], states[0], states[2], states[7], states[6], states[5], states[4]], kept);
+        Assert.Equal([states[1], Number(json), states[0], states[2], states[7], states[6], states[5], states[4]], kept);
     }
 
     // A cut answer: every part says how the units stand, its diagnostics have their words, and those that are gone follow them, before the repairs made. The same

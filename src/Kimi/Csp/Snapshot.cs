@@ -118,7 +118,7 @@ internal sealed class Snapshot
     public (string File, bool Was, bool Is)[] ChangedSince(IReadOnlyDictionary<InputKey, InputState> before)
         => [.. this.Since(before).Where(static x => !PathChange.Same(x.Before, x.After)).Select(static x => (x.File.Value, !x.Before.Absent, !x.After.Absent)).OrderBy(static x => x.Value, UnicodeNameHelper.ScalarOrder)];
 
-    private static InputState? StateOf(IReadOnlyDictionary<InputKey, InputState> states, SourceIdentity file)
+    internal static InputState? StateOf(IReadOnlyDictionary<InputKey, InputState> states, SourceIdentity file)
         => states.GetValueOrDefault(InputKey.File(file)) ??
             (InputKey.TryGetListing(file, out var listing) && states.GetValueOrDefault(listing)?.Names?.Contains(file.Value, SourceIdentity.PathComparer) == false ? Left : null);
 

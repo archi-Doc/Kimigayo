@@ -111,7 +111,7 @@ public sealed partial class McpEditTest
         Assert.Equal((4, 3, made[0]), (made.Length, made.Distinct().Count(), made[2]));
         Assert.StartsWith("4 proposals, each ", text, StringComparison.Ordinal);
         Assert.Equal([states[4], states[3], states[1]], Listed(json.GetProperty("released")));
-        Assert.Equal([made[0], made[1], made[3], states[0], states[2], states[7], states[6], states[5]], Listed((await client.TryAsync(new { project = "App", @base = "0123456789ab" })).Json.GetProperty("states")));
+        Assert.Equal([states[0], made[0], made[1], made[3], states[2], states[7], states[6], states[5]], Listed((await client.TryAsync(new { project = "App", @base = "0123456789ab" })).Json.GetProperty("states")));
 
         static object Content(string more) => new { document = "main.kimi", content = Main + "// " + more };
 

@@ -20,6 +20,9 @@ internal sealed class OpenedProject(SourceIdentity input)
     /// <summary>Gets what the client last knew of each file on the disk, with which an answer on the disk's state compares.</summary>
     public KnownFiles Known { get; } = new();
 
+    /// <summary>Gets how the client's states came about, which outlives each of them.</summary>
+    public Lineage Lineage { get; } = new();
+
     /// <summary>Gets or sets the identities of the candidates that the last call with edits made, until an answer shows one of them as the disk's state.</summary>
     public string[] Made { get; set; } = [];
 }
@@ -32,12 +35,6 @@ internal sealed record HeldState(OpenedProject Project, string Id, Snapshot Snap
 {
     /// <summary>Gets the whole answers that were begun on the state: a continuation shows more of one.</summary>
     public Dictionary<(string Target, CheckMode? Mode, bool Debug, string? From), TryAnswer> Begun { get; } = [];
-
-    /// <summary>Gets or sets a value indicating whether an answer showed the state as made by edits.</summary>
-    public bool Candidate { get; set; }
-
-    /// <summary>Gets or sets a value indicating whether an answer showed the state as the disk's. A candidate that somebody wrote is both.</summary>
-    public bool Seen { get; set; }
 }
 
 /// <summary>The states that are held, over all projects.</summary>
@@ -86,6 +83,9 @@ internal sealed class ClientStates(string folder)
     /// <summary>Gets the states that are held.</summary>
     public HeldStates Held { get; private set; } = new([]);
 
+    /// <summary>Gets how many answers were sent that are remembered: the number of the last one. It counts over all projects, since one that was forgotten would begin anew.</summary>
+    public int Answers { get; private set; }
+
     /// <summary>Gets the target that a request chooses on a state. Without a configured target the check says why, as <c>kimi check</c> does, and a lone <c>.kimi</c> takes any.</summary>
     /// <param name="asked">The target that the request names, or null.</param>
     /// <param name="project">The project.</param>
@@ -118,9 +118,9 @@ internal sealed class ClientStates(string folder)
     public static CheckedState Describe(HeldState state, HeldStates held, bool now, HeldState? from)
     {
         // One who mends a candidate must not take the disk's verdict for the candidate's.
-        var (project, candidate) = (state.Project, state.Candidate || from is not null);
+        var (project, candidate) = (state.Project, from is not null || state.Project.Lineage.IsCandidate(state.Id));
         string[] unwritten = !now || project.Made.Contains(state.Id) ? [] : [.. project.Made.Where(x => Array.Exists(held.States, y => y.Project == project && y.Id == x)).Select(x => held.Number(project, x))];
-        return new(held.Number(project, state.Id), now, candidate ? true : null, from is null ? null : held.Number(project, from.Id), candidate && !now && state.Seen ? true : null, unwritten is [] ? null : unwritten);
+        return new(held.Number(project, state.Id), now, candidate ? true : null, from is null ? null : held.Number(project, from.Id), candidate && !now && project.Lineage.WasShown(state.Id) ? true : null, unwritten is [] ? null : unwritten);
     }
 
     /// <summary>Gets the project that a request names, else what <c>kimi check</c> selects in the folder. The disk is not asked where the request names a held state and
@@ -179,6 +179,23 @@ internal sealed class ClientStates(string folder)
     public HeldState StateOf(Snapshot snapshot, OpenedProject project)
         => Array.Find(this.Held.States, x => x.Snapshot == snapshot) ?? new(project, snapshot.Id, snapshot);
 
+    /// <summary>Puts the states that a request asks for first. Before each stands the one from which it is to be written (<see cref="Lineage.From"/>), which so is never let go
+    /// before it (settled design 3.6).</summary>
+    /// <param name="made">The candidates that the request's edits make; none without edits.</param>
+    /// <param name="base">The state on which they are made.</param>
+    /// <param name="others">The other states that it asks for, held or new, in the order in which they are kept longest.</param>
+    /// <returns>What is held once the answer is sent, and what no longer is.</returns>
+    public (HeldStates Held, HeldState[] Released) With(HeldState[] made, HeldState @base, params HeldState[] others)
+    {
+        return this.Held.With([.. made.SelectMany(x => Behind(x, @base.Id)), .. others.Prepend(@base).SelectMany(x => Behind(x, null))]);
+
+        IEnumerable<HeldState> Behind(HeldState state, string? from)
+        {
+            var first = state.Project.Lineage.From(state.Id, from);
+            return this.Held.States.Where(x => x.Project == state.Project && x.Id == first).Append(state);
+        }
+    }
+
     /// <summary>Remembers a request whose answer is sent, and what the answer told. A project is forgotten with its last state.</summary>
     /// <param name="kept">What is held from now on, and what no longer is.</param>
     /// <param name="about">The state that the answer is about; of an answer about edits the one that they were made on.</param>
@@ -195,10 +212,15 @@ internal sealed class ClientStates(string folder)
             project.Session.Hold(state.Snapshot);
         }
 
-        Array.ForEach(made, static x => x.Candidate = true);
-        about.Seen |= now;
+        this.Answers++;
+        Array.ForEach(made, x => project.Lineage.Make(about.Id, x.Id));
+        if (now)
+        {
+            project.Lineage.Show(about.Id);
+        }
+
         project.Made = made.Length != 0 ? Array.ConvertAll(made, static x => x.Id) : now && project.Made.Contains(about.Id) ? [] : project.Made;
-        project.Known.Tell(about.Snapshot, now, named.Select(x => SourceIdentity.FromPath(Path.Combine(Path.GetDirectoryName(project.Input.Value)!, x))));
+        project.Known.Tell(about.Snapshot, now, named.Select(x => SourceIdentity.FromPath(Path.Combine(Path.GetDirectoryName(project.Input.Value)!, x))), this.Answers);
         foreach (var gone in kept.Released)
         {
             gone.Project.Session.Release(gone.Snapshot);

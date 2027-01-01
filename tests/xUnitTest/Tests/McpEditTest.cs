@@ -435,8 +435,8 @@ public sealed partial class McpEditTest : IDisposable
         Assert.Contains("\nends.kimi:2:1 to 3:1: edited\n\\ No line differs: only line ends or the byte order mark do\n", answer, StringComparison.Ordinal);
     }
 
-    // Among the eight states a request keeps what it names: the candidate first, then its base, so a base that was asked for longest ago does not go; then the states
-    // from which documents are taken.
+    // Among the eight states a request keeps what it names: first the state from which the candidate is to be written, here its base, so one that was asked for longest ago
+    // does not go; then the candidate, and the states from which documents are taken.
     [Fact]
     public async Task ACandidateDoesNotReleaseItsBase()
     {
@@ -453,7 +453,33 @@ public sealed partial class McpEditTest : IDisposable
         var (tenth, _) = await Edit(client, states[3], new { document = "main.kimi", @as = states[2] }, new { document = "Util.kimi", create = Util });
         Assert.Equal([states[4]], tenth.GetProperty("released").EnumerateArray().Select(static x => x.GetProperty("number").GetString()));
         var kept = (await client.TryAsync(new { project = "App", @base = states[1] })).Json.GetProperty("states").EnumerateArray().Select(static x => x.GetProperty("number").GetString());
-        Assert.Equal([Number(tenth), states[3], states[2], Number(ninth), states[0], states[7], states[6], states[5]], kept);
+        Assert.Equal([states[3], Number(tenth), states[2], states[0], Number(ninth), states[7], states[6], states[5]], kept);
+    }
+
+    // Settled design 3.6, 6.7: of a chain of candidates, each made from the one before, the state from which the last is to be written stays, here the first; those between
+    // go. What goes and is made again by the same edits is known as it was.
+    [Fact]
+    public async Task TheBeginningOfAChainStays()
+    {
+        await using var client = this.Client();
+        var first = await this.Take(client);
+        var made = new List<string>();
+        for (var i = 0; i < 50; i++)
+        {
+            made.Add(Number((await Edit(client, i == 0 ? first : made[^1], new { document = "main.kimi", content = Main + $"// {i}\n" })).Json));
+        }
+
+        var kept = (await client.TryAsync(new { project = "App", @base = "0123456789ab" })).Json.GetProperty("states").EnumerateArray().Select(static x => x.GetProperty("number").GetString()!);
+        Assert.Equal([first, .. made.AsEnumerable().Reverse().Take(7)], kept);
+
+        // The disk was the last but one; asked for alone it is the one from which the last is to be written.
+        this.Write("App/main.kimi", Main + "// 48\n");
+        Assert.Equal(made[48], await this.Take(client));
+        var (again, text) = await Edit(client, made[49], new { document = "main.kimi", content = Main + "// 1\n" });
+        Assert.Equal(made[1], Number(again));
+        Assert.Contains($"State {made[1]}: a candidate made from state {made[49]}; no file was changed.\n", text, StringComparison.Ordinal);
+        kept = (await client.TryAsync(new { project = "App", @base = "0123456789ab" })).Json.GetProperty("states").EnumerateArray().Select(static x => x.GetProperty("number").GetString()!);
+        Assert.Equal([made[48], made[1], made[49], first], kept.Take(4));
     }
 
     // A long text shows its first lines and a long line the part around the place; the number of what is left out stands behind them. Empty texts, a last line without
