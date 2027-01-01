@@ -3930,3 +3930,8 @@ public func main()
 - **Today:** accepted, but in 89 s (54 s of processor) and with 6.6 GB (dev W-780, 2027-01-01, alone, with a limit of 10 GB and 15 minutes). 500: 6 s, 0.4 GB; 1,000: 13 s, 1.6 GB; 1,400: 24 s, 3.3 GB. Before W-751: 4 s, 0.1 GB.
 - **Cause:** the premises of each scope are one whole list (R7-M849), so the first Contract holds those of all 2,000 and all together 4 million; time and memory grow with the square of the chain. The limit (`PremiseLimit`, 131,072) counts one scope, which holds 4,000 here.
 - **Why it is not fixed:** nobody lays 2,000 Contracts in one chain, and no harm: it ends. A limit on the sum of all scopes would be a new number. Way out: a shorter chain. (Q-1930, 2027-01-01)
+
+## UC309 An edit by a name whose document is the project's own file
+
+- **Case:** `{"document":"Shop.kimiproj","declaration":"Totals.of","new":"..."}`: the project's own file as the document of an edit by name counts as no document, and the edit is made in the source that has the name. (`artifacts/units/k-owner/csp/stage3a/review-landing5w.md`, 8.)
+- **Why it is not fixed:** no client has a reason to send it, and the answer shows where the edit was made. (Q-1917, 2027-01-01)
