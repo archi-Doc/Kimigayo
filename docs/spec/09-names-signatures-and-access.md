@@ -175,7 +175,7 @@ func outside() -> Base => Base.init()    // Error: Base.init is protected.
 
 The **API signature** of a declaration is every Type and requirement it exposes. For each declaration `D` and each concrete Type or requirement `T` in it, `Access(D) ⊆ Access(T)` must hold ([§9.4.2](#942-domain-inclusion)), whether or not `D` is used. A direct base obeys this with the derived Type as `D`.
 
-It covers parameters, receivers and results; enum payloads (enum's domain); a named alias's target, a group too, with the arguments of its path (the alias's domain); Field and Property Types (Property's domain); each accessor's own components (its domain; a restricted setter does not narrow the Property); and requirements, including Constraints written in a body. It is recursive after alias expansion; Semantics cannot hide an inaccessible Core. For an associated projection the qualifier, the requirement and any exposed binding are checked. Generic parameters are symbolic: their Constraints are checked, and a public generic declaration accepts private Type arguments.
+It covers parameters, receivers and results; enum payloads (enum's domain); a named alias's target, a group too, with the arguments of its path (the alias's domain); Field and Property Types (Property's domain); each accessor's own components (its domain; a restricted setter does not narrow the Property); and requirements, including Constraints wherever they are written. It is recursive after alias expansion; Semantics cannot hide an inaccessible Core. For an associated projection the qualifier, the requirement and any exposed binding are checked. Generic parameters are symbolic: their Constraints are checked, and a public generic declaration accepts private Type arguments.
 
 ```kimi
 public group Api
