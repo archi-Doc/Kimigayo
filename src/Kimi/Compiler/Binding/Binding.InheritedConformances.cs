@@ -213,6 +213,8 @@ public sealed partial class Binding
         path.RejectedSelfSignature = null;
         path.Stores.Clear();
         var completed = false;
+        var outer = (this.ScopeReads.Error, this.failedCause); // Joined again at the end: what the channel holds there is this path's.
+        (this.ScopeReads.Error, this.failedCause) = (null, null);
         try
         {
             var proof = ConstraintProof.Proven;
@@ -347,22 +349,12 @@ public sealed partial class Binding
 
                     if (matches != ConstraintProof.Proven)
                     {
-                        // Object receiver projection is a separate implementation limit of the conformance, as OCC-X is
-                        // (UnsupportedProof), not evidence of a Self mismatch.
-                        var receiver = HirTables.Symbol(requirement)!.ReceiverIndex;
-                        if (receiver >= 0 && HirTables.TypeOf(requirement.Parameters[receiver].Type)?.Semantics is SemanticsKind.ObjRef or SemanticsKind.ObjUniq)
-                        {
-                            path.Unsupported = true;
-                            continue;
-                        }
-
                         path.RejectedSelfSignature = witness.Implementation;
                         return matches; // Refuted: the path is decided.
                     }
 
                     var (compatible, _, _) = this.CompatibleRequirement(path, requirement, implementation, self, scope, selection);
-                    // Incompatibility of the retained mapping rules out this path, not the derived declaration.
-                    proof = CombineProof(proof, compatible == ConstraintProof.Error ? ConstraintProof.Refuted : compatible, true);
+                    proof = CombineProof(proof, compatible, true); // An Error rests on what failed, as a declared conformance's does.
                     var inherited = new BoundWitness(identity, witness.Implementation, this.FunctionWitness(path, identity));
                     path.WitnessStorage.Add(inherited);
                     path.WitnessMap.Add(identity, inherited);
@@ -371,13 +363,18 @@ public sealed partial class Binding
 
             foreach (var (at, row) in CollectionsMarshal.AsSpan(path.PlacedConditions))
             {
-                if (!this.ProvesPlaced(path, at, row))
+                if (SpecifiedFamilyAt(at) is null && !this.ProvesPlaced(path, at, row))
                 {
-                    proof = CombineProof(proof, row.Counted ? ConstraintProof.Unknown : ConstraintProof.Refuted, true); // SPEC 8.6.2: the clauses on a family fail at `Self := D`: no path, and no record at D.
+                    proof = CombineProof(proof, row.Counted ? ConstraintProof.Unknown : ConstraintProof.Refuted, true); // SPEC 8.6.2: the clauses on a family fail at `Self := D`: no path, and no record at D. A line of D has its own (ProvePlaced).
                 }
             }
 
             proof = UnsupportedProof(path, proof);
+            if (proof == ConstraintProof.Error && this.ScopeReads.Error is null && this.failedCause is null)
+            {
+                proof = ConstraintProof.Refuted; // SPEC 8.3.2, 8.6.2: contradictory evidence of D's premises and P, no failed input: the path fails, not D.
+            }
+
             path.IsVerified = proof == ConstraintProof.Proven;
             completed = true;
             return proof;
@@ -385,6 +382,7 @@ public sealed partial class Binding
         finally
         {
             this.EndVerification(path, held);
+            (this.ScopeReads.Error, this.failedCause) = (outer.Error ?? this.ScopeReads.Error, outer.failedCause ?? this.failedCause);
             path.Unsupported &= completed; // An interrupted verification records no limit.
             this.conformanceChecks--;
         }

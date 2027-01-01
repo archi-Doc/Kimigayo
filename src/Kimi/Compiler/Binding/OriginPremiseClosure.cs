@@ -75,6 +75,10 @@ internal enum OriginPremiseRule : byte
     /// nothing, as Domain, and it discharges no remaining condition of a conformance path, since the declaration that assumes it
     /// publishes it for conformance evidence (15.6.1, "Conditions of a conformance path"; Binding.Remains).</summary>
     Evidence,
+
+    /// <summary>SPEC 15.2.3, 15.6.4 (PLAN G4178): what an unresolved projection's subject stores may stand where the projection does, for the body that runs may know
+    /// what the projection is (Binding.AddHeldParts). A caller fears it, and nothing is told or proven by it (ContractFlow.EndTold).</summary>
+    Held,
 }
 
 /// <summary>A set of premise rules: those a request may not rest on, as an edge or as a top seed (OriginPremiseClosure.Close's `excluded`;

@@ -749,15 +749,18 @@ public sealed class FunctionKoto : DeclarationKoto, IOriginClauseOwner
             builder.Append(" => ");
             this.ExpressionBody.WriteTo(ref builder);
         }
-        else if (this.typeConstraints is { Count: > 0 } || this.effectBounds is { Count: > 0 } || OriginClauses.Get(this).Count != 0)
+        else if (this.typeConstraints is [.., not IsKoto { IsSlotConstraint: true }] || this.effectBounds is { Count: > 0 } || OriginClauses.Get(this).Count != 0)
         {
             builder.AppendLine();
             builder.IncrementIndent();
             OriginClauses.Write(this, ref builder, false);
             foreach (var constraint in this.TypeConstraints)
             {
-                constraint.WriteTo(ref builder);
-                builder.AppendLine();
+                if (constraint is not IsKoto { IsSlotConstraint: true })
+                {
+                    constraint.WriteTo(ref builder);
+                    builder.AppendLine();
+                }
             }
 
             foreach (var effect in this.EffectBounds)

@@ -19,8 +19,7 @@ struct Xorshift
         return (self.state * 0x2545_F491_4F6C_DD1D)@u64
 
 // A generic wrapping sum over any integer Type, returned in that Type.
-func checksum<T>(values: Slice<T>) -> T
-    T is PrimitiveInteger
+func checksum<T is PrimitiveInteger>(values: Slice<T>) -> T
     var sum: Wrapping<T> = 0
     for value in values
         sum += value@Wrapping<T>

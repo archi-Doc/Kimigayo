@@ -13,11 +13,9 @@ func methods(counter: uniq/Counter, owned: Counter) -> i32
     var local = owned@move
     local.bump(1)
     return counter.read() + local.doubled
-func same<T>(a: T, b: T) -> bool
-    T is Equatable
+func same<T is Equatable>(a: T, b: T) -> bool
     return a == b
-func apply<F>(action: ref/F) -> i32
-    F is Callable<ref, () -> i32>
+func apply<F is Callable<ref, () -> i32>>(action: ref/F) -> i32
     return action()
 func first(values: ref/[3 of i32]) -> ref{values}/i32 => values[0]@ref
 func read(values: ref/[3 of i32]) -> i32 => first(values)
