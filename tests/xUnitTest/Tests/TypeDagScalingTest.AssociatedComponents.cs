@@ -153,6 +153,39 @@ public partial class TypeDagScalingTest
         Assert.Equal((form, records), (form, string.Join(" | ", found)));
     }
 
+    // SPEC 15.3.5, Fixed points (PLAN G4267): Owned and Transferable of an instance read a conformance's binding by its summary, never by its Type there. So a binding that is a larger
+    // instance of the Type that stores it ends (no answer in 20 s before): by one part of it or two, by a second step, below a binder's layer, and after a form that a premise gives; and
+    // n adapters that hold their source's items twice (`twice`) are read once each, not once per path. What is asked and the normal forms made for it grow with n.
+    [Theory(Timeout = 60000)]
+    [InlineData("one", "struct Node<T, F is Grp<T>> {origin o}\n    public let next: Array<F.(Grp<T>).Place{o}>\n", "Node<Array<T>, Fam<Array<T>>>{o}", "func f(n: ref/Node<#, Fam<#>>{static}) => both(n)\n")]
+    [InlineData("two", "struct Node<T, U, F is Grp<T>, G is Grp<U>> {origin o}\n    public let next: Array<F.(Grp<T>).Place{o}>\n    public let also: Array<G.(Grp<U>).Place{o}>\n", "Node<Array<T>, Option<T>, Fam<Array<T>>, Fam<Option<T>>>{o}", "func f(n: ref/Node<#, #, Fam<#>, Fam<#>>{static}) => both(n)\n")]
+    [InlineData("step", "contract Hop\n    associate To\nstruct Node<T, F is Grp<T>> {origin o}\n    F.(Grp<T>).Place{o} is Hop\n    public let next: Array<F.(Grp<T>).Place{o}.(Hop).To>\nstruct Step<T> {origin o}\n    Self is Hop\n    associate Hop.To is Node<T, Fam<T>>{o}\n", "Step<Array<T>>{o}", "func f(n: ref/Node<#, Fam<#>>{static}) => both(n)\n")]
+    [InlineData("layer", "struct Node<s/T, F is Grp<T>> {origin o}\n    s is arc or obj\n    T is ObjectPayload\n    F.(Grp<T>).Place{o} is ObjectPayload\n    public let next: Array<s/F.(Grp<T>).Place{o}>\n", "Node<arc/Array<T>, Fam<Array<T>>>{o}", "func f(n: ref/Node<arc/Array<#>, Fam<Array<#>>>{static}) => both(n)\n")]
+    [InlineData("premise", "struct Node<T, F is Grp<T>> {origin o}\n    public let next: Array<F.(Grp<T>).Place{o}>\n", "Node<Array<T>, Fam<Array<T>>>{o}", "func f<F is Grp<#> and Owned and Transferable>(n: ref/Node<#, F>{static}) -> ()\n    F.(Grp<#>).Place{static} is Node<Array<#>, Fam<Array<#>>>{static}\n    both(n)\n")]
+    [InlineData("twice", "contract Two\n    associate A\n    associate B\nstruct Leaf\n    Self is Two\n    associate Two.A is i32\n    associate Two.B is string\n    let v: i32\nstruct Twice<S is Two>\n    Self is Two\n    associate Two.A is (S.(Two).A, S.(Two).B)\n    associate Two.B is (S.(Two).B, S.(Two).A)\n    let s: S\nstruct Hold<S is Two>\n    let a: S.(Two).A\n", "ref{o}/i32", "func f(n: ref/Hold<%>) => both(n)\n")]
+    public async Task AnInstanceReadsABindingByItsSummary(string form, string node, string place, string use)
+    {
+        var cancel = TestContext.Current.CancellationToken;
+        var work = new long[3];
+        for (var i = 0; i < work.Length; i++)
+        {
+            work[i] = await Task.Run(() => Work(8 << i), cancel);
+        }
+
+        TestContext.Current.TestOutputHelper?.WriteLine($"{form}: {string.Join(", ", work)}");
+        Assert.True(MirBorrowsTest.Grows(work, 2), $"{form}: {string.Join(", ", work)}");
+
+        long Work(int n)
+        {
+            static string Nest(string head, int n, string leaf) => string.Concat(Enumerable.Repeat(head, n)) + leaf + new string('>', n);
+            var c = CompilationTestHelper.ParseSuccess(
+                "func both<T is Owned and Transferable>(x: ref/T) => ()\ncontract Grp<T>\n    associate Place{origin o}\n" + node + $"struct Fam<T>\n    Self is Grp<T>\n    associate Grp<T>.Place{{origin o}} is {place}\n    let one: i32\n" +
+                use.Replace("#", Nest("Array<", n, "i32"), StringComparison.Ordinal).Replace("%", Nest("Twice<", n, "Leaf"), StringComparison.Ordinal));
+            Assert.True(c.Bind().IsComplete, string.Join('\n', c.Binding.Issues));
+            return c.Binding.CapabilityEvaluationWork + c.Binding.ContractPartWork;
+        }
+    }
+
     // A condition that asks n conformances of one Type is a proof of n + 1, and ProofLimit is the most (valid by SPEC 8.8.1, the longer one past the limit).
     [Theory]
     [InlineData(Kimi.Compiler.Binding.ProofLimit - 1, "")]

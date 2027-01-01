@@ -47,6 +47,15 @@ public class ComponentSummaryTest
     // EP2 stores a projection of its pair target, which Owned's summary of a declaration storing EP2<A> maps through A (BU-22's option 2).
     private const string StoredPair = "contract Has\n    associate Out\nstruct EP2<s/T>\n    s is owner\n    T is Has\n    let v: T.(Has).Out\n";
 
+    // The declarations of AnInstanceReadsWhatItsSourceNames: sources of an item, an adapter, a holder of a source and its item, and a holder of an item below a binder's layer.
+    private const string Sources =
+        "struct Part\n    let id: i32\nfunc need<T is Owned>(x: ref/T) => ()\nfunc send<T is Transferable>(x: ref/T) => ()\ncontract Source\n    associate Item\nstruct Numbers\n    Self is Source\n" +
+        "    associate Source.Item is i32\n    var at: i32\nstruct Handles\n    Self is Source\n    associate Source.Item is rc/Part\n    var at: i32\nstruct Shared\n    Self is Source\n    associate Source.Item is arc/Part\n" +
+        "    var at: i32\nstruct Borrowed {origin o}\n    Self is Source\n    associate Source.Item is ref{o}/i32\n    var at: ref{o}/i32\nstruct Mapped<S is Source>\n    Self is Source\n" +
+        "    associate Source.Item is Option<S.(Source).Item>\n    var inner: S\nstruct Peek<S is Source>\n    var source: S\n    var held: Option<S.(Source).Item>\nopen struct Loose\n    var id: i32\n" +
+        "    public init() => self.id = 1\ncontract Has\n    associate Out\nstruct Small\n    Self is Has\n    associate Has.Out is Part\n    let v: i32\nstruct Wide\n    Self is Has\n    associate Has.Out is Loose\n" +
+        "    let v: i32\nstruct Keeper<s/T, K is Has> {origin o}\n    K.(Has).Out is ObjectPayload\n    let out: Option<s{o}/K.(Has).Out>\n    let v: s/T\n";
+
     private const string ManyWide = "contract Many\n    associate A1 is Deep\nstruct Wide<T is Many>\n";
 
     private const string InspectWide = "func inspect<U is Many and Owned>(x: Wide<U>)\n    need(x@move)\n";
@@ -287,6 +296,29 @@ public class ComponentSummaryTest
         Assert.Equal(issues, c.Binding.Issues.Select(static x => x.Code));
         Assert.Equal(again.InvalidCount, bound.InvalidCount);
     }
+
+    // SPEC 15.3.5, 15.2.3, 15.2.4 (PLAN G4267): an instance reads what a source's conformance names by that binding's summary: an item behind one adapter or two, of an abstract source with its own
+    // premise (an Owned source proves no Owned item) or named by a premise as a whole, and one that refutes though it shows no Origin. Below a binder's layer, known or not, the layer adds
+    // its own question alone: `rc` refutes, and an object layer needs a complete payload.
+    [Theory]
+    [InlineData("peek-send-v", "func f(p: ref/Peek<Numbers>) => send(p)\n", "")]
+    [InlineData("peek-send-i", "func f(p: ref/Peek<Handles>) => send(p)\n", "NoApplicableOverload_Kd")]
+    [InlineData("mapped-send-i", "func f(p: ref/Peek<Mapped<Mapped<Handles>>>) => send(p)\n", "NoApplicableOverload_Kd")]
+    [InlineData("generic-send-v", "func f<S is Source and Transferable>(p: ref/Peek<Mapped<S>>) -> ()\n    S.(Source).Item is Transferable\n    send(p)\n", "")]
+    [InlineData("generic-send-i", "func f<S is Source and Transferable>(p: ref/Peek<Mapped<S>>) -> ()\n    send(p)\n", "UnprovenConstraint_Kd")]
+    [InlineData("generic-need-v", "func f<S is Source and Owned>(p: ref/Peek<Mapped<S>>) -> ()\n    S.(Source).Item is Owned\n    need(p)\n", "")]
+    [InlineData("generic-need-i", "func f<S is Source and Owned>(p: ref/Peek<Mapped<S>>) -> ()\n    need(p)\n", "UnprovenConstraint_Kd")]
+    [InlineData("named-very-v", "func f<S is Source and Owned, R is Owned>(p: ref/Peek<Mapped<S>>) -> ()\n    R is Option<S.(Source).Item>\n    need(p)\n", "")]
+    [InlineData("buffer-need-i", "struct Buffers {origin o}\n    Self is Source\n    associate Source.Item is Text.FixedBuffer{o}\n    var at: i32\nfunc f(p: ref/Peek<Mapped<Buffers{static}>>) => need(p)\n", "NoApplicableOverload_Kd")]
+    [InlineData("layer-send-v", "func f(b: ref/Keeper<arc/Part, Small>{static}) => send(b)\n", "")]
+    [InlineData("layer-send-i", "func f(b: ref/Keeper<rc/Part, Small>{static}) => send(b)\n", "NoApplicableOverload_Kd")]
+    [InlineData("layer-open-send-i", "func f(b: ref/Keeper<arc/Part, Wide>{static}) => send(b)\n", "NoApplicableOverload_Kd")]
+    [InlineData("layer-ref-send-v", "func f(x: ref/Part, b: ref/Keeper<ref{x}/Part, Wide>{x}) => send(b)\n", "")]
+    [InlineData("sym-send-v", "func f<t/T>(b: ref/Keeper<t/T, Small>{static}) -> ()\n    t is arc or ref\n    T is ObjectPayload and Sealed and Transferable\n    send(b)\n", "")]
+    [InlineData("sym-open-send-i", "func f<t/T>(b: ref/Keeper<t/T, Wide>{static}) -> ()\n    t is arc or ref\n    T is ObjectPayload and Sealed and Transferable\n    send(b)\n", "UnprovenConstraint_Kd")]
+    [InlineData("sym-rc-send-i", "func f<t/T>(b: ref/Keeper<t/T, Small>{static}) -> ()\n    t is rc or ref\n    T is ObjectPayload and Sealed and Transferable\n    send(b)\n", "UnprovenConstraint_Kd")]
+    public void AnInstanceReadsWhatItsSourceNames(string id, string program, string record)
+        => Assert.Equal((id, record), (id, string.Join(" | ", CompilationTestHelper.RecordsAtLines(Sources + program + "()").Select(static x => x[..x.IndexOf(':', StringComparison.Ordinal)]))));
 
     // SPEC 8.3.3, 6.2 (DECISIONS BU-22, BU-128, R7-M233): a conformance binding that uses itself at a deeper instance grows a proof
     // without end at the use (the growth guard); the binding, which stores itself inline, has its own record, and a summary's walk reads
