@@ -18,6 +18,7 @@ public partial class TypeBindingTest
     [InlineData("func identity<s/T>(x: s/T) -> s/T => x@move\nlet x = identity(1)")]
     [InlineData("struct Box<T>\n    let value: T\nfunc f(x: Box<ref{origin a}/i32>)")]
     [InlineData("func f(x: raw/obj/Thing)\nstruct Thing")]
+    [InlineData("func f()\n    var value: ref/i32")]
     public void SupportedCompleteTypesBind(string source)
     {
         var c = Parse(source);
@@ -26,7 +27,6 @@ public partial class TypeBindingTest
 
     [Theory]
     [InlineData("struct S\n    let value: ref/i32", DiagnosticCode.MissingOriginBinding_Kd)]
-    [InlineData("func f()\n    var value: ref/i32", DiagnosticCode.MissingOriginBinding_Kd)]
     [InlineData("struct S {origin a, origin a}", DiagnosticCode.DuplicateBinding_Kd)]
     [InlineData("func f<s/s>(x: s/s)", DiagnosticCode.DuplicateBinding_Kd)]
     [InlineData("func f<T>(x: T)\nfunc f<s/U>(x: s/U)", DiagnosticCode.DuplicateBinding_Kd)]

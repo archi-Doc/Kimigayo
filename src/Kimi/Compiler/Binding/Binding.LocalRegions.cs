@@ -98,7 +98,8 @@ namespace Kimi.Compiler;
 // It adds no obligation row. Where a reading set's values need an answer not yet formed, an own `var` region read by its lower bounds or a
 // `Pending` region (Unanswered), the set's regions are fixed by their declaration's bounds with no value yet (RegionFixing.Pending: no later
 // bound, no answer) and their close runs at the body's end with the body's other waiting ones, as one pass over its now complete
-// relations (CompletePendingCloses; the owner's O-799 (P), within O-758 (B): one candidate rule, two completion times).
+// relations (CompletePendingCloses; the owner's O-799 (P), within O-758 (B): one candidate rule, two completion times). So are those of a `let` local
+// without an initializer, whose declaration's bounds are complete there alone: a relation formed in an assignment to it (Initializes) is one of them.
 // Invariants: a value holds no region of its own body that publishes a value (each is read through once, when published), so a read at
 // a use is one step; it may hold a `var` region of its own body that publishes none (a `let` initializer, or an equality, naming a `var`
 // local), which a use in that body reads as the region and RegionValue as its value, its own candidate in its reading cycle; a value
@@ -1158,14 +1159,33 @@ public sealed partial class Binding
     private static bool PublishedValueIn(BoundOrigin origin, [NotNullWhen(true)] LocalRegion? region, Koto? body)
         => region is { Published.IsEmpty: false } && ReadsAsValue(origin, region, body);
 
+    // SPEC 15.4.4, 15.1.6: whether `use` lies in the declaration of `owner`, a region owner: in its declaring part, or in an assignment that counts as its
+    // initializer (Initializes). The one test that tells a region's declaration from its uses.
+    private static bool DeclaredAt(Koto use, Koto owner) => DeclaringPart(owner) is { } part && (IsWithin(use, part) || Initializes(use, owner));
+
+    // SPEC 15.4.4 ("the assignments that initialize it count as its initializer"): whether `use` is, or lies in, an assignment to `owner`, a `let` local
+    // without an initializer.
+    private static bool Initializes(Koto? use, Koto owner)
+    {
+        for (var node = owner is VariableKoto { VariableKind: VariableKind.Let, InitializerKoto: null } ? use : null; node is not null && !ReferenceEquals(node, owner.Parent); node = node.Parent)
+        {
+            if (ReferenceEquals(AssignedLocal(node)?.Declaration, owner))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // SPEC 15.6.5 ("in its own body it is read as that candidate, ... and in a nested body it is a fixed Origin equal to that candidate"),
     // 15.8.2: whether `body` reads `region`, the row of `origin`, as the value its declaration fixes or waits to publish, not as the region:
-    // the region's own body, or a body inside the declaring part of the region's owner (DeclaringPart: a local's initializer), whose rows
+    // the region's own body, or a body inside the declaration of the region's owner (DeclaredAt: a local's initializer), whose rows
     // over the owner's Origins are the declaration's bounds, which formed the value (PLAN G2269). The one test of PublishedValueIn and
     // WaitingValueImage. Replaced by the whole `let` sentence for every nested body (PLAN G2397's second form), where the declaring-part
     // test goes; G2269's rows stop needing it once they are judged in the declaring body (SPEC 15.8.2's split; PLAN G2269's owner).
     private static bool ReadsAsValue(BoundOrigin origin, LocalRegion region, Koto? body)
-        => ReferenceEquals(region.Body, body) || (body is not null && origin.Binder is { } owner && DeclaringPart(owner) is { } declared && IsWithin(body, declared));
+        => ReferenceEquals(region.Body, body) || (body is not null && origin.Binder is { } owner && DeclaredAt(body, owner));
 
     // SPEC 15.3.6, 15.4.4: whether `origin`, whose row is `region`, has a candidate for its value, which a request reads in each Semantics
     // case (RegionValue's pass): a region variable on the `var` path that publishes no value. Any other Origin's value is fixed: a published
@@ -4709,8 +4729,7 @@ public sealed partial class Binding
                     throw new InvalidOperationException("A value published at a close names a `Pending` region of its body (InternalInvariant; O-799 (P), G2188 ruling 12).");
                 }
 
-                record.FixedBy = RegionFixing.Pending;
-                this.regionSteps++; // a region fixed (RegionTableKey.Steps), as HoldWaiting's
+                this.Hold(region);
                 this.AddPendingMember(new(region, this.obligations.Count, this.formingBody, value[0].Origin, this.WaitingValue(entries[i].Origin, record.Body), evidence, null));
                 entries.RemoveRange(start, entries.Count - start);
                 return record;
@@ -5059,7 +5078,7 @@ public sealed partial class Binding
                 var target = record.Below(i);
                 if (!ReferenceEquals(target.Origin, value.Origin))
                 {
-                    this.RecordRegionTarget(value.Origin, target with { Cases = target.Cases.And(value.Cases) }, this.formingBody);
+                    this.RecordRegionTarget(value.Origin, target with { Cases = target.Cases.And(value.Cases) }, null, this.formingBody);
                 }
             }
         }
@@ -5233,7 +5252,7 @@ public sealed partial class Binding
 
                     if (atFrom)
                     {
-                        this.RecordRegionTarget(from, bound.Entry with { Origin = to }, row.Body);
+                        this.RecordRegionTarget(from, bound.Entry with { Origin = to }, row.Use, row.Body);
                     }
                 }
             }
@@ -5246,7 +5265,7 @@ public sealed partial class Binding
             for (var k = 0; k < (origin.Kind == OriginKind.Intersection ? origin.Operands.Count : 1); k++)
             {
                 var atom = origin.Kind == OriginKind.Intersection ? origin.Operands[k] : origin;
-                if (this.pendingIndex.TryGetValue(atom, out var i) && i >= this.closeStart && r >= this.pendingCloses[i].Rows)
+                if (this.pendingIndex.TryGetValue(atom, out var i) && i >= this.closeStart && r >= this.pendingCloses[i].Rows && !Initializes(this.obligations[r].Use, atom.Binder!))
                 {
                     // Debug: a member is published before its rows are replayed (ClosePending), so it takes its entries as dev's value would.
                     Debug.Assert(this.Region(atom) is { FixedBy: not RegionFixing.Pending }, "A replayed end names a region its close published (RecordAfterClose; G2188 ruling 9.1).");
@@ -5319,6 +5338,21 @@ public sealed partial class Binding
         this.pendingIndex.Add(member.Region, this.pendingCloses.Count);
         this.pendingCloses.Add(member);
         this.waitingSteps++;
+    }
+
+    // SPEC 15.4.4, 23.1.2: `part`, the value of an assignment that initializes `local`, failed or rests, so each slot of the local that waits is bounded by the image
+    // that a failed initializer gives it (RestingSlot): what reads the slot rests there, and the bound of another assignment is judged by itself.
+    private void RestAssigned(VariableKoto local, Koto part)
+    {
+        foreach (var member in this.pendingCloses)
+        {
+            if (member is { Value: null, Region: var region } && ReferenceEquals(region.Binder, local))
+            {
+                var image = this.RestingSlot(local, region.Slot, part);
+                this.RecordBound(image, region, part, BorrowPattern.None, this.formingBody, false);
+                this.RecordRegionTarget(region, new(image), part, this.formingBody);
+            }
+        }
     }
 
     // pendingCloses' one remover, at a close's end: the entries from `start` on whose regions it published; one that waits keeps its order.
@@ -5412,6 +5446,8 @@ public sealed partial class Binding
     // are read before any is published, so a value names no region with a value (the invariant above) and the result is the same in
     // every slot order. It is not reentrant: ReadThrough and Waiting read the per-declaration table (regionVariables) that this call
     // fills and, at its end, removes (EndOutlivesRun), so no call may start while another declaration's fix runs.
+    // Without an initializer, the local's assignments count as it (15.4.4; Initializes), so its bounds are complete at the body's end alone: each of its
+    // regions waits for that close (CompletePendingCloses), and none runs here.
     private void FixDeclaredRegions(VariableKoto local)
     {
         var declaration = this.originDeclarations.GetValueOrDefault(local);
@@ -5446,7 +5482,14 @@ public sealed partial class Binding
             }
         }
 
-        if (this.pendingCloses.Count > start)
+        if (local.InitializerKoto is null)
+        {
+            for (var i = start; i < this.pendingCloses.Count; i++)
+            {
+                this.Hold(this.pendingCloses[i].Region);
+            }
+        }
+        else if (this.pendingCloses.Count > start)
         {
             this.ClosePending(start);
         }
@@ -5556,6 +5599,15 @@ public sealed partial class Binding
             for (var i = 0; i < this.pendingCloses.Count; i++)
             {
                 this.pendingIndex[this.pendingCloses[i].Region] = i;
+            }
+
+            for (var r = this.pendingCloses[start].Rows; r < this.obligations.Count; r++)
+            {
+                var row = this.obligations[r];
+                if (InnerBoundEnd(row) is { } slot && this.pendingIndex.TryGetValue(slot, out var at) && at >= start && Initializes(row.Use, slot.Binder!))
+                {
+                    this.RecordInnerBound(row, slot); // SPEC 15.4.4: inside an assignment as inside an initializer.
+                }
             }
 
             var saved = this.completedBody;
@@ -5679,13 +5731,19 @@ public sealed partial class Binding
             {
                 if (!VarRegion(this.outlivesMembers[m]))
                 {
-                    this.WrittenRegion(this.outlivesMembers[m]).FixedBy = RegionFixing.Pending;
-                    this.regionSteps++; // a region fixed (RegionTableKey.Steps)
+                    this.Hold(this.outlivesMembers[m]);
                 }
             }
         }
 
         this.waitingSet.RemoveRange(start, this.waitingSet.Count - start);
+    }
+
+    // `region`, a `let` region whose value waits for its body's end (RegionFixing.Pending; CompletePendingCloses).
+    private void Hold(BoundOrigin region)
+    {
+        this.WrittenRegion(region).FixedBy = RegionFixing.Pending;
+        this.regionSteps++; // a region fixed (RegionTableKey.Steps)
     }
 
     // A closing set's variable (FixWaiting), closed. A `let` member is published with the value its declaration fixes (LetCandidate) once each
@@ -6197,7 +6255,7 @@ public sealed partial class Binding
     // JudgeLocalRegion, Retention's AddRegionMeet).
     private bool ReachedRegion(BoundOrigin region, BorrowPattern least, BoundOrigin from)
         => this.SourcesAreValue(from) && !EnclosingAtom(region, from.Body) &&
-            this.ReachedWithoutBound(region, least) && (DeclaringPart(region.Binder!) is not { } part || !IsWithin(from.Binder!, part));
+            this.ReachedWithoutBound(region, least) && !DeclaredAt(from.Binder!, region.Binder!);
 
     // A write's row: the one the find returns, else a new row in the running pass's part, so an Origin has one row.
     private LocalRegion WrittenRegion(BoundOrigin origin)
@@ -6312,7 +6370,7 @@ public sealed partial class Binding
 
             if (bounds && lower)
             {
-                this.RecordRegionTarget(source, bound.Entry with { Origin = target }, body); // A fixed region is judged there, as a fixed Origin is.
+                this.RecordRegionTarget(source, bound.Entry with { Origin = target }, row.Use, body); // A fixed region is judged there, as a fixed Origin is.
             }
 
             if (!upper || !lower)
@@ -6415,7 +6473,7 @@ public sealed partial class Binding
         if (!ReferenceEquals(bound.Origin, target))
         {
             this.RecordBound(bound, target, body);
-            this.RecordRegionTarget(bound.Origin, bound.Entry with { Origin = target }, body);
+            this.RecordRegionTarget(bound.Origin, bound.Entry with { Origin = target }, bound.Evidence, body);
         }
     }
 
@@ -6668,11 +6726,11 @@ public sealed partial class Binding
 
     private void RecordBound(RegionBound bound, BoundOrigin target, ExecutableBody body)
     {
-        // O-799 (P): a `Pending` region takes no bound past its declaration's; the other end's entry is recorded at once, and the
-        // relation's row records this end once the value is published (RecordAfterClose).
+        // O-799 (P): a `Pending` region takes no bound past its declaration's, which those of an assignment that initializes its local are (Initializes); the other
+        // end's entry is recorded at once, and the relation's row records this end once the value is published (RecordAfterClose).
         Debug.Assert(!this.NamesReplaced(target, bound.Origin), "A bound of a slot region names an Origin its local's declaration replaced (HandOmittedBounds).");
         var region = this.WrittenRegion(target);
-        if (region.FixedBy != RegionFixing.Pending && MergeEntry(region, region.Parents, bound))
+        if ((region.FixedBy != RegionFixing.Pending || Initializes(bound.Evidence, target.Binder!)) && MergeEntry(region, region.Parents, bound))
         {
             this.regionVersion++;
         }
@@ -6697,7 +6755,7 @@ public sealed partial class Binding
     // which adds no requirement; what outlives the region need not outlive the value, and the comparison leaves no row for it that the
     // values do not prove (LeavesBodyRows, O-400 (b)). A region equal to its value is read as the value by the comparison (EqualValue). A
     // value names no region with a value, so this ends after one step.
-    private void RecordRegionTarget(BoundOrigin source, RegionEntry target, ExecutableBody body)
+    private void RecordRegionTarget(BoundOrigin source, RegionEntry target, Koto? use, ExecutableBody body)
     {
         Debug.Assert(body.IsBody, "Only a relation of an executable body bounds a region (RecordLocalRegionBound; InternalInvariant; PLAN G2309).");
         var meet = source.Kind == OriginKind.Intersection;
@@ -6712,7 +6770,11 @@ public sealed partial class Binding
             var region = this.WrittenRegion(longer);
             if (region.FixedBy == RegionFixing.Pending && this.WaitingValue(longer, region.Body) is var value && !ReferenceEquals(value, longer))
             {
-                this.RecordRegionTarget(value, target, body); // one minted from a waiting region is read as its value
+                this.RecordRegionTarget(value, target, use, body); // one minted from a waiting region is read as its value
+            }
+            else if (region.FixedBy == RegionFixing.Pending && !Initializes(use, longer.Binder!))
+            {
+                _ = MergeEntry(region, region.Waited ??= new(), target); // O-799 (P), as RecordBound
             }
             else if (this.RecordTarget(source, region, target))
             {
@@ -6720,7 +6782,7 @@ public sealed partial class Binding
                 {
                     if (!ReferenceEquals(entry.Origin, target.Origin))
                     {
-                        this.RecordRegionTarget(entry.Origin, target with { Cases = target.Cases.And(entry.Cases) }, body);
+                        this.RecordRegionTarget(entry.Origin, target with { Cases = target.Cases.And(entry.Cases) }, use, body);
                     }
                 }
             }
@@ -6728,14 +6790,13 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6, 15.6.5: `entry`, a lower bound of `region`, an inner node at `source`, a relation's longer end: one of its Targets, or of its
-    // MeetTargets where `source` is a meet of which it is an operand (`(a and b) outlives c` exactly when each operand does), or of its Waited where
-    // it is `Pending` (O-799 (P), RecordBound). Whether the graph took a new entry, which moves its version, as a region's value reads every one the
-    // walk reaches (ChainsOf). The one write of a region's lower bound (RecordRegionTarget).
+    // MeetTargets where `source` is a meet of which it is an operand (`(a and b) outlives c` exactly when each operand does). Whether the graph took a
+    // new entry, which moves its version, as a region's value reads every one the walk reaches (ChainsOf). The one write of a region's lower bound
+    // (RecordRegionTarget, which keeps one that waits apart).
     private bool RecordTarget(BoundOrigin source, LocalRegion region, RegionEntry entry)
     {
         Debug.Assert(!this.NamesReplaced(source, entry.Origin), "A bound of a slot region names an Origin its local's declaration replaced (HandOmittedBounds).");
-        var waits = region.FixedBy == RegionFixing.Pending;
-        if (!MergeEntry(region, waits ? region.Waited ??= new() : source.Kind == OriginKind.Intersection ? region.MeetTargets ??= new() : region.Targets, entry) || waits)
+        if (!MergeEntry(region, source.Kind == OriginKind.Intersection ? region.MeetTargets ??= new() : region.Targets, entry))
         {
             return false;
         }

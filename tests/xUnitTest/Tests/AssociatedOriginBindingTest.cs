@@ -34,6 +34,7 @@ public partial class AssociatedOriginBindingTest
         Generic + "func f(a: ref/i32) -> ref{a}/i32\n    let w: G<i32>#Item = a\n    return w\n",
         Nested + "func f(a: ref/i32) -> ref{a}/i32\n    let w: SO$X#Item = a\n    return w\n",
         Specified + "func f(a: ref/i32) -> ref{a}/i32\n    let w: S#Item = a\n    return w\n",
+        Base + "func f(a: ref/i32) -> i32\n    var w: S#Item\n    w = a\n    return 0\n",
         OwnPick + "func f(a: ref/i32) -> i32\n    let l = 5\n    let s = S.init(a)\n    let r = s.pick(l@ref)\n    return 0\n",
         Own + "    public let w: Self#Item\n" + OwnRest + "func f(a: ref/i32) -> ref{a}/i32\n    let s = S.init(a)\n    return s.w\n");
 
@@ -42,7 +43,6 @@ public partial class AssociatedOriginBindingTest
         (Base + "enum E {origin k}\n    Has(S#Item)\n    Empty\n", nameof(Kimi.DiagnosticCode.MissingOriginBinding_Kd), "S"),
         (Own + "    public let w: S#Item\n" + OwnRest, nameof(Kimi.DiagnosticCode.MissingOriginBinding_Kd), "S"),
         (Unused + "struct K {origin k}\n    public let w: S#Item\n    public init() => self.w = 1\n", nameof(Kimi.DiagnosticCode.MissingOriginBinding_Kd), "S"),
-        (Base + "func f(a: ref/i32) -> i32\n    var w: S#Item\n    w = a\n    return 0\n", nameof(Kimi.DiagnosticCode.MissingOriginBinding_Kd), "S"),
         (Base + "func f(a: ref/i32) -> ref{a}/i32\n    let l = 5\n    let w: S#Item = l@ref\n    return w\n", nameof(Kimi.DiagnosticCode.UnsatisfiedOriginRelation_Kd), "w"), // A5's record at the value (R7-O1 H).
         (Base + "func g(x: S#Item, y: ref/i32) -> ref{y}/i32 => x\n", nameof(Kimi.DiagnosticCode.UnprovenOriginRelation_Kd), "x"));
 
@@ -289,7 +289,7 @@ public partial class AssociatedOriginBindingTest
     }
 
     // SPEC 15.4.2, 8.5.1, 8.5.2: a projection base is a written Type occurrence, so the projection's position completes the base's
-    // omitted slot before the projection is normalized: a local infers it, an input makes it universal, a result takes the defaults and
+    // omitted slot before the projection is normalized: a local infers it, with an initializer or without, an input makes it universal, a result takes the defaults and
     // an anonymous function's input is a body variable. Both spellings are accepted, with no located limit.
     [Theory]
     [MemberData(nameof(ValidBases))]
@@ -299,7 +299,7 @@ public partial class AssociatedOriginBindingTest
         Assert.Empty(ContextualCaptureTest.PublishedRecords(source));
     }
 
-    // SPEC 15.4.2, 15.3.2: a Field, payload or local without an initializer must state the base's slot (`S{k}.Item`), also inside S and
+    // SPEC 15.4.2, 15.3.2: a Field or payload must state the base's slot (`S{k}.Item`), also inside S and
     // when the projection does not use it; a projection whose base is completed keeps the other
     // rules' errors. Each is one Binding error, at the base or the rule's site.
     [Theory]

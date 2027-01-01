@@ -222,15 +222,16 @@ public partial class LocalRegionInferenceTest
         CompilationTestHelper.AssertRecordsAtLines(form, program, records);
     }
 
-    // A warm re-bind of a body whose end closes a waiting slot, a slot equal to it and a slot that this one bounds allocates nothing (the
-    // close's tables and lists are reused).
+    // A warm re-bind of a body whose end closes a waiting slot, a slot equal to it, a slot that this one bounds and those of two locals that assignments
+    // initialize allocates nothing (the close's tables and lists are reused).
     [Fact]
     [Trait("Purpose", "Allocation")]
     public void AWarmRebindOfAWaitingSlotDoesNotAllocate()
     {
         var c = MinimalEmissionTest.Analyze(Relations + SlotOwners + "func f(p: ref/i32, y: ref/i32, n: ref/i32) -> i32\n    p outlives y\n    y outlives p\n    n outlives p\n" +
             "    var cc = y\n    let cCcP: Option<C{cc and p}> = .None\n    let g: Option<C{origin x}> = cCcP@move\n    cc = n\n    let h: (Option<D{origin v}>, Option<Eql{a: v, b: x}>) = (.None, .None)\n" +
-            "    let cV: Option<C{v}> = .None\n    let k: Option<C{origin t}> = cV@move\n    return 0\npublic func main() => ()\n");
+            "    let cV: Option<C{v}> = .None\n    let k: Option<C{origin t}> = cV@move\n    let r: ref/i32\n    let q: Option<C>\n    if n@follow > 1\n        r = p\n        q = .Some(C.init(func [] (m: ref{p}/i32) -> i32 => m@follow))\n" +
+            "    else\n        r = n\n        q = .None\n    let u = func [r] () => r\n    return u()@follow\npublic func main() => ()\n");
         var valid = true;
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete));
         Assert.True(valid, MinimalEmissionTest.Describe(c));

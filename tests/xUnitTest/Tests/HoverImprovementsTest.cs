@@ -402,6 +402,19 @@ public sealed class HoverImprovementsTest
         Assert.False(new HoverAgreement().Equal(new(default, info), new(default, changed)));
     }
 
+    // SPEC 15.4.4: a local whose assignments give the Origins that its annotation leaves out is hovered as the same local with an initializer.
+    [Theory]
+    [InlineData("    let r: ref/i32", " = if n > 0 => p else => n@ref\n", "\n    if n > 0\n        r = p\n    else\n        r = n@ref\n")]
+    [InlineData("    let r: Option<Box>", " = .Some(Box.init(p))\n", "\n    r = .Some(Box.init(p))\n")]
+    [InlineData("    var r: ref/i32", " = p\n", "\n    r = p\n")]
+    public void ALocalGivenLaterIsHoveredAsAnInitializedOne(string declaration, string initialized, string later)
+    {
+        const string Head = "struct Box {origin a}\n    public let v: ref{a}/i32\n    public init(v: ref{a}/i32) => self.v = v\npublic func main() => ()\nfunc f(p: ref{static}/i32) -> i32\n    let n: i32 = 1\n";
+        string Header(string form) => At(Project(Head + declaration + form + "    return n\n"), Head.Length + "    let ".Length).Info.Variable!.Declaration.Header;
+        Assert.DoesNotContain("unbound origin", Header(initialized));
+        Assert.Equal(Header(initialized), Header(later));
+    }
+
     // SPEC 15.4.3 rule 4, 15.4.4 (R7-O2 O2-F, design §10.7's C1): a Closure header's result default judged under Finality is `static`;
     // Hover prints the complete Type, so a local holding the literal (h3v over a `let` r, f4v over a `var` r) names `static` in its
     // signature's result, never the slot's provisional atom; a local bound from its call (f7v's b) names its own region.

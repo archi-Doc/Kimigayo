@@ -48,7 +48,7 @@ public sealed partial class Binding
         return (function is not null && InSignature(obligation.Use, function)) || this.ProveLength(length, function);
     }
 
-    // Whether the local whose Type or initializer holds `use` bound both, so that BindVariableCore discharged the inferences of the
+    // Whether the local whose Type or initializer holds `use` bound each it has, so that BindVariableCore discharged the inferences of the
     // Origins its Type omits (ResolveInitializerOrigins, InferLocalOrigins; SPEC 15.3.6, 15.4.4).
     private static bool LocalBound(Koto use)
     {
@@ -56,7 +56,7 @@ public sealed partial class Binding
         {
             if (current is VariableKoto local)
             {
-                return local.InitializerKoto is not null && HirTables.State(local.InitializerKoto) == BindingState.Resolved && (local.TypeKoto is null || HirTables.State(local.TypeKoto) == BindingState.Resolved);
+                return (local.InitializerKoto is null || HirTables.State(local.InitializerKoto) == BindingState.Resolved) && (local.TypeKoto is null || HirTables.State(local.TypeKoto) == BindingState.Resolved);
             }
         }
 
