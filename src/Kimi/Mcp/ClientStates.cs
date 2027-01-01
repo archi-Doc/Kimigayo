@@ -33,7 +33,7 @@ internal sealed record HeldState(OpenedProject Project, string Id, Snapshot Snap
     /// <summary>Gets the whole answers that were begun on the state: a continuation shows more of one.</summary>
     public Dictionary<(string Target, CheckMode? Mode, bool Debug, string? From), TryAnswer> Begun { get; } = [];
 
-    /// <summary>Gets the runs of the state that had not ended when the worker last looked (<see cref="ClientStates.Settle"/>). While there is one the state is held.</summary>
+    /// <summary>Gets the runs of the state, and of a candidate that is to be written from it, that had not ended when the worker last looked (<see cref="ClientStates.Settle"/>). While there is one the state is held.</summary>
     public List<RunExecution> Runs { get; } = [];
 }
 

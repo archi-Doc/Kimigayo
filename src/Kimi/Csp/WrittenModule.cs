@@ -192,7 +192,7 @@ internal sealed class WrittenModule(Kimigayo kimigayo, string? name, SourceIdent
             Premise = one.Premise is { } premise ? DiagnosticText.Bound(Written(SourceSpan.FromBounds(premise.Start, premise.End)), MaximumClause).Text : null,
             Inside = closed && (name is null ? one.Inside : one.In.Items.Count(x => x != one && one.Holds(x) && this.Reaches(x))) is not 0 and var inside ? inside : null,
             Given = this.GivenTo(one).Select(static x => $"{x.Name}: {x.Type}").ToArray() is { Length: > 0 } given ? given : null,
-            NoInit = name != WrittenProject.Library && written.Introducer == TokenKind.Struct && (!closed || one.Inside == 0) && !this.places.PartsOf(one, files).Any(static x => x.In.Items.Exists(y => y.Outer == x && y.Name == "init")) ? true : null,
+            NoInit = name != WrittenProject.Library && written.Introducer == TokenKind.Struct && (!closed || one.Inside == 0) && !this.places.PartsOf(one, files).Any(x => (x == one || this.ExcludedOf(x.In)?.At(x.Written.Header) is null) && x.In.Items.Exists(y => y.Outer == x && y.Name == "init")) ? true : null,
             Excluded = this.ExcludedOf(one.In)?.At(written.Header) is { } part ? Of(text, part) : null,
             Guessed = written.Guessed ? true : null,
             Comment = shown?.TrimEnd('\n'),
