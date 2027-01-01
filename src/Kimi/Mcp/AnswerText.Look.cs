@@ -53,6 +53,11 @@ internal static partial class AnswerText
             List(text, outline, title, empty, static (x, _) => Of(x));
         }
 
+        if (answer is { Name: not null, Modules: { Items: { } some } modules })
+        {
+            List(text, modules, Invariant($"MODULES ({modules.Count}{(some.Length == modules.Count ? string.Empty : $", of which {some.Length} are shown")}), how many declarations with such a Name your code can use of each:"), string.Empty, static (x, _) => Of(x));
+        }
+
         if (answer.Text is { } lines)
         {
             var width = Invariant($"{answer.Line + lines.Count - (lines.First ?? 1)}").Length;
@@ -60,7 +65,7 @@ internal static partial class AnswerText
             List(
                 text,
                 lines,
-                Invariant($"TEXT ({lines.Count}) of {what}, by lines.{(answer.Excluded is null ? string.Empty : $" EXCLUDED: {string.Join("; ", answer.Excluded.Select(static x => $"{Lines(x.Line, x.EndLine)} by {Of(x.By)}"))}.")}"),
+                Invariant($"TEXT ({lines.Count}) of {what}, by lines.{Whose(answer)}{(answer.Excluded is null ? string.Empty : $" EXCLUDED: {string.Join("; ", answer.Excluded.Select(static x => $"{Lines(x.Line, x.EndLine)} by {Of(x.By)}"))}.")}"),
                 $"TEXT of {what}: it is empty.",
                 (x, i) => $"{Invariant($"{answer.Line + i - (lines.First ?? 1)}").PadLeft(width)} |{(x.Length == 0 ? string.Empty : " " + x)}");
         }
@@ -88,7 +93,7 @@ internal static partial class AnswerText
             ({ } section, _) => $"{section.Name} {section.Heading}{(section.Inside is null || answer.Sections is not null ? string.Empty : $", with the {Number(section.Inside.Value, "section")} inside it")}, of kimi {answer.Kimi}. Where GUIDE and SPEC differ, SPEC holds.\n",
             (_, { } asked) => $"\"{DiagnosticText.Bound(asked).Text}\" means no single section of GUIDE and SPEC, of kimi {answer.Kimi}.\n",
             _ => $"GUIDE AND SPEC of kimi {answer.Kimi}. GUIDE is an introduction and holds no rule; where it and SPEC differ, SPEC holds.\nFor a section call look with {{\"want\":\"guide\",\"section\":\"7.5\"}}, SPEC's by its number, or {{\"want\":\"guide\",\"section\":\"GUIDE 4\"}}.\n",
-        }).Append("This compiler does not hold the other documents that they name: IMPL, which has chapters 20 and 21 and Appendix A, LIBRARY, STATUS and STYLE.\n");
+        }).Append("This compiler does not hold the other documents that they name: IMPL, which has chapters 20 and 21 and Appendix A, LIBRARY, STATUS and STYLE. What the library offers look shows, for a project, with {\"place\":{\"module\":\"Kimi\"}}.\n");
         if (answer.Text is { } lines)
         {
             List(text, lines, $"{Number(lines.Count, "line")}:", string.Empty, static (x, _) => x);
@@ -109,22 +114,33 @@ internal static partial class AnswerText
         const string statements = " Statements and variables at the root, and aliases without a Name, are not listed: ask for the text.";
         var (place, tests, full) = (answer.Place, ForTests(answer.ForTests), answer.Detail == LookArguments.Full);
         var missing = answer.Gaps is not { Items: { } gaps } all ? string.Empty :
-            $" {Number(all.Count, "source")} could not be read whole, so a declaration may be missing. {string.Join("; ", gaps.Select(Of))}{(gaps.Length == all.Count ? string.Empty : Invariant($"; and {all.Count - gaps.Length} more, which the outline of the project marks"))}.";
+            $" {Number(all.Count, "source")} could not be read whole, so a declaration may be missing. {string.Join("; ", gaps.Select(Of))}{(gaps.Length == all.Count ? string.Empty : Invariant($"; and {all.Count - gaps.Length} more{(place?.Module is null ? ", which the outline of the project marks" : string.Empty)}"))}.";
         var told = answer.Detail == LookArguments.Minimal ? " Comments are not shown." : full && answer.Name is null ? " Every level is listed." : string.Empty;
+        var reach = (answer.OutOfReach is null ? string.Empty : $" Not listed: {Number(answer.OutOfReach.Value, "declaration")} that only the code of this module can use.") + Whose(answer);
         if (answer.Name is { } name)
         {
-            var (found, searched) = (count == 0 ? "none" : Invariant($"{count}"), place is null ? $"the {Number(answer.Sources!.Value, "source")} of the project" : place.Declaration is null ? place.Document : $"{place.Declaration} in {place.Document}");
-            var title = Invariant($"OUTLINE, Names that contain {DiagnosticText.Bound(name).Text}: {found} of the {Number(answer.Searched!.Value, "declaration")} that could be read in {searched}{tests}, excluded ones included.{told} Capital and small letters are different. Local variables and parameters have no entry; {(place is null ? "the library and the dependencies were not searched" : "nothing else was searched")}.{missing}");
+            var (found, searched) = (count == 0 ? "none" : Invariant($"{count}"), place is null or { Module: not null } ? $"the {Number(answer.Sources!.Value, "source")} of {place?.Module ?? "the project"}" : place.Declaration is null ? place.Document : $"{place.Declaration} in {place.Document}");
+            var title = Invariant($"OUTLINE, Names that contain {DiagnosticText.Bound(name).Text}: {found} of the {Number(answer.Searched!.Value, "declaration")} that could be read in {searched}{tests}, excluded ones included.{reach}{told} Capital and small letters are different.{(count == 0 && name.Contains('.', StringComparison.Ordinal) ? " A Name is looked for alone: send the whole as declaration in \"place\"." : string.Empty)} Local variables and parameters have no entry; {(place is null ? "MODULES has those of the library and the dependencies" : "nothing else was searched")}.{missing}");
             return (title, title);
         }
 
         return place switch
         {
-            null => (Invariant($"OUTLINE ({count}, sources included) of the project: its sources, each with its {(full ? string.Empty : "outermost ")}declarations. What the library and the dependencies declare is not listed.{statements}{told}"), "OUTLINE of the project: it has no source."),
-            { Declaration: null } => (Invariant($"OUTLINE ({count}) of {place.Document}{tests}.{statements}{told}{missing}"), $"OUTLINE of {place.Document}{tests}: no declaration {(missing.Length == 0 ? "stands there" : "could be read")}.{statements}{missing}"),
-            _ => (Invariant($"OUTLINE ({count}) of {place.Declaration}{tests}: itself and what is declared in it. What a type has from its Contracts and its base is not listed.{told}{missing}"), string.Empty),
+            null => (Invariant($"OUTLINE ({count}, sources included) of the project: its sources, each with its {(full ? string.Empty : "outermost ")}declarations. What its modules ({answer.Modules!.Count}) declare is not listed: {string.Join("; ", answer.Modules.Items!.Select(static x => x.Name + (x.Name == WrittenProject.Library ? ", the library" : ForTests(x.ForTests))))}{(answer.Modules.Items!.Length == answer.Modules.Count ? string.Empty : Invariant($" and {answer.Modules.Count - answer.Modules.Items.Length} more"))}. Ask for each as {{\"place\":{{\"module\":\"Kimi\"}}}}.{statements}{told}"), "OUTLINE of the project: it has no source."),
+            { Module: { } module } when (module == WrittenProject.Library ? $"{module}, the library of this compiler" : $"{module}, a dependency{tests}") is var of =>
+                (Invariant($"OUTLINE ({count}) of {of}: its {(full ? string.Empty : "outermost ")}declarations that your code can use.{reach}{(module == WrittenProject.Library ? " Code can leave out \"Kimi.\" where neither a declaration nor a dependency of yours has the name." : string.Empty)}{told}{missing}"), $"OUTLINE of {of}: no declaration that your code can use {(missing.Length == 0 ? "stands there" : "could be read")}.{reach}{missing}"),
+            { Declaration: null } => (Invariant($"OUTLINE ({count}) of {place.Document}{tests}.{reach}{statements}{told}{missing}"), $"OUTLINE of {place.Document}{tests}: no declaration {(answer.OutOfReach is null ? string.Empty : "that your code can use ")}{(missing.Length == 0 ? "stands there" : "could be read")}.{reach}{statements}{missing}"),
+            _ => (Invariant($"OUTLINE ({count}) of {place.Declaration}{tests}: itself and what is declared in it. What a type has from its Contracts and its base is not listed.{reach}{told}{missing}"), string.Empty),
         };
     }
+
+    // What a declaration of another module is to the project.
+    private static string Whose(LookAnswer x)
+        => (x.Asked is null ? string.Empty : $" The project has no {DiagnosticText.Bound(x.Asked).Text} that could be read: this is the library's.") + (x.Unusable is null ? string.Empty : " Only the code of its module can use it.");
+
+    private static string Of(ModuleItem x)
+        => $"{x.Name}{ForTests(x.ForTests)}: " + (x.Count is not { } count ? "not known, since a check does not get as far as its sources. Call try, which says why." :
+            $"{(count == 0 ? "none" : Invariant($"{count}"))}{(x.Gaps is null ? string.Empty : $", but {Number(x.Gaps.Value, "source")} of it could not be read whole")}.{(x.Next is null ? string.Empty : $" Call {Request(x.Next)}")}");
 
     private static string ForTests(bool? so) => so is null ? string.Empty : ", for tests alone";
 
@@ -165,6 +181,8 @@ internal static partial class AnswerText
         {
             Block("      ", string.Empty, clause, null);
         }
+
+        text.Append(x.Given is null ? string.Empty : "\n      given by the language: " + string.Join("; ", x.Given));
 
         return text.ToString();
 

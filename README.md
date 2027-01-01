@@ -153,7 +153,7 @@ Box.kimi:13-14 "declaration":"Box.describe", under Self is Describe when T is De
 ```
 
 Each entry has its lines, its comment, its signature, its Constraints and its access, says where `#if` or `#switch` leaves it out for the target, and gives the name by which an edit of `try` can point at it. `"want": "text"` shows the text of a place, `"name": "total"` finds every declaration whose Name holds these letters, and `at` asks for a state that an answer showed, a candidate too.
-`{"want": "guide"}` lists the sections of [the guide](docs/GUIDE.md) and of SPEC, and `{"want": "guide", "section": "7.5"}` gives one, both of the compiler's own version. What the library and the dependencies declare, who uses a declaration, and what a type has from its Contracts are not told yet.
+`{"want": "guide"}` lists the sections of [the guide](docs/GUIDE.md) and of SPEC, and `{"want": "guide", "section": "7.5"}` gives one, both of the compiler's own version. `{"place": {"module": "Kimi"}}` lists what the library of this compiler offers, and a dependency's name in place of `Kimi` what that does, as far as your code can use it; `{"place": {"declaration": "Array.append"}}` shows one function of it. Who uses a declaration, and what a type has from its Contracts, are not told yet.
 
 `try` answers with
 

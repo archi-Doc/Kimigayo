@@ -432,7 +432,8 @@ public sealed partial class McpApplyTest
                 this.met(Met.LetGo);
             }
 
-            this.answers++;
+            Assert.True(this.client.Answers > this.answers); // A number of its own; those of answers that were not sent are left out.
+            this.answers = this.client.Answers;
         }
 
         // A project goes with its last state, and with it what was known of each document of which no other one speaks.
@@ -626,7 +627,7 @@ public sealed partial class McpApplyTest
                 Assert.Equal(this.disk[i], this.told[i].FindLast(x => x.Own || x.Answer <= asked.Answer).Text);
                 Assert.Contains(this.made, x => x.From.Texts![i] == this.disk[i] && x.To.Texts![i] != this.disk[i]);
                 this.disk[i] = to.Texts![i];
-                this.told[i].Add((this.answers + 1, to.Texts[i], true, null));
+                this.told[i].Add((call.Number!.Value, to.Texts[i], true, null));
                 this.taken[i].Remove(to.Texts[i]);
             }
 
@@ -742,14 +743,14 @@ public sealed partial class McpApplyTest
             var project = this.client.Select(side.Name, null, CancellationToken.None);
             var state = this.client.StateOf(project.Session.Take(), project);
             var kept = this.client.With([], state);
-            string[]? changed = this.client.Known.ChangedIn(state.Snapshot)?.Select(static x => Path.GetFileName(x.File)).ToArray();
-            return (kept.Held.Number(project, state.Id), changed, [.. kept.Released.Select(static x => x.Id[..HeldStates.Digits])], () => this.client.Keep(kept, state, true, changed ?? []));
+            var (number, changed) = (this.client.Number(), this.client.Known.ChangedIn(state.Snapshot)?.Select(static x => Path.GetFileName(x.File)).ToArray());
+            return (kept.Held.Number(project, state.Id), changed, [.. kept.Released.Select(static x => x.Id[..HeldStates.Digits])], () => this.client.Keep(kept, state, true, changed ?? [], number));
         }
 
         private (string Number, string[]? Changed, string[] Released, Action Sent) Name(State state)
         {
-            var (held, kept) = (this.Held(state), this.client.With([], this.Held(state)));
-            return (state.Number, null, [.. kept.Released.Select(static x => x.Id[..HeldStates.Digits])], () => this.client.Keep(kept, held, false, []));
+            var (held, kept, number) = (this.Held(state), this.client.With([], this.Held(state)), this.client.Number());
+            return (state.Number, null, [.. kept.Released.Select(static x => x.Id[..HeldStates.Digits])], () => this.client.Keep(kept, held, false, [], number));
         }
 
         private (string Number, string[]? Changed, string[] Released, Action Sent) Edit(State from, string?[] later)
@@ -770,8 +771,8 @@ public sealed partial class McpApplyTest
                 x.Text is null ? new DocumentEdit.Delete(x.File) : x.Was is null ? new DocumentEdit.Create(x.File, x.Text) : (DocumentEdit)new DocumentEdit.Write(x.File, x.Text))]);
             Assert.Empty(changes.Failures);
             var state = this.client.StateOf(candidate!, held.Project);
-            var kept = this.client.With([state], held);
-            return (kept.Held.Number(held.Project, state.Id), null, [.. kept.Released.Select(static x => x.Id[..HeldStates.Digits])], () => this.client.Keep(kept, held, false, [], state));
+            var (kept, number) = (this.client.With([state], held), this.client.Number());
+            return (kept.Held.Number(held.Project, state.Id), null, [.. kept.Released.Select(static x => x.Id[..HeldStates.Digits])], () => this.client.Keep(kept, held, false, [], number, state));
         }
 
         private (string Number, string[]? Changed, string[] Released, Action Sent) Call(string arguments)

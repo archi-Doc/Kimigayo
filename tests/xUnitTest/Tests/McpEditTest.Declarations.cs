@@ -99,7 +99,7 @@ public sealed partial class McpEditTest
     [Fact]
     public async Task ANameThatNoneHasIsToldByWhatWasRead()
     {
-        const string rule = " A name begins at the outermost declaration, as in Group.Type.member. Similar names, the library and the dependencies were not searched: call look with {\"name\":\"three\"} to find Names in the project.";
+        const string rule = " A name begins at the outermost declaration, as in Group.Type.member. Similar names were not searched: call look with {\"name\":\"three\"} to find Names in the project, the library and the dependencies.";
         await using var client = this.Client();
         var state = await this.Take(client);
         var (json, text) = await Edit(client, state, new { declaration = "G.three", @new = string.Empty }, new { document = "main.kimi", declaration = "three", part = "end", @new = string.Empty });

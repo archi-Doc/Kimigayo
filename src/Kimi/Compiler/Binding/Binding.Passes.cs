@@ -127,6 +127,7 @@ public sealed partial class Binding
         // Every later phase rests on Binding, so its facts are discarded with Binding's; a pass that does not finish
         // leaves no result behind.
         this.Result = default;
+        this.unplaced = null;
         this.compilation.Diagnostics.InvalidateSemantics();
         this.compilation.InvalidateMir();
     }
@@ -196,7 +197,7 @@ public sealed partial class Binding
 
     // PLAN G949 S1-1 (s11-design 2.3; DECISIONS BU-105 as BU-219 amends it): the library's freeze at the end of its pass, in three phases.
     // Verify (writes no library fact; a failure is a compiler-build defect, thrown as the internal-invariant form before any Frozen is
-    // written): it publishes no record of
+    // written, but for a stored part without a position, which the Bind's end throws: ComposeResult): it publishes no record of
     // any kind through the per-record steps, which run on every library pass while its tables stand (ReportFailures: its issues, the
     // Origin records outside them and its derived issues; ReportNonFailingRecords: warnings and lints; no list is counted beside them. Each
     // is the pass's: the program pass's reset empties the lists, so a layer record would be dropped or explained by another pass's tables. A
@@ -345,16 +346,18 @@ public sealed partial class Binding
     }
 
     // R1.1's one composition point of the Bind's summary: the library layer's counts and the program part's, in the program pass's mode.
+    // A complete one over a stored part without a position is a broken contract, which throws (Unplaced).
     private BindingResult ComposeResult()
     {
         var (layer, program) = (this.Library.Layer.Part.Counts, this.programPart.Counts);
-        return program with
+        var result = program with
         {
             ResolvedCount = layer.ResolvedCount + program.ResolvedCount,
             UnresolvedCount = layer.UnresolvedCount + program.UnresolvedCount,
             InvalidCount = layer.InvalidCount + program.InvalidCount,
             LimitedCount = layer.LimitedCount + program.LimitedCount,
         };
+        return result.IsComplete && this.unplaced is { } part ? throw new InvalidOperationException(part) : result;
     }
 
     // A pass's part of the per-pass collections (DECISIONS BU-220's pass driver): exactly two for a Binding's life, Binding's own (the

@@ -111,6 +111,19 @@ internal static class CheckService
         return project.Conditions(inputs, cancellationToken);
     }
 
+    /// <summary>Gives the dependencies that a unit's own sources can name, each with its sources and the values of its Conditions, without a check.</summary>
+    /// <param name="project">The loaded project.</param>
+    /// <param name="target">The unit's target.</param>
+    /// <param name="debug">The unit's <c>Debug</c> setting.</param>
+    /// <param name="inputs">The input source.</param>
+    /// <param name="cancellationToken">Cancels it.</param>
+    /// <returns>The dependencies (<see cref="Project.Dependencies"/>).</returns>
+    public static DirectDependency[] Dependencies(Project project, string target, bool debug, CheckInputSource inputs, CancellationToken cancellationToken = default)
+    {
+        project.KimiOptions = new KimiOptions { Target = target, Debug = debug };
+        return project.Dependencies(inputs, cancellationToken);
+    }
+
     // SPEC 23.4: optional projection has no authority to alter finalized diagnostics, acceptance or TestPresence.
     // Pass state separately so the production factory is a shared static delegate, without a closure per check.
     internal static HoverSnapshot? TryCreateHover<T>(T state, Func<T, HoverSnapshot> create, out string? fault)
