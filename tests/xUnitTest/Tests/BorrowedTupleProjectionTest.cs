@@ -100,4 +100,18 @@ public class BorrowedTupleProjectionTest
         });
         Assert.Equal(0, bytes);
     }
+
+    // SPEC 15.6, 16.3.2 (PLAN G3048, G4145): what a part had borrowed is changed once the part is used no more, was moved out, or is about to be replaced.
+    [Theory]
+    [InlineData("Other", "var x = 7\nlet t = (x@ref, 5)\nshow(t.0)\nx = 9\nConsole.writeLine(\"\\(t.1) \\(x)\")", "7\n5 9\n")]
+    [InlineData("Back", "var x = 7\ndo\n    var t = (Guard.init(x@uniq), 5)\n    finish(t.0@move)\n    x += 10\n    t.0 = Guard.init(x@uniq)\nConsole.writeLine(\"\\(x)\")", "finish\ndrop 107\ndrop 217\n217\n")]
+    [InlineData("Over", "let o = 1\nvar x = 7\nvar t = (x@ref, 5)\nshow(t.0)\nx = 9\nt.0 = o@ref\ntake(t)", "7\n1 5\n")]
+    public void EmitsAPartUsedAlone(string name, string source, string output)
+    {
+        const string Shapes =
+            "func show(r: ref/i32) => Console.writeLine(\"\\(r@follow)\")\nfunc take(t: (ref/i32, i32)) => Console.writeLine(\"\\(t.0@follow) \\(t.1)\")\n" +
+            "struct Guard {origin q}\n    let n: uniq{q}/i32\n    public init(n: uniq{q}/i32) => self.n = n\n    drop\n        self.n@follow += 100\n" +
+            "        Console.writeLine(\"drop \\(self.n@follow)\")\nfunc finish(g: Guard) => Console.writeLine(\"finish\")\n";
+        ScalarEmissionTest.EmitFixture("BorrowedTupleProjectionPart" + name, Shapes + source + "\n", output);
+    }
 }

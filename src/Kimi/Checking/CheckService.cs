@@ -95,6 +95,19 @@ internal static class CheckService
         return new(CheckOutcome.Completed, accepted, presence, result) { ReadsDebug = compilation.ReadsDebug };
     }
 
+    /// <summary>Gives the values of the Conditions that a check of a unit selects the root module's source by (SPEC 19.2), without a check.</summary>
+    /// <param name="project">The loaded project.</param>
+    /// <param name="target">The unit's target.</param>
+    /// <param name="debug">The unit's <c>Debug</c> setting.</param>
+    /// <param name="inputs">The input source.</param>
+    /// <param name="cancellationToken">Cancels it.</param>
+    /// <returns>The values, or null where the unit's check ends before it has them and says why (<see cref="Project.Conditions"/>).</returns>
+    public static IReadOnlyDictionary<string, BasicValue>? Conditions(Project project, string target, bool debug, CheckInputSource inputs, CancellationToken cancellationToken = default)
+    {
+        project.KimiOptions = new KimiOptions { Target = target, Debug = debug };
+        return project.Conditions(inputs, cancellationToken);
+    }
+
     // SPEC 23.2.1, 23.3: a syntax-level scan of the project's own sources; semantic failures never hide a marker. No is an answer only
     // when every such source parsed without source errors, so a compilation that parsed none (AnalyzesNoModule) is Unknown.
     internal static TestPresence ScanTestPresence(Compilation compilation)

@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Kimi.Compiler;
 using Kimi.Compiler.Helper;
+using Kimi.Compiler.Parsing;
 
 namespace Kimi.Checking;
 
@@ -80,6 +81,7 @@ internal sealed class SourceContent
     private byte[]? bytes;
     private string? digest;
     private WrittenDeclarations? declarations;
+    private ExcludedCode? excluded;
 
     private SourceContent(byte[]? bytes, string? text, bool hasBom)
     {
@@ -166,6 +168,27 @@ internal sealed class SourceContent
     /// <returns>The declarations.</returns>
     /// <exception cref="DecoderFallbackException">The disk bytes are not valid UTF-8.</exception>
     public WrittenDeclarations Declarations(Kimigayo kimigayo) => this.declarations ??= WrittenDeclarations.Of(kimigayo, this.CreateDocument(string.Empty));
+
+    /// <summary>Tells what the Conditions of a module exclude of the text. It is kept for the values last asked for: one content has others for another target, Debug
+    /// setting or module.</summary>
+    /// <param name="kimigayo">The silent compiler service.</param>
+    /// <param name="conditions">The values of the module's Conditions.</param>
+    /// <returns>The excluded parts.</returns>
+    /// <exception cref="DecoderFallbackException">The disk bytes are not valid UTF-8.</exception>
+    public ExcludedCode Excluded(Kimigayo kimigayo, IReadOnlyDictionary<string, BasicValue> conditions)
+    {
+        if (!this.Declarations(kimigayo).Excludes)
+        {
+            return ExcludedCode.None;
+        }
+
+        if (this.excluded is not { } kept || !kept.Conditions.SequenceEqual(conditions))
+        {
+            this.excluded = kept = WrittenDeclarations.Excluded(kimigayo, this.CreateDocument(string.Empty), conditions);
+        }
+
+        return kept;
+    }
 
     /// <summary>Creates the source document of this content.</summary>
     /// <param name="path">The document path.</param>

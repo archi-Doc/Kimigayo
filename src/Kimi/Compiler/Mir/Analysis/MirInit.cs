@@ -9,7 +9,7 @@
 // lies; OwnershipStorageLimit_Kd, the arena limit, through MirDataflow.StorageLimit; to A2, with each problem, its subject in the
 // location's scope (R4-M102, R4-M132), the paths its entry initializes (the arguments'; a constructing _0's own bit has no subtree event) and, in its checks replay, the state
 // before each Drop, with whether the runtime edges reach it, and each state event the runtime edges reach; to A5, which runs after A4's
-// rounds, from a second solve of a view that has a Drop of parts alone, where such a part may be (Ask, Holds; PLAN G4138).
+// rounds, from a second solve of a view with a Drop that uses a part of a local, where such a part may be (Ask, Holds; PLAN G4138).
 // Six lanes per path, joined by union: MaybeUninit, MaybeMoved, EverInit, for A2 MaybeInit and MaybePartial (a non-root path a Move, a
 // Drop or a case test's edge excluding its Case took out of its parent, cleared with the subtree by any event of an ancestor-or-self and
 // by an exclusive borrow of one, Lend), and Unplaced, A1's alone: the value the path holds lacks a part no Place names (a construction
@@ -53,7 +53,6 @@
 // for good. A producer breaking this would let A2 Elide a live payload, so it is a contract.
 // Must not judge Take eligibility (Binding's), decide a Drop (A2's), apply a derived-problem rule (MirReport's) or copy the body per view.
 
-using System.Runtime.InteropServices;
 using Kimi.Diagnostics;
 
 namespace Kimi.Compiler.Mir;
@@ -83,9 +82,9 @@ internal sealed class MirInit(MirDataflow flow, MirMoveData moves, MirCases case
     private const int Unplaced = 5; // The value lacks a part no Place names; A1's alone.
     private const int Fresh = (1 << Moved) | (1 << Ever) | (1 << Init) | (1 << Partial) | (1 << Unplaced); // Cleared where a binding lifetime starts.
 
-    private readonly List<int> holding = []; // Each location's run: the locals of which a part asked for may be there after it (Answer).
-    private (int Start, int Count)[] holdingAt = []; // By location: its run.
-    private HashSet<int> asked = []; // The parts asked for (Ask).
+    private readonly List<(int Group, ulong Paths)> asked = []; // The paths asked for (Ask), by 64.
+    private int[] askedAt = []; // By 64 paths: their entry in asked, -1 for none.
+    private ulong[] holding = []; // By location, an entry of asked each: of the 64 paths those not asked for or that may be there after it (Answer).
     private bool[] held = [];
 
     /// <summary>Analyzes a body under the selected view; view 0 of a body no view decides analyzes it for every view.</summary>
@@ -125,24 +124,33 @@ internal sealed class MirInit(MirDataflow flow, MirMoveData moves, MirCases case
     /// <param name="body">A body whose view <see cref="Run"/> completed, its move paths built.</param>
     /// <param name="view">The view.</param>
     /// <param name="report">The problems of the program version.</param>
-    /// <param name="parts">The Move Paths asked for.</param>
-    internal void Ask(MirBody body, long view, MirReport report, HashSet<int> parts)
+    /// <param name="paths">The Move Paths asked for, a bit for each.</param>
+    internal void Ask(MirBody body, long view, MirReport report, ReadOnlySpan<ulong> paths)
     {
-        this.asked = parts;
-        this.holding.Clear();
-        MirDataflow.Grow(ref this.holdingAt, body.Statements.Length + body.Blocks.Length);
+        this.asked.Clear();
+        MirDataflow.Grow(ref this.askedAt, paths.Length);
+        for (var group = 0; group < paths.Length; group++)
+        {
+            this.askedAt[group] = paths[group] == 0 ? -1 : this.asked.Count;
+            if (paths[group] != 0)
+            {
+                this.asked.Add((group, paths[group]));
+            }
+        }
+
+        MirDataflow.Grow(ref this.holding, (body.Statements.Length + body.Blocks.Length) * this.asked.Count);
         var state = flow.Prepare(0, Lanes * ((moves.FlowCount + 63) >> 6), Lanes * ((moves.Paths.Length + 63) >> 6), out _);
         var transfer = this.Solve(body, view, report, state!); // Within the limit, as Run was.
         transfer.Answers = this;
         flow.Replay(ref transfer);
     }
 
-    /// <summary>Gets whether a part of a local that the last <see cref="Ask"/> asked for may be initialized after a location.</summary>
+    /// <summary>Gets which of 64 paths may be initialized after a location, or are none that the last <see cref="Ask"/> asked for.</summary>
     /// <param name="location">The location: a statement's index, or a block's <see cref="MirMoveData.Insertion"/>.</param>
-    /// <param name="local">The local.</param>
-    /// <returns>Whether it may (MaybeInit).</returns>
-    internal bool Holds(int location, int local)
-        => CollectionsMarshal.AsSpan(this.holding).Slice(this.holdingAt[location].Start, this.holdingAt[location].Count).Contains(local);
+    /// <param name="group">The paths' number by 64.</param>
+    /// <returns>Their bits (MaybeInit).</returns>
+    internal ulong Holds(int location, int group)
+        => this.askedAt[group] is >= 0 and var at ? this.holding[(location * this.asked.Count) + at] : ulong.MaxValue;
 
     // Whether a SwitchInt's values list a Case ordinal.
     private static bool Lists(ReadOnlySpan<MirSwitchCase> values, int ordinal)
@@ -170,20 +178,13 @@ internal sealed class MirInit(MirDataflow flow, MirMoveData moves, MirCases case
         return transfer;
     }
 
-    // Records, from the state after a location, the locals of which a part asked for may be there.
+    // Records, from the state after a location, which of the paths asked for may be there.
     private void Answer(int location, ulong[] state)
     {
-        var start = this.holding.Count;
-        foreach (var part in this.asked)
+        for (var at = 0; at < this.asked.Count; at++)
         {
-            var path = moves.Paths[part];
-            if (MirDataflow.Any(state, Lanes, Init, part, path.End) && !CollectionsMarshal.AsSpan(this.holding)[start..].Contains(path.Local))
-            {
-                this.holding.Add(path.Local);
-            }
+            this.holding[(location * this.asked.Count) + at] = ~this.asked[at].Paths | state[(this.asked[at].Group * Lanes) + Init];
         }
-
-        this.holdingAt[location] = (start, this.holding.Count - start);
     }
 
     // The lanes of A1 over the move paths: the entry, each block's statements and terminator, and in Replay the checks and A2's input.
