@@ -112,7 +112,7 @@ internal static class Singles
                          .Some(let r) => y@follow = r
                          .None => ()
                      return 0
-                 func apply(h: (ref/(((ref/i32, (ref{b}/i32, i32)) -> Option<ref/i32>, (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32, (ref{b}/i32, i32)), uniq{d}/ref{c}/i32) -> Option<ref/i32>, w: ref{origin b}/i32, y: uniq{origin d}/ref{origin c}/i32)
+                 func apply(h: (a: ref/(((ref/i32, (ref{b}/i32, i32)) -> Option<ref/i32>, (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32, (ref{b}/i32, i32)), uniq{d}/ref{c}/i32) -> Option<ref{a and d}/i32>, w: ref{origin b}/i32, y: uniq{origin d}/ref{origin c}/i32)
                      let u: ((ref/i32, (ref{b}/i32, i32)) -> Option<ref/i32>, (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32 = useN
                      let t = (u@move, (w, 0))
                      let r = h(t@ref, y)
@@ -152,7 +152,7 @@ internal static class Singles
                 -    let i = p.0(second, p.1, y)
                 +    let i = p.0(first, p.1, y)
                      return .None
-                 func apply(h: (ref/(((ref/i32, (ref{b}/i32, i32)) -> Option<ref/i32>, (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32, (ref{b}/i32, i32)), uniq{d}/ref{c}/i32) -> Option<ref/i32>, w: ref{origin b}/i32, y: uniq{origin d}/ref{origin c}/i32)
+                 func apply(h: (a: ref/(((ref/i32, (ref{b}/i32, i32)) -> Option<ref/i32>, (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32, (ref{b}/i32, i32)), uniq{d}/ref{c}/i32) -> Option<ref{a and d}/i32>, w: ref{origin b}/i32, y: uniq{origin d}/ref{origin c}/i32)
                      let u: ((ref/i32, (ref{b}/i32, i32)) -> Option<ref/i32>, (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32 = useN
                      let t = (u@move, (w, 0))
                      let r = h(t@ref, y)
@@ -188,7 +188,7 @@ internal static class Singles
                              .Some(let r) => y@follow = r
                              .None => ()
                          return 0
-                     public func apply(h: (ref/(((ref/i32, (ref{b}/i32, i32)) -> Option<ref/i32>, (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32, (ref{b}/i32, i32)), uniq{d}/ref{c}/i32) -> Option<ref/i32>, w: ref{origin b}/i32, y: uniq{origin d}/ref{origin c}/i32)
+                     public func apply(h: (a: ref/(((ref/i32, (ref{b}/i32, i32)) -> Option<ref/i32>, (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32, (ref{b}/i32, i32)), uniq{d}/ref{c}/i32) -> Option<ref{a and d}/i32>, w: ref{origin b}/i32, y: uniq{origin d}/ref{origin c}/i32)
                          let u: ((ref/i32, (ref{b}/i32, i32)) -> Option<ref/i32>, (ref{b}/i32, i32), uniq/ref{c}/i32) -> i32 = useN
                          let t = (u@move, (w, 0))
                          let r = h(t@ref, y)

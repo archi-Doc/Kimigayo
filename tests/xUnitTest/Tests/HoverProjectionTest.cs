@@ -383,6 +383,21 @@ public sealed partial class HoverProjectionTest
             HoverRenderer.Render(info, false, HoverPlacement.Canonical).Body);
     }
 
+    // SPEC 14.10.1, 13.6.5: the name of a condition's term is described as a `let` is, at the `as` that declares it and at its uses.
+    [Theory]
+    [InlineData("dog: ", "dog.age >", "dog: objref{pet}/Dog")]
+    [InlineData("kept: ", "kept.age", "kept: obj/Dog")]
+    [InlineData("n =>", "n + 1", "n: i32")]
+    public void ANamedTermHoversAsALocal(string name, string use, string header)
+    {
+        const string text = "open struct Animal\n    public init() => ()\nstruct Dog : Animal\n    public var age: i32 = 1\n    public init() : base() => ()\nfunc find(id: i32) -> Option<i32> => if id > 0 => .Some(id) else => .None\n" +
+            "func f(pet: objref/Animal, own: obj/Animal) -> i32\n    if pet as dog: objref/Dog and dog.age > 0 => return dog.age\n    if own@move as kept: obj/Dog => return kept.age\n    while find(1) as n => return n + 1\n    return 0\n";
+        var snapshot = Project(text);
+        var declared = At(snapshot, text.IndexOf(name, StringComparison.Ordinal)).Variable!;
+        Assert.Equal(header, declared.Declaration.Header);
+        Assert.Equal(declared, At(snapshot, text.IndexOf(use, StringComparison.Ordinal)).Variable);
+    }
+
     [Fact]
     public void TypeDisplayPreservesGroupingAndBoundsDepthAndRepeatedExpansion()
     {

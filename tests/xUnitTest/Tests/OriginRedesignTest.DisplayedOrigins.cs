@@ -37,7 +37,7 @@ public partial class OriginRedesignTest
     [InlineData("a slot of the Type itself", TwoSlots + "    func f(self: ref/Self) -> ref{self.b}/i32 => self.right", "ref{self}/Pair{a: a, b: b}, ref{b}/i32")]
     [InlineData("a Function Type below a layer", "func f(g: ref/(() -> i32)) -> i32 => 0", "ref{g}/(() -> i32), i32")]
     [InlineData("a per-call Origin", "func f(g: (ref/i32) -> i32) -> i32 => 0", "(ref{<omitted origin: ref/i32>}/i32,) -> i32, i32")]
-    [InlineData("a meet of per-call Origins", "func f(g: (ref/i32, ref/i32) -> ref/i32) -> i32 => 0", "(ref{<omitted origin: ref/i32>}/i32, ref{<omitted origin: ref/i32>}/i32) -> ref{<omitted origin: ref/i32> and <omitted origin: ref/i32>}/i32, i32")]
+    [InlineData("a meet of per-call Origins", "func f(g: (a: ref/i32, ref/i32, b: ref/i32) -> ref{a and b}/i32) -> i32 => 0", "(a: ref{a}/i32, ref{<omitted origin: ref/i32>}/i32, b: ref{b}/i32) -> ref{a and b}/i32, i32")]
     [InlineData("an omitted slot", TwoSlots + "func f(x: ref/i32, v: Pair{a: x}) -> i32 => 0", "ref{x}/i32, Pair{a: x, b: v.b}, i32")]
     [InlineData("a requirement's own Origins", "contract Q\n    func f(self: ref{origin k}/Self, x: ref{origin l}/i32) -> ref{k and l}/i32", "ref{k}/Self, ref{l}/i32, ref{k and l}/i32")]
     public void HoverShowsEveryOriginInBraces(string form, string source, string types)

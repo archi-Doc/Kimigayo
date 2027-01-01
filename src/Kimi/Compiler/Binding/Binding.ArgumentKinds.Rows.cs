@@ -39,6 +39,7 @@ public sealed partial class Binding
     private readonly ScratchBuffers<PositionRow> rowScratch = new();
     private readonly List<PositionRow> positionRows = new();
     private readonly List<PositionRow> childRows = new();
+    private readonly HashSet<(BoundType Type, BoundType Own, OriginVariance Variance)> statedMet = new(); // CollectStated's walk, per argument.
 
     // A position of a call's argument: Argument, the call argument's index; Parent, the index in its slice of the enclosing position's
     // row, -1 for a root row and for a child of one (Rows[Argument]); Index, the child position's index under its parent (a Tuple or
@@ -419,20 +420,78 @@ public sealed partial class Binding
             return;
         }
 
+        BoundType? own = null;
+        if (row.Contribution == Contribution.Evidence)
+        {
+            if (this.FailureOf(Core(row.Part)) != BindingRequirement.None)
+            {
+                return; // A failed position (rule W, SPEC 23.1.2) supplies no evidence, as at the judge (RequireInputPremises).
+            }
+
+            own = BoundTypeOf(Core(row.Part));
+            if (own is not null && pattern.NamesAssociatedProjection)
+            {
+                this.CollectStated(solution.FrameImage(pattern)!, own, ref solution, solution.Scope);
+            }
+        }
+
         var inference = solution.OriginInference;
         if (row.Contribution == Contribution.Signature)
         {
             inference = solution.BeginInference();
             DiscoverPremiseOrigins(inference, type);
         }
-        else if (inference is null || this.FailureOf(Core(row.Part)) != BindingRequirement.None)
+        else if (inference is null)
         {
-            // An Evidence position that carries an Origin has begun the inference (InferFrom); a failed one (rule W, SPEC 23.1.2)
-            // supplies none, as at the judge (RequireInputPremises).
+            return; // An Evidence position that carries an Origin has begun the inference (InferFrom).
+        }
+
+        this.CollectInputPremises(pattern, type, own, inference, solution.Call, solution.Pairs, null);
+    }
+
+    // SPEC 15.3.6, 15.3.5 Projections (PLAN G4100): what an argument gives the Origins that an instantiated parameter names in an application of an associated Type, by what is stated of it.
+    // Where a Contract says what the application is at every Origin (IdentityClasses.Equivalent), the argument is evidence for that Type, at its positions and variances: `P.Part{s}` read as
+    // `ref{s}/i32`. Elsewhere it fits only by a premise (StatedApplication): `P.Part{s}` takes a `ref{a}/i32` as `P.Part{a}`, so `s == a`; where it fits several stated applications no one of
+    // them is proven, and the other bounds decide.
+    private void CollectStated(BoundType parameter, BoundType argument, ref SlotSolution solution, BindingScope scope)
+    {
+        if (!parameter.NamesAssociatedProjection || !HasTypeIdentity(scope) || this.ClassesOf(scope, out _) is not { } classes)
+        {
             return;
         }
 
-        this.CollectInputPremises(pattern, type, row.Contribution == Contribution.Evidence ? BoundTypeOf(Core(row.Part)) : null, inference, solution.Call, solution.Pairs, null);
+        this.statedMet.Clear();
+        Part(parameter, argument, OriginVariance.Covariant, ref solution);
+
+        void Part(BoundType type, BoundType own, OriginVariance variance, ref SlotSolution solution)
+        {
+            if (!type.NamesAssociatedProjection || !this.statedMet.Add((type, own, variance)))
+            {
+                return; // Types are DAGs: a pair that several parts share is read once.
+            }
+
+            if (type.Kind == BoundTypeKind.AssociatedProjection && classes.Equivalent(type) is { } form)
+            {
+                if (new RelationWalk(this, this, solution.Call, OriginPart.Everywhere).Fits(own, form, variance))
+                {
+                    this.CollectOriginInference(form, own, solution.BeginInference(), solution.Call, ComposePolarity(1, variance));
+                }
+
+                Part(form, own, variance, ref solution); // The parts of it that a premise alone states.
+                return;
+            }
+
+            if (type.Kind == BoundTypeKind.AssociatedProjection && classes.StatedApplication(type, own, variance, solution.Call) is { } stated)
+            {
+                this.CollectOriginInference(type, stated, solution.BeginInference(), solution.Call);
+            }
+
+            var (parts, ownParts) = (this.PartsOf(type).Types, this.PartsOf(own).Types);
+            for (var i = 0; type.Kind == own.Kind && i < Math.Min(parts.Count, ownParts.Count); i++)
+            {
+                Part(parts[i], ownParts[i], ComposeVariance(variance, this.PartVariance(type, i, this, solution.Call, default)), ref solution);
+            }
+        }
     }
 
     // C3 (G216 (a) U2.2 U2; SPEC 10.5.1, 15.6.4 step 3; DECISIONS R4-M164, BU-99, BU-104): an argument `at` is judged by its positions'

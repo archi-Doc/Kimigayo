@@ -43,7 +43,7 @@ public partial class KimiLibraryShapeTest
         ["Binding.frameEpoch"] = "n8",
         ["Binding.retentionStamp"] = "n8",
         ["Binding.capabilityEpoch"] = "n8",
-        ["InstanceStorage.Version"] = "n9: the run whose substitution formed an instance (Binding.instances, a Type-keyed memo), never on a library object",
+        ["InstanceStorage.Stage"] = "n9: the run whose substitution formed an instance (Binding.instances, a Type-keyed memo), never on a library object",
         ["CheckedSet.Version"] = "n10: MIR's, outside Binding (no MIR freeze, O-381 (b))",
         ["MirProgram.Version"] = "n10",
         ["NodeColumns.VirtualOverrides"] = "never written: the library declares no virtual function",
@@ -82,9 +82,9 @@ public partial class KimiLibraryShapeTest
         ["NodeColumns.ResolvingTypes"] = "released at the freeze: BindType's cycle guard, the library pass's working state, every row reset as its BindType returns (R7-N5 B1b-1; TheFreezeReleasesTheLibrarysWorkingState)",
     };
 
-    // w1's counters: an instance's Version (n9), the run whose substitution formed a memo row (Binding.instances), its currency, not its
+    // w1's counters: an instance's Stage (n9), the run whose substitution formed a memo row (Binding.instances), its currency, not its
     // content, printed as #.
-    private static readonly HashSet<string> MemoStamps = ["InstanceStorage.Version"];
+    private static readonly HashSet<string> MemoStamps = ["InstanceStorage.Stage"];
 
     // The empty program's layer with w1's counters (NoLaterStepWritesTheLibraryLayer).
     private static readonly Lazy<string[]> EmptyProgramGuardedLayer = new(() => LibraryLayer.Dump(Bound(string.Empty), MemoStamps));
