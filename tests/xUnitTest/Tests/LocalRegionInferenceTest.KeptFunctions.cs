@@ -38,6 +38,11 @@ public partial class LocalRegionInferenceTest
                 var out: Option<V> = .None
                 set(out@uniq)
                 return out@move
+            public func lent<F>(self: Self, set: F) -> Option<V>
+                F is Callable<(uniq/Option<V>, ref/i32) -> ()>
+                var out: Option<V> = .None
+                set(out@uniq, Table.zero@ref)
+                return out@move
             public func next<F>(self: Self, first: V, step: F) -> V
                 F is Callable<(V) -> V>
                 return step(first@move)
@@ -131,6 +136,17 @@ public partial class LocalRegionInferenceTest
     [InlineData("a number or a fixed zero, the Type at the local", "let kept: Hold<ref/i32, ref/i32> = hold(" + OrZero + ")", "owned(kept@move)", false)]
     public void WhatNoSignatureTellsGivesAnOriginItsValue(string form, string declaration, string use, bool valid)
         => CompilationTestHelper.AssertRecordsAtLines($"{form}: {use}", Keepers + $"func use(a: ref{{origin s}}/i32)\n    {declaration}\n    {use}\n", valid ? string.Empty : $"UnprovenConstraint_Kd: {use}");
+
+    // SPEC 15.6.5: a function inside the one that fills gives the Origin a value with what the function around both is lent, an Origin of the region's own body, and none with what the
+    // filling one is lent at its call, which no Type of that body names.
+    [Theory]
+    [InlineData("a", "a", "")]
+    [InlineData("", "n", "UnprovenOriginRelation_Kd: var put = func [slot, n] () => slot@follow = .Some(n)")]
+    public void AFunctionInsideTheFillingOneBoundsByWhatIsLentAroundBoth(string captured, string stored, string record)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            stored,
+            Keepers + $"func use(a: ref{{origin s}}/i32)\n    let got = Fill<ref/i32>.init().lent(func [{captured}] (slot, n)\n        var put = func [slot, {stored}] () => slot@follow = .Some({stored})\n        put()\n    )\n    show(got)\n",
+            record);
 
     // The place that a sample gives the Type parameter stands beside the input's, written or inferred: the sample's Origin is the kept function's.
     [Theory]
