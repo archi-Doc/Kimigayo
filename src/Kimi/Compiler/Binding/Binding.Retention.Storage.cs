@@ -108,7 +108,8 @@ public sealed partial class Binding
     // the callables that it hands name), the facts' sides, each part that one of them stores (to StorageBound, and none of a Type past its
     // storage's Limit) and what a form shows, at any depth.
     // Supplied: what the premises at any depth say besides of a Type that the contract states, `W.(Sub).Part.(Src).Item is S` (IdentityClasses.Naming): of a
-    // handed requirement they are names of its contract too (WithWays); the contract itself states no such projection, and no other reader has them.
+    // handed requirement they are names of its contract too (WithWays), and a caller fears what each makes of its subject (AddHeldParts); the contract itself states no such projection, and no other
+    // reader has them.
     // The call proves an identity whatever Origins its solve fixes: the caller's `W.(Fam).View{c}` is another application than the instance's
     // `W.(Fam).View{o1}`, and no premise of the caller names o1. So each side is read in the callee's scope, where it is written, and its
     // image in `premises`. The images are one Type, so they are one at each same place below a common constructor too: an abstract part is

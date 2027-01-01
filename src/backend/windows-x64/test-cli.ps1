@@ -72,7 +72,7 @@ $output = Invoke-Kimi @('build', '--Manifest', (Join-Path $work 'bin/x86_64-pc-w
 $output = Invoke-Kimi @('run', $project, '--no-build')
 if (-not $output.Contains('Hello, world!')) { throw "A manifest build failed: $output" }
 # kimi test takes a path with spaces as every command does (PLAN G1214): its project has spaces, beside the work folder. A case's end destroys no
-# static, whose drop here would Abort (SPEC 22.4.3, IMPL 20.6.1).
+# static, whose drop here would Abort (SPEC 22.4.3, IMPL 20.6.1). A case that Aborts says where (IMPL 20.6.3).
 $testDirectory = Join-Path (Split-Path $work) 'test project'
 New-Item -ItemType Directory -Path $testDirectory | Out-Null
 @'
@@ -85,9 +85,13 @@ group App
 #Test
 func passes()
     $require(App.log.id == 1)
+#Test
+func aborts()
+    $require(1 / (App.log.id - 1) == 1)
 '@ | Set-Content -LiteralPath (Join-Path $testDirectory 'tests.kimi') -Encoding utf8
 "Targets = { `"x86_64-pc-windows-msvc`" }`nOutputKind = `"Library`"`nTestSources = { `"tests.kimi`" }" | Set-Content -LiteralPath (Join-Path $testDirectory 'Tests.kimiproj') -Encoding utf8
-$output = Invoke-Kimi @('test', (Join-Path $testDirectory 'Tests.kimiproj'))
+$output = Invoke-Kimi @('test', (Join-Path $testDirectory 'Tests.kimiproj')) 1
+if ($output -cnotmatch 'PASS Tests\.kimiproj::passes \(normal, failures=0\)' -or $output -cnotmatch 'FAIL Tests\.kimiproj::aborts \(abort, failures=0\)\r?\n  tests\.kimi:12:14: Abort') { throw "A test run was told otherwise: $output" }
 # The managed form loads only the tatara.dll beside Kimi.dll, never one on PATH: a copy of the compiler's folder without it, with the
 # compiler's own folder (which holds one) first on the child's PATH, fails the build naming setup and Kimi's rebuild, never the
 # compiler's folder (PLAN G1652: host text that no read point checks reaches no output).

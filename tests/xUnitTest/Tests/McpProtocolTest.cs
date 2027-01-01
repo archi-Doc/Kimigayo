@@ -374,14 +374,15 @@ public sealed class McpProtocolTest : IDisposable
     // The one tool, which only reads, with the two published schemas.
     private static void AssertTool(JsonElement listed)
     {
-        var tool = Assert.Single(listed.GetProperty("tools").EnumerateArray());
-        Assert.Equal("try", tool.GetProperty("name").GetString());
-        Assert.Equal("{\"readOnlyHint\":true,\"openWorldHint\":false}", tool.GetProperty("annotations").GetRawText());
-        foreach (var form in (string[])["input", "output"])
+        var tools = listed.GetProperty("tools").EnumerateArray().ToArray();
+        Assert.Equal(["try", "apply"], tools.Select(static x => x.GetProperty("name").GetString()));
+        Assert.Equal(["{\"readOnlyHint\":true,\"openWorldHint\":false}", "{\"readOnlyHint\":false,\"destructiveHint\":true,\"openWorldHint\":false}"], tools.Select(static x => x.GetProperty("annotations").GetRawText()));
+        Assert.InRange(tools[1].GetProperty("description").GetString()!.Length, 1, 1_500);
+        foreach (var (tool, form) in tools.SelectMany(static x => new[] { (x, "input"), (x, "output") }))
         {
             var schema = tool.GetProperty(form + "Schema");
             Assert.Equal("object", schema.GetProperty("type").GetString());
-            Assert.True(JsonElement.DeepEquals(JsonElement.Parse(McpTestClient.Resource(form)), schema));
+            Assert.True(JsonElement.DeepEquals(JsonElement.Parse(McpTestClient.Resource(form, tool.GetProperty("name").GetString()!)), schema));
         }
     }
 
