@@ -145,7 +145,8 @@ public sealed class McpTryTest : IDisposable
 
     // An argument that try does not have, or a value that one cannot have, is refused by its name, before anything is read; so no argument is passed over.
     [Theory]
-    [InlineData("{\"from\":\"0123456789ab\"}", "UnknownArgument", "from")]
+    [InlineData("{\"since\":\"0123456789ab\"}", "UnknownArgument", "since")]
+    [InlineData("{\"from\":\"0123456789a\"}", "BadArgument", "from")]
     [InlineData("{\"edits\":[]}", "BadArgument", "edits")]
     [InlineData("{\"Project\":\"App\"}", "UnknownArgument", "Project")]
     [InlineData("{\"project\":1}", "BadArgument", "project")]
@@ -460,6 +461,7 @@ public sealed class McpTryTest : IDisposable
               main.kimi:7:20 to 7:20: insert '@move'
               verified: Take
               requires: UsageLegality, the edited operation and every later use of name satisfy the initialization, Loan and lifetime conditions
+              as an edit: {"repair":"#2:x86_64-pc-windows-msvc:false:Product:2:1"}
 
             3. error TypeMismatch_Kd, Language, in Test
             t.kimi:3:13 to 3:14
