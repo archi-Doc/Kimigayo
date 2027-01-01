@@ -33,7 +33,7 @@ public sealed partial class McpEditTest : IDisposable
         Assert.Equal(
             """
             ACCEPTED as far as it was checked, Product and Test: 0 errors, 0 warnings. What NOT CHECKED lists was not looked at.
-            State #2: a candidate made from state #1; no file was changed.
+            Answer 2. State #2: a candidate made from state #1; no file was changed.
             Project C:/work/App/App.kimiproj, target x86_64-pc-windows-msvc, Debug false. Files are named from C:/work/App.
             Product: accepted, 0 errors, 0 warnings.
             Test: accepted, 0 errors, 0 warnings.
@@ -57,6 +57,8 @@ public sealed partial class McpEditTest : IDisposable
 
             FILES READ (4): not listed. For their names and SHA-256 call try with {"project":"C:/work/App/App.kimiproj","base":"#2","from":"#1","start":"files:1"}
 
+            To write this candidate to the files call apply with {"project":"C:/work/App/App.kimiproj","from":"#1","candidate":"#2","documents":{"write":["Util.kimi","main.kimi"],"delete":[]},"answer":2}
+
             """.ReplaceLineEndings("\n"),
             this.Neutral(text, state));
         Assert.Equal(
@@ -77,7 +79,7 @@ public sealed partial class McpEditTest : IDisposable
         Assert.Equal(
             """
             REJECTED: 1 error, 0 warnings.
-            State #2: a candidate made from state #1; no file was changed.
+            Answer 2. State #2: a candidate made from state #1; no file was changed.
             Project C:/work/App/App.kimiproj, target x86_64-pc-windows-msvc, Debug false. Files are named from C:/work/App.
             Product: rejected, 1 error, 0 warnings.
             Test: rejected, 1 error, 0 warnings.
@@ -102,6 +104,8 @@ public sealed partial class McpEditTest : IDisposable
               |                                 ^^^^
 
             FILES READ (3): not listed. For their names and SHA-256 call try with {"project":"C:/work/App/App.kimiproj","base":"#2","from":"#1","start":"files:1"}
+
+            To write this candidate to the files call apply with {"project":"C:/work/App/App.kimiproj","from":"#1","candidate":"#2","documents":{"write":["main.kimi"],"delete":[]},"answer":2}
 
             """.ReplaceLineEndings("\n"),
             this.Neutral(text, state));
@@ -301,7 +305,7 @@ public sealed partial class McpEditTest : IDisposable
 
         this.Write("App/main.kimi", Main + "// more\n");
         var (json, text) = await client.TryAsync(new { project = "App" });
-        Assert.StartsWith($"ACCEPTED as far as it was checked, Product and Test: 0 errors, 0 warnings. What NOT CHECKED lists was not looked at.\nState {number}: the files on the disk now, the same as the candidate of this number.\n", text, StringComparison.Ordinal);
+        Assert.StartsWith($"ACCEPTED as far as it was checked, Product and Test: 0 errors, 0 warnings. What NOT CHECKED lists was not looked at.\nAnswer {json.GetProperty("answer")}. State {number}: the files on the disk now, the same as the candidate of this number.\n", text, StringComparison.Ordinal);
         Assert.Contains($"CHANGED (1) on the disk since you were last told of each:\nmain.kimi: changed\n", text, StringComparison.Ordinal);
         Assert.Equal((true, true), (json.GetProperty("state").GetProperty("now").GetBoolean(), json.GetProperty("state").GetProperty("candidate").GetBoolean()));
         Assert.False(json.TryGetProperty("edited", out _));
@@ -325,7 +329,7 @@ public sealed partial class McpEditTest : IDisposable
         // Written with LF into a document with CRLF.
         this.Write("App/main.kimi", Main.Replace("=> 2", "=> 3", StringComparison.Ordinal));
         var (json, text) = await client.TryAsync(new { project = "App" });
-        Assert.Contains($"\nState {Number(json)}: the files on the disk now; they are not candidate {number}, which was made last.\n", text, StringComparison.Ordinal);
+        Assert.Contains($" State {Number(json)}: the files on the disk now; they are not candidate {number}, which was made last.\n", text, StringComparison.Ordinal);
         Assert.Equal(number, NotCandidate(json));
         Assert.False((await client.TryAsync(new { project = "App", @base = Number(json) })).Json.GetProperty("state").TryGetProperty("notCandidates", out _));
 
@@ -353,16 +357,16 @@ public sealed partial class McpEditTest : IDisposable
         foreach (var asked in (string[])[earlier, last])
         {
             var (json, text) = await client.TryAsync(new { project = "App" });
-            Assert.Contains($"\nState {earlier}: the files on the disk now, the same as the candidate of this number; they are not candidate {last}, which was made last.\n", text, StringComparison.Ordinal);
+            Assert.Contains($" State {earlier}: the files on the disk now, the same as the candidate of this number; they are not candidate {last}, which was made last.\n", text, StringComparison.Ordinal);
             Assert.Equal($$"""{"number":"{{earlier}}","now":true,"candidate":true,"notCandidates":["{{last}}"]}""", json.GetProperty("state").GetRawText());
             Assert.Null(NotCandidate((await client.TryAsync(new { project = "App", @base = asked })).Json));
         }
 
         Assert.Equal(last, NotCandidate((await client.TryAsync(new { project = "App" })).Json));
         this.Write("App/Util.kimi", Util);
-        Assert.Contains($"\nState {last}: the files on the disk now, the same as the candidate of this number.\n", (await client.TryAsync(new { project = "App" })).Text, StringComparison.Ordinal);
+        Assert.Contains($" State {last}: the files on the disk now, the same as the candidate of this number.\n", (await client.TryAsync(new { project = "App" })).Text, StringComparison.Ordinal);
         File.Delete(this.At("App/Util.kimi"));
-        Assert.Contains($"\nState {earlier}: the files on the disk now, the same as the candidate of this number.\n", (await client.TryAsync(new { project = "App" })).Text, StringComparison.Ordinal);
+        Assert.Contains($" State {earlier}: the files on the disk now, the same as the candidate of this number.\n", (await client.TryAsync(new { project = "App" })).Text, StringComparison.Ordinal);
     }
 
     // An edit is taken back by "as": the candidate is a state that was on the disk before, and is named where the disk is not it again.
@@ -376,7 +380,7 @@ public sealed partial class McpEditTest : IDisposable
         Assert.Equal(first, Number((await Edit(client, second, new { document = "main.kimi", @as = first })).Json));
         this.Write("App/main.kimi", Main.ReplaceLineEndings("\r\n"));
         var (json, text) = await client.TryAsync(new { project = "App" });
-        Assert.Contains($"\nState {Number(json)}: the files on the disk now; they are not candidate {first}, which was made last.\n", text, StringComparison.Ordinal);
+        Assert.Contains($" State {Number(json)}: the files on the disk now; they are not candidate {first}, which was made last.\n", text, StringComparison.Ordinal);
         Assert.Equal(first, NotCandidate(json));
     }
 
@@ -448,8 +452,8 @@ public sealed partial class McpEditTest : IDisposable
         Assert.Contains("\nends.kimi:2:1 to 3:1: edited\n\\ No line differs: only line ends or the byte order mark do\n", answer, StringComparison.Ordinal);
     }
 
-    // Among the eight states a request keeps what it names: the candidate first, then its base, so a base that was asked for longest ago does not go; then the states
-    // from which documents are taken.
+    // Among the eight states a request keeps what it names: first the state from which the candidate is to be written, here its base, so one that was asked for longest ago
+    // does not go; then the candidate, and the states from which documents are taken.
     [Fact]
     public async Task ACandidateDoesNotReleaseItsBase()
     {
@@ -466,7 +470,33 @@ public sealed partial class McpEditTest : IDisposable
         var (tenth, _) = await Edit(client, states[3], new { document = "main.kimi", @as = states[2] }, new { document = "Util.kimi", create = Util });
         Assert.Equal([states[4]], tenth.GetProperty("released").EnumerateArray().Select(static x => x.GetProperty("number").GetString()));
         var kept = (await client.TryAsync(new { project = "App", @base = states[1] })).Json.GetProperty("states").EnumerateArray().Select(static x => x.GetProperty("number").GetString());
-        Assert.Equal([Number(tenth), states[3], states[2], Number(ninth), states[0], states[7], states[6], states[5]], kept);
+        Assert.Equal([states[3], Number(tenth), states[2], states[0], Number(ninth), states[7], states[6], states[5]], kept);
+    }
+
+    // Settled design 3.6, 6.7: of a chain of candidates, each made from the one before, the state from which the last is to be written stays, here the first; those between
+    // go. What goes and is made again by the same edits is known as it was.
+    [Fact]
+    public async Task TheBeginningOfAChainStays()
+    {
+        await using var client = this.Client();
+        var first = await this.Take(client);
+        var made = new List<string>();
+        for (var i = 0; i < 50; i++)
+        {
+            made.Add(Number((await Edit(client, i == 0 ? first : made[^1], new { document = "main.kimi", content = Main + $"// {i}\n" })).Json));
+        }
+
+        var kept = (await client.TryAsync(new { project = "App", @base = "0123456789ab" })).Json.GetProperty("states").EnumerateArray().Select(static x => x.GetProperty("number").GetString()!);
+        Assert.Equal([first, .. made.AsEnumerable().Reverse().Take(7)], kept);
+
+        // The disk was the last but one; asked for alone it is the one from which the last is to be written.
+        this.Write("App/main.kimi", Main + "// 48\n");
+        Assert.Equal(made[48], await this.Take(client));
+        var (again, text) = await Edit(client, made[49], new { document = "main.kimi", content = Main + "// 1\n" });
+        Assert.Equal(made[1], Number(again));
+        Assert.Contains($"State {made[1]}: a candidate made from state {made[49]}; no file was changed.\n", text, StringComparison.Ordinal);
+        kept = (await client.TryAsync(new { project = "App", @base = "0123456789ab" })).Json.GetProperty("states").EnumerateArray().Select(static x => x.GetProperty("number").GetString()!);
+        Assert.Equal([made[48], made[1], made[49], first], kept.Take(4));
     }
 
     // A long text shows its first lines and a long line the part around the place; the number of what is left out stands behind them. Empty texts, a last line without
