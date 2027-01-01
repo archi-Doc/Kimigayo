@@ -1328,7 +1328,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
         public void ParseItem(ref TokenReader reader)
         {
             this.owner.Of(ref reader).ParseMemberItem(ref reader, ref this.state, this.owner.Container);
-            reader.ExpectLineEnd();
+            reader.ExpectItemEnd();
             this.owner.Release(ref reader);
         }
 
