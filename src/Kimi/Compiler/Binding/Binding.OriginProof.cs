@@ -272,9 +272,9 @@ public sealed partial class Binding
     // cannot decide. Where a later use of the compared Type decides, a `let` region read as the region is one (ReadsLetValue, O-400 (b)). In a
     // Constraint's proof (CallableInstance.Proof) it is one that the relation judge, reading both ends as the body reads them, leaves to the
     // body: neither Refuted nor, between fixed Origins, unproven by the premises. So a `let` region is read as the Origin its declaration fixes
-    // (SPEC 15.6.1: "is no such region, but is read as that Origin"), and a region of a body around this one that this one does not carry is
-    // fixed with no premise (15.6.5). Two qualifiers: one that the body carries stays open, since 15.6.5 makes it "a fixed Origin equal to its
-    // candidate" and the comparison does not read that candidate (MayCarryRegion; PLAN G2397's second form is to read it); and a longer end
+    // (SPEC 15.6.1: "is no such region, but is read as that Origin"), and a region of a body around this one is
+    // fixed (15.6.5). Two qualifiers: one whose own body is still bound stays open, since 15.6.5 makes it "a fixed Origin equal to its
+    // candidate" and that candidate has no answer yet (OuterUnanswered); and a longer end
     // that no relation of the body names, operand by operand (OneIn), is decided, since 15.6.1 says of the required signature's per-call
     // Origin: "it follows from premises alone". Nor does the comparison decide a direction that fails only at an Origin that stands for one not
     // inferred: at the shorter end the literal's own result Origin (FixedByResult), which is only too long, and at the longer end a conformance
@@ -295,7 +295,7 @@ public sealed partial class Binding
         }
 
         var region = bound is not null && (valued || this.NamesCallRegion(bound, use) || HasLocalRegionIn(this.OriginAtUse(bound, use, new(condition)), this.formingBody) || this.Anchored(bound));
-        var carried = region && this.MayCarryRegion(this.OriginAtUse(bound!, use, new(condition)), this.formingBody);
+        var open = region && this.OuterUnanswered(this.OriginAtUse(bound!, use, new(condition)));
         var quantified = false;
         var conjuncts = longer.Kind == OriginKind.Intersection ? longer.Operands.Count : 1;
         for (var i = 0; i < conjuncts; i++)
@@ -318,13 +318,27 @@ public sealed partial class Binding
             }
 
             var judgment = this.JudgeCompared(operand, bound!, use, comparison, condition);
-            if (!this.OneIn(operand, this.formingBody) || judgment == OriginJudgment.Refuted || (judgment is OriginJudgment.Unknown or OriginJudgment.Undecided && !carried))
+            if (!this.OneIn(operand, this.formingBody) || judgment == OriginJudgment.Refuted || (judgment is OriginJudgment.Unknown or OriginJudgment.Undecided && !open))
             {
                 return false;
             }
         }
 
         return region || quantified;
+    }
+
+    // SPEC 15.6.5: whether `origin` names a region of a body around the one being bound whose candidate that body's later statements can still change.
+    private bool OuterUnanswered(BoundOrigin origin)
+    {
+        for (var i = 0; i < AtomCount(origin); i++)
+        {
+            if (OuterRegion(AtomAt(origin, i), this.formingBody) && this.NoAnswerYet(AtomAt(origin, i)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // ComparedRegionLimit's one question to the relation judge (OJ4), of a whole direction or of a conjunct: what the body that forms the
