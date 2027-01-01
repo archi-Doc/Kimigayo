@@ -243,7 +243,7 @@ the old Analysis's at R6-check H10b-2, DECISIONS R5-M189), which the owner decid
 
 | Measure | Limit |
 | --- | --- |
-| Parameters per member | 6, of which at most 2 optional, 1 `out` and 1 `bool`; a constructor has no count limit, and its optional, `out` and `bool` limits still apply (owner, 2026-10-22; DECISIONS CR-R2); an `extern` (P/Invoke) declaration takes the OS's signature unchanged and is outside the count (the owner, 2026-11-22, O-480 (a)); the owner's exception: `Koto.ReportIn` takes 13 (`Koto.Report`'s 12 and the target store; O-425 (a), 2026-11-18; DECISIONS R8-M55) |
+| Parameters per member | 6, of which at most 2 optional, 1 `out` and 1 `bool`; a constructor has no count limit, and its optional, `out` and `bool` limits still apply (owner, 2026-10-22; DECISIONS CR-R2); an `extern` (P/Invoke) declaration takes the OS's signature unchanged and is outside the count (the owner, 2026-11-22, O-480 (a)); the owner's exception: `Koto.ReportIn` takes 13 (12 and the target store; O-425 (a), 2026-11-18; DECISIONS R8-M55) |
 | `bool` literal arguments | Passed by name |
 | Failure text returned through `out string` | None; record a typed Problem instead |
 | Control-statement nesting | 4 |

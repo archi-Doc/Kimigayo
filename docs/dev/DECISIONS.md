@@ -28583,11 +28583,8 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     the library" has one owner, `Compilation.BoundModules`.
   - **One store decision for a report.** Every report of a Binding issue (Binding's per-record steps: `ReportIssue`, the derived
     records and their prerequisite keys) and MIR's `Publish` go through Core's store decision `Compilation.StoreOf`, into the store it
-    names through `Koto.ReportIn(store, ...)`, which takes 13 parameters (`Koto.Report`'s 12 and the target store, `Report`
-    delegating to it; the owner's O-425 (a), the parameter exception COMPILER_ARCHITECTURE records): a record whose subject is a
+    names through `Koto.ReportIn(store, ...)`, which takes 13 parameters (12 and the target store; the owner's O-425 (a), the parameter exception COMPILER_ARCHITECTURE records): a record whose subject is a
     library node goes whole, its case evidence and related declarations included, into the reading compilation's own diagnostics.
-    The other direct `Report` and `ReportDerived` callers report on program subjects only, because a library with any record is
-    refused (`FreezeLibrary`); a later caller whose subject may be a library node reports through `StoreOf`.
   - **After the seal no compilation writes a frozen library object.** The freeze checks every base conformance path verified (none
     `Checking` or `Unsupported`, `ImplTable.UnsettledPath`), so no reading compilation verifies one; a memo hung on a frozen object
     takes U4's two levels (the frozen entries found first, an entry formed after the seal the compilation's), as the interners do.
@@ -28639,6 +28636,7 @@ raw layer and one tuple level above the Handle; superseding the earlier 62/63, O
     program, R8-M28's rejected "capacity of a table's own"); the library's counts measured at run time; trimming the frozen columns at
     the seal (a mechanism for 49 KB per process). Supersedes R8-M28 and BU-220's reservation of a library-only column (BU-220's U6
     line); closes R8-M2's Scope RP8 exception (its U6 line).
+  - **Amended by PLAN G1083 (Q-1935, W-780, 2027-01-01; R7-M916):** declarations that are compared with one another (a Duplicate's two, SPEC 6.1, 9.1; the requirements of one Name that a Contract inherits, SPEC 7.4, 8.4.3) stand in one order (`Binding.CompareDeclarations`): the library's before every other, in the library's own order (`SourceRef.Order`), any other by its source, position and length as `StoreOf`'s store keys it. So what is wrong with a library declaration and another is reported at the other, in the program, whichever parent a Contract names first. Rejected: the store's source number for a library declaration too, as the store numbers a library document when it is first asked for: it stands behind the program's, and two of the library would stand in the order of the question. `Koto` has no member that reports, keys or locates without a store: `Report`, `ReportDerived`, `KeyOf` and `Edit` are deleted; `ReportIn`, `ReportDerivedIn` and `KeyIn` take one. After the parse it is `StoreOf`'s; the parser, which has no compilation to ask and whose records are the source's own, names the node's own collection (five calls: `Parser.Effects`, `Parser.ItemPrefixes`).
 - **R8-M56 A local's unwritten Origin slots are its regions, `let` and `var` alike, one per stored part and place; a Callable
   comparison constrains a `let` region only where the values agree (PLAN G492-a (ii), one unit with (iii))** (Back, 2026-11-19;
   Binding, with A5's input; Major; Q-542; design `back\notes\g492a-ii\design-ii.md` §9-§13.18 with `rev5\decisions-delta.md`, its
