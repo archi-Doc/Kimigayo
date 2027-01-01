@@ -158,8 +158,8 @@ public sealed partial class Binding
         {
             // SPEC 4.7.1: the element's stored Type is Element. The implementation's own result may be finer, and what index lends as
             // `ref{static}/..` indexUniq may lend as `uniq{a}/..`, so no use reads it: the calls agree on Element alone (PLAN G3032).
-            element = this.ConformanceBinding(conformance, core, scope, source, out var path) ?? this.CompleteDependent(source, path.Use);
-            this.OweStatement(shared!, scope); // For indexUniq too: it is of the same conformance (step 3).
+            // It is read at the Self at which index is called (BindIndexerCall).
+            element = this.ConformanceBinding(conformance, this.CallOf(shared!)!.Rests!.Value.Self, scope, source, out var path) ?? this.CompleteDependent(source, path.Use);
         }
 
         if (element is null)
@@ -276,15 +276,24 @@ public sealed partial class Binding
         }
         else
         {
-            var (member, declaringType, basePath, _, _, _, _) = this.ConformanceMember(conformance, requirement, core, scope, source, out var path);
+            // SPEC 15.6.4 step 1: index's call opens the receiver's Origins, as an operator's does; indexUniq's receiver, `uniq/Self`, keeps them.
+            // The element has one Type for both calls, index's (TryBindIndexer), so the covariant positions alone open: where the use selects
+            // indexUniq, its key's fit makes each of them the receiver's Origin again, while a contravariant one would stay longer, and a
+            // write be judged at a longer place than the one that is lent.
+            var (self, reference) = (core, this.ReferenceAt(conformance.Contract, core, core)!);
+            if (!exclusive && core.RelatesOrigin)
+            {
+                (self, reference) = this.OpenedConformance(core, conformance, reference, requirement, call, VarianceSet.Of(OriginVariance.Covariant), scope, source);
+            }
+
+            var (member, declaringType, basePath, _, _, _, _) = this.ConformanceMember(conformance, requirement, self, scope, source, out var path);
             if (member is null)
             {
                 this.CompleteDependent(source, path.Use); // The conformance's own record (SPEC 23.1.2).
                 return null;
             }
 
-            var reference = this.ReferenceAt(conformance.Contract, core, core)!;
-            plan.Pin = new(member, declaringType, source.Left, Unrestricted: true, [], null) { BasePath = basePath, Rests = (core, reference) };
+            plan.Pin = new(member, declaringType, source.Left, Unrestricted: true, [], null) { BasePath = basePath, Rests = (self, reference) };
         }
 
         // SPEC 10.2: a literal key is an unfitted literal that each call fits to ref/Key once; the second synthesized call
@@ -306,14 +315,14 @@ public sealed partial class Binding
 
     // SPEC 4.7.1 step 1, 8.6.1, 15.6.1 (PLAN G3032): the comparison of 8.6.3 proves the element that a conformance states for a call of its
     // requirement, `index(self: ref/Self, key: ref/Key) -> ref{self}/Element`, and the call here is the member's, whose own signature
-    // may ask less. So the index owes what the requirement's signature at this Self asks of these arguments: the key's fit into `ref/Key`,
-    // whatever the form of its operation. The receiver is the member's own `ref/Self`. That Key and Element are well formed, the conformance
-    // publishes (R7-M460): its conditions and the premises are owed with the call (OweEvidence). An abstract Self's call is the requirement's own.
-    private void OweStatement(InvocationKoto call, BindingScope scope)
+    // may ask less. So each of its two calls owes what the requirement's signature asks of its arguments at the Self of that call: the key's fit
+    // into `ref/Key` of `reference`, whatever the form of its `operation`. The receiver is the member's own `ref/Self`. That Key and Element are well
+    // formed, the conformance publishes (R7-M460): its conditions and the premises are owed with the call (OweEvidence). An abstract Self's
+    // call is the requirement's own.
+    private void OweStatement(in BoundArgumentOperation operation, BindingSymbol reference, BindingScope scope)
     {
-        var (plan, argument) = (this.CallOf(call)!, call.Arguments[0]);
-        var key = this.ContractType(plan.Rests!.Value.Contract.Type!.Components[0], scope);
-        var supplied = plan.ArgumentOperations[0].AdaptedType ?? plan.ArgumentOperations[0].ParameterType!; // A key that takes its position's Type has the member's parameter Type.
+        var (argument, key) = (operation.Source!, this.ContractType(reference.Type!.Components[0], scope));
+        var supplied = operation.AdaptedType ?? operation.ParameterType!; // A key that takes its position's Type has the member's parameter Type.
         var parameter = this.types.Reference(SemanticsKind.Ref, key, supplied.Origin);
         if (!this.FitsValueAt(supplied, parameter, argument, out var failure))
         {

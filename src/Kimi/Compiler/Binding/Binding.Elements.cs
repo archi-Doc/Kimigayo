@@ -61,7 +61,8 @@ public sealed partial class Binding
                     return this.CompleteDependent(source, source.Right); // The key's own failure explains the lookup.
                 }
 
-                if (!this.CheckTypeUse(actual, key, source.Right, OriginVariance.Covariant, out var failure))
+                // The key's Origins are the index call's, which fits them at the Self that it opens (OweStatement).
+                if (!this.FitsStructuralPartAt(actual, key, source.Right, scope, out var failure))
                 {
                     return this.FailMismatch(source, source.Right, actual, key, failure);
                 }

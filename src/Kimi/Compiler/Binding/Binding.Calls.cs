@@ -621,6 +621,10 @@ public sealed partial class Binding
         if (rests is (var provider, var reference))
         {
             this.BoundOwnSlots(provider, reference, evaluation.Scope, call);
+            if (evaluation.Target.Rests is not null)
+            {
+                this.OweStatement(selectedOperations[0], reference, evaluation.Scope); // An index's call of one conformance's member (BindIndexerCall).
+            }
         }
 
         var occurrence = selected.IsConstructor ? null : evaluation.Self ?? selectedType;

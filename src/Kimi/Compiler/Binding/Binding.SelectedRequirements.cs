@@ -33,7 +33,7 @@ public sealed partial class Binding
         var occurrence = self;
         if (written is not null)
         {
-            (occurrence, contract) = this.OpenedConformance(self, written, contract, requirement, call, scope, root);
+            (occurrence, contract) = this.OpenedConformance(self, written, contract, requirement, call, VarianceSet.Related, scope, root);
         }
 
         // SPEC 8.4.1, 8.6.4: the pinned call is a requirement reference: its group, its pin's (DECISIONS R7-M210), is the requirement's
@@ -66,11 +66,11 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.4 step 1: the Self at which `call` calls `requirement` by `conformance`, and the bound reference of its Contract there. It is
-    // `self`, the receiver's Type, with its Origins opened as a method's call opens them (OpenOccurrence), where the reference at that Type
+    // `self`, the receiver's Type, with its Origins at `opens` opened as a method's call opens them (OpenOccurrence), where the reference there
     // names one of them, or where the member that the conformance maps the requirement to would open them by its name (NamesOccurrence);
     // any other call keeps `self` and `reference`, the one there.
-    private (BoundType Self, BindingSymbol Reference) OpenedConformance(BoundType self, BoundConformance conformance, BindingSymbol reference, BindingSymbol requirement, InvocationKoto call, BindingScope scope, QuerySite site)
-        => this.OpenOccurrence(self, call, OriginVariance.Covariant, null, conformance) is var opened && this.ReferenceAt(conformance.Contract, opened, opened) is { } at &&
+    private (BoundType Self, BindingSymbol Reference) OpenedConformance(BoundType self, BoundConformance conformance, BindingSymbol reference, BindingSymbol requirement, InvocationKoto call, VarianceSet opens, BindingScope scope, QuerySite site)
+        => this.OpenOccurrence(self, call, opens, null, conformance) is var opened && this.ReferenceAt(conformance.Contract, opened, opened) is { } at &&
             (!ReferenceEquals(at, reference) || (this.ConformanceMember(conformance, requirement, self, scope, site, out _).Member is { } mapped && this.NamesOccurrence(mapped)))
             ? (opened, at) : (self, reference);
 }

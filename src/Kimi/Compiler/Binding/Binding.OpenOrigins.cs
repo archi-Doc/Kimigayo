@@ -344,26 +344,26 @@ public sealed partial class Binding
     // keys (CallRegion). IsCallRegion holds; IsSlotVariable does not.
     private BoundOrigin DeclaringSlotRegion(Koto call, int index) => this.OpenOrigin(call, DeclaringSlotKey - (index & (MaxSlotVariables - 1)));
 
-    // SPEC 15.6.4 step 1 (PLAN G3250, G834, G2252): `type`, the Type of a receiver of `call` that declares its callee, with each Origin at a covariant or a
-    // contravariant position (`receiver`: the variance of the receiver's place), its own and those inside its Type arguments, opened as a region of the call:
-    // the receiver bounds it by its fit, from above or from below (15.3.6), as every argument that names it does. Position n in the order of RebuildEachPart
+    // SPEC 15.6.4 step 1 (PLAN G3250, G834, G2252): `type`, the Type of a receiver of `call` that declares its callee, with each Origin at a position of `opens`,
+    // its own and those inside its Type arguments, opened as a region of the call (`opens`: VarianceSet.Related where the receiver's own place is covariant, none for any other; an
+    // index's less, BindIndexerCall): the receiver bounds it by its fit, from above or from below (15.3.6), as every argument that names it does. Position n in the order of RebuildEachPart
     // is the region of slot n (DeclaringSlotRegion), opened or not, so an own slot keeps the key that CalleeRegion reads. An invariant position keeps the
     // receiver's Origin, which an equality gives it. So does a position that a proposition names which the call has to prove of the opened Type and which is not proven
     // there (UnprovenRegions), unless that is proven with the position open and the others kept. Its limit: a call that agrees only at Origins of its own is refused, as a function's is (PLAN G710).
-    private BoundType OpenOccurrence(BoundType type, Koto call, OriginVariance receiver, BindingSymbol? member, BoundConformance? conformance)
+    private BoundType OpenOccurrence(BoundType type, Koto call, VarianceSet opens, BindingSymbol? member, BoundConformance? conformance)
     {
-        if (receiver != OriginVariance.Covariant || !type.RelatesOrigin)
+        if (opens == default || !type.RelatesOrigin)
         {
             return type;
         }
 
-        var opened = this.OpenOccurrence(type, call, null);
+        var opened = this.OpenOccurrence(type, call, opens, null);
         Debug.Assert(this.openingCall is null, "A proof opens no receiver: the rows of a question are of one opening (unprovenRows; InternalInvariant).");
         Debug.Assert(this.FailureReported(call) || this.OpensFreely(opened, call), "A receiver opens before its call has a relation or a Type, so what is proven at the opened Type holds for every choice of its regions (InternalInvariant).");
         var session = this.OpenPremiseSession(); // PLAN G778: the comparisons of the first asking and of each later one share the premise environment at the call.
         try
         {
-            return this.UnprovenRegions(this.OpenedPropositions(opened, call, member, conformance), call) == 0 ? opened : this.KeepUnproven(type, opened, call);
+            return this.UnprovenRegions(this.OpenedPropositions(opened, call, member, conformance), call) == 0 ? opened : this.KeepUnproven(type, opened, call, opens);
         }
         finally
         {
@@ -375,7 +375,7 @@ public sealed partial class Binding
 
     // `opened`, the opened `type`, with the receiver's Origins at the regions of unprovenRows (UnprovenRegions) that stay kept: of them each opens after all, in the order of the positions, where the propositions
     // that name it are proven with it open and the others kept; any other proposition is the same as before. The last one stays: with it open, all are.
-    private BoundType KeepUnproven(BoundType type, BoundType opened, Koto call)
+    private BoundType KeepUnproven(BoundType type, BoundType opened, Koto call, VarianceSet opens)
     {
         var (rows, kept) = (this.unprovenRows, this.keptOrigins);
         rows.Sort(static (x, y) => x.Region.Slot != y.Region.Slot ? y.Region.Slot.CompareTo(x.Region.Slot) : x.At.CompareTo(y.At));
@@ -384,7 +384,7 @@ public sealed partial class Binding
             kept[row.Region] = row.Region; // The walk gives the receiver's Origin.
         }
 
-        _ = this.OpenOccurrence(type, call, kept);
+        _ = this.OpenOccurrence(type, call, opens, kept);
         for (int start = 0, end, count = rows.Count; start < count; start = end)
         {
             for (end = start + 1; end < count && ReferenceEquals(rows[end].Region, rows[start].Region); end++)
@@ -438,13 +438,13 @@ public sealed partial class Binding
     }
 
     // `kept`, unless null, takes the receiver's Origin at the position of each region that it holds.
-    private BoundType OpenOccurrence(BoundType type, Koto call, Dictionary<BoundOrigin, BoundOrigin>? kept)
+    private BoundType OpenOccurrence(BoundType type, Koto call, VarianceSet opens, Dictionary<BoundOrigin, BoundOrigin>? kept)
     {
         Debug.Assert(type.Origin is null || type.OriginArguments.Count == 0, "A declared Type's own slots are its first positions.");
         var query = this.partForms.Begin(this.storageVersion);
         try
         {
-            var opened = new OccurrenceOpening(this, call, query, kept).Part(type, OriginVariance.Covariant);
+            var opened = new OccurrenceOpening(this, call, query, opens, kept).Part(type, OriginVariance.Covariant);
             Debug.Assert(
                 opened.OriginArguments.Count is var own && (own == 0 || ReferenceEquals(opened.OriginArguments[own - 1], type.OriginArguments[own - 1]) || ReferenceEquals(opened.OriginArguments[own - 1], this.DeclaringSlotRegion(call, own - 1))),
                 "An own slot's region is the one that CalleeRegion reads.");
@@ -1030,7 +1030,7 @@ public sealed partial class Binding
     }
 
     // OpenOccurrence's opening for `call`. Past `Apart` positions a part met again keeps its regions, so the walk is linear in the distinct parts (partForms).
-    private struct OccurrenceOpening(Binding binding, Koto call, uint query, Dictionary<BoundOrigin, BoundOrigin>? kept) : IPartRewrite
+    private struct OccurrenceOpening(Binding binding, Koto call, uint query, VarianceSet opens, Dictionary<BoundOrigin, BoundOrigin>? kept) : IPartRewrite
     {
         private const int Apart = 1 << 8;
         private int next;
@@ -1038,7 +1038,7 @@ public sealed partial class Binding
         public BoundOrigin Origin(BoundOrigin origin, OriginVariance row, int place = -1)
         {
             var region = binding.DeclaringSlotRegion(call, this.next++);
-            if (row is not (OriginVariance.Covariant or OriginVariance.Contravariant) || binding.QuantifiedInside(origin))
+            if (!opens.Has(row) || binding.QuantifiedInside(origin))
             {
                 return origin;
             }
