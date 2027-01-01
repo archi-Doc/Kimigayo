@@ -12,13 +12,16 @@ namespace Kimi.Mcp;
 /// <summary>The text form of an answer, for a client that shows its model the text alone. It is written from the JSON form's data, so it says the same.</summary>
 internal static class AnswerText
 {
+    /// <summary>How many things a sentence names; the others it counts.</summary>
+    public const int MaximumNames = 3;
+
     /// <summary>Writes the answer to several proposals.</summary>
     /// <param name="answer">The answer.</param>
     /// <returns>The text.</returns>
     public static string Of(ProposalsAnswer answer)
     {
         var text = new StringBuilder(Invariant($"{Number(answer.Proposals.Length, "proposal")}, each made and checked by itself on state {answer.From}. Edits that belong together stand in one list: [[a,b]].\n"));
-        text.Append(Named(answer.Project, answer.Target, answer.Debug)).Append(Of(answer.Released));
+        text.Append(Numbered(answer.Answer)).Append(Named(answer.Project, answer.Target, answer.Debug)).Append(Of(answer.Released));
         List(text, answer.NotChecked, Invariant($"NOT CHECKED ({answer.NotChecked.Count}), of each proposal:"), string.Empty, static (x, _) => Of(x));
         text.Append(answer.NotChecked.Items?.Length == answer.NotChecked.Count ? string.Empty : Invariant($"NOT CHECKED: {answer.NotChecked.Count - (answer.NotChecked.Items?.Length ?? 0)} more, which the whole answer of each proposal lists.\n"));
         text.Append(Of(answer.LookedBelow)).Append("\nThe edited lines, the repairs made and the diagnostics that are no longer reported are not shown here: the whole answer of each proposal shows them.\n");
@@ -56,14 +59,14 @@ internal static class AnswerText
         {
             { Outcome: CheckOutcome.Faulted } => $"NOT ACCEPTED (Faulted): for a unit marked Faulted below, the compiler itself failed, which says nothing about its code. {counts}.",
             { Outcome: CheckOutcome.Blocked } => $"NOT ACCEPTED (Blocked): for a unit marked Blocked below, an input or the configuration could not be established, so that unit was not checked. {counts}.",
-            { Accepted: true } => $"ACCEPTED as far as it was checked, {string.Join(" and ", answer.Units.Select(static x => x.Mode))}: {counts}. What NOT CHECKED lists was not looked at.",
+            { Accepted: true } => $"{Accepted(answer.Units)}: {counts}. What NOT CHECKED lists was not looked at.",
             _ => $"REJECTED: {counts}.",
         });
-        Line($"State {answer.State.Number}: {Of(answer.State)}.");
+        Line($"{Numbered(answer.Answer)}State {answer.State.Number}: {Of(answer.State)}.");
         text.Append(answer.Project is { } project ? Named(project, answer.Target, answer.Debug == true) : string.Empty);
         foreach (var unit in answer.Units)
         {
-            Line($"{unit.Mode}: {(unit.Outcome != CheckOutcome.Completed ? unit.Outcome.ToString() : unit.Accepted ? "accepted" : "rejected")}, {Number(unit.Errors, "error")}, {Number(unit.Warnings, "warning")}.");
+            Line(Of(unit));
         }
 
         if (answer.Difference is { } difference)
@@ -90,7 +93,11 @@ internal static class AnswerText
 
         if (answer.Changed is { } changed)
         {
-            List(text, changed, Invariant($"CHANGED ({changed.Count}) on the disk since you were last told of each:"), "CHANGED on the disk since you were last told: none.", static (x, _) => $"{x.File}: {(x.Change == FileChange.Added ? "new" : x.Change == FileChange.Removed ? "gone" : "changed")}");
+            List(text, changed, Invariant($"CHANGED ({changed.Count}) on the disk since you were last told of each:"), "CHANGED on the disk since you were last told: none.", static (x, _) => Of(x));
+        }
+        else if (answer.State.Now)
+        {
+            Line("\nCHANGED on the disk: not known, since no earlier answer about this project is remembered to compare with.");
         }
 
         var found = answer.Diagnostics;
@@ -117,28 +124,114 @@ internal static class AnswerText
             Line($"\n{(left == 0 ? string.Empty : Number(left, "more diagnostic") + ". ")}For the whole answer call try with {Request(own)}");
         }
 
+        Line(answer.Apply is { } apply ? $"\nTo write this candidate to the files call apply with {Request(apply)}" : answer.NoApply is { } none ? "\n" + none : null);
+
         return text.ToString();
 
-        void Line(string line) => text.Append(line).Append('\n');
+        void Line(string? line) => text.Append(line is null ? string.Empty : line + "\n");
     }
+
+    /// <summary>Writes the answer of an apply.</summary>
+    /// <param name="answer">The answer.</param>
+    /// <returns>The text.</returns>
+    public static string Of(ApplyAnswer answer)
+    {
+        var text = new StringBuilder(answer.Message).Append('\n');
+        Line(answer.State is { } state ? $"{Numbered(answer.Answer)}State {state.Number}: {Of(state)}." : answer.Answer is null ? null : Numbered(answer.Answer).TrimEnd());
+        text.Append(Named(answer.Project)).Append(Of(answer.Released));
+        Some(answer.Failure is null ? "DOCUMENTS" : "IN CONFLICT", answer.Documents, $"{(answer.Failure is null ? string.Empty : ", of the documents")} that candidate {answer.Candidate} changes", static x => $"{x.File}{(x.Outcome is DocumentOutcome.Missing or DocumentOutcome.NotDone or DocumentOutcome.NotReached or DocumentOutcome.Done ? ": " : " ")}{Of(x)}");
+        Some("WHAT STANDS", answer.Standing, ", - lines as you last knew them or as the entry says, + lines as they are now", Of);
+        Some("CHANGED", answer.Changed, " on the disk since you were last told of each", Of, "CHANGED on the disk since you were last told: none.");
+        Line(answer.Changed is { } changed && changed.Count != changed.Items?.Length ? "The next answer of try on the files names those that this one does not." : null);
+        Some("CHECKED", answer.Checked, $", what the checks of candidate {answer.Candidate} said", static x => $"{x.Target ?? "no target"}, Debug {(x.Debug ? "true" : "false")}, {Of(x.Unit)}");
+        Some("NOT CHECKED", answer.NotChecked, string.Empty, static x => x is { What: UncheckedKind.Mode, Known: null } ? $"- {x.Name}: no check of the candidate looked at it." : Of(x));
+        text.Append(answer is { Candidates: null, Again: null, Try: null } ? string.Empty : "\n");
+        foreach (var x in answer.Candidates?.Items ?? [])
+        {
+            Line($"Candidate {x.Candidate} was made from it. {(x.Apply is { } apply ? $"To write {x.Candidate} to the files call apply with {Request(apply)}" : x.NoApply)}");
+        }
+
+        Line(answer.Candidates is { } all && all.Count != all.Items?.Length ? Invariant($"{all.Count} candidates were made from it; an answer of try on each has its request.") : null);
+        Line(answer.Again);
+        Line(answer.Try is not { } next ? null : answer.Failure is null ? $"To check the files as they are now call try with {Request(next)}" : $"To go on call try with {Request(next)} and your edits.");
+        return text.ToString();
+
+        void Line(string? line) => text.Append(line is null ? string.Empty : line + "\n");
+
+        void Some<T>(string name, AnswerList<T>? list, string what, Func<T, string> entry, string empty = "")
+        {
+            if (list is { Count: > 0 } || (list is not null && empty.Length != 0))
+            {
+                var shown = list.Items?.Length ?? 0;
+                List(text, list, Invariant($"{name} ({list.Count}{(shown == list.Count ? string.Empty : Invariant($", the first {shown}"))}){what}:"), empty, (x, _) => entry(x));
+                Line(list.Items is null ? Invariant($"\n{name} ({list.Count}): none is listed, for lack of room.") : null);
+            }
+        }
+    }
+
+    /// <summary>Says what became of a document.</summary>
+    /// <param name="document">The document.</param>
+    /// <returns>The words that stand behind its name.</returns>
+    public static string Of(DocumentItem document)
+    {
+        var (done, why) = (Done(document.Change), document.Why);
+        var said = document.Outcome switch
+        {
+            DocumentOutcome.Conflict => why!,
+            DocumentOutcome.Missing => "MISSING: " + why,
+            DocumentOutcome.NotKnown => "is in a state that is NOT KNOWN: " + why,
+            DocumentOutcome.NotDone => $"NOT {done}: {why}",
+            DocumentOutcome.InPlace => $"{(document.Change == DocumentChange.Deleted ? "is gone" : "has the candidate's text")}, though {why}",
+            DocumentOutcome.NotReached => $"NOT {done}: the writing did not come to it",
+            DocumentOutcome.Done => done + (why is null ? string.Empty : ", and " + why),
+            _ => "had what the candidate has",
+        };
+
+        return said + string.Concat((document.Kept ?? []).Where(x => why?.Contains(x, StringComparison.Ordinal) != true).Select(static x => $", and its {(x.EndsWith(".old", StringComparison.Ordinal) ? "old" : "new")} text lies in {x}"));
+    }
+
+    /// <summary>Says what became of a document, as a part of a sentence.</summary>
+    /// <param name="document">The document.</param>
+    /// <returns>The words.</returns>
+    public static string About(DocumentItem document) => $"{document.File} {Of(document)}";
+
+    /// <summary>Says that a state was accepted, and how far.</summary>
+    /// <param name="units">The units that were checked.</param>
+    /// <returns>The words.</returns>
+    public static string Accepted(IEnumerable<UnitVerdict> units) => $"ACCEPTED as far as it was checked, {string.Join(" and ", units.Select(static x => x.Mode).Distinct())}";
+
+    /// <summary>Says what is done to a document.</summary>
+    /// <param name="change">What becomes of it.</param>
+    /// <returns>The word.</returns>
+    public static string Done(DocumentChange change) => change switch { DocumentChange.Deleted => "deleted", DocumentChange.Created => "made", _ => "written" };
+
+    /// <summary>Names a few things and counts the others.</summary>
+    /// <param name="names">The names, at least one.</param>
+    /// <returns>The words.</returns>
+    public static string Few(string[] names)
+        => names.Length <= MaximumNames ? string.Join(" and ", new[] { string.Join(", ", names[..^1]), names[^1] }.Where(static x => x.Length != 0)) : Invariant($"{string.Join(", ", names[..MaximumNames])} and {names.Length - MaximumNames} more");
 
     /// <summary>Writes a failure.</summary>
     /// <param name="failure">The failure.</param>
+    /// <param name="words">What the text says for its tool.</param>
     /// <returns>The text.</returns>
-    public static string Of(TryFailure failure)
+    public static string Of(TryFailure failure, FailureWords words)
     {
         var text = new StringBuilder("FAILED, ").Append(failure.Failure switch
         {
             TryFailureKind.InvalidRequest => $"invalid request ({failure.Reason}, argument \"{failure.Argument}\")",
             TryFailureKind.TooLarge => "too large",
+            TryFailureKind.UnsupportedCapability => "unsupported capability",
             var kind => $"{Of(kind)} (argument \"{failure.Argument}\")",
-        }).Append(": ").Append(failure.Message).Append("\nNothing was checked.\n");
+        }).Append(": ").Append(failure.Message).Append('\n').Append(words.Nothing).Append('\n');
         text.Append(failure.Targets is { } targets ? $"Its targets: {string.Join(", ", targets)}.\n" : string.Empty);
         if (failure.States is { } states)
         {
             text.Append(states.Length == 0 ? "No state of it is kept.\n" : "Kept, and perhaps meant:\n").AppendJoin(string.Empty, states.Select(static x => $"state {x.Number} of {x.Project}\n"));
-            text.Append(Invariant($"The {HeldStates.Maximum} states last asked for are kept, over all projects. Send a state's \"project\" with its number as \"base\", or in \"as\" of an edit, or leave out \"base\" and \"start\" to check the files as they are now.\n"));
+            text.Append(Invariant($"The {HeldStates.Maximum} states last asked for are kept, over all projects. {words.Kept}\n"));
         }
+
+        text.Append(failure.Documents is { } documents ? $"They are {JsonSerializer.Serialize(documents, McpJsonContext.Plain.ApplyDocuments)}\n" : string.Empty);
 
         if (failure.Projects is { Items: { } projects } list)
         {
@@ -177,8 +270,22 @@ internal static class AnswerText
     /// <returns>The text.</returns>
     public static string Number(int count, string name) => Invariant($"{count:N0} {name}{(count == 1 ? string.Empty : "s")}");
 
+    // One of several proposals has no number of its own.
+    private static string Numbered(int? answer) => answer is null ? string.Empty : Invariant($"Answer {answer}. ");
+
     private static string Named(string project, string? target, bool debug)
-        => $"Project {project}, {(target is null ? "no target" : "target " + target)}, Debug {(debug ? "true" : "false")}. Files are named from {project[..project.LastIndexOf('/')]}.\n";
+        => Named($"{project}, {(target is null ? "no target" : "target " + target)}, Debug {(debug ? "true" : "false")}", project);
+
+    private static string Named(string said, string? project = null)
+    {
+        project ??= said;
+        return $"Project {said}. Files are named from {project[..project.LastIndexOf('/')]}.\n";
+    }
+
+    private static string Of(UnitVerdict unit)
+        => $"{unit.Mode}: {(unit.Outcome != CheckOutcome.Completed ? unit.Outcome.ToString() : unit.Accepted ? "accepted" : "rejected")}, {Number(unit.Errors, "error")}, {Number(unit.Warnings, "warning")}.";
+
+    private static string Of(ChangedItem x) => $"{x.File}: {(x.Change == FileChange.Added ? "new" : x.Change == FileChange.Removed ? "gone" : "changed")}";
 
     private static string Of(StateName[]? released)
         => released is null ? string.Empty : $"No longer kept: {string.Join(", ", released.Select(static x => $"state {x.Number} of {x.Project}"))}.\n";
@@ -313,7 +420,7 @@ internal static class AnswerText
             DocumentChange.Created => ": created",
             DocumentChange.Deleted => ": deleted",
             _ => ": the edit leaves it as it is",
-        }).Append(item.ShownFrom is { } line ? Invariant($", shown from line {line}") : string.Empty);
+        }).Append(item.ShownFrom is { } line ? Invariant($", shown from line {line}") : string.Empty).Append(item.Since is { } state ? $", - lines as state {state} has them" : string.Empty);
         Lines('-', item.Taken);
         Lines('+', item.Given);
         foreach (var left in item.LeftAbove ?? [])
@@ -384,6 +491,8 @@ internal static class AnswerText
     private static string At(Place place) => place.Line is null ? place.File : Invariant($"{place.File}:{place.Line}:{place.Character} to {place.EndLine}:{place.EndCharacter}");
 
     private static string Request(TryArguments next) => JsonSerializer.Serialize(next, McpJsonContext.Plain.TryArguments);
+
+    private static string Request(ApplyArguments request) => JsonSerializer.Serialize(request, McpJsonContext.Plain.ApplyArguments);
 
     // An edit's text stands on one line.
     private static string Escape(string text)

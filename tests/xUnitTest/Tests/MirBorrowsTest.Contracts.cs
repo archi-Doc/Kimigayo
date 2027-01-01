@@ -285,6 +285,119 @@ public sealed partial class MirBorrowsTest
 
             """));
 
+    // SPEC 15.6.4, 15.6.5 (PLAN G4178, G4160): what such a call may bring to the label it brings there wherever the callable of the body that makes it is: through a callback in a callback, by a function or a requirement, and where one
+    // callback marks the cursor and another beside it reads the label. Nothing comes there where the item is Owned (`Kept`). `@S` is the signature of a callback that is given the list and the cursor.
+    [Theory]
+    [InlineData("let fill = func [d] @S|            let step = func [d] @S => mark(list, c)|            step(list, c)|        fill(t@ref, c@uniq)|        h = c.label")]
+    [InlineData("let fill = func [d] @S|            let step = func [d] @S => d.mark(list, c)|            step(list, c)|        fill(t@ref, c@uniq)|        h = c.label")]
+    [InlineData("let set = func [] @S => mark(list, c)|        let take = func [] (c: ref/Cursor<D.E{w}>{at}) -> ref{at}/i32 => c.label|        set(t@ref, c@uniq)|        h = take(c@ref)")]
+    public void WhatAProjectionHoldsGoesThroughTheCallablesOfANest(string use)
+    {
+        Assert.Equal("ComparisonLoanConflict_Kd y = 5", Of("Listing"));
+        Assert.Equal(string.Empty, Of("Kept"));
+
+        string Of(string family)
+            => Records(("contract Listing|    associate Item|contract Kept: Listing|    Self.Item is Owned|struct Cursor<L> {origin at}|    L is Listing|    public var label: ref{at}/i32|    public var current: Option<ref{at}/L.(Listing).Item>|" +
+                $"    public init(label: ref{{at}}/i32)|        self.label = label|        self.current = .None|contract Maker|    associate E{{origin i}} is {family}|    func make(self: ref/Self, x: ref{{origin i}}/i32) -> Self.E{{i}}|" +
+                "    func mark(self: ref/Self, list: ref/Self.E{origin i}, c: uniq/Cursor<Self.E{i}>{origin at}) -> ()|func mark<L>(list: ref/L, c: uniq/Cursor<L>) -> ()|    L is Listing|    ()|" +
+                "func job<D>(d: ref/D) -> i32|    D is Maker|    let page = 1|    var y = 2|    var h = page@ref|    do|        let w = y@ref|        let t = d.make(w)|        var c: Cursor<D.E{w}>{origin at} = Cursor<D.E{w}>.init(page@ref)|        " +
+                use.Replace("@S", "(list: ref/D.E{w}, c: uniq/Cursor<D.E{w}>{at})", StringComparison.Ordinal) + "|    y = 5|    return h@follow|public func main() => ()|").Replace('|', '\n'));
+    }
+
+    // SPEC 15.6.4 (a) (2) (PLAN G4343): the same where a premise of the callee says what an item is one Contract deeper, so that no Type of the contract names the projection: `L is TextPair<V>`, that
+    // supplies `L.(Pair).Half is Texts<V>`, that supplies `L.(Pair).Half.(Listing).Item is V`. Of two projections that are one Type each brings what its own subject holds, whichever is said
+    // first; a clause of one list at `static` is no clause of its family. Nothing comes where the item has no Origin (`Counts`). Fail-before on dev 3adf72c486: no row had a record.
+    [Theory]
+    [InlineData("TextPair", "<L>(list: ref/L", "L is TextPair<ref{v}/i32>", "label(t@ref, page)", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("Sorted", "<L>(list: ref/L", "L is Sorted<ref{v}/i32>", "label(t@ref, page)", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("Numbered", "<L>(list: ref/L", "L is Numbered<ref{v}/i32>", "label(t@ref, page)", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("Counts", "<L>(list: ref/L", "L is Counts<ref{v}/i32>", "label(t@ref, page)", "")]
+    [InlineData("TextPair", "<D>(d: ref/D, list: ref/D.(Maker).E{origin i}", "D is Maker\n    D.(Maker).Front is TextPair<ref{v}/i32>\n    D.(Maker).E{i} is TextPair<ref{v}/i32>", "label(d, t@ref, page)", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("TextPair", "<D>(d: ref/D, list: ref/D.(Maker).E{origin i}", "D is Maker\n    D.(Maker).E{i} is TextPair<ref{v}/i32>\n    D.(Maker).Front is TextPair<ref{v}/i32>", "label(d, t@ref, page)", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("TextPair", "<D>(d: ref/D, list: ref/D.(Maker).E{origin i}", "D is Maker\n    D.(Maker).E{static} is TextPair<ref{v}/i32>\n    D.(Maker).E{i} is TextPair<ref{v}/i32>", "label(d, t@ref, page)", "ComparisonLoanConflict_Kd y@follow = 5")]
+    public void WhatAPremiseSuppliesDeeperTakesWhatItsSubjectHolds(string pair, string list, string premises, string call, string records)
+        => Assert.Equal(records, Records($$"""
+            contract Listing
+                associate Item
+            contract Texts<V>: Listing
+                Self.Item is V
+            contract Pair
+                associate Half is Listing
+            contract TextPair<V>: Pair
+                Self.Half is Texts<V>
+            contract Sorted<V>: TextPair<V>
+            contract Numbered<V>: Pair
+                Self.Half is Texts<(V, i32)>
+            contract Counts<V>: Pair
+                Self.Half is Texts<i32>
+            contract Maker
+                associate Front is Pair
+                associate E{origin i} is Pair
+                func make(self: ref/Self, x: ref{origin i}/i32) -> Self.E{i}
+            func label{{list}}, page: ref{origin v}/i32) -> ref{v}/i32
+                {{premises}}
+                return page
+            func see<T>(x: T) => ()
+            func job<D>(d: ref/D, page: ref{w}/i32, y: uniq{origin w}/i32)
+                D is Maker
+                D.(Maker).Front is TextPair<ref{w}/i32>
+                D.(Maker).E{static} is TextPair<ref{w}/i32>
+                D.(Maker).E{w} is {{pair}}<ref{w}/i32>
+                var h = page
+                do
+                    let t: D.(Maker).E{w} = d.make(y@follow@ref)
+                    h = {{call}}
+                y@follow = 5
+                see(h)
+            public func main() => ()
+
+            """));
+
+    // SPEC 15.6.4 (PLAN G4343): a clause that a Contract states for its whole family frees an Origin of that family alone. The cell of every table that `make` gives is `D.Label`, so what the table is made
+    // over brings nothing, though what a walk lends at each step is its item under another name (`LentItem{_} is Item`, as an Iterator of the library says); where the table of one Origin alone has such
+    // cells, or that of `static` beside it, the clause of its walks (`Way{_}`) says nothing of the tables. Each stood the other way on dev 3adf72c486 or in the first form of this rule.
+    [Theory]
+    [InlineData("Table<Self.(Maker).Label>", "D.(Maker).Label is ref{w}/i32", "t", "<L>(table: ref/L", "L is Table<ref{v}/i32>", "widest(t@ref, title)", "")]
+    [InlineData("Walks", "D.(Maker).Made{w} is Table<ref{w}/i32>", "t: D.(Maker).Made{w}", "<L>(table: ref/L", "L is Table<ref{v}/i32>", "widest(t@ref, title)", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("Walks", "D.(Maker).Made{w} is Table<ref{w}/i32>\n    D.(Maker).Made{static} is Table<ref{w}/i32>", "t: D.(Maker).Made{w}", "<D>(d: ref/D, table: ref/D.(Maker).Made{origin i}", "D is Maker\n    D.(Maker).Made{static} is Table<ref{v}/i32>\n    D.(Maker).Made{i} is Table<ref{v}/i32>", "widest(d, t@ref, title)", "ComparisonLoanConflict_Kd y@follow = 5")]
+    public void AFamilysClauseFreesAnOriginOfThatFamilyAlone(string made, string stated, string given, string table, string premises, string call, string records)
+        => Assert.Equal(records, Records($$"""
+            contract Listing
+                associate Item
+            contract Texts<V>: Listing
+                Self.(Listing).Item is V
+            contract Lending
+                associate LentItem{origin step}
+            contract Walk: Lending
+                associate Item
+                associate Lending.LentItem{_} is Item
+            contract Walks
+                associate Way{origin source} is Walk
+            contract RowsOf<V>: Walk
+                Self.(Walk).Item is Texts<V>
+            contract Table<V>: Walks
+                associate Walks.Way{_} is RowsOf<V>
+            contract Maker
+                associate Label
+                associate Made{origin i} is {{made}}
+                func make(self: ref/Self, x: ref{origin i}/i32) -> Self.(Maker).Made{i}
+            func widest{{table}}, title: ref{origin v}/i32) -> ref{v}/i32
+                {{premises}}
+                return title
+            func see<T>(x: T) => ()
+            func job<D>(d: ref/D, title: ref{w}/i32, y: uniq{origin w}/i32)
+                D is Maker
+                {{stated}}
+                var h = title
+                do
+                    let {{given}} = d.make(y@follow@ref)
+                    h = {{call}}
+                y@follow = 5
+                see(h)
+            public func main() => ()
+
+            """));
+
     // Who states what the item of a list is, and what (PLAN G4178): each cell of the table `artifacts/units/repairs/g4178/table`. `job` keeps the label of a cursor after what its list borrows at `w` has
     // a new value. The Loan is in the label unless `job` proves the item Owned, by its own Constraint or a Contract's; whatever else is stated, a callee's own Constraint too, takes none away: `ref{v}/i32`
     // may be `ref{w}/i32`, since `v` and `w` may be one. One of these is harmless always, and refused: Copy, which a borrow is too.
@@ -631,7 +744,7 @@ public sealed partial class MirBorrowsTest
             """));
     }
 
-    // A requirement is asked for a key of a bag that the caller knows: the item is no projection there, but the key's Type, so this rule tells nothing (PLAN G<n>: an implementation may give back one of the
+    // A requirement is asked for a key of a bag that the caller knows: the item is no projection there, but the key's Type, so this rule tells nothing (PLAN G4341: an implementation may give back one of the
     // bag's all the same). With the result written as the item the caller is told.
     [Theory]
     [InlineData("Option<K>", "")]

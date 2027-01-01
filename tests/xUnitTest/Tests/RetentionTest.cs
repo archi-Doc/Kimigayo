@@ -803,14 +803,12 @@ public sealed partial class RetentionTest
 
     // SPEC 15.6.4, 15.6.6 (G408B-9 R1, R4 (i)): zz's result may retain d's Loan of x in its `ref/i16` part, its i64 `depth` Tuple levels
     // down, so a use of r after `x = 3` conflicts (zz33Bad, accepted by dev: class 1). Each valid twin uses r first, and r's Type has no
-    // destruction that may observe a Loan. Past 32 parts A5's own bound (MirTypes.Bound, R4-M153) records the Limit at `var r` (zz33Ok,
-    // the same program as zzp-zz33Ok, and zz34Ok): resource rows for the Middle's RP17. The Middle's unit beside U-B5 (Destruction and
-    // AnyPart.Deep answering Deep only where they would enter a part's components) is predicted to accept zz33Ok (Q13 class 3) and keep
-    // the limit at zz34Ok.
+    // destruction that may observe a Loan. Past 32 parts A5's own bound (MirTypes.Bound, R4-M153) recorded the Limit at `var r` until the end
+    // of r used its parts (Q-1811): `r.0` is a part of its own, and what the walk does not see beside it can hold no Loan (zz33Ok, zz34Ok).
     [Theory]
     [InlineData(32, "    let k = r.0\n    x = 3\n", "")]
-    [InlineData(33, "    let k = r.0\n    x = 3\n", "OwnershipDepthLimit_Kd var r = zz(d@move)")]
-    [InlineData(34, "    let k = r.0\n    x = 3\n", "OwnershipDepthLimit_Kd var r = zz(d@move)")]
+    [InlineData(33, "    let k = r.0\n    x = 3\n", "")]
+    [InlineData(34, "    let k = r.0\n    x = 3\n", "")]
     [InlineData(33, "    x = 3\n    let k = r.0\n", "ComparisonLoanConflict_Kd x = 3")]
     public void AResultRetainsItsInputsBorrowPastTheBound(int depth, string tail, string records)
     {
@@ -855,7 +853,7 @@ public sealed partial class RetentionTest
     // SPEC 15.6.4, 15.6.6, IMPL 21.3.2 (G408B-10, G408B-11): beside a growing family, each level a new instance (D0<Box<T>> under D0<T>), the
     // calls are decided by their Origins, and none records a limit: a write before r's later use conflicts (the first and the third row), one
     // after it does not (their twins). What stays is each local's own: the generation limit where it holds the family, and the depth limit
-    // where its destruction, which no walk finishes, would decide a write (r holds x's Loan at `x = 3`) or meets a borrow of it (x).
+    // where its destruction, which no walk finishes, meets a borrow of it (x).
     [Theory]
     [InlineData(
         "struct W {origin s}\n    public var d: D0<S>\n    public var a: ref{s}/i32\nfunc make(x: ref{origin q}/i32) -> W{q} => $abort(\"x\")\n" +
@@ -864,7 +862,7 @@ public sealed partial class RetentionTest
     [InlineData(
         "struct W {origin s}\n    public var d: D0<S>\n    public var a: ref{s}/i32\nfunc make(x: ref{origin q}/i32) -> W{q} => $abort(\"x\")\n" +
         "func g()\n    var x = 1\n    var r = make(x@ref)\n    let k = r.a\n    x = 3\n",
-        "GenerationResourceLimit_Kd var r = make(x@ref); OwnershipDepthLimit_Kd var r = make(x@ref)")] // The limit is the destruction walk's own (IMPL 21.3.2), not the call's.
+        "GenerationResourceLimit_Kd var r = make(x@ref)")] // The end of r uses `d` and `a` each alone, and `d` can hold no Loan, so its depth asks nothing.
     [InlineData(
         "func make(x: uniq{origin q}/(D0<S>, i32)) -> ref{q}/i32 => $abort(\"x\")\n" +
         "func g(v: (D0<S>, i32))\n    var x = v@move\n    var r = make(x@uniq)\n    x.1 = 3\n    let k = r@follow\n",
@@ -1879,41 +1877,44 @@ public sealed partial class RetentionTest
         ScalarEmissionTest.EmitFixture($"PremiseSupply{name}", Program("    let n = k@follow\n    y@follow = 5\n    return n\n"), "7\n");
     }
 
-    // The same rule by the premises alone, whatever h's body says (its body is empty): v may be stored in k where they make Ka and Kb one, and only
-    // there (Binding.StatedClasses), or where Ka is an item of what may hold v (rot-l). A
+    // The same rule by the premises alone, whatever h's body says (its body is empty): v may be stored in k where they make Ka an item of what may hold v. A Contract reference `Pr<Ka, Kb>` makes
+    // what both lend T's (SPEC 15.2.3), so that holds where a premise makes Ka an item of T at any depth (SPEC 15.6.4; DECISIONS Q174, Q175; PLAN G4343), as it does where they make Ka and Kb one
+    // (Binding.StatedClasses). Nothing leads from v to k where the same premises say Kb alone. A
     // Contract that supplies itself again is an error at its declaration (SPEC 8.3.3), so the deep supplies are chains (ContractChain).
     [Theory]
-    [InlineData("contract Pr<A, B>: H\n    Self.(H).I is Fa<A>\n    Self.(H).J is Fb<B>\n", "    T is Pr<Ka, Kb>\n", "")] // two-v: two Types
-    [InlineData("contract Ma: H\n    Self.(H).J is i32\ncontract Pr<A, B>: H\n    Self.(H).I is Ma\n    Self.(H).I.(H).I is Ma\n    Self.(H).I is Fa<A>\n    Self.(H).I.(H).I is Fa<B>\n    Self.(H).L is Self.(H).I\n", "    T is Pr<Ka, Kb>\n", "")] // b2-v: a Contract that is said twice joins nothing
+    [InlineData("contract Pr<A, B>: H\n    Self.(H).I is Fa<A>\n    Self.(H).J is Fb<B>\n", "    T is Pr<Ka, Kb>\n", "ComparisonLoanConflict_Kd y@follow = 5")] // two: two Types
+    [InlineData("contract Ma: H\n    Self.(H).J is i32\ncontract Pr<A, B>: H\n    Self.(H).I is Ma\n    Self.(H).I.(H).I is Ma\n    Self.(H).I is Fa<A>\n    Self.(H).I.(H).I is Fa<B>\n    Self.(H).L is Self.(H).I\n", "    T is Pr<Ka, Kb>\n", "ComparisonLoanConflict_Kd y@follow = 5")] // b2: a Contract that is said twice joins nothing
     [InlineData("contract Ma: H\n    Self.(H).J is i32\ncontract Pr<A, B>: H\n    Self.(H).I is Ma\n    Self.(H).I.(H).I is Ma\n    Self.(H).I is Fa<A>\n    Self.(H).I.(H).I is Fa<B>\n    Self.(H).L is Self.(H).I\n    Self.(H).L is Self.(H).I.(H).I\n", "    T is Pr<Ka, Kb>\n", "ComparisonLoanConflict_Kd y@follow = 5")] // b2-i: but the clause that names both does
     [InlineData("contract Ro[9]<A, B>: H\n    associate M is Ro<B, A>\n    Self.(H).N is A\n", "    T is Ro<Ka, Kb>\n", "ComparisonLoanConflict_Kd y@follow = 5")] // rot-l: a supply that turns its arguments at each level; T.(H).N is Ka, and T, a Ro<Ka, Kb>, may hold what v lends (SPEC 15.2.3, 15.6.4; DECISIONS Q174, Q175)
     [InlineData("contract Ro[9]<A, B>: H\n    associate M is Ro<B, A>\n    Self.(H).N is A\n", "    T is Ro<Ka, Kb>\n    T.(Ro<Ka, Kb>).M.(Ro<Kb, Ka>).M.(Ro<Ka, Kb>).M.(H).N is Ka\n", "ComparisonLoanConflict_Kd y@follow = 5")] // rot-i: and a clause that joins its levels (refused before, too)
     [InlineData("contract Lo[9]<V>: H\n    Self.(H).N is V\n    Self.(H).I is Lo<V>\ncontract Ro[9]<X, Y>: H\n    Self.(H).N is X\n    Self.(H).I is Ro<Y, X>\ncontract Pr<A, B>: H\n    Self.(H).I is Lo<A>\n    Self.(H).I is Ro<A, B>\n", "    T is Pr<Ka, Kb>\n", "ComparisonLoanConflict_Kd y@follow = 5")] // loop-i: two chains at one Type, which meet at the second level
-    [InlineData("contract Lo[9]<V>: H\n    Self.(H).N is V\n    Self.(H).I is Lo<V>\ncontract Ro[9]<X, Y>: H\n    Self.(H).N is X\n    Self.(H).I is Ro<Y, X>\ncontract Pr<A, B>: H\n    Self.(H).I is Lo<A>\n    Self.(H).J is Ro<A, B>\n", "    T is Pr<Ka, Kb>\n", "")] // loop-v: the same at two Types
+    [InlineData("contract Lo[9]<V>: H\n    Self.(H).N is V\n    Self.(H).I is Lo<V>\ncontract Ro[9]<X, Y>: H\n    Self.(H).N is X\n    Self.(H).I is Ro<Y, X>\ncontract Pr<A, B>: H\n    Self.(H).I is Lo<A>\n    Self.(H).J is Ro<A, B>\n", "    T is Pr<Ka, Kb>\n", "ComparisonLoanConflict_Kd y@follow = 5")] // loop: the same at two Types
     [InlineData("contract F0<V>\n    associate L is F1<V>\n    associate R is F1<V>\ncontract F1<V>\n    associate L is F2<V>\n    associate R is F2<V>\ncontract F2<V>\n    associate L is F3<V>\n    associate R is F3<V>\ncontract F3<V>\n    associate L is F4<V>\n    associate R is F4<V>\ncontract F4<V>\n    associate L is F5<V>\n    associate R is F5<V>\ncontract F5<V>\n    associate L is F6<V>\n    associate R is F6<V>\ncontract F6<V>\n    associate L is F7<V>\n    associate R is F7<V>\ncontract F7<V>\n    associate L is F8<V>\n    associate R is F8<V>\ncontract F8<V>\n    associate L is F9<V>\n    associate R is F9<V>\ncontract F9<V>\n    associate L is F10<V>\n    associate R is F10<V>\ncontract F10<V>\n    associate L is F11<V>\n    associate R is F11<V>\ncontract F11<V>\n    associate Z\n    Self.(F11<V>).Z is V\ncontract Pr<A, B>: H\n    Self.(H).I is Fa<A>\n    Self.(H).I is Fb<B>\n    Self.(H).J is F0<i32>\n", "    T is Pr<Ka, Kb>\n", "ComparisonLoanConflict_Kd y@follow = 5")] // wide-i: beside 2^12 premises
-    [InlineData("contract F0<V>\n    associate L is F1<V>\n    associate R is F1<V>\ncontract F1<V>\n    associate L is F2<V>\n    associate R is F2<V>\ncontract F2<V>\n    associate L is F3<V>\n    associate R is F3<V>\ncontract F3<V>\n    associate L is F4<V>\n    associate R is F4<V>\ncontract F4<V>\n    associate L is F5<V>\n    associate R is F5<V>\ncontract F5<V>\n    associate L is F6<V>\n    associate R is F6<V>\ncontract F6<V>\n    associate L is F7<V>\n    associate R is F7<V>\ncontract F7<V>\n    associate L is F8<V>\n    associate R is F8<V>\ncontract F8<V>\n    associate L is F9<V>\n    associate R is F9<V>\ncontract F9<V>\n    associate L is F10<V>\n    associate R is F10<V>\ncontract F10<V>\n    associate L is F11<V>\n    associate R is F11<V>\ncontract F11<V>\n    associate Z\n    Self.(F11<V>).Z is V\ncontract Pr<A, B>: H\n    Self.(H).I is Fa<A>\n    Self.(H).L is Fb<B>\n    Self.(H).J is F0<i32>\n", "    T is Pr<Ka, Kb>\n", "")] // wide-v
-    [InlineData(Crossed + "[6]" + CrossedEnd, "    T is Pr<Ka, Kb>\n", "")] // cross-v: two ways into one chain, a step apart
-    [InlineData(Crossed + "[9]" + CrossedEnd, "    T is Pr<Ka, Kb>\n", "")] // cross9: the same over nine levels (R7-M697; PLAN G3490)
-    [InlineData("contract Ch[9]: H\n    Self.(H).J is Self.(H).I.(H).J\n    Self.(H).I is Ch\ncontract Lo[9]<V>: H\n    Self.(H).N is V\n    Self.(H).I is Lo<V>\ncontract Pr<A, B>: H\n    Self.(H).I is Ch\n    Self.(H).I is Fa<A>\n    Self.(H).I.(H).I is Lo<B>\n", "    T is Pr<Ka, Kb>\n", "")] // tail-v: a head that differs from its later links
+    [InlineData("contract F0<V>\n    associate L is F1<V>\n    associate R is F1<V>\ncontract F1<V>\n    associate L is F2<V>\n    associate R is F2<V>\ncontract F2<V>\n    associate L is F3<V>\n    associate R is F3<V>\ncontract F3<V>\n    associate L is F4<V>\n    associate R is F4<V>\ncontract F4<V>\n    associate L is F5<V>\n    associate R is F5<V>\ncontract F5<V>\n    associate L is F6<V>\n    associate R is F6<V>\ncontract F6<V>\n    associate L is F7<V>\n    associate R is F7<V>\ncontract F7<V>\n    associate L is F8<V>\n    associate R is F8<V>\ncontract F8<V>\n    associate L is F9<V>\n    associate R is F9<V>\ncontract F9<V>\n    associate L is F10<V>\n    associate R is F10<V>\ncontract F10<V>\n    associate L is F11<V>\n    associate R is F11<V>\ncontract F11<V>\n    associate Z\n    Self.(F11<V>).Z is V\ncontract Pr<A, B>: H\n    Self.(H).I is Fa<A>\n    Self.(H).L is Fb<B>\n    Self.(H).J is F0<i32>\n", "    T is Pr<Ka, Kb>\n", "ComparisonLoanConflict_Kd y@follow = 5")] // wide
+    [InlineData(Crossed + "[6]" + CrossedEnd, "    T is Pr<Ka, Kb>\n", "ComparisonLoanConflict_Kd y@follow = 5")] // cross: two ways into one chain, a step apart
+    [InlineData(Crossed + "[9]" + CrossedEnd, "    T is Pr<Ka, Kb>\n", "ComparisonLoanConflict_Kd y@follow = 5")] // cross9: the same over nine levels (R7-M697; PLAN G3490)
+    [InlineData("contract Ch[9]: H\n    Self.(H).J is Self.(H).I.(H).J\n    Self.(H).I is Ch\ncontract Lo[9]<V>: H\n    Self.(H).N is V\n    Self.(H).I is Lo<V>\ncontract Pr<A, B>: H\n    Self.(H).I is Ch\n    Self.(H).I is Fa<A>\n    Self.(H).I.(H).I is Lo<B>\n", "    T is Pr<Ka, Kb>\n", "ComparisonLoanConflict_Kd y@follow = 5")] // tail: a head that differs from its later links
     [InlineData("contract Ch[9]: H\n    Self.(H).J is Self.(H).I.(H).J\n    Self.(H).I is Ch\ncontract Lo[9]<V>: H\n    Self.(H).N is V\n    Self.(H).I is Lo<V>\ncontract Pr<A, B>: H\n    Self.(H).I is Ch\n    Self.(H).I is Fa<A>\n    Self.(H).I.(H).I is Lo<B>\n    Self.(H).I.(H).I.(H).I.(H).N is A\n", "    T is Pr<Ka, Kb>\n", "ComparisonLoanConflict_Kd y@follow = 5")] // tail-i
-    [InlineData("contract No[9]<V>\n    associate W\n    associate X is No<Self.(No<V>).W>\n    Self.(No<V>).W is V\ncontract Pr<A, B>\n    associate Y is No<A>\n    associate Z is No<B>\n", "    T is Pr<Ka, Kb>\n", "")] // node-v: one Contract spelled anew at each link
+    [InlineData("contract No[9]<V>\n    associate W\n    associate X is No<Self.(No<V>).W>\n    Self.(No<V>).W is V\ncontract Pr<A, B>\n    associate Y is No<A>\n    associate Z is No<B>\n", "    T is Pr<Ka, Kb>\n", "ComparisonLoanConflict_Kd y@follow = 5")] // node: one Contract spelled anew at each link
     [InlineData("contract No[9]<V>\n    associate W\n    associate X is No<Self.(No<V>).W>\n    Self.(No<V>).W is V\ncontract Pr<A, B>\n    associate Y is No<A>\n    associate Z is No<B>\n    Self.(Pr<A, B>).Y.(No<A>).X.(No<A>).W is B\n", "    T is Pr<Ka, Kb>\n", "ComparisonLoanConflict_Kd y@follow = 5")] // node-i
-    [InlineData("contract Sq[9]: H\n    Self.(H).I is Sq\n    Self.(H).I.(H).N is Self.(H).N\ncontract Pr<A, B>: H\n    Self.(H).I is Fa<A>\n    Self.(H).J is Fb<B>\n    Self.(H).I is Sq\n    Self.(H).J is Sq\n", "    T is Pr<Ka, Kb>\n", "")] // seq-v: two sequences are two Types
+    [InlineData("contract Sq[9]: H\n    Self.(H).I is Sq\n    Self.(H).I.(H).N is Self.(H).N\ncontract Pr<A, B>: H\n    Self.(H).I is Fa<A>\n    Self.(H).J is Fb<B>\n    Self.(H).I is Sq\n    Self.(H).J is Sq\n", "    T is Pr<Ka, Kb>\n", "ComparisonLoanConflict_Kd y@follow = 5")] // seq: two sequences are two Types
     [InlineData("contract Sq[9]: H\n    Self.(H).I is Sq\n    Self.(H).I.(H).N is Self.(H).N\ncontract Pr<A, B>: H\n    Self.(H).I is Fa<A>\n    Self.(H).J is Fb<B>\n    Self.(H).I is Sq\n    Self.(H).J is Sq\n    Self.(H).I.(H).I.(H).N is Self.(H).J.(H).I.(H).N\n", "    T is Pr<Ka, Kb>\n", "ComparisonLoanConflict_Kd y@follow = 5")] // seq-i
     [InlineData("", "    T is H\n    T.(H).N is Ka\n    T.(H).J is Callable<(uniq/(T.(H).N)) -> ()>\n", "")] // call-v: a Callable whose quantified input names the projection
     [InlineData("", "    T is H\n    T.(H).N is Ka\n    T.(H).J is Callable<(uniq/(T.(H).N)) -> ()>\n    T.(H).N is Kb\n", "ComparisonLoanConflict_Kd y@follow = 5")] // call-i
     [InlineData("contract Fam\n    associate X{origin o}\n    associate Y{origin o}\ncontract Pq<A>: Fam\n    associate Fam.X{_} is Fa<A>\n    associate Fam.Y{_} is H\ncontract Pr<A, B>: Pq<A>\n    Self.(Fam).X{static} is Fb<B>\n", "    T is Pr<Ka, Kb>\n", "ComparisonLoanConflict_Kd y@follow = 5")] // fam-i: a family's clause at one Origin (PLAN G3417)
     [InlineData("contract Fam\n    associate X{origin o}\n    associate Y{origin o}\ncontract Pq<A>: Fam\n    associate Fam.X{_} is Fa<A>\n    associate Fam.Y{_} is H\n", "    T is Pq<Ka>\n    T.(Fam).X{static} is Fb<Kb>\n", "ComparisonLoanConflict_Kd y@follow = 5")] // fam-own-i
     [InlineData("contract Fam\n    associate X{origin o}\n    associate Y{origin o}\ncontract Pq[9]<A>: Fam\n    associate I is Pq<A>\n    associate Fam.X{_} is Fa<A>\n    associate Fam.Y{_} is H\ncontract Pr<A, B>\n    associate Z is Pq<A>\n    Self.(Pr<A, B>).Z.(Pq<A>).I.(Pq<A>).I.(Fam).X{static} is Fb<B>\n", "    T is Pr<Ka, Kb>\n", "ComparisonLoanConflict_Kd y@follow = 5")] // fam-chain-i: the family below a chain
-    [InlineData("contract Fam\n    associate X{origin o}\n    associate Y{origin o}\ncontract Pq<A>: Fam\n    associate Fam.X{_} is Fa<A>\n    associate Fam.Y{_} is H\ncontract Pr<A, B>: Pq<A>\n    Self.(Fam).Y{static} is Fb<B>\n", "    T is Pr<Ka, Kb>\n", "")] // fam-v
-    [InlineData("contract Fam\n    associate X{origin o}\n    associate Y{origin o}\ncontract Pq<A>: Fam\n    associate Fam.X{_} is Fa<A>\n    associate Fam.Y{_} is H\n", "    T is Pq<Ka>\n    T.(Fam).Y{static} is Fb<Kb>\n", "")] // fam-own-v
-    [InlineData("contract Fam\n    associate X{origin o}\n    associate Y{origin o}\ncontract Pq[9]<A>: Fam\n    associate I is Pq<A>\n    associate Fam.X{_} is Fa<A>\n    associate Fam.Y{_} is H\ncontract Pr<A, B>\n    associate Z is Pq<A>\n    Self.(Pr<A, B>).Z.(Pq<A>).I.(Pq<A>).I.(Fam).Y{static} is Fb<B>\n", "    T is Pr<Ka, Kb>\n", "")] // fam-chain-v
+    [InlineData("contract Fam\n    associate X{origin o}\n    associate Y{origin o}\ncontract Pq<A>: Fam\n    associate Fam.X{_} is Fa<A>\n    associate Fam.Y{_} is H\ncontract Pr<A, B>: Pq<A>\n    Self.(Fam).Y{static} is Fb<B>\n", "    T is Pr<Ka, Kb>\n", "ComparisonLoanConflict_Kd y@follow = 5")] // fam
+    [InlineData("contract Fam\n    associate X{origin o}\n    associate Y{origin o}\ncontract Pq<A>: Fam\n    associate Fam.X{_} is Fa<A>\n    associate Fam.Y{_} is H\n", "    T is Pq<Ka>\n    T.(Fam).Y{static} is Fb<Kb>\n", "ComparisonLoanConflict_Kd y@follow = 5")] // fam-own
+    [InlineData("contract Fam\n    associate X{origin o}\n    associate Y{origin o}\ncontract Pq[9]<A>: Fam\n    associate I is Pq<A>\n    associate Fam.X{_} is Fa<A>\n    associate Fam.Y{_} is H\ncontract Pr<A, B>\n    associate Z is Pq<A>\n    Self.(Pr<A, B>).Z.(Pq<A>).I.(Pq<A>).I.(Fam).Y{static} is Fb<B>\n", "    T is Pr<Ka, Kb>\n", "ComparisonLoanConflict_Kd y@follow = 5")] // fam-chain
     public void APremisesSupplyJoinsNoMoreThanItSays(string contracts, string premises, string records)
     {
         const string Lent = "ref{c}/i32";
-        Assert.Equal(records, MirBorrowsTest.Records(ContractChain.Expand($"{TwoKeys}{contracts}func h<T, Ka, Kb>(k: uniq/Ka, v: Kb) -> ()\n{premises}    ()\n" +
-            $"func g<T>(y: uniq{{origin c}}/i32, w: {Lent}) -> i32\n{premises.Replace("Ka", Lent, StringComparison.Ordinal).Replace("Kb", Lent, StringComparison.Ordinal)}" +
-            $"    var k = w\n    h<T, {Lent}, {Lent}>(k@uniq, y@follow@ref)\n    y@follow = 5\n    return k@follow\npublic func main() => ()\n")));
+        Assert.Equal((records, string.Empty), (Found(premises), Found(premises.Replace("Ka", "Kb", StringComparison.Ordinal))));
+
+        string Found(string said) => MirBorrowsTest.Records(ContractChain.Expand($"{TwoKeys}{contracts}func h<T, Ka, Kb>(k: uniq/Ka, v: Kb) -> ()\n{said}    ()\n" +
+            $"func g<T>(y: uniq{{origin c}}/i32, w: {Lent}) -> i32\n{said.Replace("Ka", Lent, StringComparison.Ordinal).Replace("Kb", Lent, StringComparison.Ordinal)}" +
+            $"    var k = w\n    h<T, {Lent}, {Lent}>(k@uniq, y@follow@ref)\n    y@follow = 5\n    return k@follow\npublic func main() => ()\n"));
     }
 
     // SPEC 8.3.3, 15.6.4 (Q-1753): what a contract's premises hand on does not hang on who read them first. Outside a request `T is Pr<Ka, Kb>` reads

@@ -108,6 +108,73 @@ public class IndexableContractTest
         "    public let n: i32 = 7\n    public init(first: ref{a}/string) => self.first = first\n" +
         "    public func index(self: ref/Self, key: ref/ref{a}/string) -> ref{self}/i32 => self.n@ref\n";
 
+    // The Types of AnIndexOpensItsReceiversOrigins.
+    private const string Keeper = "struct Names {origin a}\n    Self is UniqIndexable<ref{a}/string>\n    associate Element is i32\n    public var first: ref{a}/string\n    public var n: i32 = 7\n" +
+        "    public init(first: ref{a}/string) => self.first = first\n    public func index(self: ref/Self, key: ref/ref{a}/string) -> ref{self}/i32 => self.n@ref\n" +
+        "    public func indexUniq(self: uniq/Self, key: ref/ref{a}/string) -> uniq{self}/i32\n        self.first = key@follow\n        return self.n@uniq\n";
+
+    private const string WordTable = "struct Words {origin a}\n    Self is UniqIndexable<ref{a}/string>\n    associate Element is ref{a}/string\n    public var first: ref{a}/string\n" +
+        "    public init(first: ref{a}/string) => self.first = first\n" +
+        "    public func index(self: ref/Self, key: ref/ref{a}/string) -> ref{self}/ref{a}/string => self.first@ref\n" +
+        "    public func indexUniq(self: uniq/Self, key: ref/ref/string) -> uniq{self}/ref{a}/string => self.first@uniq\n";
+
+    private const string EchoTable = "struct Echo {origin a}\n    Self is Indexable<ref{a}/ref{a}/i32>\n    associate Element is ref{a}/i32\n    public let first: ref{a}/i32\n" +
+        "    public init(first: ref{a}/i32) => self.first = first\n" +
+        "    public func index(self: ref/Self, key: ref/ref{a}/ref{a}/i32) -> ref{a}/ref{a}/i32 => key@follow\n";
+
+    private const string Heirs = "open struct Base {origin a}\n    Self is Indexable<ref{a}/i32>\n    associate Element is ref{a}/i32\n    public let first: ref{a}/i32\n" +
+        "    public init(first: ref{a}/i32) => self.first = first\n    public func index(self: ref/Self, key: ref/ref{a}/i32) -> ref{self}/ref{a}/i32 => self.first@ref\n" +
+        "struct Heir {origin b}: Base{b}\n    public init(first: ref{b}/i32): base(first) => ()\n";
+
+    private const string CopyCache = "struct Cache<K, V>\n    public var key: K\n    public var value: V\n    public init(key: K, value: V)\n        self.key = key@move\n        self.value = value@move\n" +
+        "    Self is UniqIndexable<K> when V is Copy, K is Copy\n        associate Element is V\n" +
+        "        public func index(self: ref/Self, key: ref/K) -> ref{self}/V => self.value@ref\n        public func indexUniq(self: uniq/Self, key: ref/K) -> uniq{self}/V\n" +
+        "            self.key = key@follow\n            return self.value@uniq\n";
+
+    private const string Sheets = "struct Spot {origin n}\n    public let row: ref{n}/string\n    public let column: i32\n    public init(row: ref{n}/string, column: i32)\n        self.row = row\n" +
+        "        self.column = column\nstruct Grid {origin a}\n    Self is Indexable<Spot{a}>\n    associate Element is Spot{a}\n    public let corner: Spot{a}\n" +
+        "    public init(corner: Spot{a}) => self.corner = corner@move\n    public func index(self: ref/Self, key: ref/Spot{a}) -> ref{self}/Spot{a} => self.corner@ref\n" +
+        "struct Sheet {origin a}\n    public let grid: Grid{a}\n    public init(grid: Grid{a}) => self.grid = grid@move\n";
+
+    private const string Lasting = "group Words\n    public let one: i32 = 1\nfunc plain(x: ref/i32) -> ref{static}/i32 => Words.one@ref\nfunc same(x: ref{static}/i32) -> ref{static}/i32 => x\n";
+
+    private const string Hooks = "struct Hooks {origin a}\n    Self is UniqIndexable<ref{a}/i32>\n    associate Element is (ref{a}/i32) -> ref{static}/i32\n" +
+        "    public var f: (ref{a}/i32) -> ref{static}/i32\n    public init(f: (ref{a}/i32) -> ref{static}/i32) => self.f = f@move\n" +
+        "    public func index(self: ref/Self, key: ref/ref{a}/i32) -> ref{self}/((ref{a}/i32) -> ref{static}/i32) => self.f@ref\n" +
+        "    public func indexUniq(self: uniq/Self, key: ref/ref{a}/i32) -> uniq{self}/((ref{a}/i32) -> ref{static}/i32) => self.f@uniq\n";
+
+    private const string Desk = "struct Desk<K, E>\n    Self is UniqIndexable<K>\n    associate Element is E\n    public let name: K\n    public var e: E\n    public init(name: K, e: E)\n" +
+        "        self.name = name@move\n        self.e = e@move\n    public func index(self: ref/Self, key: ref/K) -> ref{self}/E => self.e@ref\n" +
+        "    public func indexUniq(self: uniq/Self, key: ref/K) -> uniq{self}/E => self.e@uniq\n";
+
+    private const string Visits = "struct Tally<K>\n    Self is UniqIndexable<K>\n    associate Element is i32\n    public var n: i32 = 0\n    public init() => ()\n" +
+        "    public func index(self: ref/Self, key: ref/K) -> ref{self}/i32 => self.n@ref\n" +
+        "    public func indexUniq(self: uniq/Self, key: ref/K) -> uniq{self}/i32 => self.n@uniq\nstruct Book {origin a}\n    public var last: ref{a}/i32\n" +
+        "    public init(last: ref{a}/i32) => self.last = last\n    public func note(self: uniq/Self, k: ref{a}/i32) -> i32\n        self.last = k\n        return 0\n" +
+        "func made<R>(b: uniq/Book, k: ref{b.a}/i32) -> Option<R>\n    b.last = k\n    return .None\n";
+
+    private const string StatedByCaller = "contract K<R>\n    associate V\nstruct J {origin q}\n    Self is K<ref{q}/i32>\n    Self is Copy\n    associate K<ref{q}/i32>.V is i32\n    public let z: ref{q}/i32\n" +
+        "    public init(z: ref{q}/i32) => self.z = z\nstruct W<T> {origin p}\n    public let x: (Option<ref{p}/T>, ref{p}/i32)\n    public let t: T\n" +
+        "    public init(x: ref{p}/i32, t: T)\n        self.x = (.None, x)\n        self.t = t@move\n    Self is Indexable<i32> when T is K<ref{p}/i32>\n" +
+        "        associate Indexable<i32>.Element is (Option<ref{static}/T>, ref{static}/i32)\n" +
+        "        public func index(self: ref/Self, key: ref/i32) -> ref{self}/(Option<ref{p}/T>, ref{p}/i32) => self.x@ref\n";
+
+    // The Types of AnElementDependsOnTheMemberThatLendsIt: index gives a place that outlives the receiver and indexUniq one of it, the other way round, and the first with an element that stores layers.
+    private const string Reader = "struct Tab {origin a}\n    Self is UniqIndexable<ref{a}/i32>\n    associate Element is i32\n    public let lead: ref{a}/i32\n" +
+        "    public var items: Array<i32> = [5, 6, 7]\n    public init(lead: ref{a}/i32) => self.lead = lead\n" +
+        "    public func index(self: ref/Self, key: ref/ref{a}/i32) -> ref{a}/i32 => self.lead\n" +
+        "    public func indexUniq(self: uniq/Self, key: ref/ref{a}/i32) -> uniq{self}/i32 => self.items[0]@uniq\n";
+
+    private const string Lender = "struct Loan {origin a}\n    Self is UniqIndexable<i32>\n    associate Element is i32\n    public var slot: Option<uniq{a}/i32>\n    public let own: i32 = 3\n" +
+        "    public init(place: uniq{a}/i32) => self.slot = .Some(place)\n    public func index(self: ref/Self, key: ref/i32) -> ref{self}/i32 => self.own@ref\n" +
+        "    public func indexUniq(self: uniq/Self, key: ref/i32) -> uniq{a}/i32\n        match self.slot@exchange(.None)\n            .Some(let p) => return p\n            .None => $abort(\"lent already\")\n";
+
+    private const string ShownLeaf = "struct Leaf\n    public var value: i32 = 1\n    public init() => ()\nstruct Node {origin b, origin c}\n    public var next: uniq{c}/uniq{b}/Leaf\n" +
+        "    public init(next: uniq{c}/uniq{b}/Leaf) => self.next = next\nstruct Case {origin a, origin b, origin c}\n    Self is UniqIndexable<i32>\n    associate Element is Node{b: b, c: c}\n" +
+        "    public let show: ref{a}/Node{b: b, c: c}\n    public var mine: Node{b: b, c: c}\n    public init(show: ref{a}/Node{b: b, c: c}, mine: Node{b: b, c: c})\n        self.show = show\n" +
+        "        self.mine = mine@move\n    public func index(self: ref/Self, key: ref/i32) -> ref{a}/Node{b: b, c: c} => self.show\n" +
+        "    public func indexUniq(self: uniq/Self, key: ref/i32) -> uniq{self}/Node{b: b, c: c} => self.mine@uniq\n";
+
     private const string Generic = "func f<X>(o: uniq/X, n: ref{origin q}/i32) -> ()\n    X is UniqIndexable<i32>\n    X.(Indexable<i32>).Element is i32\n    X is Other<Option<ref{q}/i32>>\n";
 
     // Two references of the premises that `k@ref` fits, two that a literal fits, and one that offers no indexUniq beside one that does.
@@ -659,6 +726,7 @@ public class IndexableContractTest
     [InlineData("a literal key", WidePair + "func get(s: ref/Px, k: ref{origin z}/i32) -> i32", "z outlives static", "return s[(3, k)]")]
     [InlineData("an Element of a `when` block", Held + WhenElement + "func get(s: ref/W<J{origin j}>{origin w}) -> ref{static}/i32\n    j outlives w\n    w outlives j", "w outlives static", "return s[0].1")]
     [InlineData("an Element of a Contract", RefinedElement + Held + "    Self is RI<T>\n    " + HeldIndex + "func get(s: ref/W<J{origin j}>{origin w}) -> ref{static}/i32\n    j outlives w\n    w outlives j", "w outlives static", "return s[0].1")]
+    [InlineData("an Element that a premise of the body states", StatedByCaller + "func get<S>(s: ref/S, r: ref{origin u}/i32) -> ref{static}/i32\n    S is W<J{u}>{u}", "S is Indexable<i32>", "return s[0].1")]
     [InlineData("a Key", Held + StaticKey + "func get(s: ref/W<J{origin j}>{origin w}, k: ref{static}/J) -> ref{static}/i32\n    j outlives w\n    w outlives j", "w outlives static", "return s[k@ref]")]
     [InlineData("a read", Wide + "func get(s: uniq/Ix, k: ref{origin z}/i32) -> i32", "z outlives static", "return s[k@ref]")]
     [InlineData("a match", Wide + "func get(s: uniq/Ix, k: ref{origin z}/i32) -> i32", "z outlives static", "return match s[k@ref]\n        0 => 0\n        _ => 1")]
@@ -682,6 +750,142 @@ public class IndexableContractTest
     [InlineData("the written call", Pick + "func get(s: ref/Pick, k: ref{origin y}/ref{origin z}/i32) -> ref{z}/i32 => s.index(k@ref)@follow\npublic func main() => ()\n")]
     public void AnIndexWhoseKeyFitsOwesNothing(string form, string source)
         => CompilationTestHelper.AssertRecordsAtLines(form, source, string.Empty);
+
+    // SPEC 4.7.1, 13.3.4, 15.6.4 step 1 (PLAN G3060): an index is solved as the call that it is, so a key that lives shorter than the Origins of the
+    // receiver's Type fits, and shortens the element's where that has them. The second program of each row still asks what no such call may give:
+    // the longer Origin, a write for a key that the value keeps, or a value that the receiver's own Type does not take.
+    [Theory]
+    [InlineData("a read, and a write by a key that the value keeps", Keeper, "func use(s: ref/Names, k: ref/string) -> i32 => s[k@ref]", "func use(s: uniq/Names, k: ref/string) => s[k@ref] = 5", "UnprovenOriginRelation_Kd")]
+    [InlineData("a read and a borrow of a value that may be written", Keeper, "func use(s: uniq/Names, k: ref/string) -> i32 => s[k@ref]", "func use(s: uniq/Names, k: ref/string) -> i32 => s[k@ref]@uniq@follow", "UnprovenOriginRelation_Kd")]
+    [InlineData("the element has the Origin that the key shortens", WordTable, "func use(s: ref/Words, k: ref/string) -> ref{s.a and k}/string => s[k@ref]", "func use(s: ref/Words, k: ref/string) -> ref{s.a}/string => s[k@ref]", "UnprovenOriginRelation_Kd")]
+    [InlineData("a value, written by a key that the writer takes wider", WordTable, "func use(s: uniq/Words, k: ref{s.a}/string, v: ref{s.a}/string) => s[k@ref] = v", "func use(s: uniq/Words, k: ref/string) => s[k@ref] = k", "UnprovenOriginRelation_Kd")]
+    [InlineData("an index that gives its key back", EchoTable, "func use(s: ref/Echo, k: ref/ref/i32) -> ref{s.a and k}/i32 => s[k@ref]", "func use(s: ref/Echo, k: ref/ref/i32) -> ref{s.a}/i32 => s[k@ref]", "UnprovenOriginRelation_Kd")]
+    [InlineData("an index that an heir inherits", Heirs, "func use(s: ref/Heir, k: ref/i32) -> ref{s.b and k}/i32 => s[k@ref]", "func use(s: ref/Heir, k: ref{static}/i32) -> ref{static}/i32 => s[k@ref]", "UnprovenOriginRelation_Kd")]
+    [InlineData("a Dictionary", "", "func use(d: uniq/Dictionary<ref/string, i32>, k: ref/string) -> i32 => d[k@ref]", "func use(d: uniq/Dictionary<ref/string, i32>, k: ref/string) => d[k@ref] = 5", "UnprovenOriginRelation_Kd")]
+    [InlineData("a Dictionary's own value", "", "func use {origin a} (d: ref/Dictionary<ref{a}/string, ref{a}/string>, k: ref/string) -> ref{a}/string => d[k@ref]", "func use {origin a} (d: uniq/Dictionary<ref{a}/string, ref{a}/string>, k: ref{a}/string, v: ref/string) => d[k@ref] = v", "UnprovenOriginRelation_Kd")]
+    [InlineData("a conformance in a `when` block", CopyCache, "func use(s: ref/Cache<ref/string, i32>, k: ref/string) -> i32 => s[k@ref]", "func use(s: uniq/Cache<ref/string, i32>, k: ref/string) => s[k@ref] = 5", "UnprovenOriginRelation_Kd")]
+    [InlineData("an index behind a path", Sheets, "func use(s: ref/Sheet, k: ref/string) -> i32 => s.grid[Spot.init(k, 2)@ref].column", "func use(s: ref/Sheet, k: ref/string) -> ref{s.a}/string => s.grid[Spot.init(k, 2)@ref].row", "UnprovenOriginRelation_Kd")]
+    [InlineData("a contravariant Origin does not open", Lasting + Hooks, "func use(h: uniq/Hooks, k: ref{static}/i32) => h[k@ref] = plain", "func use(h: uniq/Hooks, k: ref{static}/i32) => h[k@ref] = same", "UnprovenOriginContract_Kd")]
+    [InlineData("one Origin at a covariant and a contravariant position", Lasting + Desk, "func use {origin a} (d: ref/Desk<ref{a}/i32, (ref{a}/i32) -> ref{static}/i32>, k: ref/i32, x: ref{a}/i32) -> ref{static}/i32 => (d[k@ref])(x)", "func use {origin a} (d: uniq/Desk<ref{a}/i32, (ref{a}/i32) -> ref{static}/i32>, k: ref{static}/i32) => d[k@ref] = same", "UnprovenOriginContract_Kd")]
+    [InlineData("what the key owes by itself, whatever the use selects", Visits, "func use(t: uniq/Tally<i32>, b: uniq/Book, k: ref{b.a}/i32) => t[b.note(k)] = 5", "func use(t: uniq/Tally<i32>, b: uniq/Book, k: ref/i32) => t[b.note(k)] = 5", "UnprovenOriginRelation_Kd")]
+    [InlineData("the same of a key that waits for its parameter's Type", Visits, "func use(t: uniq/Tally<Option<i32>>, b: uniq/Book, k: ref{b.a}/i32) => t[made(b, k)] = 5", "func use(t: uniq/Tally<Option<i32>>, b: uniq/Book, k: ref/i32) => t[made(b, k)] = 5", "UnprovenOriginRelation_Kd")]
+    public void AnIndexOpensItsReceiversOrigins(string form, string types, string valid, string invalid, string code)
+    {
+        CompilationTestHelper.AssertRecordsAtLines(form, $"{types}{valid}\npublic func main() => ()\n", string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines($"{form}, refused", $"{types}{invalid}\npublic func main() => ()\n", $"{code}: {invalid}");
+    }
+
+    // SPEC 4.7.1, 15.6.3: the place that indexUniq lends depends on the receiver, also where index gives a place of a longer Origin.
+    [Theory]
+    [InlineData("while the receiver stands", "        p@follow = 9\n", "")]
+    [InlineData("past the receiver", "    p@follow = 9\n", "ComparisonLoanConflict_Kd: var s = Tab.init(k)")]
+    public void AnExclusiveElementDependsOnItsReceiver(string form, string use, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, Reader + "func use(k: ref/i32)\n    var m = 4\n    var p = m@uniq\n    do\n        var s = Tab.init(k)\n        p = s[k@ref]@uniq\n" + use + "public func main() => ()\n", records);
+
+    // The native twins of the rows that write, and of a read by a key of a moment ago.
+    [Fact]
+    public void AnIndexAtItsOpenedReceiverRuns()
+    {
+        const string Contravariant = """
+            func set(h: uniq/Hooks, k: ref{static}/i32) => h[k@ref] = plain
+            func ask {origin a} (h: ref/Hooks{a}, x: ref{a}/i32) -> ref{static}/i32 => h.f(x)
+            var kept: ref{static}/i32 = Words.one@ref
+            do
+                let v: Array<i32> = [5, 6, 7]
+                var h = Hooks.init(plain)
+                set(h@uniq, Words.one@ref)
+                kept = ask(h@ref, v[0]@ref)
+            let w: Array<i32> = [8, 9, 10]
+            Console.writeLine("\(kept@follow) \(w[0])")
+            """;
+        const string KeyCall = """
+            func put(t: uniq/Tally<i32>, b: uniq/Book, k: ref{b.a}/i32) => t[b.note(k)] = 5
+            let one = 1
+            let two = 2
+            var t = Tally<i32>.init()
+            var b = Book.init(one@ref)
+            put(t@uniq, b@uniq, two@ref)
+            Console.writeLine("\(b.last@follow) \(t.n)")
+            """;
+        const string Mixed = """
+            func use {origin a} (d: ref/Desk<ref{a}/i32, (ref{a}/i32) -> ref{static}/i32>, k: ref/i32, x: ref{a}/i32) -> ref{static}/i32 => (d[k@ref])(x)
+            let f: (ref{static}/i32) -> ref{static}/i32 = same
+            let d = Desk.init(Words.one@ref, f@move)
+            do
+                let v: Array<i32> = [5, 6, 7]
+                Console.writeLine("\(use(d@ref, v[0]@ref, Words.one@ref)@follow)")
+            """;
+        const string OverDictionary = """
+            func score(d: ref/Dictionary<ref/string, i32>, k: ref/string) -> i32 => d[k@ref]
+            func note {origin a} (d: ref/Dictionary<ref{a}/string, ref{a}/string>, k: ref/string) -> ref{a}/string => d[k@ref]
+            let t = "anna"
+            let w = "likes tea"
+            var scores: Dictionary<ref/string, i32> = [:]
+            var notes: Dictionary<ref/string, ref/string> = [:]
+            _ = scores.tryInsert(t@ref, 7)
+            _ = notes.tryInsert(t@ref, w@ref)
+            var kept = t@ref
+            do
+                let u = "anna"
+                let k = u@ref
+                Console.writeLine("\(score(scores@ref, k))")
+                kept = note(notes@ref, k)
+            Console.writeLine("\(kept@follow)")
+            """;
+        ScalarEmissionTest.EmitFixture("IndexOpenedContravariant", Lasting + Hooks + Contravariant, "1 8\n");
+        ScalarEmissionTest.EmitFixture("IndexOpenedKeyCall", Visits + KeyCall, "2 5\n");
+        ScalarEmissionTest.EmitFixture("IndexOpenedMixed", Lasting + Desk + Mixed, "1\n");
+        ScalarEmissionTest.EmitFixture("IndexOpenedDictionary", OverDictionary, "7\nlikes tea\n");
+    }
+
+    // SPEC 4.7.1 step 3, 15.6.3 (PLAN G3041): an element's outer Origin is that of the reference which the member selected by its use returns, of both where
+    // a use by case may select either. The second program of each row asks the other member's.
+    [Theory]
+    [InlineData("a borrow", Reader, "func use(s: uniq/Tab, k: ref{s.a}/i32) -> uniq{s}/i32 => s[k@ref]@uniq", "func use(s: uniq/Tab, k: ref{s.a}/i32) -> uniq{s.a}/i32 => s[k@ref]@uniq")]
+    [InlineData("a shared borrow", Reader, "func use(s: uniq/Tab, k: ref{s.a}/i32) -> ref{s.a}/i32 => s[k@ref]@ref", "func use(s: uniq/Tab, k: ref{s.a}/i32) -> ref{static}/i32 => s[k@ref]@ref")]
+    [InlineData("a call's argument", Reader + "func id(e: uniq/i32) -> uniq{e}/i32 => e\n", "func use(s: uniq/Tab, k: ref{s.a}/i32) -> uniq{s}/i32 => id(s[k@ref]@uniq)", "func use(s: uniq/Tab, k: ref{s.a}/i32) -> uniq{s.a}/i32 => id(s[k@ref]@uniq)")]
+    [InlineData("a place that outlives the receiver", Lender, "func use(s: uniq/Loan) -> uniq{s.a}/i32 => s[0]@uniq", "func use(s: uniq/Loan) -> ref{s.a}/i32 => s[0]@ref")]
+    [InlineData("read through layers that the element stores", ShownLeaf, "func use(s: uniq/Case) -> ref{s.a}/i32 => s[0].next.value@ref", "func use(s: uniq/Case) -> ref{static}/i32 => s[0].next.value@ref")]
+    [InlineData("written through them", ShownLeaf, "func use(s: uniq/Case) -> uniq{s}/i32 => s[0].next.value@uniq", "func use(s: uniq/Case) -> uniq{s.a}/i32 => s[0].next.value@uniq")]
+    public void AnElementDependsOnTheMemberThatLendsIt(string form, string types, string valid, string invalid)
+    {
+        CompilationTestHelper.AssertRecordsAtLines(form, $"{types}{valid}\npublic func main() => ()\n", string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines($"{form}, refused", $"{types}{invalid}\npublic func main() => ()\n", $"UnprovenOriginRelation_Kd: {invalid}");
+    }
+
+    // The same by case, and by a key whose Origin the receiver's has to open for (PLAN G3060): the place is of the receiver in the exclusive case.
+    [Theory]
+    [InlineData("while the receiver stands", "        _ = p@move\n", "")]
+    [InlineData("past the receiver", "    _ = p@move\n", "ComparisonLoanConflict_Kd: var s = Tab.init(k)")]
+    public void AnElementLentByCaseDependsOnItsReceiver(string form, string use, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, Reader + "func use<m/U>(k: ref/i32, w: m/U) -> ()\n    m is ref or uniq\n    var n = 4\n    var p = n@m\n    do\n        var s = Tab.init(k)\n        p = s[k@ref]@m\n" + use + "public func main() => ()\n", records);
+
+    // SPEC 8.14, 15.6.3: a take by case of an element whose Origins index's call opened is, in the uniq case, a Reborrow within the table's own Loan.
+    [Theory]
+    [InlineData("for as long as the table is lent", "d", "")]
+    [InlineData("for as long as the number lives", "v", "UnprovenOriginRelation_Kd: return d[1]")]
+    public void ATakeByCaseOfAnOpenedElementDependsOnItsTable(string form, string origin, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, $"func give<s/U>(d: uniq/Dictionary<i32, s{{origin v}}/i32>, z: s/U) -> s{{{origin}}}/i32\n    s is ref or uniq\n    return d[1]\npublic func main() => ()\n", records);
+
+    // The native twins: a place given out of a table made in the call, and one for as long as the table is lent.
+    [Fact]
+    public void AnElementIsLentAsLongAsItsMemberSays()
+    {
+        const string Source = """
+            func take(place: uniq/i32) -> uniq{place}/i32
+                var s = Loan.init(place)
+                return s[0]@uniq
+            func lend(s: uniq/Tab, k: ref{s.a}/i32) -> uniq{s}/i32 => s[k@ref]@uniq
+            let one = 1
+            let k = one@ref
+            var n = 4
+            take(n@uniq)@follow = 9
+            var t = Tab.init(k)
+            lend(t@uniq, k)@follow = 8
+            Console.writeLine("\(n) \(t.items[0]) \(t[k@ref])")
+            """;
+        ScalarEmissionTest.EmitFixture("IndexExclusiveElementOrigin", Reader + Lender + Source, "9 8 1\n");
+    }
 
     // The native twins of the two leaks: each member called at its own key, and an element that indexUniq lends read while its storage lives.
     [Fact]

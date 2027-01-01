@@ -357,8 +357,7 @@ internal sealed partial class MirBorrows
         }
     }
 
-    // Whether a group's own slot lasts past a web that ends: another web has it in a list and its holder is live after the location, if only for its
-    // `drop` past the bound; or the location's own value takes the list that has it along.
+    // Whether a group's own slot lasts past a web that ends: another web has it in a list and a part of its local is live after the location; or the location's own value takes the list that has it along.
     private bool Lasts(int slot, int ended)
     {
         for (var entry = this.leaders[slot]; entry >= 0; entry = this.leaderEntries[(2 * entry) + 1])
@@ -366,8 +365,7 @@ internal sealed partial class MirBorrows
             var web = this.leaderEntries[2 * entry];
             var local = this.webLocal[web];
             this.Work++;
-            if (web != ended && (this.IsLive(this.holders[local]) || (this.dropHolders[local] is >= 0 and var drop && this.IsLive(drop))) &&
-                this.WebAfter(local) == web)
+            if (web != ended && this.IsLive(local) && this.WebAfter(local) == web)
             {
                 return true;
             }

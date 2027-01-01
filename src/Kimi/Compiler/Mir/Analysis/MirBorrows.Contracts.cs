@@ -303,15 +303,30 @@ internal sealed partial class MirBorrows
         for (var start = 0; start < row.Unseen.Length;)
         {
             var group = row.Unseen.Slice(start, words);
+            var name = row.Unseen[start + size - 1];
             this.groupEnds.Clear();
             this.GatherGroup(group);
-            foreach (var node in this.meeting)
+            for (var i = 0; name == 0 && i < this.meeting.Count; i++)
             {
-                this.AddGroupEnds(node, this.groupEnds.Count, nodes[node], behind);
+                this.AddGroupEnds(this.meeting[i], this.groupEnds.Count, nodes[this.meeting[i]], behind);
+            }
+
+            if (name > 0)
+            {
+                // One answer for all that lead to the name; any, where it is none of this body nor of one around it.
+                var asked = this.contracts.Names[(int)name];
+                if (types.IsCalleeOrigin(asked, null, this.body.Key.Body))
+                {
+                    this.groupEnds.Add((this.meeting[0], 0, null));
+                }
+                else
+                {
+                    this.AddGiven(this.meeting[0], 0, asked);
+                }
             }
 
             var first = start;
-            for (; start < row.Unseen.Length && row.Unseen.Slice(start, words).SequenceEqual(group); start += size)
+            for (; start < row.Unseen.Length && row.Unseen.Slice(start, words).SequenceEqual(group) && row.Unseen[start + size - 1] == name; start += size)
             {
                 var taker = (short)~((start - first) / size);
                 this.GatherGroup(row.Unseen.Slice(start + words, words));
@@ -334,7 +349,11 @@ internal sealed partial class MirBorrows
             this.origins.Reaches(CollectionsMarshal.AsSpan(this.groupEnds), site, this.groupPairs);
             foreach (var (from, to) in this.groupPairs)
             {
-                this.AddUnseenPairs((short)from, row, first + (~to * size));
+                this.GatherGroup(group);
+                for (var i = 0; i < (name == 0 ? 1 : this.meeting.Count); i++)
+                {
+                    this.AddUnseenPairs(name == 0 ? (short)from : this.meeting[i], row, first + (~to * size));
+                }
             }
         }
 

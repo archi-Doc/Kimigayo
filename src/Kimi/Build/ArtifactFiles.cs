@@ -33,7 +33,7 @@ internal static class ArtifactFiles
                 File.Move(source, destination, overwrite: true);
                 return;
             }
-            catch (Exception ex) when (delay <= ReplaceDelayLimitMilliseconds && IsTransientReplaceFailure(ex) && !Directory.Exists(destination))
+            catch (Exception ex) when (delay <= ReplaceDelayLimitMilliseconds && FileFailures.IsTransientReplaceFailure(ex) && !Directory.Exists(destination))
             {
                 Thread.Sleep(delay);
             }
@@ -133,7 +133,4 @@ internal static class ArtifactFiles
             throw new InvalidDataException("Paths must be nonempty file/directory names, without embedded linker options.");
         }
     }
-
-    // An access denial or a sharing failure; a missing source or directory is not transient.
-    private static bool IsTransientReplaceFailure(Exception ex) => ex is UnauthorizedAccessException || FileFailures.IsSharingFailure(ex);
 }

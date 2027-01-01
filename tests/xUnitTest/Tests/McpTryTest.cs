@@ -177,7 +177,7 @@ public sealed partial class McpTryTest : IDisposable
         var (first, firstText) = await client.TryAsync(new { project = "App" });
         Assert.True(first.GetProperty("accepted").GetBoolean());
         Assert.False(first.TryGetProperty("changed", out _));
-        Assert.DoesNotContain("CHANGED", firstText, StringComparison.Ordinal);
+        Assert.Contains("\nCHANGED on the disk: not known, since no earlier answer about this project is remembered to compare with.\n", firstText, StringComparison.Ordinal); // Its absence would read as "nothing changed".
 
         this.Write("App/main.kimi", Broken + Valid);
         this.Write("App/new.kimi", "func three() -> i32 => 3\n");
@@ -430,7 +430,7 @@ public sealed partial class McpTryTest : IDisposable
         Assert.Equal(
             """
             REJECTED: 3 errors, 0 warnings.
-            State #1: the files on the disk now.
+            Answer 2. State #1: the files on the disk now.
             Project C:/work/App/App.kimiproj, target x86_64-pc-windows-msvc, Debug false. Files are named from C:/work/App.
             Product: rejected, 2 errors, 0 warnings.
             Test: rejected, 3 errors, 0 warnings.
@@ -491,7 +491,7 @@ public sealed partial class McpTryTest : IDisposable
         Assert.Equal(
             """
             NOT ACCEPTED (Blocked): for a unit marked Blocked below, an input or the configuration could not be established, so that unit was not checked. 1 error, 0 warnings.
-            State #1: the files on the disk now.
+            Answer 1. State #1: the files on the disk now.
             Project C:/work/App/App.kimiproj, no target, Debug false. Files are named from C:/work/App.
             Product: Blocked, 1 error, 0 warnings.
             Tests: whether the project has any is not known.
@@ -501,6 +501,8 @@ public sealed partial class McpTryTest : IDisposable
             - Debug true. Whether it selects other code is not known.
             - Nothing was built or run.
             Looked for projects that use this one below C:/work (without bin, obj, links and names that begin with '.'), to the end: 1 project file looked at.
+
+            CHANGED on the disk: not known, since no earlier answer about this project is remembered to compare with.
 
             DIAGNOSTICS (1):
             1. error ProjectPreparationFailed_Kd, Input, in Product

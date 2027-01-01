@@ -116,6 +116,42 @@ internal sealed class Session(SourceIdentity input)
         return (changes, this.KeptOr(Snapshot.Close(this.kimigayo, input, key => states.GetValueOrDefault(key) ?? @base.Read(key))));
     }
 
+    /// <summary>Brings the documents that differ between two states from the one to the other on the disk (settled design 6.4): all of them, or none where one stands
+    /// otherwise than in the first state or than the client knew it, may not be written, or is in use. Then the disk is read again. Nothing else of this server writes a source.</summary>
+    /// <param name="from">The state from which the candidate was made.</param>
+    /// <param name="candidate">The state that the documents are to have.</param>
+    /// <param name="known">Gives the state in which the client last knew a document; null for none.</param>
+    /// <param name="writer">Makes the writer of a document, for tests; null for the disk's.</param>
+    /// <param name="cancellationToken">Cancels it until the first document is written; from there on the call goes on to its end and throws nothing.</param>
+    /// <returns>What became of each document, and the state read last, which is Current.</returns>
+    /// <exception cref="OperationCanceledException">It was cancelled; nothing is written.</exception>
+    public Application Apply(Snapshot from, Snapshot candidate, Func<SourceIdentity, InputState?> known, Func<string, InputState, InputState, DiskWriter>? writer, CancellationToken cancellationToken)
+    {
+        var standing = this.Take();
+        var plan = ApplyPlan.Decide(from, candidate, standing.StateOf, known);
+        if (!plan.Allow(this.SourcesOf(standing)) || plan.Documents.All(static x => x.Decision == ApplyDecision.Already))
+        {
+            return new(plan.Documents, false, standing);
+        }
+
+        var begun = plan.Write(writer, cancellationToken);
+        try
+        {
+            standing = this.Take();
+        }
+        catch (Exception ex) when (begun)
+        {
+            return new(plan.Documents, true, null, ex);
+        }
+
+        // Where nothing was written, what kept it from that may have changed more than one document: each is told as it stands now, with what its writer met.
+        return new(
+            Array.Exists(plan.Documents, static x => x.Written) ? plan.Documents :
+                [.. ApplyPlan.Decide(from, candidate, standing.StateOf, known).Documents.Zip(plan.Documents, static (x, y) => y with { Standing = x.Standing, Decision = x.Decision })],
+            begun,
+            standing);
+    }
+
     /// <summary>Gives the changes that make one state of the project from another, whatever lies between the two.</summary>
     /// <param name="before">The state that is changed.</param>
     /// <param name="after">The state that the changes make: <see cref="Prepare"/> with each as a <see cref="DocumentEdit.Put"/> gives its identity.</param>

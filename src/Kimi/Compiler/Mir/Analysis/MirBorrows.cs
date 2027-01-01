@@ -15,7 +15,7 @@
 //   that an exclusive position leads to), Relations (where a Loan goes on to while a relation lasts);
 // - what a location does with them: Solve (the view's loop), Loans (what it issues), Deliveries and Contracts (the graph of each body that runs
 //   there, a CallFlow), Carrying (the transfer), Endings (what a destruction in place ends);
-// - what a check meets: Holders and Liveness (who is live), Readings (the slots of a holder), Accesses, Activations and Effects (what the location
+// - what a check meets: Liveness (which parts are live), Parts (what a part's bit stands for), Readings (the slots of a holder), Accesses, Activations and Effects (what the location
 //   does to a Place), CheckSets and Candidates (the Loans met), Checks (whether two conflict), Defaults (a default template's own rules), Locations
 //   (the driver of these);
 // - what is recorded: Causes (rule W), Witnesses and Reports.
@@ -33,10 +33,10 @@ namespace Kimi.Compiler.Mir;
 /// <param name="moves">The move paths, built for the body.</param>
 /// <param name="cases">The Semantics case views, a view of the body selected.</param>
 /// <param name="effects">A4, whose last run's key rows the effect rule reads.</param>
-/// <param name="init">A1, which says where a part that a Drop observes may be (MirBorrows.Holders).</param>
+/// <param name="init">A1, which says where a part that a Drop observes may be (MirBorrows.Liveness).</param>
 internal sealed partial class MirBorrows(TyCtxt types, MirDataflow flow, MirMoveData moves, MirCases cases, MirEffects effects, MirInit init)
 {
-    private const int Escaped = 0; // E's slot, spot and holder: the storage that the caller sees.
+    private const int Escaped = 0; // E's slot and spot: the storage that the caller sees.
     private const int Markers = 0; // The element of local 0's marker: local L's is Markers + L, which its role decides (Marker).
 
     private readonly MirLoanSets sets = new();

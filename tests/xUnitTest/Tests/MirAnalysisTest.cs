@@ -768,8 +768,8 @@ public sealed class MirAnalysisTest
 
     // R5-M23, R4-M71, DIAGNOSTICS rule 1: each recording rule names the requirement it judged, beside its code, and the body whose views
     // number its problem's views: A1's uses, Moves without a Move Path and second initializations of a let, A2's incomplete layer at a
-    // Drop, A3's falling failure body, and A5's Loan conflicts, its depth limit (a destruction past the walk's bound; R4-M153) and its
-    // effect rule, which the driver gives A4's keys (R4-M92), the body they analyze; A4's obligations as Binding's row carries them (a
+    // Drop, A3's falling failure body and its static with a `drop`, and A5's Loan conflicts, its depth limit (a destruction past the walk's
+    // bound; R4-M153) and its effect rule, which the driver gives A4's keys (R4-M92), the body they analyze; A4's obligations as Binding's row carries them (a
     // conformance, a virtual function, a Callable binding, a platform member) and its depth limit none, since they lie at Binding's
     // rows. One exact list pins each site's requirement, code, subject and body, so two sites of one code cannot swap requirements, which
     // EachRequirementHasItsA6Rows, reading pairs, would pass (Z21). The storage limits need large bodies: A5ChecksTheViewsA1Completed has
@@ -781,7 +781,8 @@ public sealed class MirAnalysisTest
         var program = c.BuildMir();
         Assert.Equal(
             [
-                "ControlFlow RequireFallthrough_Kd () falls", "Ownership.CallableEffectBound UnsatisfiedEffectBound_Kd noisy -",
+                "ControlFlow RequireFallthrough_Kd () falls", "ControlFlow StaticNotDestroyed_Kd public var tally: Tally = Tally.init() tally",
+                "Ownership.CallableEffectBound UnsatisfiedEffectBound_Kd noisy -",
                 "Ownership.ComparisonLoanConflict ComparisonLoanConflict_Kd tally = Tally.init() effect",
                 "Ownership.ComparisonLoanConflict ComparisonLoanConflict_Kd x = 2 conflict",
                 "Ownership.DepthLimit OwnershipDepthLimit_Kd Nest<ref{origin a}/i32> deep", "Ownership.DepthLimit OwnershipDepthLimit_Kd Self is Store -",
@@ -1255,19 +1256,23 @@ public sealed class MirAnalysisTest
         Assert.Equal(sites, MirBuildTest.Sites(c, problems.All[index].Subject, facts.Select(static x => x.Site)));
     }
 
-    // V16: A3 on a body it judged before allocates nothing: its walk and the report keep their storage.
+    // V16: A3 on a body it judged before allocates nothing, a static's too: its walks and the report keep their storage.
     [Trait("Purpose", "Allocation")]
     [Fact]
     public void AWarmLintRunAllocatesNothing()
     {
-        var body = MirBuildTest.Compile(RequireEnds(8)).BuildMir().Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "nest");
-        var (lints, report) = (new MirLints(new MirReach()), new MirReport());
+        var c = MirBuildTest.Compile(RequireEnds(8) + "struct Held\n    public init() => ()\n    drop => ()\ngroup Kept\n    public let held: Array<(i32, Held)> = []\n");
+        var bodies = c.BuildMir().Bodies.ToArray().Where(static x => x.Key.Decl?.Name is "nest" or "held").ToArray();
+        var (lints, report) = (new MirLints(c.Types, new MirReach()), new MirReport());
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {
             report.Clear();
-            lints.Run(body, report);
+            foreach (var body in bodies)
+            {
+                lints.Run(body, report);
+            }
         }));
-        Assert.Equal(8, report.All.Length);
+        Assert.Equal(9, report.All.Length);
     }
 
     // The arena workload (A5ChecksTheViewsA1Completed, OwnershipStorageLimitTest.TheMirsArenaLimitPublishesBesideIndependentErrors):

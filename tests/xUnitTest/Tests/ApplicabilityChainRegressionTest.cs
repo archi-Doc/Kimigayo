@@ -459,7 +459,8 @@ public partial class ApplicabilityChainRegressionTest
     }
 
     // SPEC 10.8: a literal at the original stands at the layer that the binder's sources form over its target, so where another argument
-    // gives `s = ref` it is a borrowed temporary there, in every order of the declaration; it still fits the target alone.
+    // gives `s = ref` it is a borrowed temporary there, in every order of the declaration; it still fits the target alone. A literal of several
+    // parts does as a number does, its parts at the places of the target (4.3.1), and so does one at `s/V`, whose V it binds.
     [Theory]
     [InlineData("typed", "5, k, r", true)]
     [InlineData("other-target", "5, l, r", true)]
@@ -470,11 +471,25 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("typed-reference", "r, k, r", true)]
     [InlineData("typed-owner", "k, k, r", false)]
     [InlineData("other-semantics", "r, k, l", false)]
+    [InlineData("pair", "(5,6), t, r", true)]
+    [InlineData("pair-part", "(k,6), t, r", true)]
+    [InlineData("pair-of-parts", "(k,k), t, r", true)]
+    [InlineData("pair-literals", "(5,6), (5,6), r", true)]
+    [InlineData("pair-owner", "(5,6), t, k", true)]
+    [InlineData("pair-width", "(l,6), t, r", false)]
+    [InlineData("pair-length", "(5,6,7), t, r", false)]
+    [InlineData("pair-stored", "t, t, r", false)]
+    [InlineData("row", "[5,6], f, r", true)]
+    [InlineData("row-length", "[5,6,7], f, r", false)]
+    [InlineData("application", "r, k, (5,6)", true)]
+    [InlineData("application-owner", "5, l, [5,6]", true)]
+    [InlineData("application-of-parts", "r, k, (k,k)", true)]
+    [InlineData("application-stored", "r, k, t", false)]
     public void ALiteralAtAnOriginalStandsAtTheLayerThatAnotherArgumentGives(string form, string arguments, bool valid)
     {
         string[] parameters = ["a: s/T", "b: T", "c: s/V"];
         var parts = arguments.Split(", ");
-        var typed = OnePlace.Replace("d: bool,", "d: bool, k: i32, l: i64, r: ref/i32,");
+        var typed = OnePlace.Replace("d: bool,", "d: bool, k: i32, l: i64, r: ref/i32, t: (i32, i32), f: [2 of i32],");
         foreach (var (a, b, c) in new[] { (0, 1, 2), (0, 2, 1), (1, 0, 2), (1, 2, 0), (2, 0, 1), (2, 1, 0) })
         {
             var statement = $"let z = split({parts[a]}, {parts[b]}, {parts[c]})";
@@ -483,15 +498,88 @@ public partial class ApplicabilityChainRegressionTest
         }
     }
 
+    // SPEC 10.8 (Semantics): where nothing else fixes the target, of `s/T` or of `s/V`, a literal gives it, and is no evidence of `s`, whether its parts
+    // have Types of their own or take their defaults: under `s = ref` it is a temporary. A stored value is evidence of both.
+    [Theory]
+    [InlineData("waiting", "(5, 6)", "")]
+    [InlineData("waiting-part", "(k, 6)", "")]
+    [InlineData("waiting-row", "[5, 6]", "")]
+    [InlineData("split-range", "0..k", "")]
+    [InlineData("parts", "(k, k)", "")]
+    [InlineData("parts-of-a-row", "[k, k]", "")]
+    [InlineData("parts-in-a-choice", "if c => (k, k) else => (5, 6)", "")]
+    [InlineData("stored", "t", "NoApplicableOverload_Kd: ")]
+    [InlineData("empty", "[]", "UnboundTypeArgument_Kd: ")]
+    public void ALiteralAtAnOpenPairLayerGivesItsTargetAlone(string form, string literal, string record)
+    {
+        var typed = "func look<s/T, V>(a: s/T, b: s/V) -> i32\n    s is owner or ref\n    return 1\n" + OnePlace.Replace("d: bool,", "d: bool, k: i32, r: ref/i32, t: (i32, i32),");
+        foreach (var statement in new[] { $"let z = look({literal}, r)", $"let z = look(r, {literal})" })
+        {
+            CompilationTestHelper.AssertRecordsAtLines(form, typed + $"    {statement}\n    return 0\n()", record.Length == 0 ? record : record + statement);
+        }
+    }
+
+    // SPEC 10.8 (Semantics), 10.2.2 item 2: where no other argument tells `s`, a literal with a typed part at every place makes it `owner`, so that two
+    // functions are compared there; for any other the expected result comes first, and what is lent so ends with the statement (3.6).
+    [Theory]
+    [InlineData("(5, 6)", false)]
+    [InlineData("(k, 6)", false)]
+    [InlineData("(k, k)", true)]
+    public void ALiteralOfTypedPartsAloneMakesAPairLayerAnOwner(string literal, bool owner)
+    {
+        const string Declarations = "func tag<s/T>(x: s/T) -> Option<s/T>\n    s is owner or ref\n    return .Some(x@move)\nfunc read<T>(x: ref/T) -> i32 => 1\n" +
+            "func pick<s/T, X>(a: s/T, k: Array<X>, x: X) -> i32\n    s is owner or ref\n    return 1\nfunc pick<s/T, X>(a: s/T, k: Array<i32>, x: X, z: i32 = 0) -> i32\n    s is owner or ref\n    return 2\n" +
+            "func t(k: i32) -> i32\n    let row = [k]\n";
+        string lent = $"let z: Option<ref/(i32, i32)> = tag({literal})", picked = $"let z = pick({literal}, row@move, k)";
+        Check(lent, owner ? $"NoApplicableOverload_Kd: {lent}" : string.Empty);
+        Check($"{lent}\n    _ = read(z@ref)", owner ? $"NoApplicableOverload_Kd: {lent}" : $"ComparisonLoanConflict_Kd: {lent}");
+        Check($"let z: Option<(i32, i32)> = tag({literal})\n    _ = read(z@ref)", string.Empty);
+        Check(picked, owner ? string.Empty : $"AmbiguousBinding_Kd: {picked}");
+
+        void Check(string statements, string records) => CompilationTestHelper.AssertRecordsAtLines(literal, Declarations + $"    {statements}\n    return 0\n()", records);
+    }
+
+    // SPEC 10.2.2 item 1, 10.5.1 paragraph 2, 4.3.1 Places (PLAN G2077): at `ref/T` a lent value binds T, and a list, Tuple or empty literal beside it is
+    // checked at that T: a temporary, lent for the call, in every order and in every literal that holds both. What the call gives back ends with the
+    // temporary (3.6), and the Origins of T are those of both (10.8 Solving).
+    [Theory]
+    [InlineData("list", "let z = rows([lent, [1, 2]])", "")]
+    [InlineData("list-first", "let z = rows([[1, 2], lent])", "")]
+    [InlineData("list-between", "let z = rows([lent, [1], lent, [m, 2]])", "")]
+    [InlineData("list-empty", "let z = rows([lent, []])", "")]
+    [InlineData("list-of-parts", "let z = rows([lent, [m, m]])", "")]
+    [InlineData("list-choice", "let z = rows([lent, if c => [1] else => [2, 3]])", "")]
+    [InlineData("list-width", "let z = rows([lent, [1, n]])", "NoApplicableOverload_Kd: let z = rows([lent, [1, n]])")]
+    [InlineData("list-string", "let z = rows([lent, [\"a\"]])", "NoApplicableOverload_Kd: let z = rows([lent, [\"a\"]])")]
+    [InlineData("list-pair", "let z = rows([lent, (1, 2)])", "NoApplicableOverload_Kd: let z = rows([lent, (1, 2)])")]
+    [InlineData("array", "let z = read(last([pair, (1, 2)]))", "")]
+    [InlineData("array-kept", "let z = last([pair, (1, 2)])\n    _ = read(z)", "ComparisonLoanConflict_Kd: let z = last([pair, (1, 2)])")]
+    [InlineData("dictionary", "let z = named([\"a\": pair, \"b\": (1, 2)])", "")]
+    [InlineData("dictionary-length", "let z = named([\"a\": pair, \"b\": (1, 2, 3)])", "NoApplicableOverload_Kd: let z = named([\"a\": pair, \"b\": (1, 2, 3)])")]
+    [InlineData("origin", "var v = 1\n    let z = part([held, (v@ref, 2)])\n    _ = read(z@ref)\n    v = 2", "")]
+    [InlineData("origin-written", "var v = 1\n    let z = part([held, (v@ref, 2)])\n    v = 2\n    _ = read(z@ref)", "ComparisonLoanConflict_Kd: v = 2")]
+    [InlineData("origin-first-written", "var v = 1\n    let z = part([(v@ref, 2), held])\n    v = 2\n    _ = read(z@ref)", "ComparisonLoanConflict_Kd: v = 2")]
+    [InlineData("origin-original", "var v = 1\n    let z = both(held, (v@ref, 2))\n    _ = read(z@ref)\n    v = 2", "")]
+    [InlineData("origin-original-written", "var v = 1\n    let z = both(held, (v@ref, 2))\n    v = 2\n    _ = read(z@ref)", "ComparisonLoanConflict_Kd: v = 2")]
+    public void ALiteralBesideALentValueOfItsTypeIsLentAtTheTypeThatItBinds(string form, string statements, string records)
+    {
+        const string Declarations = "func rows<T>(x: Array<ref/T>) -> i32 => 1\nfunc last<T>(x: [2 of ref{origin a}/T]) -> ref{a}/T => x[1]\nfunc named<T>(x: Dictionary<string, ref/T>) -> i32 => 1\n" +
+            "func part<T>(x: [2 of ref/T]) -> Option<T> => .None\nfunc both<s/T>(a: s/T, b: s/T) -> Option<T>\n    s is owner or ref\n    return .None\nfunc read<T>(x: ref/T) -> i32 => 1\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, Declarations + $"func t(c: bool, m: i32, n: i64, lent: ref/Array<i32>, pair: ref/(i32, i32), held: ref/(ref/i32, i32)) -> i32\n    {statements}\n    return 0\n()", records);
+    }
+
     // SPEC 10.2 Temporaries, 3.6: the temporary that such a literal lends ends with its statement, so a result that keeps the layer is
     // refused where it is used later; the place of a reference goes on.
     [Theory]
     [InlineData("literal", "let z = keep(5, k, j)", true)]
+    [InlineData("pair", "let z = keep((5, 6), t, j)", true)]
+    [InlineData("application", "let z = give(j, (5, 6))", true)]
     [InlineData("reference", "let z = keep(r, k, j)", false)]
     public void TheTemporaryOfALiteralAtAnOriginalEndsWithItsStatement(string form, string statement, bool ended)
     {
-        const string Declarations = "func keep<s/T, V>(a: s/T, b: T, c: s/V) -> s/T\n    s is owner or ref\n    return a@move\nfunc look(v: ref/i32) -> i32 => 1\n";
-        var typed = OnePlace.Replace("d: bool,", "d: bool, k: i32, r: ref/i32, j: ref/u8,");
+        const string Declarations = "func keep<s/T, V>(a: s/T, b: T, c: s/V) -> s/T\n    s is owner or ref\n    return a@move\n" +
+            "func give<s/T, V>(a: s/T, b: s{origin o}/V) -> s{o}/V\n    s is owner or ref\n    return b@move\nfunc look<W>(v: ref/W) -> i32 => 1\n";
+        var typed = OnePlace.Replace("d: bool,", "d: bool, k: i32, r: ref/i32, j: ref/u8, t: (i32, i32),");
         CompilationTestHelper.AssertRecordsAtLines(form, Declarations + typed + $"    {statement}\n    return look(z)\n()", ended ? $"ComparisonLoanConflict_Kd: {statement}" : string.Empty);
     }
 
