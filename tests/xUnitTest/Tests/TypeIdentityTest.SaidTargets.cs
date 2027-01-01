@@ -36,30 +36,30 @@ public partial class TypeIdentityTest
         }
     }
 
-    // The use needs what is said, and of this pair; a clause of the scope that says otherwise is contradictory evidence by every name.
+    // The use needs what is said, and of this pair; a clause of the scope that says otherwise is contradictory evidence. Every name has the record of `s/U`.
     [Theory]
-    [InlineData("U is i32", "let y: i32 = u@follow + 1", "U is string")]
-    [InlineData("U is Tag", "let y = u.tag()", "U is Plain")]
-    [InlineData("U is Copy", "let y: U = u@follow", "U is string")]
-    [InlineData("U is Owned", "let y: Option<ref{static}/U> = .None", null)]
-    [InlineData("U is V", "let y: ref/V = u", null)]
-    [InlineData("U is Option<V>", "let y: ref/Option<V> = u", "U is Plain")]
-    public void WhatIsSaidOfATargetIsSaidOfNoOther(string said, string use, string? other)
+    [InlineData("U is i32", "let y: i32 = u@follow + 1", "UnprovenConstraint_Kd", "U is string")]
+    [InlineData("U is Tag", "let y = u.tag()", "UnresolvedBinding_Kd", "U is Plain")]
+    [InlineData("U is Copy", "let y: U = u@follow", "TransferRequired_Kd", "U is string")]
+    [InlineData("U is Owned", "let y: Option<ref{static}/U> = .None", "UnprovenOriginRelation_Kd", null)]
+    [InlineData("U is V", "let y: ref/V = u", "TypeMismatch_Kd", null)]
+    [InlineData("U is Option<V>", "let y: ref/Option<V> = u", "TypeMismatch_Kd", "U is Plain")]
+    public void WhatIsSaidOfATargetIsSaidOfNoOther(string said, string use, string code, string? other)
     {
         foreach (var (name, clauses) in SaidNames)
         {
             var none = Said(string.Empty, name, clauses, use);
-            Assert.NotEqual((none, string.Empty), (none, SaidCodes(none)));
+            Assert.Equal((none, code), (none, SaidCodes(none)));
             if (name != "Self.Item")
             {
                 var apart = Said($"    {said}\n", name.Replace("s/U", "t/N", StringComparison.Ordinal), clauses.Replace("s/U", "t/N", StringComparison.Ordinal), use);
-                Assert.NotEqual((apart, string.Empty), (apart, SaidCodes(apart)));
+                Assert.Equal((apart, code), (apart, SaidCodes(apart)));
             }
 
             if (other is not null)
             {
                 var both = Said($"    {said}\n", name, clauses, "return", $"{other}\n");
-                Assert.NotEqual((both, string.Empty), (both, SaidCodes(both)));
+                Assert.Equal((both, "InvalidConstraint_Kd"), (both, SaidCodes(both)));
             }
         }
     }
