@@ -352,7 +352,6 @@ UnwrapParentheses is restricted to Parsing and Binding.
     covers this Type's rows" is read by both walks (PLAN G3330); L1's located `Unsupported_Kd` at a formation root held before `PublishFormations`
     (BindType), removed with PLAN G2182.
   - PLAN G2677's (DECISIONS R7-M553): `EvidenceWay.Kept`, `EvidenceNode.Kept` and `HasEvidence` (`Binding.Retention.cs`), removed by the second unit that PLAN G2677 states.
-  - R7-M604's: the two rows of `OweStatement` (`Binding.Indexers.cs`) for the well-formedness of `Key` and `Element`, removed by PLAN G2242 (g) in the phase of repairs, since that moves acceptance (`artifacts/units/r7-exit/gate.md`, 7).
   - What R7 left to the phase of repairs, each a second arrangement beside the one that stays: a use's own proof of a declared signature (`Binding.FormSignature`'s second computing; PLAN G375, G382; DECISIONS Q37); the formation step's Origin part, `CheckTypeOriginRelations` (PLAN G1459; DECISIONS Q39); `RecordRefuted`, a refuted part's record beside the check's own (PLAN G1842; DECISIONS Q41).
   - Q-1575's run without names (`MirBorrows.naming`, `[Transitional("PLAN G3360")]`; `Mir/Analysis/MirBorrows.Solve.cs`): the first of a view's two runs, for a call whose projection names Origins; it goes when the origin judge has the relations of SPEC 15.6.4 that the head of `MirBorrows.Outliving.cs` names.
 

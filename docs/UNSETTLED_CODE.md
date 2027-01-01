@@ -3967,3 +3967,8 @@ public func main()
 - **Today:** `OwnershipDepthLimit_Kd`; accepted until Q-1811 (W-787).
 - **Cause:** a walk that ends at 32 levels says so now (PLAN G4355 was harm by the same silence).
 - **Why it is not fixed:** far too deep, no harm. (Q-1811, 2027-01-01)
+
+## UC319 A Debug compiler ends at an index whose conformance only the body's own premise states
+
+- **Program:** `func rd<S>(s: ref/S, r: ref{origin u}/i32) -> ref{static}/i32` with `S is W<J{u}>{u}` and `S is Indexable<i32>`, `return s[0].1` (`artifacts/units/joint3/owe/now/{rd-alone-v,rd-call-v}`, and the valid body of `rd-call-i`). Right by SPEC: accepted, and `rd-call-i` refused at its caller; a Release compiler does both. A Debug compiler says `CheckFaulted_Kd`. Cause: the element's Type rests on `u outlives static`, which the premise assumes and no row of the body states, so the Debug check of value flows (`MirOrigins.Covered`) finds no relation. No accepted program rests on that check.
+- **Why it is not fixed:** nobody writes the form, no harm. Before Q-1940 both compilers refused the program. It would need that a premise which states a conformance gives the body that conformance's Origin conditions; the same gap refuses `return r` there (`artifacts/units/g3060/x/p/ps-ret-v`, on every dev). (Q-1940, 2027-01-01)
