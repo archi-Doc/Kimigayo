@@ -2,6 +2,7 @@
 
 using Kimi.Checking;
 using Kimi.Compiler;
+using Kimi.Compiler.Lexing;
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
 
@@ -103,7 +104,7 @@ internal sealed record OutlineEntry(string File)
 internal sealed record WrittenPlace(DeclarationPlaces.Listing[] In, SourceIdentity? Document, DeclarationPlaces.Named? Declaration)
 {
     /// <summary>Gets a value indicating whether the place holds declarations, as the project, a source and a container do, so that one who names it asks for these first.</summary>
-    public bool IsOutlined => this.Declaration is null or { Introducer: "group" or "rootgroup" or "struct" or "enum" or "contract" };
+    public bool IsOutlined => this.Declaration?.Written.Introducer is null or TokenKind.Group or TokenKind.RootGroup or TokenKind.Struct or TokenKind.Enum or TokenKind.Contract;
 }
 
 /// <summary>Whole lines of a source.</summary>
@@ -268,7 +269,7 @@ internal sealed class WrittenProject(Kimigayo kimigayo, Snapshot snapshot, Edita
         var (name, inDocument) = this.places.NameOf(one, this.All);
         string[] comment = written.Comment.Length == 0 || detail == OutlineDetail.Minimal ? [] : [.. TextEdits.Lines(Cut(written.Comment)).Select(static x => x.TrimStart()[3..]).Select(static x => x is [' ', ..] ? x[1..] : x)];
         var (shown, left) = comment is [] ? (null, 0) : detail == OutlineDetail.Full ? TextEdits.FirstLines(string.Join('\n', comment), int.MaxValue, MaximumComment, 0) : (comment[0], comment.Length - 1);
-        var (signature, first) = (Written(SourceSpan.FromBounds(written.Header, written.SignatureEnd)).Split('\n'), written.Guessed || one.Introducer is "let" or "var");
+        var (signature, first) = (Written(SourceSpan.FromBounds(written.Header, written.SignatureEnd)).Split('\n'), written.Guessed || written.Introducer is TokenKind.Let or TokenKind.Var);
         return new(one.In.File.Value)
         {
             ForTests = this.IsForTests(one.In.File) ? true : null,
@@ -279,13 +280,13 @@ internal sealed class WrittenProject(Kimigayo kimigayo, Snapshot snapshot, Edita
             Path = name is null ? one.Called : null,
             Access = written.Access switch
             {
-                ModifierKind.NoModifier => one.Introducer == "rootgroup" ? null : "private",
-                null => one is { Depth: 0, Introducer: "func" } ? "document-local" : null,
+                ModifierKind.NoModifier => written.Introducer == TokenKind.RootGroup ? null : "private",
+                null => one.Depth == 0 && written.Introducer == TokenKind.Func ? "document-local" : null,
                 { } word => Cut(SourceSpan.FromBounds(written.Header, written.Name.Start)).Contains(word.ToText(), StringComparison.Ordinal) ? null : word.ToText(),
             },
             Premise = one.Premise is { } premise ? DiagnosticText.Bound(Written(SourceSpan.FromBounds(premise.Start, premise.End)), MaximumClause).Text : null,
             Inside = closed && one.Inside != 0 ? one.Inside : null,
-            NoInit = one.Introducer == "struct" && (!closed || one.Inside == 0) && !one.In.Items.Exists(x => x.Outer == one && x.Name == "init") ? true : null,
+            NoInit = written.Introducer == TokenKind.Struct && (!closed || one.Inside == 0) && !one.In.Items.Exists(x => x.Outer == one && x.Name == "init") ? true : null,
             Excluded = this.ExcludedOf(one.In)?.At(written.Header) is { } part ? Of(text, part) : null,
             Guessed = written.Guessed ? true : null,
             Comment = shown?.TrimEnd('\n'),

@@ -452,9 +452,6 @@ internal sealed partial class DeclarationPlaces(Kimigayo kimigayo, Snapshot snap
         /// <summary>Gets the whole path as an answer writes it.</summary>
         public string Called => Shown(string.Concat(path));
 
-        /// <summary>Gets the word before its Name, which says what it is, such as <c>struct</c> or <c>func</c>; empty where its Name stands first, as that of a Case.</summary>
-        public string Introducer => Plain(list.Text!.SourceText[written.Header..written.Name.Start]).Split(' ')[^1];
-
         /// <summary>Gets the head of the block in which it stands, if it holds under that premise alone (SPEC 8.8.1).</summary>
         public WrittenClause? Premise
             => outer is null ? null : Array.Find(outer.Written.Clauses, x => x.End <= written.Start && written.End <= x.BlockEnd) is { End: not 0 } clause ? clause : outer.Premise;
