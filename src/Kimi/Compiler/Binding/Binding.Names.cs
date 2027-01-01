@@ -239,6 +239,6 @@ public sealed partial class Binding
             }
         }
 
-        return (node is MemberAccessKoto || symbol.Property is not null ? this.MemberRead(node, symbol, scope) : symbol.Type) is { } read ? Complete(node, read) : this.CompleteUntyped(node, this.UntypedSource(symbol));
+        return (node is MemberAccessKoto || symbol.Property is not null ? this.MemberRead(node, symbol, scope) : this.ReadHeads(symbol.Type, scope)) is { } read ? Complete(node, read) : this.CompleteUntyped(node, this.UntypedSource(symbol));
     }
 }

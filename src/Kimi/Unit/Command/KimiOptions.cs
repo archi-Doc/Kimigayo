@@ -60,6 +60,7 @@ public class KimiOptions
         ("--Native", Kind.Value, [BuildCommand.Name], null, "<Name.link.json>"),
         ("--no-build", Kind.BareBoolean, [RunCommand.Name], null, null),
         ("--Report", Kind.Value, [ToolchainCommand.Name], null, "<path>"),
+        (CspCommand.Mcp, Kind.Flag, [CspCommand.Name], null, null),
         ("--list", Kind.Flag, Testing, null, null),
         ("--allow-empty", Kind.Flag, Testing, null, null),
         ("--no-parallel", Kind.Flag, Testing, null, null),

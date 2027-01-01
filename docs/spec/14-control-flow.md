@@ -399,18 +399,22 @@ A **whole-position Pattern** is a Wildcard, a Binding, `()` at a Unit position, 
 | --- | --- |
 | Any | one arm has a whole-position Pattern |
 | `bool` / Unit | `true` and `false` / `()` appear |
-| Enum | every Case has an arm whose payload elements are all whole-position |
+| Enum | each Case is covered: a Case with one payload element when the Patterns that its arms write at that element cover it by this table, any other Case when one of its arms has a whole-position Pattern at every payload element |
 | Tuple, integer, `char`, `string`, other | a whole-position Pattern; partial Patterns are not combined |
 
-Literals compare by fitted value (`0`, `-0` and `0x00` coincide). The `bool` rule applies only to a `bool` Subject, not to `.Some(true)` with `.Some(false)`.
+Literals compare by fitted value (`0`, `-0` and `0x00` coincide). The domain matched at a position is its Type past the reference layers that a structural Pattern selects there ([§14.8.1](#1481-patterns)). The payload element of a Case that has only one is judged like a Subject, at any depth: `.Some(true)` with `.Some(false)` covers `.Some` of an `Option<bool>` and of an `Option<ref/bool>`. What arms write at the elements of a Case with several payload elements, or of a Tuple, is never combined.
 
 A warning is required when one earlier unguarded Pattern contains a later Pattern: a Wildcard or Binding contains anything at its position; equal fitted Literals and Unit contain themselves; same-Case or equal-arity Tuple Patterns contain another when each child does. Binding names, `let`/`var` and grouping are ignored, the later arm may be guarded, and earlier arms are not combined. The warning never removes an arm from checking or result collection, and optional lints never change acceptance.
 
 ```kimi
-match flagOption          // Error: Some needs a whole-payload arm.
+match flagOption              // Valid: `true` and `false` cover the one element of Some.
     .Some(true) => 1
     .Some(false) => 0
     .None => -1
+match step                    // Error: `Move(bool, i32)` has two payload elements, so its arms are not combined.
+    .Move(true, _) => 1
+    .Move(false, _) => 0
+    .Stay => -1
 match r                       // r: Result<i32, Never>
     .Ok(let v) => use(v)
     .Err(_) => ()             // Still required.

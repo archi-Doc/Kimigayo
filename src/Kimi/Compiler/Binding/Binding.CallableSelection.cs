@@ -140,7 +140,7 @@ public sealed partial class Binding
                 var selected = this.SelectBest(evaluated.AsSpan(0, count), operations, stride);
                 if (selected >= 0)
                 {
-                    return this.BindValueCall(call, scope, in evaluated[selected], candidates[selected].Receiver, expected, null);
+                    return this.BindValueCall(call, scope, in evaluated[selected], candidates[selected].Receiver, expected);
                 }
 
                 if (applicable != 0)

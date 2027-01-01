@@ -1,0 +1,197 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Kimi.Checking;
+using Kimi.Csp;
+using Kimi.Diagnostics;
+
+#pragma warning disable SA1402 // The answer and its parts are one vocabulary.
+
+namespace Kimi.Mcp;
+
+/// <summary>What became of a file.</summary>
+internal enum FileChange : byte
+{
+    Changed,
+    Added,
+    Removed,
+}
+
+/// <summary>The answer of <c>try</c> to a request that was checked, whole or a part of it (<see cref="AnswerPage"/>); <c>try.output.schema.json</c>
+/// describes its members. A member that is null is left out.</summary>
+internal sealed record TryAnswer
+{
+    public AnswerPart? Part { get; init; }
+
+    public required bool Accepted { get; init; }
+
+    public required CheckOutcome Outcome { get; init; }
+
+    public required int Errors { get; init; }
+
+    public required int Warnings { get; init; }
+
+    public CheckedState State { get; init; }
+
+    public required string Project { get; init; }
+
+    public string? Target { get; init; }
+
+    public required bool Debug { get; init; }
+
+    public required UnitVerdict[] Units { get; init; }
+
+    public TestPresence? Tests { get; init; }
+
+    public StateName[]? Released { get; init; }
+
+    public required AnswerList<NotCheckedItem> NotChecked { get; init; }
+
+    public LookedBelow? LookedBelow { get; init; }
+
+    public required AnswerList<DiagnosticItem> Diagnostics { get; init; }
+
+    public AnswerList<ChangedItem>? Changed { get; init; }
+
+    public required AnswerList<FileItem> Files { get; init; }
+
+    /// <summary>Forms the whole answer of a check.</summary>
+    /// <param name="check">The check.</param>
+    /// <param name="project">The project.</param>
+    /// <param name="below">The other projects, or null where none can use this one.</param>
+    /// <param name="shown">The state that the answer compares with, its number and what differs from it; null for no comparison.</param>
+    /// <returns>The answer, without what the server's own state decides: the state's number, what is released and the requests that go on.</returns>
+    public static TryAnswer Create(SnapshotCheck check, SourceIdentity project, ProjectsBelow? below, (string Number, (string File, bool Was, bool Is)[] Changed)? shown)
+    {
+        var units = check.Document.Units;
+        var unit = units[0].Unit;
+        var folder = Path.GetDirectoryName(project.Value)!;
+        var diagnostics = Merge(units, folder);
+        return new()
+        {
+            Accepted = check.Document.Accepted,
+            Outcome = check.Document.Outcome,
+            Errors = Count(diagnostics.Select(static x => x.Severity), DiagnosticSeverity.Error),
+            Warnings = Count(diagnostics.Select(static x => x.Severity), DiagnosticSeverity.Warning),
+            Project = unit.Project,
+            Target = unit.Target.Length == 0 ? null : unit.Target,
+            Debug = unit.Debug,
+            Units = Array.ConvertAll(units, static x => new UnitVerdict(x.Unit.Mode, x.Outcome, x.Accepted, Count(x.Diagnostics.Select(static y => y.Severity), DiagnosticSeverity.Error), Count(x.Diagnostics.Select(static y => y.Severity), DiagnosticSeverity.Warning))),
+            Tests = check.Tests == TestPresence.Yes ? null : check.Tests,
+            NotChecked = AnswerList<NotCheckedItem>.Of(check.NotChecked(below?.UsersOf(project) ?? []).Select(static x => new NotCheckedItem(x.Kind, x.Kind == UncheckedKind.Project ? SourceIdentity.Spelling(x.Name!) : x.Name, x.Known ? null : false))),
+            LookedBelow = LookedBelow.Of(below),
+            Diagnostics = AnswerList<DiagnosticItem>.Of(diagnostics),
+            Changed = shown is not var (number, changed) ? null : AnswerList<ChangedItem>.Of(changed.Select(x => new ChangedItem(Name(x.File, folder), !x.Was ? FileChange.Added : x.Is ? FileChange.Changed : FileChange.Removed))) with { Since = number },
+            Files = AnswerList<FileItem>.Of(units.SelectMany(static x => x.Inputs.Select(y => (File: y, x.Unit.Mode))).GroupBy(static x => x.File.Path, SourceIdentity.PathComparer)
+                .Select(x => new FileItem(Name(x.Key, folder), x.First().File.Sha256, [.. x.Select(static y => y.Mode)]))),
+        };
+
+        static int Count(IEnumerable<DiagnosticSeverity> all, DiagnosticSeverity severity) => all.Count(x => x == severity);
+    }
+
+    // A file is named from the project's folder, one outside it whole.
+    internal static string Name(string path, string folder) => SourceIdentity.Spelling(path[SourceIdentity.Under(path, folder)..]);
+
+    // Two units' records are one entry where everything that is said is equal; the k-th equal one of a unit meets the k-th of the other, so none is lost.
+    private static List<DiagnosticItem> Merge(CheckUnitResult[] units, string folder)
+    {
+        var merged = new List<DiagnosticItem>();
+        var places = new Dictionary<(string Said, int Nth), int>();
+        foreach (var unit in units)
+        {
+            var seen = new Dictionary<string, int>();
+            foreach (var record in unit.Diagnostics)
+            {
+                var item = DiagnosticItem.Create(record, unit.Sources, folder);
+                var said = JsonSerializer.Serialize(item, McpJsonContext.Plain.DiagnosticItem);
+                var nth = seen[said] = seen.GetValueOrDefault(said) + 1;
+                if (places.TryAdd((said, nth), merged.Count))
+                {
+                    merged.Add(item);
+                }
+
+                var place = places[(said, nth)];
+                merged[place] = merged[place] with { Units = [.. merged[place].Units, unit.Unit.Mode] };
+            }
+        }
+
+        return merged;
+    }
+}
+
+internal sealed record AnswerPart(string From, TryArguments? Next);
+
+internal readonly record struct CheckedState(string Number, bool Now);
+
+internal readonly record struct StateName(string Project, string Number);
+
+internal readonly record struct UnitVerdict(CheckMode Mode, CheckOutcome Outcome, bool Accepted, int Errors, int Warnings);
+
+/// <summary>A list of an answer: always its whole number, and the entries that this part shows.</summary>
+/// <param name="Count">The whole number.</param>
+/// <param name="Items">The shown entries; null where this part does not show the list.</param>
+/// <param name="First">The number of the first shown entry, counted from 1; null for 1.</param>
+/// <param name="Since">The state that a list of changed files compares with.</param>
+/// <param name="Next">The request that shows the list, where no part shows it unasked.</param>
+/// <typeparam name="T">The entries' type.</typeparam>
+internal sealed record AnswerList<T>(int Count, T[]? Items, int? First = null, string? Since = null, TryArguments? Next = null)
+{
+    public static AnswerList<T> Of(IEnumerable<T> items)
+    {
+        T[] all = [.. items];
+        return new(all.Length, all);
+    }
+}
+
+internal readonly record struct NotCheckedItem(UncheckedKind What, string? Name, bool? Known);
+
+internal readonly record struct ChangedItem(string File, FileChange Change);
+
+internal readonly record struct FileItem(string File, string Sha256, CheckMode[] Units);
+
+internal sealed record LookedBelow(string Folder, int Projects, bool ToTheEnd, ProjectsBelow.Bound? StoppedBy, int? Unread, string? FirstUnread)
+{
+    public static LookedBelow? Of(ProjectsBelow? below)
+        => below is null ? null : below.Unread is [var first, ..]
+            ? new(SourceIdentity.Spelling(below.Folder), below.Projects.Count(), false, below.Stopped, below.Unread.Count, SourceIdentity.Spelling(first))
+            : new(SourceIdentity.Spelling(below.Folder), below.Projects.Count(), below.Stopped is null, below.Stopped, null, null);
+}
+
+internal sealed record Place(string File, int? Line, int? Character, int? EndLine, int? EndCharacter);
+
+internal sealed record RelatedItem(string Role, Place? At, string? Label, DiagnosticExcerptLine? Excerpt);
+
+internal sealed record EditItem(Place At, string Text, string? Replaced);
+
+internal sealed record RepairItem(string Kind, string Title, DiagnosticValue[]? Facts, EditItem[] Edits, RepairCondition[] Verified, RequiredCondition[] Required);
+
+/// <summary>A diagnostic, with everything that <c>kimi.check</c> says of it: places in files, counted from 1, instead of numbers of a table.</summary>
+internal sealed record DiagnosticItem(string Code, DiagnosticSeverity Severity, DiagnosticCategory Category, CheckMode[] Units, Place? At, string Message, string? Label, DiagnosticValue[]? Reason, DiagnosticExcerptLine[]? Excerpt, RelatedItem[]? Related, DiagnosticOmission[]? Omissions, string? Note, RepairItem[]? Repairs)
+{
+    /// <summary>Forms the entry of a record.</summary>
+    /// <param name="x">The record.</param>
+    /// <param name="sources">Its unit's source table.</param>
+    /// <param name="folder">The project's folder.</param>
+    /// <returns>The entry, without its units.</returns>
+    public static DiagnosticItem Create(CheckDiagnostic x, CheckSourceEntry[] sources, string folder)
+    {
+        return new(
+            x.Code,
+            x.Severity,
+            x.Category,
+            [],
+            At(x.Source, x.Display?.Range),
+            x.Message,
+            x.Label,
+            x.Reason,
+            x.Display?.Excerpt,
+            x.Related?.Select((y, i) => new RelatedItem(y.Role, At(y.Source, y.Range), y.Label, x.RelatedLines?[i])).ToArray(),
+            x.Omissions,
+            x.Note,
+            x.Repairs?.Select(y => new RepairItem(y.Kind, y.Title, y.Facts, [.. y.Edits.Select(z => new EditItem(At(z.Source, z.Range)!, z.Text, z.Replaced))], y.Verified, y.Required)).ToArray());
+
+        Place? At(int source, SourceRange? range)
+            => source < 0 ? null : new(TryAnswer.Name(sources[source].Path, folder), range?.Start.Line + 1, range?.Start.Character + 1, range?.End.Line + 1, range?.End.Character + 1);
+    }
+}

@@ -1,6 +1,6 @@
-func both(p: (ref{origin a}/i32, ref{a}/i32)) -> bool => true
-func nested(p: (ref{origin a}/(i32, i32), i32)) -> bool => true
-func show(p: (ref{origin a}/(string, i32), i32)) -> bool => true
+func both {origin a} (p: (ref{a}/i32, ref{a}/i32)) -> bool => true
+func nested(p: (ref/(i32, i32), i32)) -> bool => true
+func show(p: (ref/(string, i32), i32)) -> bool => true
 func letScalar() -> i32
     let a: ref/i64 = 1
     return 0
@@ -17,12 +17,12 @@ func assignSource(n: ref/i32) -> i32
 func callElement(n: ref/i32) -> bool => both((n, 1))
 func callNested() -> bool => nested(((1, 2), 3))
 func callDrop(s: string) -> bool => show(((s@move, 1), 2))
-func sum(p: (ref{origin a}/[2 of i32], i32)) -> bool => true
-func useOpt(o: Option<ref{origin a}/i32>) -> i32 => 0
+func sum(p: (ref/[2 of i32], i32)) -> bool => true
+func useOpt(o: Option<ref/i32>) -> i32 => 0
 func useRaw(r: ref/(raw/i32)) -> i32 => 0
-func pick(p: (ref{origin a}/i32, ref{a}/i32)) -> ref{a}/i32 => p.1
-func fill(p: ref{origin a}/[2 of i32], q: ref{a}/i32) -> ref{a}/i32 => q
-func range(p: ref{origin a}/Range<i32, i32>, q: ref{a}/i32) -> ref{a}/i32 => q
+func pick {origin a} (p: (ref{a}/i32, ref{a}/i32)) -> ref{a}/i32 => p.1
+func fill {origin a} (p: ref{a}/[2 of i32], q: ref{a}/i32) -> ref{a}/i32 => q
+func range {origin a} (p: ref{a}/Range<i32, i32>, q: ref{a}/i32) -> ref{a}/i32 => q
 func valueElement(n: ref/i32) -> bool
     let g = both
     return g((n, 1))

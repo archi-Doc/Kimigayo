@@ -97,7 +97,10 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         {
             var (c, d) = (TypeDagScalingTest.RefLayers(layers, "i32", "c", true), TypeDagScalingTest.RefLayers(layers, "i32", "d", true));
             var (x, y) = (TypeDagScalingTest.RefLayers(layers, "i32", "c"), TypeDagScalingTest.RefLayers(layers, "i32", "origin d", true));
-            var (px, py, pd) = (x.Replace("ref", "s", StringComparison.Ordinal), y.Replace("ref", "s", StringComparison.Ordinal), d.Replace("ref", "s", StringComparison.Ordinal));
+            static string Of(string layer, string type) => layer + type[type.IndexOf('/')..]; // The outermost layer, which the inputs omit.
+            (c, d) = (Of("ref{x and y}", c), Of("ref{x and y}", d));
+            var (px, py, pd) = (Of("s{origin p}", x), Of("s{origin q}", y), Of("s{p and q}", d));
+            (px, py, pd) = (px.Replace("ref", "s", StringComparison.Ordinal), py.Replace("ref", "s", StringComparison.Ordinal), pd.Replace("ref", "s", StringComparison.Ordinal));
             var source = form switch
             {
                 "ref" => $"func f(x: {x}, y: {y}) -> {(valid ? c : d)}\n    return x\n",
@@ -2303,6 +2306,27 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         var rows = sizes.Select(n => Measured(OpenOuterRegions(form, n))).ToArray();
         output.WriteLine($"open outer regions, {form}, n {string.Join(", ", sizes)}: {string.Join(' ', rows)}");
         AssertGrowsIn(rows, 4.2, static x => x.CandidateSteps, static x => x.Requests);
+    }
+
+    // SPEC 15.3.4, 7.5: a clause names the last of n inputs, whose layers name the ones before: two each (valid), or the one before beside `a`, where the first names no Origin. A written Origin is
+    // bound once for its node, so the declared Origins read do not grow with n; where it failed, the Type of each input asks the ones before it again, so they grow quadratically. A chain that is read
+    // again at each input would double them.
+    [Theory]
+    [InlineData("v#", "a", null, 1)]
+    [InlineData("a", "nosuch", "MissingOriginBinding_Kd", 4.2)]
+    public void TheLayersThatAClauseReachesAreBoundOnce(string second, string first, string? record, double factor)
+    {
+        int[] sizes = [4, 8, 16];
+        var work = sizes.Select(n =>
+        {
+            var inputs = string.Concat(Enumerable.Range(2, n).Select(i => $", v{i}: ref{{v{i - 1} and {second.Replace("#", $"{i - 2}")}}}/i32"));
+            var c = CompilationTestHelper.ParseSuccess($"func h<F, U>(f: F, a: ref/i32, v0: ref/i32, v1: ref{{{first}}}/i32{inputs}) -> U\n    F is Callable<(ref{{v{n + 1}}}/i32) -> U>\n    return $abort(\"x\")\n");
+            _ = c.Bind();
+            Assert.Equal(record is null ? [] : [record], c.Binding.Issues.Select(static x => x.Code.ToString()));
+            return c.Binding.OriginRowWork;
+        }).ToArray();
+        output.WriteLine(string.Join(' ', work));
+        Assert.True(work[0] > 0 && MirBorrowsTest.Grows(work, factor), string.Join(' ', work));
     }
 
     // A chain of n calls through locals, `var l_i = z_i`, `var t_i = g(.Some(t_(i-1)), l_i)`, from the parameter p. By form: `let`, each t_i a

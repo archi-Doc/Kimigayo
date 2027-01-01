@@ -15,7 +15,8 @@ namespace Kimi.Compiler;
 // (CompletedOrigin: DeclaredAtUse and SuppliedAtUse, RegionValue, the C1-F4 view's InternAtom, the Hover printer), so the slot reads as
 // its default, or refutes it, and the atom stays Unbound resting on the failed slot (UnboundCause's path b) while the meet's other
 // operands are judged (rule W). A header's, bound before a capability answers, is judged where they first answer (JudgeHeaderDefaults), before
-// a check compares the header: its row has no atom, so the slot reads as its default. Before Final, DeferredIn and DeferredAtomIn are the one reading of "names an uncompleted deferred atom"
+// a check compares the header: its row has no atom, so the slot reads as its default. The row also has the signature that must write the slot
+// where its inputs lend several Origins (SPEC 15.4.3 rule 2), which only the whole signature answers (LendsOneOrigin). Before Final, DeferredIn and DeferredAtomIn are the one reading of "names an uncompleted deferred atom"
 // (a comparison's row, LeavesBodyRows; an erasure's deferral).
 // Must not: publish an Origin without the pending atom for a slot that a body deferred before Final, or complete a refuted atom.
 public sealed partial class Binding
@@ -104,38 +105,15 @@ public sealed partial class Binding
         return -1;
     }
 
-    // SPEC 15.3.4: the slot a projection's name selects in the Type of its value past that Type's borrow layers (`type` becomes that
-    // Type); -1 when the Type declares none.
-    private static int ProjectedSlot(ref BoundType? type, string name)
+    // The safe-borrow layer that a written Type begins with, or null: grouping and `owner/` are no layer (SPEC 15.3.4), and what a pair's is, its Type says (SPEC 8.2.3).
+    private static TypeSemanticsKoto? WrittenBorrow(Koto written)
     {
-        while (type is { Kind: BoundTypeKind.Semantics } && IsBorrow(type.Semantics))
+        while (TypeKoto.TransparentInner(written) is { } inner)
         {
-            type = type.Components[0];
+            written = inner;
         }
 
-        for (var i = 0; type?.Symbol?.Schema is { } schema && i < schema.Origins.Count; i++)
-        {
-            if (schema.Origins[i].Name == name)
-            {
-                return i;
-            }
-        }
-
-        return -1;
-    }
-
-    // SPEC 15.3.1: the Origin a written name selects in its candidate's Type: a projection's (`use` a member access) declared slot past
-    // the Type's borrow layers (`type` becomes that Type; `slot` -1 when it declares none), a name's borrow layer's own Origin.
-    private static BoundOrigin? SelectedOrigin(Koto use, ref BoundType? type, out int slot)
-    {
-        if (use is not MemberAccessKoto { Right: IdentifierNameKoto target })
-        {
-            slot = -1;
-            return type is { Origin: { } origin } && IsBorrow(type.Semantics) ? origin : null;
-        }
-
-        slot = ProjectedSlot(ref type, target.IdentifierName);
-        return slot < 0 ? null : QualifierSlot(type!, slot);
+        return written is TypeSemanticsKoto { SemanticsParameter: null } layer && IsBorrow(layer.SemanticsKind) ? layer : null;
     }
 
     // SPEC 8.13.1: whether a node is one of a `specialize func` header's Type arguments.
@@ -232,6 +210,44 @@ public sealed partial class Binding
             return false;
         }
     }
+
+    // SPEC 15.3.4: the slot a projection's name selects in the Type of its value past that Type's borrow layers (`type` becomes that
+    // Type); -1 when the Type declares none.
+    private int ProjectedSlot(ref BoundType? type, string name, BindingScope scope)
+    {
+        while ((type = this.LayerOf(type, scope)) is { Kind: BoundTypeKind.Semantics } && IsBorrow(type.Semantics))
+        {
+            type = type.Components[0];
+        }
+
+        for (var i = 0; type?.Symbol?.Schema is { } schema && i < schema.Origins.Count; i++)
+        {
+            if (schema.Origins[i].Name == name)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    // SPEC 15.3.1: the Origin a written name selects in its candidate's Type: a projection's (`use` a member access) declared slot past
+    // the Type's borrow layers (`type` becomes that Type; `slot` -1 when it declares none), a name's borrow layer's own Origin.
+    private BoundOrigin? SelectedOrigin(Koto use, ref BoundType? type, BindingScope scope, out int slot)
+    {
+        if (use is not MemberAccessKoto { Right: IdentifierNameKoto target })
+        {
+            slot = -1;
+            type = this.LayerOf(type, scope);
+            return type is { Origin: { } origin } && IsBorrow(type.Semantics) ? origin : null;
+        }
+
+        slot = this.ProjectedSlot(ref type, target.IdentifierName, scope);
+        return slot < 0 ? null : QualifierSlot(type!, slot);
+    }
+
+    // SPEC 15.3.4, 13.5.5: a Type whose outer layer a Name may reach: an `s/U` as its head, never the original, whose Origin has no name.
+    private BoundType? LayerOf(BoundType? type, BindingScope scope) => type is { Kind: BoundTypeKind.SemanticsApplication } ? this.WithHead(type, scope) : type;
 
     // SPEC 15.4.2 row 1: `owner`'s own Origin for a place that its input `input` omits below its outer layer: slot `slot` of the Type at `use` (-1: a layer's).
     private BoundOrigin InnerInput(Koto owner, int input, Koto use, int slot)
@@ -368,12 +384,7 @@ public sealed partial class Binding
     // publishes (SPEC 8.6.1; PublishedTypes), and is else judged where it is written (SPEC 15.3.4).
     private bool StoredTypeSite(Koto syntax)
     {
-        var (scope, end) = (this.ConstraintScope(syntax), FormationEnd(syntax));
-        while (end.Parent is FunctionTypeKoto signature && scope.Owner is ContractKoto)
-        {
-            end = FormationEnd(signature);
-        }
-
+        var end = this.ConstraintScope(syntax).Owner is ContractKoto ? WrittenRoot(syntax) : FormationEnd(syntax);
         return end.Parent is not FunctionTypeKoto && FormationRoot(end) is null &&
             this.TypeContext(end) is { Position: TypePosition.InstanceStorage } or { Position: TypePosition.Explicit, Owner: not (FunctionKoto or PropertyAccessorKoto) };
     }
@@ -406,7 +417,7 @@ public sealed partial class Binding
                 return scalar;
             }
 
-            if (SelectedOrigin(use, ref carrier, out _) is { } origin)
+            if (this.SelectedOrigin(use, ref carrier, scope, out _) is { } origin)
             {
                 return this.UnmergedSelection(origin, use, HirTables.Symbol(use));
             }
@@ -475,7 +486,7 @@ public sealed partial class Binding
             if (found is true)
             {
                 failedOperand = this.FailedTypeSource(input, type);
-                result = SelectedOrigin(syntax, ref type, out var slot);
+                result = this.SelectedOrigin(syntax, ref type, scope, out var slot);
                 var schema = type?.Symbol?.Schema;
                 var declared = slot >= 0;
                 if (refused is not null)
@@ -665,6 +676,20 @@ public sealed partial class Binding
             carrier = this.BoundInputType(signature, target.Input);
             if (carrier is null && syntax is not null)
             {
+                // SPEC 15.3.4: the bare Name reaches the borrow layer that the input writes, whatever stands below it, so a clause does not ask for the Type: it may stand before what says that Type, a
+                // conformance or another clause (SPEC 7.5). A written Origin is bound here once: its node keeps the answer. Where it has none, or the layer names itself, the Type has the record.
+                if (this.ClausesOpen && use is not MemberAccessKoto && WrittenBorrow(syntax) is { } layer && this.resolvingTypes.Add(syntax))
+                {
+                    scalar = layer.OriginEntries?.Items[0] is not { } entry ? this.OmittedOrigin(syntax, current, this.TypeContext(syntax), IsExclusive(layer.SemanticsKind), -1)
+                        : HirTables.State(entry.Value) == BindingState.Unvisited ? this.WrittenOrigin(entry, current)
+                        : HirTables.State(entry.Value) == BindingState.Resolved ? HirTables.Meaning(entry.Value) as BoundOrigin : null;
+                    this.resolvingTypes.Remove(syntax);
+                    if (scalar is not null)
+                    {
+                        return true;
+                    }
+                }
+
                 carrier = this.BindType(syntax, current);
                 if (this.bindingConstraintTypes && carrier?.NamesAssociatedProjection == true)
                 {
@@ -850,8 +875,9 @@ public sealed partial class Binding
     }
 
     // What the inputs of a signature lend to a layer or slot that its result omits (InputLoan): Origin, null for none; Every, whether an input lends in
-    // every case. Not known yet: Waits, for an input's Type that holds a value not inferred yet (SPEC 8.5.5); Unsettled, for a pair layer's cases.
-    private readonly record struct Loan(BoundOrigin? Origin, bool Every, bool Waits = false, bool Unsettled = false);
+    // every case; Several, whether two lend Origins that are not one object. Not known yet: Waits, for an input's Type that holds a value not inferred yet
+    // (SPEC 8.5.5); Unsettled, for a pair layer's cases.
+    private readonly record struct Loan(BoundOrigin? Origin, bool Every, bool Several = false, bool Waits = false, bool Unsettled = false);
 
     // SPEC 15.4.3: a borrowed receiver's outer Origin alone, whatever the other inputs borrow (rule 1), else the direct borrowed inputs' (rule 2), each input
     // read as formed so far. A withheld one whose outer layer is known and no borrow lends nothing, whatever the value is; any other is waited for. A
@@ -867,7 +893,7 @@ public sealed partial class Binding
         }
 
         BoundOrigin? meet = null;
-        var (every, waits, open, unsettled) = (false, false, false, false);
+        var (every, several, waits, open, unsettled) = (false, false, false, false, false);
         for (var i = 0; i < InputCount(owner); i++)
         {
             var syntax = InputType(owner, i);
@@ -884,6 +910,7 @@ public sealed partial class Binding
             }
             else if (this.DirectBorrowSlot(type, use, out var cases) is { } input)
             {
+                several |= meet is not null && !ReferenceEquals(meet, input);
                 meet = meet is null ? input : this.Meet(meet, input);
                 every |= cases == SlotPresence.Every || (borrowCondition is not null && ReferenceEquals(type.Symbol, borrowCondition));
             }
@@ -893,7 +920,7 @@ public sealed partial class Binding
             }
         }
 
-        return new(meet, every, waits || (open && slot && !every), unsettled);
+        return new(meet, every, several, waits || (open && slot && !every), unsettled);
     }
 
     // SPEC 15.4.3 rule 2, 8.1.2, 15.6.5: a direct borrowed input's outer Origin and the cases it is stored in, by
@@ -978,8 +1005,19 @@ public sealed partial class Binding
                     return null;
                 }
 
-                return !loan.Every && aggregateSlot >= 0 && OwnedWithoutConditionalBorrows() is not ConstraintProof.Proven and var unowned
-                    ? this.MissingOrigin(use, unowned) : Provisional(meet);
+                if (!loan.Every && aggregateSlot >= 0 && OwnedWithoutConditionalBorrows() is not ConstraintProof.Proven and var unowned)
+                {
+                    return this.MissingOrigin(use, unowned);
+                }
+
+                // SPEC 15.4.3 rule 2: a signature that states its own contract writes which of several Origins its result has. A specialization and an override
+                // take the original's result (8.13.2; IsTypeArguments for a Function Type of theirs); the target of a test or a cast writes no Origin (13.6.4).
+                if (loan.Several && context.Owner is not FunctionKoto { InheritsContract: true } && !IsTestTarget(WrittenRoot(context.Owner)))
+                {
+                    this.DeferDefault(use, null).Signature = context.Owner;
+                }
+
+                return Provisional(meet);
             }
 
             if (SpecializedBy(context.Owner) is not null)
@@ -1085,19 +1123,30 @@ public sealed partial class Binding
             return proof;
         }
 
-        var row = this.deferredDefaults[use] ??= new(early ? null : this.OriginAtom(use, OriginKind.Unbound, slot));
-        row.Inputs.Add(input);
-        this.AddObligation(new(BindingObligationKind.Owned, use, BindingDeadline.BodyOrigins, Discharge: OriginDischarge.ResultDefault));
+        this.DeferDefault(use, early ? null : this.OriginAtom(use, OriginKind.Unbound, slot)).Inputs.Add(input);
         return ConstraintProof.Proven;
     }
 
-    // SPEC 15.4.3 rule 4, 8.3.3 (PLAN G1994): the headers' deferred defaults, judged as soon as the capabilities answer: the headers alone are bound, and no
-    // check has compared one. A refuted one records its missing Origin at the slot, as the header does, so no verdict rests on the default that it had.
+    // The row of a result slot's default, with the atom that its first question gives it, and the obligation that has it judged. A selection query forms none: it
+    // leaves the row, and the commitment resolves the slot again.
+    private DeferredDefault DeferDefault(Koto use, BoundOrigin? atom)
+    {
+        if (!this.querying)
+        {
+            this.AddObligation(new(BindingObligationKind.Owned, use, BindingDeadline.BodyOrigins, Discharge: OriginDischarge.ResultDefault));
+        }
+
+        return this.deferredDefaults[use] ??= new(atom);
+    }
+
+    // SPEC 15.4.3 rules 2 and 4, 8.3.3 (PLAN G1994): the headers' deferred defaults, judged as soon as the capabilities answer, a later rank's behind its headers:
+    // the headers alone are bound, and no check has compared one. A refuted one records its missing Origin at the slot, as the header does, so no verdict rests on
+    // the default that it had. A closure's, which a header's length may have bound (HeaderRank), waits for Final as every other of a body.
     private void JudgeHeaderDefaults()
     {
         for (var i = 0; i < this.obligations.Count; i++)
         {
-            if (this.obligations[i] is { Kind: BindingObligationKind.Owned, Discharge: OriginDischarge.ResultDefault } obligation)
+            if (this.obligations[i] is { Kind: BindingObligationKind.Owned, Discharge: OriginDischarge.ResultDefault, Body.IsBody: false } obligation)
             {
                 this.JudgeDeferredDefault(obligation);
             }
@@ -1108,12 +1157,29 @@ public sealed partial class Binding
     // pending Origin does: proven Owned over complete candidates, its atom reads as `static` (CompletedOrigin), so the slot as its
     // default; not, it records its missing Origin as at the header and its atom stays Unbound, resting on the failed slot (UnboundCause,
     // path b), so a relation or Type that names it rests by what it names, the other operands of its meet judged (Rests, rule W; A5's
-    // Dependent end and MeetNode).
+    // Dependent end and MeetNode). A slot that its signature must write (SPEC 15.4.3 rule 2) fails so too, and one written outside every body has no Type then and
+    // the Types around it rest on it, as where a header fails while it binds, so a function's callers rest (IncompleteSignature). A literal of a call that selects
+    // nothing, which is never published, has no verdict there: the Origins of its inputs rest on the call.
     private void JudgeDeferredDefault(in BindingObligation obligation)
     {
         var slot = obligation.Use;
-        if (this.RecordedFailure(slot) != BindingRequirement.None || this.deferredDefaults[slot] is not { Proven: false } row)
+        if (this.RecordedFailure(slot) != BindingRequirement.None || this.deferredDefaults[slot] is not { Proven: false } row ||
+            (row.Signature is FunctionKoto { IsAnonymous: true } literal && ClosureDef.Of(literal) is null))
         {
+            return;
+        }
+
+        if (row.Signature is { } signature && !this.IsTypeArguments(slot) && !this.LendsOneOrigin(signature, slot, obligation.Body))
+        {
+            if (!obligation.Body.IsBody)
+            {
+                WriteCompletion(slot, null);
+                for (var (at, root) = (slot, WrittenRoot(slot)); !ReferenceEquals(at, root); at = at.Parent!)
+                {
+                    this.CompleteDependent(at.Parent!, at);
+                }
+            }
+
             return;
         }
 
@@ -1129,6 +1195,82 @@ public sealed partial class Binding
 
         row.Proven = true;
         this.completedDefaults += row.Atom is null ? 0 : 1; // the region table's key moves: its rows store completed Origins (TableHolds)
+    }
+
+    // SPEC 8.13.2: whether the Origin that a Function Type omits at its result's `slot` is a Type argument's and no default: in a Type argument of a specialization's
+    // header, and where the original of a specialization or an override has a Type parameter. A header that has not inherited its contract yet has its slots bound and
+    // judged again once it has; where it never does they rest on it.
+    private bool IsTypeArguments(Koto slot)
+    {
+        if (FunctionSignatureOwner(slot) is not { InheritsContract: true } header)
+        {
+            return SpecializedBy(slot) is not null;
+        }
+
+        var original = this.AwaitsNames(this.scopes[header]) ? null : header.IsOverride ? this.virtualOverrides[header].Slot.Original : (FunctionKoto)SpecializationStorageRows.Slot(header)!.Original.Declaration;
+        return original is null || Stands(new FnSig(original).Result, new FnSig(header).Result) ||
+            Enumerable.Range(0, header.Parameters.Count).Any(i => Stands(new FnSig(original).Input(i), new FnSig(header).Input(i)));
+
+        bool Stands(BoundType? inherited, BoundType? written) => inherited is not null && written is not null &&
+            (inherited.IsAbstract ? Holds(written) : inherited.Components.Zip(written.Components, Stands).Contains(true));
+
+        bool Holds(BoundType type) => ReferenceEquals(type, HirTables.TypeOf(slot)) || type.Components.Any(Holds);
+    }
+
+    // SPEC 15.4.3 rule 2, 15.2.2: whether the direct borrowed inputs of `signature` lend its result's omitted `slot` one Origin: each two are proven to outlive
+    // each other, where both are stored (a pair's in its borrow cases, 8.1.2), by the declaration's premises but for its result's well-formedness, which
+    // completes no slot (15.4.1) and here holds the default's own meet. Those stored in every case come first, since one stands for each that is one with it.
+    // Where they lend several, the slot misses its Origin: the record has the signature, then for each input that lends another one its number, with bit 1 where
+    // every other one outlives it, so that it is their meet, bit 2 where it is a pair layer that has no name (LayerOf; 15.3.4),
+    // and bit 0 where that can write one (no object form, 8.1.1).
+    private bool LendsOneOrigin(Koto signature, Koto slot, ExecutableBody body)
+    {
+        var (lent, at) = (new List<(int Input, BoundType Type, BoundOrigin Origin, BorrowPattern Cases)>(), new UseScope(slot));
+        var session = this.OpenPremiseSession();
+        try
+        {
+            foreach (var presence in (ReadOnlySpan<SlotPresence>)[SlotPresence.Every, SlotPresence.Some])
+            {
+                for (var i = 0; i < InputCount(signature) && lent.Count < DiagnosticLimits.Related; i++)
+                {
+                    if (this.BoundInputType(signature, i) is { } type && this.DirectBorrowSlot(type, slot, out var stored) is { } origin && stored == presence)
+                    {
+                        var cases = RequiredCondition(this.PairSlotCondition(type, ref at, default));
+                        if (!lent.Exists(other => Outlives(other.Origin, origin, other.Cases | cases) && Outlives(origin, other.Origin, other.Cases | cases)))
+                        {
+                            lent.Add((i, type, origin, cases));
+                        }
+                    }
+                }
+            }
+
+            if (lent.Count < 2)
+            {
+                return true;
+            }
+
+            lent.Sort(static (a, b) => a.Input - b.Input);
+            var facts = new ProblemFact[lent.Count + 1];
+            facts[0] = new(ProblemFactKind.Related, this.FactSite(signature), 3);
+            for (var i = 0; i < lent.Count; i++)
+            {
+                var (input, type, origin, _) = lent[i];
+                var least = lent.TrueForAll(other => Outlives(other.Origin, origin, BorrowPattern.None));
+                var unnamed = TryPairLayer(this.LayerOf(type, this.ConstraintScope(slot)), out var whole, out _); // SPEC 15.3.4: an `s/U` of one Semantics has its name.
+                var nameable = unnamed && this.HasSemanticsRole(whole, ~(SemanticsMask.Object | SemanticsMask.ObjectBorrow), this.ConstraintScope(slot));
+                facts[i + 1] = new(ProblemFactKind.Reason, SourceRef.Of(slot), ((long)input << 3) | (unnamed ? 4L : 0) | (least ? 2L : 0) | (nameable ? 1L : 0));
+            }
+
+            this.Record(slot, BindingRequirement.MissingOrigin, facts);
+            return false;
+        }
+        finally
+        {
+            session?.Close();
+        }
+
+        bool Outlives(BoundOrigin longer, BoundOrigin shorter, BorrowPattern cases)
+            => ReferenceEquals(longer, shorter) || this.ProvesOriginOutlives(longer, shorter, slot, body, default(CallableInstance), new(cases), OriginPremiseRules.Of(OriginPremiseRule.Result));
     }
 
     // The first deferred slot's atom that Final has not completed in `type`'s Origins (the result's, its arguments', its components'), or
@@ -1219,13 +1361,15 @@ public sealed partial class Binding
     }
 
     /// <summary>A result slot's last default resolution when it deferred (R7-O2 O2-F): the slot's own pending atom, which its provisional
-    /// Origin (the default's meet with it) names until Final, none for a header's (JudgeHeaderDefaults); the inputs whose Owned it deferred; and whether Final proved them (then
-    /// CompletedOrigin reads the atom as `static`, so the provisional Origin as the default).</summary>
+    /// Origin (the default's meet with it) names until Final, none for a header's (JudgeHeaderDefaults); the inputs whose Owned it deferred; the signature that must write
+    /// the slot unless its inputs lend one Origin, or null; and whether Final proved them (then CompletedOrigin reads the atom as `static`, so the provisional Origin as the default).</summary>
     internal sealed class DeferredDefault(BoundOrigin? atom)
     {
         internal BoundOrigin? Atom => atom;
 
         internal List<BoundType> Inputs { get; } = new(1);
+
+        internal Koto? Signature { get; set; }
 
         internal bool Proven { get; set; }
     }

@@ -137,7 +137,8 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
 
     internal bool HasIncompatibleBindingHeader { get; private set; }
 
-    private DeclarationContainerKoto? nextArity;
+    // The parent's next nested container of this one's Name, of another kind or generic parameter count (FindOfName).
+    private DeclarationContainerKoto? nextOfName;
 
     // The container a detached container parses for (CreateDetached), or null.
     private DeclarationContainerKoto? detachedFrom;
@@ -235,13 +236,12 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
     }
 
     /// <summary>Applies a parsed declaration header when the corresponding member kind is still empty.</summary>
-    /// <param name="kind">The written declaration kind.</param>
     /// <param name="modifier">The written modifiers.</param>
     /// <param name="genericArguments">The generic parameters, if declared.</param>
     /// <param name="origins">The origin names, if declared.</param>
     /// <param name="attributes">The selected fragment's Attribute chain.</param>
     /// <returns><see langword="true"/> when this header declares the container's modifiers; a later header's must agree with them.</returns>
-    internal bool AddHeader(TokenKind kind, ModifierKind modifier, List<TypeKoto>? genericArguments, List<string>? origins, AttributeKoto? attributes)
+    internal bool AddHeader(ModifierKind modifier, List<TypeKoto>? genericArguments, List<string>? origins, AttributeKoto? attributes)
     {
         this.fragmentOrdinal++;
         if (attributes is not null)
@@ -262,7 +262,6 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
             }
         }
 
-        this.HasIncompatibleBindingHeader |= this.TokenKind != kind;
         if (this.hasBindingHeader)
         {
             // Enums and contracts are closed declarations, even when repeated headers agree.
@@ -539,7 +538,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
                 return container.GetOrAddChild(qualifiedName, null, kind, state, range, genericArity, codeContext);
             }
 
-            container = container.GetOrAddChild(qualifiedName[..index], null, TokenKind.Group, default, default, codeContext: codeContext);
+            container = container.GetOrAddChild(qualifiedName[..index], null, TokenKind.Group, default, range, codeContext: codeContext);
             qualifiedName = qualifiedName[(index + 1)..];
         }
     }
@@ -609,7 +608,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
 
     /// <summary>Moves the parts a detached container (<see cref="CreateDetached"/>) parsed to the marker of the directive whose excluded
     /// syntax they are (SPEC 19.4): its Origin relations, then its children in ChildSlots order. The shared generic parameters stay
-    /// the list container's, and its lookup of nested containers stays, so later excluded members of the list merge as before.</summary>
+    /// the list container's. The lookup of nested containers goes with them: no later member joins one that is the marker's.</summary>
     /// <param name="marker">The directive's marker.</param>
     private void MoveDetachedPartsTo(CompileTimeSwitchKoto marker)
     {
@@ -617,6 +616,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
         marker.MoveToSource(this.typeConstraints);
         marker.MoveToSource(this.kotoList);
         marker.MoveToSource(this.nestedContainers);
+        this.NestedContainerTable?.Clear();
     }
 
     internal void WriteAsBlockItem(ref IndentedStringBuilder builder)
@@ -771,7 +771,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
         var container = this.GetOrAddDeclarationContainer(declaration.Name, tokenKind, state, token.Span, declaration.GenericArguments?.Count ?? 0, reader.CodeContext);
         reader.Document(container, reader.PreviousSyntaxEnd, state.AttributeKoto);
         reader.Hover(container, nameSpan);
-        if (container.AddHeader(tokenKind, state.ModifierKind, declaration.GenericArguments, declaration.Origins, state.AttributeKoto))
+        if (container.AddHeader(state.ModifierKind, declaration.GenericArguments, declaration.Origins, state.AttributeKoto))
         {
             Parser.JudgeProtectedPlacement(container, (DeclarationContainerKoto)container.Parent!);
         }
@@ -1030,9 +1030,9 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
         slots.List(this.kotoList);
         slots.Source(this.source);
 
-        // A nested container is replaced where its lookup by name exists, by one that declares no second container of its name and
-        // arity; the lookup is then rebuilt.
-        if (slots.Replacement is DeclarationContainerKoto replacement && (this.NestedContainerTable is null || this.DeclaresAgain(replacement, slots.Original)))
+        // A nested container is replaced by one whose Name, kind and arity no other nested container has; the lookup is then rebuilt.
+        if (slots.Replacement is DeclarationContainerKoto replacement && this.NestedContainerTable?.TryGetValue(replacement.Name, out var first) == true &&
+            FindOfName(first, replacement.TokenKind, replacement.GenericParameterNodes.Count) is { } same && !ReferenceEquals(same, slots.Original))
         {
             return;
         }
@@ -1044,12 +1044,12 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
             return;
         }
 
-        ((DeclarationContainerKoto)slots.Original!).nextArity = null;
+        ((DeclarationContainerKoto)slots.Original!).nextOfName = null;
         nested.Clear();
         foreach (var candidate in this.nestedContainers!)
         {
             nested.TryGetValue(candidate.Name, out var previous);
-            candidate.nextArity = previous as DeclarationContainerKoto;
+            candidate.nextOfName = previous as DeclarationContainerKoto;
             nested.AddOrUpdate(candidate.Name, candidate);
         }
     }
@@ -1084,20 +1084,18 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
         return container;
     }
 
-    // Whether a nested container other than the replaced one declares the replacement's name with another kind or the same arity.
-    private bool DeclaresAgain(DeclarationContainerKoto replacement, Koto? original)
+    // Of the nested containers of one Name, from the lookup's on, the one that a declaration of this kind and generic parameter count (negative: any) joins
+    // (SPEC 6.1.2), or null. Another kind's is never joined, so a body is read by the kind that its own header writes; Binding judges the pair (DeclareKept).
+    private static DeclarationContainerKoto? FindOfName(Koto? first, TokenKind kind, int genericArity)
     {
-        for (var i = 0; i < this.NestedContainers.Count; i++)
+        var candidate = first as DeclarationContainerKoto;
+        while (candidate is not null &&
+            (candidate.TokenKind != kind || (genericArity >= 0 && candidate.hasBindingHeader && candidate.GenericParameterNodes.Count != genericArity)))
         {
-            var candidate = this.NestedContainers[i];
-            if (!ReferenceEquals(candidate, original) && candidate.Name == replacement.Name &&
-                (candidate.TokenKind != replacement.TokenKind || candidate.GenericParameterNodes.Count == replacement.GenericParameterNodes.Count))
-            {
-                return true;
-            }
+            candidate = candidate.nextOfName;
         }
 
-        return false;
+        return candidate;
     }
 
     /// <summary>Gets or creates a directly nested container.</summary>
@@ -1106,28 +1104,16 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
     private DeclarationContainerKoto GetOrAddChild(ReadOnlySpan<char> text, string? name, TokenKind kind, TokenContext state, SourceSpan range, int genericArity = 0, CodeContext? codeContext = null)
     {
         var nested = this.NestedContainerTable ??= new();
-        if (nested.TryGetValue(text, out var existing))
+        nested.TryGetValue(text, out var existing);
+        if (FindOfName(existing, kind, genericArity) is { } declared)
         {
-            var declaration = (DeclarationContainerKoto)existing;
-            if (declaration.TokenKind != kind)
-            {
-                declaration.HasIncompatibleBindingHeader = true;
-                return declaration;
-            }
-
-            for (var candidate = declaration; candidate is not null; candidate = candidate.nextArity)
-            {
-                if (genericArity < 0 || !candidate.hasBindingHeader || candidate.GenericParameterNodes.Count == genericArity)
-                {
-                    return candidate;
-                }
-            }
+            return declared;
         }
 
         name ??= this.CodeContext.Compilation.Intern(text);
         // A merged container keeps the first declaring fragment's context so its own diagnostics stay in that document.
         var container = CreateStandalone(codeContext ?? this.CodeContext, kind, state, range, name);
-        container.nextArity = existing as DeclarationContainerKoto;
+        container.nextOfName = existing as DeclarationContainerKoto;
         container.Parent = this;
         nested.AddOrUpdate(name, container);
         (this.nestedContainers ??= []).Add(container);

@@ -1207,7 +1207,7 @@ public sealed partial class RetentionTest
     public void CallableSignaturesRetainByTheirOwnOrigins()
     {
         var c = Bind("func pass(value: ref/i32) -> ref/i32 => value\nfunc apply(f: (ref/i32) -> ref/i32, x: ref/i32) -> ref/i32 => f(x)\n" +
-            "func meet(f: (ref/i32, ref/i32) -> ref/i32, x: ref/i32, y: ref/i32) -> ref{x and y}/i32 => f(x, y)\n" +
+            "func meet(f: (a: ref/i32, b: ref/i32) -> ref{a and b}/i32, x: ref/i32, y: ref/i32) -> ref{x and y}/i32 => f(x, y)\n" +
             "var a = 1\nlet item = pass\nlet r = item(a@ref)\nlet closure = func (z: ref/i32) -> ref/i32 => z\nlet s = closure(a@ref)\n");
         Assert.Equal("result {1 Value}", Declared(c, "apply"));
         Assert.Equal(["result {0 Value}", "result {0 Value, 1 Value}", "result {0 Value}", "result {1 Value}"], ValueCalls(c));
@@ -1420,7 +1420,7 @@ public sealed partial class RetentionTest
     // row's Origin. The method's omitted result would name self alone (SPEC 15.4.3 rule 1), so the first form writes both.
     [Theory]
     [InlineData("projection", "contract Shape\n    func area(self: ref/Self) -> i32\ncontract Scene\n    associate Item is Shape\n    func find(self: ref/Self, name: ref/string) -> ref«0»/Self.Item\nfunc g<S>(s: ref/S)\n    S is Scene\n", "{self and name}", "{self}", "let r = s.find(y@ref)")]
-    [InlineData("parameter", "func g<T>(xs: ref{origin a}/Array<T>, f: (ref«0»/Array<T>, ref/string) -> ref«0»/T)\n    T is Copy\n", "", "{a}", "let r = f(xs, y@ref)")]
+    [InlineData("parameter", "func g<T>(xs: ref{origin a}/Array<T>, f: (r: ref/Array<T>, s: ref/string) -> ref«0»/T)\n    T is Copy\n", "{r and s}", "{r}", "let r = f(xs, y@ref)")]
     public void AnAbstractPartsConstraintIsNotRead(string name, string declarations, string kept, string stated, string call)
     {
         _ = name;
