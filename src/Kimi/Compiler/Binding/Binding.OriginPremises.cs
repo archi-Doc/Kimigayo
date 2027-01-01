@@ -88,10 +88,10 @@ public sealed partial class Binding
         return origin;
     }
 
-    // SPEC 15.6.5 (RS-7f c2, R-7): whether `origin` is a region with a published row, a `let` local's or a call's, whose per-case pairs a premise graph
-    // writes at its interning (AddRegionPairs); the oracle interns such an enclosing region the graph does not name yet (Outlives).
+    // SPEC 15.6.5 (RS-7f c2, R-7): whether `origin` is a region with a published row, a `let` local's or a call's, or one told what its declaration leads
+    // to (LocalRegion.Told), whose per-case pairs or ends a premise graph writes at its interning (AddRegionPairs); the oracle interns such an enclosing region the graph does not name yet (Outlives).
     internal bool PairedRegion(BoundOrigin origin)
-        => this.regionValues != 0 && origin.Kind == OriginKind.Inference && IsLocalRegion(origin) && !VarRegion(origin) && this.Region(origin) is { Published.IsEmpty: false };
+        => origin.Kind == OriginKind.Inference && IsLocalRegion(origin) && !VarRegion(origin) && this.Region(origin) is { } row && (!row.Published.IsEmpty || row.Told is { Count: not 0 });
 
     // SPEC 15.6.5, 15.3.6 (RS-7f c2, R-7; design r6 §1, §2; B's N1; M's A1 ruling): the per-case equality of a `let` region `origin` that
     // `closure` interned as `node`, at its interning, so that a pair is never late. Its value M_k (ReadInCase) is read in each case k of
@@ -102,7 +102,8 @@ public sealed partial class Binding
     // body, none of a region published as an inclusion where the body's own bounds relate them at k (StatedByRow: the body's chains read those bounds and R5
     // turns them into the request's edges). An equality (LocalRegion.Equality: a call's region is the value that the call fixed, SPEC 15.6.4) has its pair there
     // too: a comparison reads it as that value (EqualValue), and its publication records no bound that says so. A region with one value in every case
-    // shares its value's node instead (EqualRaw), so it never reaches here in a nested body. Each pair touches the new node alone; the values' range of
+    // shares its value's node instead (EqualRaw), so it never reaches here in a nested body. A nested body's graph then has the region outlive each end that
+    // its declaration led to (LocalRegion.Told), which has no value to be equal to. Each pair touches the new node alone; the values' range of
     // regionPairValues is its own, as nested internings append after it.
     internal void AddRegionPairs(OriginPremiseClosure closure, BoundOrigin origin, int node)
     {
@@ -147,6 +148,11 @@ public sealed partial class Binding
             }
         }
         while (!(k = k.Next(every)).IsNone);
+
+        for (var i = 0; !own && i < (row.Told?.Count ?? 0); i++)
+        {
+            AddPremiseEdge(closure, node, closure.Node(this.ResolveReceiver(this.CompletedOrigin(row.Told![i].Origin)), out _), OriginPremiseRule.Declaration, row.Told[i].Cases);
+        }
 
         values.RemoveRange(start, values.Count - start);
     }
@@ -766,7 +772,7 @@ public sealed partial class Binding
         }
     }
 
-    // An Origin resolved at the environment's use: I5 resolves the substitutions of equal Origins before proof (CollectOriginResolvers' declarations). It
+    // An Origin resolved at the environment's use: I5 resolves the substitutions of equal Origins before proof (CollectOriginResolvers' declarations; then as DeclaredAtUse). It
     // is a premise endpoint's first step (PremiseNode) and the whole reading of a row's stored end, which the row's producer read
     // (AddBodyRelations).
     private BoundOrigin ResolvedAtUse(OriginPremiseEnvironment environment, BoundOrigin origin)
@@ -776,7 +782,7 @@ public sealed partial class Binding
             origin = this.ResolveOrigin(origin, environment.Resolvers[i]);
         }
 
-        return origin;
+        return this.InitializerValue(origin, environment.Use!);
     }
 
     // A premise endpoint's node: the endpoint resolved at the use (ResolvedAtUse), once per endpoint; in a walk read under a held instance
@@ -1398,7 +1404,7 @@ public sealed partial class Binding
     // (Parents), and on into each that is an inner node, and into each Origin that a local Place reached stores (R5, a step of the way up: a
     // Borrow of a part of a local lies below each Origin the local stores, 15.6.5). Each as an edge in the cases of its Condition, both ends as
     // stored, which the row's producer read (SuppliedAtUse with the row; the owner's O-385 (a): one reading per stored Origin), receivers and
-    // substitutions resolved (ResolvedAtUse), never read as a value again, as a premise endpoint is (PremiseNode): a region may lie inside its
+    // substitutions resolved (ResolvedAtUse), no region read as its value again, as a premise endpoint is (PremiseNode): it may lie inside its
     // value (O-363). R5's own edges by AddLocalPlacePremises over the nodes, BeginRequest's included. A way ends at an Origin that is no inner
     // node, a fixed one among them, so an added edge leaves a fixed Origin only on a way up and enters one only on a way down, and no path
     // joins two fixed Origins but through the request's own Origins, where it proves the request itself. One set per request: the ways start

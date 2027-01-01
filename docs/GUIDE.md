@@ -156,8 +156,7 @@ enum Outcome<T>
     Value(T)
     Missing
 
-func duplicate<T>(value: T) -> (T, T)
-    T is Copy
+func duplicate<T is Copy>(value: T) -> (T, T)
     return (value, value)
 ```
 
@@ -178,8 +177,7 @@ struct Version
 
     public func equals(self, other: ref/Self) -> bool => self.major == other.major
 
-func detailOf<T>(value: ref/T) -> T.(Describe).Detail
-    T is Describe
+func detailOf<T is Describe>(value: ref/T) -> T.(Describe).Detail
     return value.detail()
 ```
 
@@ -200,8 +198,9 @@ func detailOf<T>(value: ref/T) -> T.(Describe).Detail
   computed Properties, but no Fields, constructors or `drop`.
 - `<T>` binds a complete Type, including references. `<s/T>` binds one argument, split into Semantics `s`
   and target `T`; constrain `s` before using target-specific operations. `<length N>` is function-only.
-- Put constraints first in the body: `T is Copy`, `T is Equatable and Owned`. Generic bodies must be valid
-  for all admitted Types. `Owned` means no non-static safe-borrow dependencies, not merely owning Semantics.
+- Put a requirement on its Type parameter: `<T is Copy>`, `<T is Equatable and Owned>`; other constraints stand
+  first in the body. Generic bodies must be valid for all admitted Types. `Owned` means no non-static
+  safe-borrow dependencies, not merely owning Semantics.
 - `contract C` declares signatures, `property p: T has get, set`, and `associate Item`.
   A struct/enum writes `Self is C` and supplies accessible implementations; same-named members alone never conform.
   It writes `associate C.Item is T`, or omits it when an implementing function's declared result gives the Type.

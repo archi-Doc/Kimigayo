@@ -46,8 +46,7 @@ public contract PositionRange: Equatable, Utf8Format, Copy, Owned
 #Lang("IntegerPosition")
 internal group IntegerPosition
     /// Returns `self` as an isize boundary when `0 <= self <= length`, or None; no wide value is truncated first.
-    public func tryResolve<I>(self: I, length: isize) -> Option<isize>
-        I is PrimitiveInteger
+    public func tryResolve<I is PrimitiveInteger>(self: I, length: isize) -> Option<isize>
         require self >= 0 and length >= 0 else => return .None
         require self@u128 <= length@u128 else => return .None
         return .Some(self@isize)
@@ -103,8 +102,7 @@ public struct Loan<T>
 /// `x@Wrapping<T>` and `w@T`. It is neither `PrimitiveInteger` nor a `Position`, so it is a value, never an index,
 /// a range boundary, a length or a shift count.
 #Lang("Wrapping")
-public struct Wrapping<T>
-    T is PrimitiveInteger
+public struct Wrapping<T is PrimitiveInteger>
     Self is Copy
 
 /// A position `offset` elements before the end of a target (SPEC 4.6.1); prefix `^` constructs it.
@@ -112,8 +110,7 @@ public struct Wrapping<T>
 /// Construction checks nothing: `^(-1)` is a valid value that fails to resolve. `^0` is the end boundary and `^1`
 /// the last element.
 #Lang("FromEnd")
-public struct FromEnd<T>
-    T is PrimitiveInteger
+public struct FromEnd<T is PrimitiveInteger>
     Self is Copy
     Self is Equatable
     Self is Position
@@ -215,9 +212,7 @@ public struct End
 /// checks nothing, so a reversed range is a valid value that fails to resolve. It is iterable when both boundaries
 /// have one integer Type.
 #Lang("Range")
-public struct Range<S, E>
-    S is Position
-    E is Position
+public struct Range<S is Position, E is Position>
     Self is Copy
     Self is Equatable
     Self is PositionRange
@@ -295,9 +290,7 @@ public struct Range<S, E>
 /// Range syntax `a..=b` and `..=b` constructs it; its end resolves as an element position. Construction checks
 /// nothing. It is iterable when both boundaries have one integer Type.
 #Lang("ClosedRange")
-public struct ClosedRange<S, E>
-    S is Position
-    E is Position
+public struct ClosedRange<S is Position, E is Position>
     Self is Copy
     Self is Equatable
     Self is PositionRange
@@ -373,8 +366,7 @@ public struct ClosedRange<S, E>
 /// The iterator of a half-open integer range (SPEC 4.6.4).
 ///
 /// It yields `start` upward in unit steps while the value is below `end`, and keeps no end flag.
-public struct RangeIterator<T>
-    T is PrimitiveInteger
+public struct RangeIterator<T is PrimitiveInteger>
     Self is Iterator
     associate Iterator.Item is T
     var current: T
@@ -407,8 +399,7 @@ public struct RangeIterator<T>
 /// It yields `start` upward in unit steps and `end` last, and never adds past `end`, so it also ends at the maximum
 /// of `T`. Unless `end` is that maximum it iterates the half-open `[start, end + 1)` with its flag unset, so a loop over
 /// it is a counted loop; only an end at the maximum is produced through the flag.
-public struct ClosedRangeIterator<T>
-    T is PrimitiveInteger
+public struct ClosedRangeIterator<T is PrimitiveInteger>
     Self is Iterator
     associate Iterator.Item is T
     var current: T
@@ -453,45 +444,36 @@ public struct ClosedRangeIterator<T>
 #Lang("PositionSyntax")
 internal group PositionSyntax
     /// Constructs `^offset`.
-    internal func fromEnd<T>(offset: T) -> FromEnd<T>
-        T is PrimitiveInteger
+    internal func fromEnd<T is PrimitiveInteger>(offset: T) -> FromEnd<T>
         return FromEnd<T>.init(offset)
 
     /// Constructs `start..end`.
-    internal func between<S, E>(start: S, end: E) -> Range<S, E>
-        S is Position
-        E is Position
+    internal func between<S is Position, E is Position>(start: S, end: E) -> Range<S, E>
         return Range<S, E>.init(start, end)
 
     /// Constructs `start..`.
-    internal func from<S>(start: S) -> Range<S, End>
-        S is Position
+    internal func from<S is Position>(start: S) -> Range<S, End>
         return Range<S, End>.init(start, End.init())
 
     /// Constructs `..end`.
-    internal func to<E>(end: E) -> Range<Start, E>
-        E is Position
+    internal func to<E is Position>(end: E) -> Range<Start, E>
         return Range<Start, E>.init(Start.init(), end)
 
     /// Constructs `..`.
     internal func all() -> Range<Start, End> => Range<Start, End>.init(Start.init(), End.init())
 
     /// Constructs `start..=end`.
-    internal func through<S, E>(start: S, end: E) -> ClosedRange<S, E>
-        S is Position
-        E is Position
+    internal func through<S is Position, E is Position>(start: S, end: E) -> ClosedRange<S, E>
         return ClosedRange<S, E>.init(start, end)
 
     /// Constructs `..=end`.
-    internal func upTo<E>(end: E) -> ClosedRange<Start, E>
-        E is Position
+    internal func upTo<E is Position>(end: E) -> ClosedRange<Start, E>
         return ClosedRange<Start, E>.init(Start.init(), end)
 
     /// Resolves `position` against `length`, or returns `-1` when it does not resolve.
     ///
     /// The caller's own bounds check rejects `-1`, so resolution and the check fail as one (SPEC 4.7.1).
-    internal func resolved<P>(position: P, length: isize) -> isize
-        P is Position
+    internal func resolved<P is Position>(position: P, length: isize) -> isize
         match position.tryResolve(length)
             .Some(let resolved) => return resolved
             .None => return -1
@@ -500,8 +482,7 @@ internal group PositionSyntax
     ///
     /// A range that does not resolve yields an interval that the selection's own check rejects, so resolution and
     /// application fail as one (SPEC 4.6.3); the interval never reaches source code.
-    internal func resolvedRange<R>(range: R, length: isize) -> ResolvedRange
-        R is PositionRange
+    internal func resolvedRange<R is PositionRange>(range: R, length: isize) -> ResolvedRange
         match range.tryResolve(length)
             .Some(let resolved) => return resolved
             .None => return ResolvedRange.init(start: 0, end: -1)
@@ -679,7 +660,6 @@ public struct Weak<s/T>
 
     /// Creates an object whose payload may hold a `Weak` to it (SPEC 13.6.2).
     #Unsupported
-    public func cyclic<F>(build: F) -> s/T
+    public func cyclic<F is Callable<owner, (Weak<s/T>) -> T>>(build: F) -> s/T
         T is ObjectPayload
         T is Owned
-        F is Callable<owner, (Weak<s/T>) -> T>

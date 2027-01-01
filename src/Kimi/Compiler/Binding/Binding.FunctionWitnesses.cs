@@ -72,9 +72,11 @@ public sealed partial class Binding
         return true;
     }
 
+    // SPEC 8.6.2, 9.6.1: the requirement's borrowed receiver, of a value or of an object, at the base that declares the implementation; null
+    // for an owning one. An object's owes its Owned erasure (CompatibleRequirement).
     private BoundType? ProjectRequirementReceiver(BoundType required, BoundType self, BoundType? declaringType)
-        => declaringType is not null && required.SafeReferent is { } referent && ReferenceEquals(referent, self)
-            ? this.types.Intern(BoundTypeKind.Semantics, null, required.Semantics, [declaringType], origin: required.Origin) : null;
+        => declaringType is not null && (required.IsObjectBorrow ? required.Components[0] : required.SafeReferent) is { } referent && ReferenceEquals(referent, self)
+            ? this.types.Reference(required.Semantics, declaringType, required.Origin) : null;
 
     // A requirement's correspondence on its path, kept with the path (BoundConformancePath.FunctionWitnesses).
     private BoundFunctionWitness FunctionWitness(BoundConformancePath path, BoundRequirement requirement)

@@ -4,6 +4,7 @@ using Kimi;
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
 using Xunit;
+using static XunitTest.ParseTestHelper;
 
 namespace XunitTest;
 
@@ -83,6 +84,50 @@ public class FuncDeclarationParseTest
             builder.Dispose();
         }
     }
+
+    // SPEC 8.2.1, F.5: a slot's requirement is a Constraint Clause of the declaration for each operand of its top `and`, each at its own part, before
+    // the body's; the writers join them again on the slot.
+    [Theory]
+    [InlineData("A and B and C", "T is A", "B", "C")]
+    [InlineData("A or B", "T is A or B")]
+    [InlineData("A and B or C", "T is A and B or C")]
+    [InlineData("A and (B or C)", "T is A", "(B or C)")]
+    [InlineData("(A and B) and C", "T is (A and B)", "C")]
+    [InlineData("not A", "T is not A")]
+    [InlineData("A and not B", "T is A", "not B")]
+    [InlineData("Callable<(i32) -> Option<U>> and K<T.Item>", "T is Callable<(i32) -> Option<U>>", "K<T.Item>")]
+    public void ASlotsRequirementIsAClauseForEachPart(string requirement, params string[] parts)
+    {
+        foreach (var declaration in new[]
+        {
+            "func f<U, {0}>(x: T)\n    U is D\n    U.Item is D", "struct S<U, {0}>\n    U is D\n    U.Item is D", "enum E<U, {0}>\n    U is D\n    U.Item is D\n    A",
+            "contract C<U, {0}>\n    U is D\n    U.Item is D", "contract C\n    func f<U, {0}>(x: T)\n        U is D\n        U.Item is D",
+        })
+        {
+            var source = string.Format(declaration, "T is " + requirement);
+            var tree = ParseSuccess(source);
+            VerifyParents(tree.RootKoto);
+            var slot = KotoTree.Walk(tree.RootKoto).OfType<GenericParameterKoto>().Single(static x => x.Identifier == "T");
+            var clauses = (slot.Parent is FunctionKoto function ? function.TypeConstraints : ((DeclarationContainerKoto)slot.Parent!).ConstraintNodes).Cast<IsKoto>().ToArray();
+            Assert.Equal([.. parts, "U is D", "U.Item is D"], clauses.Select(x => source.Substring(x.Span.Start, x.Span.Length)));
+            Assert.Equal(parts.Length, clauses.Count(static x => x.IsSlotConstraint));
+            Assert.All(clauses[..parts.Length], x => Assert.Equal((true, "T", slot.Span), (x.IsSlotConstraint, ((IdentifierNameKoto)x.Left).IdentifierName, x.Left.Span)));
+            var text = Unparse(tree);
+            Assert.Contains($"<U, T is {requirement}>", text, StringComparison.Ordinal);
+            Assert.Equal(text, Unparse(ParseSuccess(text)));
+        }
+    }
+
+    // A clause on a slot is no item of a body: a declaration without another prints none.
+    [Theory]
+    [InlineData("func f<T is Copy>(x: T) -> T => x")]
+    [InlineData("func f<F is Copy>(f: F) -> i32\n    F is Callable<() -> i32>\n        effect confined\n    return 1")]
+    [InlineData("func f<F is Callable<{origin b} (ref{b}/i32, ref{b}/i32) -> ref{b}/i32> and Copy> {origin a} (f: F, x: ref{a}/i32, y: ref{a}/i32) -> ref{a}/i32 => f(x, y)")]
+    [InlineData("struct S<T is Copy and D, U is T>")]
+    [InlineData("struct S<T is Copy and Keeper<ref{s}/i32>> {origin s} : B<T>")]
+    [InlineData("contract C<T is Copy>\n    func f<U is T>(x: U)")]
+    public void ASlotsRequirementIsWrittenOnTheSlotAlone(string source)
+        => Assert.Equal(source, Unparse(ParseSuccess(source)).Replace("\r\n", "\n", StringComparison.Ordinal).Trim());
 
     [Theory]
     [InlineData("owner", SemanticsKind.Owner)]
