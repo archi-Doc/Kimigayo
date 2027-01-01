@@ -1044,7 +1044,7 @@ public class ArchitectureRulesTest
     [InlineData("Kimi.Lsp", "Unit/Command/CspCommand.cs;Unit/CommandUnit.cs")]
     [InlineData("Kimi.Mcp", "Unit/Command/CspCommand.cs")]
     [InlineData("Kimi.Execution", "Csp/Executions.cs;Csp/Session.cs;Mcp/RunTool.cs")]
-    [InlineData("Kimi.Pipes", "Lsp/LspServer.cs")]
+    [InlineData("Kimi.Pipes", "Lsp/LspServer.cs;Mcp/ApplyTool.cs;Mcp/ClientStates.cs;Mcp/EditorView.cs")]
     public void ANamespaceIsReadOnlyByItsReaders(string name, string readers)
     {
         var last = name["Kimi.".Length..];

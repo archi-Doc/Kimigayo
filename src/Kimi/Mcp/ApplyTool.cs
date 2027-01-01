@@ -3,6 +3,7 @@
 using System.Text.Json;
 using Kimi.Checking;
 using Kimi.Csp;
+using Kimi.Pipes;
 using static System.FormattableString;
 
 #pragma warning disable SA1402 // The call and what it gives are one unit.
@@ -15,8 +16,9 @@ namespace Kimi.Mcp;
 /// <param name="Documents">The documents that differ between the two.</param>
 /// <param name="Refused">Why it was refused, before the disk was asked; null where it was not.</param>
 /// <param name="Done">What it did; null where it was refused.</param>
+/// <param name="Editors">What the open editors said when they were asked last; null where it was refused.</param>
 /// <param name="Number">The number of its answer, where it wrote something; else the answer is given one as it is formed.</param>
-internal sealed record ApplyCall(HeldState From, HeldState Candidate, ApplyDocuments Documents, RefusalReason? Refused, Application? Done, int? Number = null);
+internal sealed record ApplyCall(HeldState From, HeldState Candidate, ApplyDocuments Documents, RefusalReason? Refused, Application? Done, EditorTexts? Editors, int? Number = null);
 
 /// <summary>What an answer tells besides what the apply did, and what is remembered of it.</summary>
 /// <param name="Number">The answer's number.</param>
@@ -33,6 +35,8 @@ internal sealed record ApplySequel(int Number, HeldState? Standing, HeldStates H
 internal sealed class ApplyTool(ClientStates client)
 {
     public const string Name = "apply";
+
+    private static readonly TimeSpan Longest = TimeSpan.FromSeconds(10); // That an editor is waited for which says nothing.
 
     private static readonly FailureWords Words = new("Nothing was written.", "A candidate that is not kept is made again by the same edits with try, whose answer hands its request out anew.");
 
@@ -109,8 +113,11 @@ internal sealed class ApplyTool(ClientStates client)
             asked.Answer < 1 || asked.Answer > client.Answers ? RefusalReason.NoSuchAnswer : null;
         if (refused is not null)
         {
-            return new(from, candidate, documents, refused, null);
+            return new(from, candidate, documents, refused, null, null);
         }
+
+        // Who is about to read a file again is waited for here, while none is held: behind that nobody can.
+        var editors = client.AskSettled(from.Snapshot, Longest, stop);
 
         // The request was formed without what a later answer told: of such a document it knows nothing.
         client.Outdate();
@@ -126,7 +133,7 @@ internal sealed class ApplyTool(ClientStates client)
             project.Lineage.Apply(candidate.Id, done.Begun);
         }
 
-        return new(from, candidate, documents, null, done, number);
+        return new(from, candidate, documents, null, done, editors, number);
     }
 
     /// <summary>Finds what an answer tells besides, on the state that was read last.</summary>

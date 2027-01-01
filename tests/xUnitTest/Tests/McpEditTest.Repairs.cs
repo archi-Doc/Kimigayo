@@ -44,7 +44,7 @@ public sealed partial class McpEditTest
         Assert.Equal(
             """
             REJECTED: 1 error, 0 warnings.
-            Answer 1. State #1: the files on the disk now.
+            Answer 1. State #1: the files on the disk now. No editor was found.
             Project C:/work/App/App.kimiproj, target x86_64-pc-windows-msvc, Debug false. Files are named from C:/work/App.
             Product: rejected, 1 error, 0 warnings.
             Test: rejected, 1 error, 0 warnings.

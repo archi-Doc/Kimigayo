@@ -79,6 +79,9 @@ internal sealed record TryFailure(TryFailureKind Failure, string Message, Refusa
     /// <summary>Gets the number of the answer, where the call is remembered though it failed.</summary>
     public int? Answer { get; init; }
 
+    /// <summary>Gets what the open editors have beside the files, where these were read: what is missed may stand there.</summary>
+    public EditorView? Editor { get; init; }
+
     /// <summary>Gets why a place that is asked about is none: an edit's failure, without an edit.</summary>
     public FailedEdit? Place { get; init; }
 

@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using Kimi.Csp;
 using Kimi.Pipes;
 using Xunit;
 
@@ -52,9 +53,25 @@ public sealed partial class EditorTextsTest
             => [.. (await this.Ask(this.Shop)).Texts.Select(x => (System.IO.Path.GetFileName(x.File.Value), x.Digest is null ? null : Array.Find(texts, y => EditorTexts.DigestOf(y) == x.Digest) ?? "another text")).Order()];
     }
 
+    // What an editor pays whom no AI asks: behind each item of its queue the server looks whether other projects are watched, which allocates nothing while no unit comes or goes.
+    [Fact]
+    public async Task WhoIsNeverAskedAllocatesNothing()
+    {
+        this.Write("Shop.kimiproj", "OutputKind=\"Library\"");
+        this.Write("A.kimi", "func a()\n    return\n");
+        Workspace? workspace = null;
+        await using var editor = new LspTestClient(configure: x => workspace = x, pipes: this.time);
+        await editor.InitializeAsync();
+        await editor.OpenAsync(this.Path("A.kimi"), "func a()\n    return\n");
+        await this.Ready(this.Shop);
+        await using var offer = this.Offer();
+        Assert.Equal(this.Shop, Assert.Single(workspace!.Owners));
+        Assert.Equal(0, AllocationMeasurement.Measure(() => offer.Watch(workspace.Owners)));
+    }
+
     private void Write(string name, string text)
     {
-        Directory.CreateDirectory(this.directory);
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(this.Path(name))!);
         File.WriteAllText(this.Path(name), text);
     }
 }

@@ -203,6 +203,55 @@ public sealed partial class McpProcessTest : IDisposable
         }
     }
 
+    // Settled design 2.5: the process finds the one of an open editor, told of nothing but the project; and behind a kill of that nobody is there, at once.
+    [Fact]
+    public async Task TheProcessFindsTheOneOfAnEditor()
+    {
+        Directory.CreateDirectory(Path.Combine(this.directory, "App"));
+        var file = Path.Combine(this.directory, "App", "main.kimi");
+        File.WriteAllText(Path.Combine(this.directory, "App", "App.kimiproj"), "OutputKind=\"Library\" Targets={\"x86_64-unknown-linux-musl\"}");
+        File.WriteAllText(file, "func one() -> i32 => 1\n");
+        using var server = this.Start("csp", "--Mcp");
+        using var editor = this.Start("csp");
+        try
+        {
+            var heard = editor.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+            await Say("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"capabilities\":{},\"initializationOptions\":{\"checkQuietPeriodMs\":0}}}");
+            await Say("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}");
+            await Say($"{{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{{\"textDocument\":{{\"uri\":\"{LspTestClient.Uri(file)}\",\"languageId\":\"kimi\",\"version\":1,\"text\":\"func one() -> i32 => none\"}}}}}}");
+            var id = 0;
+            using var patience = new CancellationTokenSource(LspTestClient.Patience);
+            while (await Editor(++id) is var found && found != "{\"found\":true,\"otherwise\":{\"count\":1,\"items\":[{\"file\":\"main.kimi\"}]}}")
+            {
+                patience.Token.ThrowIfCancellationRequested();
+                Assert.Equal("{\"found\":false}", found); // The name is there behind the editor's first check.
+            }
+
+            editor.Kill();
+            await editor.WaitForExitAsync(TestContext.Current.CancellationToken);
+            await heard;
+            Assert.Equal("{\"found\":false}", await Editor(++id));
+        }
+        finally
+        {
+            if (!editor.HasExited)
+            {
+                editor.Kill();
+            }
+        }
+
+        server.StandardInput.Close();
+        await server.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken);
+
+        async Task Say(string message)
+        {
+            await editor.StandardInput.BaseStream.WriteAsync(LspTestClient.Frame(message), TestContext.Current.CancellationToken);
+            await editor.StandardInput.BaseStream.FlushAsync(TestContext.Current.CancellationToken);
+        }
+
+        async Task<string> Editor(int call) => (await Try(server, call, "{\"project\":\"App\"}")).GetProperty("state").GetProperty("editor").GetRawText();
+    }
+
     // The option takes no value and no input stands beside it: a wrong word ends the command before anything is served.
     [Theory]
     [InlineData("--Mcp", "true")]

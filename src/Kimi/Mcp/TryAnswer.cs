@@ -195,7 +195,8 @@ internal sealed record AnswerPart(string From, ToolRequest? Next);
 /// <param name="From">The state that this request edited; null without edits.</param>
 /// <param name="Seen">Of a candidate, whether an earlier answer showed it as the disk's; null for no.</param>
 /// <param name="NotCandidates">Of the disk's state, the candidates made last, of which no answer has shown one as the disk's since; null for none.</param>
-internal readonly record struct CheckedState(string Number, bool Now, bool? Candidate = null, string? From = null, bool? Seen = null, string[]? NotCandidates = null);
+/// <param name="Editor">Of the disk's state, what the open editors have beside it; null for another one.</param>
+internal readonly record struct CheckedState(string Number, bool Now, bool? Candidate = null, string? From = null, bool? Seen = null, string[]? NotCandidates = null, EditorView? Editor = null);
 
 internal readonly record struct StateName(string Project, string Number);
 

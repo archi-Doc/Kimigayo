@@ -45,7 +45,7 @@ internal sealed class LookTool(ClientStates client)
     /// <exception cref="OperationCanceledException">The call was cancelled.</exception>
     public (string Text, string Json, bool Failed, Action? Sent) Call(JsonElement arguments, CancellationToken stop)
     {
-        var (number, sent) = (default(int?), default(Action));
+        var (number, sent, editor) = (default(int?), default(Action), default(EditorView));
         try
         {
             var asked = LookArguments.Read(arguments);
@@ -56,13 +56,13 @@ internal sealed class LookTool(ClientStates client)
             }
 
             var (project, now) = (client.Select(asked.Project, asked.At, stop), asked.At is null);
-            var state = now ? client.StateOf(client.Read(project), project) : client.Find(asked.At!, "at", project);
+            (var state, editor) = now ? client.Read(project, stop) : (client.Find(asked.At!, "at", project), null);
             var (target, debug) = (ClientStates.Target(asked.Target, project, state.Snapshot), asked.Debug == true);
             var kept = client.With([], state);
             sent = () => client.Keep(kept, state, now, [], number!.Value);
             var answer = new LookAnswer
             {
-                State = ClientStates.Describe(state, kept.Held, now, null),
+                State = ClientStates.Describe(state, kept.Held, editor, null),
                 Project = SourceIdentity.Spelling(project.Input.Value),
                 Target = target.Length == 0 ? null : target,
                 Debug = debug,
@@ -80,7 +80,8 @@ internal sealed class LookTool(ClientStates client)
         catch (TryException ex)
         {
             // A failure that names the state is remembered as an answer is, since the client goes on from that; it tells of no change.
-            var failure = sent is null || ex.Failure is { Place: null, Next: null } ? ex.Failure : ex.Failure with { Answer = number ??= client.Number() };
+            var failure = ex.Failure with { Editor = editor };
+            failure = sent is null || failure is { Place: null, Next: null } ? failure : failure with { Answer = number ??= client.Number() };
             var (text, json) = AnswerPage.Cut(failure, Words);
             return (text, json, true, failure.Answer is null ? null : sent);
         }

@@ -3,6 +3,7 @@
 using Kimi.Checking;
 using Kimi.Csp;
 using Kimi.Diagnostics;
+using Kimi.Pipes;
 using static System.FormattableString;
 
 #pragma warning disable SA1402 // The states and the projects that they belong to are one unit.
@@ -75,8 +76,16 @@ internal sealed record HeldStates(HeldState[] States)
 /// Nothing is remembered of a request before its answer is sent (<see cref="Keep"/>), but for what its apply wrote and what its run holds. The worker alone calls it, but for
 /// what a run's answer tells, beside it (<see cref="Telling"/>).</summary>
 /// <param name="folder">The folder in which a project's name is read and below which others are looked for.</param>
-internal sealed class ClientStates(string folder)
+/// <param name="clock">The clock by which an editor is waited for, for tests; null for the system's.</param>
+internal sealed class ClientStates(string folder, TimeProvider? clock = null)
 {
+    /// <summary>How long an editor is waited for that does not say at once what it has; and how long behind its writing a file is one that an editor may not have read again yet.</summary>
+    public static readonly TimeSpan Patience = TimeSpan.FromSeconds(2);
+
+    /// <summary>How long it is waited before such an editor is asked again.</summary>
+    public static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(100);
+
+    private readonly TimeProvider time = clock ?? TimeProvider.System;
     private readonly Dictionary<SourceIdentity, OpenedProject> opened = [];
     private int answers;
 
@@ -126,15 +135,15 @@ internal sealed class ClientStates(string folder)
     /// <summary>Says what a state is, as an answer calls it.</summary>
     /// <param name="state">The state.</param>
     /// <param name="held">What is held once the answer is sent.</param>
-    /// <param name="now">Whether the state was read from the disk for this answer.</param>
+    /// <param name="editor">What the open editors have beside it, where the state was read from the disk for this answer; else null.</param>
     /// <param name="from">The state on which the edits of this request made it; null without edits.</param>
     /// <returns>The state's number, and what is known of it.</returns>
-    public static CheckedState Describe(HeldState state, HeldStates held, bool now, HeldState? from)
+    public static CheckedState Describe(HeldState state, HeldStates held, EditorView? editor, HeldState? from)
     {
         // One who mends a candidate must not take the disk's verdict for the candidate's.
-        var (project, candidate) = (state.Project, from is not null || state.Project.Lineage.IsCandidate(state.Id));
+        var (project, now, candidate) = (state.Project, editor is not null, from is not null || state.Project.Lineage.IsCandidate(state.Id));
         string[] unwritten = !now || project.Made.Contains(state.Id) ? [] : [.. project.Made.Where(x => Array.Exists(held.States, y => y.Project == project && y.Id == x)).Select(x => held.Number(project, x))];
-        return new(held.Number(project, state.Id), now, candidate ? true : null, from is null ? null : held.Number(project, from.Id), candidate && !now && project.Lineage.WasShown(state.Id) ? true : null, unwritten is [] ? null : unwritten);
+        return new(held.Number(project, state.Id), now, candidate ? true : null, from is null ? null : held.Number(project, from.Id), candidate && !now && project.Lineage.WasShown(state.Id) ? true : null, unwritten is [] ? null : unwritten, editor);
     }
 
     /// <summary>Gives an answer its number as it is formed. None is given twice: that of an answer which is not sent is nobody's.</summary>
@@ -150,13 +159,46 @@ internal sealed class ClientStates(string folder)
         }
     }
 
-    /// <summary>Reads a project's files as they are now, for an answer.</summary>
+    /// <summary>Reads a project's files as they are now, for an answer, and asks the open editors what they have otherwise.</summary>
     /// <param name="project">The project.</param>
-    /// <returns>The disk's state.</returns>
-    public Snapshot Read(OpenedProject project)
+    /// <param name="stop">Cancels the question.</param>
+    /// <returns>The disk's state, and what the answer has to tell beside it.</returns>
+    public (HeldState State, EditorView? Editor) Read(OpenedProject project, CancellationToken stop)
     {
         this.Outdate();
-        return project.Session.Take();
+        var state = project.Session.Take();
+        return (this.StateOf(state, project), EditorView.Of(this.AskSettled(state, Patience, stop), state, []));
+    }
+
+    /// <summary>Asks the open editors, found by the project files that a state names, what texts they have. It blocks.</summary>
+    /// <param name="state">The state.</param>
+    /// <param name="limit">How long they are waited for. Where nobody is there, nothing is.</param>
+    /// <param name="stop">Cancels the question.</param>
+    /// <returns>What they said.</returns>
+    public EditorTexts Ask(Snapshot state, TimeSpan limit, CancellationToken stop)
+    {
+        var projects = state.States.Keys.Where(static x => x.Kind == InputKind.File && x.Identity.Value.EndsWith(".kimiproj", StringComparison.OrdinalIgnoreCase)).Select(static x => x.Identity);
+        return EditorTexts.Ask(projects.Prepend(state.Input), limit, this.time, stop).GetAwaiter().GetResult();
+    }
+
+    /// <summary>Asks as <see cref="Ask"/> does, and again as long as an editor has a file otherwise that was written just now, by an apply or by the client itself: it is about to
+    /// read that again, if it has no unsaved text of it.</summary>
+    /// <param name="state">The state.</param>
+    /// <param name="limit">How long the first answer is waited for.</param>
+    /// <param name="stop">Cancels the question.</param>
+    /// <returns>What they said last.</returns>
+    public EditorTexts AskSettled(Snapshot state, TimeSpan limit, CancellationToken stop)
+    {
+        var said = this.Ask(state, limit, stop);
+        for (var waited = TimeSpan.Zero; waited < Patience && !said.Late && EditorView.Differing(said, state).Any(x => x.Digest is not null && IsFresh(x.File)); waited += Pause)
+        {
+            Task.Delay(Pause, this.time, stop).GetAwaiter().GetResult();
+            said = this.Ask(state, Patience, stop);
+        }
+
+        return said;
+
+        bool IsFresh(SourceIdentity file) => (this.time.GetUtcNow().Ticks - DiskReader.Stat(file.Value).Stamp) is var age && Math.Abs(age) < Patience.Ticks;
     }
 
     /// <summary>Puts the states first whose runs have ended, before a request is looked at. They count among the others again, so the request lets go what is then too many, and

@@ -110,11 +110,11 @@ internal sealed class RunTool(ClientStates client, Executions executions, Func<T
         client.Settle();
         var (stop, at, now) = (execution.Stop.Token, DateTimeOffset.UtcNow, asked.At is null); // The time is before the reading: what was changed before it is in the state.
         var project = client.Select(asked.Project, asked.At, stop);
-        var state = now ? client.StateOf(client.Read(project), project) : client.Find(asked.At!, "at", project);
+        var (state, editor) = now ? client.Read(project, stop) : (client.Find(asked.At!, "at", project), null);
         var target = ClientStates.Target(asked.Target, project, state.Snapshot);
         Array.ForEach([.. client.Behind(state)], x => x.Runs.Add(execution));
         var kept = client.With([], state);
-        var head = new RunHead(ClientStates.Describe(state, kept.Held, now, null), at, now ? client.Known.ChangedIn(state.Snapshot) : null, kept.Held.Names(kept.Released));
+        var head = new RunHead(ClientStates.Describe(state, kept.Held, editor, null), at, now ? client.Known.ChangedIn(state.Snapshot) : null, kept.Held.Names(kept.Released));
         client.Hold(kept, state, now);
         tell(new(head, state, now ? client.Readings : null));
         if (!executions.Ask(execution, new(new(project.Input, state.Id, target, asked.Debug, asked.Choice), now, at), again))

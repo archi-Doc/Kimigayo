@@ -179,6 +179,12 @@ internal sealed class McpTestClient : IAsyncDisposable
                 case JsonValueKind.Object when name is "next" or "apply" or "try" || (name == "documents" && value.TryGetProperty("write", out _)):
                     Contains(value.GetRawText());
                     break;
+                case JsonValueKind.Object when name == "editor":
+                    var (otherwise, never) = (value.TryGetProperty("otherwise", out var other), value.TryGetProperty("notKnown", out var notKnown));
+                    Contains(!value.GetProperty("found").GetBoolean() ? " No editor was found.\n" : otherwise || never ? "\nNOT SEEN" : " An editor has nothing otherwise.\n");
+                    Contains(otherwise ? $"\nNOT SEEN ({other.GetProperty("count")}): what an editor has otherwise than the disk, unsaved or not read again yet: {string.Join(", ", other.GetProperty("items").EnumerateArray().Select(static x => x.GetProperty("file") + (x.TryGetProperty("why", out var more) ? more.GetString() == "NoFile" ? " (no such file on the disk)" : " (its text there is not known)" : string.Empty)))}" : string.Empty);
+                    Contains(never ? $"\nNOT SEEN: {notKnown}. This answer is of the disk's text.\n" : string.Empty);
+                    break;
                 case JsonValueKind.Object when value.TryGetProperty("unit", out var unit):
                     Contains($", Debug {(value.GetProperty("debug").GetBoolean() ? "true" : "false")}, {unit.GetProperty("mode")}: {(unit.GetProperty("outcome").ToString() is var ended && ended != "Completed" ? ended : unit.GetProperty("accepted").GetBoolean() ? "accepted" : "rejected")}, {unit.GetProperty("errors")} error");
                     break;

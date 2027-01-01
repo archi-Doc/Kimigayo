@@ -19,6 +19,8 @@ public sealed partial class EditorTextsTest : IAsyncDisposable
     private readonly CancellationTokenSource end = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
     private readonly List<Task> holders = [];
 
+    public EditorTextsTest() => this.end.CancelAfter(LspTestClient.Patience);
+
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     private SourceIdentity Shop => this.In("Shop.kimiproj");
@@ -187,6 +189,7 @@ public sealed partial class EditorTextsTest : IAsyncDisposable
             await this.time.Awaited(TextsOffer.Reading);
             while (!turns.IsEmpty)
             {
+                this.end.Token.ThrowIfCancellationRequested();
                 await Task.Yield(); // Its question has the turn that does not come.
             }
 
@@ -204,8 +207,8 @@ public sealed partial class EditorTextsTest : IAsyncDisposable
 
     private Task<EditorTexts> Ask(params SourceIdentity[] projects) => EditorTexts.Ask(projects, Limit, this.time, Token);
 
-    // A server of the test's own at the pipe of Shop.
-    private void Hold(Func<Stream, Task> answer)
+    // A server of the test's own at the pipe of a project, Shop where none is named, until the test or the token ends it.
+    private void Hold(Func<Stream, Task> answer, SourceIdentity? project = null, CancellationToken? stop = null)
     {
         this.holders.Add(Held());
 
@@ -213,7 +216,7 @@ public sealed partial class EditorTextsTest : IAsyncDisposable
         {
             try
             {
-                await ProjectPipe.Hold(ProjectPipe.NameOf(this.Shop), Answer, this.end.Token);
+                await ProjectPipe.Hold(ProjectPipe.NameOf(project ?? this.Shop), Answer, stop ?? this.end.Token);
             }
             catch (OperationCanceledException)
             {
@@ -242,7 +245,7 @@ public sealed partial class EditorTextsTest : IAsyncDisposable
         {
             while (!(await this.Ask(project)).Found)
             {
-                Token.ThrowIfCancellationRequested();
+                this.end.Token.ThrowIfCancellationRequested();
                 await Task.Yield();
             }
         }
@@ -253,7 +256,7 @@ public sealed partial class EditorTextsTest : IAsyncDisposable
     {
         while ((await this.Ask(project)).Found)
         {
-            Token.ThrowIfCancellationRequested();
+            this.end.Token.ThrowIfCancellationRequested();
             await Task.Yield();
         }
     }

@@ -15,7 +15,8 @@ namespace Kimi.Mcp;
 /// </summary>
 /// <param name="folder">The folder in which the client's words are read.</param>
 /// <param name="writer">Makes the writer of a document, for tests; null for the disk's.</param>
-internal sealed class McpProtocol(string folder, Func<string, InputState, InputState, DiskWriter>? writer = null)
+/// <param name="clock">The clock by which an editor is waited for, for tests; null for the system's.</param>
+internal sealed class McpProtocol(string folder, Func<string, InputState, InputState, DiskWriter>? writer = null, TimeProvider? clock = null)
 {
     /// <summary>The revision whose requests each name it.</summary>
     public const string Revision = "2026-07-28";
@@ -34,7 +35,7 @@ internal sealed class McpProtocol(string folder, Func<string, InputState, InputS
     private bool initialized;
 
     /// <summary>Gets what the client's tools remember.</summary>
-    internal ClientStates Client { get; } = new(folder);
+    internal ClientStates Client { get; } = new(folder, clock);
 
     /// <summary>Writes a text as JSON.</summary>
     /// <param name="text">The text.</param>

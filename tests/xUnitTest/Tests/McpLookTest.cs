@@ -205,7 +205,7 @@ public sealed class McpLookTest : IDisposable
         Assert.Equal(
             """
             NOT CHECKED: read from the text alone, so nothing here says that the code is valid.
-            Answer 2. State #: the files on the disk now.
+            Answer 2. State #: the files on the disk now. No editor was found.
             Project C:/work/Shop/Shop.kimiproj, target x86_64-pc-windows-msvc, Debug false. Files are named from C:/work/Shop.
 
             CHANGED (1) on the disk since you were last told of each:
@@ -301,7 +301,7 @@ public sealed class McpLookTest : IDisposable
             For the rest call look with {"project":"C:/work/Shop/Shop.kimiproj","target":"x86_64-pc-windows-msvc","debug":false,"at":"#","place":{"document":"Big.kimi"},"want":"text","start":"text:{{shown + 1}}"}
 
             NOT CHECKED: read from the text alone, so nothing here says that the code is valid.
-            Answer 1. State #: the files on the disk now.
+            Answer 1. State #: the files on the disk now. No editor was found.
             Project C:/work/Shop/Shop.kimiproj, target x86_64-pc-windows-msvc, Debug false. Files are named from C:/work/Shop.
 
             CHANGED on the disk: not known, since no earlier answer about this project is remembered to compare with.
@@ -331,7 +331,7 @@ public sealed class McpLookTest : IDisposable
         Assert.Equal(("TooLarge", false), (json.GetProperty("failure").GetString(), json.TryGetProperty("answer", out _))); // Of no state.
         (json, text) = await client.LookAsync(new { place = new { declaration = "Nothing" } });
         Assert.Equal(2, json.GetProperty("answer").GetInt32());
-        Assert.Contains("\nNothing is shown.\nAnswer 2.\n", text, StringComparison.Ordinal);
+        Assert.Contains("\nNothing is shown. No editor was found.\nAnswer 2.\n", text, StringComparison.Ordinal);
         this.Write("Shop/Long.kimi", $"// {new string('x', 19_900)}\n");
         (json, _) = await client.LookAsync(new { place = new { document = "Long.kimi", quote = new string('x', 19_900) } });
         Assert.Equal(("TooLarge", 3), (json.GetProperty("failure").GetString(), json.GetProperty("answer").GetInt32()));
@@ -467,7 +467,7 @@ public sealed class McpLookTest : IDisposable
         var why = json.GetProperty("place");
         Assert.Equal(reason, why.GetProperty("reason").GetString());
         Assert.Contains(said, why.GetProperty("message").GetString(), StringComparison.Ordinal);
-        Assert.DoesNotMatch("(?i)\\bedit|whole files|[Nn]ew file|insert|uote the text", text);
+        Assert.DoesNotMatch("(?i)\\bedit(?!or )|whole files|[Nn]ew file|insert|uote the text", text);
         Assert.Equal(reason switch { "PartNotThere" => ["whole", "signature"], "StartShared" => ["signature", "body"], _ => [] }, why.TryGetProperty("parts", out var parts) ? parts.EnumerateArray().Select(static x => x.GetString()) : []);
         if (Regex.Match(why.GetProperty("message").GetString()!, "\\{\"want\".*\\}") is { Success: true } request)
         {

@@ -158,6 +158,7 @@
         "reason": { "enum": ["UnknownArgument", "BadArgument", "NoProject", "SeveralProjects", "UnknownTarget", "TargetNeeded", "AmbiguousBase", "StartPastTheEnd"] },
         "argument": { "type": "string" },
         "message": { "type": "string" },
+        "editor": { "$ref": "#/$defs/editor", "description": "Present where the files were read: what is missed may stand in an editor." },
         "answer": { "$ref": "#/$defs/answer", "description": "Present where a state was looked at, so what it says of the disk is remembered." },
         "targets": { "type": "array", "items": { "type": "string" } },
         "states": { "$ref": "#/$defs/states", "description": "Kept states that may be meant, the one last asked for first." },

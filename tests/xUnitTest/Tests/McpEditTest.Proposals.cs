@@ -148,11 +148,11 @@ public sealed partial class McpEditTest
         var made = (await Propose(client, state, [.. Enumerable.Range(3, 3).Select(static i => new object[] { new { document = "main.kimi", quote = "=> 2", @new = $"=> {i}" } })])).Json.GetProperty("proposals").EnumerateArray().Select(Number).ToArray();
         this.Write("App/main.kimi", Main + "// more\n");
         var (json, text) = await client.TryAsync(new { project = "App" });
-        Assert.Contains($": the files on the disk now; they are none of the candidates {string.Join(", ", made)}, which were made last.\n", text, StringComparison.Ordinal);
+        Assert.Contains($": the files on the disk now; they are none of the candidates {string.Join(", ", made)}, which were made last. No editor was found.\n", text, StringComparison.Ordinal);
         Assert.Equal(made, json.GetProperty("state").GetProperty("notCandidates").EnumerateArray().Select(static x => x.GetString()));
         this.Write("App/main.kimi", Main.Replace("=> 2", "=> 4", StringComparison.Ordinal));
         (json, text) = await client.TryAsync(new { project = "App" });
-        Assert.Contains($" State {made[1]}: the files on the disk now, the same as the candidate of this number.\n", text, StringComparison.Ordinal);
+        Assert.Contains($" State {made[1]}: the files on the disk now, the same as the candidate of this number. No editor was found.\n", text, StringComparison.Ordinal);
         this.Write("App/main.kimi", Main);
         Assert.False((await client.TryAsync(new { project = "App" })).Json.GetProperty("state").TryGetProperty("notCandidates", out _));
     }

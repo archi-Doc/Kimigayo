@@ -58,10 +58,10 @@ internal static partial class AnswerText
         {
             { Outcome: CheckOutcome.Faulted } => $"NOT ACCEPTED (Faulted): for a unit marked Faulted below, the compiler itself failed, which says nothing about its code. {counts}.",
             { Outcome: CheckOutcome.Blocked } => $"NOT ACCEPTED (Blocked): for a unit marked Blocked below, an input or the configuration could not be established, so that unit was not checked. {counts}.",
-            { Accepted: true } => $"{Accepted(answer.Units)}: {counts}. What NOT CHECKED lists was not looked at.",
+            { Accepted: true } => $"{Accepted(answer.Units)}: {counts}. What NOT CHECKED lists was not looked at{(HasMore(answer.State.Editor) ? ", nor what NOT SEEN tells" : string.Empty)}.",
             _ => $"REJECTED: {counts}.",
         });
-        Line($"{Numbered(answer.Answer)}State {answer.State.Number}: {Of(answer.State)}.");
+        Line($"{Numbered(answer.Answer)}State {answer.State.Number}: {Of(answer.State)}.{Besides(answer.State.Editor)}");
         text.Append(answer.Project is { } project ? Named(project, answer.Target, answer.Debug == true) : string.Empty);
         foreach (var unit in answer.Units)
         {
@@ -129,7 +129,7 @@ internal static partial class AnswerText
     public static string Of(ApplyAnswer answer)
     {
         var text = new StringBuilder(answer.Message).Append('\n');
-        Line(answer.State is { } state ? $"{Numbered(answer.Answer)}State {state.Number}: {Of(state)}." : answer.Answer is null ? null : Numbered(answer.Answer).TrimEnd());
+        Line(answer.State is { } state ? $"{Numbered(answer.Answer)}State {state.Number}: {Of(state)}.{Besides(state.Editor)}" : answer.Answer is null ? null : Numbered(answer.Answer).TrimEnd());
         text.Append(Named(answer.Project)).Append(Of(answer.Released));
         Some(answer.Failure is null ? "DOCUMENTS" : "IN CONFLICT", answer.Documents, $"{(answer.Failure is null ? string.Empty : ", of the documents")} that candidate {answer.Candidate} changes", static x => $"{x.File}{(x.Outcome is DocumentOutcome.Missing or DocumentOutcome.NotDone or DocumentOutcome.NotReached or DocumentOutcome.Done ? ": " : " ")}{Of(x)}");
         Some("WHAT STANDS", answer.Standing, ", - lines as you last knew them or as the entry says, + lines as they are now", Of);
@@ -215,7 +215,7 @@ internal static partial class AnswerText
             TryFailureKind.TooLarge => "too large",
             TryFailureKind.UnsupportedCapability => "unsupported capability",
             var kind => $"{Of(kind)} (argument \"{failure.Argument}\")",
-        }).Append(": ").Append(failure.Message).Append('\n').Append(words.Nothing).Append('\n').Append(failure.Answer is null ? string.Empty : Numbered(failure.Answer).TrimEnd() + "\n").Append(Of(failure.Released));
+        }).Append(": ").Append(failure.Message).Append('\n').Append(words.Nothing).Append(Besides(failure.Editor)).Append('\n').Append(failure.Answer is null ? string.Empty : Numbered(failure.Answer).TrimEnd() + "\n").Append(Of(failure.Released));
         text.Append(failure.Targets is { } targets ? $"Its targets: {string.Join(", ", targets)}.\n" : string.Empty);
         if (failure.States is { } states)
         {
@@ -255,11 +255,30 @@ internal static partial class AnswerText
         static string More<T>(AnswerList<T>? list, string name, string end) => list is null || list.Count == list.Items!.Length ? string.Empty : $"{Number(list.Count - list.Items.Length, name)}{end}\n";
     }
 
+    /// <summary>Says what the open editors have beside the files that an answer is on, behind the sentence that names these. Every answer on the files as they are now says it, also
+    /// where that is nothing.</summary>
+    /// <param name="editor">What is known of them; null for an answer on an earlier state.</param>
+    /// <returns>The words.</returns>
+    public static string Besides(EditorView? editor)
+        => editor is null ? string.Empty : !editor.Found ? " No editor was found." : !HasMore(editor) ? " An editor has nothing otherwise." :
+            (editor.Otherwise is not { } other ? string.Empty : $"\nNOT SEEN ({Invariant($"{other.Count}")}): what an editor has otherwise than the disk, unsaved or not read again yet: {Names([.. other.Items!.Select(Of)], other.Count)}. This answer is of the disk's text; once it is saved there, try sees it.") +
+            (editor.NotKnown is not { } why ? string.Empty : $"\nNOT SEEN: {why}. This answer is of the disk's text.");
+
+    /// <summary>Names the first ones of several documents and counts the others.</summary>
+    /// <param name="first">The first ones.</param>
+    /// <param name="count">How many there are.</param>
+    /// <returns>The words.</returns>
+    public static string Names(string[] first, int count) => string.Join(", ", first) + (count == first.Length ? string.Empty : Invariant($", and {count - first.Length} more"));
+
     /// <summary>Writes a number of things.</summary>
     /// <param name="count">The number.</param>
     /// <param name="name">What one of them is called; more have an s.</param>
     /// <returns>The text.</returns>
     public static string Number(int count, string name) => Invariant($"{count:N0} {name}{(count == 1 ? string.Empty : "s")}");
+
+    private static bool HasMore(EditorView? editor) => editor is { Otherwise: not null } or { NotKnown: not null };
+
+    private static string Of(NotSeenItem x) => x.File + x.Why switch { NotSeenReason.NoFile => " (no such file on the disk)", NotSeenReason.TextNotKnown => " (its text there is not known)", _ => string.Empty };
 
     // One of several proposals has no number of its own.
     private static string Numbered(int? answer) => answer is null ? string.Empty : Invariant($"Answer {answer}. ");
