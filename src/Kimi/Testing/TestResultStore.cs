@@ -58,6 +58,23 @@ internal static class TestResultStore
         }
     }
 
+    // How many bytes the files of a folder have, what lies behind a link left out.
+    internal static long Size(DirectoryInfo directory)
+    {
+        long length = 0;
+        foreach (var item in directory.EnumerateFileSystemInfos())
+        {
+            if ((item.Attributes & FileAttributes.ReparsePoint) != 0)
+            {
+                continue;
+            }
+
+            length = checked(length + (item is FileInfo file ? file.Length : Size((DirectoryInfo)item)));
+        }
+
+        return length;
+    }
+
     // Whether a run holds its `.active`, as it does from the folder's making until its result is stored; the system lets it go with the process,
     // however that ends. One that cannot be opened for another reason counts as held. It shares all, so it never keeps a run from its own file.
     private static bool IsActive(string path)
@@ -75,21 +92,5 @@ internal static class TestResultStore
         {
             return true;
         }
-    }
-
-    private static long Size(DirectoryInfo directory)
-    {
-        long length = 0;
-        foreach (var item in directory.EnumerateFileSystemInfos())
-        {
-            if ((item.Attributes & FileAttributes.ReparsePoint) != 0)
-            {
-                continue;
-            }
-
-            length = checked(length + (item is FileInfo file ? file.Length : Size((DirectoryInfo)item)));
-        }
-
-        return length;
     }
 }

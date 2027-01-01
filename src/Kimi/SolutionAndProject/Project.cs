@@ -418,33 +418,34 @@ public partial class Project
             return false;
         });
 
-    /// <summary>Publishes the IR and manifest of an accepted compilation through the generation entry, or renders the Emission result:
-    /// the generation records, the publication failure, or, for an exception publication does not classify (a broken contract code
-    /// generation throws among them), the Faulted result as the front end's (DIAGNOSTICS rule 9; DECISIONS R5-M169). Emission is a later
-    /// phase with its own result, rendered after the front-end result, for <c>kimi build</c>, <c>emit</c>, <c>run</c> and <c>test</c> alike
-    /// (R5 C0a). Publication observes no token (a started publication keeps its code, IMPL 20.3), so it has no cancellation.</summary>
+    /// <summary>Publishes the IR and manifest of an accepted compilation through the generation entry, or gives the Emission result, which
+    /// is rendered where the service renders: the generation records, the publication failure, or, for an exception publication does not
+    /// classify (a broken contract code generation throws among them), the Faulted result as the front end's (DIAGNOSTICS rule 9;
+    /// DECISIONS R5-M169). Emission is a later phase with its own result, rendered after the front-end result, for <c>kimi build</c>,
+    /// <c>emit</c>, <c>run</c> and <c>test</c> alike (R5 C0a). Publication observes no token (a started publication keeps its code, IMPL
+    /// 20.3), so it has no cancellation.</summary>
     /// <param name="compilation">The accepted compilation.</param>
     /// <param name="paths">The artifact paths, or null for the project's.</param>
-    /// <param name="context">The check context, or null for a command.</param>
-    /// <returns>Whether the artifacts were published.</returns>
-    internal bool PublishArtifacts(Compilation compilation, ArtifactPaths? paths, CheckContext? context)
+    /// <returns>Null where the artifacts were published, else why not.</returns>
+    internal DiagnosticResult? PublishArtifacts(Compilation compilation, ArtifactPaths? paths)
     {
         Exception? fault = null;
         try
         {
             if (EmissionArtifacts.Publish(compilation, paths))
             {
-                return true;
+                return null;
             }
         }
-        catch (Exception ex) when (this.Faults(ex, context, CancellationToken.None))
+        catch (Exception ex) when (!DiagnosticFaults.IsCancellation(ex, CancellationToken.None))
         {
             fault = ex;
         }
 
         // The one finalization point of the Emission result (SPEC 23.3).
-        this.Publish(compilation.Diagnostics, DiagnosticPartition.Emission, DiagnosticPartition.Emission, context, fault: fault);
-        return false;
+        var result = this.ResultOf(compilation.Diagnostics, DiagnosticPartition.Emission, DiagnosticPartition.Emission, false, fault);
+        this.kimigayo.Render(result, this.Directory);
+        return result;
     }
 
     // Retain the Task exception/cancellation contract at the public boundary. Each target
@@ -563,7 +564,7 @@ public partial class Project
             this.Publish(compilation.Diagnostics, DiagnosticPartition.Input, DiagnosticPartition.Ownership, context, completed && !accepted && valid, fault);
         }
 
-        return accepted && emit ? this.Emit(compilation, paths, context) : accepted;
+        return accepted && emit ? this.Emit(compilation, paths) : accepted;
     }
 
     private bool CheckFrontEnd(Compilation compilation, string target, bool valid, ProjectInputs inputs, Action<Compilation>? prepared, CheckContext? context)
@@ -683,9 +684,9 @@ public partial class Project
         }
     }
 
-    private bool Emit(Compilation compilation, ArtifactPaths? paths, CheckContext? context)
+    private bool Emit(Compilation compilation, ArtifactPaths? paths)
     {
-        if (!this.PublishArtifacts(compilation, paths, context))
+        if (this.PublishArtifacts(compilation, paths) is not null)
         {
             return false;
         }
@@ -742,10 +743,10 @@ public partial class Project
         return false;
     }
 
-    // SPEC 23.2.2, DIAGNOSTICS rule 9: a command renders an exception that ends a result (the project's own checks', the front end's, the
-    // Emission result or the build's) as that result's fault, CheckFaulted_Kd, and then fails; a check request's caller (CheckService)
-    // handles its own, and the command's cancellation, under the token the command passed to the result's operation, propagates
-    // (DiagnosticFaults.IsCancellation; an operation given none has no cancellation).
+    // SPEC 23.2.2, DIAGNOSTICS rule 9: a command renders an exception that ends a result (the project's own checks', the front end's or the
+    // build's; PublishArtifacts gives the Emission result's to every caller) as that result's fault, CheckFaulted_Kd, and then fails; a
+    // check request's caller (CheckService) handles its own, and the command's cancellation, under the token the command passed to the
+    // result's operation, propagates (DiagnosticFaults.IsCancellation; an operation given none has no cancellation).
     private bool Faults(Exception exception, CheckContext? context, CancellationToken cancellationToken)
         => context is null && this.kimigayo.RendersDiagnostics && !DiagnosticFaults.IsCancellation(exception, cancellationToken);
 
@@ -761,22 +762,24 @@ public partial class Project
     {
         if (context is null && this.kimigayo.RendersDiagnostics)
         {
-            DiagnosticResult result;
-            try
-            {
-                // SPEC 23.2.2: an exception keeps the valid records and adds the fault; a violated contract discards them. A fault is at the
-                // unit's input (SPEC 23.2.3, IMPL 20.3.1), as its load's is.
-                result = fault is DiagnosticContractException contract ? DiagnosticFaults.Create(contract.Fault, contract, this.Input) :
-                    fault is not null ? DiagnosticFaults.Create(DiagnosticFault.Exception, fault, this.Input, diagnostics.Finalize(first, last)) :
-                    diagnostics.Finalize(first, last, rejected);
-            }
-            catch (DiagnosticContractException ex)
-            {
-                // SPEC 23.2.2: a violated contract discards every partial record and reports the fault.
-                result = DiagnosticFaults.Create(ex.Fault, ex, this.Input);
-            }
+            this.kimigayo.Render(this.ResultOf(diagnostics, first, last, rejected, fault), this.Directory);
+        }
+    }
 
-            this.kimigayo.Render(result, this.Directory);
+    private DiagnosticResult ResultOf(DiagnosticOwner diagnostics, DiagnosticPartition first, DiagnosticPartition last, bool rejected, Exception? fault)
+    {
+        try
+        {
+            // SPEC 23.2.2: an exception keeps the valid records and adds the fault; a violated contract discards them. A fault is at the
+            // unit's input (SPEC 23.2.3, IMPL 20.3.1), as its load's is.
+            return fault is DiagnosticContractException contract ? DiagnosticFaults.Create(contract.Fault, contract, this.Input) :
+                fault is not null ? DiagnosticFaults.Create(DiagnosticFault.Exception, fault, this.Input, diagnostics.Finalize(first, last)) :
+                diagnostics.Finalize(first, last, rejected);
+        }
+        catch (DiagnosticContractException ex)
+        {
+            // SPEC 23.2.2: a violated contract discards every partial record and reports the fault.
+            return DiagnosticFaults.Create(ex.Fault, ex, this.Input);
         }
     }
 }
