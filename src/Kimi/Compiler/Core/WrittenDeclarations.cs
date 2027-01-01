@@ -12,8 +12,8 @@ namespace Kimi.Compiler;
 // Where the declarations of one text are written: what the tree cannot say, since a merged container is one node for its fragments and a
 // declaration whose header cannot be read has none. The parser keeps it, asked for alone.
 // Input: the calls while one document is read: the lexer's for each literal that is not closed (Unclosed), then the parser's, which are the
-// hook of every written declaration (TokenReader.Declare), the end of each item (Parser.ParseItems) and each item that could not be read
-// (Omit). Output: the list by Start.
+// hook of every written declaration (TokenReader.Declare), the end of each item (Parser.ParseItems) with what was left on its line (Leave), and
+// each item that could not be read (Omit). Output: the list by Start.
 // Invariants: two ranges are apart or one holds the other; a parse that nobody asks (Compilation.Declarations is null) pays nothing.
 // Prohibitions: no node, no kind, no exclusion and no enclosing declaration in a record; a reader asks the tree, or the ranges.
 
@@ -59,6 +59,7 @@ internal sealed class WrittenDeclarations
     private readonly List<WrittenDeclaration> items = [];
     private readonly Stack<WrittenDeclaration> open = []; // Each within the one before it.
     private readonly Dictionary<int, SourceSpan> unclosed = []; // What each literal that is not closed took, by the end of its one token.
+    private (int Before, SourceSpan First, int End) rest; // What was skipped behind the item that ends: where that ended, the first token, the end.
 
     /// <summary>Gets the declarations, each before those it holds.</summary>
     public IReadOnlyList<WrittenDeclaration> Items => this.items;
@@ -115,12 +116,15 @@ internal sealed class WrittenDeclarations
     /// <param name="end">The end of its last token.</param>
     internal void EndItem(int start, int end)
     {
+        var (before, first, last) = this.rest;
+        this.rest = default;
         if (!this.open.TryPeek(out var item) || item.Header < start)
         {
             return; // It declared nothing; an enclosing declaration's record stays open.
         }
 
         this.open.Pop();
+        end = last != 0 ? before : end;
         item.Start = Math.Min(item.Start, start);
         item.End = this.EndOf(end);
         if (item.Body.Start < end && item.Body != default)
@@ -135,6 +139,11 @@ internal sealed class WrittenDeclarations
         }
 
         this.items.Add(item);
+        if (last != 0)
+        {
+            this.Unread(first, last);
+        }
+
         if (this.open.TryPeek(out var outer))
         {
             Debug.Assert(outer.Header < start, "An item is at most one declaration.");
@@ -147,21 +156,29 @@ internal sealed class WrittenDeclarations
 
     /// <summary>Records an item that could not be read as a declaration, once it is skipped: from its header's line to its end, without a Name.</summary>
     /// <param name="reader">The reader behind the item.</param>
-    internal void Omit(in TokenReader reader)
+    internal void Omit(in TokenReader reader) => this.Unread(reader.TokenSpanAt(reader.HeaderPosition), reader.PreviousSyntaxEnd);
+
+    /// <summary>Takes what is left on the line of an item that is about to end, once it is skipped: behind a declaration it is an item that could not be read.</summary>
+    /// <param name="before">The end of the item's last token.</param>
+    /// <param name="first">The first token that is left.</param>
+    /// <param name="end">The end of the last one; that of the item where none is.</param>
+    internal void Leave(int before, SourceSpan first, int end) => this.rest = before < end ? (before, first, end) : default;
+
+    /// <summary>Takes what a literal that is not closed took of the text; the parser sees of it one token at the opening that failed.</summary>
+    /// <param name="opening">The token.</param>
+    /// <param name="taken">The text, from the literal's start.</param>
+    internal void Unclosed(SourceSpan opening, SourceSpan taken) => this.unclosed[opening.End] = taken;
+
+    private void Unread(SourceSpan first, int last)
     {
-        var header = this.StartOf(reader.TokenSpanAt(reader.HeaderPosition));
-        var end = this.EndOf(reader.PreviousSyntaxEnd);
+        var header = this.StartOf(first);
+        var end = this.EndOf(last);
         if (header < end)
         {
             // Else a closer that the lexer inserted is the whole item, and nothing is written.
             this.items.Add(new(header, default) { Start = header, SignatureEnd = end, End = end });
         }
     }
-
-    /// <summary>Takes what a literal that is not closed took of the text; the parser sees of it one token at the opening that failed.</summary>
-    /// <param name="opening">The token.</param>
-    /// <param name="taken">The text, from the literal's start.</param>
-    internal void Unclosed(SourceSpan opening, SourceSpan taken) => this.unclosed[opening.End] = taken;
 
     private int StartOf(SourceSpan token) => this.unclosed.GetValueOrDefault(token.End, token).Start;
 

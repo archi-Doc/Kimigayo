@@ -98,6 +98,17 @@ public ref partial struct TokenReader
         return cause;
     }
 
+    /// <summary>Ends the line of an item of a list, as <see cref="ExpectLineEnd"/> does: what is skipped there is no part of the item, which the record of written
+    /// declarations is told.</summary>
+    /// <returns>The key of the Error of the token that remained, or <see langword="null"/>.</returns>
+    internal DiagnosticKey? ExpectItemEnd()
+    {
+        var (end, rest) = (this.PreviousSyntaxEnd, this.currentToken.Span);
+        var cause = this.ExpectLineEnd();
+        this.Written?.Leave(end, rest, this.PreviousSyntaxEnd);
+        return cause;
+    }
+
     /// <summary>Skips the rest of a line whose form is not known and the indented body behind it, to the line boundary after them.</summary>
     internal void SkipLine()
     {
