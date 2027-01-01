@@ -45,10 +45,9 @@ internal sealed partial class MirBorrows
     // PLAN G651 U2b R5 (D-C4): a location's node site, opened by each of A5's location loops, the innermost site of a refused read there.
     private (Binding.AfterRunOwner Kind, SourceRef Subject) OpenAt(int location) => types.OpenSite(this.Source(location).Syntax);
 
-    // The first use of a path or of a part of it, a Drop's too, at or after a location in its chain (A3 6.4), or null where it is used only in a later chain.
+    // The first use of a path, a Drop's too, at or after a location in its chain (A3 6.4), or null where it is used only in a later chain.
     private SourceRef? NextUse(int path, MirLocation from)
     {
-        var end = moves.Paths[path].End;
         var (block, first) = (from.Block, from.Index);
         for (var visited = 0; visited < this.body.Blocks.Length; visited++)
         {
@@ -58,8 +57,7 @@ internal sealed partial class MirBorrows
                 var (start, count) = this.touched[this.Location(block, i)];
                 for (var t = start; t < start + count; t++)
                 {
-                    var (group, paths, flags) = this.touches[t];
-                    if (flags != Kills && group >= path >> 6 && group << 6 < end && (paths & MirDataflow.Mask(group, path, end)) != 0)
+                    if (this.touches[t].Flags != Kills && this.touches[t].Group == path >> 6 && (this.touches[t].Paths & (1UL << path)) != 0)
                     {
                         return this.Subject(new(block, i));
                     }
