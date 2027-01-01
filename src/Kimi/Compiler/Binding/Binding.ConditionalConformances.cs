@@ -553,7 +553,7 @@ public sealed partial class Binding
     // Whether a declaration path is being verified (its obligation open).
     private bool Verifying(BoundConformancePath path) => this.openObligations.ContainsKey(new(null, null, path));
 
-    // SPEC 8.6.1, 8.6.3, 8.3.1: evidence about an instance of a generic declaration (a conformance, a capability, a stored instance)
+    // SPEC 8.6.1, 8.6.3, 8.3.1: nominal evidence about an instance of a generic declaration (a conformance, Copy; no fact of structure)
     // holds only for the bindings the declaration's Constraints allow, so it rests on those Constraints at the instance's arguments (the
     // formation step's declaration context and Constraints, EndTypeFormation; R7-C2e2 e2-3b R2.5), each proven with SPEC 8.3.3's re-entry
     // rule: a Constraint whose obligation is open supplies none. An argument's own formation is its written site's, judged there. SPEC
