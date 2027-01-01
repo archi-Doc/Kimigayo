@@ -61,7 +61,7 @@ public class InheritedAccessorEmissionTest
     public void GetterResultsRetainTheirSourceLoan(string body)
         => Assert.Equal("ComparisonLoanConflict_Kd", Assert.Single(DiagnosticCorpus.Check(Source + body).Diagnostics).Code);
 
-    // SPEC 11.3.1, 9.6.1, 13.7.2 (PLAN G1117): an inherited setter takes the base's part exclusively, on a value and on an object, and an
+    // SPEC 11.3.1, 9.6.1, 13.7.2: an inherited setter takes the base's part exclusively, on a value and on an object, and an
     // update calls the getter and the setter on that one receiver; a Field of the heir is read beside the reservation.
     [Theory]
     [InlineData("Owner", "Leaf.init()")]

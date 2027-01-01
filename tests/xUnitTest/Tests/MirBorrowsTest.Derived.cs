@@ -376,7 +376,7 @@ public sealed partial class MirBorrowsTest
     }
 
     // PLAN G1022's exposure (SPEC 23.1.1): valid programs Binding rejects only through its Unsupported_Kd limits reach the derived write
-    // too (tests/milestones/Milestone41.kimi's `self.selfWeak = selfWeak@move`, Milestone43.kimi's `owner.level = 30`), and keep the
+    // too (tests/milestones/Milestone41.kimi's `self.selfWeak = selfWeak@move`; a setter whose input names an Origin), and keep the
     // records they had before it: Binding's limits and no construction record; (w2) the construction receiver `self`, the target's kept
     // operand, is an enclosing use whose own bit the constructor sets, so `v` uninitialized gives no record (PLAN G1058's first form,
     // D-983, closed by DECISIONS Z27; fail-before: a false UninitializedPlace_Kd at the write). Since PLAN G1184 (Z28) w2's and Milestone
@@ -384,7 +384,7 @@ public sealed partial class MirBorrowsTest
     // AFieldWhoseSlotFailedIsItsOwnPlace). Each row: the program, Binding's codes, the problems.
     [Theory]
     [InlineData("struct Node\n    public let w: Weak<rc/Node>\n    public let v: i32\n    public init(w: Weak<rc/Node>, v: i32)\n        self.w = w@move\n        self.v = v\n", "Unsupported_Kd Unsupported_Kd", "")]
-    [InlineData("open struct Device\n    public var level: i32\n        set(value: i32)\n            storage = value\n    protected init(level: i32)\n        self.level = level\nstruct Lamp : Device\n    public init(level: i32) : base(level) => ()\nfunc g()\n    var owner = Lamp.init(40)@obj\n    owner.level = 30\n", "", "")]
+    [InlineData("struct Device {origin a}\n    public var level: ref{a}/i32\n        set(value: ref{a}/i32)\n            storage = value\n    public init(level: ref{a}/i32)\n        self.level = level\nfunc g(n: ref/i32)\n    var owner = Device.init(n)\n    owner.level = n\n", "Unsupported_Kd", "")]
     public void AWriteRejectedOnlyThroughALimitKeepsItsRecords(string source, string binding, string expected)
     {
         var c = MirBuildTest.Compile(Prelude + source);
@@ -408,7 +408,7 @@ public sealed partial class MirBorrowsTest
     // 11.3.1, 13.7.2: `uniq/Self`, `ref/Self`), so Binding publishes the receiver as those calls' input, a kept use: v1's inherited custom
     // `set`, u5's update through it, c6's inherited computed `set`, g8's update through a custom `get` (a `let` receiver), and n6's,
     // r16's and r17's updates through the `get` of a Property with no `set` (getter-only computed, a `let` with a custom `get`) keep
-    // MovedPlace_Kd after a sibling Field's Move beside their limit or Language error (fail-before: v1, u5, c6 without it on commit 2,
+    // MovedPlace_Kd after a sibling Field's Move, the last four beside their Language error (fail-before: v1, u5, c6 without it on commit 2,
     // g8 also on commit 3, n6, r16 and r17 also on commit 4), as the decided twins v3, g8v and n6v report it. A write to a Property
     // with no `set` calls no accessor (SPEC 13.7.1 step 2), so it takes no receiver: r18 gives its own record alone (dev's
     // MovedPlace_Kd went with commit 2, by the Middle's Q13 ruling). Each row: the program, then its records, Binding's and the
