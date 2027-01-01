@@ -2999,6 +2999,9 @@ public func main()
   | conformances that ask one another (G1896) | `f-repairs/rows2/pb/t-cross-8`, `-12` | 8, 12: 3.5, 6.7 |
   | `match` in `match`, a text that does not parse (G3609) | `f-repairs/rows2/pb/t-omatch-n*` | 14, 18, 22 levels: 2.7, 4.2, 10.5 |
   | a circle of conformances that no way leaves, each asking the next one by two conditions (G3109) | `artifacts/units/harm-rows/p/g3109-none{4,6,8,10,12}-i` | 4, 6, 8, 10 conformances: 3.2, 3.7, 5.2, 11.9 s; 12: over 32 s; with a way out (`g3109-way*-v`) 2.6 to 2.9 s at every size. Refused rightly. Cause: a proof that rests on an open obligation is not kept (`ProofInRequest`); a rule for it: `artifacts/units/harm-rows/units.md`, 2 |
+  | a pattern without a slot (a ladder of aliases over a struct) that misfits at every leaf | `artifacts/units/f-repairs/q1930/rv/p/l3-mis*` | 16, 20 levels: 2.4, 4.5; 24: over 15 |
+  | a generic function handed as an argument to `((T, i32)) -> i32` over a Tuple doubled at each level | `artifacts/units/f-repairs/q1930/rv/p/m-fref*` | 18, 20, 22, 24 levels: 3.5, 4.9, 7.8, 14.5 |
+  | a `var` of a Tuple doubled at each level, lent by `uniq` or assigned: each place of an untyped `var` has a region of its own, so its Type is no longer shared (by reading) | `artifacts/units/f-repairs/q1930/rv/p/m-uniq*`, `m-assign*` | 14 levels: 19.1, 4.5; 18: over 60 |
 - **Programs, a length** (for UC148): a circle of 400 raw borrows, each asked for `Owned` (G2319: 28 s when written); 200 and 400 of one projection, callback or call (G2322: 7 to 9 % slower); 100 and 200 supplies of one Closure (G3084: 25 s when written); 64 exclusive captures (G3203); a circle of 800 regions (G3213: 9.6 s when written); 800 and 1,600 definitions, each bound to the last one's item (G3535: 7.4; 11.1); 2,048 slots of one `let` (G3798: 1.5 s when written); 500 specializations of one function (G3880: 10 ms); 64 nested calls whose overloads are all refused (G3951: 1.17 times).
 - **Right by SPEC:** valid, but for G3609 (its text does not parse) and `lb-chu*`.
 - **Today:** (dev 1c10f4b8a) accepted, slowly.
@@ -3919,3 +3922,11 @@ public func main()
 - **Right by SPEC:** invalid (8.2.3). 8.13.1 says "normalized structure" and not whether the header's identity premises count: 8.2.3 says yes, 9.1 can be read as no. The compiler says yes, as for an override (6.4.1).
 - **Today:** accepted until Q-1943, `AmbiguousBinding_Kd` since.
 - **Why it is not fixed:** each call of the two originals is ambiguous too, so nobody can use them. No harm. (Q-1943, 2027-01-01)
+
+## UC304 2,000 Contracts, each naming the next one
+
+- **Program:** `contract C0<A>: Tree` with `Self.(Tree).Child is C1<A>`, and so on to `C1999` (`artifacts/units/m-conv/p/f-repairs/g170c2/ring/chain2000`).
+- **Right by SPEC:** valid (8.3.2, 8.5.3); the compiler accepts it.
+- **Today:** accepted, but in 89 s (54 s of processor) and with 6.6 GB (dev W-780, 2027-01-01, alone, with a limit of 10 GB and 15 minutes). 500: 6 s, 0.4 GB; 1,000: 13 s, 1.6 GB; 1,400: 24 s, 3.3 GB. Before W-751: 4 s, 0.1 GB.
+- **Cause:** the premises of each scope are one whole list (R7-M849), so the first Contract holds those of all 2,000 and all together 4 million; time and memory grow with the square of the chain. The limit (`PremiseLimit`, 131,072) counts one scope, which holds 4,000 here.
+- **Why it is not fixed:** nobody lays 2,000 Contracts in one chain, and no harm: it ends. A limit on the sum of all scopes would be a new number. Way out: a shorter chain. (Q-1930, 2027-01-01)
