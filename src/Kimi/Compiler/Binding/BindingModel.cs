@@ -346,6 +346,13 @@ internal readonly record struct PairBinder(BindingSymbol Target, SemanticsMask A
     /// <returns>True when it admits one.</returns>
     internal static bool AdmitsOther(SemanticsMask admitted) => (admitted & ~(SemanticsMask.Borrow | SemanticsMask.Owner)) != 0;
 
+    /// <summary>Whether a pair layer qualifies (SPEC 13.5.5, 3.4.3): each Semantics that its binder admits is <c>owner</c> or a value borrow, so it is
+    /// a safe value-reference layer, which is followed and forwards a comparison (13.4.1). Any other is a terminal in each of its cases. The one
+    /// answer, which Binding (<c>Binding.FollowablePair</c>), the collector and the effects (<c>MirCases</c>) read.</summary>
+    /// <param name="admitted">A binder's admitted set.</param>
+    /// <returns>True when it qualifies.</returns>
+    internal static bool Qualifies(SemanticsMask admitted) => (admitted & ~(SemanticsMask.Owner | SemanticsMask.ValueBorrow)) == 0;
+
     /// <summary>Gets the numbers that are absent in its <c>owner</c> case alone (SPEC 8.15.2), the one answer to "is it <c>owner</c>" that a row, a
     /// premise and a view read (<see cref="RegionCases.Absent"/>).</summary>
     /// <param name="admitted">Its admitted set where the relation is judged, which mixes <c>owner</c>.</param>

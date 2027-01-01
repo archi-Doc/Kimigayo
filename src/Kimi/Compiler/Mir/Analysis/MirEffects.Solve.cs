@@ -296,12 +296,13 @@ internal sealed partial class MirEffects
                 var type = subst is null ? atom.Type : types.ReadableInstance(atom.Type!, subst);
                 var signature = subst is null || atom.Signature is null ? atom.Signature : types.ReadableInstance(atom.Signature, subst);
                 var formed = type is not null && (signature is not null || atom.Signature is null);
-                this.Process(atom with { Type = formed ? cases.Type(type!) : null, Signature = signature });
+                this.Process(atom with { Type = formed ? type : null, Signature = signature });
             }
         }
     }
 
-    // An input of a summary in the selected view: a slot's initialization (Initialize), a part destroyed (every part its destruction
+    // An input of a summary in the selected view, its Type as the body states it (a requirement is asked there, Require; any other reading takes
+    // its case Type): a slot's initialization (Initialize), a part destroyed (every part its destruction
     // reaches), a published requirement on a Type (Require), or a call through a Callable value with its signature (SPEC 8.11.4): a Closure's or a function item's body entered through
     // its substitution (a requirement Item on a Self that is not abstract is Required, as its call is), a common Function Type unknown
     // (erasure keeps no bound), an abstract input by the definition's premises with the call's signature. Binding proves no other Type
@@ -321,6 +322,8 @@ internal sealed partial class MirEffects
             return;
         }
 
+        var stated = type;
+        type = cases.KnownType(type);
         if (type is null || kind == Drop)
         {
             var glue = new Glue(this);
@@ -360,13 +363,13 @@ internal sealed partial class MirEffects
                 this.Enter(this.program[new(type.Symbol, MirBodyKind.Closure)], types.SubstOfClosure(type), type.Symbol!);
                 break;
             case BoundTypeKind.FunctionItem when CallPlan.KindOf(type.Symbol!) == CalleeKind.Requirement &&
-                type.Components is [{ IsAbstract: false } self, var reference]:
-                // SPEC 8.15: a requirement Item on a Self that is not abstract runs what its call runs, under the premises: Process's
+                stated!.Components is [var self, var reference] && this.Known(self, type.Symbol!):
+                // SPEC 8.15: a requirement Item on a Self whose callee is known runs what its call runs, under the premises: Process's
                 // Requires rule (Require), as a Terminator's local atom does (the guard is the Terminator's, the form the solve's).
-                this.Require(self, type.Symbol!, types.ItemContract(type), types.InView(types.SubstOfItem(type)!, self, reference));
+                this.Require(self, type.Symbol!, types.ItemContract(type), types.InView(types.SubstOfItem(stated)!, self, reference));
                 break;
             case BoundTypeKind.FunctionItem: // An abstract Self's requirement Item dispatches; another runs its declaration.
-                var item = types.SubstOfItem(type);
+                var item = types.SubstOfItem(stated!);
                 if (types.DispatchBounds(this.definition, type.Symbol!, item?.Self, types.ItemContract(type)) is { } dispatched)
                 {
                     this.found |= Discharged(dispatched, type.Symbol);
@@ -446,6 +449,12 @@ internal sealed partial class MirEffects
     // call names (a summary's atom, a published row's) is the requirement on the Type under its own Contract, which binds no own slot.
     private void Require(BoundType type, BindingSymbol requirement, BindingSymbol? contract, Subst? call)
     {
+        if (cases.Forwarded(type, requirement) is not null)
+        {
+            this.Shim(type, TyCtxt.Contract(requirement), call); // SPEC 13.4.1: a composition's one part (Leaves).
+            return;
+        }
+
         if (type.IsAbstract)
         {
             if (types.DispatchBounds(this.definition, requirement, type, null) == true)
@@ -517,13 +526,17 @@ internal sealed partial class MirEffects
         this.targets.RemoveRange(start, this.targets.Count - start);
     }
 
+    // SPEC 8.11.3, 8.15: whether a requirement on a Self has a known callee beside the premises' bound: on a Self that is not abstract, and at a pair
+    // layer that forwards it, which runs its target's in every case.
+    private bool Known(BoundType self, BindingSymbol requirement) => !self.IsAbstract || cases.Forwarded(self, requirement) is not null;
+
     // SPEC 13.4, 4.9.6 (R7-P5a): a comparison shim's requirement on a Type runs its composition under the Contract's mapping
     // (TyCtxt.Comparison) at the requirement's entry (Leaves): a Witness leaf its witness at its instance (a target of the requirement,
     // Require), a Requirement leaf Leaves leaves (a part that is not abstract, or a row's or an atom's abstract one) the requirement on that
     // part, and a None leaf a broken contract (Unsited).
     private void Shim(BoundType type, BindingSymbol contract, Subst? call)
     {
-        var start = this.Leaves(types.Comparison(contract, type, operators: false), contract, this.definition, call);
+        var start = this.Leaves(type, contract, operators: false, this.definition, call);
         for (var i = start; i < this.leaves.Count; i++)
         {
             var leaf = this.leaves[i];

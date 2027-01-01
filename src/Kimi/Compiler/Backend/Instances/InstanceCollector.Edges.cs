@@ -202,7 +202,7 @@ internal sealed partial class InstanceCollector
                 return -1;
             }
 
-            return callee.Arg == 0 ? this.Called(program, item, subject, callee.Symbol!, target) : this.Compared(item, subject, callee, target);
+            return callee.Arg == 0 ? this.Called(program, item, subject, callee.Symbol!, target) : this.Compared(body, item, subject, callee, target);
         }
 
         if (callee.Arg > 0)

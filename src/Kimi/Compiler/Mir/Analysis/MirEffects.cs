@@ -95,7 +95,8 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
 
     private const byte Environment = 1; // The class of an environment effect (SPEC 8.11.2).
 
-    private readonly HashSet<ComparisonNode> compared = new(ReferenceEqualityComparer.Instance); // A comparison's distinct nodes, Leaves' own.
+    private readonly HashSet<BoundType> compared = new(ReferenceEqualityComparer.Instance); // A comparison's distinct parts, Leaves' own,
+    private readonly List<BoundType> parts = []; // in the order in which they are met.
     private readonly List<ComparisonNode> leaves = []; // The leaves a comparison runs (Leaves), a stack.
     private readonly List<MirDropStep> destroyed = []; // MirDropTable.Destroyed's steps of the Drop being read (Dropped).
     private readonly MirReach reach = new(); // The blocks a body with a case branch reaches under the view (Local).
@@ -290,14 +291,13 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
         {
             this.Compared(program, body, TyCtxt.Contract(callee.Symbol!), callee.Subst!);
         }
-        else if (callee is { Kind: MirCalleeKind.Requirement, Subst: { Self: { } written } subst } && cases.Type(written) is var self &&
-            (callee.Symbol!.Definition.Kind != DispositionKind.Body || !self.IsAbstract))
+        else if (callee is { Kind: MirCalleeKind.Requirement, Subst: { Self: { } self } subst } &&
+            (callee.Symbol!.Definition.Kind != DispositionKind.Body || this.Known(self, callee.Symbol)))
         {
             // Binding's built-in target for its Self, or what a closed Self's witnesses run under the call's Contract reference at the call's
-            // own Types and lengths (SPEC 8.6.3): the item keeps the call's substitution in the view, here alone its Self and its
-            // reference taking their case Types, without the Origins A4 never reads (InView).
-            var reference = subst.Declaring is { } declaring ? cases.Type(declaring) : null;
-            this.Item(new(self, Requires, callee.Symbol, callee.Contract, types.InView(subst, self, reference)));
+            // own Types and lengths (SPEC 8.6.3): the item keeps the call's substitution without the Origins A4 never reads (InView), its Self and its
+            // reference as the body states them: the premises name them so, and a case need not have a witness (`rc/Note` under `U is s/Note`).
+            this.Item(new(self, Requires, callee.Symbol, callee.Contract, types.InView(subst, self, subst.Declaring)));
         }
         else if (callee.Kind is MirCalleeKind.Requirement or MirCalleeKind.Virtual)
         {
@@ -308,7 +308,7 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
         else if (callee.Kind == MirCalleeKind.Value)
         {
             var type = cases.TypeOf(terminator.Operand);
-            _ = TyCtxt.Layer(type, out var callable, out _);
+            _ = TyCtxt.Layer(cases.Stated(terminator.Operand), out var callable, out _);
             var signature = body.Consts[callee.Arg].Type; // The signature the call selected (MirCallee), as Binding states it.
             this.Item(new(callable, (byte)(1 + (int)(type.SafeReferent is not null ? type.Semantics : SemanticsKind.Owner)), null, Signature: signature));
             if (callable is { IsAbstract: true })
@@ -395,7 +395,7 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
     // silent empty summary.
     private void Compared(MirProgram program, MirBody body, BindingSymbol contract, Subst call)
     {
-        var start = this.Leaves(types.Comparison(contract, call.Self!, operators: true), contract, body.Key.Decl, call);
+        var start = this.Leaves(call.Self!, contract, operators: true, body.Key.Decl, call);
         for (var i = start; i < this.leaves.Count; i++)
         {
             var leaf = this.leaves[i];
@@ -417,48 +417,61 @@ internal sealed partial class MirEffects(TyCtxt types, MirCases cases, MirDatafl
     }
 
     // SPEC 13.4, 8.11.3, 4.9.6, 8.6.1 (DECISIONS R5-M166, R7-P5a): the one per-leaf rule of a comparison's run, a tuple operator's call's
-    // (Compared) and a comparison shim's requirement's (Shim), once per distinct node of the composition: a Builtin leaf and a Composite's
-    // own node run nothing; a Requirement leaf (a part with an abstract part) runs the requirement on that part at the whole comparison's
-    // entry: on an abstract part, for a call the body writes (`call` given), the bound the premises of `definition` declare, else Unknown
-    // (X2: no known concrete callee; its operands are shared borrows, so it destroys nothing), decided here. The others are pushed on
+    // (Compared) and a comparison shim's requirement's (Shim), once per distinct part of the Self as the body states it. An abstract part on
+    // which the premises of `definition` declare the requirement's bound runs under it, whatever it is composed of (`U is s/T`, `U is Fixed`);
+    // a pair layer that forwards runs its target's in every case (MirCases.Forwarded), a composite (TyCtxt.IsComposite) its parts'. Any other
+    // is a leaf, a pair layer that forwards nothing too: a Builtin one runs nothing; an abstract one without the bound runs the requirement on
+    // that part at the whole comparison's entry: for a call the body writes (`call` given) it is Unknown (X2: no known concrete callee; its
+    // operands are shared borrows, so it destroys nothing), decided here. The others are pushed on
     // `leaves` from the returned start for the caller to run in its place's form: a Witness leaf its witness at its instance, a None leaf,
     // no answer, a broken contract (Broken at Local's call, Unsited in the solve), and any other Requirement leaf that requirement (Require:
     // a part that is not abstract, `Box<A>`, runs what its witness runs under the premises, 8.6.1, as a Self with an abstract part does; an
-    // abstract part of a row's or an atom's an atom for the callers). The nodes are collected before any is run, since a part's requirement
+    // abstract part of a row's or an atom's an atom for the callers). The parts are collected before any is run, since a part's requirement
     // may compose another shim's.
-    private int Leaves(ComparisonNode root, BindingSymbol contract, BindingSymbol? definition, Subst? call)
+    private int Leaves(BoundType self, BindingSymbol contract, bool operators, BindingSymbol? definition, Subst? call)
     {
         var start = this.leaves.Count;
+        var requirement = contract.Contract!.OwnRequirement()!;
         this.compared.Clear();
-        _ = this.compared.Add(root);
-        this.leaves.Add(root);
-        for (var i = start; i < this.leaves.Count; i++)
+        this.parts.Clear();
+        this.Meet(self);
+        for (var i = 0; i < this.parts.Count; i++)
         {
-            foreach (var part in this.leaves[i].Parts)
+            var part = this.parts[i];
+            if (part.IsAbstract && types.DispatchBounds(definition, requirement, part, contract) == true)
             {
-                if (this.compared.Add(part))
+                this.found |= Discharged(bound: true, requirement);
+            }
+            else if (cases.Forwarded(part, requirement) is { } target)
+            {
+                this.Meet(target);
+            }
+            else if (TyCtxt.IsComposite(part))
+            {
+                for (var c = 0; c < part.Components.Count; c++)
                 {
-                    this.leaves.Add(part);
+                    this.Meet(part.Components[c]);
                 }
             }
-        }
-
-        var end = start;
-        for (var i = start; i < this.leaves.Count; i++)
-        {
-            var leaf = this.leaves[i];
-            if (leaf is { Kind: ComparisonKind.Requirement, Type.IsAbstract: true } && call is not null)
+            else if (part.IsAbstract && call is not null)
             {
-                this.found |= Discharged(types.DispatchBounds(definition, leaf.Target!, leaf.Type, contract) == true, leaf.Target);
+                this.found |= Discharged(bound: false, requirement);
             }
-            else if (leaf.Kind is ComparisonKind.Witness or ComparisonKind.Requirement or ComparisonKind.None)
+            else if (types.Comparison(contract, part, operators) is { Kind: not ComparisonKind.Builtin } leaf)
             {
-                this.leaves[end++] = leaf;
+                this.leaves.Add(leaf);
             }
         }
 
-        this.leaves.RemoveRange(end, this.leaves.Count - end);
         return start;
+    }
+
+    private void Meet(BoundType part)
+    {
+        if (this.compared.Add(part))
+        {
+            this.parts.Add(part);
+        }
     }
 
     // R4-M6a: what a Drop destroys in the view, by A2's verdict group (MirDropTable: what a group destroys). One only the checks reach runs
