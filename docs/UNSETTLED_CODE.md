@@ -3903,3 +3903,7 @@ public func main()
 
 - **Program:** `artifacts/units/repairs/g4178/rv2/p/meetor-v`: a view has its label at `a and b`, a second Field at `b` and an item of a list at `a`; the maker writes the list's name into the label, and the caller shows the second Field after the text ended. Accepted since Q-1871, INVALID by the letter of SPEC 15.6 (a value put there gives its Loans to each operand); prints rightly, no harm. A Loan that stands at one slot of a stored meet enters no other (`MirContracts.AtSlot`), and the held step puts it at that slot; to read `Told` there would bring what comes by a held step alone into the other slot too.
 - **Why it is not fixed:** nobody writes a view with a slot at a meet beside an item of a list at one of its parts; no harm was found. (Q-1871, 2027-01-01)
+
+## UC298 A Type that names its own conformance in two spellings, one of them with an inferred key
+
+- **By reading, no program:** `SpecifiedPaths` (`Binding.OriginPremises.cs`) reads no held clause: where a Type names its OWN conformance in two spellings that only an inferred key makes one, and says there of a family what only that conformance's lifetimes prove, the second spelling's line is not read. In one spelling the clause is not held, so ordinary code does not meet it. Dev's own; found by Q-1896's builder, judged unrealistic by its reviewer (`q1896/rv2.md` 4).
