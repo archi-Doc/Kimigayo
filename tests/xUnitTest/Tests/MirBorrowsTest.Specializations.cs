@@ -156,7 +156,7 @@ public sealed partial class MirBorrowsTest
     // SPEC 5.7, 15.3.6 (the Buffer of SPEC 5): a borrow through a raw pointer, whose Origin nothing bounds, has what its Type stores at the longest, an owned atom, which is no pair's outer Origin: a callee
     // takes it at an Origin of its own.
     [Theory]
-    [InlineData("struct Buffer<T>\n    let data: raw/T\n    let length: isize\n    public init(data: raw/T, length: isize)\n        self.data = data\n        self.length = length\n    public func items(self: ref/Self) -> Slice<T>\n        unsafe => return Raw.slice(self.data, self.length)\n")]
+    [InlineData("struct Buffer<T>\n    let data: raw/T\n    let length: isize\n    public init(data: raw/T, length: isize)\n        unsafe => self.data = data\n        self.length = length\n    public func items(self: ref/Self) -> Slice<T>\n        unsafe => return Raw.slice(self.data, self.length)\n")]
     [InlineData("struct View<T> {origin s}\n    public let v: ref{s}/T\n    public init(v: ref{s}/T) => self.v = v\nfunc view<T>(p: raw/T, x: ref/T) -> View<T>{x}\n    unsafe\n        let r = (*p)@ref\n        return View<T>.init(r)\n")]
     public void ARawBorrowsOwnedAtomIsNoPairsOuterOrigin(string source) => Assert.Equal(string.Empty, Records(source + "public func main() => ()\n"));
 
