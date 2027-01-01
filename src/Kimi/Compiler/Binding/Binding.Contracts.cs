@@ -124,6 +124,17 @@ public sealed partial class Binding
         _ => false,
     };
 
+    // A parameter, a pair target or a projection of one, no identity making it another Type (ConformanceInput): what a premise does not say of it, no declaration will.
+    private static bool ByPremiseAlone(BoundType type)
+    {
+        while (type.Kind == BoundTypeKind.AssociatedProjection)
+        {
+            type = type.Components[0];
+        }
+
+        return type.IsProofDecided;
+    }
+
     /// <summary>
     /// SPEC 8.6.1, 8.4.3, 8.9 (R7-C3 b, PLAN G302, G2646): the one selection of a Type's conformance by a bound Contract reference
     /// (SPEC 8.6.1's pair), folding the conformances to its declaration (ConformancesTo) whose reference at `receiver` is `reference`
@@ -662,17 +673,6 @@ public sealed partial class Binding
         }
 
         return this.ResolveConformance(type, contract, scope, site, out _);
-    }
-
-    // A parameter, a pair target or a projection of one, no identity making it another Type (ConformanceInput): what a premise does not say of it, no declaration will.
-    private static bool ByPremiseAlone(BoundType type)
-    {
-        while (type.Kind == BoundTypeKind.AssociatedProjection)
-        {
-            type = type.Components[0];
-        }
-
-        return type.IsProofDecided;
     }
 
     private BoundConstraint ContractConstraint(BoundConstraint constraint, BindingScope scope, BoundType? self, bool normalize = true, BindingSymbol? reference = null)

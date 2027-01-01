@@ -56,6 +56,29 @@ public sealed partial class Binding
     // The node of a body's expression that owes what the projection `path` needs: the path, or for a family the node that writes its list.
     private static Koto OwingNode(MemberAccessKoto path) => ListOf(path, out var writer) is null ? path : writer;
 
+    // SPEC 8.3.2, 8.4.3, 8.5.2: the part of a Constraint, or the Contract's parent, that holds the name `use` and states nothing before it is known: a requirement (each part
+    // of an `and` is one), or for a name in the subject the subject, with its clause; null for a name in no list, such as a conforming Type's specification.
+    private static (Koto Part, IsKoto? Clause)? NameHolder(Koto? use)
+    {
+        Koto? part = null;
+        for (; use?.Parent is { } parent; use = parent)
+        {
+            if (parent is IsKoto clause)
+            {
+                return clause.IsAssociatedConstraint && clause.Parent is not ContractKoto ? null : (part ?? use, clause);
+            }
+
+            if (parent is ContractKoto contract && contract.Bases.Contains(use))
+            {
+                return (use, null);
+            }
+
+            part ??= parent is ParenthesizedKoto or BinaryKoto { Akind: KotoKind.And } ? use : null;
+        }
+
+        return null;
+    }
+
     // SPEC 8.5.1 Qualification, 8.4.3, 8.11.1: the proper ancestor of the Contract `shape` that a selector's `reference` names in `scope` (its
     // associate clause's or its effect item's; a Contract is not its own ancestor), compared as two references are (SameConformanceType);
     // `matches` counts them, none selected where several do. A struct's or an enum's selector names the conformances it declares and
@@ -306,29 +329,6 @@ public sealed partial class Binding
         }
 
         return index;
-    }
-
-    // SPEC 8.3.2, 8.4.3, 8.5.2: the part of a Constraint, or the Contract's parent, that holds the name `use` and states nothing before it is known: a requirement (each part
-    // of an `and` is one), or for a name in the subject the subject, with its clause; null for a name in no list, such as a conforming Type's specification.
-    private static (Koto Part, IsKoto? Clause)? NameHolder(Koto? use)
-    {
-        Koto? part = null;
-        for (; use?.Parent is { } parent; use = parent)
-        {
-            if (parent is IsKoto clause)
-            {
-                return clause.IsAssociatedConstraint && clause.Parent is not ContractKoto ? null : (part ?? use, clause);
-            }
-
-            if (parent is ContractKoto contract && contract.Bases.Contains(use))
-            {
-                return (use, null);
-            }
-
-            part ??= parent is ParenthesizedKoto or BinaryKoto { Akind: KotoKind.And } ? use : null;
-        }
-
-        return null;
     }
 
     // SPEC 8.5.2, 8.3.3 Finality: of a search's candidates from `start` for the short name `name` of `type` at `at`, in a list (NameHolder), keeps those that stand without it: no

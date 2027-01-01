@@ -91,7 +91,8 @@ public class ClauseNameBindingTest
             }
         }
 
-        foreach (var place in Places.Where(x => !clauses.Contains(" or ") || !x.Contains("when #"))) // SPEC 8.8.1: a condition holds no `or`.
+        // SPEC 8.8.1: a condition holds no `or`.
+        foreach (var place in Places.Where(x => !clauses.Contains(" or ") || !x.Contains("when #")))
         {
             var end = place.IndexOf('#', StringComparison.Ordinal);
             var separator = place.Contains("when #", StringComparison.Ordinal) ? ", " : place[place.LastIndexOf('\n', end)..end];
