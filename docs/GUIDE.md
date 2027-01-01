@@ -190,7 +190,7 @@ func detailOf<T is Describe>(value: ref/T) -> T.(Describe).Detail
 - Construct structs with `Type.init(args)`, never `Type(args)` or field braces. Declare `public init(...)`
   and initialize every field. An implicit `init()`, with the Type's access, exists only without explicit constructors,
   with all own fields initialized and an accessible zero-argument base invocation; no memberwise synthesis.
-- Bare `self` means `self: ref/Self`; `self: uniq/Self` mutates; `self: Self` consumes/copies.
+- Bare `self` means `self: ref/Self`; `self: uniq/Self` mutates (in an `open struct` it reaches a part or calls a function on `self`, and never uses `self` whole: no `return self`); `self: Self` consumes/copies.
   No `self` means a Type function. Same-name receiver overloads must share one receiver shape.
   Use separate shared/exclusive names. Groups contain static members; there is no `static` modifier.
 - Stored Properties use `let`/`var` and always state their Type; one in a `group` also needs an initializer.
