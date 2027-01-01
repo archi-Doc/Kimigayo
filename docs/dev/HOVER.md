@@ -81,7 +81,7 @@ they do not change language guarantees or mark pending work as supported.
 | Cached UTF-16 characters per document | 1,048,576 | Implemented; includes previous prefixes and retained reasons |
 | Accepted incremental edits retained | 256 | Implemented; overflow discards the set |
 
-Limits are deterministic interruptions, never partial proofs. Projection failures use the optional CheckService boundary;
+Limits are deterministic interruptions, never partial proofs. Projection failures end at the door of a check's analysis (`KeptAnalysis.Index`);
 they preserve finalized diagnostics and outcomes. Documentation-only collection/projection failures retain other fields;
 the ordinary documentation publisher keeps its original failure contract.
 The measurements below characterize these limits on one host; the constants alone guarantee no response time.
