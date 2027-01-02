@@ -34,6 +34,11 @@ internal sealed class SemanticQuery(Compilation compilation, Binding binding, Li
     // The Name that declares what a written Origin's Name means, with the syntax whose text has it.
     internal (Koto At, SourceSpan Name)? OriginNameOf(IdentifierNameKoto name) => binding.OriginNameOf(name);
 
+    // The slot of the Origin that a symbol's schema declares as `name`, or -1.
+    internal int OriginSlotOf(BindingSymbol symbol, string name) => Binding.OriginSlotOf(symbol, name);
+
+    internal OriginEntries? HeaderOf(Koto signature) => Binding.HeaderOf(signature);
+
     internal Koto? JumpTargetOf(JumpKoto jump) => HirTables.JumpTarget(jump);
 
     internal BindingSymbol? SymbolOf(Koto node) => HirTables.Symbol(node);
@@ -64,6 +69,9 @@ internal sealed class SemanticQuery(Compilation compilation, Binding binding, Li
     internal BoundRuntimeTypeTest? RuntimeTestOf(IsKoto node) => HirTables.RuntimeTest(node);
 
     internal ClosureDef? ClosureOf(FunctionKoto node) => HirTables.State(node) == BindingState.Resolved ? ClosureDef.Of(node) : null;
+
+    // The captures that the pass formed for a literal, whatever became of its creation.
+    internal IReadOnlyList<BoundCapture> CapturesOf(FunctionKoto literal) => HirTables.ClosureStorage(literal)?.Captures ?? [];
 
     // The kind and the folded constant are the conversion's plan row; the creation and the adaptation count only for their kind.
     internal (ConversionBinding Kind, InvocationKoto? Creation, ExplicitAdaptationPlan? Adaptation, Int128? Folded) ConversionOf(ConversionKoto node)

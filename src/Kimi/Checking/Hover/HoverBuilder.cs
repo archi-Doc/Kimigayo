@@ -181,7 +181,7 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
         {
             // A Name owns no token of the parser's but a callee's and an expression's. Here Hover is silent where a question has an answer: at `base`, and where the
             // Name's syntax alone says nothing (Meaning instead of Describe would speak).
-            if (WrittenNames.TokenOf(nodes[i]) is { } name && SyntaxOf(nodes[i]) is var syntax && (syntax is InvocationKoto || nodes[i] is IdentifierNameKoto and not BaseReferenceKoto))
+            if (SyntaxOf(nodes[i]) is var syntax && (syntax is InvocationKoto || nodes[i] is IdentifierNameKoto and not BaseReferenceKoto) && WrittenNames.TokenOf(nodes[i]) is { } name)
             {
                 this.Add(name.Source, name.Span, syntax, syntax is InvocationKoto ? 3 : 1);
             }
@@ -260,7 +260,7 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
             null => declaration switch
             {
                 LabeledKoto => ("Label", "label " + name),
-                FunctionKoto { OriginHeader: var header } when header is null || row.Places[0].Name.Start > header.Span.End => ("Parameter", name),
+                FunctionKoto => ("Parameter", name),
                 _ => ("Origin", "origin " + name),
             },
             { Declaration: GroupKoto group } => group.IsRoot ? ("Module", "module " + name) : ("Group", Header(group)),

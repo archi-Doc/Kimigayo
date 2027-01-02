@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using Kimi;
 using Kimi.Checking;
 using Kimi.Compiler;
+using Kimi.Compiler.Lexing;
 using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
 using Kimi.Lsp;
@@ -22,6 +23,9 @@ public sealed partial class WrittenNamesTest
 {
     private const string App = "main.kimi";
     private const string Windows = "x86_64-pc-windows-msvc";
+
+    // What the lexer reads as a Name and the grammar as a word at its place (SPEC F.3.2), beside those of the Semantics.
+    private static readonly string[] Words = ["confined", "effect", "length", "of", "open", "origin", "outlives", "override", "specialize", "virtual", "when"];
 
     // SPEC 6.1, 6.2, 6.3, 7.2, 9.5: declarations, their members and the uses in bodies; a local that shadows; one Name as a Field and a parameter.
     [Fact]
@@ -141,6 +145,18 @@ public sealed partial class WrittenNamesTest
                 let ⟦26 good⟧ = ⟨11 show⟩(1) + ⟨18 a⟩.⟨8 add⟩(⟨10 word⟩: "q")
                 match ⟨! absent⟩
                     .⟨! Some⟩(let ⟦30 v⟧) => _ = ⟨30 v⟩
+            """));
+
+    // SPEC 10.4, 23.1.2: what a call selected is what its Name and its labels mean, also where a part of it failed afterwards. A Name that rests on a syntax error says so.
+    [Fact]
+    public void AFailedPartLeavesTheSelectionAndASyntaxErrorIsSaid()
+        => Assert.Empty(DifferencesBesideErrors(
+            """
+            func ⟦1 apply⟧(⟦2 f⟧: (i32) -> i32, ⟦3 count⟧: i32) -> i32 => ⟨2 f⟩(⟨3 count⟩)
+            func ⟦4 apply⟧(⟦5 text⟧: string, ⟦6 count⟧: i32) -> i32 => ⟨6 count⟩
+            func ⟦7 main⟧(⟦8 n⟧: i32)
+                let ⟦9 a⟧ = ⟨1 apply⟩(func (⟦10 x⟧: i32) -> i32 => ⟨10 x⟩ + ⟨! missing⟩, ⟨3 count⟩: 2)
+                ⟨7 main⟩(⟨8 n⟩: ⟨~ n⟩; 2)
             """));
 
     // SPEC 6.3.6, 6.3.7, 7.5: a constructor that no text declares is its struct's; a base call names the base's; `f` of `base.f()` names the slot.
@@ -294,6 +310,18 @@ public sealed partial class WrittenNamesTest
                 public func ⟦17 size⟧(⟦18 self⟧: ref/⟨6 Self⟩, ⟦19 x⟧: ref/⟨8 s⟩/⟨9 U⟩) -> i32 => 1
             """));
 
+    // SPEC 6.1.2: a later header that names a parameter otherwise is refused, and its Name declares nothing.
+    [Fact]
+    public void ALaterHeadersOtherNameDeclaresNothing()
+        => Assert.Empty(DifferencesBesideErrors(
+            """
+            public struct ⟦1 Box⟧<⟦2 T⟧, ⟦3 U⟧>
+                public let ⟦4 item⟧: ⟨2 T⟩
+                public ⟦5 init⟧(⟦6 item⟧: ⟨2 T⟩) => ⟨5.self self⟩.⟨4 item⟩ = ⟨6 item⟩@move
+            public struct ⟦1 Box⟧<⟨! Item⟩, ⟦3 U⟧>
+                public func ⟦7 read⟧(⟦8 self⟧) -> ref{⟨8 self⟩}/⟨! Item⟩ => ⟨8 self⟩.⟨4 item⟩@ref
+            """));
+
     // SPEC 14.10.3, 15.8: a pattern's variable in its guard is the one that the pattern declares; `storage` is its Property's.
     [Fact]
     public void AGuardAndAStorageMeanWhatIsDeclaredAroundThem()
@@ -336,6 +364,20 @@ public sealed partial class WrittenNamesTest
                     let ⟦9 h⟧ = func [⟨4 a⟩] () -> i32 => ⟨4 a⟩
                     return ⟨6 f⟩(⟨9 h⟩()) + ⟨1 twice⟩(⟨4 a⟩)
                 return ⟨8 g⟩()
+            """));
+
+    // SPEC 7.7.2, 23.1.2: also where a part of the function expression failed, or the call that takes it: Binding found the variable all the same.
+    [Fact]
+    public void ACapturedVariableIsTheOuterOneBesideAFailureToo()
+        => Assert.Empty(DifferencesBesideErrors(
+            """
+            func ⟦1 apply⟧<⟦2 F⟧ is ⟨* Callable⟩<(i32) -> i32>>(⟦3 transform⟧: ref/⟨2 F⟩, ⟦4 value⟧: i32) -> i32 => ⟨3 transform⟩(⟨4 value⟩)
+            func ⟦5 total⟧(⟦6 item⟧: i32, ⟦7 factor⟧: i32) -> i32
+                var ⟦8 sum⟧ = ⟨1 apply⟩(func (⟦9 x⟧: i32) => ⟨9 x⟩ * ⟨7 factor⟩, ⟨4 value⟩: ⟨6 item⟩, 3)
+                ⟨8 sum⟩ += ⟨! aply⟩(func (⟦10 x⟧: i32) => ⟨10 x⟩ + ⟨7 factor⟩, ⟨! value⟩: ⟨6 item⟩)
+                let ⟦15 less⟧ = func [⟨7 factor⟩] (⟦11 x⟧: i32) => ⟨11 x⟩ - ⟨! missing⟩ - ⟨7 factor⟩
+                let ⟦12 add⟧ = func (⟦13 y⟧: i32) -> i32 => ⟨! aply⟩(func (⟦14 x⟧: i32) => ⟨14 x⟩ + ⟨7 factor⟩ + ⟨13 y⟩, ⟨! value⟩: ⟨13 y⟩)
+                return ⟨8 sum⟩ + ⟨12 add⟩(1)
             """));
 
     // SPEC 8.13.3: a specialization declares itself and names its original; a call names the original alone.
@@ -399,6 +441,68 @@ public sealed partial class WrittenNamesTest
             func ⟦10 turn⟧(⟦11 b⟧: ⟨1 swap⟩<i32>) -> ⟨1 swap⟩<i32>
                 var ⟦12 a⟧ = ⟨1 swap⟩<i32>.⟨4 init⟩(1)
                 return ⟨12 a⟩@exchange(⟨11 b⟩@move)
+            """));
+
+    // SPEC F.3.2: a word of the Semantics is one in a requirement, whatever became of it, and as the receiver of a Callable; anywhere else it is a Name, which may not resolve.
+    [Fact]
+    public void AWordOfTheSemanticsIsANameOutsideARequirement()
+        => Assert.Empty(DifferencesBesideErrors(
+            """
+            func ⟦1 scale⟧(⟦2 amount⟧: i32) -> i32
+                let ⟦3 twice⟧ = ⟨! value⟩ * 2
+                let ⟦4 no⟧ = not ⟨! owner⟩ or ⟨! object⟩
+                return ⟨3 twice⟩ + ⟨2 amount⟩ - -⟨! borrow⟩
+            func ⟦5 run⟧<⟦6 F⟧ is ⟨* Callable⟩<uniq, () -> i32>, ⟦7 G⟧ is ⟨* Callable⟩<owner, () -> i32>>(⟦8 f⟧: uniq/⟨6 F⟩, ⟦9 g⟧: ⟨7 G⟩) -> i32 => ⟨8 f⟩() + ⟨9 g⟩@move()
+            func ⟦10 lend⟧<⟦11 s⟧/⟦12 T⟧>(⟦13 x⟧: ⟨11 s⟩/⟨12 T⟩) -> i32
+                ⟨11 s⟩ is not (owner or obj)
+                ⟨! z⟩ is owner or ref
+                ⟨! Gone⟩ is not (obj or borrow) and ⟨! Lost⟩
+                return 1
+            """));
+
+    // SPEC 4.3.1, 13.8, F.3.2: `_` leaves something out, and a word behind `$` is the compiler's: neither is a Name, in a Test unit too.
+    [Fact]
+    public void AHoleAndAWordBehindADollarSignAreNoNames()
+    {
+        const string text = """
+            func check<F is Callable<uniq, (i32) -> i32>>(f: uniq/F) -> i32
+                let grid: [_ of [2 of _]] = [[1, 2], [3, 4]]
+                require grid[0][1] > 0 else => $abort("none")
+                var text = Text.heap(0)
+                var writer = Text.writer(text@uniq)
+                match $tryWrite(writer@uniq, "n = \(grid[1][0]);")
+                    .Ok(_) => ()
+                    .Err(_) => ()
+                return f(grid[0][0])
+            #Test
+            func checks()
+                var f = func (n: i32) -> i32 => n
+                $expect(check(f@uniq) == 1, message: "one")
+                $require(f(2) == 2)
+
+            """;
+        var c = Create(true, text.Replace("\r\n", "\n", StringComparison.Ordinal));
+        Assert.Empty(c.Binding.Issues);
+        Assert.Equal(
+            ["Callable", "Err", "F", "Ok", "Text", "check", "checks", "f", "grid", "heap", "n", "text", "writer"],
+            HoverBuilder.Open(c).Written.Names.Select(x => c.Kotonoha.SourceDocuments.First().SourceText.Substring(x.Place.Name.Start, x.Place.Name.Length)).Distinct().Order(StringComparer.Ordinal));
+    }
+
+    // SPEC 12.4.2, 13.6, 14.10.1: a Name in an interpolated text, in a text within it too, and the one that `as` declares.
+    [Fact]
+    public void ANameStandsInATextAndBehindAs()
+        => Assert.Empty(Differences(
+            """
+            open struct ⟦1 Pet⟧
+                public let ⟦2 age⟧: i32
+                public ⟦3 init⟧(⟦4 age⟧: i32) => ⟨3.self self⟩.⟨2 age⟩ = ⟨4 age⟩
+            struct ⟦5 Dog⟧ : ⟨1 Pet⟩
+                public let ⟦6 tail⟧: i32
+                public ⟦7 init⟧(⟦8 tail⟧: i32) : ⟨3 base⟩(⟨4 age⟩: 1) => ⟨7.self self⟩.⟨6 tail⟩ = ⟨8 tail⟩
+            func ⟦9 judge⟧(⟦10 pet⟧: objref/⟨1 Pet⟩, ⟦11 other⟧: ⟨* Option⟩<i32>) -> string
+                if ⟨10 pet⟩ as ⟦12 dog⟧: objref/⟨5 Dog⟩ => return "\(⟨12 dog⟩.⟨6 tail⟩) of \("in \(⟨10 pet⟩.⟨2 age⟩)")"
+                if ⟨11 other⟩ as ⟦13 n⟧ and ⟨13 n⟩ > 0 => return "\(⟨13 n⟩)"
+                return "none"
             """));
 
     // Product and Test of one unit, each with its own source objects: the same declarations by module, place and word.
@@ -589,12 +693,13 @@ public sealed partial class WrittenNamesTest
     }
 
     // The rule beside Hover, and by itself, over whole texts: where Hover names a declaration with a place, one of its places is the rule's; a Name stands at one place of the
-    // list but for the functions of a failed selection; a use and the place that it names are spelled alike, but for words, aliases and specializations' originals.
+    // list but for the functions of a failed selection; a use and the place that it names are spelled alike, but for words, aliases and specializations' originals. And no Name is
+    // missing: of an accepted text, each that the lexer reads stands in the list, but for words of the language, an Attribute's and excluded code.
     [Fact]
     public void TheListHoldsOverTheExamplesAndTheSpecification()
     {
         var wrong = new StringBuilder();
-        var asked = 0;
+        var (asked, read) = (0, 0);
         var texts = Directory.GetFiles(Path.Combine(Repository.Root, "docs", "examples"), "*.kimi").Select(static x => (Name: Path.GetFileName(x), Source: File.ReadAllText(x)))
             .Concat(DiagnosticCorpus.SpecBlocks.Select(static x => (x.Name, x.Source)));
         foreach (var (name, source) in texts)
@@ -618,12 +723,25 @@ public sealed partial class WrittenNamesTest
                     var row = written.Declarations[entry.Names];
                     var own = row.Places.Where(x => x.Document == identity).ToArray();
                     Check(row.Word is not null || own.All(declared.Contains), "a place that does not declare", place.Key);
-                    Check(row.Places.Length != 0 || row.Word is null or ['$', ..], "a declaration without a place", place.Key); // `$abort` is the language's.
+                    Check(row.Places.Length != 0 || row.Word is null, "a declaration without a place", place.Key);
                     var word = text.Substring(place.Key.Name.Start, place.Key.Name.Length);
                     Check(
                         own.Length == 0 || row.Word is not null || word is "Self" or "base" or "init" || own.Any(x => text.Substring(x.Name.Start, x.Name.Length) == word),
                         "spelled otherwise",
                         place.Key);
+                }
+            }
+
+            using var lexer = new Tokenizer(new Compilation(c.Kimigayo, c.Project).Diagnostics.GetOrAddCollection("names"), document);
+            lexer.ReadAll();
+            for (var i = 0; c.Binding.Issues.Count == 0 && !c.Diagnostics.HasErrors && !Excluding().IsMatch(text) && i < lexer.Tokens.Length; i++)
+            {
+                var (place, before) = (new NamePlace(identity, lexer.Tokens[i].Span), i == 0 ? TokenKind.Separator : lexer.Tokens[i - 1].Kind);
+                if (lexer.Tokens[i].Kind is TokenKind.Identifier or TokenKind.Self && before is not (TokenKind.Sharp or TokenKind.Dollar))
+                {
+                    read++;
+                    var word = text.Substring(place.Name.Start, place.Name.Length);
+                    Check(at.Contains(place) || Words.Contains(word) || AtWords.KindOf(word) is var kind && (kind == AtWordKind.Semantics || (kind != AtWordKind.None && before == TokenKind.At)), "no entry", place);
                 }
             }
 
@@ -653,8 +771,11 @@ public sealed partial class WrittenNamesTest
         }
 
         Assert.True(wrong.Length == 0, wrong.ToString());
-        Assert.True(asked > 2_000, asked.ToString(CultureInfo.InvariantCulture));
+        Assert.True(asked > 2_000 && read > 2_000, $"{asked} {read}");
     }
+
+    [GeneratedRegex("#(if|switch|Test)")]
+    private static partial Regex Excluding();
 
     [GeneratedRegex("[⟦⟨]([^ ⟧⟩]+) ([^⟧⟩]+)[⟧⟩]")]
     private static partial Regex Mark();

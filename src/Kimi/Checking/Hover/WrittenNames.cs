@@ -12,7 +12,8 @@ namespace Kimi.Checking;
 
 // What a written Name is: it stands at a place of its own declaration (Declares), or Binding decided that it means one (Uses), or it names
 // none, and why. OneOf: a function's Name that selected nothing of several; the token has an entry for each of them. Given: the language
-// gives it (an array's length), no failure. Syntax: it stands for a syntax error.
+// gives it (an array's length), no failure. Failed: Binding looked and found nothing, or a failure before it kept Binding from looking, which the state
+// does not part. Syntax: it stands for a syntax error. Limit: of a question alone (HoverBuilder.Ask), whose answer passes a limit.
 internal enum NameState : byte
 {
     Declares,
@@ -136,7 +137,7 @@ internal sealed class WrittenNames
         {
             BaseReferenceKoto => (node.Span, "base"),
             IdentifierNameKoto { IdentifierName: not "_", Parent: not AttributeKoto } identifier => (node.Span, identifier.IdentifierName),
-            TypeSemanticsKoto { Type: null, IsNamedType: true } type when !IsOperation(type) => (new(node.Span.Start, type.Identifier.Length), type.Identifier),
+            TypeSemanticsKoto { Type: null, IsNamedType: true, Identifier: not "_" } type when !IsOperation(type) => (new(node.Span.Start, type.Identifier.Length), type.Identifier),
             TypeSemanticsKoto { Type: not null, IsTransparentWrapper: false, SemanticsKind: SemanticsKind.Parameter, SemanticsParameter: { } binder } => (new(node.Span.Start, binder.Length), binder),
             SyntaxFormKoto { Akind: KotoKind.ConstructorReference } constructor => (node.Span, constructor.Word),
             _ => default,
@@ -203,14 +204,23 @@ internal sealed class WrittenNames
         return syntax is not null;
     }
 
-    private static OriginEntries? EntriesOf(Koto node) => node switch
+    // Whether a path stands at the right of an `is`, through `and`, `or`, `not` and groups alone: what is spelled like a word of the Semantics is that
+    // word there (SPEC F.3.2).
+    private static bool IsRequired(Koto path)
+    {
+        while (path.Parent is ParenthesizedKoto or UnaryKoto { Akind: KotoKind.Not } or BinaryKoto { Akind: KotoKind.And or KotoKind.Or })
+        {
+            path = path.Parent;
+        }
+
+        return path.Parent is IsKoto { Right: var right } && ReferenceEquals(right, path);
+    }
+
+    private OriginEntries? EntriesOf(Koto node) => node switch
     {
         TypeSemanticsKoto type => type.OriginEntries,
         OriginApplicationKoto application => application.OriginEntries,
-        FunctionKoto function => function.OriginHeader,
-        FunctionTypeKoto function => function.OriginHeader,
-        PropertyAccessorKoto accessor => accessor.OriginHeader,
-        _ => null,
+        _ => this.query.HeaderOf(node),
     };
 
     // A place of a declaration's Name, which ends what the parser anchored: `rootgroup A.B` (SPEC 6.1.1) writes that of the group around it too.
@@ -256,6 +266,9 @@ internal sealed class WrittenNames
             this.Declare(symbol);
         }
 
+        // A later header's Name that is not the first header's declares nothing, and what stands at a place of a row is dropped below.
+        this.walked.AddRange(this.later.Values.SelectMany(static x => x).Select(static x => new WrittenName(x, NameState.Failed)));
+
         for (var i = 0; i < this.declarations.Count; i++)
         {
             if (this.declarations[i] is { Word: null } row)
@@ -285,12 +298,13 @@ internal sealed class WrittenNames
 
     private void Walk(Koto node)
     {
-        if (TokenOf(node) is { } name && this.DocumentOf(name.Source) is { } document)
+        // A word behind `$` is the compiler's.
+        if (TokenOf(node) is { } name && (node.Parent as InvocationKoto ?? node).Parent is not MacroKoto && this.DocumentOf(name.Source) is { } document)
         {
             this.Name(node, new(document, name.Span), name.Text);
         }
 
-        foreach (var entry in EntriesOf(node)?.Items ?? [])
+        foreach (var entry in this.EntriesOf(node)?.Items ?? [])
         {
             if (entry is { Kind: OriginEntryKind.Declaration, Value: IdentifierNameKoto { IdentifierName: not "_" } declared })
             {
@@ -300,9 +314,9 @@ internal sealed class WrittenNames
             if (entry.Slot is { } slot)
             {
                 // SPEC 15.3.1: a slot in braces after a Type's Name is an Origin that the Type declares.
-                var type = (this.query.SymbolOf(node) ?? this.query.TypeOf(node)?.Symbol)?.Declaration;
-                var origin = type is null ? null : this.query.SymbolOf(type)?.Schema?.Origins.FirstOrDefault(x => x.Name == slot);
-                this.Use(node, new(entry.Span.Start, slot.Length), slot, origin is null ? -1 : this.OriginRow(type!, origin.Span, slot));
+                var type = (this.query.SymbolOf(node) ?? this.query.TypeOf(node)?.Symbol)?.Declaration is { } declaration ? this.query.SymbolOf(declaration) : null;
+                var at = type is null ? -1 : this.query.OriginSlotOf(type, slot);
+                this.Use(node, new(entry.Span.Start, slot.Length), slot, at < 0 ? -1 : this.OriginRow(type!.Declaration, type.Schema!.Origins[at].Span, slot));
             }
         }
 
@@ -326,7 +340,7 @@ internal sealed class WrittenNames
 
                 break;
             case CaptureKoto { Parent: FunctionKoto owner } capture when this.TokenOf(capture) is { } at:
-                var source = this.Captured(this.query.ClosureOf(owner)?.Captures.FirstOrDefault(x => x.Environment.Name == capture.Name).Source);
+                var source = this.Captured(this.query.CapturesOf(owner).FirstOrDefault(x => x.Environment.Name == capture.Name).Source);
                 this.Use(capture, at, capture.Name, source is null ? -1 : this.NumberOf(source));
                 break;
             case LabeledKoto labeled:
@@ -380,24 +394,23 @@ internal sealed class WrittenNames
                 this.Add(place, node, this.query.OriginNameOf(name) is { } found ? this.OriginRow(found.At, found.Name, text) : -1);
             }
         }
-        else if (path.Parent is not (IsKoto or BinaryKoto or UnaryKoto) || !SemanticsMaskHelper.TryParse(text, out SemanticsMask _))
+        else if (this.Unnamed(path) is var state && !(SemanticsMaskHelper.TryParse(text, out SemanticsMask _) && (state == NameState.Given || IsRequired(path))))
         {
-            this.walked.Add(new(place, this.Unnamed(path), Node: node));
+            this.walked.Add(new(place, state, Node: node));
         }
     }
 
     private NameState Unnamed(Koto path)
         => this.query.IsRecovery(path) ? NameState.Syntax
-            : this.query.FailureOf(path) is BindingRequirement.TypeHeightLimit or BindingRequirement.AnalysisLimit or BindingRequirement.ResolutionWorkLimit ? NameState.Limit
             : this.query.StateOf(path) == BindingState.Resolved && !InSelector(path) ? NameState.Given : NameState.Failed; // A selector's nodes complete with a refused item too.
 
-    // The variable that a capture holds, out through each function expression between; none where one of them published no captures.
+    // The variable that a capture holds, out through each function expression between.
     private BindingSymbol? Captured(BindingSymbol? symbol)
     {
         while (symbol is { Kind: BindingSymbolKind.Capture, Declaration: FunctionKoto function })
         {
             var held = symbol;
-            symbol = this.query.ClosureOf(function)?.Captures.FirstOrDefault(x => ReferenceEquals(x.Environment, held)).Source;
+            symbol = this.query.CapturesOf(function).FirstOrDefault(x => ReferenceEquals(x.Environment, held)).Source;
         }
 
         return symbol;
