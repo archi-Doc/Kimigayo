@@ -153,8 +153,14 @@ public sealed partial class Binding
 
         // Opens the arguments' sources of a stage (First), but for the arguments that `closed` names and for one that has no parameter, or whose
         // parameter Type failed to bind (a wildcard, rule W; TryCandidate reads it at the verdict). What the callee's clauses say of a source is told with it.
+        // The first stage reads each slot too: the known call signature of its Type.
         internal readonly void OpenArguments(ref SlotSet open, int stage, in SlotSet closed = default)
         {
+            for (var g = 0; stage == 0 && g < CallSlotCount(this.Binder); g++)
+            {
+                open.Add(g);
+            }
+
             var first = this.First(stage + 1) - this.Mapping.Length;
             for (var i = 0; i < this.Mapping.Length; i++)
             {
@@ -308,11 +314,15 @@ public sealed partial class Binding
 
                 if (this.Frame.OpenLayers == met)
                 {
-                    // SPEC 15.3.6, 10.8: each position of the comparison bounds the variables, one without a slot too, as an argument's does (InferFrom).
+                    // SPEC 10.8 ("Bounds obtained through its instantiation"), 15.3.6: each position that names a variable of the instantiation bounds it, one without a slot too
+                    // (R7-M419). One that names other Origins alone gives no bound, for a clause is no argument: it "must fit as 10.7 requires" (OriginInference.AtClause).
                     var opened = binding.OpenKnownOrigins(known, evidence.Binder, source, this.Frame.Node);
                     if (this.Instantiates(opened))
                     {
-                        binding.CollectOnce(pattern!, opened, this.EvidenceInference(), this.Frame.Node, known: evidence.Binder ?? evidence.Source);
+                        var inference = this.EvidenceInference();
+                        inference.AtClause = true;
+                        binding.CollectOnce(pattern!, opened, inference, this.Frame.Node, known: evidence.Binder ?? evidence.Source);
+                        inference.AtClause = false;
                     }
 
                     this.CollectSignaturePremises(actual, opened, evidence);
