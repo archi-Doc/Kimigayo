@@ -753,8 +753,8 @@ public sealed partial class Binding
     // binds waits; otherwise the parts' own Types apply step by step (OwnTypeSteps: the literals' defaults, then the waiting nested
     // calls) to the slots that neither evidence nor a waiting callable at an F binds (SPEC 10.5, TakeWaiting), and are evidence once
     // applied, each step over the slots the steps before it left unsolved. Once every other slot is bound, the waiting callables at an
-    // F are completed with S and are evidence (SPEC 10.5.4), as a call's are after selection: once the Origins are solved, so that S and the enum's own
-    // clauses, which are proven after it, are read at the same ones. False when the construction is complete: failed or waiting.
+    // F are completed with S at the solved Origins (SPEC 10.5.4), and the construction is solved again over their Types, as a call is tried again once its
+    // own are complete (CompleteSelected). False when the construction is complete: failed or waiting.
     private bool SolveConstruction(Koto use, ReadOnlySpan<Koto> payload, ref SlotSolution solution, BoundType? expected, ref SlotSet settled, ref bool forms)
     {
         for (var i = 0; i < payload.Length; i++)
@@ -773,9 +773,26 @@ public sealed partial class Binding
             }
         }
 
+        if (!this.SolvePayloads(use, payload, ref solution, expected, settled, ref forms, out var waited))
+        {
+            return false;
+        }
+
+        if (!waited)
+        {
+            return true;
+        }
+
+        solution.Reopen();
+        return this.SolvePayloads(use, payload, ref solution, expected, settled, ref forms, out _);
+    }
+
+    // One solve of a construction's prepared payloads (SolveConstruction). `waited`: it completed callables at an F, whose Types no solve has read yet.
+    private bool SolvePayloads(Koto use, ReadOnlySpan<Koto> payload, ref SlotSolution solution, BoundType? expected, in SlotSet settled, ref bool forms, out bool waited)
+    {
+        waited = false;
         var unsolved = this.RentSlotSet(CallSlotCount(solution.Binder));
         var left = this.RentSlotSet(CallSlotCount(solution.Binder));
-        var solved = this.RentSlotSet(payload.Length);
         var sources = this.RentSlotSet(solution.First(5)); // The sources still open (SettleSources).
         (solution.WholesFrom, solution.OwnTypesFrom) = (this.wholes.Count, this.ownTypes.Count);
         try
@@ -838,11 +855,6 @@ public sealed partial class Binding
             this.SolveConstructionOrigins(use, ref solution, expected, ref forms);
             for (var i = 0; i < payload.Length; i++)
             {
-                if (!solution.IsOpen(HirTables.TypeOf(payload[i])!))
-                {
-                    solved.Add(i); // It holds no F: its evidence is in the solve.
-                }
-
                 var taken = this.TakeWaiting(PartAt(solution.Call, i), HirTables.TypeOf(payload[i])!, solution.SlotOwner, solution);
                 if (!taken)
                 {
@@ -851,22 +863,14 @@ public sealed partial class Binding
                 }
             }
 
-            // This pass binds F alone: S was formed at the solved Origins, and each payload is judged at them by its own fit (CompletePayloads).
-            var origins = solution.Origins[..solution.OriginCount];
-            var solvedOrigins = this.originScratch.Rent(origins.Length);
-            origins.CopyTo(solvedOrigins);
-            var inferred = this.InferPayloads(use, payload, ref solution, solved, ref sources, false);
-            solvedOrigins.AsSpan(0, origins.Length).CopyTo(origins);
-            this.originScratch.Return(solvedOrigins, clearArray: true);
-            solution.Contribute(); // F's rows.
-            return inferred;
+            waited = true;
+            return true;
         }
         finally
         {
             this.wholes.RemoveRange(solution.WholesFrom, this.wholes.Count - solution.WholesFrom);
             this.ownTypes.RemoveRange(solution.OwnTypesFrom, this.ownTypes.Count - solution.OwnTypesFrom);
             this.ReturnSlotSet(sources);
-            this.ReturnSlotSet(solved);
             this.ReturnSlotSet(left);
             this.ReturnSlotSet(unsolved);
         }
@@ -877,7 +881,7 @@ public sealed partial class Binding
     // the one step list of a call's solve (SolveCallOrigins), the opening of its Origin parameters included and that of its Type slots before it (OpenSlotVariables), as SolveLate's for a candidate. Evidence that
     // carries an Origin began the inference (InferAdapted); without it or a Signature row nothing bounds them. An own slot that is fixed
     // already (SlotSolution.Given) is a variable with that value, so the clauses, the evidence and the premises are judged at it.
-    // A construction is a call (F1, DECISIONS R4-M164 U4): its one solve, once each slot but a waiting callable's F is bound. An expected Type gives
+    // A construction is a call (F1, DECISIONS R4-M164 U4): its solve, once each slot but a waiting callable's F is bound, and once more with that. An expected Type gives
     // every Origin but a slot variable's. `forms`: the acquisition forms the Type, as a slot variable's value makes it.
     private void SolveConstructionOrigins(Koto use, ref SlotSolution solution, BoundType? expected, ref bool forms)
     {

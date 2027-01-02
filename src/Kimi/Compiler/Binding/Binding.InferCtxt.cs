@@ -172,6 +172,8 @@ public sealed partial class Binding
         internal void ClearTypes(int count) => this.store.ClearTypes(this.id, count);
 
         internal void ClearLengths(int count) => this.store.ClearLengths(this.id, count);
+
+        internal void Reopen(int count) => this.store.Reopen(this.id, count);
     }
 
     private sealed class InferCtxt
@@ -465,6 +467,20 @@ public sealed partial class Binding
         {
             this.Clear(this.lengths[id], count);
             this.fixedLengths[id].AsSpan(0, count).Clear();
+        }
+
+        // The slots with what the seeding fixed alone, for a solve that begins again without a new seeding.
+        internal void Reopen(int id, int count)
+        {
+            this.Clear(this.marks[id], count);
+            this.Clear(this.selectors[id], count);
+            this.Clear(this.targets[id], count);
+            this.environments[id].AsSpan(0, count).Clear();
+            for (var i = 0; i < count; i++)
+            {
+                this.SetType(id, i, this.open[id][i] ? null : this.fixedTypes[id][i]);
+                this.SetLength(id, i, this.open[id][i] ? null : this.fixedLengths[id][i]);
+            }
         }
 
         internal InferSnapshot Snapshot() => new(this.logCount, ++this.depth, this.poolCount);

@@ -14,6 +14,7 @@ public sealed partial class MirBorrowsTest
         "    specialize func prefer<i32>(self: ref/Self, score: ref{q}/i32, item: ref{q}/i32) -> ref{q}/i32 => score\n";
 
     private const string AtZ = "Callable<uniq, (ref{z}/i32) -> ()>";
+    private const string Idle = " and Callable<uniq, (i64, i64, i64) -> ()>";
     private const string InCallback = "do\n        let h = f@follow@uniq\n        var g = func [h@move, r] () -> () => tell(h, r)\n        g()";
 
     private const string Out = "struct Out<T>\n    public struct In\n        public var n: i32\n        public init(n: i32) => self.n = n\n";
@@ -143,7 +144,7 @@ public sealed partial class MirBorrowsTest
                 $"func near<s/W>(m: s/W, b: i32) -> ref/i32 => $abort(\"none\")\nspecialize func near<ref/i32>(m: ref/i32, b: i32) -> ref/i32 => m\n{caller}public func main() => ()\n"));
 
     // SPEC 15.6.4 (PLAN G4445; `q1898/several/p/one-i` read freed memory): the outer Origin of a pair that is given `U.Lent{z}` stands for each name of it, the borrow of z among them, also where U is `Owned` and has
-    // no content. A listener that may keep what stands at z keeps it: told by a helper, in a callback or by a `drop`, by one premise or several, also behind a second projection. One that takes it per call keeps nothing.
+    // no content. A listener that may keep what stands at z keeps it: told by a helper, in a callback or by a `drop`, by one premise or several, one that nothing uses among them, also behind a second projection. One that takes it per call keeps nothing.
     [Theory]
     [InlineData(AtZ, "tell(f, r)", true)]
     [InlineData(AtZ + " and Callable<uniq, (ref{w}/i32) -> ()>", "tell(f, r)", true)]
@@ -151,6 +152,8 @@ public sealed partial class MirBorrowsTest
     [InlineData(AtZ + " and Callable<uniq, (string) -> ()>", InCallback, true)]
     [InlineData(AtZ, "do\n        let guard = Later.init(f@follow@uniq, r)", true)]
     [InlineData(AtZ + " and Callable<uniq, (ref{w}/i32) -> ()>", "let q = near(t.view(r), 5)\n    do\n        let h = f@follow@uniq\n        var g = func [h@move, q] () -> () => tell(h, q)\n        g()", true)]
+    [InlineData(AtZ + Idle, "let q = near(t.view(r), 5)\n    do\n        let h = f@follow@uniq\n        var g = func [h@move, q] () -> () => tell(h, q)\n        g()", true)]
+    [InlineData(AtZ + Idle, "let q = near(t.view(r), 5)\n    do\n        let h = f@follow@uniq\n        var g = func [h@move, q] () -> ()\n            let guard = Later.init(h@follow@uniq, q)\n        g()", true)]
     [InlineData("Callable<uniq, (ref/i32) -> ()>", "tell(f, r)", false)]
     public void AListenerKeepsWhatAnOwnedGuestLendsAPair(string premise, string told, bool keeps)
     {
