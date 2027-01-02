@@ -141,7 +141,7 @@ public sealed partial class Binding
             return ConstraintProof.Unknown;
         }
 
-        var summary = this.InstanceNode(work, work.Intrinsic.Intrinsic, symbol, null);
+        var summary = this.Summary(new(work.Intrinsic.Intrinsic, symbol, null, default, null));
         var result = summary.Error ? this.ReadVerdict(ConstraintProof.Error, summary, null)
             : summary.Excludes ? ConstraintProof.Refuted : summary.Unresolved ? ConstraintProof.Unknown : ConstraintProof.Proven;
         var types = work.Type.Components;
@@ -189,7 +189,7 @@ public sealed partial class Binding
             var proof = mapped is null ? ConstraintProof.Unknown
                 : declared is not null && asked.Intrinsic == work.Intrinsic.Intrinsic && this.ArgumentDeclares(asked.Type, work.Type, work) ? ConstraintProof.Proven
                 : mapped.Kind is BoundTypeKind.AssociatedProjection or BoundTypeKind.Semantics or BoundTypeKind.SemanticsApplication &&
-                    this.InstanceNode(work, asked.Intrinsic, null, mapped) is { Grows: true } node ? this.GrowingPart(node, container)
+                    this.Summary(new(asked.Intrinsic, null, null, default, mapped, work.Scope)) is { Grows: true } node ? this.GrowingPart(node, container)
                 : this.SignatureCapability(
                     work, mapped, this.ProveConstraint(mapped, asked.Intrinsic == IntrinsicKind.Sealed ? this.Library.Sealed : work.Intrinsic, work.Scope, QuerySite.Nested), work.Signature || asked.Signature);
             result = CombineProof(result, proof, true);
@@ -204,17 +204,14 @@ public sealed partial class Binding
     // once (SPEC 8.3.3 Limits), as it refuses the Type's formation there (RefuseHeight).
     private ConstraintProof GrowingPart(ComponentSummary node, Koto former)
     {
-        if (!node.Excludes)
+        if (node.Excludes)
         {
-            this.RefuseHeight(former);
+            return ConstraintProof.Refuted;
         }
 
-        return node.Excludes ? ConstraintProof.Refuted : ConstraintProof.Unknown;
+        this.RefuseHeight(former);
+        return ConstraintProof.Unknown;
     }
-
-    // The node an instance is read by: its declaration's, or a mapped part's, in the scope that asks.
-    private ComponentSummary InstanceNode(CapabilityWork work, IntrinsicKind intrinsic, BindingSymbol? declaration, BoundType? part)
-        => this.Summary(new(intrinsic, declaration, null, default, part, part is null ? null : work.Scope));
 
     // SPEC 23.1.1 (DECISIONS BU-76, BU-81): each site a settled proof needed fails its stored Type: in Binding.Check's Final prologue,
     // where a derived use held on it is settled, and again after the producers' loop for the sites its checks needed. The counting
@@ -426,8 +423,8 @@ public sealed partial class Binding
         if (part.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection)
         {
             var whole = part.Kind == BoundTypeKind.Parameter; // A pair's own Type too.
-            var link = new ComponentLink(part.Symbol is { } formal ? ContainerSlot(summary.Path!.Type.Declaration, formal.Root) : -1, node, index, built || (whole && layered), 0);
-            if (link.From >= 0 && (whole || layered || built) && !summary.Links.Contains(link))
+            if ((whole || layered || built) && part.Symbol is { } formal && ContainerSlot(summary.Path!.Type.Declaration, formal.Root) is >= 0 and var slot &&
+                new ComponentLink(slot, node, index, built || (whole && layered), 0) is var link && !summary.Links.Contains(link))
             {
                 summary.Links.Add(link);
             }
