@@ -267,7 +267,7 @@ public sealed class LspHoverAdoptionTest
         {
             this.text = text;
             this.workspace.Tick(0);
-            this.Process(new CommitRequest([(InputKey.File(this.source), new() { Content = SourceContent.FromText(text, false), Overlay = true })], new()));
+            this.Process(new CommitRequest([(InputKey.File(this.source), new() { Content = SourceContent.FromText(text, false), Overlay = true })], [], new()));
         }
 
         internal void Derive(int count, bool testOnly = false)

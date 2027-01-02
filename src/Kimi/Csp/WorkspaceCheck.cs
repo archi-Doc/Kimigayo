@@ -83,8 +83,9 @@ internal sealed record CheckStart
 
 /// <summary>Asks the state owner to commit the comparisons of re-validation; the snapshot completes the handshake.</summary>
 /// <param name="Comparisons">The observed states.</param>
+/// <param name="Files">The open documents whose file was read, each with the file's text (<see cref="InputEntry.File"/>).</param>
 /// <param name="Committed">Completes with the committed snapshot.</param>
-internal sealed record CommitRequest(List<(InputKey Key, InputState State)> Comparisons, TaskCompletionSource<StoreSnapshot> Committed);
+internal sealed record CommitRequest(List<(InputKey Key, InputState State)> Comparisons, Dictionary<InputKey, string?> Files, TaskCompletionSource<StoreSnapshot> Committed);
 
 /// <summary>The products of discovery and derivation (SPEC 23.4, 23.4).</summary>
 internal sealed record DerivationDone
@@ -120,6 +121,7 @@ internal sealed class WorkspaceCheck
 {
     private readonly CheckStart start;
     private readonly Dictionary<string, List<string>> openByDirectory;
+    private readonly Dictionary<InputKey, string?> files = []; // CommitRequest.Files.
 
     /// <summary>Initializes a new instance of the <see cref="WorkspaceCheck"/> class.</summary>
     /// <param name="start">The captured start state.</param>
@@ -161,7 +163,7 @@ internal sealed class WorkspaceCheck
         Exception? failure = null;
         try
         {
-            var request = new CommitRequest(this.Revalidate(), new(TaskCreationOptions.RunContinuationsAsynchronously));
+            var request = new CommitRequest(this.Revalidate(), this.files, new(TaskCreationOptions.RunContinuationsAsynchronously));
             this.start.Post(request);
             var snapshot = request.Committed.Task.WaitAsync(this.start.CancellationToken).GetAwaiter().GetResult(); // Exit cancels a commit it never answers.
             var inputs = new CheckInputs(snapshot, this.start.ChangedAfterBase);
@@ -311,7 +313,18 @@ internal sealed class WorkspaceCheck
         if (open.TryGetValue(key.Identity, out var document))
         {
             var stands = !watched && previous is not null && (previous.Stamp, previous.Length) == DiskReader.Stat(path);
-            return stands && !marked ? null : document.Over(stands && previous!.Content is not null ? previous : DiskReader.ReadShared(path));
+            if (stands && !marked)
+            {
+                return null;
+            }
+
+            var file = stands && previous!.Content is not null ? previous : DiskReader.ReadShared(path);
+            if (!file.Overlay)
+            {
+                this.files.Add(key, PathChange.TextOf(file.Content)?.SourceText);
+            }
+
+            return document.Over(file);
         }
 
         if (!marked && previous is { Established: true, Overlay: false })

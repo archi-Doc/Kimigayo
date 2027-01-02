@@ -332,6 +332,17 @@ internal sealed class Workspace : IDisposable
         foreach (var (key, state) in commit.Comparisons)
         {
             this.store.Commit(key, state, this.checkBase, released, invalidated);
+            if (state.Overlay)
+            {
+                // First beside the file as it was known: the editor may have read again what an earlier run found there.
+                var (entry, open) = (this.store.Get(key), state.Content?.Text);
+                _ = entry.IsFiles(open);
+                if (commit.Files.TryGetValue(key, out var file))
+                {
+                    entry.File = file;
+                    _ = entry.IsFiles(open);
+                }
+            }
         }
 
         if (invalidated.Exists(static item => item is LoadedProject or DiscoveryRecord))

@@ -36,12 +36,11 @@ internal sealed record PipeText(string File, string Is)
 /// <param name="Late">Whether that one may say it when it is asked again; else it never can.</param>
 internal sealed record EditorTexts(bool Found, (SourceIdentity File, string? Digest)[] Texts, string? NotKnown = null, bool Late = false)
 {
-    /// <summary>Gives the digest by which two sides compare a text: the SHA-256, in lowercase hexadecimal, of its UTF-8 without a byte order mark, each CRLF and each CR alone as
-    /// LF, for an editor's text may have another mark and other line ends than its file.</summary>
+    /// <summary>Gives the digest by which two sides compare a text: the SHA-256, in lowercase hexadecimal, of its lines (<see cref="SourceContent.LinesOf"/>) in UTF-8.</summary>
     /// <param name="text">The text.</param>
     /// <returns>The digest.</returns>
     public static string DigestOf(string text)
-        => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes((text is ['\uFEFF', .. var body] ? body : text).Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n'))));
+        => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(SourceContent.LinesOf(text))));
 
     /// <summary>Asks whoever watches one of several projects.</summary>
     /// <param name="projects">The projects.</param>

@@ -113,7 +113,7 @@ internal sealed class HoverSessionWorkload : IDisposable
         this.Process(new LspMessage { Method = LspMethods.DidOpen, Params = new DidOpenTextDocumentParams { TextDocument = new() { Uri = HoverWorkloads.Source.ToUri(), Text = source, Version = 1 } } });
         this.Workspace.Tick(0);
         var file = InputKey.File(HoverWorkloads.Source);
-        this.Process(new CommitRequest([(file, new() { Content = SourceContent.FromText(source, false), Overlay = true })], new()));
+        this.Process(new CommitRequest([(file, new() { Content = SourceContent.FromText(source, false), Overlay = true })], [], new()));
         var owner = participants[0].Key.Owner;
         var project = new LoadedProject { Path = owner, Members = [HoverWorkloads.Source], ProductMembers = [HoverWorkloads.Source] };
         this.Process(new DerivationDone { NewProjects = [project], Reached = [owner], Record = new(), Required = new(participants.Select(static p => p.Key)), KeepOwners = [] });
