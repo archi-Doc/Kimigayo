@@ -143,7 +143,8 @@ public sealed partial class Binding
             source = main!.CodeContext.SourceDocument;
         }
 
-        // SPEC 22 ¶1, 22.4.5: the row decides only where a platform is Unsupported; neither record reads the conformance's verdict.
+        // SPEC 22 ¶1, 22.4.5: the row decides where a platform is Unsupported, and neither of its two records reads the conformance's verdict. The third
+        // reads a verified conformance's mapping: a member that an instance of a generic Type declares, which goes once the collector takes its root (Compilation.PlatformRoots).
         var row = TargetProfile.Find(this.compilation.TargetTriple.Value);
         if (row is not null)
         {
@@ -157,6 +158,10 @@ public sealed partial class Binding
             else if (outputKind == OutputKind.Application && this.platformCandidates.Count == 0)
             {
                 this.startupIssues.Add(new(hasRuntime ? this.startupItems[0] : main ?? (Koto)root, DiagnosticCode.Unsupported_Kd));
+            }
+            else if (outputKind == OutputKind.Application && this.platformCandidates is [({ GenericParameterNodes.Count: 0 }, { IsVerified: true } supplied)] && supplied.WitnessStorage.Exists(static x => x.Function?.DeclaringType.Components.Count > 0))
+            {
+                this.startupIssues.Add(new(supplied.Declaration, DiagnosticCode.Unsupported_Kd));
             }
         }
 

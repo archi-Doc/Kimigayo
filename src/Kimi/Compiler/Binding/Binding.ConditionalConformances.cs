@@ -26,10 +26,10 @@ public sealed partial class Binding
     private readonly record struct RequestProof(ConstraintProof Proof, BoundConformancePath? Evidence, ProofReads Reads, bool Body, bool Unbounded, bool Unready, bool Unkeyed, bool Given, int? GivenUpIn);
 
     // What such a proof may rest on beside its proposition and its scope: the scope's premises (Serial), the hold of the open request (-1 outside one), the states of the Origins and of the region graph, by which
-    // a premise environment is versioned too (BeginRequest), the kind of read (FormationRead; Reading: below a reading that forms, where each look-up reads the written facts alone, FormReading), and the question that it is a part of: whether a Type's given conditions are read, a conformance checked (PathsProof), a closure's receiver permitted, an opened receiver asked for, and in which body.
+    // a premise environment is versioned too (BeginRequest), the kind of read (FormationRead; Reading: below a reading that forms, where each look-up reads the written facts alone, FormReading), and the question that it is a part of: whether a Type's given conditions are read, a closure's receiver permitted, an opened receiver asked for, and in which body.
     // Evaluation: that of the capability work which asks it (CapabilityEvaluationWork; 0 outside every work), since the works it reads begin Unknown, rise between
     // two evaluations and requeue only the work that read them (RequestCapability).
-    private readonly record struct ProofState(int Serial, int Hold, int Origins, int Regions, bool Formation, bool Reading, bool Given, bool Checked, bool Permitted, SourceRef Opening, ExecutableBody Body, int Evaluation);
+    private readonly record struct ProofState(int Serial, int Hold, int Origins, int Regions, bool Formation, bool Reading, bool Given, bool Permitted, SourceRef Opening, ExecutableBody Body, int Evaluation);
 
     // SPEC 8.3.3 Recursion (R7-C2e2 e2-3b): the obligations being proven, each open at its depth (the number open when it opened; they
     // nest, every open and close a try/finally pair): a nominal `T is C` while ResolveConformance proves it, keyed by the obligation,
@@ -243,7 +243,7 @@ public sealed partial class Binding
     {
         this.BeginProof(site); // First, as it may open the site that the key names.
         var (hold, asking) = (this.InferenceRequestOpen ? this.inferenceOpen.Hold : -1, this.openingCall is { } call ? SourceRef.Of(call) : default);
-        var state = new ProofState(SerialOf(scope), hold, this.originStateVersion, this.regionVersion, this.FormationRead, this.readingForms, this.readsGiven, this.conformanceChecks != 0, this.permitClosureReceivers, asking, this.formingBody, this.capabilityConsumer is null ? 0 : this.CapabilityEvaluationWork);
+        var state = new ProofState(SerialOf(scope), hold, this.originStateVersion, this.regionVersion, this.FormationRead, this.readingForms, this.readsGiven, this.permitClosureReceivers, asking, this.formingBody, this.capabilityConsumer is null ? 0 : this.CapabilityEvaluationWork);
         var key = (type, contract, scope, state);
         if (!this.requestProofs.TryGetValue(key, out var known) || (known.GivenUpIn is { } evaluation && evaluation != this.InferenceEvaluations))
         {
@@ -357,6 +357,7 @@ public sealed partial class Binding
         for (var i = 0; i < this.impls.PathsOf(identity).Count; i++)
         {
             var path = this.impls.PathsOf(identity)[i];
+            var (outer, rests) = (this.SetAsideLimit(), default((int Rank, ICheckCause? Limit)));
             var definition = this.VerifyConformance(path);
             if (path is { InheritedFrom: not null, IsVerified: true } && this.evidenceForming.Contains(new(path)))
             {
@@ -369,18 +370,13 @@ public sealed partial class Binding
                 this.ReadBodyBinding(); // readsBodyBinding's second source: a program path before the pass's final conformance decision.
             }
 
-            if (path.Unsupported && this.conformanceChecks == 0)
-            {
-                // SPEC 23.1.1, 23.1.2: a check that needs a conformance limited by OCC-X rests on its one record (TakeFailedCause).
-                this.failedCause ??= path;
-                definition = ConstraintProof.Error;
-            }
-
-            // SPEC 8.3.2 Closed world: a path's evidence is its definition and its condition (CombineProof, R7-M286), except that a
-            // path whose definition is unverified (Unknown) stays Unknown whatever its condition: the rule before R7-M286, kept.
-            var condition = this.PathEvidence(path, type, scope, QuerySite.Nested);
-            var available = definition == ConstraintProof.Unknown ? definition : CombineProof(definition, condition, true);
-            result = CombineProof(result, available, false);
+            // SPEC 8.3.2 Closed world: a path's evidence is its definition and its condition, one conjunction (JoinPart) that the disjunction reads as
+            // one answer, except that a path whose definition is unverified (Unknown) stays Unknown whatever its condition: the rule before R7-M286, kept.
+            var available = this.JoinPart(ConstraintProof.Proven, definition, ref rests);
+            var joined = this.JoinPart(available, this.PathEvidence(path, type, scope, QuerySite.Nested), ref rests);
+            available = definition == ConstraintProof.Unknown ? definition : joined;
+            this.ScopeReads.Limit = outer;
+            result = CombineProof(result, this.ReadVerdict(available, rests.Limit, null), false);
             if (available == ConstraintProof.Proven)
             {
                 evidence ??= path;

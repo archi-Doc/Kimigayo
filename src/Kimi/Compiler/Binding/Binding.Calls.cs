@@ -306,7 +306,7 @@ public sealed partial class Binding
             if (selection == CallSelection.InvalidDeclaration)
             {
                 // A candidate in a failed declaration cannot be judged, nor one whose Constraint fails on a conformance resting on a failed
-                // associated specification or limited by OCC-X, so the selection rests on that failure (SPEC 23.1.2).
+                // associated specification or on a limit, so the selection rests on that failure (SPEC 23.1.2).
                 return this.RestSelection(call, this.SelectionCause(evaluation));
             }
 

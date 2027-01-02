@@ -431,7 +431,7 @@ internal sealed partial class MirEffects
     // entered at its instance without Origins (N8), a virtual one by its slot's bound (DispatchBounds), as a call enters it (its
     // declaration's summary, specializations included: SPEC 15.6.4); a comparison shim's leaves (Shim); another compiler function; a
     // standard Property witness's Field operation (SPEC 11.9.2: a Set destroys the replaced value, 16.3; a Copy or a shared borrow adds
-    // nothing); Refused is Binding's OCC-X record's dependent (Derived, SPEC 9.6.1); a resolution that formed a Type past IMPL A.4's height
+    // nothing); a resolution that formed a Type past IMPL A.4's height
     // is the failed input A4 reads (Derived, SPEC 23.1.2), whose TypeHeightLimit_Kd is recorded at the requesting site by the collector
     // (InstanceCollector.Formed) or by Binding's site record, which Witness's AnswerSite marks in A4's body site (one per declaration,
     // R5-M171); no program is known to reach this arm (R7-P5a's H1 rests at Binding's site proof, H2' is the collector's). No answer for a
@@ -490,7 +490,7 @@ internal sealed partial class MirEffects
                 }
 
                 break;
-            case RequirementTargetKind.Refused or RequirementTargetKind.Joined:
+            case RequirementTargetKind.Joined:
                 this.found |= Derived;
                 break;
             case RequirementTargetKind.None when runs.Cause == TyCtxt.Formation.Formed && type.HasAbstractPart:

@@ -97,7 +97,6 @@ public sealed partial class Binding
             this.JudgeObligations();
             this.closedRegions = this.regionVersion;
 
-            this.PublishNeededLimits();
             this.FailNeededSites();
             this.SettleDerivedUses();
         }

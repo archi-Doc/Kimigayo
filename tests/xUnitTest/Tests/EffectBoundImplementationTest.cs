@@ -55,6 +55,10 @@ public partial class EffectBoundImplementationTest
     private const string IdentityMeter = "struct Meter<T is Node>\n    T.(Node).Other is T.(Node).Next.(Node).Item\n    Self is Report\n    var reading: T.(Node).Other\n" +
         "    public func report(self: ref/Self) -> i32\n        return self.reading.ping()\n";
 
+    // A static that the `clock` of a platform's base counts in (StartupBindingTest.BoardOver).
+    private const string Counted = "group Store\n    public var count: i64 = 0\n";
+    private const string CountedClock = "        Store.count += 1\n        return Store.count\n";
+
     // The freestanding row, whose program supplies the platform (TargetProfile.ProgramPlatform).
     private static readonly TargetProfile Freestanding = TargetProfile.Find("x86_64-unknown-none")!;
 
@@ -392,7 +396,8 @@ public partial class EffectBoundImplementationTest
     // no startup record, so a hosted row's Unsupported_Kd stands beside it (35); a failed conformance owes nothing (36, SPEC 8.6.3); an environment effect alone accesses no static storage (the Console twin, SPEC 22.4.5 ¶3); a
     // callee's static access and a destruction's are the member's (34, E2, E3). A requirement call that takes its effects from a
     // `confined` bound may read an immutable static, so it fails as an unbounded one does (C-591's R4c and R4d, R4, and R4cf through a
-    // Callable input; T's rulings 134 and 136), and a closed Contract's `tryResolve` reads none (R4p, SPEC 8.7.5).
+    // Callable input; T's rulings 134 and 136), and a closed Contract's `tryResolve` reads none (R4p, SPEC 8.7.5). A member that the platform
+    // inherits is its member: the record stands at the base's declaration (heir; PLAN G1452).
     [Theory]
     [InlineData("31", Write)]
     [InlineData("32", "")]
@@ -415,6 +420,8 @@ public partial class EffectBoundImplementationTest
     [InlineData("R4", Write)]
     [InlineData("R4p", "")]
     [InlineData("R4cf", Write)]
+    [InlineData("heir", Clock)]
+    [InlineData("heir-v", "")]
     public void APlatformMemberAccessesNoStaticStorage(string row, string records)
     {
         var (target, source) = PlatformProgram(row);
@@ -432,6 +439,19 @@ public partial class EffectBoundImplementationTest
             "Ownership.PlatformStatic UnsatisfiedEffectBound_Kd " +
             "public func write(self: uniq/Self, stream: i32, text: Text.Utf8Slice) -> i64 => self.inner.write(stream, text)",
             PlatformRecords(c));
+    }
+
+    // SPEC 22.4.5, 8.6.2 (PLAN G1452): a base in another module too: the member that reads a static is named where it stands.
+    [Theory]
+    [InlineData(CountedClock, Clock)]
+    [InlineData("        return 1\n", "")]
+    public void AnInheritedStaticAccessFailsAtTheBasesMember(string clock, string records)
+    {
+        var board = StartupBindingTest.BoardOver("public open struct Core", "Lib.Core", clock: clock);
+        var at = board.IndexOf("struct Board", StringComparison.Ordinal);
+        var c = ModuleBindingTest.Create(KernelSources.Hello + board[at..], board[..at] + Counted, row: Freestanding);
+        c.Check();
+        Assert.Equal(records, PlatformRecords(c));
     }
 
     // R6-check H3b T40: since the MIR decides acceptance (H5, DECISIONS R5-M185), A4 judges an effect bound where Binding did. Binding
@@ -504,6 +524,8 @@ public partial class EffectBoundImplementationTest
             "R4d" => (Freestanding, WideProgram("        effect confined\n", "80")),
             "R4" => (Freestanding, WideProgram(string.Empty, "80")),
             "R4p" => (Freestanding, StartupBindingTest.Derive(Kernel, (Bytes, Bytes + "        let first: isize = 0\n        _ = bytes.tryGet(first)\n"))),
+            "heir" => (Freestanding, KernelSources.Hello + StartupBindingTest.BoardOver("open struct Core", "Core", clock: CountedClock) + Counted),
+            "heir-v" => (Freestanding, KernelSources.Hello + StartupBindingTest.BoardOver("open struct Core", "Core") + Counted),
             "R4cf" => (Freestanding, StartupBindingTest.Derive(Kernel, (Bytes, "        let read = func () => Tables.scale\n        _ = Apply.run(read@ref)\n" + Bytes)) +
                 "group Tables\n    public let scale: i64 = 3\ngroup Apply\n    public func run<F>(f: ref/F) -> i64\n        F is Callable<() -> i64>\n            effect confined\n        return f()\n"),
             _ => throw new ArgumentOutOfRangeException(nameof(row)),

@@ -655,7 +655,7 @@ public sealed partial class Binding
         // Refuted before any comparison: an arity, a kind, a Shared receiver, an identification, a part without its counterpart.
         internal static readonly OwedContract Refused = new OwedContract(ConstraintProof.Refuted, ComparisonFailure.Shape);
 
-        // Nothing is left unproven: the walk's verdict, and that of a comparison not judged beside its conformance's own limit (CompareCallableContracts).
+        // Nothing is left unproven: the walk's verdict.
         internal static readonly OwedContract Proven = new OwedContract(ConstraintProof.Proven, default);
 
         private readonly ConstraintProof proof;

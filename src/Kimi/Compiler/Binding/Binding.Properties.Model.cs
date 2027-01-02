@@ -105,8 +105,7 @@ public readonly record struct BoundPropertyWitness(
     BoundType ResultType,
     BoundType ImplementationType,
     IReadOnlyList<BoundOrigin?> InputOrigins,
-    BoundMemberPath? BasePath,
-    ConstraintProof ObjectCompatibility = ConstraintProof.Proven)
+    BoundMemberPath? BasePath)
 {
     public BindingSymbol Contract { get; init; } = null!;
 

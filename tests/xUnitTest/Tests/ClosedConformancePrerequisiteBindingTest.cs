@@ -124,12 +124,9 @@ public class ClosedConformancePrerequisiteBindingTest
         Assert.All(records, static x => Assert.Equal("UnprovenConstraint_Kd", x.Code));
     }
 
-    // SPEC 8.3.1, 8.3.2, BU-22: a closed clause resting on an Error is an Error in every order: a conformance limited by OCC-X, checked
-    // outside conformance verification, is an Error on its site (occ1); a Contract's closed clause reading another Contract's Error as a
+    // SPEC 8.3.1, 8.3.2, BU-22: a closed clause resting on an Error is an Error in every order: a Contract's closed clause reading another Contract's Error as a
     // premise rests on that Error's record and adds none (n3d; SPEC 23.1.2).
     [Theory]
-    [InlineData("occ1", false, "Self is K", 1)]
-    [InlineData("occ1", true, "Self is K", 1)]
     [InlineData("n3d", false, "Self is R", 0)]
     [InlineData("n3d", true, "Self is R", 0)]
     public void AClosedClauseRestingOnAnErrorIsInvalidInEveryOrder(string family, bool reverse, string clause, int count)
@@ -139,13 +136,14 @@ public class ClosedConformancePrerequisiteBindingTest
         Assert.All(records, static x => Assert.Equal("InvalidConstraint_Kd", x.Code));
     }
 
-    // SPEC 8.3.3 Finality, 23.1.2, BU-22: a closed clause limited by a component summary's site (X) is an Unknown resting on that limit,
+    // SPEC 8.3.3 Finality, 23.1.2, BU-22: a closed clause limited by a component summary's site (X), or by a conformance's (occ1; PLAN G156), is an Unknown resting on that limit,
     // and so is each declaration whose closed clause reads it, directly (Y) or through another (Z), in every order and however the rounds
     // run (B's valid check makes a round change a state): each `Self is K` rests on the site, one record set in all orders.
     [Theory]
     [InlineData("sumy")]
     [InlineData("sumz")]
     [InlineData("sumw")]
+    [InlineData("occ1")]
     public void ALimitReachesEachReaderInEveryOrder(string family)
     {
         var shape = Shape(family);
@@ -288,8 +286,8 @@ public class ClosedConformancePrerequisiteBindingTest
             "occ1" => (
                 string.Empty,
                 [
-                    "public contract Bumps\n    func bump(self: uniq/Self) -> ()\npublic open struct Base\n    public var count: i32 = 1\n" +
-                        "    public func bump(self: uniq/Self) -> () => self.count += 1\n" +
+                    "public contract Bumps: ObjectPayload\n    func bump(self: objuniq/Self) -> ()\npublic open struct Base\n    public var count: i32 = 1\n" +
+                        "    public func bump(self: objuniq/Self) -> () => self.count += 1\n" +
                         "public struct Leaf: Base\n    Self is Bumps\n    public init() => ()\n",
                     "public contract K\npublic struct X\n    Leaf is Bumps\n    Self is K\n",
                 ],

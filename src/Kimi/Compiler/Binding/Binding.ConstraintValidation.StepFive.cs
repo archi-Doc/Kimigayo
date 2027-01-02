@@ -17,7 +17,7 @@ namespace Kimi.Compiler;
 //   RequireInputPremises'.
 // - Inputs: the trial's solution (SlotSolution.Prove), whose DeclaringType is a requirement candidate's Contract reference, or the
 //   selected call's plan (CallPlan's columns, DeclaringType among them); the scope whose premises apply.
-// - Outputs: the proof, combined as P < E < U < L < R in a conjunction; the selected call's obligation keeps its verdict's facts (the
+// - Outputs: the proof, combined as P < E < L < U < R in a conjunction; the selected call's obligation keeps its verdict's facts (the
 //   Unknown fact, the clause) for its record (RequireClauses).
 // - Invariants: the trial and the plan supply the same value and judge one conjunction, under the value's Contract reference (SPEC
 //   8.6.4), read through its Substitution's Declaring, a region of the call that has a value by Semantics case at its value there
@@ -42,6 +42,7 @@ public sealed partial class Binding
 
         this.BeginProof(site);
         ConstraintProof proof;
+        var rests = default((int Rank, ICheckCause? Limit));
         if (target.Declaration is FunctionKoto function)
         {
             // The declared signature stays the trial's part until PLAN G375: read here it would fault on library declarations. A call that forms no
@@ -57,16 +58,16 @@ public sealed partial class Binding
             {
                 Call = node,
             };
-            proof = this.StepFiveConjunction(bindings, scope, false, null);
+            proof = this.StepFiveConjunction(bindings, scope, false, null, ref rests);
             if (call.Rests is var (self, contract))
             {
-                proof = CombineProof(proof, this.RequirementPremise(self, contract, call.TupleOperator, scope, QuerySite.Nested, out _), true);
+                proof = this.JoinPart(proof, this.RequirementPremise(self, contract, call.TupleOperator, scope, QuerySite.Nested, out _), ref rests);
             }
         }
         else
         {
-            proof = call.DeclaringType is { } declaringType ? this.CheckTypeConstraints(declaringType, scope, QuerySite.Nested) : ConstraintProof.Proven;
-            proof = CombineProof(proof, this.ProveMemberConditions(target, call.DeclaringType, scope, QuerySite.Nested), true);
+            proof = this.JoinPart(ConstraintProof.Proven, call.DeclaringType is { } declaringType ? this.CheckTypeConstraints(declaringType, scope, QuerySite.Nested) : ConstraintProof.Proven, ref rests);
+            proof = this.JoinPart(proof, this.ProveMemberConditions(target, call.DeclaringType, scope, QuerySite.Nested), ref rests);
         }
 
         // The slots past the callee's own (a constructor's owner slots) keep the Final check's formation read.
@@ -75,15 +76,16 @@ public sealed partial class Binding
         {
             if (call.TypeArguments[i] is { } argument)
             {
-                proof = CombineProof(proof, this.CheckTypeConstraints(argument, scope, QuerySite.Nested), true);
+                proof = this.JoinPart(proof, this.CheckTypeConstraints(argument, scope, QuerySite.Nested), ref rests);
             }
         }
 
         if (UnresolvedTypeDeclarationContext(target.Declaration))
         {
-            proof = CombineProof(proof, ConstraintProof.Unknown, true);
+            proof = this.JoinPart(proof, ConstraintProof.Unknown, ref rests);
         }
 
+        this.ScopeReads.Limit = rests.Limit;
         return this.EndCallProof(proof);
     }
 
@@ -105,7 +107,7 @@ public sealed partial class Binding
     // The two verdicts' common close: the facts their record reads (the Unknown fact, the clause), then the proof scope's answer.
     private ConstraintProof EndCallProof(ConstraintProof proof)
     {
-        var fact = this.ProofCause(proof) is null ? this.ProofFact(proof) : null;
+        var fact = LimitAlone(this.ProofCause(proof)) is null ? this.ProofFact(proof) : null;
         var clause = this.ProofClause(proof);
         proof = this.EndProof(proof);
         this.LeaveUnknown(fact, proof);
@@ -118,27 +120,28 @@ public sealed partial class Binding
     // formed, an unsolved slot only where 10.8 leaves it unbound), the member's conditions. The candidate trial (SlotSolution.Prove) and
     // the selected call's obligation (CheckCallObligation) judge it over the same value; the declared signature stays the trial's
     // (PLAN G375). `incomplete` and `slotOwner` are the trial's: a waiting argument's open slots (10.5.1, 10.8). Only the callee's
-    // Constraints read the substitution's Origins, so only they are judged per Semantics case (CheckCaseConstraints; G944).
-    private ConstraintProof StepFiveConjunction(in CandidateBindings bindings, BindingScope scope, bool incomplete, Koto? slotOwner)
+    // Constraints read the substitution's Origins, so only they are judged per Semantics case (CheckCaseConstraints; G944). `rests` is
+    // the reader's, which folds its own parts behind these and ends the conjunction (JoinPart).
+    private ConstraintProof StepFiveConjunction(in CandidateBindings bindings, BindingScope scope, bool incomplete, Koto? slotOwner, ref (int Rank, ICheckCause? Limit) rests)
     {
         var function = bindings.Function;
         var open = !bindings.Unbound.IsEmpty;
-        var proof = this.CheckCaseConstraints(CandidateClauses(function, slotOwner, 0)!, bindings, scope, incomplete || open, open);
+        var proof = this.JoinPart(ConstraintProof.Proven, this.CheckCaseConstraints(CandidateClauses(function, slotOwner, 0)!, bindings, scope, incomplete || open, open), ref rests);
         if (bindings.Owner is { } owner)
         {
             // SPEC 15.6.4 steps 1 and 3, 15.6.1: the relations that its Constraints need are rows of the call (BoundOccurrence), which the selected row's trial (openingCall) precedes: it reads no Origin of it, the obligation does.
-            proof = CombineProof(proof, this.CheckTypeConstraints(owner, this.openingCall is null ? scope : scope.SelectionView, QuerySite.Nested), true);
+            proof = this.JoinPart(proof, this.CheckTypeConstraints(owner, this.openingCall is null ? scope : scope.SelectionView, QuerySite.Nested), ref rests);
         }
         else if (bindings.InfersOwner && bindings.DeclaringType is not null && slotOwner is StructKoto openOwner)
         {
             // A constructor whose owner Type is not closed yet judges its owner's clauses over the slots inferred so far (10.8.1), at the Origins of its
             // occurrence, as the call reads them.
             Span<BoundOrigin> single = [BoundOrigin.Static];
-            proof = CombineProof(
+            proof = this.JoinPart(
                 proof,
                 this.CheckConstraints(
                     CandidateClauses(function, slotOwner, 1)!, new CallSubstitution(openOwner, bindings.Slots, origins: OccurrenceOrigins(bindings.DeclaringType, single)) { Selectors = bindings.Substitution.Selectors }, scope, QuerySite.Nested, incomplete: true, skipUnresolved: !bindings.Unbound.IsEmpty),
-                true);
+                ref rests);
         }
 
         var own = CallOwnSlots(function);
@@ -148,10 +151,10 @@ public sealed partial class Binding
             var slot = own[i] is LengthParameterKoto ? ((i < lengths.Length && lengths[i] is not null) || bindings.Unbound.Contains(i) ? ConstraintProof.Proven : ConstraintProof.Unknown)
                 : bindings.Slots[i] is { } argument ? this.CheckTypeConstraints(argument, scope, QuerySite.Nested)
                 : bindings.Unbound.Contains(i) ? ConstraintProof.Proven : ConstraintProof.Unknown;
-            proof = CombineProof(proof, slot, true);
+            proof = this.JoinPart(proof, slot, ref rests);
         }
 
-        return CombineProof(proof, this.ProveMemberConditions(bindings.Target, bindings.DeclaringType, scope, QuerySite.Nested), true);
+        return this.JoinPart(proof, this.ProveMemberConditions(bindings.Target, bindings.DeclaringType, scope, QuerySite.Nested), ref rests);
     }
 
     // G944 (SPEC 8.15.2, 8.3.2, 10.1 step 5, 23.1.2; the owner's O-670 (a), O-674 (A)): the callee's Constraints where the candidate holds

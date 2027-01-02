@@ -21,7 +21,7 @@
 // witness's executing accessor under its implementing Type's instance, a library group's function under its own slots.
 // Builtin: a compiler function under the call's substitution, whose bound reference instantiates the requirement's signature. Storage: a
 // standard property witness's implementing Field under the call's substitution, Access its operation (Copy, Borrow or Set; AccessorCall for
-// every other kind). Refused: OCC-X. Joined: the key has several witnesses (Binding.WitnessPath). None: no answer, also for an abstract Self; for a Formed Self with an abstract part, a conformance
+// every other kind). Joined: the key has several witnesses (Binding.WitnessPath). None: no answer, also for an abstract Self; for a Formed Self with an abstract part, a conformance
 // only a premise states, with no known concrete callee (SPEC 8.2.3, 8.11.3), which A4 judges by the premises' bound; for a closed accepted
 // Self a broken contract that its reader records as InternalInvariant_Kd. What a call runs does not depend on its Self's storage, so Witness reads no storage verdict:
 // a Self whose storage rests on a part Binding rejected or nests past Binding's bound has its witness's target, and the instance the
@@ -52,7 +52,6 @@ internal enum RequirementTargetKind : byte
     Body,
     Builtin,
     Storage,
-    Refused,
     Joined,
 }
 
@@ -182,7 +181,6 @@ internal sealed partial class TyCtxt
             Binding.RequirementWitnessKind.Conformance => this.Conformance(witness, subst),
             Binding.RequirementWitnessKind.Property => this.Property(witness, subst),
             Binding.RequirementWitnessKind.LibraryWitness => this.LibraryWitness(witness, self, subst),
-            Binding.RequirementWitnessKind.Refused => new(RequirementTargetKind.Refused, null, null, default),
             Binding.RequirementWitnessKind.Joined => new(RequirementTargetKind.Joined, null, null, default),
             _ => default,
         };

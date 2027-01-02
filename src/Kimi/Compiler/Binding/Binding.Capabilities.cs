@@ -65,7 +65,7 @@ public sealed partial class Binding
     {
         this.BeginProof(site);
         var proof = this.ProveConstraint(type, this.Library.Transferable, scope, QuerySite.Nested);
-        limited = proof == ConstraintProof.Unknown && this.ScopeReads.Limit is not null;
+        limited = proof == ConstraintProof.Unknown && LimitAlone(this.ScopeReads.Limit) is not null;
         return this.EndProof(proof);
     }
 
@@ -404,9 +404,7 @@ public sealed partial class Binding
     }
 
     // The nominal obligations open (SPEC 8.3.3 Recursion's one table): an assumption is not read through one opened during the
-    // evaluation that reads it (AssumeResidual). Its one reader compares two of its values within one evaluation, so the agreement
-    // window conformanceChecks also counts (entered only from ContractAgreement's VerifyAgreements, ValidateConformances' run,
-    // never inside an evaluation) is not in it.
+    // evaluation that reads it (AssumeResidual). Its one reader compares two of its values within one evaluation.
     private int ObligationDepth => this.openObligations.Count;
 
     // SPEC 8.3.3 Finality: the reads of a verdict not settled yet that the obligation table does not record, the running coinductive

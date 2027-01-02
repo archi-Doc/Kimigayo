@@ -712,12 +712,14 @@ public sealed partial class Binding
             };
             var asking = binding.openingCall;
             binding.openingCall = this.View.ReadsNoOrigin || constructor ? asking : this.Call; // The selected row asks once more what its opened receiver was asked.
-            var proof = binding.StepFiveConjunction(bindings, this.View, incomplete, this.SlotOwner);
+            var rests = default((int Rank, ICheckCause? Limit));
+            var proof = binding.StepFiveConjunction(bindings, this.View, incomplete, this.SlotOwner, ref rests);
             binding.openingCall = asking;
 
             // The trial's alone until PLAN G375.
-            proof = CombineProof(proof, binding.CheckSignatureTypeConstraints(function, QuerySite.Nested), true);
-            var fact = binding.ProofCause(proof) is null ? binding.ProofFact(proof) : null; // A limit takes precedence.
+            proof = binding.JoinPart(proof, binding.CheckSignatureTypeConstraints(function, QuerySite.Nested), ref rests);
+            binding.ScopeReads.Limit = rests.Limit;
+            var fact = LimitAlone(binding.ProofCause(proof)) is null ? binding.ProofFact(proof) : null; // A limit takes precedence.
             var clause = binding.ProofClause(proof); // G351a: at the trial's verdict.
             proof = binding.EndProof(proof);
             if (fact is not null)

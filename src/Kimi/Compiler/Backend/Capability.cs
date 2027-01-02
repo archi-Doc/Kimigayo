@@ -4,8 +4,7 @@
 // generate on windows-x64, IMPL 21.3.3's operation rows and the decided D2 rows of the R5 plan's PD27 list, each with its removal condition;
 // the capability check of COMPILER_ARCHITECTURE's closed vocabularies, which the instance collector reads, at the definition stage (A3b) and
 // per instance.
-// Rows: the instance gaps of a requirement call whose inherited witness cannot preserve its receiver (OCC-X, DECISIONS R5-M67) or whose
-// key has several witnesses (DECISIONS R7-M659); the operation rows of IMPL
+// Rows: the instance gap of a requirement call whose key has several witnesses (DECISIONS R7-M659); the operation rows of IMPL
 // 21.3.3's 128-bit subset, division and remainder of i128 and u128 (a compound form builds as the same operation) and numeric conversions
 // between them and f32 or f64 (a direct literal conversion is a constant, Binding having fitted the literal, so it is no Cast).
 // Input: for an operation, its MIR rvalue, or its kind, operator and Cast target (an arithmetic shim's, MirTypes.ArithmeticOperation),
@@ -20,10 +19,6 @@ namespace Kimi.Compiler.Backend;
 /// <summary>A row of the capability table: a form or instance the backend does not generate (IMPL 21.3.3).</summary>
 internal enum CapabilityGap : byte
 {
-    // A requirement call whose witness is inherited and takes a receiver, which lends only its base prefix and so preserves no exclusive
-    // or owning requirement receiver (PLAN G2608; Binding's refused witness, DECISIONS R5-M22, R5-M67).
-    ExclusiveInheritedWitness,
-
     // A requirement call at a key at which paths hold that map the requirement to different members (Binding.WitnessPath). SPEC 8.9.2 lets
     // them, since their conditions exclude each other; but where an Origin tells the conditions' Types apart, a key may
     // not: it has no declared one, and an identity that an Origin decides is Unknown there (Binding.KeyScope; DECISIONS R7-M659).
@@ -41,7 +36,6 @@ internal static class Capability
     /// <returns>Its code.</returns>
     internal static DiagnosticCode Code(CapabilityGap gap) => gap switch
     {
-        CapabilityGap.ExclusiveInheritedWitness => DiagnosticCode.Unsupported_Kd,
         CapabilityGap.JoinedWitness => DiagnosticCode.Unsupported_Kd,
         CapabilityGap.WideDivision => DiagnosticCode.Unsupported_Kd,
         CapabilityGap.WideFloatConversion => DiagnosticCode.Unsupported_Kd,

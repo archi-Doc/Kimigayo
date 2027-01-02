@@ -156,10 +156,8 @@ public sealed partial class Binding
             if (this.impls.PathsOf(identity).Count != 0)
             {
                 this.failedCause = null;
-                this.conformanceChecks++;
                 var frame = this.BeginSite(this.impls.PathsOf(identity)[0].Use); // The agreement's judgment is at its first path's use.
                 var agreement = this.VerifyConformanceAgreement(identity);
-                this.conformanceChecks--;
                 var explicitPath = false;
                 foreach (var path in this.impls.PathsOf(identity))
                 {
@@ -1109,7 +1107,7 @@ public sealed partial class Binding
 
     // As SameFunctionWitness: the operation's Types and Origins follow from the requirement and the receiver, so they tell no mapping apart.
     private bool SamePropertyWitness(BoundPropertyWitness x, BoundPropertyWitness y, BindingScope scope, QuerySite site)
-        => ReferenceEquals(x.Requirement, y.Requirement) && ReferenceEquals(x.Implementation, y.Implementation) && x.Kind == y.Kind && this.SameMemberPath(x.BasePath, y.BasePath, scope, site) && x.ObjectCompatibility == y.ObjectCompatibility &&
+        => ReferenceEquals(x.Requirement, y.Requirement) && ReferenceEquals(x.Implementation, y.Implementation) && x.Kind == y.Kind && this.SameMemberPath(x.BasePath, y.BasePath, scope, site) &&
             this.SameConformanceType(x.ReceiverType, y.ReceiverType, scope, site) && this.SameConformanceType(x.ImplementationType, y.ImplementationType, scope, site);
 
     // ReferencesRelate's answer (O-639 (e) A1b; SPEC 8.6.1 (11), 8.9.1 (13a)): One, proven one in the Type head; Apart, never one there;
