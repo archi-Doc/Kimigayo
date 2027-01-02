@@ -500,6 +500,8 @@ public partial class CallableOriginForwardingTest
     private const string StoredD = "struct D {origin p}\n    Self is Copy\n    public let v: Option<ref{p}/i32>\n    public init(v: Option<ref{p}/i32>) => self.v = v\n";
 
     private const string StaticF = "func f(q: ref/i32) -> i32\n    q outlives static\n    var w: D{origin r} = D.init(.None)\n";
+    private const string MakeD = "func mk {origin p} (v: Option<ref{p}/i32>) -> D{p} => D{p}.init(v)\n";
+    private const string MadeF = "func f(q: ref/i32) -> i32\n    q outlives static\n    var w: D{origin r} = mk(.None)\n";
 
     private const string KeepK = "    let c = func [w] (k: ref{r}/i32) -> Option<ref{static}/i32> => .Some(k)\n";
 
@@ -1618,7 +1620,8 @@ public partial class CallableOriginForwardingTest
     // requirement's `a outlives s`; INVALID, accepted on dev: PLAN G2827), and is VALID where f states the bound's premise (joint_v).
     // Guards that stay refused: the requirement's own well-formedness exempts (wf_i), `static outlives r` is premise-free and exempt
     // (erasest_i), a nested body's comparison bounds no enclosing region (nest_i), a local Borrow stored before (storeleak_i), a per-call
-    // Origin at the longer end (pc_i), a meet at the shorter end bounds no operand (meet_i).
+    // Origin at the longer end (pc_i), a meet at the shorter end bounds no operand (meet_i). In these r takes the region of a call that has no candidate, which is a
+    // limit, as it is where a function makes the D (erasest_f, nest_f, pc_f, meet_f; R7-M946): c's relation is not told.
     [Theory]
     [InlineData("erase", StoredD + "func f(q: ref/i32) -> Option<ref{q}/i32>\n    q outlives static\n    var w: D{origin r} = D.init(.None)\n" + KeepK + EraseK + "    return g(q)\n", "")]
     [InlineData("free", StoredD + StaticF + "    let h = func [] (k: ref{r}/i32) -> i32 => 0\n    let g: (ref{q}/i32) -> i32 = h@move\n" + KeepK + "    return 0\n", "")]
@@ -1631,11 +1634,15 @@ public partial class CallableOriginForwardingTest
     [InlineData("aparg_i", StoredD + JointF + JointH + "    let ap = func [] (g: (Option<ref{ps}/ref{pa}/i32>) -> i32) -> i32 => 0\n    let n = ap(h@move)\n" + JointC, "UnprovenOriginRelation_Kd h@move; UnprovenOriginRelation_Kd k")]
     [InlineData("rc_i", KeepD + "func f(pa: ref/i32, ps: ref/i32) -> i32\n    var w: D{origin r} = D.init(.Some(ps))\n    let h = func [] (o: ref{ps}/ref{r}/i32) -> ref{ps}/i32 => o@follow\n    let c = func [w] (k: ref{r}/i32) -> Option<ref{ps}/i32> => .Some(k)\n    return w.keep(h@move, pa, ps)\n", "UnprovenOriginRelation_Kd h@move; UnprovenOriginRelation_Kd k")]
     [InlineData("wf_i", StoredD + StaticF + "    let h = func [w] (o: Option<ref{r}/ref{q}/i32>) -> i32 => 0\n    let g: (Option<ref{r}/ref{q}/i32>) -> i32 = h@move\n    return 0\n", "UnprovenConstraint_Kd h@move")]
-    [InlineData("erasest_i", StoredD + "func f(q: ref{static}/i32) -> Option<ref{static}/i32>\n    var w: D{origin r} = D.init(.None)\n" + KeepK + "    let g: (ref{static}/i32) -> Option<ref{static}/i32> = c@move\n    return g(q)\n", "UnprovenConstraint_Kd c@move; UnprovenOriginRelation_Kd k")]
-    [InlineData("nest_i", StoredD + StaticF + KeepK + "    let c2 = func [w] (y: ref{q}/i32) -> i32\n        let h = func [] (k: ref{r}/i32) -> i32 => 0\n        let g: (ref{q}/i32) -> i32 = h@move\n        return g(y)\n    return 0\n", "UnprovenOriginRelation_Kd k")]
+    [InlineData("erasest_i", StoredD + "func f(q: ref{static}/i32) -> Option<ref{static}/i32>\n    var w: D{origin r} = D.init(.None)\n" + KeepK + "    let g: (ref{static}/i32) -> Option<ref{static}/i32> = c@move\n    return g(q)\n", "UnprovenConstraint_Kd c@move; Unsupported_Kd k")]
+    [InlineData("erasest_f", StoredD + MakeD + "func f(q: ref{static}/i32) -> Option<ref{static}/i32>\n    var w: D{origin r} = mk(.None)\n" + KeepK + "    let g: (ref{static}/i32) -> Option<ref{static}/i32> = c@move\n    return g(q)\n", "UnprovenConstraint_Kd c@move; Unsupported_Kd k")]
+    [InlineData("nest_i", StoredD + StaticF + KeepK + "    let c2 = func [w] (y: ref{q}/i32) -> i32\n        let h = func [] (k: ref{r}/i32) -> i32 => 0\n        let g: (ref{q}/i32) -> i32 = h@move\n        return g(y)\n    return 0\n", "Unsupported_Kd k")]
+    [InlineData("nest_f", StoredD + MakeD + MadeF + KeepK + "    let c2 = func [w] (y: ref{q}/i32) -> i32\n        let h = func [] (k: ref{r}/i32) -> i32 => 0\n        let g: (ref{q}/i32) -> i32 = h@move\n        return g(y)\n    return 0\n", "Unsupported_Kd k")]
     [InlineData("storeleak_i", StoredD + StaticF + "    let x: i32 = 7\n    w = D.init(.Some(x@ref))\n    let c = func [w] (k: ref{r}/i32) -> Option<ref{static}/i32> => w.v\n" + EraseK + "    return 0\n", "UnprovenOriginRelation_Kd w.v; UnsatisfiedConstraint_Kd c@move")]
-    [InlineData("pc_i", StoredD + StaticF + KeepK + "    let g: (ref/i32) -> Option<ref{static}/i32> = c@move\n    return 0\n", "UnprovenOriginContract_Kd c@move; UnprovenOriginRelation_Kd k")]
-    [InlineData("meet_i", StoredD + "func f(q: ref/i32, ps: ref/i32) -> i32\n    q outlives static\n    var w: D{origin r} = D.init(.None)\n    let h = func [] (k: ref{r and ps}/i32) -> i32 => 0\n    let g: (ref{q}/i32) -> i32 = h@move\n" + KeepK + "    return 0\n", "UnprovenOriginRelation_Kd k")]
+    [InlineData("pc_i", StoredD + StaticF + KeepK + "    let g: (ref/i32) -> Option<ref{static}/i32> = c@move\n    return 0\n", "UnprovenOriginContract_Kd c@move; Unsupported_Kd k")]
+    [InlineData("pc_f", StoredD + MakeD + MadeF + KeepK + "    let g: (ref/i32) -> Option<ref{static}/i32> = c@move\n    return 0\n", "UnprovenOriginContract_Kd c@move; Unsupported_Kd k")]
+    [InlineData("meet_i", StoredD + "func f(q: ref/i32, ps: ref/i32) -> i32\n    q outlives static\n    var w: D{origin r} = D.init(.None)\n    let h = func [] (k: ref{r and ps}/i32) -> i32 => 0\n    let g: (ref{q}/i32) -> i32 = h@move\n" + KeepK + "    return 0\n", "Unsupported_Kd k")]
+    [InlineData("meet_f", StoredD + MakeD + "func f(q: ref/i32, ps: ref/i32) -> i32\n    q outlives static\n    var w: D{origin r} = mk(.None)\n    let h = func [] (k: ref{r and ps}/i32) -> i32 => 0\n    let g: (ref{q}/i32) -> i32 = h@move\n" + KeepK + "    return 0\n", "Unsupported_Kd k")]
     public void AComparisonsConjunctOverABodyRegionIsTheBodysRelation(string form, string body, string records)
         => OriginRelationDiagnosticTest.AssertRecords(form, body, records, null);
 
