@@ -252,7 +252,7 @@ internal sealed class WrittenProject(Kimigayo kimigayo, Snapshot snapshot, Edita
     /// <param name="name">Its name.</param>
     /// <returns>The module; null for a dependency whose sources are not known, since the graph is not resolved.</returns>
     public WrittenModule? Module(string name)
-        => name == Library ? new(kimigayo, name, snapshot.Input, [.. LibraryTexts.Keys], static x => LibraryTexts.GetValueOrDefault(x) ?? DiskReader.Absent(x.Value), static _ => false, Compilation.LibraryConditions(target)) :
+        => name == Library ? LibraryFor(kimigayo, snapshot.Input, target) :
             Array.Find(this.Dependencies, x => x.Name == name) is { } found ? new(kimigayo, name, snapshot.Input, found.Sources, snapshot.StateOf, _ => found.ForTests, found.Conditions) : null;
 
     /// <summary>Finds a place of one of them.</summary>
@@ -303,4 +303,8 @@ internal sealed class WrittenProject(Kimigayo kimigayo, Snapshot snapshot, Edita
         return reason == EditReason.DependencyFile && Array.Find(this.Dependencies, x => x.Sources.Contains(file)) is { } other ? this.Find(other.Name, file, declaration) :
             reason is null ? this.Own.Find(file, declaration) : (new(0, reason.Value, file), null);
     }
+
+    // The library as a project for a target has it.
+    private static WrittenModule LibraryFor(Kimigayo kimigayo, SourceIdentity input, string target)
+        => new(kimigayo, Library, input, [.. LibraryTexts.Keys], static x => LibraryTexts.GetValueOrDefault(x) ?? DiskReader.Absent(x.Value), static _ => false, Compilation.LibraryConditions(target));
 }

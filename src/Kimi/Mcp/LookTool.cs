@@ -125,7 +125,7 @@ internal sealed class LookTool(ClientStates client)
     // The number of the entry at which the request begins in a list.
     private static int FirstOf(LookArguments asked, int list) => asked.Start is { } start && AnswerPlace.Read(start) is var from && from?.List == list ? from.Value.Item : 1;
 
-    // What the request asks for: the answer with it, and the request with its place and its want as they were understood.
+    // What the request asks for of a project.
     private static (LookAnswer Answer, LookArguments Asked) Look(LookAnswer answer, LookArguments asked, WrittenProject written, HeldState state, CancellationToken stop)
     {
         var (input, folder) = (state.Project.Input, Path.GetDirectoryName(state.Project.Input.Value)!);
@@ -139,44 +139,13 @@ internal sealed class LookTool(ClientStates client)
             throw TryException.Refuse(RefusalReason.BadArgument, "place", $"The project can name no module \"{DiagnosticText.Bound(module).Text}\"; it has {string.Join(", ", written.Modules.Select(static x => x.Name))}.");
         }
 
-        var (failure, place) = asked.Place?.Module is { } other ? written.Find(other, null, null) : written.Find(asked.Place?.Document is { } named ? IdentityOf(named) : null, asked.Place?.Declaration);
-        if (place is null)
+        var found = asked.Place?.Module is { } other ? written.Find(other, null, null) : written.Find(asked.Place?.Document is { } named ? IdentityOf(named) : null, asked.Place?.Declaration);
+        if (found.Place is { Module: { KnowsConditions: false } unsure })
         {
-            throw NoPlace(failure!);
+            answer = answer with { Diagnostics = Reasons(unsure.Name is null ? CheckMode.Product : null), ExcludedNotKnown = true };
         }
 
-        if (!place.Module.KnowsConditions)
-        {
-            answer = answer with { Diagnostics = Reasons(place.Module.Name is null ? CheckMode.Product : null), ExcludedNotKnown = true };
-        }
-
-        var want = asked.Want ?? (place.IsOutlined ? LookArguments.Outline : LookArguments.Text);
-        var source = place.Document is { } document ? TryAnswer.Name(document.Value, folder) : null;
-        asked = asked with { Want = want, Place = asked.Place is null ? null : asked.Place with { Document = source, Declaration = place.Asked is null ? asked.Place.Declaration : $"{WrittenProject.Library}.{place.Asked}" } };
-        answer = answer with { Place = asked.Place, ForTests = asked.Place is not null && place.Module.IsForTests(place.Document ?? default) ? true : null, Asked = place.Asked, Unusable = place.Declaration is { } declared && !place.Module.Reaches(declared) ? true : null };
-        if (want == LookArguments.Text)
-        {
-            (failure, var text) = place.Module.Text(place, asked.Place!.PartOf, asked.Place.Quote);
-            return text is null ? throw NoPlace(failure!) : (answer with { Text = AnswerList<string>.Of(text.Lines), Line = text.Line, Excluded = text.Excluded }, asked);
-        }
-
-        // As many entries from the first one on as can have room.
-        var outline = new Outline(place, asked.DetailOf, asked.Name);
-        var gaps = place.Document is null && asked.Name is null && place.Module.Name is null ? [] : DeclarationPlaces.GapsOf(place.In); // In the outline of the project each source says it.
-        var first = FirstOf(asked, AnswerPlace.Outline);
-        var entries = Enumerable.Range(first - 1, Math.Clamp(outline.Count - first + 1, 0, MostEntries)).Select(x => outline[x]);
-        answer = answer with
-        {
-            Gaps = gaps is [] ? null : new(gaps.Length, [.. gaps.Take(MostGaps).Select(x => new GapItem(TryAnswer.Name(x.File.Value, folder), x.Unread))]),
-            Name = asked.Name,
-            Detail = asked.Detail,
-            Searched = asked.Name is null ? null : outline.Searched,
-            Sources = asked.Name is null ? null : place.In.Length,
-            OutOfReach = outline.OutOfReach == 0 ? null : outline.OutOfReach,
-            Modules = asked.Place is null ? ModulesOf() : null,
-            Outline = new(outline.Count, [.. entries.Select(x => x with { File = TryAnswer.Name(x.File, folder), Document = x.Document is null ? null : TryAnswer.Name(x.Document, folder) })], first == 1 ? null : first),
-        };
-        return (answer, asked);
+        return Show(answer with { Modules = asked.Place is null ? ModulesOf() : null }, asked, found, input);
 
         // Such a check ends before it reads a source, by the same preparation, so its records are the reason.
         AnswerList<DiagnosticItem> Reasons(CheckMode? mode)
@@ -203,6 +172,43 @@ internal sealed class LookTool(ClientStates client)
         SourceIdentity IdentityOf(string document)
             => SourceIdentity.TryFromPath(document.StartsWith(SourceIdentity.BuiltInPrefix, StringComparison.Ordinal) ? document : Path.Combine(folder, document), out var path) ? path :
                 throw TryException.Refuse(RefusalReason.BadArgument, "place", $"\"{DiagnosticText.Bound(document).Text}\" can be no document's name.");
+    }
+
+    // The place that was found: the answer with it, and the request with its place and its want as they were understood.
+    private static (LookAnswer Answer, LookArguments Asked) Show(LookAnswer answer, LookArguments asked, (EditFailure? Failure, WrittenPlace? Place) found, SourceIdentity input)
+    {
+        var (failure, folder) = (found.Failure, Path.GetDirectoryName(input.Value)!);
+        if (found.Place is not { } place)
+        {
+            throw NoPlace(failure!);
+        }
+
+        var want = asked.Want ?? (place.IsOutlined ? LookArguments.Outline : LookArguments.Text);
+        var source = place.Document is { } document ? TryAnswer.Name(document.Value, folder) : null;
+        asked = asked with { Want = want, Place = asked.Place is null ? null : asked.Place with { Document = source, Declaration = place.Asked is null ? asked.Place.Declaration : $"{WrittenProject.Library}.{place.Asked}" } };
+        answer = answer with { Place = asked.Place, ForTests = asked.Place is not null && place.Module.IsForTests(place.Document ?? default) ? true : null, Asked = place.Asked, Unusable = place.Declaration is { } declared && !place.Module.Reaches(declared) ? true : null };
+        if (want == LookArguments.Text)
+        {
+            (failure, var text) = place.Module.Text(place, asked.Place!.PartOf, asked.Place.Quote);
+            return text is null ? throw NoPlace(failure!) : (answer with { Text = AnswerList<string>.Of(text.Lines), Line = text.Line, Excluded = text.Excluded }, asked);
+        }
+
+        // As many entries from the first one on as can have room.
+        var outline = new Outline(place, asked.DetailOf, asked.Name);
+        var gaps = place.Document is null && asked.Name is null && place.Module.Name is null ? [] : DeclarationPlaces.GapsOf(place.In); // In the outline of the project each source says it.
+        var first = FirstOf(asked, AnswerPlace.Outline);
+        var entries = Enumerable.Range(first - 1, Math.Clamp(outline.Count - first + 1, 0, MostEntries)).Select(x => outline[x]);
+        answer = answer with
+        {
+            Gaps = gaps is [] ? null : new(gaps.Length, [.. gaps.Take(MostGaps).Select(x => new GapItem(TryAnswer.Name(x.File.Value, folder), x.Unread))]),
+            Name = asked.Name,
+            Detail = asked.Detail,
+            Searched = asked.Name is null ? null : outline.Searched,
+            Sources = asked.Name is null ? null : place.In.Length,
+            OutOfReach = outline.OutOfReach == 0 ? null : outline.OutOfReach,
+            Outline = new(outline.Count, [.. entries.Select(x => x with { File = TryAnswer.Name(x.File, folder), Document = x.Document is null ? null : TryAnswer.Name(x.Document, folder) })], first == 1 ? null : first),
+        };
+        return (answer, asked);
 
         // By an edit's rules and words, but for those that speak of an edit.
         TryException NoPlace(EditFailure x)
