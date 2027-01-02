@@ -47,14 +47,18 @@ public class ComponentSummaryTest
     // EP2 stores a projection of its pair target, which Owned's summary of a declaration storing EP2<A> maps through A (BU-22's option 2).
     private const string StoredPair = "contract Has\n    associate Out\nstruct EP2<s/T>\n    s is owner\n    T is Has\n    let v: T.(Has).Out\n";
 
-    // The declarations of AnInstanceReadsWhatItsSourceNames: sources of an item, an adapter, a holder of a source and its item, and a holder of an item below a binder's layer.
+    // The declarations of AnInstanceReadsWhatItsSourceNames: sources of an item, an adapter, a holder of a source and its item, a holder of an item below a binder's layer, a batch, and lenders of a view.
     private const string Sources =
         "struct Part\n    let id: i32\nfunc need<T is Owned>(x: ref/T) => ()\nfunc send<T is Transferable>(x: ref/T) => ()\ncontract Source\n    associate Item\nstruct Numbers\n    Self is Source\n" +
         "    associate Source.Item is i32\n    var at: i32\nstruct Handles\n    Self is Source\n    associate Source.Item is rc/Part\n    var at: i32\nstruct Shared\n    Self is Source\n    associate Source.Item is arc/Part\n" +
         "    var at: i32\nstruct Borrowed {origin o}\n    Self is Source\n    associate Source.Item is ref{o}/i32\n    var at: ref{o}/i32\nstruct Mapped<S is Source>\n    Self is Source\n" +
         "    associate Source.Item is Option<S.(Source).Item>\n    var inner: S\nstruct Peek<S is Source>\n    var source: S\n    var held: Option<S.(Source).Item>\nopen struct Loose\n    var id: i32\n" +
         "    public init() => self.id = 1\ncontract Has\n    associate Out\nstruct Small\n    Self is Has\n    associate Has.Out is Part\n    let v: i32\nstruct Wide\n    Self is Has\n    associate Has.Out is Loose\n" +
-        "    let v: i32\nstruct Keeper<s/T, K is Has> {origin o}\n    K.(Has).Out is ObjectPayload\n    let out: Option<s{o}/K.(Has).Out>\n    let v: s/T\n";
+        "    let v: i32\nstruct Keeper<s/T, K is Has> {origin o}\n    K.(Has).Out is ObjectPayload\n    let out: Option<s{o}/K.(Has).Out>\n    let v: s/T\n" +
+        "contract Batches: Source\n    associate Batch is Array<Self.(Source).Item> and Owned\nstruct Chunked<S is Source>\n    Self is Source\n    associate Source.Item is Option<Array<S.(Source).Item>>\n    let inner: S\n" +
+        "contract Lend\n    associate View{origin a}\ncontract Texts: Lend\n    associate Lend.View{origin a} is ref{a}/string\nstruct Window<V is Lend> {origin o}\n    let view: Option<V.(Lend).View{o}>\n" +
+        "struct Framed<V is Lend>\n    Self is Lend\n    associate Lend.View{origin a} is (V.(Lend).View{a}, i32)\n    let inner: V\nstruct Ring<V is Lend>\n    Self is Lend\n    associate Lend.View{origin a} is Chain<V>{a}\n    let inner: V\n" +
+        "struct Chain<V is Lend> {origin a}\n    let one: Option<V.(Lend).View{a}>\n    let rest: Array<Ring<V>.(Lend).View{a}>\n";
 
     private const string ManyWide = "contract Many\n    associate A1 is Deep\nstruct Wide<T is Many>\n";
 
@@ -297,9 +301,9 @@ public class ComponentSummaryTest
         Assert.Equal(again.InvalidCount, bound.InvalidCount);
     }
 
-    // SPEC 15.3.5, 15.2.3, 15.2.4 (PLAN G4267): an instance reads what a source's conformance names by that binding's summary: an item behind one adapter or two, of an abstract source with its own
-    // premise (an Owned source proves no Owned item) or named by a premise as a whole, and one that refutes though it shows no Origin. Below a binder's layer, known or not, the layer adds
-    // its own question alone: `rc` refutes, and an object layer needs a complete payload.
+    // SPEC 15.2.3, 15.2.4, 8.3.2, 15.3.5 (PLAN G4267): what a source's conformance names is asked at an instance as the Type that it is there, so a premise that names it as a whole, a batch of
+    // it or a view at the very Origin meets it, also where the binding comes back at the same subject (`ring`). An Owned source proves no Owned item, one that shows no Origin still refutes, and
+    // below a binder's layer `rc` refutes and an object layer needs a complete payload.
     [Theory]
     [InlineData("peek-send-v", "func f(p: ref/Peek<Numbers>) => send(p)\n", "")]
     [InlineData("peek-send-i", "func f(p: ref/Peek<Handles>) => send(p)\n", "NoApplicableOverload_Kd")]
@@ -310,6 +314,13 @@ public class ComponentSummaryTest
     [InlineData("generic-need-i", "func f<S is Source and Owned>(p: ref/Peek<Mapped<S>>) -> ()\n    need(p)\n", "UnprovenConstraint_Kd")]
     [InlineData("named-very-v", "func f<S is Source and Owned, R is Owned and Option<S.(Source).Item>>(p: ref/Peek<Mapped<S>>) => need(p)\n", "")]
     [InlineData("buffer-need-i", "struct Buffers {origin o}\n    Self is Source\n    associate Source.Item is Text.FixedBuffer{o}\n    var at: i32\nfunc f(p: ref/Peek<Mapped<Buffers{static}>>) => need(p)\n", "NoApplicableOverload_Kd")]
+    [InlineData("batch-need-v", "func f<S is Batches and Owned>(p: ref/Peek<Chunked<S>>) => need(p)\n", "")]
+    [InlineData("batch-need-i", "func f<S is Source and Owned>(p: ref/Peek<Chunked<S>>) => need(p)\n", "UnprovenConstraint_Kd")]
+    [InlineData("view-need-v", "func f<V is Texts and Owned>(w: ref/Window<Framed<V>>{static}) => need(w)\n", "")]
+    [InlineData("view-need-i", "func f<V is Lend and Owned>(w: ref/Window<Framed<V>>{static}) => need(w)\n", "UnprovenConstraint_Kd")]
+    [InlineData("view-send-v", "func f<V is Lend and Transferable>(w: ref/Window<Framed<V>>) -> ()\n    V.(Lend).View{w.o} is Transferable\n    send(w)\n", "")]
+    [InlineData("ring-need-v", "func f<V is Lend and Owned>(w: ref/Window<Ring<V>>{static}) -> ()\n    V.(Lend).View{static} is Owned\n    need(w)\n", "")]
+    [InlineData("ring-need-i", "func f<V is Lend and Owned>(w: ref/Window<Ring<V>>{static}) => need(w)\n", "UnprovenConstraint_Kd")]
     [InlineData("layer-send-v", "func f(b: ref/Keeper<arc/Part, Small>{static}) => send(b)\n", "")]
     [InlineData("layer-send-i", "func f(b: ref/Keeper<rc/Part, Small>{static}) => send(b)\n", "NoApplicableOverload_Kd")]
     [InlineData("layer-open-send-i", "func f(b: ref/Keeper<arc/Part, Wide>{static}) => send(b)\n", "NoApplicableOverload_Kd")]
