@@ -2167,6 +2167,18 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G2475** by Q-1617 (W-796, DECISIONS R7-M811): a specialization that states a callable over an associated Type or slot is judged as any body is, and the caller keeps what the original's signature lets the result keep.
   - **G2645** by Q-1617 (W-796, DECISIONS R7-M811): the located limit is gone; each invalid witness is refused at the caller.
   - **G2907** by Q-1617 (W-796, DECISIONS R7-M811): a specialization that lends through an open view is accepted; its invalid twins are refused at the caller.
+  - **G3383** (A borrow that a generic helper stores behind a `uniq` parameter through a guard is lost to the caller) by Q-1982 (W-797, DECISIONS R7-M952).
+  - **G3410** (G3383's guard leak with the helper as a `virtual` function, or as a requirement called at an abstract Self, whose struct's or Contract's Constraint names the guard's family) by Q-1982 (W-797, DECISIONS R7-M952).
+  - **G3499** (class 1, native in safe code) by Q-1982 (W-797, DECISIONS R7-M952).
+  - **G4040** (Two parts of one family that are one only where a caller gives one Origin twice) by Q-1982 (W-797, DECISIONS R7-M952).
+  - **G4069** (harm) by Q-1982 (W-797, DECISIONS R7-M952).
+  - **G4173** (A law of a family is read as if the abstract Type's own Origin came to the one that the law names) by Q-1982 (W-797, DECISIONS R7-M952).
+  - **G4180** (class 1, harm: freed memory in safe code) by Q-1982 (W-797, DECISIONS R7-M952).
+  - **G4215** (class 1, harm: a wrong value in safe code; dev's own) by Q-1982 (W-797, DECISIONS R7-M952).
+  - **G4342** (A list whose item is one Type for every Origin of its family takes a name, and a caller that keeps its best one is told of no Loan of it) by Q-1982 (W-797, DECISIONS R7-M952).
+  - **G4385** (HARM) by Q-1982 (W-797, DECISIONS R7-M952).
+  - **G4392** (What a callback has captured of a lent list counts as kept by the thing whose requirement runs it, where the callback (1) has a text of the caller too, (2) is made inside another callback or (3) is captured by another one) by Q-1982 (W-797, DECISIONS R7-M952).
+  - **G4409** (HARM) by Q-1982 (W-797, DECISIONS R7-M952).
 - **Run through by the Middle on 01-01 (dev W-769, W-770), closed with W-773** (`artifacts/units/harm-rows-m/{plan,table}.md`):
   - **G1700** its VALID forms are accepted and right: `x[0]`, `x[^1]` and a `for` over `x: ref/T` with `T is Array<i32>` (`artifacts/units/harm-rows-m/p/{g1700-v,g1700-for-v}`, natives 45 and 9), and `x: T` by value (`artifacts/units/f-repairs/pairnull/rows/g1700-val-v`, dev W-770).
   - **G1788** `artifacts/units/harm-rows-m/w/g1788-hiddenV`, all that was open, is accepted; `artifacts/units/harm-rows-m/w/g1788-{hiddenI,keyedStoreV,keyedStoreI}` and `artifacts/units/b-efamily/p/{uc-first,uc-locv}-i` are refused, rightly by the row's own words.

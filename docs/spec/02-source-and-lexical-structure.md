@@ -126,7 +126,7 @@ The spelling `_` alone is a reserved token, not a Name. It is valid only in thes
 | `[_ of T]`, `[N of _]`, `[_ of _]` in an initialized local's annotation | Inferred length or element Type ([§4.3.1](04-arrays-indexing-and-slices.md#431-array-literals-and-annotation-holes)) |
 | `_ = expression` | Explicit discard ([§14.2.4](14-control-flow.md#1424-explicit-discard)) |
 | `for` binding or one of its Tuple elements | Unnamed iteration binding ([§14.6.1](14-control-flow.md#1461-for-and-while)) |
-| `{_}` in an associated-Type specification | An unnamed Origin parameter ([§8.5.4](08-generics-constraints-and-contracts.md#854-origin-parameters)) |
+| `{_}` in an associated-Type specification or on the projection chain of a Constraint's subject | An unnamed Origin parameter ([§8.5.4](08-generics-constraints-and-contracts.md#854-origin-parameters)) |
 
 Any other `_`, including `let _`, `var _`, and `_` as a parameter or a reference, is a syntax error. Longer Names such as `_value` are unaffected.
 
