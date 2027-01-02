@@ -545,7 +545,7 @@ public sealed partial class Binding
     // structure, SPEC 5.7's raw-layer rules, a located limit, or its conversion's contract: a Function value's, ConvertFunctionValue,
     // whose relations are records beside it, RecordOrigin) is no instance of its parameter, so its well-formedness, read from its
     // supplied Type, would rest on that failure (SPEC 23.1.2); a premise over a variable that `solved`, the call's solve, marked reads
-    // what OweOverMarks gives in its place. `definition`: the callee, which states what its signature's Types use as evidence (StateEvidence).
+    // what OweOverMarks gives in its place; one over a family, which a clause's Type alone names, is not owed (OverFamily). `definition`: the callee, which states what its signature's Types use as evidence (StateEvidence).
     // `call`: the selected call that may have opened the Origins of its receiver's Type (OpenOccurrence), whose Type arguments' no condition of a conformance
     // bounds (OpenedInArgument); null for any other.
     private void RequireInputPremises(Koto at, BoundType? pattern, in CallSubstitution pairs, BoundType parameter, BoundType? supplied, Contribution contribution, Koto? definition, OriginInference? solved, Koto? call)
@@ -558,7 +558,7 @@ public sealed partial class Binding
             {
                 // What a Type argument of the opened occurrence needs is abstract to the callee, which assumes nothing of it: the call only states it (SPEC 15.8.2).
                 var stated = call is not null && (pairs.Self ?? pairs.Declaring) is { } occurrence && OpenedInArgument(premise.Substituted, occurrence, call);
-                if (!stated || premise.Rule != OriginPremiseRule.Evidence)
+                if ((!stated || premise.Rule != OriginPremiseRule.Evidence) && !this.OverFamily(premise.Value, premise.Substituted))
                 {
                     this.OweOverMarks(solved, premise.Longer, premise.Outer, WellFormedRow(premise, at) with { OfSignature = actual is null, Stated = stated });
                 }

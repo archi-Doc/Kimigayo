@@ -31,6 +31,8 @@ public partial class AssociatedOriginBindingTest
 
     private const string Inner = "func inner<M is Cell>(m: uniq/M) -> i32\n    M.(Cell).G{_} is Slot<i32>\n    return m.lock().get()\n";
 
+    private const string SetFirst = "func setFirst<C is UniqIterable, E>(c: uniq/C, e: E)\n    C.(UniqIterable).IteratorType{_} is Iterator\n    C.(UniqIterable).IteratorType{origin x}.(Iterator).Item is uniq{x}/E\n    var i = c.iterateUniq()\n    match i.next()\n        .Some(let v) => v@follow = e@move\n        .None => ()\n";
+
     // Each entry is `_` or `origin x`, an Origin of its own; a name is visible in its clause alone, hides none, and the rest of the clause uses it.
     [Theory]
     [InlineData("M.(Cell).G{_} is Slot<i32>", "")]
@@ -119,6 +121,37 @@ public partial class AssociatedOriginBindingTest
         => Assert.Equal(records, Unplaced(Cell + Slot + "struct W<M is Cell>\n    M.(Cell).G{_} is Slot<i32>\n    public struct In\n        public init() => ()\n" +
             "struct V<M is Cell> {origin o}\n    M.(Cell).G{_} is Slot<ref{o}/i32>\n    let r: ref{o}/i32\n    public init(r: ref{o}/i32) => self.r = r\n" +
             $"func f<T is Cell>(t: uniq/T)\n    T.(Cell).G{{_}} is Cell\n    {premise}\n    T.(Cell).G{{origin y}} is Slot<{asked}>\n    t.wipe()\n"));
+
+    // SPEC 8.5.4, 15.6.1 (PLAN G4435): that the clause holds says that its Types are formed at the family's Origins: no use owes what they need there beside the clause, a
+    // function's as a struct's, and no definition assumes it: `a outlives x` of one clause and `x outlives static` of another, or of the same, relate no given Origins.
+    [Theory]
+    [InlineData(SetFirst, "var l: Array<ref/i32> = [n@ref]\n    setFirst(l@uniq, b@ref)\n    let r = l[0]@follow", "")]
+    [InlineData(SetFirst, "var l: Array<ref/i32> = [n@ref]\n    do\n        let c = 3\n        setFirst(l@uniq, c@ref)\n    let r = l[0]@follow", "ComparisonLoanConflict_Kd let c = 3, borrow that created the loan, later use of the value retaining the conflicting loan")]
+    [InlineData(SetFirst + "func all<C is UniqIterable, E is Copy>(c: uniq/C, e: E)\n    C.(UniqIterable).IteratorType{_} is Iterator\n    C.(UniqIterable).IteratorType{origin x}.(Iterator).Item is uniq{x}/E\n    setFirst(c, e)\n    var l: Array<ref/i32> = []\n    let d = 4\n    setFirst(l@uniq, d@ref)\n", "var l: Array<ref/i32> = [n@ref]\n    all(l@uniq, b@ref)", "")]
+    [InlineData("func peek<C is Vw, E>(c: ref/C, e: ref/E)\n    C.(Vw).H{origin x} is Held<ref{x}/E>\n    ()\nfunc go(c: ref/Bag<ref{n}/i32>, n: ref/i32) => peek<Bag<ref{n}/i32>, ref{n}/i32>(c, n@ref)\n", "go(Bag.init(n@ref)@ref, n@ref)", "")]
+    [InlineData("func peek<C is Vw, E>(c: ref/C, e: ref/E)\n    C.(Vw).H{origin x} is Held<ref{x}/E>\n    ()\nfunc go(c: ref/Bag<ref{n}/i32>, n: ref/i32, e: ref/i32) => peek<Bag<ref{n}/i32>, ref{e}/i32>(c, e@ref)\n", "()", "UnprovenConstraint_Kd peek<Bag<ref{n}/i32>, ref{e}/i32>(c, e@ref), required by the called declaration, peek")]
+    [InlineData("struct Desk<C is Vw, E>\n    C.(Vw).H{origin x} is Copy and Held<ref{x}/E>\n    public init() => ()\nfunc go(n: ref/i32)\n    let s = Desk<Bag<ref{n}/i32>, ref{n}/i32>.init()\n", "()", "")]
+    [InlineData("struct Desk<C is Vw, E>\n    C.(Vw).H{origin x} is Copy and Held<ref{x}/E>\n    public init() => ()\nfunc go(n: ref/i32, e: ref/i32)\n    let s = Desk<Bag<ref{n}/i32>, ref{e}/i32>.init()\n", "()", "UnprovenConstraint_Kd Desk<Bag<ref{n}/i32>, ref{e}/i32>")]
+    [InlineData("struct Desk<C is Vw, E>\n    C.(Vw).H{origin x} is Copy or Held<ref{x}/E>\n    public init() => ()\n", "()", "UnprovenOriginRelation_Kd ref{x}/E, ")]
+    [InlineData("func leak<C is Vw, B is Vw>(a: ref/i32) -> ref{static}/i32\n    C.(Vw).H{origin x} is Need<Gj{g: a, j: x}>\n    B.(Vw).H{origin y} is Need<Gj{g: y, j: static}>\n    return a\n", "()", "UnprovenOriginRelation_Kd a")]
+    [InlineData("func show<C is Vw>(c: ref/C, a: ref/i32) -> i32\n    C.(Vw).H{origin x} is Need<Gj{g: a, j: x}>\n    return a@follow\nfunc go(a: ref/i32) -> i32\n    var d = Dj.init(a)\n    return show(d@ref, a)\n", "let r = go(n@ref)", "")]
+    [InlineData("func two<C is Vs, B is Vs>(c: ref/C, b: ref/B, a: ref/i32, s: ref/i32) -> i32\n    C.(Vs).H{origin x} is T1{k: a, x: x}\n    B.(Vs).H{origin y} is T2{k: s, x: y}\n    return a@follow\nfunc go(a: ref/i32, s: ref{static}/i32) -> i32\n    var c = D1.init(a)\n    var b = D2.init(s)\n    return two(c@ref, b@ref, a, s)\n", "()", "")]
+    [InlineData("func leak<C is Vs, B is Vs>(c: ref/C, b: ref/B, a: ref/i32, s: ref/i32) -> ref{static}/i32\n    C.(Vs).H{origin x} is T1{k: a, x: x}\n    B.(Vs).H{origin y} is T2{k: s, x: y}\n    return a\nfunc go(a: ref/i32, s: ref{static}/i32) -> ref{static}/i32\n    var c = D1.init(a)\n    var b = D2.init(s)\n    return leak(c@ref, b@ref, a, s)\n", "()", "UnprovenOriginRelation_Kd a")]
+    [InlineData("func leak<C is Vs>(c: ref/C, a: ref/i32) -> ref{static}/i32\n    C.(Vs).H{origin x} is T2{k: a, x: x}\n    return a\nfunc go(a: ref/i32) -> ref{static}/i32\n    var c = D2.init(a)\n    return leak(c@ref, a)\n", "()", "UnprovenOriginRelation_Kd a")]
+    [InlineData("struct Al\n    public func show<C is Vw>(self: ref/Self, c: ref/C, a: ref/i32) -> i32\n        C.(Vw).H{origin x} is Need<Gj{g: a, j: x}>\n        return a@follow\n", "()", "")]
+    [InlineData("struct Al\n    public func leak<C is Vw, B is Vw>(self: ref/Self, a: ref/i32) -> ref{static}/i32\n        C.(Vw).H{origin x} is Need<Gj{g: a, j: x}>\n        B.(Vw).H{origin y} is Need<Gj{g: y, j: static}>\n        return a\n", "()", "UnprovenOriginRelation_Kd a")]
+    [InlineData("group Al\n    public func show<C is Vw>(c: ref/C, a: ref/i32) -> i32\n        C.(Vw).H{origin x} is Need<Gj{g: a, j: x}>\n        return a@follow\n", "()", "")]
+    [InlineData("group Al\n    public func leak<C is Vw, B is Vw>(a: ref/i32) -> ref{static}/i32\n        C.(Vw).H{origin x} is Need<Gj{g: a, j: x}>\n        B.(Vw).H{origin y} is Need<Gj{g: y, j: static}>\n        return a\n", "()", "UnprovenOriginRelation_Kd a")]
+    [InlineData("contract Pk\n    func show<C is Vw>(self: ref/Self, c: ref/C, a: ref/i32) -> i32\n        C.(Vw).H{origin x} is Need<Gj{g: a, j: x}>\nstruct Pi\n    Self is Pk\n    public func show<C is Vw>(self: ref/Self, c: ref/C, a: ref/i32) -> i32\n        C.(Vw).H{origin x} is Need<Gj{g: a, j: x}>\n        return a@follow\n", "()", "")]
+    [InlineData("contract Pk\n    func pick<C is Vw, B is Vw>(self: ref/Self, a: ref/i32) -> ref{static}/i32\n        C.(Vw).H{origin x} is Need<Gj{g: a, j: x}>\n        B.(Vw).H{origin y} is Need<Gj{g: y, j: static}>\nstruct Pi\n    Self is Pk\n    public func pick<C is Vw, B is Vw>(self: ref/Self, a: ref{static}/i32) -> ref{static}/i32 => a\n", "()", "IncompatibleContractImplementation_Kd Self is Pk, ")]
+    public void AClausesTypesAreFormedWhereItHolds(string declarations, string body, string records)
+        => Assert.Equal(records, Unplaced(
+            "contract Vw\n    associate H{origin x} for ref{x}/Self\ncontract Held<E>\nstruct Gr<T> {origin g}\n    Self is Copy and Held<ref{g}/T>\n    let v: ref{g}/T\n    public init(v: ref{g}/T) => self.v = v\n" +
+            "struct Bag<T>\n    Self is Vw\n    associate Vw.H{origin x} is Gr<T>{x}\n    let v: T\n    public init(v: T) => self.v = v@move\n" +
+            "contract Cap\n    associate Item\nstruct Gj {origin g, origin j}\n    Self is Cap\n    associate Cap.Item is ref{j}/ref{g}/i32\nstruct Need<T is Cap>\nstruct Dj {origin k}\n    Self is Vw\n    associate Vw.H{origin x} is Need<Gj{g: k, j: x}>\n    let v: ref{k}/i32\n    public init(v: ref{k}/i32) => self.v = v\n" +
+            "contract Vs\n    associate H{origin x} for ref{x}/Self\n        x outlives static\nstruct T1 {origin k, origin x}\n    k outlives x\nstruct T2 {origin k, origin x}\n    k outlives x\n    x outlives static\n" +
+            "struct D1 {origin k}\n    Self is Vs\n    associate Vs.H{origin x} is T1{k: k, x: x}\n    let v: ref{k}/i32\n    public init(v: ref{k}/i32) => self.v = v\nstruct D2 {origin k}\n    Self is Vs\n    associate Vs.H{origin x} is T2{k: k, x: x}\n    let v: ref{k}/i32\n    public init(v: ref{k}/i32) => self.v = v\n" +
+            declarations + $"func work()\n    let n: i32 = 1\n    let b: i32 = 2\n    {body}\n"));
 
     [Fact]
     public void AClauseForEveryOriginRuns()
