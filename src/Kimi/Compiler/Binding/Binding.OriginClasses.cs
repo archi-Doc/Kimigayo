@@ -3,7 +3,7 @@
 // SPEC 15.6.5's classes of an Origin in a body B, as Binding's judge and the C1-F4 view read them: fixed by the contract (FixedOrigin), fixed
 // in B (FixedIn), a region B judges through its sources (RegionIn), a region of a local of an enclosing body, which B reads as its value, captured or only named (OuterRegion), an Origin
 // B judges through the sources the region graph records (SourcesIn) or may bound (BoundableIn), a finite Origin local to B (BodyLocalIn),
-// an Origin the view of B classes (ClassedIn), a local region the view classes in B, B's own or an enclosing body's (HasLocalRegionIn),
+// an Origin the view of B classes (ClassedIn), one Origin in B (OneIn), a local region the view classes in B, B's own or an enclosing body's (HasLocalRegionIn),
 // an atom B formed (FormedIn), which a Closure's
 // inferred result leaves out (SPEC 15.8.2), whether an Origin's anchors outlive every Origin in B (AnchorsTopIn: an anchor of B does,
 // and elsewhere it is a fixed Origin with no premise; SPEC 15.6.5's raw sentence,
@@ -242,8 +242,18 @@ public sealed partial class Binding
             ((role == ProjectionRole.ClosureValue && PendingAtom(origin)) || OwnCallAtom(origin, body) || RootOf(origin, role, body) || EnclosingAtom(origin, body));
     }
 
-    // Whether `atom` is one Origin in `body`, classed there: not the receiver of a Closure's value, which each call of it there chooses (RunsIn; SPEC 8.10: a result cannot borrow the hidden callable receiver).
-    internal bool OneIn(BoundOrigin atom, ExecutableBody body) => this.ClassedIn(atom, body) && (RoleOf(atom) != ProjectionRole.ClosureValue || RunsIn(atom, body));
+    // Whether `origin`, a meet by its operands, is one Origin in `body`, classed there: not the receiver of a Closure's value, which each call of it there chooses (RunsIn; SPEC 8.10: a result cannot borrow the
+    // hidden callable receiver).
+    internal bool OneIn(BoundOrigin origin, ExecutableBody body)
+    {
+        var one = this.ClassedIn(origin, body);
+        for (var i = 0; one && i < AtomCount(origin); i++)
+        {
+            one = RoleOf(AtomAt(origin, i)) != ProjectionRole.ClosureValue || RunsIn(AtomAt(origin, i), body);
+        }
+
+        return one;
+    }
 
     // SPEC 15.3.3, 15.3.4: whether `origin` is one that a conformance clause outside `body`'s contract declares and that a relation there puts above another. The
     // solve of a call takes it as a bound of that other (CollectDeclaredRelations), though the relation bounds nothing at a use, so a value that meets it is shorter than what
