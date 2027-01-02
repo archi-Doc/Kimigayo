@@ -339,7 +339,7 @@ public sealed partial class Binding
         // use's view, published once by this selection (memberSelections), and what an absence is judged on; the qualifier keeps its Type as written.
         var declaring = type is null ? null : this.ClassForm(type, scope, out _);
         if (declaring is not { Semantics: SemanticsKind.Owner, Symbol.Declaration: StructKoto declaration } ||
-            !this.scopes[declaration].Values.TryGetValue("init", out var constructor))
+            !this.scopes[declaration].Values.TryGetValue("init", out var group))
         {
             if (type is null)
             {
@@ -353,9 +353,28 @@ public sealed partial class Binding
             return null;
         }
 
+        if (this.AccessibleConstructor(group, scope) is not { } constructor)
+        {
+            this.PublishHiddenMember(member, group);
+            return null;
+        }
+
         // SPEC 6.3.2: never on a receiver; no lookup. The selection publishes the declaring Type (memberSelections; C-i).
         recorded = null;
         return this.PublishMemberAccess(member, constructor, null, LookupRole.Qualifier, new MemberSelection(constructor, declaring, null));
+    }
+
+    // SPEC 6.3.2, 9.4: the first of a structure's constructors that the use may access, where a written construction's or base call's group begins,
+    // as a member's does (FindMember). Where none is, the use is an access failure before any candidate is judged, whatever its arguments are.
+    private BindingSymbol? AccessibleConstructor(BindingSymbol group, BindingScope use)
+    {
+        var constructor = group;
+        while (constructor is not null && !this.Accessible(constructor, use))
+        {
+            constructor = constructor.Next;
+        }
+
+        return constructor;
     }
 
     private BoundType? ConstructorQualifierType(Koto syntax, BindingSymbol symbol, BindingScope scope)
@@ -387,9 +406,15 @@ public sealed partial class Binding
         if (node.Parent is InvocationKoto { Parent: FunctionKoto { IsConstructor: true } constructor } call &&
             ReferenceEquals(call.Method, node) && ReferenceEquals(constructor.BaseInitializer, call))
         {
-            if (this.BaseConstructorGroup(constructor, out var parent) is { } initializer)
+            if (this.BaseConstructorGroup(constructor, out var parent) is { } group)
             {
-                return this.BindReference(node, initializer, scope);
+                if (this.AccessibleConstructor(group, scope) is { } initializer)
+                {
+                    return this.BindReference(node, initializer, scope);
+                }
+
+                this.RecordAccess(node, group, null);
+                return null;
             }
 
             if (parent is not null)
