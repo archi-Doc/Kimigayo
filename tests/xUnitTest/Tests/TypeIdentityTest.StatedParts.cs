@@ -271,6 +271,59 @@ public partial class TypeIdentityTest
         ScalarEmissionTest.EmitFixture("TypeIdentityHeldParts", program, "105 111\n");
     }
 
+    private const string AtU = "    P.(Kind).Part{u} is ref{u}/i32\n";
+
+    // SPEC 15.3.6, 15.6.4, 8.2.3 (PLAN G4439): a function value whose input is a part is called at the part that the header states, as a named function is: the call solves the callee's Origin, and the part has
+    // its form there alone. Fail-before: InternalInvariant_Kd at the call, unless a row says otherwise; the last two before the guards NoApplicableOverload_Kd.
+    [Theory]
+    [InlineData("hands it a number", "(#) -> i32", "", "return f(r)", "")]
+    [InlineData("hands it a longer number", "(#) -> i32", "    z outlives r\n", "return f(z)", "")]
+    [InlineData("hands it a part and a longer number", "(#, ref{s}/i32) -> i32", "    z outlives r\n", "return f(r, z)", "")]
+    [InlineData("the same beside a number that dies first", "(#, ref{s}/i32) -> i32", "", "return f(r, z)", "UnprovenOriginRelation_Kd: return f(r, z)")]
+    [InlineData("hands it a number that both stated parts take, where the one beside says the life", "(#, ref{s}/i32) -> i32", "    z outlives r\n" + StatedAtB, "return f(z, r)", "")]
+    [InlineData("has the part back", "(#) -> #", "", "let k: ref{r}/i32 = f(r)\n    return k@follow", "")]
+    [InlineData("has it back for another life", "(#) -> #", "", "let k: ref{z}/i32 = f(r)\n    return k@follow", "UnprovenOriginRelation_Kd: let k: ref{z}/i32 = f(r)")]
+    [InlineData("hands it a pair", "((#, i32)) -> i32", "", "let p = (r, 2)\n    return f(p)", "")]
+    [InlineData("hands it a number that may be missing", "(Option<#>) -> i32", "", "return f(maybe(r))", "")]
+    [InlineData("lends it the part", "(ref/#) -> i32", "", "return f(r@ref)", "")]
+    [InlineData("changes a number behind the rule's last look", "(#) -> ref{s}/i32", AtU, "let k = f(u)@follow\n    u@follow = 8\n    return k + u@follow", "")]
+    [InlineData("changes it while the rule's result lives", "(#) -> ref{s}/i32", AtU, "let k = f(u)\n    u@follow = 8\n    return k@follow", "ComparisonLoanConflict_Kd: u@follow = 8")]
+    [InlineData("hands it a number of which nothing is said (guard)", "(#) -> i32", "", "return f(z)", "NoApplicableOverload_Kd: return f(z)")]
+    [InlineData("hands it a number that both stated parts take, where nothing says the life (guard)", "(#) -> i32", "    z outlives r\n" + StatedAtB, "return f(z)", "NoApplicableOverload_Kd: return f(z)")]
+    [InlineData("calls a rule written in place (guard)", "(#) -> i32", "", "let g = func [] {origin s} (x: #) -> # => x@move\n    let k: ref{r}/i32 = g(r)\n    return k@follow", "")]
+    public void AFunctionValueIsCalledAtAStatedPart(string does, string signature, string relations, string body, string record)
+    {
+        var program = $"func open<P is Kind>(r: ref/i32, z: ref/i32, u: uniq/i32, f: {{origin s}} {signature}) -> i32\n    P.(Kind).Part{{r}} is ref{{r}}/i32\n{relations}    {body}\npublic func main() => ()\n";
+        CompilationTestHelper.AssertRecordsAtLines(does, StatedKind + program.Replace("#", "P.(Kind).Part{s}"), record);
+    }
+
+    [Fact]
+    public void AFunctionValueIsCalledAtAStatedPartAtRun()
+    {
+        var program = StatedKind +
+            """
+            func twice(x: ref/i32) -> i32 => x@follow * 2
+            func more<P is Kind>(r: ref/i32, f: {origin s} (P.(Kind).Part{s}) -> i32, n: i32 = f(r)) -> i32
+                P.(Kind).Part{r} is ref{r}/i32
+                return n + 1
+            func open<P is Kind>(r: ref/i32, z: ref/i32, u: uniq/i32, f: {origin s} (P.(Kind).Part{s}) -> P.(Kind).Part{s}, g: {origin s} (P.(Kind).Part{s}, ref{s}/i32) -> i32) -> i32
+                P.(Kind).Part{r} is ref{r}/i32
+                P.(Kind).Part{u} is ref{u}/i32
+                z outlives r
+                let k: ref{r}/i32 = f(r)
+                let j: ref{u}/i32 = f(u)
+                return k@follow + j@follow + g(r, z)
+            public func main()
+                let n = 7
+                let m = 30
+                var k = 2
+                let sum = open<Word>(n@ref, m@ref, k@uniq, func (x: ref/i32) => x, func (x: ref/i32, y: ref/i32) => x@follow * 2 + y@follow)
+                Console.writeLine("\(sum) \(more<Word>(n@ref, twice))")
+
+            """;
+        ScalarEmissionTest.EmitFixture("TypeIdentityCalledAtParts", program, "53 15\n");
+    }
+
     private const string LentKind =
         """
         contract Kind
