@@ -454,13 +454,7 @@ public sealed partial class Binding
         var result = this.ExpectedTypeOf(expected);
         var call = node as InvocationKoto;
         var reference = KotoHelper.UnwrapParentheses(call is null ? node : call.Method!); // Written parts only: a call without a callee is no argument part.
-        var target = reference switch
-        {
-            SyntaxFormKoto { Akind: KotoKind.InferredCase } contextual when this.CaseAt(contextual, scope, result, out _) is { } member => new ConstructionTarget(member, result),
-            MemberAccessKoto qualified when HirTables.Symbol(qualified) is { EnumCase: not null } && HirTables.Symbol(qualified.Left) is { } enumeration =>
-                new ConstructionTarget(HirTables.Symbol(qualified)!, this.QualifiedEnumAt(qualified.Left, enumeration, result)),
-            _ => default(ConstructionTarget?),
-        };
+        var target = this.ConstructionAt(reference, result, scope);
         var query = this.BeginSelectionQuery(); // A payload's fit may defer an acquisition or query its own parts.
         try
         {
@@ -472,6 +466,15 @@ public sealed partial class Binding
             this.EndSelectionQuery(query);
         }
     }
+
+    // The Case that `reference` names where its construction is expected to be of Type `result`, with its declaring Type there; null for none.
+    private ConstructionTarget? ConstructionAt(Koto reference, BoundType result, BindingScope scope) => reference switch
+    {
+        SyntaxFormKoto { Akind: KotoKind.InferredCase } contextual when this.CaseAt(contextual, scope, result, out _) is { } member => new ConstructionTarget(member, result),
+        MemberAccessKoto qualified when HirTables.Symbol(qualified) is { EnumCase: not null } && HirTables.Symbol(qualified.Left) is { } enumeration =>
+            new ConstructionTarget(HirTables.Symbol(qualified)!, this.QualifiedEnumAt(qualified.Left, enumeration, result)),
+        _ => null,
+    };
 
     // The result and payload steps of FitConstructionAt, over a rented frame returned before it returns.
     private bool FitsConstructionAt(in ConstructionTarget target, InvocationKoto? call, BoundType result, BindingScope scope, Koto use)
@@ -521,7 +524,7 @@ public sealed partial class Binding
     {
         var symbol = target.Case;
         var enumeration = symbol.EnumCase!;
-        if (reference is MemberAccessKoto && expected is not null && this.dependentChecks.TryGetValue((SourceRef.Written(use), expected), out var queried) &&
+        if (reference is MemberAccessKoto && expected is not null && this.dependentChecks.TryGetValue((SourceRef.Written(use), expected, true), out var queried) &&
             queried.Owner is { } queriedOwner && !ReferenceEquals(queriedOwner, target.Owner))
         {
             // design-casepath B4: the query of this qualified construction at this expected Type fixed another enum Type than its

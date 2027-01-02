@@ -440,10 +440,11 @@ public sealed partial class Binding
             }
 
             own = BoundTypeOf(Core(row.Part));
-            if (own is not null && pattern.NamesAssociatedProjection)
-            {
-                this.CollectProjections(pattern, solution.CalleeImage(pattern), own, row.Part, ref solution, solution.Scope);
-            }
+        }
+
+        if (pattern.NamesAssociatedProjection)
+        {
+            this.CollectProjections(pattern, solution.CalleeImage(pattern), own, row.Part, ref solution, solution.Scope);
         }
 
         var inference = solution.OriginInference;
@@ -465,7 +466,8 @@ public sealed partial class Binding
     // says (IdentityClasses.Equivalent), takes the evidence at its own positions and variances: `P.Part{s}` read as `Num{s}`. Elsewhere it fits only by a premise:
     // `P.Part{s}` takes a `ref{a}/i32` as `P.Part{a}`, so `s == a`; where several stated applications (NextApplication) fit no one of them is proven, and the other bounds decide.
     // `source` is the argument part that stands at the place itself, which has there what 10.2 hands over (HandedAt); null below it, where a part of its Type stands as it is, and for a result.
-    private void CollectProjections(BoundType written, BoundType? type, BoundType actual, ArgumentPart? source, ref SlotSolution solution, BindingScope scope, bool result = false)
+    // `actual` is null for a part without a Type of its own: it is asked by what it gives there (FitsStated), and below the place by the parts that it holds (ChildPart).
+    private void CollectProjections(BoundType written, BoundType? type, BoundType? actual, ArgumentPart? source, ref SlotSolution solution, BindingScope scope, bool result = false)
     {
         if (!written.NamesAssociatedProjection || type is null)
         {
@@ -476,9 +478,9 @@ public sealed partial class Binding
         this.projectionsMet.Clear();
         Part(written, type, actual, source, result ? OriginVariance.Contravariant : OriginVariance.Covariant, ref solution); // A result is the side that fits.
 
-        void Part(BoundType written, BoundType type, BoundType own, ArgumentPart? source, OriginVariance variance, ref SlotSolution solution)
+        void Part(BoundType written, BoundType type, BoundType? own, ArgumentPart? source, OriginVariance variance, ref SlotSolution solution)
         {
-            if (!written.NamesAssociatedProjection || !this.projectionsMet.Add((written, type, own, variance)))
+            if (!written.NamesAssociatedProjection || (own is not null && !this.projectionsMet.Add((written, type, own, variance))))
             {
                 return; // Types are DAGs: a pair that several parts share is read once, by what is written there: the Type that an application is asks for the parts that it holds itself.
             }
@@ -487,8 +489,8 @@ public sealed partial class Binding
             {
                 if ((type.Kind != BoundTypeKind.AssociatedProjection ? type : classes?.Equivalent(type)) is { } form)
                 {
-                    var given = source is { } part ? this.HandedAt(part, form, scope) : own;
-                    if (new RelationWalk(this, this, solution.Call, OriginPart.Everywhere).Fits(given, form, variance))
+                    var given = own is not null && source is { } part ? this.HandedAt(part, own, form, scope) : own;
+                    if (given is not null && new RelationWalk(this, this, solution.Call, OriginPart.Everywhere).Fits(given, form, variance))
                     {
                         this.CollectOnce(form, given, solution.BeginInference(), solution.Call, ComposePolarity(result ? -1 : 1, variance), result);
                     }
@@ -499,11 +501,11 @@ public sealed partial class Binding
 
                 // First as it stands; where no stated Type takes that, an argument as 10.2 hands it over. No order of SPEC: two stated Types of different structure may both take it, and then the one that takes it as it is counts alone.
                 var (only, taken) = (default(BoundType), 0);
-                for (var step = 0; taken == 0 && step < (source is null ? 1 : 2); step++)
+                for (var step = own is null ? 1 : 0; taken == 0 && step < (source is null ? 1 : 2); step++)
                 {
                     for (var at = 0; taken < 2 && classes?.NextApplication(type, ref at) is { } stated;)
                     {
-                        if (step == 0 ? new RelationWalk(this, this, solution.Call, OriginPart.Judged).Fits(own, stated, variance)
+                        if (step == 0 ? new RelationWalk(this, this, solution.Call, OriginPart.Judged).Fits(own!, stated, variance)
                             : this.FitsStated(source!.Value, this.CallableContractType(stated, scope), scope, solution.Call))
                         {
                             only = ++taken == 1 ? stated : null;
@@ -517,7 +519,17 @@ public sealed partial class Binding
                 }
             }
 
-            own = source is { } whole ? this.HandedAt(whole, type, scope) : own;
+            if (own is null)
+            {
+                for (var i = 0; written.Kind != BoundTypeKind.AssociatedProjection && this.ChildPart(source!.Value, i, written, scope, out var held) is { } inner && this.ChildPart(source.Value, i, type, scope, out _) is { } there; i++)
+                {
+                    Part(inner, there, BoundTypeOf(Core(held)), held, variance, ref solution);
+                }
+
+                return;
+            }
+
+            own = source is { } whole ? this.HandedAt(whole, own, type, scope) : own;
             var (writtenParts, parts, ownParts) = (this.PartsOf(written).Types, this.PartsOf(type).Types, this.PartsOf(own).Types);
             for (var i = 0; type.Kind == own.Kind && i < Math.Min(Math.Min(writtenParts.Count, parts.Count), ownParts.Count); i++)
             {
@@ -526,20 +538,74 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 10.2, 15.3.6 (PLAN G4268): the Type that a part with a Type of its own has at a place of Type `type`, as the common adaptation hands it there; its own where that forms none. Nothing is recorded.
-    private BoundType HandedAt(in ArgumentPart part, BoundType type, BindingScope scope)
+    // SPEC 10.2, 15.3.6 (PLAN G4268): the Type that a part of Type `own` has at a place of Type `type`, as the common adaptation hands it there; its own where that forms none. Nothing is recorded.
+    private BoundType HandedAt(in ArgumentPart part, BoundType own, BoundType type, BindingScope scope)
     {
-        var (core, enclosing) = (Core(part), this.acquisitionFailure);
-        var own = BoundTypeOf(core)!;
-        var adapts = this.AdaptInput(core, FixedPattern.Open(type), own, scope, null, null, out var adapted, out _, out _, recordPair: false, deferAcquisition: true);
+        var enclosing = this.acquisitionFailure;
+        var adapts = this.AdaptInput(Core(part), FixedPattern.Open(type), own, scope, null, null, out var adapted, out _, out _, recordPair: false, deferAcquisition: true);
         this.acquisitionFailure = enclosing;
         return adapts ? adapted : own;
     }
 
-    // SPEC 15.3.6 Applications (PLAN G4268): whether `part` fits `type`, what a premise says of an application, by its Origins. A callable that is erased there (SPEC 7.7.4) is judged with the call.
+    // SPEC 15.3.6 Applications (PLAN G4268): whether `part` fits `type`, what a premise says of an application, by its Origins: by its own Type or, where it awaits its call, by that of the result
+    // that its own resolution there gives (CheckedAt, in the scope of its use); without one, by the parts that it holds (ChildPart). What else these need, a literal's own fit and a callable that is
+    // erased there (SPEC 7.7.4) among it, is judged with the call.
     private bool FitsStated(in ArgumentPart part, BoundType type, BindingScope scope, Koto use)
-        => this.ErasureSignatureFits(BoundTypeOf(Core(part))!, type, use, scope) ||
-            new RelationWalk(this, this, use, OriginPart.Judged).Fits(this.HandedAt(part, type, scope), type);
+    {
+        var core = Core(part);
+        if (this.PartFailed(core))
+        {
+            return false; // Rule W (SPEC 23.1.2): it supplies no evidence.
+        }
+
+        var own = BoundTypeOf(core);
+        if (own is null && this.AwaitedKind(core) is { } kind and (PartKind.Call or PartKind.Case))
+        {
+            var verdict = this.CheckedAt(core.Node!, kind, type, scope);
+            own = verdict.Result;
+            if (own is null && verdict.OwnsResult != true)
+            {
+                return false; // It does not stand there, or nothing says what it is; a Case construction is what it holds.
+            }
+        }
+
+        if (own is not null)
+        {
+            return this.ErasureSignatureFits(own, type, use, scope) || new RelationWalk(this, this, use, OriginPart.Judged).Fits(this.HandedAt(part, own, type, scope), type);
+        }
+
+        var fits = true;
+        for (var i = 0; fits && this.ChildPart(part, i, type, scope, out var held) is { } child; i++)
+        {
+            fits = this.FitsStated(held, child, scope, use);
+        }
+
+        return fits;
+    }
+
+    // The part `i` that an argument without a Type of its own holds, a literal's or a Case's payload, with its place in `type`; null past the last and where `type` has none.
+    private BoundType? ChildPart(in ArgumentPart part, int i, BoundType type, BindingScope scope, out ArgumentPart held)
+    {
+        held = part;
+        type = this.ExpectedTypeOf(type);
+        switch (Core(part).Node)
+        {
+            case { } literal when LiteralPartCount(literal) is >= 0 and var count:
+                if (i >= count)
+                {
+                    return null;
+                }
+
+                held = LiteralPart(literal, i, out var child);
+                return ExpectedChild(literal, child, type);
+            case InvocationKoto { Method: { } method } call when i < PartCount(call) && this.ConstructionAt(KotoHelper.UnwrapParentheses(method), type, scope)?.Case.EnumCase is { } selected &&
+                ReferenceEquals(selected.Owner, type.Symbol) && i < selected.Payload.Length:
+                held = PartAt(call, i);
+                return WrittenType(selected.Payload[i]) is { } declared ? this.KeptType(declared, type) : null;
+            default:
+                return null;
+        }
+    }
 
     // C3 (G216 (a) U2.2 U2; SPEC 10.5.1, 15.6.4 step 3; DECISIONS R4-M164, BU-99, BU-104): an argument `at` is judged by its positions'
     // rows, the candidate's retained composition read top-down from its root row at the Type `root.Type` of the operation: each leaf at

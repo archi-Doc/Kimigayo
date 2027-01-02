@@ -170,7 +170,7 @@ public sealed partial class Binding
     }
 
     // SPEC 10.8, 10.8.1: the declared result a call's expected result is matched with: a construction's is its owner Type over the owner's
-    // slots, the same for every constructor. Read by the trial's fill (InferExpectedResult), the call contract (SPEC 7.4.4) and OwnerResultAt.
+    // slots, the same for every constructor. Read by the trial's fill (InferExpectedResult), the call contract (SPEC 7.4.4) and ResultAt.
     private BoundType? ResultPattern(FunctionKoto function)
         => function.IsConstructor ? this.SelfType(HirTables.Symbol(CallSlotOwner(function))!) : HirTables.Symbol(function)?.Type;
 

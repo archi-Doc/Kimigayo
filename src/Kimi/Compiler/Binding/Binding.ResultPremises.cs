@@ -968,6 +968,10 @@ public sealed partial class Binding
             {
                 // A default row has no node; a value call's row (clause (iv)), never a prepared part.
                 this.AddTemporaryBound(root, parameters.Components[i], inference, scope);
+                if (start == end)
+                {
+                    this.CollectProjections(parameters.Components[i], parameters.Components[i], null, root, ref waited, scope);
+                }
             }
 
             for (var j = start; j < end; j++)
@@ -983,6 +987,10 @@ public sealed partial class Binding
                 else if (this.childRows[j] is { Pattern: { } borrowed, Part: var temporary })
                 {
                     this.AddTemporaryBound(temporary.Node!, borrowed, inference, scope);
+                    if (this.IsLeaf(solution.ChildSlice[0], j, end))
+                    {
+                        this.CollectProjections(borrowed, borrowed, null, temporary, ref waited, scope);
+                    }
                 }
             }
 

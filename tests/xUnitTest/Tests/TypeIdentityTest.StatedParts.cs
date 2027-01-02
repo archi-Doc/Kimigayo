@@ -141,6 +141,136 @@ public partial class TypeIdentityTest
         ScalarEmissionTest.EmitFixture("TypeIdentityHandedRule_" + rule, program, "34\n");
     }
 
+    private const string HeldKind =
+        """
+        enum Either<T, U>
+            Left(T)
+            Right(U)
+        struct Box<T, U>
+            public let item: T
+            public let rest: Option<U>
+            public init(item: T)
+                self.item = item@move
+                self.rest = .None
+        func left<T, U>(x: T) -> Either<T, U> => .Left(x@move)
+        func lend<U>(x: ref/i32) -> Either<ref{x}/i32, U> => .Left(x)
+        func hand<T>(x: T, n: i32) -> T => x@move
+        func hand<T>(x: T, n: i64) -> Option<T> => .Some(x@move)
+        contract Kind
+            associate Part{origin s}
+            func count {origin s} (part: Self.Part{s}) -> i32
+        func size<P is Kind> {origin s} (part: P.(Kind).Part{s}, y: ref{s}/i32) -> i32 => P.count(part@move) + y@follow
+
+        """;
+
+    // SPEC 15.3.6 Applications, 10.5.1 (PLAN G4268): an argument without a Type of its own stands for the part that the header states by what it holds: a literal, a Case, a pair, a list and each source of
+    // an `if` by their parts, a call that waits by what its own resolution gives there. Each VALID row was refused before, in the named call and in the function value; a number that dies before the part is
+    // the INVALID twin of each, and its record stands at the relation that fails.
+    [Theory]
+    [InlineData("i32", "5")]
+    [InlineData("i32", "2 + 3")]
+    [InlineData("Option<ref{r}/i32>", ".Some(r)")]
+    [InlineData("Option<ref{r}/i32>", ".None")]
+    [InlineData("Option<ref{r}/i32>", "if r@follow == 7 => .Some(r) else => .None")]
+    [InlineData("Option<ref{r}/i32>", ".Some(hand(r, 5))")]
+    [InlineData("(ref{r}/i32, i32)", "(r, 5)")]
+    [InlineData("(Option<ref{r}/i32>, i32)", "(.Some(r), 5)")]
+    [InlineData("Array<ref{r}/i32>", "[r, r]")]
+    [InlineData("(i32) -> i32", "func [] (n: i32) -> i32 => n + 5")]
+    [InlineData("Either<ref{r}/i32, i32>", "Either.Left(r)")]
+    [InlineData("Either<ref{r}/i32, i32>", "left(r)")]
+    [InlineData("Either<ref{r}/i32, i32>", "lend(r)")]
+    [InlineData("Box<ref{r}/i32, i32>", "Box.init(r)")]
+    [InlineData("ref{r}/i32", "hand(r, 5)")]
+    public void AnArgumentWithoutATypeStandsForAPartByWhatItHolds(string part, string argument)
+    {
+        foreach (var (form, call) in HeldCalls(argument))
+        {
+            var program = HeldKind + $"func open<P is Kind>(r: ref/i32, y: ref/i32) -> i32\n    P.(Kind).Part{{r}} is {part}\n";
+            CompilationTestHelper.AssertRecordsAtLines($"{form}: {part}, {argument}", program + "    y outlives r\n" + call + "public func main() => ()\n", string.Empty);
+            CompilationTestHelper.AssertRecordsAtLines($"{form}, dies first: {part}, {argument}", program + call + "public func main() => ()\n", "UnprovenOriginRelation_Kd: " + call.Split('\n')[^2].Trim());
+        }
+    }
+
+    // A number that lives longer than the stated part fits it; one of a life of which nothing is said does not, so nothing says what the callee's Origin is.
+    [Theory]
+    [InlineData("Option<ref{r}/i32>", ".Some(w)")]
+    [InlineData("Option<ref{r}/i32>", ".Some(hand(w, 5))")]
+    [InlineData("(ref{r}/i32, i32)", "(w, 5)")]
+    [InlineData("Array<ref{r}/i32>", "[r, w]")]
+    [InlineData("Either<ref{r}/i32, i32>", "Either.Left(w)")]
+    [InlineData("Either<ref{r}/i32, i32>", "left(w)")]
+    [InlineData("Either<ref{r}/i32, i32>", "lend(w)")]
+    [InlineData("Box<ref{r}/i32, i32>", "Box.init(w)")]
+    [InlineData("ref{r}/i32", "hand(w, 5)")]
+    public void WhatItHoldsFitsTheStatedPartOrSaysNothing(string part, string argument)
+    {
+        var program = HeldKind + $"func open<P is Kind>(r: ref/i32, w: ref/i32, y: ref/i32) -> i32\n    P.(Kind).Part{{r}} is {part}\n    y outlives r\n";
+        foreach (var (form, call) in HeldCalls(argument))
+        {
+            CompilationTestHelper.AssertRecordsAtLines($"{form}: {part}, {argument}", program + "    w outlives r\n" + call + "public func main() => ()\n", string.Empty);
+        }
+
+        CompilationTestHelper.AssertRecordsAtLines($"another life: {part}, {argument}", program + $"    return size<P>({argument}, y)\npublic func main() => ()\n", $"NoApplicableOverload_Kd: return size<P>({argument}, y)");
+    }
+
+    // Guard: a call that waits for its number may give back a part itself, at a life of which the header says nothing. The stated part is another one, and the number beside gives the Origin.
+    [Theory]
+    [InlineData("hand(v@move, 5)", "y", "")]
+    [InlineData("hand(v@move, 5)", "r", "*: *")]
+    public void AWaitingCallMayBeAnotherPart(string argument, string number, string record)
+    {
+        foreach (var (form, call) in HeldCalls(argument, number))
+        {
+            CompilationTestHelper.AssertRecordsAtLines(
+                $"{form}: {number}",
+                HeldKind + $"func open<P is Kind>(r: ref/i32, y: ref/i32, v: P.(Kind).Part{{y}}) -> i32\n    P.(Kind).Part{{r}} is ref{{r}}/i32\n{call}public func main() => ()\n",
+                record);
+        }
+    }
+
+    // The named call and the function value, which asks by a solve of its own.
+    private static (string Form, string Call)[] HeldCalls(string argument, string number = "y")
+        => [("named", $"    return size<P>({argument}, {number})\n"), ("value", $"    let f = size<P>\n    return f({argument}, {number})\n")];
+
+    [Fact]
+    public void WhatAnArgumentHoldsIsReadAtRun()
+    {
+        var program = HeldKind +
+            """
+            struct Maybe
+                Self is Kind
+                associate Part{origin s} is Option<ref{s}/i32>
+                public func count(part: Option<ref/i32>) -> i32
+                    return match part
+                        .Some(let x) => x@follow
+                        .None => 1
+            struct Pick
+                Self is Kind
+                associate Part{origin s} is Either<ref{s}/i32, i32>
+                public func count(part: Either<ref/i32, i32>) -> i32
+                    return match part
+                        .Left(let x) => x@follow
+                        .Right(let n) => n
+            func some<P is Kind>(r: ref/i32, y: ref/i32) -> i32
+                P.(Kind).Part{r} is Option<ref{r}/i32>
+                y outlives r
+                let f = size<P>
+                return size<P>(.Some(r), y) + f(if y@follow == 30 => .Some(hand(r, 5)) else => .None, y) + f(.None, y)
+            func pick<P is Kind>(r: ref/i32, y: ref/i32) -> i32
+                P.(Kind).Part{r} is Either<ref{r}/i32, i32>
+                y outlives r
+                let f = size<P>
+                return size<P>(left(r), y) + f(lend(r), y) + f(Either.Left(r), y)
+            public func main()
+                let n = 7
+                let m = 30
+                Console.writeLine("\(some<Maybe>(n@ref, m@ref)) \(pick<Pick>(n@ref, m@ref))")
+
+            """;
+        ScalarEmissionTest.EmitFixture("TypeIdentityHeldParts", program, "105 111\n");
+    }
+
     private const string LentKind =
         """
         contract Kind
