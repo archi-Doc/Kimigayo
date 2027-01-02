@@ -9,7 +9,7 @@ using Xunit;
 namespace XunitTest;
 
 // The request by which a candidate's tests are run, as an answer of `try` hands it out, and the documents that it names: who is asked to allow the call sees each document that the program has
-// otherwise than the files had when the client's edits began (DECISIONS Q189).
+// otherwise than the files (DECISIONS Q189).
 public sealed class McpRunRequestTest : IAsyncLifetime
 {
     private const string Works = "#Test\nfunc works() => $expect(true)\n";
@@ -64,7 +64,12 @@ public sealed class McpRunRequestTest : IAsyncLifetime
         var (first, _) = await this.Edit(s0, [Change("A.kimi", 1)]);
         Assert.Equal(["A.kimi"], Documents(first));
         Assert.Equal("Applied", (await this.client.ApplyAsync(first.GetProperty("apply"))).Json.GetProperty("applied").GetString());
-        var (second, _) = await this.Edit(Number(first), [Change("B.kimi", 1)]);
+        JsonElement second;
+        using (File.Open(Path.Combine(this.directory, "A.kimi"), FileMode.Open, FileAccess.Write, FileShare.ReadWrite)) // An editor that is saving is not in the way.
+        {
+            (second, _) = await this.Edit(Number(first), [Change("B.kimi", 1)]);
+        }
+
         Assert.Equal(["B.kimi"], Documents(second));
         this.Write("A.kimi", "// 0\n"); // The user takes it back.
         Assert.Equal(s0, await this.State());
@@ -78,6 +83,46 @@ public sealed class McpRunRequestTest : IAsyncLifetime
         Assert.Equal("Applied", (await this.client.ApplyAsync(again.GetProperty("apply"))).Json.GetProperty("applied").GetString());
         (second, _) = await this.Edit(Number(again), [Change("B.kimi", 2)]);
         Assert.Equal((Number(both), "A.kimi B.kimi"), (Number(second), string.Join(' ', Documents(second))));
+    }
+
+    // A text that the user took back, or changed, before a candidate is made with it runs by its name alone: where an answer has shown that, where none has, and where the edits go on from a state of
+    // the files. What was only looked at is not told, so the next answer on the files names it.
+    [Theory]
+    [InlineData("changed and shown")]
+    [InlineData("taken back and shown")]
+    [InlineData("taken back")]
+    [InlineData("taken back behind a state of the files")]
+    public async Task WhatStandsInNoFileIsNamed(string way)
+    {
+        Assert.SkipUnless(TargetProfile.Host == TargetProfile.Windows, NotHere);
+        var @base = await this.State();
+        var s0 = @base;
+        if (way == "changed and shown")
+        {
+            this.Write("A.kimi", "// The user's.\n");
+        }
+        else
+        {
+            var (first, _) = await this.Edit(@base, [Change("A.kimi", 1)]);
+            Assert.Equal("Applied", (await this.client.ApplyAsync(first.GetProperty("apply"))).Json.GetProperty("applied").GetString());
+            @base = Number(first);
+            if (way.EndsWith("files", StringComparison.Ordinal))
+            {
+                this.Write("C.kimi", "// The user's.\n");
+                @base = await this.State();
+            }
+
+            this.Write("A.kimi", "// 0\n");
+        }
+
+        if (way.EndsWith("shown", StringComparison.Ordinal))
+        {
+            Assert.Equal(way != "changed and shown", s0 == await this.State());
+        }
+
+        Assert.Equal(["A.kimi", "B.kimi"], Documents((await this.Edit(@base, [Change("B.kimi", 1)])).Json));
+        var changed = (await this.client.TryAsync(new { project = "App.kimiproj" })).Json.GetProperty("changed");
+        Assert.Equal(way.EndsWith("shown", StringComparison.Ordinal) ? 0 : 1, changed.GetProperty("count").GetInt32());
     }
 
     // The same request stays right behind an apply of the candidate and the user's edit of another file; what a later step undoes is no more otherwise.
@@ -97,8 +142,8 @@ public sealed class McpRunRequestTest : IAsyncLifetime
         Assert.Equal(["A.kimi", "B.kimi"], Documents((await this.client.TryAsync(new { project = "App.kimiproj", @base = Number(second) })).Json));
     }
 
-    // A candidate that gives back what stood before, and what is made of it: the files were C, the user made S1 of them, and the edits on S1 come to C again. The program has the document otherwise than the files had as the
-    // edits began, so it is named, and from then on.
+    // A candidate that gives back what stood before, and what is made of it: the files were C, the user made S1 of them, and the edits on S1 come to C again. The program has the document otherwise than the files, so it is
+    // named, until the files have it again.
     [Fact]
     public async Task ACandidateThatStoodBeforeNamesWhatItGivesBack()
     {

@@ -26,7 +26,7 @@
         "debug": { "type": "boolean" },
         "released": { "$ref": "#/$defs/states", "description": "States that are not kept any more." },
         "changed": { "$ref": "#/$defs/changed", "description": "The files that stand otherwise on the disk than you were last told, as the answers of try and look have them. What this answer leaves out of it the next one of these names." },
-        "changedNotTold": { "const": true, "description": "The files were read again behind this request, so the next answer of try or look on them tells what changed." },
+        "changedNotTold": { "const": true, "description": "The files were read again behind this request; the answer that read them then tells what changed." },
         "counts": {
           "description": "Absent where the tests are not known.",
           "type": "object",

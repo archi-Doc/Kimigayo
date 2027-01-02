@@ -16,7 +16,8 @@ namespace Kimi.Mcp;
 /// <param name="State">The state.</param>
 /// <param name="Changes">The changes that made it, where this request did.</param>
 /// <param name="Repaired">The repairs among its edits.</param>
-internal sealed record AskedState(HeldState State, ChangeSet? Changes, List<RepairItem> Repaired);
+/// <param name="Documents">Its documents (<see cref="ClientStates.DocumentsOf"/>).</param>
+internal sealed record AskedState(HeldState State, ChangeSet? Changes, List<RepairItem> Repaired, SourceIdentity[] Documents);
 
 /// <summary>
 /// The tool <c>try</c>: checks a project on the files as they are now, or as an earlier answer showed them, and says what it found, what it did not
@@ -64,11 +65,12 @@ internal sealed class TryTool(ClientStates client)
 
             // Edits change no project file, so a candidate has the targets of its base.
             var key = (Target: ClientStates.Target(asked.Target, project, basis.Snapshot), asked.Mode, Debug: asked.Debug == true, From: compared?.Id);
-            var (states, now) = (asked.Edits is { } edits ? this.Prepare(edits, basis, key.Target, key.Debug, stop) : [new(basis, null, [])], from is null);
+            var (states, now) = (asked.Edits is { } edits ? this.Prepare(edits, basis, key.Target, key.Debug, stop) : [new(basis, null, [], [])], from is null);
 
             // A state that the request names is asked for, too: a candidate does not release its own base.
             HeldState[] made = asked.Edits is null ? [] : [.. states.Select(static x => x.State)];
             var (after, released) = client.With(made, basis, [.. compared is null ? Array.Empty<HeldState>() : [compared], .. (asked.Edits ?? []).SelectMany(static x => x).Where(static x => x.As is not null).Select(x => client.Find(x.As!, "as", project))]);
+            states = states.ConvertAll(x => x with { Documents = client.DocumentsOf(x.State, after, x.Changes is null ? null : basis) }); // Once, since it looks at the disk: what is handed out is what is remembered.
 
             var (below, earlier) = ((ProjectsBelow?)null, (CheckUnitResult[]?)null);
             var wholes = states.ConvertAll(Whole);
@@ -79,7 +81,7 @@ internal sealed class TryTool(ClientStates client)
             var (text, json) = answers is [var one] ? AnswerPage.Cut(one, asked with { Base = one.State.Number }, out named) : AnswerPage.Cut(ProposalsAnswer.Of([.. answers], asked));
             return (text, json, false, () =>
             {
-                client.Keep((after, released), basis, now, named.Select(static x => x.File), answer, made);
+                client.Keep((after, released), basis, now, named.Select(static x => x.File), answer, [.. states.Where(static x => x.Changes is not null).Select(static x => (x.State, x.Documents))]);
                 foreach (var (state, whole) in states.Zip(answers))
                 {
                     state.State.Begun[key] = whole;
@@ -116,7 +118,7 @@ internal sealed class TryTool(ClientStates client)
                 var described = ClientStates.Describe(state, after, now, x.Changes is null ? null : basis);
                 var (edited, offered) = (x.Changes is null ? null : basis, described is { Candidate: true, Now: false });
                 var (request, none) = offered ? client.Request(state, after, answer, edited, null).For(number) : default;
-                var (run, noRun) = offered && whole.Accepted && whole.Tests != TestPresence.No && session.Runs(state.Snapshot, key.Target) ? client.RunRequest(state, after, edited, key.Target, key.Debug) : default;
+                var (run, noRun) = offered && whole.Accepted && whole.Tests != TestPresence.No && session.Runs(state.Snapshot, key.Target) ? client.RunRequest(state, after, x.Documents, key.Target, key.Debug) : default;
                 return whole with
                 {
                     Answer = answer,
@@ -177,7 +179,7 @@ internal sealed class TryTool(ClientStates client)
             if (candidate is not null)
             {
                 var state = client.StateOf(candidate, from.Project);
-                made.Add(new(made.Find(x => x.State.Id == state.Id)?.State ?? state, changes, repaired));
+                made.Add(new(made.Find(x => x.State.Id == state.Id)?.State ?? state, changes, repaired, []));
             }
         }
 

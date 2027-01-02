@@ -91,29 +91,30 @@ internal sealed record ApplyDocuments(string[] Write, string[] Delete)
 
         IEnumerable<string> Faults(string list, string[] own, string[] others)
         {
-            var (left, wrong) = (Without(others, own), Without(own, others));
+            var (left, wrong) = Compare(own, others, folder);
             return [left is [] ? string.Empty : $" \"{list}\" leaves out {AnswerText.Few(left)}.", wrong is [] ? string.Empty : $" \"{list}\" names {AnswerText.Few(wrong)} wrongly."];
         }
-
-        string[] Without(string[] names, string[] others) => [.. names.ExceptBy(others.Select(x => File(x, folder)), x => File(x, folder))];
     }
 
     /// <summary>Tells whether two lists name the same documents, and the same of them as deleted, in any order and spelling.</summary>
     /// <param name="other">The other list.</param>
     /// <param name="folder">The project's folder.</param>
     /// <returns><see langword="true"/> when they do.</returns>
-    public bool Same(ApplyDocuments other, string folder)
-    {
-        return Files(this.Write).SetEquals(Files(other.Write)) && Files(this.Delete).SetEquals(Files(other.Delete));
+    public bool Same(ApplyDocuments other, string folder) => this.Against(other, folder).Length == 0;
 
-        HashSet<SourceIdentity?> Files(string[] names) => [.. names.Select(x => File(x, folder))];
-    }
-
-    /// <summary>Gets the document that a request names.</summary>
-    /// <param name="name">The name.</param>
+    /// <summary>Compares two lists by the documents that they name, in any order and spelling.</summary>
+    /// <param name="own">The names of a request.</param>
+    /// <param name="right">The right ones.</param>
     /// <param name="folder">The project's folder.</param>
-    /// <returns>The document; null where none can have the name.</returns>
-    public static SourceIdentity? File(string name, string folder) => SourceIdentity.TryFromPath(Path.Combine(folder, name), out var file) ? file : null;
+    /// <returns>Those that the request leaves out, and those that it names wrongly, each as its list has it.</returns>
+    public static (string[] Left, string[] Wrong) Compare(string[] own, string[] right, string folder)
+    {
+        return (Without(right, own), Without(own, right));
+
+        string[] Without(string[] names, string[] others) => [.. names.ExceptBy(others.Select(File), File)];
+
+        SourceIdentity? File(string name) => SourceIdentity.TryFromPath(Path.Combine(folder, name), out var file) ? file : null; // No document can have any other name.
+    }
 }
 
 /// <summary>Why no request is handed out for a candidate. Otherwise: a document that it changes, or one of a candidate that stood already, is otherwise than in the

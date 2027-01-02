@@ -341,14 +341,14 @@ public sealed partial class McpRunTest
             var state = this.client.StateOf(made!, from.Project);
             this.texts[state.Id] = [text, this.texts[from.Id][1]];
             var (kept, number) = (this.client.With([state], from), this.client.Number());
-            var ready = this.client.Request(state, kept.Held, number, from, null);
+            var (ready, documents) = (this.client.Request(state, kept.Held, number, from, null), this.client.DocumentsOf(state, kept.Held, from));
             this.Gone(kept.Released);
             this.Form(Sent, send);
             return true;
 
             void Sent()
             {
-                this.client.Keep(kept, from, false, [], number, state);
+                this.client.Keep(kept, from, false, [], number, (state, documents));
                 this.Show(state);
                 this.Show(from);
                 (this.candidate, this.request, this.number) = (state, ready.Request, number);

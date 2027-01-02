@@ -93,6 +93,17 @@ internal sealed class Session(SourceIdentity input)
 
     private IEnumerable<Snapshot> Kept => this.current is null ? this.held : this.held.Append(this.current);
 
+    /// <summary>Tells whether a document stands on the disk now as a state has it. Nothing is taken in, so Current stays (settled design 3.5), and who writes the file meanwhile is not hindered.</summary>
+    /// <param name="file">The document.</param>
+    /// <param name="state">Its state; null where the state does not speak of it.</param>
+    /// <returns>Whether it surely does.</returns>
+    public static bool Stands(SourceIdentity file, InputState? state)
+    {
+        var standing = DiskReader.Open(file.Value, static x => new FileStream(x, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), out var opened);
+        opened?.Dispose();
+        return standing.SameDocument(state);
+    }
+
     /// <summary>Reads every input anew from the disk and makes that state Current.</summary>
     /// <returns>Current: the kept Snapshot with these inputs, or a new one, in which an unchanged input keeps the state of the last Current.</returns>
     public Snapshot Take()

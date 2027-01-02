@@ -84,6 +84,11 @@ internal sealed record CaseItem(string Name, string File, int Line, CaseEnd End,
         foreach (var failure in x.Failures)
         {
             var item = Failure(failure);
+            if (least && failures.Contains(item))
+            {
+                continue; // The same place once more, as in a loop.
+            }
+
             room -= JsonSerializer.Serialize(item, McpJsonContext.Plain.FailureItem).Length;
             if (room < 0 && failures.Count != 0)
             {
@@ -332,7 +337,7 @@ internal sealed record RunAnswer
         RanCase[] silent = !ran || detail == OutlineDetail.Full ? [] : Array.FindAll(cases, static x => x.End == CaseEnd.Passed && (x.Stdout ?? x.Stderr) is not null);
         var anew = result?.Built is { } program && program.At >= run.Subject!.At; // Else an earlier run built it.
         var took = (ran || outcome == RunOutcome.NotBuilt) && run.Subject is { } begun ? Seconds(end!.At - begun.At) : default(double?);
-        (RunStep Step, bool Done)[] steps = [(RunStep.Check, check is not null && run.MadeFor is null), (RunStep.Wait, run.Waited), (RunStep.Build, anew)];
+        (RunStep Step, bool Done)[] steps = [(RunStep.Check, check is not null && run.MadeFor is null), (RunStep.Wait, run.Waited), (RunStep.Build, anew || result?.End == RunEnd.NotBuilt)];
         var first = asked.Start is { } start && AnswerPlace.Read(start) is { List: AnswerPlace.Cases } place ? place.Item : 1;
         var (names, other) = outcome == RunOutcome.NoneSelected ? Names() : ([], false);
         var again = subject is not null && (earlier is not null || outcome == RunOutcome.NotBuilt) ? RunArguments.Of(subject.Question, subject.Files ? null : subject.Number, subject.Documents) with { Again = run.Number } : null;
