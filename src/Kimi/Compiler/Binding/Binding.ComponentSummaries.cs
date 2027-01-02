@@ -77,12 +77,12 @@ public sealed partial class Binding
     private static int StoredCount(ComponentSummary summary)
         => summary.Key.Intrinsic == IntrinsicKind.Transferable && KimiLibraryCatalog.ExemptsRawStorage(summary.Declaration) ? 0 : summary.Declaration!.Adt!.Types.Count;
 
-    // Whether a subject holds an argument that is built over a formal of the node that reads it.
+    // Whether a subject holds an argument that is built over a formal of the node that reads it, a projection of one included, and not the formal itself.
     private static bool Enlarges(BoundType subject)
     {
         for (var i = 0; i < subject.Components.Count; i++)
         {
-            if (!subject.Components[i].IsAbstract && subject.Components[i].HasAbstractPart)
+            if (subject.Components[i] is { HasAbstractPart: true, Kind: not (BoundTypeKind.Parameter or BoundTypeKind.TargetProjection) })
             {
                 return true;
             }

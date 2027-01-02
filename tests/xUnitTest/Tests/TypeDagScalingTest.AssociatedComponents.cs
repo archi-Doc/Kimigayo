@@ -185,6 +185,17 @@ public partial class TypeDagScalingTest
         }
     }
 
+    // SPEC 8.3.3, 15.3.5 (PLAN G4267): a Contract that names itself is an error at its declaration, and a binding that steps to the Type it names grows through that projection, without an
+    // end either. The check ends, with the one record (no answer in 20 s before).
+    [Fact(Timeout = 60000)]
+    public async Task ABindingThatGrowsThroughAProjectionEnds()
+    {
+        const string Program = "func need<T is Owned>(x: ref/T) => ()\ncontract Has\n    associate Child is Has\ncontract Iter\n    associate Deeper\nstruct Stage<W is Iter>\n    let w: Array<W.(Iter).Deeper>\nstruct Walk<N is Has>\n    Self is Iter\n" +
+            "    associate Iter.Deeper is Stage<Walk<N.(Has).Child>>\n    let at: N\nstruct Nd\n    Self is Has\n    associate Has.Child is Nd\n    let v: i32\nfunc f(s: ref/Stage<Walk<Nd>>) => need(s)\n()";
+        var found = await Task.Run(() => CompilationTestHelper.RecordsAtLines(Program), TestContext.Current.CancellationToken);
+        Assert.Equal("CyclicBinding_Kd: contract Has", string.Join(" | ", found));
+    }
+
     // A condition that asks n conformances of one Type is a proof of n + 1, and ProofLimit is the most (valid by SPEC 8.8.1, the longer one past the limit).
     [Theory]
     [InlineData(Kimi.Compiler.Binding.ProofLimit - 1, "")]
