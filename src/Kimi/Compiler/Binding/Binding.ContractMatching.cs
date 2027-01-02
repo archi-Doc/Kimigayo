@@ -630,7 +630,7 @@ public sealed partial class Binding
                 proof = ConstraintProof.Unknown;
             }
 
-            var kept = proof == ConstraintProof.Unknown ? this.ScopeReads.Limit : null; // the verdict's limit, read before the closer pops its slot
+            var kept = proof == ConstraintProof.Unknown ? LimitAlone(this.ScopeReads.Limit) : null; // the verdict's limit, read before the closer pops its slot
             proof = this.EndProof(proof);
             conformance.Completed(proof, kept);
             if (!view && (conformance.Invalid || recorded))
@@ -755,10 +755,10 @@ public sealed partial class Binding
     // (SPEC 8.7.1; DECISIONS BU-152), whose limit joins the refinement's as every capability work's does.
     private void FailAncestorLimit(BindingSymbol ancestor, ConstraintProof answer, ICheckCause? own)
     {
-        if (answer == ConstraintProof.Unknown && own is not null && this.conformancesDecided && this.OwnVerdictScope &&
+        if (answer == ConstraintProof.Unknown && LimitAlone(own) is { } limit && this.conformancesDecided && this.OwnVerdictScope &&
             !IntrinsicContract.Of(ancestor.Intrinsic).Judged)
         {
-            this.FailOnLimit(own);
+            this.FailOnLimit(limit);
         }
     }
 
@@ -1054,9 +1054,8 @@ public sealed partial class Binding
             if (witness is { BasePath: not null, RequirementReceiver.IsObjectBorrow: true })
             {
                 // SPEC 8.6.2, 6.4.5: its base view of the object is an erasure; an exclusive one is a limit until MIR keeps its reservation over the view (PLAN G156).
-                var owned = this.ProveOwned(self, premises, conformance.Use);
-                var limited = owned == ConstraintProof.Proven && witness.RequirementReceiver.Semantics == SemanticsKind.ObjUniq;
-                proof = this.JoinPart(proof, limited ? this.LimitAt(conformance) : owned, ref rests);
+                proof = this.JoinPart(proof, this.ProveOwned(self, premises, conformance.Use), ref rests);
+                proof = witness.RequirementReceiver.Semantics == SemanticsKind.ObjUniq ? this.JoinPart(proof, this.LimitAt(conformance), ref rests) : proof;
             }
 
             this.ScopeReads.Limit = outer ?? rests.Limit;

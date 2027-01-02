@@ -1068,6 +1068,16 @@ public sealed partial class Binding
         return error;
     }
 
+    // `left and right` (SPEC 8.3.2), one conjunction (JoinPart), after what the proof in progress read before it.
+    private ConstraintProof ProveBoth(BoundConstraint left, BoundConstraint right, BindingScope scope)
+    {
+        var (outer, rests) = (this.SetAsideLimit(), default((int Rank, ICheckCause? Limit)));
+        var proof = this.JoinPart(ConstraintProof.Proven, this.ProveConstraint(left, scope, QuerySite.Nested), ref rests);
+        proof = this.JoinPart(proof, this.ProveConstraint(right, scope, QuerySite.Nested), ref rests);
+        this.ScopeReads.Limit = outer ?? rests.Limit;
+        return proof;
+    }
+
     private ConstraintProof ProveProposition(BoundConstraint proposition, BindingScope scope)
     {
         var normalized = this.NormalizeProofConstraint(proposition, scope, out _);
@@ -1095,13 +1105,18 @@ public sealed partial class Binding
             ConstraintKind.Error => ConstraintProof.Error,
             ConstraintKind.Unresolved => ConstraintProof.Unknown,
             ConstraintKind.Not => NegateProof(this.ProveConstraint(proposition.Left!, scope, QuerySite.Nested)),
-            ConstraintKind.And => CombineProof(this.ProveConstraint(proposition.Left!, scope, QuerySite.Nested), this.ProveConstraint(proposition.Right!, scope, QuerySite.Nested), true),
+            ConstraintKind.And => this.ProveBoth(proposition.Left!, proposition.Right!, scope),
             ConstraintKind.Or => CombineProof(this.ProveConstraint(proposition.Left!, scope, QuerySite.Nested), this.ProveConstraint(proposition.Right!, scope, QuerySite.Nested), false),
             // R7-C3 (C7; J1): the written atom is checked for its operands' contexts only; the judge forms at its own intake, so judging it
             // again would be the normalized judgment twice (two outermost requests per projection-input proof).
             _ => !ReferenceEquals(proposition, normalized) && this.OperandContexts(proposition).Invalid ? ConstraintProof.Error
                 : this.JudgeConstraintAtom(normalized, scope),
         };
+        if (proposition.Kind == ConstraintKind.Not && this.ScopeReads.Limit is UnknownBesideLimit { Limit: var beside })
+        {
+            this.ScopeReads.Limit = beside; // SPEC 8.3.3 Limits: `not (P and Q)` rests on the limit of `P`, which Refuted would prove it, whatever `Q` is.
+        }
+
         if (structural != ConstraintProof.Error && normalized.Kind is ConstraintKind.And or ConstraintKind.Or or ConstraintKind.Not &&
             SemanticsSubject(normalized) is { } whole)
         {

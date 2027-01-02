@@ -65,7 +65,7 @@ public sealed partial class Binding
     {
         this.BeginProof(site);
         var proof = this.ProveConstraint(type, this.Library.Transferable, scope, QuerySite.Nested);
-        limited = proof == ConstraintProof.Unknown && this.ScopeReads.Limit is not null;
+        limited = proof == ConstraintProof.Unknown && LimitAlone(this.ScopeReads.Limit) is not null;
         return this.EndProof(proof);
     }
 

@@ -96,7 +96,7 @@ public sealed partial class Binding
         var binder = substitution.Binder;
         body ??= this.owedRows.Count == 0 ? default(ExecutableBody) : scope.Body;
         this.BeginProof(site); // A clause list is one conjunction (DECISIONS BU-22).
-        var result = ConstraintProof.Proven;
+        var (result, rests) = (ConstraintProof.Proven, default((int Rank, ICheckCause? Limit)));
         ClauseFact? best = null;
         for (var i = only ?? 0; i < (only + 1 ?? clauses.Count); i++)
         {
@@ -121,9 +121,10 @@ public sealed partial class Binding
             var waits = asked is not null && ((skipUnresolved && asked.HasUnresolved && !bound!.HasUnresolved) || (substitution.OpensCallOrigins && this.NamesCallOrigin(bound, binder)));
             var judged = this.JudgeClause(constraint, bound, asked, scope, body.Value, waits);
             best = FirstAtVerdict(best, judged with { Order = i });
-            result = CombineProof(result, judged.Outcome, true);
+            result = this.JoinPart(result, judged.Outcome, ref rests);
         }
 
+        this.ScopeReads.Limit = rests.Limit;
         var verdict = this.EndProof(result);
         this.LeaveClause(best, result);
         return verdict;
@@ -180,7 +181,6 @@ public sealed partial class Binding
 
         var unknown = this.ScopeReads.Unknown;
         this.ScopeReads.Unknown = null; // The clause's own, taken below.
-        var limit = this.ScopeReads.Limit;
         this.ScopeReads.Conformance = null; // The R fact is the clause's own proof's (PLAN G1386), taken below: the list hands none on.
         var proof = this.FailedClauseRead(clause, written) is { } failed ? this.JoinOrSettle(ConstraintProof.Error, failed, null)
             : this.NotOwed(substituted, scope, body) is { } asked ? this.ProveClause(asked, scope) : ConstraintProof.Proven;
@@ -197,7 +197,7 @@ public sealed partial class Binding
         var own = this.ScopeReads.Unknown is { } fact ? new CallableUnknown(fact.Proposition, fact.Failure) { Clause = clause } : null;
         this.ScopeReads.Unknown = unknown is null || (unknown.OnLimit && own is { OnLimit: false }) ? own : unknown;
         var outcome = written.HasUnresolved && proof == ConstraintProof.Proven ? ConstraintProof.Unknown : proof;
-        var onLimit = outcome == ConstraintProof.Unknown && this.ScopeReads.Limit is { } read && !ReferenceEquals(read, limit);
+        var onLimit = outcome == ConstraintProof.Unknown && LimitAlone(this.ScopeReads.Limit) is not null; // The clause's own: the slot was clear (JoinPart).
         return new(clause, substituted, outcome, onLimit) { Compared = own is { OnLimit: true }, Conformance = conformance };
     }
 
