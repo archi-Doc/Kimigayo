@@ -129,8 +129,8 @@ The [UTF-8 formatting example](docs/examples/Utf8Formatting/README.md) covers ow
 
 ### Let an AI agent check and change your project
 
-`kimi csp --Mcp` serves AI agents over the Model Context Protocol (revisions 2026-07-28 and 2025-11-25) on standard input and output. It has three tools. `look` shows what a project declares and how Kimigayo is written (below); it only reads. `try` checks a project
-as `kimi check` does, with its tests, on the files as they are on the disk at that moment, or with edits that the agent sends along and has not written yet; it only reads. `apply` writes such a tried change to the files. None of them builds or runs anything. What the agent is told of `try` ends with some lines of Kimigayo that are often written wrongly, each beside its wrong form.
+`kimi csp --Mcp` serves AI agents over the Model Context Protocol (revisions 2026-07-28 and 2025-11-25) on standard input and output. It has four tools. `look` shows what a project declares and how Kimigayo is written (below); it only reads. `try` checks a project
+as `kimi check` does, with its tests, on the files as they are on the disk at that moment, or with edits that the agent sends along and has not written yet; it only reads. `apply` writes such a tried change to the files. `run` builds and runs your project's tests, which the other three never do. What the agent is told of `try` ends with some lines of Kimigayo that are often written wrongly, each beside its wrong form.
 
 Tell the agent's program to start the command in your project's folder. For Claude Code, run there once:
 
@@ -183,6 +183,17 @@ The answer on a candidate ends with the request by which `apply` writes it to th
 
 If your agent's program asks you before it uses a tool, `documents` shows which files would be written and deleted; no other is. All of them are written, or none: where one is no longer as the agent knew it, since you have edited it or taken a change back, the answer is a conflict,
 which shows what stands there now, and nothing is written. Only where the system fails in the middle (a full disk, say) or another program comes between may a part be written; then the first line says PARTLY APPLIED and names what was. Save your files first: text that stands only in your editor is not seen, and your editor will ask you at its next save which version to keep. The first line of the answer says what was done and whether the files are the candidate now; a change of yours in another file does not keep it from being written, but is told. A candidate with errors is written, too, if the agent asks for it.
+
+`run` builds the tests and runs them, on the files as they are on the disk or on a tried change that is in no file yet; the answer on a candidate hands out the request for it, too:
+
+```json
+{"project": "C:/Work/App/App.kimiproj", "kind": "test", "target": "x86_64-pc-windows-msvc", "at": "9c1f7a22b0e4", "documents": ["main.kimi"]}
+```
+
+**This starts your project's code with your own rights and without a sandbox,** so choose in your agent's program whether it asks you before it uses this tool: one permission covers building and running. `documents` tells you which files the candidate has otherwise than yours, also where you took back what was written. The tests run in the project's folder, as `kimi test` runs them; what they write there is not taken back.
+The first line of the answer says whether all of them passed, and how many there are, were selected, ended by themselves and passed. Each one that did not pass follows with its place, its source line, what was compared, its message and the end of its output. `filter` takes some of them by a part of their full names.
+An answer comes after 30 seconds at the latest; tests that take longer go on, and the agent asks for their result by the run's number, or ends them with `stop`. Meanwhile it can use the other tools. The same request is not run twice: the agent is given the earlier result and told so, and `again` runs the tests anew where something besides the sources has changed, such as a data file.
+When the server ends, so do its runs.
 
 On Linux leave the files alone while an `apply` runs, and run no git command beside it: for about a millisecond a file that is replaced or deleted has no name there. An `apply` whose process is killed while it writes may leave files that end in `.old` beside your sources, with their text from before.
 
