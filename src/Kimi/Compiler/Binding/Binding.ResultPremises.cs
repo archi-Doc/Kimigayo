@@ -38,7 +38,7 @@ public sealed partial class Binding
             return OwedContract.Refused;
         }
 
-        return this.ContractFits(use, symbol, this.ContractComparison(required, use, rows, item), null, item, null);
+        return this.ContractFits(use, symbol, this.ContractComparison(required, use, rows, MinimumReceiver(item)), null, item, null);
     }
 
     // With `discover`, a signature Origin that no bound mentions yet is known too, and becomes a variable (BoundOrigins).
