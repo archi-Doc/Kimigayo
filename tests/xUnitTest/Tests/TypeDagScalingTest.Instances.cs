@@ -196,8 +196,7 @@ public partial class TypeDagScalingTest
     // the paths fails at 16 and never meets 64.
     // PLAN G4461: so it is over a leaf that two premises give by each other (`T.(Src).Item` is i32, `U.(Src).Item` is (i32, bool)), each read while the other is formed: that cycle lies within
     // each image of the chain, so the outermost call's base keeps them (premises), and a requirement's evidence does (evidence). No verdict tells an image that a cycle runs through, which its
-    // query alone keeps, from the whole one: the two are one Type in the scope (ContractTypes' guardReach). The work has a term in n^2
-    // (1.5 n^2 + 32.5 n for the premises, as the parameter's 0.5 n^2 + 25.5 n), a factor of 2.8 at 64.
+    // query alone keeps, from the whole one: the two are one Type in the scope (ContractTypes' guardReach). The work has a term in n^2, a factor of 2.8 at 64.
     [Theory]
     [InlineData("parameter", 2.5, "func f(x: ref/{0}Leaf<i32>{1}.(Two).A) => ()\n")]
     [InlineData("Field", 2.5, "struct Hold<S is Two>\n    let a: S.(Two).A\nfunc need<T is Owned>(x: ref/T) => ()\nfunc f(b: ref/Hold<{0}Leaf<i32>{1}>) => need(b)\n")]

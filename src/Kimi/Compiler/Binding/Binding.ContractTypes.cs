@@ -33,8 +33,8 @@ public sealed partial class Binding
     // under it (PLAN G4422): what one has formed the next reads, or n bindings that each name the one before twice are formed 2^n times. Those queries have one scope, Self and flag, and
     // ContractTypeCore alone begins them, so no state that a caller sets differs between them, and this base asks guardReach alone. This rests on the table's contract (DECISIONS BU-285), not on
     // equality with a recomputation: the base's entry answers every query that reads it, and an entry kept for its query answers that
-    // query. A hit on an entry kept for its query beside a base counts as its formation's read did, so an image formed over it is
-    // kept for its query too (CC-53 B1). A hit on one an evidence kept for itself is that evidence's read (evidenceReads). A run of the associated
+    // query. A hit on an entry kept for its query beside a base ties what is formed over it there
+    // to that query too (guardReach; CC-53 B1). A hit on one an evidence kept for itself is that evidence's read (evidenceReads). A run of the associated
     // inference keeps no images of its own: each of its answers is Provisional (AssociatedEvidencePending).
     private readonly TypeMemo<(BoundType Part, BindingScope Scope, BoundType? Self, bool Normalize), (BoundType Image, Completion Completion)> contractParts = new();
 
