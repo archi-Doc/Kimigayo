@@ -425,7 +425,7 @@ public sealed class McpProtocolTest : IDisposable
         var tools = listed.GetProperty("tools").EnumerateArray().ToArray();
         Assert.Equal(["look", "try", "apply", "run"], tools.Select(static x => x.GetProperty("name").GetString()));
         Assert.Equal(["{\"readOnlyHint\":true,\"openWorldHint\":false}", "{\"readOnlyHint\":true,\"openWorldHint\":false}", "{\"readOnlyHint\":false,\"destructiveHint\":true,\"openWorldHint\":false}", "{\"readOnlyHint\":false,\"destructiveHint\":true,\"idempotentHint\":false,\"openWorldHint\":true}"], tools.Select(static x => x.GetProperty("annotations").GetRawText()));
-        Assert.All(tools[2..], static x => Assert.InRange(x.GetProperty("description").GetString()!.Length, 1, 2_000));
+        Assert.All(tools[2..], static x => Assert.InRange(x.GetProperty("description").GetString()!.Length, 1, x.GetProperty("name").GetString() == "run" ? 2_400 : 2_000));
         foreach (var (tool, form) in tools.SelectMany(static x => new[] { (x, "input"), (x, "output") }))
         {
             var (name, schema) = (tool.GetProperty("name").GetString()!, tool.GetProperty(form + "Schema"));

@@ -31,8 +31,16 @@ internal readonly record struct AnswerPlace(int List, int Item)
 
     public const int Cases = 11;
 
-    /// <summary>The lists in an answer's order, named as in its JSON. No answer has all of them: those behind the files are of <c>look</c>, and the last one of <c>run</c>.</summary>
-    private static readonly string[] Lists = ["notChecked", "edited", "changed", "diagnostics", "gone", "repaired", "files", "outline", "text", "sections", "tests", "cases"];
+    public const int Stdout = 12;
+
+    public const int Stderr = 13;
+
+    /// <summary>The lists in an answer's order, named as in its JSON. No answer has all of them: those behind the files are of <c>look</c>, and the last three of <c>run</c>. The entries of a
+    /// stream are its bytes.</summary>
+    private static readonly string[] Lists = ["notChecked", "edited", "changed", "diagnostics", "gone", "repaired", "files", "outline", "text", "sections", "tests", "cases", "stdout", "stderr"];
+
+    /// <summary>Gets the name of the list.</summary>
+    public string Name => Lists[this.List];
 
     /// <summary>Reads a place.</summary>
     /// <param name="text">The text.</param>
@@ -41,7 +49,7 @@ internal readonly record struct AnswerPlace(int List, int Item)
         => text.Split(':') is [var list, var item] && Array.IndexOf(Lists, list) is >= 0 and var index && int.TryParse(item, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 0 ? new(index, number) : null;
 
     /// <inheritdoc/>
-    public override string ToString() => Invariant($"{Lists[this.List]}:{this.Item}");
+    public override string ToString() => Invariant($"{this.Name}:{this.Item}");
 }
 
 /// <summary>The one size of an answer: both forms of it, each whole, have at most <see cref="Maximum"/> UTF-16 units, and are cut at the same entry.</summary>
@@ -147,7 +155,7 @@ internal static class AnswerPage
     }
 
     /// <summary>Forms the part of an answer of <c>run</c> that begins at a place, with as many entries as fit. Of what changed a part shows what fits, as an answer of <c>look</c> does.</summary>
-    /// <param name="whole">The answer, with its entries from that place on, as many as an answer can hold.</param>
+    /// <param name="whole">The answer, with its entries from that place on, as many as an answer can hold; a part of a stream is whole.</param>
     /// <param name="asked">The request.</param>
     /// <param name="named">The changed files that the part names.</param>
     /// <param name="maximum">The most UTF-16 units of each form.</param>
@@ -155,7 +163,7 @@ internal static class AnswerPage
     /// <exception cref="TryException">The place is not in the answer, or its entry does not fit alone.</exception>
     public static (string Text, string Json) Cut(RunAnswer whole, RunArguments asked, out ChangedItem[] named, int maximum = Maximum)
     {
-        var start = StartOf(asked.Start, x => x switch { AnswerPlace.Diagnostics => whole.Diagnostics?.Count, AnswerPlace.Cases => whole.Cases?.Count, _ => null } ?? 0);
+        var start = StartOf(asked.Start, x => x switch { AnswerPlace.Diagnostics => whole.Diagnostics?.Count, AnswerPlace.Cases => whole.Cases?.Count, AnswerPlace.Stdout or AnswerPlace.Stderr => int.MaxValue, _ => null } ?? 0);
         var (shown, best) = PartFrom(start, At(int.MaxValue).Taken, maximum, static x => (AnswerText.Of(x.Page, Maximum), JsonSerializer.Serialize(x.Page, McpJsonContext.Plain.RunAnswer)), static x => x.Next, At);
         named = shown.Page.Changed?.Items ?? [];
         return best;
@@ -167,7 +175,7 @@ internal static class AnswerPage
             lists.Next = null;
             var page = whole with { Changed = changed, Diagnostics = lists.From(AnswerPlace.Diagnostics, whole.Diagnostics), Cases = lists.From(AnswerPlace.Cases, whole.Cases) };
             var next = lists.Next is { } place ? new RunArguments(Execution: whole.Execution, Detail: asked.Detail, Start: place.ToString()) : null;
-            return (next is null && asked.Start is null ? page : page with { Part = new(start.ToString(), next) }, next, lists.Taken);
+            return (whole.Part is not null || (next is null && asked.Start is null) ? page : page with { Part = new(start.ToString(), next) }, next, lists.Taken);
         }
     }
 

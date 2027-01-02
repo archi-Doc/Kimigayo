@@ -106,13 +106,19 @@ public sealed partial class McpRunTest
 
     // What a request cannot be is said at once or in its turn, always as what it is: nothing was run.
     [Theory]
-    [InlineData("""{}""", "invalid request (BadArgument, argument \"kind\"): \"kind\" is missing: {\"kind\":\"test\"} runs the tests of the project, and {\"execution\":\"…\"} with the number of a run gives its result.")]
-    [InlineData("""{"kind":"program"}""", "invalid request (BadArgument, argument \"kind\"): The argument \"kind\" needs \"test\".")]
-    [InlineData("""{"kind":"test","mode":"Test"}""", "invalid request (UnknownArgument, argument \"mode\"): run has no argument \"mode\"; it has kind, project, target, debug, at, documents, filter, again, execution, stop, detail and start.")]
+    [InlineData("""{}""", "invalid request (BadArgument, argument \"kind\"): \"kind\" is missing: {\"kind\":\"test\"} runs the tests of the project, {\"kind\":\"program\"} its program, {\"kind\":\"build\"} only builds that, and {\"execution\":\"…\"} with the number of a run gives its result.")]
+    [InlineData("""{"kind":"all"}""", "invalid request (BadArgument, argument \"kind\"): The argument \"kind\" needs one of test, build and program.")]
+    [InlineData("""{"kind":"program","filter":"a"}""", "invalid request (BadArgument, argument \"filter\"): \"filter\" takes tests, so it goes with \"kind\":\"test\" alone.")]
+    [InlineData("""{"kind":"test","limit":"5m"}""", "invalid request (BadArgument, argument \"limit\"): \"limit\" ends a program, so it goes with \"kind\":\"program\" alone. How long a test may run the project file says: Test={Timeout=\"2m\"}.")]
+    [InlineData("""{"kind":"build","limit":"5m"}""", "invalid request (BadArgument, argument \"limit\"): \"limit\" ends a program, so it goes with \"kind\":\"program\" alone.")]
+    [InlineData("""{"kind":"program","limit":"0s"}""", "invalid request (BadArgument, argument \"limit\"): The argument \"limit\" needs a time such as 90s or 10m, at most 1440m.")]
+    [InlineData("""{"kind":"program","limit":"1441m"}""", "invalid request (BadArgument, argument \"limit\"): The argument \"limit\" needs a time such as 90s or 10m, at most 1440m.")]
+    [InlineData("""{"execution":"0000-1","limit":"5m"}""", "invalid request (BadArgument, argument \"execution\"): \"execution\" names a run with all that it rests on,")]
+    [InlineData("""{"kind":"test","mode":"Test"}""", "invalid request (UnknownArgument, argument \"mode\"): run has no argument \"mode\"; it has kind, project, target, debug, at, documents, filter, limit, again, execution, stop, detail and start.")]
     [InlineData("""{"kind":"test","execution":"0000-1"}""", "invalid request (BadArgument, argument \"execution\"): \"execution\" names a run with all that it rests on, so only \"stop\", \"detail\" and \"start\" go with it: call run with {\"execution\":\"0000-1\"}. To begin a run leave it out.")]
     [InlineData("""{"kind":"test","stop":true}""", "invalid request (BadArgument, argument \"stop\"): \"stop\" is about a run that an answer showed: send its number as \"execution\" with it.")]
     [InlineData("""{"kind":"test","start":"cases:2"}""", "invalid request (BadArgument, argument \"start\"): \"start\" is about a run that an answer showed: send its number as \"execution\" with it.")]
-    [InlineData("""{"execution":"0000-1","start":"files:2"}""", "invalid request (BadArgument, argument \"start\"): The argument \"start\" needs a place that an answer of run showed, such as cases:4.")]
+    [InlineData("""{"execution":"0000-1","start":"files:2"}""", "invalid request (BadArgument, argument \"start\"): The argument \"start\" needs a place that an answer of run showed, such as cases:4 or stdout:4097.")]
     [InlineData("""{"kind":"test","documents":["a.kimi"]}""", "invalid request (BadArgument, argument \"documents\"): \"documents\" tells what a state has otherwise than the files, so it needs the state's number in \"at\". The files are run without it.")]
     [InlineData("""{"kind":"test","documents":"a.kimi","at":"000000000000"}""", "invalid request (BadArgument, argument \"documents\"): The argument \"documents\" needs a list of texts.")]
     [InlineData("""{"kind":"test","filter":""}""", "invalid request (BadArgument, argument \"filter\"): The argument \"filter\" needs a part of a test's full name; without it all tests run.")]
@@ -143,7 +149,7 @@ public sealed partial class McpRunTest
         site.Host.Stands = static _ => false;
         var other = site.Executions.Server == "0000" ? "1111-7" : "0000-7";
         Assert.Equal(
-            $"OUTCOME UNKNOWN (argument \"execution\"): {other} is no run of this server, whose runs begin with {site.Executions.Server}. What became of it is not known here. To run the tests anew send {{\"kind\":\"test\"}} with the project or the state that you mean.\nNothing was run.\n",
+            $"OUTCOME UNKNOWN (argument \"execution\"): {other} is no run of this server, whose runs begin with {site.Executions.Server}. What became of it is not known here. To run anew send {{\"kind\":\"test\"}} or {{\"kind\":\"program\"}} with the project or the state that you mean.\nNothing was run.\n",
             (await site.Ask(new { execution = other })).Text);
         Assert.StartsWith($"OUTCOME UNKNOWN (argument \"again\"): {other} is no run of this server", (await site.Ask(new { kind = "test", again = other })).Text, StringComparison.Ordinal);
         for (var i = 0; i < 17; i++)
@@ -389,14 +395,7 @@ public sealed partial class McpRunTest
         Assert.StartsWith("TESTS PASSED of the files as they were at hh:mm:ss: 5 in all, 5 selected, 5 ended by themselves, 5 passed.\nRun 7c1e-1 took n s with its check and build. State #1: the files. The files were not read for this answer.\n", Neutral(text), StringComparison.Ordinal);
         Assert.Contains("\n\nCASES (5), those that did not pass first:\n1. CartTests.averageOfNothing (tests.kimi:3) PASSED after 0.1 s\n", text, StringComparison.Ordinal);
 
-        string Neutral(string said)
-        {
-            said = said.Replace(site.Folder.Replace('\\', '/'), "C:/work/App", StringComparison.Ordinal).Replace(site.Executions.Server + "-", "7c1e-", StringComparison.Ordinal);
-            said = Regex.Replace(Regex.Replace(said, "[0-9a-f]{64}", "#"), "(?:[0-9-]{10} )?[0-9]{2}:[0-9]{2}:[0-9]{2}", "hh:mm:ss");
-            said = Regex.Replace(said, " took (?:less than )?[0-9.]+ s", " took n s");
-            said = known.Index().Aggregate(said, static (x, y) => x.Replace(y.Item, $"#{y.Index + 1}", StringComparison.Ordinal));
-            return Regex.Replace(said, "7c1e-([0-9]+)", static x => $"7c1e-{int.Parse(x.Groups[1].Value, CultureInfo.InvariantCulture) - 1}"); // The first number is the test's own.
-        }
+        string Neutral(string said) => McpRunTest.Neutral(site, known, said);
     }
 
     // An older state of the files is a text that may be nowhere on the disk now: so it needs its list as soon as a later reading has shown the files otherwise, and not before.
@@ -577,6 +576,16 @@ public sealed partial class McpRunTest
         Assert.Equal(detail == "full" ? [.. all[true], .. all[false]] : [.. all[true]], names);
         Assert.InRange(parts, detail == "minimal" ? 2 : 50, all[true].Count() + 1);
         Assert.Matches("^NOT SHOWN, invalid request \\(StartPastTheEnd, argument \"start\"\\): The answer has no place cases:401: .*\nThe run stands as it is\\.\n$", (await site.Ask(new { execution = site.Number(1), start = "cases:401" })).Text);
+    }
+
+    // An answer as it is pinned: without what differs from run to run.
+    private static string Neutral(Site site, List<string> known, string said)
+    {
+        said = said.Replace(site.Folder.Replace('\\', '/'), "C:/work/App", StringComparison.Ordinal).Replace(site.Executions.Server + "-", "7c1e-", StringComparison.Ordinal);
+        said = Regex.Replace(Regex.Replace(said, "[0-9a-f]{64}", "#"), "(?:[0-9-]{10} )?[0-9]{2}:[0-9]{2}:[0-9]{2}", "hh:mm:ss");
+        said = Regex.Replace(said, " took (?:less than )?[0-9.]+ s", " took n s");
+        said = known.Index().Aggregate(said, static (x, y) => x.Replace(y.Item, $"#{y.Index + 1}", StringComparison.Ordinal));
+        return Regex.Replace(said, "7c1e-([0-9]+)", static x => $"7c1e-{int.Parse(x.Groups[1].Value, CultureInfo.InvariantCulture) - 1}"); // The first number is the test's own.
     }
 
     private static string Log(string folder, string text)

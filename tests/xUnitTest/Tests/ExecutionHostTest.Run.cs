@@ -180,12 +180,13 @@ public sealed partial class ExecutionHostTest
         Assert.Equal((null, "Product"), (preparation.Catalog, check!.Document.Units[0].Unit.Mode.ToString()));
         var phases = new List<RunPhase>();
         var built = await host.Run(preparation.Program!, new BuildCall(), phases.Add, NoProgram, static _ => { }, stop.Token);
-        Assert.Equal((RunEnd.Built, built.Built!.Sha256, null), (built.End, ArtifactFiles.Hash(built.Executable!), built.Folder));
+        var (file, bytes) = built.Executable!.Value;
+        Assert.Equal((RunEnd.Built, built.Built!.Sha256, bytes, null), (built.End, ArtifactFiles.Hash(file), new FileInfo(file).Length, built.Folder));
 
         RanProgram? ran = null;
         var result = await host.Run(preparation.Program!, new ProgramCall(what == "its limit" ? TimeSpan.FromSeconds(1) : TimeSpan.FromMinutes(10)), phases.Add, Started, static _ => { }, stop.Token);
         Assert.Equal([RunPhase.Building, RunPhase.Running], phases);
-        Assert.Equal((ran, end, built.Built.Sha256, built.Executable), (result.Program, $"{result.End} {ran!.End!.End} {ran.End.ExitCode}", result.Built!.Sha256, ran.Executable));
+        Assert.Equal((ran, end, built.Built.Sha256, file), (result.Program, $"{result.End} {ran!.End!.End} {ran.End.ExitCode}", result.Built!.Sha256, ran.Executable));
         Assert.Equal((true, null), (ran.End.Recovered, ran.End.Failure));
         Assert.Equal((stderr, stderr), (Text(ran.Stderr), File.ReadAllText(ran.Stderr.File)));
         var written = File.ReadAllText(ran.Stdout.File);
@@ -237,7 +238,7 @@ public sealed partial class ExecutionHostTest
         if (preparation.Program is { } program)
         {
             var built = await host.Run(program, new BuildCall(), static _ => { }, NoProgram, static _ => { }, TestContext.Current.CancellationToken);
-            Assert.Equal((RunEnd.Built, target == Target ? "MZ" : "\u007fE"), (built.End, Encoding.Latin1.GetString(File.ReadAllBytes(built.Executable!)[..2])));
+            Assert.Equal((RunEnd.Built, target == Target ? "MZ" : "\u007fE"), (built.End, Encoding.Latin1.GetString(File.ReadAllBytes(built.Executable!.Value.Path)[..2])));
         }
 
         (Preparation Preparation, SnapshotCheck? Check) Prepare(RunCall asked) => session.PrepareRun(state, target, false, asked, host, TestContext.Current.CancellationToken);

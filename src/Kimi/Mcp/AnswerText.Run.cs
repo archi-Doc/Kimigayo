@@ -22,10 +22,11 @@ internal static partial class AnswerText
         {
             (RunOutcome.NotBuilt, null) => " DIAGNOSTICS says why.\n",
             (RunOutcome.NotBuilt, _) => " The compiler wrote:\n",
+            (RunOutcome.EndedByServer, not null) => " The system says:\n",
             (_, not null) => " It says:\n",
             _ => "\n",
         });
-        if (answer.Part is { } part)
+        if (answer.Part is { } part && (answer.Stdout ?? answer.Stderr) is null)
         {
             var (here, elsewhere) = (new List<string>(), new List<string>());
             Tell("CHANGED", answer.Changed, here, elsewhere);
@@ -41,7 +42,9 @@ internal static partial class AnswerText
 
         Line(answer.EarlierOf is null ? null : "Changes of files outside the state, such as data files, were not looked at. " + Anew("To run anew", answer));
         Line($"Run {answer.Execution}{(answer.Took is not { } took ? string.Empty : $" took {Seconds(took)}{(answer.TookWith is { } with ? $" with its {Few([.. with.Select(static x => x.ToString().ToLowerInvariant())])}" : string.Empty)}")}.{StateOf(answer)}");
-        text.Append(answer.Project is null ? string.Empty : Named(answer.Project, answer.Target, answer.Debug == true)).Append(Of(answer.Released));
+        text.Append(answer.Project is null ? string.Empty : Named(answer.Project, answer.Target, answer.Debug == true));
+        Line(answer.Limit is null || answer.Limit == new TestSettings().Timeout ? null : $"Started with limit {answer.Limit}.");
+        text.Append(Of(answer.Released));
         if (answer.ChangedNotTold is null)
         {
             Changes(text, answer.Changed, answer.State?.Now == true);
@@ -54,7 +57,7 @@ internal static partial class AnswerText
 
         if (answer.Diagnostics is { } found)
         {
-            List(text, found, Invariant($"DIAGNOSTICS ({found.Count}), of {(answer.Unit is null ? "the making of the program" : "the Test unit")}:"), "DIAGNOSTICS: none.", Counted(found));
+            List(text, found, Invariant($"DIAGNOSTICS ({found.Count}), of {(answer.Unit is { } unit ? $"the {unit.Mode} unit" : "the making of the program")}:"), "DIAGNOSTICS: none.", Counted(found));
         }
 
         if (answer.Cases is { } cases)
@@ -75,11 +78,15 @@ internal static partial class AnswerText
             Line(answer.Look is { } look ? Invariant($"{tests.Count - tests.Items!.Length} more: for all of them call {Request(look)}") : null);
         }
 
+        Written("stdout", answer.Stdout, true);
+        Written("stderr", answer.Stderr, answer.Stdout?.Text is null);
+        Line(answer is { Stdout.Text: not null, Stderr.Text: not null } ? "Which of the two streams was written first is not told." : null);
+        Line(answer.Executable is { } file ? $"\nExecutable: {file.Path}, {Number(file.Bytes, "byte")}. It lies there until this server ends or {Executions.MaximumEnded} newer runs of the project have ended, or sooner where these fill 1 GiB: copy it to keep it. Nothing was written into the project's folder." : null);
         Line(answer.Counts?.NotBegun is { } idle ? $"\nNOT BEGUN: {Number(idle, "test")}; \"detail\":\"full\" names {(idle == 1 ? "it" : "them")}." : null);
         Line(answer.Printed is { } printed ? $"\nPRINTED: {Number(printed.Tests, "test")} that passed printed {Number(printed.Bytes, "byte")}; \"detail\":\"full\" shows {(printed.Bytes == 1 ? "it" : "them")}." : null);
         if (answer.NotChecked is { } left)
         {
-            List(text, left, Invariant($"NOT CHECKED ({left.Count}):"), string.Empty, static (x, _) => Of(x));
+            List(text, left, Invariant($"NOT CHECKED ({left.Count}):"), string.Empty, (x, _) => Of(x, answer.Counts is null ? "program" : "tests"));
         }
 
         Line(answer.Evidence is { } evidence ? "\n" + Of(evidence) : null);
@@ -88,6 +95,31 @@ internal static partial class AnswerText
         return text.ToString();
 
         void Line(string? line) => text.Append(line is null ? string.Empty : line + "\n");
+
+        // What a program wrote to a stream; where no text is shown, the first line has its size.
+        void Written(string name, OutputItem? output, bool first)
+        {
+            if (output is null or { Text: null, Unread: null })
+            {
+                return;
+            }
+
+            var (shown, bytes, running) = (output.Shown ?? 0, output.Bytes, answer.Outcome == RunOutcome.Running);
+            Line((first ? "\n" : string.Empty) + name + output switch
+            {
+                { Unread: { } why } => $" could not be read: {why.ReplaceLineEndings(" ")}",
+                { From: { } from } => Invariant($" from byte {from:N0} of {bytes:N0}{(answer.Part!.From == Invariant($"{name}:{from}") ? string.Empty : ", where the next letter begins")}, to byte {from + shown - 1:N0}:"),
+                { Shown: null } => $"{(running ? " so far" : string.Empty)}, all {Number(bytes, "byte")}{(answer.ExitCode == 1 && name == "stderr" ? ", where an Abort says its place and reason" : string.Empty)}:",
+                _ when running => Invariant($" so far, the last {shown:N0} of {bytes:N0} bytes{(answer.Next?.Detail == LookArguments.Full ? string.Empty : "; \"detail\":\"full\" shows all that is held")}:"),
+                _ => Invariant($", the last {shown:N0} of {bytes:N0} bytes; {(output.Kept is null ? string.Empty : "of those before, ")}{Request(new RunArguments(Execution: answer.Execution, Start: name + ":1"))} reads {(output.Kept is { } kept ? Invariant($"the first {kept:N0}") : "it from its beginning")}:"),
+            });
+            if (output.Text is { } said)
+            {
+                Quote(text, said);
+                Line(output.File is null ? null : Invariant($"{(output.Kept is { } some ? $"These first {some:N0} bytes lie" : "All of it lies")} in {output.File} as long as the run is kept."));
+                Line(answer.Part is not { } part ? null : part.Next is { } next ? $"For what follows call {Request(next)}" : output.From + shown > bytes ? "That is its end." : "What follows is not kept but for the end, which the answer without \"start\" shows.");
+            }
+        }
 
         static string Anew(string when, RunAnswer answer) => $"{when} {(answer.Again is { } again ? "call " + Request(again) : $"send your request once more with \"again\":\"{answer.Execution}\" beside it")}{(answer.Again is null ? "." : string.Empty)}";
     }
@@ -109,7 +141,21 @@ internal static partial class AnswerText
         _ => end.ToString().ToLowerInvariant(),
     };
 
-    private static string Seconds(double took) => took < 0.05 ? "less than 0.1 s" : Invariant($"{took:0.0} s");
+    /// <summary>Writes how long a program may run, as a <c>Test</c> setting does.</summary>
+    /// <param name="limit">The time.</param>
+    /// <returns>The text, in the largest unit that holds it whole.</returns>
+    public static string Limit(TimeSpan limit)
+        => limit.Ticks % TimeSpan.TicksPerMinute == 0 ? Invariant($"{limit.TotalMinutes}m") : limit.Ticks % TimeSpan.TicksPerSecond == 0 ? Invariant($"{limit.TotalSeconds}s") : Invariant($"{limit.TotalMilliseconds}ms");
+
+    /// <summary>Writes an exit code: one of those that Windows gives in hexadecimal, as it is looked up.</summary>
+    /// <param name="code">The code.</param>
+    /// <returns>The text.</returns>
+    public static string Code(uint code) => code < 0x80000000 ? Invariant($"{code}") : Invariant($"0x{code:X8}");
+
+    /// <summary>Writes a time that something took.</summary>
+    /// <param name="took">The seconds.</param>
+    /// <returns>The text.</returns>
+    public static string Seconds(double took) => took < 0.05 ? "less than 0.1 s" : Invariant($"{took:0.0} s");
 
     // What the state is that the request is about; an answer by number, which reads nothing, says so.
     private static string StateOf(RunAnswer answer)
@@ -213,7 +259,7 @@ internal static partial class AnswerText
 
         var text = new StringBuilder($"EVIDENCE: snapshot {x.Snapshot}, built at {Time(x.Built!.Value)}{(x.BuiltFor is null ? string.Empty : " for run " + x.BuiltFor)} with {x.Optimization}, executable {x.Executable}.");
         return (x.Full is { } full ? text.Append($" For all of it call {Request(full)}") :
-            text.Append(CultureInfo.InvariantCulture, $"\nkimi {x.Kimi}, Tatara {x.TataraBuild}, IR {x.Ir}.\nLibraries ({x.Libraries!.Count}{(x.Libraries.Count == x.Libraries.Items!.Length ? string.Empty : $", the first {x.Libraries.Items.Length}")}): {string.Join("; ", x.Libraries.Items.Select(static y => $"{y.Name} {y.Sha256}"))}.\n{x.System}, {Number(x.Processors!.Value, "processor")}, at most {Number(x.AtATime!.Value, "test")} at a time.")).ToString();
+            text.Append(CultureInfo.InvariantCulture, $"\nkimi {x.Kimi}, Tatara {x.TataraBuild}, IR {x.Ir}.\nLibraries ({x.Libraries!.Count}{(x.Libraries.Count == x.Libraries.Items!.Length ? string.Empty : $", the first {x.Libraries.Items.Length}")}): {string.Join("; ", x.Libraries.Items.Select(static y => $"{y.Name} {y.Sha256}"))}.\n{x.System}, {Number(x.Processors!.Value, "processor")}{(x.AtATime is { } jobs ? $", at most {Number(jobs, "test")} at a time" : string.Empty)}.")).ToString();
     }
 
     // Each line of a text that is not this server's behind a mark; a line end at its end begins no line.

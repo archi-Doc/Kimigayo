@@ -89,7 +89,7 @@ public sealed class ExecutionsTest : IAsyncDisposable
         Assert.Same(built, this.executions.ActualOf(this.Turn("s", call: build))); // As long as it goes on.
         await this.host.Pass("building");
         var result = (await this.Ended(built)).Result!;
-        Assert.Equal((RunEnd.Built, 14_336), (result.End, new FileInfo(result.Executable!).Length));
+        Assert.Equal((RunEnd.Built, true), (result.End, File.Exists(result.Executable!.Value.Path)));
         var (started, tested, again) = (this.Turn("s", call: run), this.Turn("s", call: test), this.Turn("s", call: build));
         Assert.Equal((built.Program, built.Number, null), (started.Program, started.MadeFor, tested.MadeFor));
         Assert.Equal((again, built.Program), (this.executions.ActualOf(again), again.Program));

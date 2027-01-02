@@ -196,7 +196,7 @@ internal sealed class McpTestClient : IAsyncDisposable
                     Contains(value.GetRawText());
                     break;
                 case JsonValueKind.Object:
-                    foreach (var member in value.EnumerateObject().Where(static x => x.Name is not ("outcome" or "phase" or "end" or "what" or "mode" or "severity" or "change" or "from" or "first" or "counts" or "tookWith" or "unit" or "start" or "length")))
+                    foreach (var member in value.EnumerateObject().Where(static x => x.Name is not ("outcome" or "phase" or "end" or "what" or "mode" or "severity" or "change" or "from" or "first" or "counts" or "tookWith" or "unit" or "start" or "length" or "shown")))
                     {
                         Says(member.Value, member.Name);
                     }
@@ -206,9 +206,11 @@ internal sealed class McpTestClient : IAsyncDisposable
                     Assert.All(value.EnumerateArray(), x => Says(x, name));
                     break;
                 case JsonValueKind.Number when name == "exitCode":
-                    Contains($"0x{value.GetUInt32():X8}");
+                    Contains(value.GetUInt32() < 0x80000000 ? $" exit code {value}" : $"0x{value.GetUInt32():X8}");
                     break;
-                case JsonValueKind.Number when name is "took" or "seconds":
+                case JsonValueKind.Number when name == "ran" && json.GetProperty("outcome").GetString() is "TimedOut" or "Crashed":
+                    break; // In its place the text may have the limit, or that a DLL is missing.
+                case JsonValueKind.Number when name is "took" or "seconds" or "ran":
                     Contains(value.GetDouble() < 0.05 ? "less than 0.1 s" : value.GetDouble().ToString("0.0", CultureInfo.InvariantCulture) + " s");
                     break;
                 case JsonValueKind.Number:

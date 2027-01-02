@@ -102,10 +102,11 @@ internal sealed class StepHost(string folder) : ExecutionHost(folder)
     /// <param name="project">The project's folder.</param>
     /// <param name="bytes">Its size.</param>
     /// <param name="settings">How its tests run; null for the defaults.</param>
+    /// <param name="target">Its target; null for this machine's.</param>
     /// <returns>The program.</returns>
-    public PreparedProgram Make(TestCatalog? catalog, string project, int bytes = 0, TestSettings? settings = null)
+    public PreparedProgram Make(TestCatalog? catalog, string project, int bytes = 0, TestSettings? settings = null, TargetProfile? target = null)
     {
-        var program = new PreparedProgram(ArtifactPaths.Create(Path.Combine(this.Folder("p"), "tests.ll"), "O0", TargetProfile.Windows), project, catalog is null ? null : new(catalog, settings ?? new()));
+        var program = new PreparedProgram(ArtifactPaths.Create(Path.Combine(this.Folder("p"), "tests.ll"), "O0", target ?? TargetProfile.Windows), project, catalog is null ? null : new(catalog, settings ?? new()));
         File.WriteAllBytes(program.Paths.Ir, new byte[bytes]);
         File.WriteAllBytes(program.Paths.Manifest, []);
         return program;
@@ -117,7 +118,7 @@ internal sealed class StepHost(string folder) : ExecutionHost(folder)
         var compilation = accepted.Compilation!;
         this.Compilation = new(compilation);
         var catalog = call is TestCall ? compilation.Tests : null;
-        return catalog is not null && Chosen(catalog, call) is [] ? new(PreparationEnd.NoneChosen, catalog) : new(PreparationEnd.Ready, catalog) { Program = this.Make(catalog, Path.GetFullPath(compilation.Project.Directory), settings: compilation.Project.ProjectFile.Test) };
+        return catalog is not null && Chosen(catalog, call) is [] ? new(PreparationEnd.NoneChosen, catalog) : new(PreparationEnd.Ready, catalog) { Program = this.Make(catalog, Path.GetFullPath(compilation.Project.Directory), settings: compilation.Project.ProjectFile.Test, target: compilation.Project.ArtifactTarget()) };
     }
 
     internal override async Task<RunResult> Run(PreparedProgram program, RunCall call, Action<RunPhase> began, Action<RanProgram> started, Action<TestOutcome> ended, CancellationToken stop)
@@ -136,11 +137,16 @@ internal sealed class StepHost(string folder) : ExecutionHost(folder)
             stop.ThrowIfCancellationRequested();
             began(RunPhase.Building);
             await this.Stand("building", stop, program);
+            if (call is not TestCall && this.Gives(program, output) is { End: RunEnd.NotBuilt } none)
+            {
+                return none;
+            }
+
             File.WriteAllBytes(executable, new byte[14_336]);
             this.built.TryAdd(program.Folder, new(new('5', 64), DateTime.UtcNow, new('1', 64), "O0", "t", [("kernel32", new('c', 64))]));
             if (call is BuildCall)
             {
-                return Ended(RunEnd.Built);
+                return Ended(RunEnd.Built) with { Executable = (executable, 14_336) };
             }
 
             if (call is ProgramCall)
@@ -178,7 +184,7 @@ internal sealed class StepHost(string folder) : ExecutionHost(folder)
 
         return result with { Cases = cases, Built = result.End == RunEnd.Ran ? this.built[program.Folder] : null, Limits = new() };
 
-        RunResult Ended(RunEnd end) => new(end, cases, default, default) { Folder = output, Built = this.built.GetValueOrDefault(program.Folder), Executable = executable, Program = ran, Limits = new() };
+        RunResult Ended(RunEnd end) => new(end, cases, default, default) { Folder = output, Built = this.built.GetValueOrDefault(program.Folder), Program = ran, Limits = new() };
 
         void End(TestOutcome x)
         {

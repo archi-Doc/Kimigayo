@@ -353,12 +353,13 @@ internal sealed class ClientStates(string folder, TimeProvider? clock = null)
     /// <param name="documents">Its documents (<see cref="DocumentsOf"/>).</param>
     /// <param name="target">The target.</param>
     /// <param name="debug">The <c>Debug</c> setting.</param>
+    /// <param name="kind">What is run (<see cref="RunArguments.Kind"/>).</param>
     /// <returns>The request, or the sentence on why none is handed out.</returns>
-    public (RunArguments? Request, string? None) RunRequest(HeldState candidate, HeldStates held, SourceIdentity[] documents, string target, bool debug)
+    public (RunArguments? Request, string? None) RunRequest(HeldState candidate, HeldStates held, SourceIdentity[] documents, string target, bool debug, string kind)
     {
-        var request = RunArguments.Of(new(candidate.Project.Input, candidate.Id, target, debug, new RunArguments(Kind: RunArguments.Test).Call), held.Number(candidate.Project, candidate.Id), documents);
+        var request = RunArguments.Of(new(candidate.Project.Input, candidate.Id, target, debug, new RunArguments(Kind: kind).Call), held.Number(candidate.Project, candidate.Id), documents);
         return request.Fits(RunArguments.MaximumLength) ? (request, null) :
-            (null, Invariant($"The request to run its tests names {request.Documents!.Length} documents, which is too long for an answer. Write it yourself: call run with \"kind\":\"test\", \"at\":\"{request.At}\" and all {request.Documents.Length} of them in \"documents\". Where these do not match, its answer gives the right request."));
+            (null, Invariant($"The request to run its {AnswerText.Runs(request)} names {request.Documents!.Length} documents, which is too long for an answer. Write it yourself: call run with \"kind\":\"{request.Kind}\", \"at\":\"{request.At}\" and all {request.Documents.Length} of them in \"documents\". Where these do not match, its answer gives the right request."));
     }
 
     /// <summary>Remembers a request whose answer is sent: what it holds (<see cref="Hold"/>), and what the answer told (<see cref="Tell"/>).</summary>

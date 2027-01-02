@@ -87,8 +87,8 @@ internal sealed record RunResult(RunEnd End, TestOutcome[] Cases, DateTimeOffset
     /// <summary>Gets what was built, where it was.</summary>
     internal BuiltProgram? Built { get; init; }
 
-    /// <summary>Gets the file of <see cref="Built"/>, as a full path.</summary>
-    internal string? Executable { get; init; }
+    /// <summary>Gets the file of <see cref="Built"/>, as a full path, and its length.</summary>
+    internal (string Path, long Bytes)? Executable { get; init; }
 
     /// <summary>Gets the folder of the output, where something could begin.</summary>
     internal string? Folder { get; init; }
@@ -228,7 +228,7 @@ internal class ExecutionHost(string root) : IDisposable
             {
                 if (call is BuildCall)
                 {
-                    return End(RunEnd.Built);
+                    return End(RunEnd.Built) with { Executable = (executable.Name, executable.Length) };
                 }
 
                 if (call is ProgramCall { Limit: var limit })
@@ -238,8 +238,7 @@ internal class ExecutionHost(string root) : IDisposable
                     ran = new(executable.Name, run);
                     started(ran);
                     began(RunPhase.Running);
-                    var kept = new TestSettings(); // Of its output as much as of a case's.
-                    ran.End = await ChildRun.Run(child, new(ran.Stdout.File, ran.Stdout.Take), new(ran.Stderr.File, ran.Stderr.Take), kept.LogBytes, new(limits), ran.Started, limit, TestSettings.Duration(kept.RecoveryGrace), stop);
+                    ran.End = await ChildRun.Run(child, new(ran.Stdout.File, ran.Stdout.Take), new(ran.Stderr.File, ran.Stderr.Take), RanProgram.Bounds.LogBytes, new(limits), ran.Started, limit, TestSettings.Duration(RanProgram.Bounds.RecoveryGrace), stop);
                 }
                 else
                 {
@@ -261,8 +260,8 @@ internal class ExecutionHost(string root) : IDisposable
         }
         catch (Exception ex) when (ran is not null)
         {
-            // Nobody knows its end, but it was started, and what it did stands.
-            ran.End = new(ChildEnd.ReadFailed, ran.Ran, null, Recovered: false, ex, 0, 0, default);
+            // Nobody knows its end, but it was started, and what it did stands. Its job has ended its processes.
+            ran.End = new(ChildEnd.ReadFailed, ran.Ran, null, Recovered: true, ex, 0, 0, default);
             return End(RunEnd.Ran);
         }
         catch (Exception ex)
@@ -270,7 +269,7 @@ internal class ExecutionHost(string root) : IDisposable
             return NativeToolchain.IsToolchainFailure(ex) ? End(RunEnd.Failed) with { Text = ex.Message } : End(RunEnd.Failed) with { Fault = ex };
         }
 
-        RunResult End(RunEnd end) => new(end, cases, begun, Stopwatch.GetElapsedTime(start)) { Built = standing?.Built, Executable = standing?.Executable.Name, Folder = run, Program = ran, Limits = limits };
+        RunResult End(RunEnd end) => new(end, cases, begun, Stopwatch.GetElapsedTime(start)) { Built = standing?.Built, Folder = run, Program = ran, Limits = limits };
     }
 
     private static TestOutcome[] Chosen(TestCatalog catalog, RunCall call)

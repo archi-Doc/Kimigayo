@@ -24,9 +24,10 @@ internal sealed record RunHead(CheckedState State, DateTimeOffset At, (string Fi
 /// <param name="Own">The request's own, or the one that it names.</param>
 /// <param name="Head">The request's own part; null where it names a run, and as long as nothing was read for it.</param>
 /// <param name="TellsChanges">Whether the answer says what changed on the disk, also where that is nothing. Else the one that read the files behind it does.</param>
-internal sealed record RunStanding(RunExecution? Run, RunExecution? Own, RunHead? Head, bool TellsChanges);
+/// <param name="Part">What the request reads of a program's output; null for nothing, and where there was none yet.</param>
+internal sealed record RunStanding(RunExecution? Run, RunExecution? Own, RunHead? Head, bool TellsChanges, OutputPart? Part = null);
 
-/// <summary>Runs a project's tests beside the requests (settled design 2.4). The worker takes a run as far as its IR, in its turn; the host goes on with it; and each request has
+/// <summary>Builds a project's program and runs it or its tests beside the requests (settled design 2.4). The worker takes a run as far as its IR, in its turn; the host goes on with it; and each request has
 /// a waiter, which answers at the run's end or after half a minute, with what there is then. A request that names a run needs nothing of the worker.</summary>
 /// <param name="client">What the client's tools remember.</param>
 /// <param name="executions">The server's runs.</param>
@@ -39,11 +40,13 @@ internal sealed class RunTool(ClientStates client, Executions executions, Func<T
 
     /// <summary>Gets the JSON that describes the tool.</summary>
     public static string Description { get; } = $$"""
-        {"name":"{{Name}}","title":"Build and run the tests of a Kimigayo project","description":{{McpProtocol.Json(
-            "Builds and runs the tests of a Kimigayo project, on the files as they are on the disk now or, with \"at\", on a candidate of try that is in no file yet. " +
-            "This starts the project's code with the user's own rights and without a sandbox; one permission covers building and running, and files that the code writes are not managed.\n" +
-            "For a candidate send the request that the answer of try on it hands out, with a \"filter\" if you like: \"documents\" tells the person who allows it what the candidate changes. \"filter\" takes the tests whose full name contains a text; look with {\"want\":\"tests\"} lists them.\n" +
-            "The first line gives the verdict and four counts: tests in all, selected, ended by themselves, passed. Each one that did not pass follows with its place, source line, message, the end of its output and, where two numbers, bool or char are compared, both values. Other values are not shown: write them into the message, as in message: \"\\(name)\".\n" +
+        {"name":"{{Name}}","title":"Build a Kimigayo project, run its tests or its program","description":{{McpProtocol.Json(
+            "Builds a Kimigayo project and runs its tests (\"kind\":\"test\") or its program (\"program\"), or only builds the program (\"build\"), on the files as they are on the disk now or, with \"at\", on a candidate of try that is in no file yet. " +
+            "This starts the project's code with the user's own rights and without a sandbox; one permission covers building, tests and program, and files that the code writes are not managed.\n" +
+            "For a candidate send the request that the answer of try on it hands out, with the \"kind\" that you want: \"documents\" tells the person who allows it what the candidate changes.\n" +
+            "test: the first line gives the verdict and four counts: tests in all, selected, ended by themselves, passed. Each one that did not pass follows with its place, source line, message, the end of its output and, where two numbers, bool or char are compared, both values. Other values are not shown: write them into the message, as in message: \"\\(name)\". look with {\"want\":\"tests\"} lists the tests.\n" +
+            "program: it starts in the project's folder, with no input and nobody at a keyboard. The first line says how it ended and with which exit code, never whether its output is right: that is yours to judge. What it wrote follows, of long output the end; once it has ended, \"start\" reads any part of the first 4 MiB of each stream. After an Abort the exit code is 1 and stderr has its place and reason. When it ends, every process that it started is ended too.\n" +
+            "build: takes any target of the project, starts nothing of it and says where the executable lies.\n" +
             "An answer comes after 30 seconds at the latest. RUNNING means that the run goes on: ask by its number in \"execution\" until it has ended, or end it with \"stop\". Cancelling a call does not stop a run that has begun.\n" +
             Invariant($"A request that was answered before is not run again as long as its result is kept, the last {Executions.MaximumEnded} of a project: the earlier result is given and says so. Where something besides the sources has changed, such as a data file, run anew with \"again\". Runs in one project folder go one after another. A test has 30 seconds unless the project file says otherwise: Test={{Timeout=\"2m\"}}."))}},"inputSchema":{{TryTool.Schema("input", Name)}},"outputSchema":{{TryTool.Schema("output", Name)}},"annotations":{"readOnlyHint":false,"destructiveHint":true,"idempotentHint":false,"openWorldHint":true} }
         """;
@@ -120,7 +123,18 @@ internal sealed class RunTool(ClientStates client, Executions executions, Func<T
         }
 
         var found = default(Found); // By its turn, which its own waiter reads alone.
-        return new(asked.Execution is null ? Turn : null, Task.WhenAny(execution.End, clock?.Invoke() ?? Task.Delay(Longest, CancellationToken.None)), Form);
+        var part = default(OutputPart); // By its waiter.
+        return new(asked.Execution is null ? Turn : null, Due(), Form);
+
+        // The disk is read here: an answer is formed under the gate.
+        async Task Due()
+        {
+            await Task.WhenAny(execution.End, clock?.Invoke() ?? Task.Delay(Longest, CancellationToken.None)).ConfigureAwait(false);
+            if (asked.Start is { } start && AnswerPlace.Read(start) is { List: AnswerPlace.Stdout or AnswerPlace.Stderr } place && executions.ActualOf(execution)?.End is { IsCompleted: true, Result.Result.Program: { } program })
+            {
+                Volatile.Write(ref part, OutputPart.Read((place.List == AnswerPlace.Stdout ? program.Stdout : program.Stderr).File, place.Item));
+            }
+        }
 
         // Whatever it meets ends the run: who waits for that has nothing else but the clock.
         void Turn()
@@ -152,7 +166,7 @@ internal sealed class RunTool(ClientStates client, Executions executions, Func<T
             {
                 var turn = Volatile.Read(ref found);
                 var tells = turn is not null && turn.Reading == client.Readings;
-                var (json, named) = words(new(executions.ActualOf(execution), execution, turn?.Head, tells));
+                var (json, named) = words(new(executions.ActualOf(execution), execution, turn?.Head, tells, Volatile.Read(ref part)));
                 if (tells && named is not null)
                 {
                     client.Tell(turn!.State, true, named, client.Number());
@@ -182,12 +196,28 @@ internal sealed class RunTool(ClientStates client, Executions executions, Func<T
         throw TryException.Refuse(RefusalReason.OtherDocuments, "documents", message, x => x with { Next = RunArguments.Of(subject.Question, subject.Number, subject.Documents) with { Again = asked.Again, Detail = asked.Detail } });
     }
 
+    // What this host does nothing with, and what to do instead; null where the unit was not checked for another reason.
+    private static TryFailure? Refusal(PreparationEnd end, RunSubject subject)
+    {
+        var (target, builds) = (subject.Question.Target, subject.Question.Call is ProgramCall);
+        return end switch
+        {
+            PreparationEnd.NoProgram => new(TryFailureKind.UnsupportedCapability, "The project has \"OutputKind\" \"Library\", so it has no program. try checks it, and run with {\"kind\":\"test\"} runs its tests.", null, "kind"),
+            PreparationEnd.NoTarget => new(TryFailureKind.UnsupportedCapability, $"The compiler makes no executable for the target {target}. try checks the project for it.", null, "target"),
+            PreparationEnd.NoHost => new(TryFailureKind.UnsupportedCapability, $"This machine does not run the programs of the target {target}{(ExecutionHost.Target is { } own ? $"; it runs those of {own}" : string.Empty)}.{(builds ? " It can build one." : string.Empty)}", null, "target")
+            {
+                Next = builds ? RunArguments.Of(subject.Question with { Call = new BuildCall() }, subject.Files ? null : subject.Number, subject.Documents) : null,
+            },
+            _ => null,
+        };
+    }
+
     private TryException Unknown(RunArguments asked)
     {
         var (number, argument) = asked.Execution is { } one ? (one, "execution") : (asked.Again!, "again");
         return new(new(
             TryFailureKind.OutcomeUnknown,
-            $"{(executions.CountOf(number) is null ? $"{number} is no run of this server, whose runs begin with {executions.Server}" : $"{number} was let go: of each project the {Executions.MaximumEnded} runs that ended last are kept")}. What became of it is not known here. To run the tests anew send {{\"kind\":\"test\"}} with the project or the state that you mean.",
+            $"{(executions.CountOf(number) is null ? $"{number} is no run of this server, whose runs begin with {executions.Server}" : $"{number} was let go: of each project the {Executions.MaximumEnded} runs that ended last are kept")}. What became of it is not known here. To run anew send {{\"kind\":\"test\"}} or {{\"kind\":\"program\"}} with the project or the state that you mean.",
             null,
             argument));
     }
@@ -228,13 +258,13 @@ internal sealed class RunTool(ClientStates client, Executions executions, Func<T
 
         Require(asked, subject, Path.GetDirectoryName(project.Input.Value)!);
 
-        if (execution.Program is not { IsWhole: true } program)
+        if (execution.Program is not { IsWhole: true } program || !project.Session.Runs(state.Snapshot, target, asked.Call))
         {
-            execution.MadeFor = null; // Somebody cleared the folder of the program that was made before.
+            execution.MadeFor = null; // Somebody cleared the folder of the program that was made before, or it was built for another machine.
             (var preparation, execution.Check) = project.Session.PrepareRun(state.Snapshot, target, debug, asked.Call, executions.Host, stop);
-            if (preparation.End == PreparationEnd.NoHost)
+            if (execution.Check is null && Refusal(preparation.End, subject) is { } refusal)
             {
-                throw new TryException(new(TryFailureKind.UnsupportedCapability, $"This machine does not run the programs of the target {target}{(ExecutionHost.Target is { } own ? $"; it runs those of {own}" : string.Empty)}.", null, "target"));
+                throw new TryException(refusal);
             }
 
             if (preparation.Program is not { } made)

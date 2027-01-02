@@ -3,17 +3,18 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
-    "kind": { "enum": ["test"], "description": "What is run: the project's tests. Needed where execution is not named." },
+    "kind": { "enum": ["test", "build", "program"], "description": "test: the project's tests are built and run. program: its program is built and run. build: its program is built and not started. Needed where execution is not named." },
     "project": { "type": "string", "description": "The project, as try takes it. Without it: what kimi check selects in the folder in which the server was started." },
-    "target": { "type": "string", "description": "One of the project's targets that this machine runs. Without it: the project's only one, else this machine's." },
+    "target": { "type": "string", "description": "One of the project's targets; test and program need the one that this machine runs. Without it: the project's only one, else this machine's." },
     "debug": { "type": "boolean", "description": "The Debug setting. Without it: false." },
     "at": { "type": "string", "pattern": "^[0-9a-f]{12,64}$", "description": "The number of a state that an answer showed, a candidate's too. Without it: the files as they are on the disk now." },
     "documents": { "type": "array", "items": { "type": "string" }, "description": "Needed with \"at\": of a candidate every document that the answer of try on it lists: what it has otherwise than the files, by your edits or since the files were changed; of an older state of the files every one that was changed since. So a person who is asked to allow the call sees them. If the list is wrong, nothing runs and the answer gives the right request." },
-    "filter": { "type": "string", "minLength": 1, "description": "Runs only the tests whose full name, such as CartTests.averageOfTwo, contains this text; case-sensitive. Or the one test with this CaseId, c1-..., which look shows where a name does not take its test alone. Without it: all." },
+    "filter": { "type": "string", "minLength": 1, "description": "With test: runs only the tests whose full name, such as CartTests.averageOfTwo, contains this text; case-sensitive. Or the one test with this CaseId, c1-..., which look shows where a name does not take its test alone. Without it: all." },
+    "limit": { "type": "string", "pattern": "^[1-9][0-9]*(ms|s|m)$", "description": "With program: how long it may run from its start, such as 90s or 10m, at most 1440m; then it is ended with every process that it started. Without it: 30s." },
     "again": { "type": "string", "pattern": "^[0-9a-f]{4}-[1-9][0-9]*$", "description": "The number of the earlier run whose result is not enough: runs the same request anew, unless a newer run of it is there. It builds only what has changed." },
     "execution": { "type": "string", "pattern": "^[0-9a-f]{4}-[1-9][0-9]*$", "description": "The number of a run that an answer showed: gives its result, for which it waits up to 30 seconds. Goes with stop, detail and start alone." },
     "stop": { "type": "boolean", "description": "With execution: ends the run with every process that it started." },
-    "detail": { "enum": ["minimal", "normal", "full"], "description": "minimal: of each test that did not pass how it ended and where. full: the tests that passed, too, more of what each one wrote, and the whole evidence. Without it: normal." },
-    "start": { "type": "string", "pattern": "^(diagnostics|cases):[1-9][0-9]*$", "description": "With execution: where an answer goes on, as it named it." }
+    "detail": { "enum": ["minimal", "normal", "full"], "description": "minimal: of each test that did not pass how it ended and where, of a program how much it wrote. full: the tests that passed, too, more of what each one wrote, of a program that still runs all that is held, and the whole evidence. Without it: normal." },
+    "start": { "type": "string", "pattern": "^(diagnostics|cases|stdout|stderr):[1-9][0-9]*$", "description": "With execution: where an answer goes on, as it named it. stdout:4097 reads what a program that has ended wrote, from that byte on." }
   }
 }

@@ -57,6 +57,9 @@ internal sealed class StreamTail(string file)
 /// <param name="folder">The folder of its run.</param>
 internal sealed class RanProgram(string executable, string folder)
 {
+    /// <summary>Gets what bounds a program: how long it runs, how much of its output is kept and how long its processes have to end, as of a case of a project that says nothing of it.</summary>
+    public static TestSettings Bounds { get; } = new();
+
     public string Executable { get; } = executable;
 
     /// <summary>Gets when it was started, a timestamp of <see cref="Stopwatch"/>.</summary>
