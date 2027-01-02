@@ -248,6 +248,16 @@ public partial class TypeIdentityTest
         }
     }
 
+    // SPEC 15.3.6 Applications (DECISIONS Q203): two stated parts that both take what the argument holds give the callee's Origin nothing, and nothing else decides it here. Guard: refused before too.
+    [Theory]
+    [InlineData("i32", "5")]
+    [InlineData("Option<ref{#}/i32>", ".Some(y)")]
+    public void TwoStatedPartsThatTakeWhatItHoldsSayNothing(string part, string argument)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            argument,
+            HeldKind + $"func open<P is Kind>(r: ref/i32, y: ref/i32) -> i32\n    y outlives r\n    P.(Kind).Part{{r}} is {part.Replace("#", "r")}\n    P.(Kind).Part{{y}} is {part.Replace("#", "y")}\n    return P.count({argument})\npublic func main() => ()\n",
+            $"NoApplicableOverload_Kd: return P.count({argument})");
+
     [Fact]
     public void WhatAnArgumentHoldsIsReadAtRun()
     {

@@ -26,9 +26,9 @@ namespace Kimi.Compiler;
 //   with no evaluation open) and past ResolutionWorkLimit (IMPL A.4) no query runs: the part is kept unchecked and the resolution's
 //   outermost call, or the part whose check began it, is refused (ResolutionWorkLimit_Kd, RefusesResolution), never selected. A verdict
 //   is a function of that key only. SPEC 10.4 step 1's exception (an unbound slot takes the argument whole) and step 2's MetOpenSlot read the candidates' declared patterns and the pair at the comparison, never a stored verdict, so
-//   the key stays (part, E) at an open E too (Binding.OpenSlots: no owner is carried into a query).
-// - Prohibitions: no binding, record or node write; no reader decides a checked part's fit but through FitArgument; what an application of an associated
-//   Type stands for there (FitsStated) decides no applicability.
+//   the key is the same at an open E (Binding.OpenSlots: no owner is carried into a query).
+// - Prohibitions: no binding, record or node write; no reader decides a checked part's fit but through FitArgument. FitsStated, the reader outside the view,
+//   gives an Origin alone; the row's own fit at the part so fixed decides.
 public sealed partial class Binding
 {
     // IMPL A.4 (the owner's O-351 (a)): the distinct (part, expected Type) queries one outermost call's resolution may start.
