@@ -1,5 +1,5 @@
 # Publish the Windows x64 Release kimi.exe to artifacts/packages/kimi/win-x64/ and check it (Tatara B6b2): one file carrying Tatara,
-# linked from src/Tatara/build.ps1's objects and link.rsp on the static UCRT.
+# linked from src/Tatara/build.ps1's objects and link.rsp on the static UCRT, and the library's image of each target (library-image.ps1).
 # Requires the .NET SDK, Visual Studio's C++ x64 tools with the DIA SDK, and the pinned LLVM release archive, extracted: -LlvmRoot
 # (relative to the caller's location, as setup.ps1's), else artifacts/llvm or the caller's answer (toolchain.ps1's Get-KimiLlvmRoot).
 # Reads no toolchain root.
@@ -17,6 +17,7 @@ $output = Join-Path $repo 'artifacts/packages/kimi/win-x64'
 $objects = Join-Path $repo 'artifacts/packages/kimi/tatara'
 $verifyReport = Join-Path $repo 'artifacts/packages/kimi/verify.json'
 $hello = Join-Path $repo 'artifacts/packages/kimi/hello'
+$library = Join-Path $repo 'artifacts/packages/kimi/library'
 
 # NativeAOT's findvcvarsall.bat finds vswhere.exe by its path, but vcvarsall.bat runs it from PATH.
 $installer = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer'
@@ -27,7 +28,7 @@ try {
     # 1. The script's outputs start empty, so no earlier run's file reaches this run's link or checks: kimi.exe links every .obj in
     # the objects folder, which are then exactly build.ps1's objects of this run (one per checkout *.cpp, the list tatara.dll links);
     # the folder check sees this publish alone; the identity check reads this run's verify report; this run's Kimi.exe builds Hello.
-    foreach ($earlier in $objects, $output, $verifyReport, $hello) {
+    foreach ($earlier in $objects, $output, $verifyReport, $hello, $library) {
         if (Test-Path -LiteralPath $earlier) { Remove-Item -LiteralPath $earlier -Recurse -Force }
     }
 
@@ -45,7 +46,10 @@ try {
         throw "Kimi publish failed with exit code $LASTEXITCODE."
     }
 
-    # 4. The product: kimi.exe alone; on the static CRT with one allocator (no CRT DLL, no HeapAlloc or HeapFree import, read from
+    # 4. The library's images, of this link alone, become the file's resources; without them it is the same program, only slower.
+    & (Join-Path $PSScriptRoot 'library-image.ps1') -Exe (Join-Path $output 'Kimi.exe') -Work $library
+
+    # 5. The product: kimi.exe alone; on the static CRT with one allocator (no CRT DLL, no HeapAlloc or HeapFree import, read from
     # KERNEL32.dll's symbol lines); naming no package DLL the publish leaves out (KimiOneFile's list); its self-check passes and
     # reports the Tatara of this checkout; it builds docs/examples/Hello, whose program writes exactly its 14 bytes (Hello's README).
     $files = @(Get-ChildItem -LiteralPath $output -Force | ForEach-Object Name)

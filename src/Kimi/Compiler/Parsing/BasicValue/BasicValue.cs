@@ -18,6 +18,9 @@ public readonly struct BasicValue : IEquatable<BasicValue>
     private static readonly object I64Tag = new();
     private static readonly object F64Tag = new();
 
+    /// <summary>Gets the tags, each one object in a process, for the library's image.</summary>
+    internal static object[] Tags => [BoolTag, I64Tag, F64Tag];
+
     // null    : Invalid
     // BoolTag : Bool
     // I64Tag  : I64

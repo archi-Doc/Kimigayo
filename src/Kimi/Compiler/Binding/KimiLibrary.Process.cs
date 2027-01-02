@@ -40,12 +40,13 @@ public sealed partial class KimiLibrary
             "The Kimi library is not detached: its freeze compilation holds its documentation failures, hover anchors and syntax records (InternalInvariant; PLAN G949 Stage 2 U3).");
 
     /// <summary>Gets the process's library for a target (SPEC 22.1: a compiler-build constant over the language version, the embedded
-    /// sources and the target), frozen once by its first reader, or refused.</summary>
+    /// sources and the target), made once by its first reader: read from this file's image (<see cref="LibraryImage"/>), and frozen, or
+    /// refused, in a file without one.</summary>
     /// <param name="target">The target the reading compilation's Binding is made for; <see cref="TargetTriple.Invalid"/> is a key of its
     /// own.</param>
     /// <returns>The library, frozen or refused.</returns>
     internal static KimiLibrary Of(TargetTriple target)
-        => Process.GetOrAdd(target, static key => new(() => FreezeDefault(key), LazyThreadSafetyMode.ExecutionAndPublication)).Value;
+        => Process.GetOrAdd(target, static key => new(() => LibraryImage.Read(key) ?? FreezeDefault(key), LazyThreadSafetyMode.ExecutionAndPublication)).Value;
 
     /// <summary>Makes the freeze compilation of an unfrozen library: over an empty program, prepared with the target (none for
     /// <see cref="TargetTriple.Invalid"/>) and the project, with documentation and hover collection on. It is given the library made by the

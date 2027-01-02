@@ -10,6 +10,8 @@ global using Microsoft.Extensions.DependencyInjection;
 global using Tinyhand;
 using System.Runtime.InteropServices;
 using Kimi.Command;
+using Kimi.Compiler;
+using Kimi.Compiler.Target;
 using Kimi.Unit;
 
 namespace Kimi;
@@ -40,6 +42,12 @@ public partial class Program
 
     public static async Task Main(string[] args)
     {
+        if (args is ["library-image", var folder])
+        {
+            WriteLibraryImages(folder);
+            return;
+        }
+
         AppCloseHandler.Register(() =>
         {// Closing the console window or terminating the process.
             root?.RequestTermination(); // Send a termination signal to the root.
@@ -66,6 +74,19 @@ public partial class Program
         if (unit.Context.ServiceProvider.GetService<LogUnit>() is { } unitLogger)
         {
             await unitLogger.FlushAndTerminateAsync();
+        }
+    }
+
+    // The publish's own run of the file that it has just linked, no command of kimi's (scripts/library-image.ps1): each target's image of the
+    // library by the target's name, and a line of each that says whether this file froze the library or read it from the image that it carries.
+    private static void WriteLibraryImages(string folder)
+    {
+        foreach (var row in TargetProfile.Rows)
+        {
+            var target = TargetTriple.Parse(row.Target);
+            var image = CompilerThread.Run(target, static x => LibraryImage.Write(KimiLibrary.Of(x)));
+            File.WriteAllBytes(Path.Combine(folder, row.Target), image);
+            Console.WriteLine($"{row.Target}: {image.Length} bytes, {(LibraryImage.Carries(target) ? "read" : "frozen")}");
         }
     }
 
