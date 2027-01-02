@@ -16,13 +16,7 @@ public sealed class LspCodeActionTest : IDisposable
 
     private readonly string directory = Path.Combine(Path.GetTempPath(), "kimi-code-action-" + Guid.NewGuid().ToString("N"));
 
-    public void Dispose()
-    {
-        if (Directory.Exists(this.directory))
-        {
-            Directory.Delete(this.directory, true);
-        }
-    }
+    public void Dispose() => TestFolder.DeleteOnceLeft(this.directory);
 
     [Theory]
     [InlineData(Capabilities, true)]

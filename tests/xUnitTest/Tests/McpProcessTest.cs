@@ -20,21 +20,7 @@ public sealed partial class McpProcessTest : IDisposable
 
     public McpProcessTest() => Directory.CreateDirectory(this.directory);
 
-    // Under load a process's own folder is still held a moment behind its exit, by none that could be named: the next try has it.
-    public void Dispose()
-    {
-        for (var tries = 1; Directory.Exists(this.directory); tries++)
-        {
-            try
-            {
-                Directory.Delete(this.directory, true);
-            }
-            catch (IOException) when (tries < 100)
-            {
-                Thread.Sleep(10);
-            }
-        }
-    }
+    public void Dispose() => TestFolder.DeleteOnceLeft(this.directory);
 
     [Fact]
     public async Task TheProcessSaysWhatTheCommandsSay()

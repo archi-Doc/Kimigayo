@@ -69,6 +69,11 @@ public sealed class McpLateAnswerTest : IDisposable
         Assert.Equal("""{"jsonrpc":"2.0","id":7,"result":"late two"}""", (await client.ReceiveAsync()).GetRawText());
         this.go.Release(2);
         Assert.Equal(behind ? 3 : 1, (await client.AskAsync("stand")).GetProperty("id").GetInt32());
+        if (!behind)
+        {
+            Assert.Equal(3, (await client.ReceiveAsync()).GetProperty("id").GetInt32()); // So the turns before it are over.
+        }
+
         Assert.Equal(["late two"], this.formed);
         Assert.Equal(["stand", "late one", "late two"], this.work.Take(3));
     }

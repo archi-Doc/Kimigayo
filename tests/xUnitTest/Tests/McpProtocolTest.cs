@@ -313,14 +313,22 @@ public sealed class McpProtocolTest : IDisposable
     [Fact]
     public async Task AnIdInProgressIsRefused()
     {
-        await using var client = new McpTestClient(this.directory);
-        var line = client.Try().Replace("\"id\":1,", "\"id\":9007199254740991,", StringComparison.Ordinal);
-        await client.SendAsync(line, line);
+        using var go = new SemaphoreSlim(0);
+        await using var client = new McpTestClient(Answer);
+        var line = client.Request("stand").Replace("\"id\":1,", "\"id\":9007199254740991,", StringComparison.Ordinal);
+        await client.SendAsync(line, line); // The first one stands until the second one was read.
         var refused = await client.ReceiveAsync();
         Assert.Equal((9007199254740991, -32600), (refused.GetProperty("id").GetInt64(), Error(refused).GetProperty("code").GetInt32()));
+        go.Release(2);
         Assert.Equal(9007199254740991, (await client.ReceiveAsync()).GetProperty("id").GetInt64());
         await client.SendAsync(line);
-        McpTestClient.Read(await client.ReceiveAsync());
+        Assert.Equal("{}", (await client.ReceiveAsync()).GetProperty("result").GetRawText());
+
+        (string Json, Action? Sent) Answer(McpRequest request)
+        {
+            go.Wait(TestContext.Current.CancellationToken);
+            return ("{}", null);
+        }
     }
 
     // The end of the input is the end of the server, with 0: what was read before is answered first, in its order, and a part of a line is no request.
