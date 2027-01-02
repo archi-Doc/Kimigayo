@@ -40,7 +40,7 @@ public partial class KimiLibraryShapeTest
 
         Assert.Equal(sourced.Order(), declared.Keys.Order());
         Assert.Equal(declared.Count, declared.Values.Distinct().Count());
-        Assert.Equal((136, 153), (declared.Keys.Count(x => library.GetSymbol(x) is not null), declared.Count)); // R8-G1 G1-6: the members a C# reader names; G1-3b-2: Weak's; Platform's (SPEC 22.4.5); X86's frame and handler Contracts (OSF3b); Array.sort(by:)'s row (P3); Transferable and six iterators (G124); the three Weak operations of the `@` forms (Q-1751).
+        Assert.Equal((137, 154), (declared.Keys.Count(x => library.GetSymbol(x) is not null), declared.Count)); // R8-G1 G1-6: the members a C# reader names; G1-3b-2: Weak's; Platform's (SPEC 22.4.5); X86's frame and handler Contracts (OSF3b); Array.sort(by:)'s row (P3); Transferable and six iterators (G124); the three Weak operations of the `@` forms (Q-1751); Comparison.compare.
     }
 
     // Row L3: `#Intrinsic("Name")` names an IntrinsicId member, the Definition the registration gives the declaration's symbol;
@@ -102,7 +102,7 @@ public partial class KimiLibraryShapeTest
             }
         }
 
-        Assert.Equal(34, rows); // Array.sort(by:)'s at P3.
+        Assert.Equal(35, rows); // Array.sort(by:)'s at P3; Comparison.compare's.
     }
 
     // Row L5: the functions carrying `#CallerLocation` (SPEC 22.5.1) are exactly the registered symbols, named or not (R8-G1 G1-6), whose

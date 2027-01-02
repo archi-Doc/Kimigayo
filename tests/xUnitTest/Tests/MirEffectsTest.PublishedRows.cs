@@ -57,7 +57,7 @@ public sealed partial class MirEffectsTest
         }
 
         Assert.Equal([AppendAllDropsItsEmptiedSource], outside);
-        Assert.Equal(34, bodies); // Utf8Writer.write's FormatsValue row joined at R8-W1b-4, Text.toString's and tryFormat's Formats rows at W1c-2, Array.sort(by:)'s at P3.
+        Assert.Equal(35, bodies); // Utf8Writer.write's FormatsValue row joined at R8-W1b-4, Text.toString's and tryFormat's Formats rows at W1c-2, Array.sort(by:)'s at P3, then Comparison.compare.
 
         void Check(string name, BindingSymbol operation, MirBody body)
         {
