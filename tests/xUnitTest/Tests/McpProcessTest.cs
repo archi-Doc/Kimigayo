@@ -441,6 +441,29 @@ public sealed partial class McpProcessTest : IDisposable
         async Task<string> Editor(int call) => (await Try(server, call, "{\"project\":\"App\"}")).GetProperty("state").GetProperty("editor").GetRawText();
     }
 
+    // Who looks by a pipe whether the server works has written all and closed the input before the first answer: each request is answered, in its order. On a full machine a new process
+    // may need longer for both than the server's patience; then it is tried again.
+    [Fact]
+    public async Task WhatAPipeSentIsAnsweredBehindItsEnd()
+    {
+        int[] answered;
+        var tried = Stopwatch.StartNew();
+        do
+        {
+            using var server = this.Start("csp", "--Mcp");
+            var error = server.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+            await server.StandardInput.WriteAsync("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}\n");
+            server.StandardInput.Close();
+            var answers = (await server.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken)).Split('\n');
+            await server.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken);
+            Assert.Equal((0, string.Empty), (server.ExitCode, await error));
+            answered = [.. answers[..^1].Select(static x => JsonElement.Parse(x)).Where(static x => x.TryGetProperty("result", out _)).Select(static x => x.GetProperty("id").GetInt32())];
+            Assert.Equal(new[] { 1, 2 }.Take(answered.Length), answered);
+        }
+        while (answered.Length < 2 && tried.Elapsed < LspTestClient.Patience);
+        Assert.Equal(2, answered.Length);
+    }
+
     // The option takes no value and no input stands beside it: a wrong word ends the command before anything is served.
     [Theory]
     [InlineData("--Mcp", "true")]

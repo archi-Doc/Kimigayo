@@ -309,6 +309,34 @@ public sealed partial class McpRunTest : IDisposable
         Assert.Equal((anew.Id, "Ran", true), Says(await site.Client.ReceiveAsync()));
     }
 
+    // As the input ends a run is stopped at once, though the worker stands, and none is answered: nothing of the user's begins for somebody who has gone. What was read behind it is answered.
+    [Fact]
+    public async Task TheEndOfTheInputStopsEachRunAndTheWorkerGoesOn()
+    {
+        Assert.SkipUnless(TargetProfile.Host == TargetProfile.Windows, NotHere);
+        var (folder, host) = (this.Folder("App"), new StepHost(this.Folder("App.runs")));
+        File.WriteAllText(Path.Combine(folder, "App.kimiproj"), Settings);
+        File.WriteAllText(Path.Combine(folder, "main.kimi"), Works);
+        await using var protocol = new McpProtocol(folder, host: host);
+        await using var client = new McpTestClient(protocol, patience: LspTestClient.Patience);
+        await client.SendAsync(Run(false));
+        await host.Pass("checking");
+        await host.At("building");
+        host.IsDeaf = true;
+        await client.SendAsync(Run(true), client.Request("tools/list"));
+        var turn = await host.At("checking"); // The worker stands in it.
+        client.EndInput();
+        Assert.Equal(RunEnd.Stopped, (await End(1)).Result!.End);
+        turn.Go();
+        Assert.Equal(3, (await client.ReceiveAsync()).GetProperty("id").GetInt32());
+        Assert.Equal(0, await client.Server.WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken));
+        Assert.Equal(RunEnd.Stopped, (await End(2)).Result!.End);
+
+        string Run(bool debug) => client.Request("tools/call", $"\"name\":\"run\",\"arguments\":{{\"kind\":\"test\",\"debug\":{(debug ? "true" : "false")}}}");
+
+        Task<ExecutionEnd> End(int count) => protocol.Executions.Find($"{protocol.Executions.Server}-{count}")!.End.WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken);
+    }
+
     // With the real host: a test that never ends, and the end of the input. No process of ours is left, and no folder.
     [Fact]
     public async Task TheEndOfTheInputEndsTheProcesses()

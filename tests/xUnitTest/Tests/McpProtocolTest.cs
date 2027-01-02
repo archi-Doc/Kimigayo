@@ -218,7 +218,7 @@ public sealed class McpProtocolTest : IDisposable
     }
 
     // The last word on a request is the gate's: a cancellation that comes before the answer is sent is in time, whatever its work saw of it. What is answered is
-    // remembered, and nothing else is; a defect of an answer is told and ends nothing; and the end of the input leaves a running request unanswered.
+    // remembered, and nothing else is; a defect of an answer is told and ends nothing; and the end of the input leaves a request unanswered that runs longer than the server's patience.
     [Fact]
     public async Task ARequestIsEitherAnsweredAndRememberedOrNeither()
     {
@@ -323,24 +323,71 @@ public sealed class McpProtocolTest : IDisposable
         McpTestClient.Read(await client.ReceiveAsync());
     }
 
-    // The end of the input is the end of the server: with 0, without the answer of a check that runs and of what waits behind it, and never with a part of a line.
+    // The end of the input is the end of the server, with 0: what was read before is answered first, in its order, and a part of a line is no request.
     [Fact]
     public async Task TheEndOfTheInputEndsTheServer()
     {
         using var output = new MemoryStream();
-        var client = new McpTestClient(this.directory);
-        var request = string.Concat(Enumerable.Range(0, 200).Select(_ => client.Try() + "\n"));
-        await client.DisposeAsync();
-        var ended = new McpServer(output, new McpProtocol(this.directory).Answer).Run(new MemoryStream(Encoding.UTF8.GetBytes(request + client.Try())), TestContext.Current.CancellationToken);
+        await using var client = new McpTestClient(this.directory);
+        var requests = string.Concat(Enumerable.Range(1, 20).Select(x => (x % 2 == 0 ? client.Try() : client.Request("tools/list")) + "\n"));
+        var ended = new McpServer(output, new McpProtocol(this.directory).Answer) { Patience = LspTestClient.Patience }.Run(new MemoryStream(Encoding.UTF8.GetBytes(requests + client.Try())), TestContext.Current.CancellationToken);
         Assert.Equal(0, await ended.WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken));
-        var written = Encoding.UTF8.GetString(output.ToArray());
-        await Task.Delay(200, TestContext.Current.CancellationToken);
-        Assert.Equal(written.Length, output.Length == 0 ? 0 : Encoding.UTF8.GetCharCount(output.ToArray()));
-        Assert.True(written.Length == 0 || written.EndsWith('\n'));
-        Assert.True(written.Count(static x => x == '\n') < 200);
+        var answers = Encoding.UTF8.GetString(output.ToArray()).Split('\n');
+        Assert.Equal(Enumerable.Range(1, 20), answers[..^1].Select(static x => JsonElement.Parse(x)).Where(static x => x.TryGetProperty("result", out _)).Select(static x => x.GetProperty("id").GetInt32()));
+        Assert.Empty(answers[^1]);
     }
 
-    // A client that is gone ends the server as the end of the input does; the host's token gives the command's 130.
+    // An apply that was read is done behind the end of the input, and answered, though it waits for a check. Where the check takes longer than the server's patience neither is
+    // answered, and the apply never begins.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AnApplyBehindTheEndOfTheInputIsDoneOrNeverBegins(bool inTime)
+    {
+        using var entered = new SemaphoreSlim(0);
+        using var go = new SemaphoreSlim(0);
+        using var seen = new SemaphoreSlim(0);
+        var token = TestContext.Current.CancellationToken;
+        var (protocol, file) = (new McpProtocol(this.directory), Path.Combine(this.directory, "main.kimi"));
+        await using var client = new McpTestClient(Answer, beside: x => x.Method == "last" ? new(() => seen.Release(), Task.Delay(Timeout.Infinite, token), static () => "{}") : null, patience: inTime ? LspTestClient.Patience : TimeSpan.Zero, stopBeside: () => seen.Release());
+        var state = (await client.TryAsync()).Json.GetProperty("state").GetProperty("number").GetString();
+        var candidate = (await client.TryAsync(new { @base = state, edits = new[] { new[] { new { document = "main.kimi", quote = "=> 1", @new = "=> 2" } } } })).Json;
+        await client.SendAsync(client.Request("stand"), client.Apply(candidate.GetProperty("apply")), client.Request("last"));
+        Assert.True(await entered.WaitAsync(LspTestClient.Patience, token));
+        client.EndInput();
+        Assert.True(await seen.WaitAsync(LspTestClient.Patience, token)); // The end of the input.
+        if (!inTime)
+        {
+            Assert.Equal(0, await client.Server.WaitAsync(LspTestClient.Patience, token));
+        }
+
+        go.Release();
+        Assert.True(await seen.WaitAsync(LspTestClient.Patience, token)); // The worker is behind the apply.
+        if (inTime)
+        {
+            Assert.Equal(3, (await client.ReceiveAsync()).GetProperty("id").GetInt32());
+            Assert.Equal("Applied", McpTestClient.Read(await client.ReceiveAsync(), "apply").Json.GetProperty("applied").GetString());
+            Assert.Equal(0, await client.Server.WaitAsync(LspTestClient.Patience, token));
+        }
+
+        client.EndOutput();
+        await Assert.ThrowsAnyAsync<Exception>(client.ReceiveAsync);
+        Assert.Equal($"func one() -> i32 => {(inTime ? 2 : 1)}\n", File.ReadAllText(file));
+
+        (string Json, Action? Sent) Answer(McpRequest request)
+        {
+            if (request.Method != "stand")
+            {
+                return protocol.Answer(request);
+            }
+
+            entered.Release();
+            go.Wait(token);
+            return ("{}", null);
+        }
+    }
+
+    // A client that is gone ends the server at once, and so does the host's token, with the command's 130: also behind the end of the input, whatever the server's patience is.
     [Fact]
     public async Task ABrokenOutputAndATokenEndTheServer()
     {
@@ -353,6 +400,40 @@ public sealed class McpProtocolTest : IDisposable
         await AssertGoesOn(client);
         client.Cancel();
         Assert.Equal(130, await client.Server.WaitAsync(LspTestClient.Patience, token));
+
+        var ending = new MemoryStream("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}\n"u8.ToArray());
+        Assert.Equal(0, await new McpServer(new BrokenStream(), new McpProtocol(this.directory).Answer) { Patience = Timeout.InfiniteTimeSpan }.Run(ending, token).WaitAsync(LspTestClient.Patience, token));
+        using var ended = new SemaphoreSlim(0);
+        using var go = new SemaphoreSlim(0);
+        var patient = new McpTestClient(
+            _ =>
+            {
+                go.Wait(token);
+                return ("{}", null);
+            },
+            patience: Timeout.InfiniteTimeSpan,
+            stopBeside: () => ended.Release());
+        await patient.SendAsync(patient.Request("stand"));
+        patient.EndInput();
+        Assert.True(await ended.WaitAsync(LspTestClient.Patience, token));
+        Assert.False(patient.Server.IsCompleted);
+        patient.Cancel();
+        Assert.Equal(130, await patient.Server.WaitAsync(LspTestClient.Patience, token));
+        go.Release();
+    }
+
+    // A client that closes its end and reads nothing, so that an answer cannot be sent, keeps no process.
+    [Fact]
+    public async Task AnAnswerThatNobodyReadsKeepsNoServer()
+    {
+        var (input, token) = (new System.IO.Pipelines.Pipe(), TestContext.Current.CancellationToken);
+        using var output = new StandingStream();
+        var server = new McpServer(output, static _ => ("{}", null)) { Patience = TimeSpan.Zero }.Run(input.Reader.AsStream(), token);
+        await input.Writer.WriteAsync("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"a\"}\n"u8.ToArray(), token);
+        Assert.True(await output.Entered.WaitAsync(LspTestClient.Patience, token));
+        input.Writer.Complete();
+        Assert.Equal(0, await server.WaitAsync(LspTestClient.Patience, token));
+        output.Go.Release();
     }
 
     [Fact]
@@ -439,6 +520,20 @@ public sealed class McpProtocolTest : IDisposable
 
             Assert.True(JsonNode.DeepEquals(file, published));
             Assert.All(Regex.Matches(schema.GetRawText(), "#/\\$defs/(\\w+)"), x => Assert.Equal(JsonValueKind.Object, schema.GetProperty("$defs").GetProperty(x.Groups[1].Value).ValueKind));
+        }
+    }
+
+    // A pipe that is full.
+    private sealed class StandingStream : MemoryStream
+    {
+        public SemaphoreSlim Entered { get; } = new(0);
+
+        public SemaphoreSlim Go { get; } = new(0);
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            this.Entered.Release();
+            this.Go.Wait();
         }
     }
 
