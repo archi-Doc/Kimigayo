@@ -48,7 +48,7 @@ public sealed record CheckDocument(string Schema, string Compiler, CheckOutcome 
 /// <param name="TestPresence">The test presence.</param>
 /// <param name="Sources">The source table of this result's records.</param>
 /// <param name="Inputs">Every file whose content the check read, in Unicode scalar order of the paths, of an accepted result too. A listing and a file
-/// that is absent or could not be read have no content.</param>
+/// that is absent or could not be read have no content, and an open text that UTF-8 cannot hold is no file's: a record names it.</param>
 /// <param name="Diagnostics">The records in result order.</param>
 public sealed record CheckUnitResult(CheckUnitDescription Unit, CheckOutcome Outcome, bool Accepted, TestPresence TestPresence, CheckSourceEntry[] Sources, CheckInputEntry[] Inputs, CheckDiagnostic[] Diagnostics)
 {
@@ -66,9 +66,8 @@ public sealed record CheckUnitResult(CheckUnitDescription Unit, CheckOutcome Out
         var read = new List<CheckInputEntry>();
         foreach (var (key, state) in inputs)
         {
-            if (state?.Content is { } content)
+            if (state?.Content?.Digest is { } digest)
             {
-                var digest = content.Digest ?? throw new InvalidOperationException($"'{key}' was checked with a text that no file holds.");
                 read.Add(new(key.Identity.Value, digest));
             }
         }

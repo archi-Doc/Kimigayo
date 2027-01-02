@@ -73,9 +73,9 @@ internal sealed record SnapshotCheck(CheckDocument Document, string[] Targets, T
 }
 
 /// <summary>
-/// One project's state for a client that asks (SPEC 23.5): the Snapshot last taken from the disk, which is Current, the Snapshots that its window
+/// One project's state for a client that asks (SPEC 23.5): the Snapshot last taken, which is Current, the Snapshots that its window
 /// holds, and the results of their units. <see cref="Workspace"/> owns what an editor's server knows, open documents and what is watched; the two
-/// hold no fact in common. One thread at a time asks.
+/// share what one turn gives (<see cref="Workspace.Give"/>). One thread at a time asks.
 /// </summary>
 /// <param name="input">The project file, or the lone <c>.kimi</c> of an implicit project.</param>
 internal sealed class Session(SourceIdentity input)
@@ -98,25 +98,34 @@ internal sealed class Session(SourceIdentity input)
     /// <param name="state">Its state; null where the state does not speak of it.</param>
     /// <returns>Whether it surely does.</returns>
     public static bool Stands(SourceIdentity file, InputState? state)
-    {
-        var standing = DiskReader.Open(file.Value, static x => new FileStream(x, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), out var opened);
-        opened?.Dispose();
-        return standing.SameDocument(state);
-    }
+        => DiskReader.ReadShared(file.Value).SameDocument(state);
 
-    /// <summary>Reads every input anew from the disk and makes that state Current.</summary>
+    /// <summary>Reads every input anew and makes that state Current.</summary>
+    /// <param name="observe">Observes an input, an open document over its file (<see cref="EditorInputs.Read"/>); null for the disk.</param>
     /// <returns>Current: the kept Snapshot with these inputs, or a new one, in which an unchanged input keeps the state of the last Current.</returns>
-    public Snapshot Take()
+    public Snapshot Take(Func<InputKey, InputState>? observe = null)
     {
+        observe ??= DiskReader.Read;
         var last = this.current;
         var taken = Snapshot.Close(this.kimigayo, input, key =>
         {
-            var state = DiskReader.Read(key);
+            var state = observe(key);
             return last?.States.GetValueOrDefault(key) is { } before && before.SameIdentity(state) ? before : state;
         });
         this.current = this.KeptOr(taken);
         this.Forget();
         return this.current;
+    }
+
+    /// <summary>Takes the watch's results over, each that a kept Snapshot gives and for which none stands there: then its unit is not checked again (settled design 3.7). What it read
+    /// decides, never the Snapshot that it names, which may hold a text that no result has read (DECISIONS CS-M26).</summary>
+    /// <param name="results">The results of this project's units (<see cref="EditorState.Results"/>).</param>
+    public void TakeOver(IEnumerable<UnitResult> results)
+    {
+        foreach (var unit in results.Select(static x => x.Checked).Where(x => this.Kept.Any(y => y.Gives(x.Inputs) && this.Standing(y, x.Target, x.Mode, x.Debug) is null)))
+        {
+            this.Record(unit);
+        }
     }
 
     /// <summary>Makes a candidate: the Snapshot that the disk would give if it held a state's files with edits made to them. Nothing is written, and nothing is

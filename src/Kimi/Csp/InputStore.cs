@@ -75,18 +75,19 @@ internal sealed class InputEntry
     /// <summary>Gets the items that recorded this input.</summary>
     public List<DerivedItem> Dependents { get; } = [];
 
-    /// <summary>Tells whether an open document's text is the one that its file held when the two were last the same: a file that is otherwise was then written by somebody else,
-    /// and nobody typed. Wrong, until the two are the same again, where no run looked between two writings of the file, by whomever, or between a saving and its taking back.</summary>
+    /// <summary>Gives <see cref="Agreed"/> behind a comparison of an open document's text with the file as it is known. Where the document has that text still, nobody typed in it, and
+    /// a file that is otherwise was written by somebody else. Wrong, until the two are the same again, where no run looked between two writings of the file, by whomever, or between a
+    /// saving and its taking back.</summary>
     /// <param name="open">The document's text; null where it is not known.</param>
-    /// <returns><see langword="true"/> when it is.</returns>
-    public bool IsFiles(string? open)
+    /// <returns>The text, or null where the two never were the same.</returns>
+    public string? AgreedWith(string? open)
     {
         if (!ReferenceEquals(this.File, this.Agreed) && SourceContent.SameLines(open, this.File))
         {
             this.File = this.Agreed = open;
         }
 
-        return open is not null && open == this.Agreed;
+        return this.Agreed;
     }
 }
 

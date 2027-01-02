@@ -28,7 +28,8 @@ internal enum DocumentRole : byte
 /// <param name="Role">The role.</param>
 /// <param name="LastEvent">The number of its last event.</param>
 /// <param name="Text">Its text; null where it is not known (<see cref="Workspace.OpenDocument.Desynchronized"/>).</param>
-internal readonly record struct OpenDocumentView(SourceIdentity Identity, DocumentRole Role, long LastEvent, string? Text)
+/// <param name="Agreed">The text in which it and its file were last the same (<see cref="InputEntry.AgreedWith"/>).</param>
+internal readonly record struct OpenDocumentView(SourceIdentity Identity, DocumentRole Role, long LastEvent, string? Text, string? Agreed)
 {
     /// <summary>Lays the document over its file: the editor's text with the file's byte order mark counts (SPEC 23.4), and never the file's text where the editor's is not known.</summary>
     /// <param name="file">The file's state as it is read now, or the document's own former one where the file stands as it was then.</param>
@@ -75,6 +76,8 @@ internal sealed record CheckStart
     public required Action<object> Post { get; init; }
 
     public required Kimigayo Kimigayo { get; init; }
+
+    public required bool Debug { get; init; }
 
     public required Func<StoreSnapshot, CheckInputs, UnitPlan, CheckInputSource, CancellationToken, CheckOutput> Runner { get; init; }
 
@@ -469,7 +472,7 @@ internal sealed class WorkspaceCheck
                 foreach (var key in existing)
                 {
                     required.Add(key);
-                    plans.Add(new(key, item, path, key.Kind == UnitKind.Test ? CheckMode.Test : CheckMode.Product, []));
+                    plans.Add(new(key, item, path, key.Mode, []));
                 }
 
                 if (existing.Length == 0 && choice is not null)
@@ -665,6 +668,7 @@ internal sealed class WorkspaceCheck
         var result = new UnitResult
         {
             Key = plan.Key,
+            Debug = this.start.Debug,
             Output = output,
             Snapshot = state ??= Snapshot.Close(this.start.Kimigayo, plan.Key.Owner, inputs.ReadAtBase),
             View = this.start.Place(output, source.Sources, plan.Display),

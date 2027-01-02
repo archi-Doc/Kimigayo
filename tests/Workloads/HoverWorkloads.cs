@@ -122,6 +122,7 @@ internal sealed class HoverSessionWorkload : IDisposable
             var result = new UnitResult
             {
                 Key = participant.Key,
+                Debug = false,
                 Output = new(CheckOutcome.Completed, true, TestPresence.No, DiagnosticResult.Empty) { Hover = new([]) { Documents = new Dictionary<SourceIdentity, HoverDocument> { [HoverWorkloads.Source] = participant.Document } } },
                 Snapshot = Snapshot.Close(Kimigayo.CreateSilent(), owner, DiskReader.Read),
                 View = new PlacedResult([], []),
