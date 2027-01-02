@@ -2259,3 +2259,5 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G1828** read, not run: `git grep` on 6ddef3ba1: `FailedWellFormedness` is gone, and the row itself says "No program is known".
   - **G753** read, not run: no defect: what a ymm write costs on this host, "the listed sites need no change"; VERIFICATION keeps it in a sentence.
   - **G754** read, not run: no defect: how single-CPU rounds scatter on this host; VERIFICATION keeps it in a sentence.
+  - **G4450** (a tool's, no harm: `kimi csp --Mcp` answered nothing where its input ended at once, so that a try by a shell pipe showed nothing) by Q-2025 (W-804, DECISIONS CS-M33).
+  - **G4359** (a test that an Abort ended could be told as `crash`) by Q-1999 (W-804, DECISIONS CS-M32): its worker names the end of a case behind the end of its result channel; seen red by a test without the rule.

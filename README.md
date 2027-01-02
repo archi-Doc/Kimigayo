@@ -129,7 +129,7 @@ The [UTF-8 formatting example](docs/examples/Utf8Formatting/README.md) covers ow
 
 ### Let an AI agent check and change your project
 
-An AI agent, such as Claude Code, can ask `kimi csp --Mcp` what your project declares, have a change checked before it is in any file, write it, and run your tests. For Claude Code, run this once in the folder where you start it:
+An AI agent, such as Claude Code, can ask `kimi csp --Mcp` what your project declares, have a change checked before it is in any file, write it, and run your tests or your program. For Claude Code, run this once in the folder where you start it:
 
 ```text
 claude mcp add kimi "--" kimi csp --Mcp
