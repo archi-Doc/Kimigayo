@@ -416,7 +416,7 @@ public sealed partial class McpLookTest : IDisposable
     [InlineData("""{"section":"7.5","want":"outline"}""", "BadArgument", "section", "\"section\" goes with \"want\":\"guide\"")]
     [InlineData("""{"section":"7.5","place":{"declaration":"Box"}}""", "BadArgument", "place", "of no project")]
     [InlineData("""{"want":"guide","start":"outline:1"}""", "StartPastTheEnd", "start", "outline")]
-    [InlineData("""{"want":"guide","start":"sections:99"}""", "StartPastTheEnd", "start", "36 entries")]
+    [InlineData("""{"want":"guide","start":"sections:99"}""", "StartPastTheEnd", "start", "§ entries")]
     [InlineData("""{"want":"tests","place":{"declaration":"Box"}}""", "BadArgument", "place", "The list of tests is of the whole project: narrow it with \"name\".")]
     [InlineData("""{"want":"tests","detail":"full"}""", "BadArgument", "detail", "of the whole project")]
     [InlineData("""{"want":"tests","section":"7.5","name":"x"}""", "BadArgument", "section", "of the whole project")]
@@ -430,7 +430,7 @@ public sealed partial class McpLookTest : IDisposable
         var number = (await client.LookAsync()).Json.GetProperty("state").GetProperty("number").GetString()!;
         var (json, text) = await client.LookAsync(JsonElement.Parse(asked.Replace("#", number, StringComparison.Ordinal)));
         Assert.Equal(("InvalidRequest", reason, argument), (json.GetProperty("failure").GetString(), json.GetProperty("reason").GetString(), json.GetProperty("argument").GetString()));
-        Assert.Contains(said, json.GetProperty("message").GetString(), StringComparison.Ordinal);
+        Assert.Contains(said.Replace("§", $"{Guide.Contents.Count}", StringComparison.Ordinal), json.GetProperty("message").GetString(), StringComparison.Ordinal);
         Assert.Contains("Nothing is shown.", text, StringComparison.Ordinal);
     }
 
@@ -883,8 +883,8 @@ public sealed partial class McpLookTest : IDisposable
             For a section call look with {"want":"guide","section":"7.5"}, SPEC's by its number, or {"want":"guide","section":"GUIDE 4"}.
             This compiler does not hold the other documents that they name: IMPL, which has chapters 20 and 21 and Appendix A, LIBRARY, STATUS and STYLE. What the library offers, look shows with {"place":{"module":"Kimi"}}.
 
-            SECTIONS (36):
-            GUIDE Kimigayo Coding Guide (10 inside)
+            SECTIONS ({{{Guide.Contents.Count}}}):
+            GUIDE Kimigayo Coding Guide ({{{GuideTest.Chapters.Count}}} inside)
             GUIDE 1 Source and programs
 
             """.ReplaceLineEndings("\n"),
