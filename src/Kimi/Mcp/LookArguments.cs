@@ -2,6 +2,7 @@
 
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Kimi.Checking;
 using Kimi.Csp;
 using Kimi.Diagnostics;
 
@@ -23,6 +24,12 @@ internal sealed record LookPlace(string? Document = null, string? Declaration = 
     /// <summary>Gets the part, by default the whole.</summary>
     [JsonIgnore]
     public DeclarationPart PartOf => this.Part is null ? DeclarationPart.Whole : (DeclarationPart)Array.IndexOf(WrittenEdit.Parts, this.Part);
+
+    /// <summary>Gets a value indicating whether its own words name the library, which is there without a project: as the module, by a document of it, or by a name that begins with the
+    /// library's.</summary>
+    [JsonIgnore]
+    public bool IsOfLibrary => this.Module == WrittenProject.Library ||
+        (this.Document is { } source ? source.StartsWith(SourceIdentity.BuiltInPrefix, StringComparison.Ordinal) : this.Declaration is { } name && WrittenModule.FirstOf(name) == WrittenProject.Library);
 
     /// <summary>Reads a place.</summary>
     /// <param name="given">The argument.</param>
@@ -115,7 +122,7 @@ internal sealed record LookArguments(string? Project = null, string? Target = nu
             { Want: Tests } when read is not { Place: null, Detail: null, Section: null } => throw Bad(read.Place is not null ? "place" : read.Detail is not null ? "detail" : "section", "The list of tests is of the whole project: narrow it with \"name\"."),
             { Want: Guide } or { Want: null, Section: not null } when read is { Place: null, Name: null, Detail: null } => read with { Want = Guide },
             { Want: Guide } or { Section: not null } => throw Bad(read.Want is not (null or Guide) ? "section" : read.Place is not null ? "place" : read.Name is not null ? "name" : "detail", "The guide is of no project: \"section\" goes with \"want\":\"guide\", and both without \"place\", \"name\" and \"detail\"."),
-            { Start: not null, At: null } => throw Bad("start", "\"start\" goes on in an earlier answer, so it needs that answer's state in \"at\"."),
+            { Start: not null, At: null, Place: not { IsOfLibrary: true } } => throw Bad("start", "\"start\" goes on in an earlier answer, so it needs that answer's state in \"at\"."),
             { Want: Tests } => read,
             { Want: Text, Place: null or { Module: not null } } => throw Bad("want", "A text is that of a document, a declaration or a quotation: name it in \"place\"."),
             { Want: Outline, Place: { Part: not null } or { Quote: not null } } => throw Bad("want", "An outline is of the project, a module, a document or a whole declaration: leave out \"part\" and \"quote\", or ask for the text."),

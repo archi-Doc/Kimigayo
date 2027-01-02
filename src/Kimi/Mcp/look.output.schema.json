@@ -7,7 +7,10 @@
   "else": { "if": { "required": ["kimi"] }, "then": { "$ref": "#/$defs/guide" }, "else": { "$ref": "#/$defs/look" } },
   "$defs": {
     "look": {
-      "required": ["checked", "answer", "state", "project", "debug"],
+      "required": ["checked"],
+      "if": { "required": ["noProjectIn"] },
+      "then": { "required": ["target", "place"] },
+      "else": { "required": ["answer", "state", "project", "debug"] },
       "additionalProperties": false,
       "properties": {
         "part": { "$ref": "#/$defs/part" },
@@ -15,6 +18,7 @@
         "answer": { "$ref": "#/$defs/answer" },
         "state": { "$ref": "#/$defs/state" },
         "project": { "type": "string", "description": "The full path. Files below its folder are named from there, others by their full path." },
+        "noProjectIn": { "type": "string", "description": "In place of answer, state, project and debug: the folder, in which no project stands; those below it were not searched. What is shown is the library's, as a project for target sees it, and of no state: nothing of it can be named as at or base, and the request for the rest needs no at." },
         "target": { "type": "string", "description": "Absent where no target could be selected." },
         "debug": { "type": "boolean" },
         "released": { "$ref": "#/$defs/states", "description": "States that are not kept any more." },
@@ -105,7 +109,7 @@
       "properties": {
         "part": { "$ref": "#/$defs/part" },
         "kimi": { "type": "string", "description": "The version of the compiler, whose own guide and specification (SPEC) these are. Where GUIDE and SPEC differ, SPEC holds." },
-        "asked": { "type": "string", "description": "What was asked for, where it means no single section; sections are those that may be meant. IMPL, which has chapters 20 and 21 and Appendix A, LIBRARY, STATUS and STYLE are not in the compiler; what the library offers look shows, for a project, with {\"place\":{\"module\":\"Kimi\"}}." },
+        "asked": { "type": "string", "description": "What was asked for, where it means no single section; sections are those that may be meant. IMPL, which has chapters 20 and 21 and Appendix A, LIBRARY, STATUS and STYLE are not in the compiler; what the library offers, look shows with {\"place\":{\"module\":\"Kimi\"}}." },
         "section": { "$ref": "#/$defs/section" },
         "text": {
           "description": "The lines of the section, Markdown, its heading first; those of the sections inside it, too, where all of it fits one answer.",
