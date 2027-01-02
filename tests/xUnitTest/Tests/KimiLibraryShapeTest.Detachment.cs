@@ -15,12 +15,17 @@ namespace XunitTest;
 // the freeze compilation the test holds: S1-1's rules hold there unchanged (no fail-before: S1-1's B1 and freeze made them).
 public partial class KimiLibraryShapeTest
 {
+    /// <summary>Gets the targets.</summary>
+    public static TheoryData<string> Targets => [.. TargetProfile.Rows.Select(static x => x.Target)];
+
     // s7: after Freeze no frozen object names the freeze compilation (it is collected); a library node's compilation and collection, and
     // the module's, are the internal-invariant form; no documentation source has an owner; the hover anchors and syntax list are data.
-    [Fact]
-    public void AFrozenLibraryNamesNoCompilation()
+    // Of each target, since a file that `#if windows` excludes whole has one node, its directive's, which kept the compilation (Q-2037).
+    [Theory]
+    [MemberData(nameof(Targets))]
+    public void AFrozenLibraryNamesNoCompilation(string target)
     {
-        var (library, freeze) = FrozenAndForgotten();
+        var (library, freeze) = FrozenAndForgotten(TargetTriple.Parse(target));
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();
@@ -84,27 +89,41 @@ public partial class KimiLibraryShapeTest
         Assert.Equal(negations, constraints.Select(static x => x.Negation));
     }
 
-    // N1 (B's ruling 45; P-d's walk as a row): every object the frozen library's fields reach (an array element by element; a string, a
-    // primitive, a Type or another reflection object ends a path) is none of a compilation's stores: no Compilation, Binding, TyCtxt,
+    // N1 (B's ruling 45; P-d's walk as a row): every object the frozen library's fields reach (Reached) is none of a compilation's stores: no Compilation, Binding, TyCtxt,
     // DiagnosticOwner or DiagnosticCollection, so the compilations that read the library (U3) share no mutable store through it.
-    [Fact]
-    public void AFrozenLibraryReachesNoCompilationStore()
+    [Theory]
+    [MemberData(nameof(Targets))]
+    public void AFrozenLibraryReachesNoCompilationStore(string target)
     {
-        var library = KimiLibrary.Freeze(Unfrozen(TargetTriple.Parse(TargetProfile.Windows.Target), debugAndSetting: false));
+        var library = KimiLibrary.Freeze(Unfrozen(TargetTriple.Parse(target), debugAndSetting: false));
         Type[] stores = [typeof(Compilation), typeof(Binding), typeof(TyCtxt), typeof(Kimi.Diagnostics.DiagnosticOwner), typeof(Kimi.Diagnostics.DiagnosticCollection)];
+        var reached = Reached([library], IsStore);
+        Assert.Contains(library.Kotonoha.RootKoto, reached);
+        Assert.Empty(reached.Where(IsStore).Select(static x => x.GetType().Name));
+
+        bool IsStore(object item) => Array.Exists(stores, x => x.IsInstanceOfType(item));
+    }
+
+    // Every object that the fields of `roots` reach, themselves included: an array element by element; a string, a primitive, a Type or another
+    // reflection object is none, and no path goes on from an object that `ends` holds of.
+    private static HashSet<object> Reached(IEnumerable<object?> roots, Func<object, bool> ends)
+    {
         var fields = new Dictionary<Type, FieldInfo[]>();
         var seen = new HashSet<object>(ReferenceEqualityComparer.Instance);
         var pending = new Stack<object>();
-        var reached = new List<string>();
-        Push(library);
+        foreach (var root in roots)
+        {
+            Push(root);
+        }
+
         while (pending.TryPop(out var item))
         {
-            var type = item.GetType();
-            if (Array.Exists(stores, x => x.IsAssignableFrom(type)))
+            if (ends(item))
             {
-                reached.Add(type.Name);
+                continue;
             }
-            else if (item is Array array)
+
+            if (item is Array array)
             {
                 foreach (var element in array)
                 {
@@ -113,15 +132,14 @@ public partial class KimiLibraryShapeTest
             }
             else
             {
-                foreach (var field in Fields(type))
+                foreach (var field in Fields(item.GetType()))
                 {
                     Push(field.GetValue(item));
                 }
             }
         }
 
-        Assert.Contains(library.Kotonoha.RootKoto, seen);
-        Assert.Empty(reached);
+        return seen;
 
         void Push(object? value)
         {
@@ -353,9 +371,9 @@ public partial class KimiLibraryShapeTest
 
     // A frozen library whose freeze compilation only a weak reference names (the compilation made and dropped in a frame of its own).
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static (KimiLibrary Library, WeakReference Freeze) FrozenAndForgotten()
+    private static (KimiLibrary Library, WeakReference Freeze) FrozenAndForgotten(TargetTriple target)
     {
-        var freeze = Unfrozen(TargetTriple.Parse(TargetProfile.Windows.Target), debugAndSetting: false);
+        var freeze = Unfrozen(target, debugAndSetting: false);
         return (KimiLibrary.Freeze(freeze), new WeakReference(freeze));
     }
 }

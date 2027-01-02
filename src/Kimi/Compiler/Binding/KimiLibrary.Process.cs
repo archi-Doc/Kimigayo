@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Collections.Concurrent;
+using Kimi.Compiler.Parsing;
 using Kimi.Compiler.Target;
 
 namespace Kimi.Compiler;
@@ -109,11 +110,24 @@ public sealed partial class KimiLibrary
             }
         }
 
+        new WrittenContexts(contexts).Visit(this.Kotonoha.RootKoto);
         foreach (var context in contexts)
         {
             context.Detach();
         }
 
         this.Kotonoha.Detach();
+    }
+
+    // The contexts of the written source, what a directive excludes included: a file whose every item one excludes has no other node.
+    private sealed class WrittenContexts(HashSet<CodeContext> contexts) : KotoVisitor
+    {
+        public override void Visit(Koto node)
+        {
+            contexts.Add(node.CodeContext);
+            base.Visit(node);
+        }
+
+        public override void VisitSource(IReadOnlyList<Koto> source) => this.VisitMany(source);
     }
 }
