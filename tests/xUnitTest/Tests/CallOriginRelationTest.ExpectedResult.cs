@@ -54,11 +54,11 @@ public partial class CallOriginRelationTest
     }
 
     // SPEC 3.6, 7.7.3, 10.2, 10.3 (PLAN G3494): at an expected `ref/T` a function value's result of the slot T is the owner temporary that a result of `i32` is at
-    // `ref/i32`: borrowed once, and its Loan ends with the statement.
+    // `ref/i32`: borrowed once, and its Loan ends with the statement, or, where a local keeps the temporary, with the block.
     [Theory]
     [InlineData("    let r: ref/T = make(x)\n    return 1\n", "")]
     [InlineData("    return size(make(x))\n", "")]
-    [InlineData("    let r: ref/T = make(x)\n    return size(r)\n", "ComparisonLoanConflict_Kd: let r: ref/T = make(x)")]
+    [InlineData("    let r: ref/T = make(x)\n    return size(r)\n", "")]
     [InlineData("    var r: ref/T = x\n    r = make(r)\n    return size(r)\n", "ComparisonLoanConflict_Kd: r = make(r)")]
     public void AFunctionValuesResultOfASlotIsATemporaryAtItsBorrow(string body, string records)
     {

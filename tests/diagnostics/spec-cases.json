@@ -14,13 +14,12 @@
   {"Name": "3.5.3-borrowing-for", "Section": "3.5.3", "Anchor": "for number in numbers", "Family": "F1", "Prelude": "let numbers: Array<i32> = [1, 2]\n", "Variants": [
     {"Uncomment": null, "Expected": []},
     {"Uncomment": "number += 1", "Family": "Binding", "Expected": [{"Code": "SharedBindingAssignment_Kd", "Line": "number += 1"}]}]},
-  {"Name": "3.6-temporary", "Section": "3.6", "Anchor": "let view = makeResource()@ref", "Family": "F1", "Prelude": "struct Resource\n    public var value: i32 = 0\nstruct Item\n    public var value: i32 = 0\nstruct Holder\n    public var item: Option<Item> = .None\nfunc makeResource() -> Resource => Resource.init()\nfunc makeHolder() -> Holder => Holder.init()\nfunc inspect<T>(value: ref/T) => ()\n", "Variants": [
+  {"Name": "3.6-temporary", "Section": "3.6", "Anchor": "let view = makeResource()@ref", "Family": "F1", "Prelude": "struct Resource\n    public var value: i32 = 0\nstruct Item\n    public var value: i32 = 0\nstruct Holder\n    public var item: Option<Item> = .None\nfunc makeResource() -> Resource => Resource.init()\nfunc makeResources() -> Array<Resource> => [Resource.init()]\nfunc inspectAll(values: Slice<Resource>) => ()\nfunc makeHolder() -> Holder => Holder.init()\nfunc inspect<T>(value: ref/T) => ()\n", "Variants": [
     {"Uncomment": null, "Expected": []},
-    {"Uncomment": "inspect(view)", "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "let view = makeResource()@ref"}]}]},
+    {"Uncomment": "inspectAll(all)", "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "let all = makeResources().slice()"}]}]},
   {"Name": "3.6-one-temporary", "Section": "3.6", "Anchor": "let wide: ref/i64 = if ready", "Family": "F1", "Prelude": "func identity<T>(value: T) -> T => value@move\nfunc inspectWide(value: ref/i64) => ()\nfunc inspectRecord(record: ref/(i64, ref/[2 of i32])) => ()\nlet ready = true\n", "Variants": [
     {"Uncomment": null, "Expected": []},
-    {"Uncomment": "inspectRecord(if ready", "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "inspectRecord(if ready"}, {"Code": "ComparisonLoanConflict_Kd", "Line": "inspectRecord(if ready"}]},
-    {"Uncomment": "inspectWide(wide)", "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "let wide: ref/i64"}]}]},
+    {"Uncomment": "inspectRecord(if ready", "Expected": [{"Code": "ComparisonLoanConflict_Kd", "Line": "inspectRecord(if ready"}, {"Code": "ComparisonLoanConflict_Kd", "Line": "inspectRecord(if ready"}]}]},
   {"Name": "4.3.1-joined-lists", "Section": "4.3.1", "Anchor": "inspectWideArray(if ready", "Family": "Binding", "Prelude": "func identity<T>(value: T) -> T => value@move\nfunc inspectWideArray(values: ref/Array<i64>) => ()\nlet ready = true\n", "Variants": [
     {"Uncomment": null, "Expected": []}]},
   {"Name": "4.3.3-fill-loans", "Section": "4.3.3", "Anchor": "let none = [0 of x@ref]", "Family": "F1", "Prelude": "func inspect<T>(value: ref/T) => ()\n", "Variants": [

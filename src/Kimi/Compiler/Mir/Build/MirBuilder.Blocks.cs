@@ -6,10 +6,62 @@ using Kimi.Compiler.Parsing;
 namespace Kimi.Compiler.Mir;
 
 // Block items (SPEC 14.2, 6.5, 3.6): a statement for its effect, its temporaries ending with it, a block's scope and its result, and a
-// local's declaration, each as its Op and Adjust decide; an explicit discard Binding marks (HirTables.DestroysInPlace) destroys its raw
-// Place in place, transferring nothing (SPEC 14.2.4, 5.2.3).
+// local's declaration, with the temporary that the local keeps (Kept), each as its Op and Adjust decide; an explicit discard Binding marks
+// (HirTables.DestroysInPlace) destroys its raw Place in place, transferring nothing (SPEC 14.2.4, 5.2.3).
 internal sealed partial class MirBuilder
 {
+    // SPEC 3.6: the temporary that a local keeps: the value that owns the Place its initializer borrows, by its Adjust at the local's Type or
+    // as written; null where every temporary of the initializer ends with the statement. Each step from the borrowed Place to the value stays
+    // in what the value owns (Owns); an object borrow lends the object, one follow below its operand. A name is no temporary, and an Error's
+    // value is its consumer's (ValueAt).
+    private static Koto? Kept(Koto initializer, BoundType? local)
+    {
+        var node = initializer;
+        var borrow = local;
+        if (HirTables.AdjustOf(initializer).Adaptation != HirAdaptation.SharedBorrow)
+        {
+            node = Designated(initializer);
+            borrow = KnownType(node);
+            if (HirTables.Op(node) is not (HirOp.Borrow or HirOp.Convert) || borrow is not { Kind: BoundTypeKind.Semantics } || !MirTypes.IsBorrow(borrow.Semantics))
+            {
+                return null;
+            }
+
+            node = Child(node);
+        }
+
+        for (var step = borrow is { IsObjectBorrow: true } ? HirPlaceKind.Deref : HirPlaceKind.Unset; Owns(KnownType(node), step); node = Child(node))
+        {
+            var op = HirTables.Op(node);
+            var kind = HirTables.PlaceOf(node).Kind;
+            if (kind == HirPlaceKind.Value)
+            {
+                return op == HirOp.Error ? null : node;
+            }
+
+            if (op == HirOp.Name)
+            {
+                return null;
+            }
+
+            step = op == HirOp.Group ? HirPlaceKind.Unset : kind;
+        }
+
+        return null;
+    }
+
+    // SPEC 3.6: whether what a step selects from a Place of a Type belongs to the Place's owner: below owning handles alone, one for a follow,
+    // every layer of the Type for a part or an element (SPEC 3.4.3), and an element of no view and no raw pointer. Below a borrow nothing does,
+    // nor below a pair layer, which may be one. No step (Unset) selects the Place itself.
+    private static bool Owns(BoundType? type, HirPlaceKind step) => step switch
+    {
+        HirPlaceKind.Unset => true,
+        _ when type?.HandleMode is not null => step == HirPlaceKind.Deref || Owns(type.Components[0], step),
+        HirPlaceKind.Deref or HirPlaceKind.PairLayer => false,
+        HirPlaceKind.Index or HirPlaceKind.CallResult when type is { IsPointer: true } || MirTypes.View(type) is not null => false,
+        _ => TyCtxt.Layer(type, out _, out _) == HirPlaceKind.Value,
+    };
+
     // A block item for its effect, its temporaries ending with it (SPEC 3.6): a local's declaration (also one Binding rejected, Let), a
     // form that leaves no value, or a value into a temp; a declaration builds nothing here.
     private void StatementAt(Koto item)
@@ -245,7 +297,8 @@ internal sealed partial class MirBuilder
     // SPEC 6.6: a local, visible after its declaration, initialized as its initializer's Adjust takes it. A
     // declaration Binding rejected, whose symbol it typed, declares its local too, so every use of the name is that one storage (SPEC
     // 3.6), and its initializer, which the HIR replaced, gives the declaration's derived value (SPEC 23.1.2; DECISIONS R4-M125), whose
-    // site names no earlier build's local of the name (a defer body is built at each exit).
+    // site names no earlier build's local of the name (a defer body is built at each exit). The temporary that the local keeps (Kept) is made
+    // before it, in its block; the initializer reads it where it is located.
     private void LetAt(VariableKoto variable)
     {
         var symbol = HirTables.Symbol(variable)!;
@@ -256,12 +309,21 @@ internal sealed partial class MirBuilder
             return;
         }
 
+        var mark = this.located.Count;
+        if (initializer is not null && Kept(initializer, symbol.Type) is { } kept)
+        {
+            var temp = new MirPlace(this.Live(this.body.AddLocal(compilation.Types, new(KnownType(kept), MirLocalKind.Temp, this.Info(kept, local: true))), this.lexical));
+            this.Into(temp, kept);
+            this.located.Add((kept, this.FollowLayers(temp, HirTables.PlaceOf(kept).Layers)));
+        }
+
         var local = this.Local(symbol, variable);
         if (initializer is not null)
         {
             this.Assign(new(local), initializer);
         }
 
+        CollectionsMarshal.SetCount(this.located, mark);
         this.locals[symbol] = local;
     }
 

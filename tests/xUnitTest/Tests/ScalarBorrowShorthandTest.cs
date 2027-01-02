@@ -35,7 +35,7 @@ public class ScalarBorrowShorthandTest
     [Theory]
     [InlineData("func bump(n: uniq/i32)\n    ()\nvar v = 0\nlet a = v@uniq\nlet b = v@uniq\nbump(a)")]
     [InlineData("func bump(n: uniq/i32)\n    ()\nvar v = 0\nlet a = v@uniq\nlet x = v\nbump(a)")]
-    [InlineData("func one() -> i32 => 41\nlet r = one()@ref\nlet s = r")]
+    [InlineData("func one() -> i32 => 41\nfunc same(x: ref/i32) -> ref{x}/i32 => x\nlet r = same(one()@ref)\nlet s = r")]
     public void RejectsOverlappingScalarBorrows(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);

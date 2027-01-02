@@ -45,7 +45,7 @@ public class DynamicArraySharedReadTest
         => ScalarEmissionTest.EmitFixture("DynamicArraySharedReadCopyPart", Task + "func show(v: ref/i32) => Console.writeLine(\"\\(v@follow)\")\nvar values: Array<Task> = [Task.init(42)]\nshow(values[0].id)", "42\ndrop\n");
 
     [Theory]
-    [InlineData("func make() -> Array<Task> => [Task.init(42)]\nlet item = make()[0]@ref\nlet id = item.id")]
+    [InlineData("func make() -> Array<Task> => [Task.init(42)]\nfunc same(x: ref/Task) -> ref{x}/Task => x\nlet item = same(make()[0]@ref)\nlet id = item.id")]
     [InlineData("func inspect(item: ref/Task, ignored: ()) => ()\nvar values: Array<Task> = [Task.init(42)]\ninspect(values[0], values@uniq.clear())")]
     [InlineData("var values: Array<Task> = [Task.init(42)]\nlet id = values[0].id@ref\nvalues[0] = Task.init(7)\nlet read: i32 = id@follow")]
     public void RejectsExpiredOrInvalidatedSharedReads(string source)
