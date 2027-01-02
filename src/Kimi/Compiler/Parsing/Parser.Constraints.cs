@@ -29,7 +29,7 @@ public static partial class Parser
     {
         var lastError = reader.Diagnostic.LastError;
         var simple = HasSimpleConstraintSubject(ref reader);
-        var subject = simple ? ParseConstraintSubject(ref reader) : ParseType(ref reader, TypeContext.Type);
+        var subject = simple ? ParseConstraintSubject(ref reader) : ParseType(ref reader, TypeContext.Subject);
         if (!simple && !IsConstraintSubject(subject) && !ReportedSince(ref reader, lastError, out _) && subject.Expected(SyntaxForm.Constraint) is { } rejected)
         {
             // The owner's O-42 (a): a constructed Type is no subject. The Constraint rests on this Error, and its requirement stays
@@ -459,6 +459,19 @@ public static partial class Parser
                 return false;
             }
         }
+    }
+
+    // SPEC 8.5.4: whether an item is a Constraint with `_` in the braces of its subject, which no expression has, so the Type reader reads it.
+    private static bool IsOpenConstraint(ref TokenReader reader)
+    {
+        var (unused, offset) = (false, 0);
+        for (var braces = 0; reader.PeekKind(offset) is var kind and not (TokenKind.Is or TokenKind.Separator or TokenKind.StartBlock or TokenKind.EndBlock or TokenKind.Invalid); offset++)
+        {
+            braces += kind == TokenKind.OpenBrace ? 1 : kind == TokenKind.CloseBrace ? -1 : 0;
+            unused |= kind == TokenKind.Underscore && braces > 0;
+        }
+
+        return unused && IsTypeConstraintStart(ref reader);
     }
 
     // SPEC 7.5, F.6.2: whether an expression operand also reads as an AssociatedTypeReference, the one ConstraintSubject that the expression

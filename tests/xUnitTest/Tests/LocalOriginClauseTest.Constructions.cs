@@ -65,6 +65,30 @@ public partial class LocalOriginClauseTest
 
     private const string Taker = "func k(p: ref/i32, o: ref/i32) -> i32\n";
 
+    private const string Paged = "struct Page {origin t}\n    public let head: ref{t}/i32\n    public let foot: Option<ref{t}/i32>\n    public init(head: ref{t}/i32, foot: Option<ref{t}/i32>)\n        self.head = head\n        self.foot = foot\n" +
+        "func make(head: ref/i32, foot: Option<ref{head}/i32>) -> Page{head} => Page{head}.init(head, foot)\n";
+
+    private const string Loaned = "struct Ex {origin t}\n    public let a: uniq{t}/i32\n    public let b: Option<uniq{t}/i32>\n    public init(a: uniq{t}/i32, b: Option<uniq{t}/i32>)\n        self.a = a@move\n        self.b = b@move\n" +
+        "func see<T>(t: ref/T) => ()\nfunc make(a: uniq/i32, b: Option<uniq{a}/i32>) -> Ex{a} => Ex{a}.init(a@move, b@move)\n";
+
+    private const string Owned = "struct Oc {origin x}\n    public let r: ref{x}/i32\n    public let p: Option<ref{x}/i32>\n    public init(o: ref/i32, p: Option<ref{x}/i32>)\n        o outlives x\n        self.r = o\n        self.p = p\n" +
+        "func make {origin x} (o: ref/i32, p: Option<ref{x}/i32>) -> Oc{x}\n    o outlives x\n    return Oc{x}.init(o, p)\n";
+
+    private const string Shown = "struct Page {origin t}\n    public let head: ref{t}/i32\n    public init(head: ref{t}/i32, show: (ref{t}/i32) -> i32)\n        let n = show(head)\n        self.head = head\n" +
+        "func make(head: ref/i32, show: (ref{head}/i32) -> i32) -> Page{head} => Page{head}.init(head, show@move)\n";
+
+    private const string Turned = "struct Both {origin t}\n    public let next: Option<ref{t}/i32>\n    public let turn: Option<(ref{t}/i32) -> ref{t}/i32>\n    public init(next: Option<ref{t}/i32>, turn: Option<(ref{t}/i32) -> ref{t}/i32>)\n        self.next = next\n        self.turn = turn@move\n" +
+        "func make {origin t} (next: Option<ref{t}/i32>, turn: Option<(ref{t}/i32) -> ref{t}/i32>) -> Both{t} => Both{t}.init(next, turn@move)\n";
+
+    private const string Looked = "contract Viewed\n    associate View{origin o}\nstruct Look<T is Viewed> {origin o}\n    public var x: T.(Viewed).View{o}\n    public init(x: T.(Viewed).View{o}) => self.x = x@move\n" +
+        "func make<T is Viewed> {origin o} (x: T.(Viewed).View{o}) -> Look<T>{o}\n    return Look<T>{o}.init(x@move)\n";
+
+    private const string Sunk = "contract Sink<X>\n    func absorb(self: uniq/Self, x: X)\nstruct Keep<T is Sink<ref{q}/i32>> {origin q}\n    public let n: Option<ref{q}/i32>\n    public init() => self.n = .None\n" +
+        "func make<T is Sink<ref{q}/i32>> {origin q} () -> Keep<T>{q}\n    return Keep<T>{q}.init()\n";
+
+    private const string Copied = "struct Pair {origin a, origin b}\n    Self is Copy\n    a outlives b\n    public let p: Option<ref{a}/i32>\n    public let q: Option<ref{b}/i32>\n    public init(p: Option<ref{a}/i32>, q: Option<ref{b}/i32>)\n        self.p = p\n        self.q = q\n" +
+        "func make {origin a, origin b} (p: Option<ref{a}/i32>, q: Option<ref{b}/i32>) -> Pair{a: a, b: b}\n    a outlives b\n    return Pair{a: a, b: b}.init(p, q)\n";
+
     private const string ConditionOfAPair = "contract Src\n    associate It\n    associate Jt\nstruct Host<s/T> {origin h}\n    s is ref or uniq\n    Self is Src\n    associate Src.It is i32\n    associate Src.Jt is ref{h}/s/T\n    public let z: ref{h}/i32\nstruct Need<U is Src>\n    public let n: i32\n" +
         "struct Cond<s/T> {origin b}\n    s is ref or uniq\n    public let y: ref{b}/i32\n    public let f: Option<Need<Host<s/T>{b}>>\n    public init(y: ref{b}/i32)\n        self.y = y\n        self.f = .None\n" +
         "func make<s/T>(y: ref/i32) -> Cond<s/T>{y}\n    s is ref or uniq\n    return Cond<s/T>{y}.init(y)\n";
@@ -134,8 +158,6 @@ public partial class LocalOriginClauseTest
 
     private const string HeldBase = "open struct B<s/T> {origin x}\n    s is ref\n    public let q: s{x}/T\n    public let p: ref{x}/i32\n    public init(v: s/T, f: Option<ref{x}/((s/T) -> i32)>, p: ref{x}/i32)\n        self.q = v@move\n        self.p = p\nstruct D<s/T> {origin x}: B<s/T>{x}\n    s is ref\n    public init(v: s/T, f: Option<ref{x}/((s/T) -> i32)>, p: ref{x}/i32) : base(v@move, .None, p) => ()\n    public func mk(self: ref/Self, w: ref/i32) -> ref{«r»}/i32\n        return D<ref{x}/i32>.init(self.p, .None, w).q\n";
 
-    private const string OwnClause = "struct Oc<T> {origin x}\n    public let r: ref{x}/i32\n    public let p: ref{x}/i32\n    public init(v: T, o: ref/i32, p: ref{x}/i32)\n        o outlives x\n        self.r = o\n        self.p = p\n    public func mk(self: ref/Self, w: ref/i32) -> ref{«r»}/i32\n        let q: ref{x and w}/i32 = w\n        return Oc<ref{x}/i32>.init(self.p, self.p, q).r\n";
-
     // The pair's s is bound by the trial alone, after the Origins that the arguments give are formed.
     private const string PairSlot = "func keep<V>(v: V) -> () => ()\nstruct S<s/T, U> {origin h}\n    s is owner or ref\n    public init(b: s{h}/U, r: s{h}/T) => ()\nfunc k(c: bool, n: ref/i64) -> ()\n";
 
@@ -173,7 +195,7 @@ public partial class LocalOriginClauseTest
 
         // A slot's value is judged where it goes: a fixed invariant slot, a pair's layer, a Loan.
         { "iwfix-v", InvariantSlot + "func f {origin k} (x: ref/i32, w: uniq/ref{k}/i32)\n    x outlives k\n    let r = Iv.init(v: x, w: w@move)\n", string.Empty },
-        { "iwfix-i", InvariantSlot + "func f(x: ref/i32, w: uniq/ref/i32)\n    let r = Iv.init(v: x, w: w@move)\n", Unproven + "let r = Iv.init(v: x, w: w@move)" },
+        { "iwfix-i", InvariantSlot + "func f(x: ref/i32, w: uniq/ref/i32)\n    let r = Iv.init(v: x, w: w@move)\n", "UnprovenConstraint_Kd: let r = Iv.init(v: x, w: w@move)" },
         { "prgen-v", PairLayer + "func f<s/T> {origin k} (v: s{k}/T, t: ref/i32) -> ref{k and t}/i32\n    s is ref or uniq\n    return Pr.init(v: v@move, w: t).pick(t)\n", string.Empty },
         { "prgen-i", PairLayer + "func f<s/T> {origin k} (v: s{k}/T, t: ref/i32) -> ref{t}/i32\n    s is ref or uniq\n    return Pr.init(v: v@move, w: t).pick(t)\n", Unproven + "return Pr.init(v: v@move, w: t).pick(t)" },
         { "loanloc-v", HoldsFirst + "func f(t: ref/i32) -> i32\n    var n: i32 = 1\n    let w = Sw.init(v: n@ref, w: t).w\n    let k = w@follow\n    n = 5\n    return k\n", string.Empty },
@@ -221,8 +243,7 @@ public partial class LocalOriginClauseTest
         { "ancclo-in-i", Rel + Low + RawBorrow.Replace("«o»", string.Empty) + "        let r = Rel.init(v: u@follow@ref, w: t)\n        let z = r.conv(x)\n        let c = func [z] () -> ref{t}/i32 => z\n        return c()\n", Unproven + "let c = func [z] () -> ref{t}/i32 => z" },
         { "constclo", Rel + Low + "func mkc {origin s} () -> ref{s}/i32 => $abort(\"n\")\nfunc f(t: ref/i32) -> ref{t}/i32\n    let r = Rel.init(v: mkc(), w: t)\n    let c = func [r] () -> ref{t}/i32 => low(r)\n    return c()\n", string.Empty },
 
-        // G2143: an input's well-formedness bounds the slot too, through another slot (two), a default (def), an Array layer (arr), a premise
-        // of one Semantics case (aptc) and a nested read (n-ret); the longer read is judged where it reads. Kept: an invariant slot, whose
+        // G2143: an input's well-formedness bounds the slot too, through another slot (two), a default (def), an Array layer (arr), and a nested read (n-ret); the longer read is judged where it reads. Kept: an invariant slot, whose
         // premise is judged at the call (inv3), also valued by a `var`'s region (rf-invl), a slot that no argument gives (n-reg), and the
         // constructor's own Origin, no bound (rf-own).
         { "nz-ctor-low-v", Gn + Taker + "    let g = Gn<Bx{o}>.init(p, .None)\n" + AtO, string.Empty },
@@ -232,7 +253,9 @@ public partial class LocalOriginClauseTest
         { "def-v", Bx + "struct Gf<U> {origin q}\n    public let x: ref{q}/i32\n    public init(x: ref{q}/i32, y: Option<ref{q}/U> = .None) => self.x = x\n" + Taker + "    let g = Gf<Bx{o}>.init(p)\n" + AtO, string.Empty },
         { "def-i", Bx + "struct Gf<U> {origin q}\n    public let x: ref{q}/i32\n    public init(x: ref{q}/i32, y: Option<ref{q}/U> = .None) => self.x = x\n" + Taker + "    let g = Gf<Bx{o}>.init(p)\n" + AtE, Unproven + "let w: ref{p}/i32 = t" },
         { "arr-v", Bx + "struct Ga<U> {origin q}\n    public let x: ref{q}/i32\n    public init(x: ref{q}/i32, y: Array<ref{q}/U>) => self.x = x\n" + Taker + "    let g = Ga<Bx{o}>.init(p, [])\n" + AtO, string.Empty },
-        { "aptc-v", PairTarget + AtO, string.Empty },
+
+        // A premise of one Semantics case bounds the slot in that case alone (SPEC 8.15.2): at an owner s2 it is `e`, which `o` does not outlive (own).
+        { "aptc-own-i", PairTarget + AtO, Unproven + "let u: ref{t}/i32 = o" },
         { "aptc-i", PairTarget + AtE, Unproven + "let w: ref{p}/i32 = t" },
         { "n-ret-v", Gn + "func k(p: ref/i32, o: ref/i32) -> ref{p and o}/i32\n    return Gn<Bx{o}>.init(p, .None).x\n", string.Empty },
         { "inv3-v", InvariantInput.Replace("«o»", "    o outlives e\n"), string.Empty },
@@ -353,21 +376,20 @@ public partial class LocalOriginClauseTest
         { "cp-con-i", "struct Cn<s/T> {origin x, origin w}\n    s is ref\n    public let q: s{w}/T\n    public let p: ref{x}/i32\n    public init(f: (s{x}/T) -> s{w}/T, v: s/T, n: Option<ref{x}/(s/T)>, p: ref{x}/i32)\n        self.q = f(v@move)\n        self.p = p\nfunc k {origin e} (hh: ref{e}/ref{e}/i32, p: ref{e}/i32, ge: (ref{e}/i32) -> ref{e}/i32, o: ref/i32) -> ref{e}/i32\n    let reg = Cn.init(ge@move, o, .None, p)\n    return reg.q\n", Unproven + "let reg = Cn.init(ge@move, o, .None, p)" },
 
         // The same shortening of a callable's context at a common Function Type: the call erases the argument at the construction's final
-        // Type, whatever its spelling, in parentheses too, where it was accepted and read a dead value on native. A header that the old
-        // context fixed does not fit the new one (bar, par: an error at both reads; SPEC 10.8.1, "another context"), nor does a written one whose input omits
-        // its Origin, which the same context gives (pat; SPEC 7.7.1; ctx-pat-v is VALID, as ctx-par-m: UNSETTLED_CODE UC120); an overload set does.
-        { "ctx-bar-m", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, func (w) => w").Replace("«r»", "p and o"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, func (w) => w, p: p, r: r)" },
-        { "ctx-par-m", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (func (w) => w)").Replace("«r»", "p and o"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (func (w) => w), p: p, r: r)" },
-        { "ctx-par-i", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (func (w) => w)").Replace("«r»", "p"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (func (w) => w), p: p, r: r)" },
-        { "ctx-pat-v", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (func (w: ref/i32) -> ref/i32 => w)").Replace("«r»", "p and o"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (func (w: ref/i32) -> ref/i32 => w), p: p, r: r)" },
-        { "ctx-pat-i", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (func (w: ref/i32) -> ref/i32 => w)").Replace("«r»", "p"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (func (w: ref/i32) -> ref/i32 => w), p: p, r: r)" },
+        // Type, whatever its spelling, in parentheses too, where it was accepted and read a dead value on native. The construction's slot is open while
+        // its arguments are completed, so a header that takes it fits wherever the slot ends (bar, par, pat: refused until G2017 in the forms -m and -v).
+        { "ctx-bar-m", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, func (w) => w").Replace("«r»", "p and o"), string.Empty },
+        { "ctx-par-m", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (func (w) => w)").Replace("«r»", "p and o"), string.Empty },
+        { "ctx-par-i", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (func (w) => w)").Replace("«r»", "p"), Unproven + "let s = S.init(func [o] (v: i32) => v + o@follow, (func (w) => w), p: p, r: r)" },
+        { "ctx-pat-v", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (func (w: ref/i32) -> ref/i32 => w)").Replace("«r»", "p and o"), string.Empty },
+        { "ctx-pat-i", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (func (w: ref/i32) -> ref/i32 => w)").Replace("«r»", "p"), Unproven + "let s = S.init(func [o] (v: i32) => v + o@follow, (func (w: ref/i32) -> ref/i32 => w), p: p, r: r)" },
         { "ctx-ovp-v", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (ovi)").Replace("«r»", "p and o"), string.Empty },
-        { "ctx-ovp-i", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (ovi)").Replace("«r»", "p"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (ovi), p: p, r: r)" },
+        { "ctx-ovp-i", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (ovi)").Replace("«r»", "p"), Unproven + "let s = S.init(func [o] (v: i32) => v + o@follow, (ovi), p: p, r: r)" },
         { "ctx-nest-v", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (((ovi)))").Replace("«r»", "p and o"), string.Empty },
-        { "ctx-nest-i", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (((func (w) => w)))").Replace("«r»", "p"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (((func (w) => w))), p: p, r: r)" },
+        { "ctx-nest-i", LateContext.Replace("«a»", "func [o] (v: i32) => v + o@follow, (((func (w) => w)))").Replace("«r»", "p"), Unproven + "let s = S.init(func [o] (v: i32) => v + o@follow, (((func (w) => w))), p: p, r: r)" },
         { "ctx-named-v", LateContext.Replace("«a»", "g: (ovi), f: func [o] (v: i32) => v + o@follow").Replace("«r»", "p and o"), string.Empty },
-        { "ctx-named-i", LateContext.Replace("«a»", "g: (ovi), f: func [o] (v: i32) => v + o@follow").Replace("«r»", "p"), Contract + "let s = S.init(g: (ovi), f: func [o] (v: i32) => v + o@follow, p: p, r: r)" },
-        { "ctx-both-i", LateContext.Replace("«a»", "(func [o] (v: i32) => v + o@follow), (func (w) => w)").Replace("«r»", "p"), Contract + "let s = S.init((func [o] (v: i32) => v + o@follow), (func (w) => w), p: p, r: r)" },
+        { "ctx-named-i", LateContext.Replace("«a»", "g: (ovi), f: func [o] (v: i32) => v + o@follow").Replace("«r»", "p"), Unproven + "let s = S.init(g: (ovi), f: func [o] (v: i32) => v + o@follow, p: p, r: r)" },
+        { "ctx-both-i", LateContext.Replace("«a»", "(func [o] (v: i32) => v + o@follow), (func (w) => w)").Replace("«r»", "p"), Unproven + "let s = S.init((func [o] (v: i32) => v + o@follow), (func (w) => w), p: p, r: r)" },
         { "ctx-do-v", LateContext.Replace("    let s", "    let c = func (w: ref/i32) -> ref/i32 => w\n    let s").Replace("«a»", "func [o] (v: i32) => v + o@follow, (do => c)").Replace("«r»", "p and o"), string.Empty }, // Erased at its source, not at the argument.
         { "ctx-do-i", LateContext.Replace("    let s", "    let c = func (w: ref/i32) -> ref/i32 => w\n    let s").Replace("«a»", "func [o] (v: i32) => v + o@follow, (do => c)").Replace("«r»", "p"), Contract + "let s = S.init(func [o] (v: i32) => v + o@follow, (do => c), p: p, r: r)" },
         // A `.None` completed at T as the first consumer gives it; the header then gives T its Origins, which the clause relates.
@@ -376,11 +398,6 @@ public partial class LocalOriginClauseTest
         // `Option<ref{e}/ref{b}/i32>`, and the call has the same one failure, there as T's well-formedness (15.6.4 step 3).
         { "ctx-none-v", "func eat(w: Option<ref/ref/i32>) -> i32 => 0\nstruct N<T>\n    public let n: i32\n    public init(h: Option<T>, f: (T) -> i32, g: (T) -> i32) => self.n = 1\nfunc k(x: ref/i32, o: ref/i32) -> i32\n    x outlives o\n    return N.init(.None, eat, func [] (w: Option<ref{o}/ref{x}/i32>) -> i32 => 0).n\n", string.Empty },
         { "ctx-none-i", "func eat(w: Option<ref/ref/i32>) -> i32 => 0\nstruct N<T>\n    public let n: i32\n    public init(h: Option<T>, f: (T) -> i32, g: (T) -> i32) => self.n = 1\nfunc k(x: ref/i32, o: ref/i32) -> i32\n    return N.init(.None, eat, func [] (w: Option<ref{o}/ref{x}/i32>) -> i32 => 0).n\n", Contract + "return N.init(.None, eat, func [] (w: Option<ref{o}/ref{x}/i32>) -> i32 => 0).n" },
-
-        // PLAN G1957, G2017: an explicit construction whose constructor states `o outlives x`, given w at the meet (the written way; w
-        // itself as the argument is valid and rejected, since o's Origin has no value before the trial).
-        { "own-way-v", OwnClause.Replace("«r»", "x and w"), string.Empty },
-        { "own-way-i", OwnClause.Replace("«r»", "w"), Unproven + "return Oc<ref{x}/i32>.init(self.p, self.p, q).r" },
 
         // A premise that only some Semantics cases state is no operand where those cases prove it (`s/T`'s own Origin outlives a and b, by f's
         // inputs), the Type argument written (pwr) or inferred (pin). `reg-i`: a call of a common Function value, whose body is not visible,
@@ -479,13 +496,14 @@ public partial class LocalOriginClauseTest
 
     // SPEC 8.2.3, 10.8, 15.3.6 (PLAN G4060): an Origin that a constructor declares and a projection of its input names is the constructor's own, so it bounds no slot of
     // the construction, as in a call, while what the projection's binding stores beside it does; the call relates it. The first two are accepted on 3b585eaba, and with
-    // the projection resolved alone (f670969672) they ended in CheckFaulted_Kd; the third is refused there.
+    // the projection resolved alone (f670969672) they ended in CheckFaulted_Kd; the third is refused there. Without `c outlives d` the slot is the meet with `c`, so the
+    // construction stands and the read at `d` does not.
     [Theory]
     [InlineData("ref{y}/T.(Viewed).View{p}", "z", "    z outlives a\n", "")]
     [InlineData("Hold<T.(Viewed).View{p}>{y}", "z", "    z outlives a\n", "")]
     [InlineData("ref{y}/T.(Viewed).View{p}", "a", "", "")]
-    [InlineData("ref{y}/T.(Viewed).View{p}", "z", "", "UnprovenOriginRelation_Kd: let look = Look<Zi{k}>.init(z, a, .None)")]
-    [InlineData("Hold<T.(Viewed).View{p}>{y}", "z", "", "UnprovenOriginRelation_Kd: let look = Look<Zi{k}>.init(z, a, .None)")]
+    [InlineData("ref{y}/T.(Viewed).View{p}", "z", "", "UnprovenOriginRelation_Kd: return look.mark")]
+    [InlineData("Hold<T.(Viewed).View{p}>{y}", "z", "", "UnprovenOriginRelation_Kd: return look.mark")]
     public void AConstructorsOriginInAProjectionIsItsOwn(string held, string tag, string premise, string records)
     {
         var program =
@@ -494,5 +512,55 @@ public partial class LocalOriginClauseTest
             "struct Look<T is Viewed> {origin y}\n    public let mark: ref{y}/i32\n    public init {origin p} (tag: ref{p}/i32, mark: ref{y}/i32, held: Option<" + held + ">) => self.mark = mark\n" +
             "func keep(z: ref/i32, a: ref/i32, k: ref/i32) -> ref{a}/i32\n" + premise + "    k outlives a\n    let look = Look<Zi{k}>.init(" + tag + ", a, .None)\n    return look.mark\n" + Main;
         CompilationTestHelper.AssertRecordsAtLines(held + " " + tag, program, records);
+    }
+
+    // SPEC 15.6.4 step 1, 15.3.6, 10.8.1 (PLAN G2017, G2294, G2808; DECISIONS R7-M946): an open Origin of the Type that a call constructs is a variable of the call's one solve, as an
+    // Origin of a function is: an argument that is completed after the others bounds it (some, excl, own), the expected result does beside them (back, rel, inv), and an identity
+    // and a Constraint read its value (look, sink). A conformance that the Type states is no Constraint of the call (copy). Each program stands beside the same call
+    // of a function that constructs, with one verdict and one record. On 16ec20a002 `some`, `excl` and `look` are refused; the others guard what it accepted and refused.
+    [Theory]
+    [InlineData("some", Paged, "Page", "", "func use(h: ref/i32, f: ref/i32) -> ref{h and f}/i32\n    let p = Page.init(h, .Some(f))\n    return p.head\n", "")]
+    [InlineData("some-i", Paged, "Page", "", "func use(h: ref/i32, f: ref/i32) -> ref{h}/i32\n    let p = Page.init(h, .Some(f))\n    return p.head\n", "UnprovenOriginRelation_Kd: return p.head")]
+    [InlineData("excl", Loaned, "Ex", "", "func use(h: uniq/i32) -> i32\n    var n: i32 = 1\n    let e = Ex.init(h@move, .Some(n@uniq))\n    see(e@ref)\n    n = 2\n    return n\n", "")]
+    [InlineData("excl-i", Loaned, "Ex", "", "func use(h: uniq/i32) -> i32\n    var n: i32 = 1\n    let e = Ex.init(h@move, .Some(n@uniq))\n    n = 2\n    see(e@ref)\n    return n\n", "ComparisonLoanConflict_Kd: n = 2")]
+    [InlineData("own", Owned, "Oc", "", "func use(h: ref/i32, f: ref/i32) -> ref{h and f}/i32\n    let c = Oc.init(f, .Some(h))\n    return c.r\n", "")]
+    [InlineData("own-i", Owned, "Oc", "", "func use(h: ref/i32, f: ref/i32) -> ref{f}/i32\n    let c = Oc.init(f, .Some(h))\n    return c.r\n", "UnprovenOriginRelation_Kd: return c.r")]
+    [InlineData("back", Shown, "Page", "", "func use(h: ref/i32, f: ref/i32, g: (ref{f}/i32) -> i32) -> Page{h}\n    f outlives h\n    return Page.init(f, g@move)\n", "")]
+    [InlineData("back-i", Shown, "Page", "", "func use(h: ref/i32, f: ref/i32, g: (ref{f}/i32) -> i32) -> Page{h}\n    return Page.init(f, g@move)\n", "UnprovenOriginRelation_Kd: return Page.init(f, g@move)")]
+    [InlineData("inv", Turned, "Both", "", "func use(h: ref/i32, f: ref/i32) -> Both{h}\n    f outlives h\n    return Both.init(.Some(f), .None)\n", "")]
+    [InlineData("inv-i", Turned, "Both", "", "func use(h: ref/i32, f: ref/i32) -> Both{h}\n    return Both.init(.Some(f), .None)\n", "UnprovenOriginRelation_Kd: return Both.init(.Some(f), .None)")]
+    [InlineData("look", Looked, "Look", "<W>", "func use<W is Viewed>(s: ref/i32, d: ref/i32) -> ref{s}/i32\n    W.(Viewed).View{s} is ref{s}/i32\n    let k = Look<W>.init(s)\n    return k.x\n", "")]
+    [InlineData("look-i", Looked, "Look", "<W>", "func use<W is Viewed>(s: ref/i32, d: ref/i32) -> ref{d}/i32\n    W.(Viewed).View{s} is ref{s}/i32\n    let k = Look<W>.init(s)\n    return k.x\n", "UnprovenOriginRelation_Kd: return k.x")]
+    [InlineData("sink", Sunk, "Keep", "", "func use<B is Sink<ref{e}/i32>>(v: B, e: ref/i32)\n    let h: Keep<B>{e} = Keep.init()\n", "")]
+    [InlineData("sink-i", Sunk, "Keep", "", "func use<B is Sink<ref{o}/i32>>(v: B, e: ref/i32, o: ref/i32)\n    let h: Keep<B>{e} = Keep.init()\n", "UnprovenConstraint_Kd: let h: Keep<B>{e} = Keep.init()")]
+    [InlineData("copy", Copied, "Pair", "", "func use(a: ref/i32, x: ref/i32) -> ref{x}/i32\n    a outlives x\n    let t = Pair.init(.Some(a), .Some(x))\n    let k = func [t] (z: ref{t.a}/i32) -> ref{t.b}/i32 => z\n    return k(a)\n", "")]
+    [InlineData("copy-i", Copied, "Pair", "", "func use(a: ref/i32, x: ref/i32) -> ref{a}/i32\n    a outlives x\n    let t = Pair.init(.Some(a), .Some(x))\n    let k = func [t] (z: ref{t.a}/i32) -> ref{t.b}/i32 => z\n    return k(a)\n", "UnprovenOriginRelation_Kd: return k(a)")]
+    public void AnOpenOriginOfAConstructionIsAVariableOfItsCall(string form, string types, string name, string arguments, string use, string records)
+    {
+        CompilationTestHelper.AssertRecordsAtLines(form, types + use + Main, records);
+        var written = name + arguments + ".init(";
+        CompilationTestHelper.AssertRecordsAtLines(form + " by a function", types + use.Replace(written, "make" + arguments + "(", StringComparison.Ordinal) + Main, records.Replace(written, "make" + arguments + "(", StringComparison.Ordinal));
+    }
+
+    // SPEC 15.6.4 step 1, 15.3.6, 8.3 (the owner's O-862 (A); PLAN G1957, G2017): a constructor that needs `o outlives x`, by a clause of its own or by a
+    // layer of an input, takes `w` itself where the Type argument, a local or the written Type holds `x`: the construction's own Origin is the meet. On
+    // 16ec20a002 `base`, `let` and `meet` are refused with the result at the meet, and only `written`, an argument at the meet, holds.
+    [Theory]
+    [InlineData("base", "", "ref{x}/i32", "self.p, «n»w")]
+    [InlineData("let", "        let q: ref{x and w}/i32 = self.p\n", "ref{x}/i32", "q, «n»w")]
+    [InlineData("meet", "", "ref{x and w}/i32", "self.p, «n»w")]
+    [InlineData("written", "        let q: ref{x and w}/i32 = w\n", "ref{x}/i32", "self.p, «n»q")]
+    public void AConstructionsOriginIsTheMeetThatItsConstructorNeeds(string form, string local, string argument, string rest)
+    {
+        foreach (var (premise, input, clause, none) in new[] { ("clause", string.Empty, "        o outlives x\n", string.Empty), ("layer", "n: Option<ref{x}/ref{o}/i32>, ", string.Empty, ".None, ") })
+        {
+            var construction = $"return Oc<{argument}>.init(self.p, {rest.Replace("«n»", none)}).r";
+            foreach (var (result, records) in new[] { ("x and w", string.Empty), ("w", Unproven + construction) })
+            {
+                var program = $"struct Oc<T> {{origin x}}\n    public let r: ref{{x}}/i32\n    public let p: ref{{x}}/i32\n    public init(v: T, o: ref/i32, {input}p: ref{{x}}/i32)\n{clause}        self.r = o\n        self.p = p\n" +
+                    $"    public func mk(self: ref/Self, w: ref/i32) -> ref{{{result}}}/i32\n{local}        {construction}\n";
+                CompilationTestHelper.AssertRecordsAtLines($"{form} {premise} {result}", program + Main, records);
+            }
+        }
     }
 }

@@ -408,29 +408,16 @@ public sealed partial class Binding
                 return false;
             }
 
-            _ = this.WriteDeclaringType(ref evaluation.Evaluated[winner], selected, again.DeclaringType, evaluation.Frames[winner], evaluation.OperationsOf(winner));
+            this.WriteDeclaringType(ref evaluation.Evaluated[winner], selected, evaluation.Frames[winner], evaluation.OperationsOf(winner));
         }
 
-        var selectedType = evaluation.Evaluated[winner].DeclaringType;
         var limited = this.RestedPart(in evaluation, winner); // SPEC 8.3.3, 23.1.2: asked first; a candidate that rests is not solved further.
-        if (limited is null && !this.SolveSelected(ref evaluation, winner, selectedType))
+        if (limited is null && !this.SolveSelected(ref evaluation, winner, evaluation.Evaluated[winner].DeclaringType))
         {
             return false; // SPEC 10.5.1, 10.2.1: the nested call waits, or the call rests on its record (SolveSelected).
         }
 
-        // SPEC 10.8.1, 10.5.4: a waiting part of an inferred construction is completed at the Type that the slots solved so far bound
-        // (ConstructorType), so the selected candidate's checks, which form its parameter Types, run once more there. A slot that only a waiting
-        // part gives is solved by the re-trial below, and its bounds join where the construction's own Type is formed (PublishSelected).
-        if (limited is null && evaluation.Evaluated[winner].State == CandidateApplicability.Waiting && selected.IsConstructor && selectedType is { OriginArguments.Count: > 0 } &&
-            this.InfersConstruction(call))
-        {
-            selectedType = this.ConstructorType(evaluation, winner, selected, evaluation.Frames[winner].Types);
-            evaluation.Evaluated[winner].DeclaringType = selectedType;
-            if (!this.CheckDefaulted(ref evaluation, winner, this.Solution(evaluation, winner, selected, selectedType), evaluation.OperationsOf(winner)))
-            {
-                return false;
-            }
-        }
+        var selectedType = evaluation.Evaluated[winner].DeclaringType;
 
         if (!this.SupportedFunction(evaluation.CalleeSite, symbol))
         {
@@ -470,6 +457,7 @@ public sealed partial class Binding
         var state = trial.State;
         if (AsSelected(state, trial.ConstraintFailure, CandidateApplicability.Applicable) == CandidateApplicability.Applicable)
         {
+            evaluation.Evaluated[winner].DeclaringType = trial.DeclaringType;
             return true;
         }
 
@@ -527,13 +515,11 @@ public sealed partial class Binding
             }
         }
 
-        // SPEC 10.8.1: every slot is solved here, a waiting part's too, and bounds an inferred construction's Origins, as its explicit form's
-        // Type arguments do; the fixed-binding check solves the constructor's own Origins at this Type (ValidateFixedConstruction).
+        // SPEC 10.8.1: every slot is solved here, a waiting part's too; the fixed-binding check solves the constructor's own Origins at this Type
+        // (ValidateFixedConstruction).
         if (selected.IsConstructor && selectedType is not null)
         {
-            selectedType = selectedType.OriginArguments.Count != 0 && this.InfersConstruction(call)
-                ? this.ConstructorType(evaluation, winner, selected, solveFrame.Types)
-                : this.ConstructionType(selected, selectedType, solveFrame.Types);
+            selectedType = this.ConstructionType(selected, selectedType, solveFrame.Types);
         }
 
         if (selected.IsConstructor && selectedType is not null && this.InfersConstruction(call))

@@ -82,6 +82,10 @@ public sealed partial class Binding
         return HirTables.Symbol(siblings[index]);
     }
 
+    // SPEC 8.13.2: what the contract of the original is in the terms of the header that restates it.
+    private static CallSubstitution Restated(Specialization entry)
+        => SubstitutionOf(entry.Original.Declaration, null, entry.Arguments, entry.Lengths, entry.Origins, entry.Inputs);
+
     // SPEC 8.13.3: the selection key holds every slot; a length slot is its evaluated value (LengthKey(N)).
     private static bool SameSpecializationLengths(ReadOnlySpan<BoundLength?> left, ReadOnlySpan<BoundLength?> right)
     {
@@ -425,9 +429,13 @@ public sealed partial class Binding
 
             if (valid)
             {
+                var (names, inputs) = (HirTables.Symbol(definition)!.Schema?.Origins.Count ?? 0, InputOriginCount(definition));
+                entry.Origins = entry.Origins.Length == names ? entry.Origins : new BoundOrigin[names];
+                entry.Inputs = entry.Inputs.Length == inputs ? entry.Inputs : new BoundOrigin[inputs];
+                this.InheritOrigins(function, definition, entry.Origins, entry.Inputs);
                 this.specializations.Add(function, entry);
                 siblings.Add(function);
-                this.StateConditions(function); // Beside the clauses of the original, which CompleteImplementationOrigins has copied.
+                this.OweConditions(function); // By the clauses of the original, which CompleteImplementationOrigins has copied.
             }
         }
 
@@ -532,44 +540,12 @@ public sealed partial class Binding
     private bool SatisfiesInheritedConstraints(FunctionKoto function, FunctionKoto definition, BoundType?[] arguments, BoundLength?[] lengths)
     {
         var constraints = this.CheckConstraints(definition.TypeConstraints, new CallSubstitution(definition, arguments, lengths), this.scopes[function], function);
-        if (constraints == ConstraintProof.Unknown && NamesHeaderOrigin(arguments, function))
-        {
-            // SPEC 8.13.2 (PLAN G863): the original admits only the bindings its Constraints allow, so an undecided Constraint over
-            // the header's universal Origins is a premise of the body, which nothing states yet: a located limit. The gate reads
-            // the arguments, not the proof: an Unknown proof publishes no fact naming the Origin it rests on (only a Callable
-            // comparison's CallableUnknown), so an Unknown of another cause at such an argument is the limit too (still rejected,
-            // without its Proof evidence) until the proof names its cause or the Constraint becomes a premise (G863's remainder).
-            _ = this.TakeUnknownFact();
-            this.Record(function, BindingRequirement.Unsupported, []);
-        }
-        else if (constraints != ConstraintProof.Proven)
+        if (constraints != ConstraintProof.Proven)
         {
             _ = constraints == ConstraintProof.Unknown ? this.FailUnprovenConstraint(function, this.TakeUnknownFact(), BindingState.Unresolved) : this.RecordConstraint(function, constraints, [], BindingState.Invalid);
         }
 
         return constraints == ConstraintProof.Proven;
-
-        // Whether an argument's Origins (its Origin summary's nodes) name one of the header's: a universal input or a parameter's Origin.
-        bool NamesHeaderOrigin(BoundType?[] arguments, FunctionKoto function)
-        {
-            foreach (var argument in arguments)
-            {
-                if (argument is null)
-                {
-                    continue;
-                }
-
-                foreach (var origin in this.SummaryOf(argument).Nodes)
-                {
-                    if (ReferenceEquals(origin.Declaration, function))
-                    {
-                        return true;
-                    }
-                }
-            }
-
-            return false;
-        }
     }
 
     internal sealed class Specialization(BoundType?[] arguments, BoundLength?[] lengths)
@@ -579,6 +555,11 @@ public sealed partial class Binding
         internal BoundType?[] Arguments { get; } = arguments;
 
         internal BoundLength?[] Lengths { get; } = lengths;
+
+        // The header's own Origins that stand for the original's and for those of its inputs (InheritOrigins), in arrays that every pass reuses.
+        internal BoundOrigin[] Origins { get; set; } = [];
+
+        internal BoundOrigin[] Inputs { get; set; } = [];
     }
 
     /// <summary>The `specializations` family's one accessor (DECISIONS BU-220): a pass family, a verified explicit specialization's entry

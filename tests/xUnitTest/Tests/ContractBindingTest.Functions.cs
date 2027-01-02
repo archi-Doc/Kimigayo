@@ -5,7 +5,8 @@ using Xunit;
 
 namespace XunitTest;
 
-// SPEC 8.6.3 (Loans that a caller is not told of): what an implementation owes whose contract passes Loans on that its requirement's does not.
+// SPEC 8.6.3, 15.6.4 (Q-1982): an implementation whose contract passes Loans on that its requirement's does not owes nothing for them. Its caller is refused where it writes what the result still borrows, for the
+// names given together in one abstract Type, one Function Type or one premise reach each other.
 public partial class ContractBindingTest
 {
     // An implementation is shown the place of a family, whose Type holds a function.
@@ -38,8 +39,6 @@ public partial class ContractBindingTest
     private const string Finder = "(ref{x}/Array<i32>) -> ref{o}/i32";
     private const string Place = "p: ref/FAM.(Grp).Place{u}";
     private const string Lent = "f: ref{u}/FAM, p: ref/FAM.(Grp).Place{u}";
-    private const string Refused = "IncompatibleContractImplementation_Kd: Self is Show<T, ref{y}/Array<i32>, Fam<T>{y}>";
-    private const string RefusedKey = "IncompatibleContractImplementation_Kd: Self is Show<T, ref{y}/i32, Fam<T>{y}>";
 
     // A team lends an iterator of the names of its people, a map over the iterator of an Array, whose function takes a person at one Origin and gives a name at another.
     private const string Team = """
@@ -100,31 +99,32 @@ public partial class ContractBindingTest
 
         """;
 
-    // What the implementation's contract passes from one Origin to another, the first outlives the second, unless a caller is told of it. A Function value relates all that its signature names (SPEC 15.6.4), a function
-    // that it is given and what it only gives included.
+    // What the implementation's contract passes from one Origin to another, every caller counts, whether it knows the implementation or the Contract alone: the place names both. A Function value relates all that its
+    // signature names (SPEC 15.6.4), a function that it is given and what it only gives included.
     [Theory]
-    [InlineData(Finder, Place, "ref{u}/i32", "ref{y}/Array<i32>", "", Refused)]
+    [InlineData(Finder, Place, "ref{u}/i32", "ref{y}/Array<i32>", "", "")]
     [InlineData(Finder, Lent, "ref{u}/i32", "ref{y}/Array<i32>", "", "")]
     [InlineData(Finder, Place, "i32", "ref{y}/Array<i32>", "", "")]
     [InlineData(Finder, "p: Shelf<FAM>{u}", "i32", "ref{y}/Array<i32>", "", "")]
     [InlineData("(ref{o}/i32) -> ref{x}/i32", Lent, "ref{u}/i32", "ref{y}/Array<i32>", "", "")]
-    [InlineData("(ref{o}/i32) -> ref{x}/i32", Lent, "E", "ref{y}/i32", "", RefusedKey)]
+    [InlineData("(ref{o}/i32) -> ref{x}/i32", Lent, "E", "ref{y}/i32", "", "")]
     [InlineData("(ref{o}/i32) -> ref{x}/i32", "p: uniq/FAM.(Grp).Place{u}", "E", "ref{y}/i32", "", "")]
     [InlineData("(ref{o}/i32) -> ref{x}/i32", "p: FAM.(Grp).Place{u}", "E", "ref{y}/i32", "", "")]
-    [InlineData("(ref{x}/Array<i32>, ref{o}/i32) -> (ref{x}/i32, ref{o}/i32)", Lent, "E", "ref{y}/i32", "", RefusedKey)]
-    [InlineData("(ref{x}/Array<i32>) -> (ref{x}/i32, ref{o}/i32)", Lent, "E", "ref{y}/i32", "", RefusedKey)]
-    [InlineData("(uniq{x}/Option<ref{x}/i32>) -> uniq{o}/Option<ref{o}/i32>", Lent, "E", "ref{y}/i32", "", RefusedKey)]
-    [InlineData("(ref{o}/i32) -> T", Place, "T", "ref{y}/i32", "", RefusedKey)]
+    [InlineData("(ref{x}/Array<i32>, ref{o}/i32) -> (ref{x}/i32, ref{o}/i32)", Lent, "E", "ref{y}/i32", "", "")]
+    [InlineData("(ref{x}/Array<i32>) -> (ref{x}/i32, ref{o}/i32)", Lent, "E", "ref{y}/i32", "", "")]
+    [InlineData("(uniq{x}/Option<ref{x}/i32>) -> uniq{o}/Option<ref{o}/i32>", Lent, "E", "ref{y}/i32", "", "")]
+    [InlineData("(ref{o}/i32) -> T", Place, "T", "ref{y}/i32", "", "")]
     [InlineData("(ref{o}/i32) -> T", Place, "T", "ref{y}/i32", "T is Owned", "")]
     [InlineData("(ref{o}/i32) -> ref{x}/i32", Place, "FAM.(Grp).Place{u}", "ref{y}/i32", "", "")]
-    [InlineData("(ref{o}/i32) -> ref{x}/i32", Place, "(E, Option<FAM.(Grp).Place{u}>)", "ref{y}/i32", "", RefusedKey)]
-    [InlineData("() -> ((ref{x}/Array<i32>) -> ref{o}/i32)", Place, "ref{u}/i32", "ref{y}/Array<i32>", "", Refused)]
-    [InlineData("((ref{x}/Array<i32>) -> ref{o}/i32) -> i32", Place, "ref{u}/i32", "ref{y}/Array<i32>", "", Refused)]
+    [InlineData("(ref{o}/i32) -> ref{x}/i32", Place, "(E, Option<FAM.(Grp).Place{u}>)", "ref{y}/i32", "", "")]
+    [InlineData("() -> ((ref{x}/Array<i32>) -> ref{o}/i32)", Place, "ref{u}/i32", "ref{y}/Array<i32>", "", "")]
+    [InlineData("((ref{x}/Array<i32>) -> ref{o}/i32) -> i32", Place, "ref{u}/i32", "ref{y}/Array<i32>", "", "")]
     [InlineData("(ref{o}/i32) -> ref{o}/i32", Place, "ref{u}/i32", "ref{y}/Array<i32>", "", "")]
     [InlineData("(ref/Array<i32>) -> ref/i32", Place, "ref{u}/i32", "ref{y}/Array<i32>", "", "")]
-    public void AnImplementationOwesWhatAHiddenFunctionPassesOn(string function, string inputs, string result, string given, string premise, string records)
+    public void AnImplementationOwesNothingForWhatAHiddenFunctionPassesOn(string function, string inputs, string result, string given, string premise, string records)
         => AssertShown("Work<T>{x: x, o: o}", function, inputs, inputs, result, given, premise, records);
 
+    // So does the caller that hands the place on in any of these forms.
     [Theory]
     [InlineData("p: FAM.(Grp).Place{u}")]
     [InlineData("p: uniq/FAM.(Grp).Place{u}")]
@@ -132,42 +132,43 @@ public partial class ContractBindingTest
     [InlineData("p: Option<ref/FAM.(Grp).Place{u}>")]
     [InlineData("p: ref/(i32, FAM.(Grp).Place{u})")]
     [InlineData("p: ref/Shelf<FAM>{u}")]
-    public void ItOwesItWhateverSpellsThePlace(string inputs) => AssertShown("Work<T>{x: x, o: o}", Finder, inputs, inputs, "ref{u}/i32", "ref{y}/Array<i32>", string.Empty, Refused);
+    public void ItOwesNothingWhateverSpellsThePlace(string inputs) => AssertShown("Work<T>{x: x, o: o}", Finder, inputs, inputs, "ref{u}/i32", "ref{y}/Array<i32>", string.Empty, string.Empty);
 
-    // So may a Type parameter of the requirement's own that a clause of it makes the place.
+    // A Type parameter of the requirement's own may be the place too, by a clause: that premise gives its names together, and the caller is refused.
     [Fact]
     public void AnOwnTypeParameterMayBeThePlace()
     {
         var program = ShownProgram("Work<T>{x: x, o: o}", Finder, "p: ref/S", "p: ref/S", "ref{q}/i32", "ref{y}/Array<i32>", string.Empty).Replace("q: ref{u}/i32", "q: ref/i32", StringComparison.Ordinal);
         program = program.Replace("public func show {origin u} (", "public func show<S is Work<T>{x: y, o: q}>(", StringComparison.Ordinal).Replace("func show {origin u} (", "func show<S is F.(Grp).Place{q}>(", StringComparison.Ordinal);
-        CompilationTestHelper.AssertRecordsAtLines("S", program, Refused);
+        CompilationTestHelper.AssertRecordsAtLines("S", program, string.Empty);
     }
 
+    // Whatever holds the function, the caller sees the place's names alone and is refused; one that knows a place as deep as DEEP is stopped by the limit at its call.
     [Theory]
-    [InlineData("Work<T>{x: x, o: o} and Has", Refused)]
-    [InlineData("Has and Work<T>{x: x, o: o}", Refused)]
-    [InlineData("Dictionary<string, (i32, Option<Work<T>{x: x, o: o}>)>", Refused)]
+    [InlineData("Work<T>{x: x, o: o} and Has", "")]
+    [InlineData("Has and Work<T>{x: x, o: o}", "")]
+    [InlineData("Dictionary<string, (i32, Option<Work<T>{x: x, o: o}>)>", "")]
     [InlineData("ref{o}/i32", "")]
-    [InlineData("DEEP", "Unsupported_Kd: Self is Show<T, ref{y}/Array<i32>, Fam<T>{y}>")]
-    public void ItOwesItWhateverHoldsTheFunction(string place, string records)
+    [InlineData("DEEP", "")]
+    public void ItOwesNothingWhateverHoldsTheFunction(string place, string records)
         => AssertShown(place.Replace("DEEP", string.Concat(Enumerable.Repeat("Option<", 34)) + "Work<T>{x: x, o: o}" + new string('>', 34), StringComparison.Ordinal), Finder, Place, Place, "ref{u}/i32", "ref{y}/Array<i32>", string.Empty, records);
 
-    // A caller that knows the place to be Copy has another one of it, in which nothing stands that a call leaves; one that does not finds in the place what the call leaves at an Origin that the place names, but not
-    // in what stands beside it.
+    // Nor for a place that is Copy: a caller that knows it to be Copy and one that does not are both refused where they write what the result still borrows.
     [Theory]
     [InlineData("p: FAM.(Grp).Place{u}")]
     [InlineData("p: ref/FAM.(Grp).Place{u}")]
     [InlineData("p: uniq/FAM.(Grp).Place{u}")]
     [InlineData("p: ref/FAM.(Grp).Place{u}, s: (FAM.(Grp).Place{u}) -> ()")]
-    public void ItOwesItForAPlaceThatIsCopy(string inputs)
+    public void ItOwesNothingForAPlaceThatIsCopy(string inputs)
     {
         var program = ShownProgram("Work<T>{x: x, o: o}", "ref{o}/((ref{o}/i32) -> ref{x}/i32)", "f: ref{u}/FAM, " + inputs, "f: ref{u}/FAM, " + inputs, "E", "ref{y}/i32", string.Empty);
         program = program.Replace("Place{origin o}\n", "Place{origin o} for ref{o}/Self\n", StringComparison.Ordinal).Replace("    Self is Has\n", "    Self is Has\n    Self is Copy\n", StringComparison.Ordinal);
-        CompilationTestHelper.AssertRecordsAtLines(inputs, program.Replace("struct Shelf<F is Grp> {origin o}\n    public let at: F.(Grp).Place{o}\n", string.Empty, StringComparison.Ordinal), RefusedKey);
+        CompilationTestHelper.AssertRecordsAtLines(inputs, program.Replace("struct Shelf<F is Grp> {origin o}\n    public let at: F.(Grp).Place{o}\n", string.Empty, StringComparison.Ordinal), string.Empty);
     }
 
+    // An input beside the place may take the Loan as the result does: the caller is refused while it uses either.
     [Theory]
-    [InlineData("uniq/(Option<$E>, Option<ref{u}/i32>)", RefusedKey)]
+    [InlineData("uniq/(Option<$E>, Option<ref{u}/i32>)", "")]
     [InlineData("uniq/Option<(ref{u}/i32) -> $E>", "")]
     [InlineData("() -> Option<$P>", "")]
     [InlineData("(uniq/$P) -> ()", "")]
@@ -177,9 +178,10 @@ public partial class ContractBindingTest
         AssertShown("Work<T>{x: x, o: o}", "(ref{o}/i32) -> ref{x}/i32", inputs.Replace("$E", "E", StringComparison.Ordinal), inputs.Replace("$E", "ref{y}/i32", StringComparison.Ordinal), "E", "ref{y}/i32", string.Empty, records);
     }
 
-    // What passes them on need not be a function: a loan of a row's cell is well formed only where the key's Origin outlives it, which no caller of the row's projection sees.
+    // What passes them on need not be a function: a loan of a row's cell is well formed only where the key's Origin outlives it. No caller of the row's projection sees
+    // that, so it is refused where it writes what the key borrows while it uses the result: the projection gives both names together.
     [Theory]
-    [InlineData("ref{row.d}/i32", "IncompatibleContractImplementation_Kd: Self is Reads<Table>")]
+    [InlineData("ref{row.d}/i32", "")]
     [InlineData("i32", "")]
     public void AFormThatATypeNeedsIsNoSecretEither(string result, string records)
         => CompilationTestHelper.AssertRecordsAtLines(
@@ -209,7 +211,7 @@ public partial class ContractBindingTest
             """.Replace("$result", result, StringComparison.Ordinal),
             records);
 
-    // Each requirement of a conformance has its record, also beside one that fails otherwise.
+    // A requirement that fails keeps its record beside two whose implementations pass a Loan on, which have none: their callers are refused.
     [Fact]
     public void EachImplementationOwesItsOwn()
     {
@@ -217,17 +219,17 @@ public partial class ContractBindingTest
         var (show, member) = (program[program.IndexOf("    func show {", StringComparison.Ordinal)..program.IndexOf("struct First", StringComparison.Ordinal)], program[program.IndexOf("    public func show {", StringComparison.Ordinal)..program.IndexOf("public func main", StringComparison.Ordinal)]);
         program = program.Replace(show, show + show.Replace("show {", "again {", StringComparison.Ordinal) + "    func size(self: ref/Self) -> i32\n", StringComparison.Ordinal)
             .Replace(member, member + member.Replace("show {", "again {", StringComparison.Ordinal) + "    public func size(self: ref/Self) -> i64 => 0\n", StringComparison.Ordinal);
-        const string owed = "what a call passes on requires self.y outlives u, which ";
-        Assert.Equal(["Show.size(ref/Self) is not implemented as its Contract requires", owed + "again does not state", owed + "show does not state"], DiagnosticCorpus.Check(program).Diagnostics.Select(x => x.Label ?? string.Empty).Order(StringComparer.Ordinal));
+        Assert.Equal(["Show.size(ref/Self) is not implemented as its Contract requires"], DiagnosticCorpus.Check(program).Diagnostics.Select(x => x.Label ?? string.Empty).Order(StringComparer.Ordinal));
     }
 
-    // The form that a Contract itself fixes shows its function to every caller, in a Field, a payload and a base too (PLAN G4179); one that a refining Contract fixes is not that of the Contract which the requirement names.
+    // The form that a Contract itself fixes shows its function to every caller, in a Field, a payload and a base too (PLAN G4179); one that a refining Contract fixes is not that of the Contract which the requirement names:
+    // there the caller takes the names of the place as given together, and is refused.
     [Theory]
     [InlineData("Grp<E>", "contract Grp<E>\n    associate Place{origin o} is Rate<E>{o}", "ref/F.(Grp<E>).Place{u}", "ref/Rate<ref{y}/i32>{u}", "")]
     [InlineData("Grp<E>", "contract Grp<E>\n    associate Place{origin o} is Rate<E>{o}", "ref/Shelf<E, F>{u}", "ref/Shelf<ref{y}/i32, Fam{y}>{u}", "")]
     [InlineData("Grp<E>", "contract Grp<E>\n    associate Place{origin o} is Rate<E>{o}", "ref/Shelf<E, F>{u}", "ref/Shelf<ref{y}/i32, Fam{y}>{u}", "", "enum Shelf<E, F is Grp<E>> {origin o}|    One(%)")]
     [InlineData("Grp<E>", "contract Grp<E>\n    associate Place{origin o} is Rate<E>{o}", "ref/Shelf<E, F>{u}", "ref/Shelf<ref{y}/i32, Fam{y}>{u}", "", "open struct Box<T>|    let at: T|struct Shelf<E, F is Grp<E>> {origin o}: Box<%>|    let n: i32")]
-    [InlineData("Grp<E>", "contract Grp<E>\n    associate Place{origin o}\ncontract Kid<E>: Grp<E>\n    associate Grp<E>.Place{origin o} is Rate<E>{o}", "ref/F.(Grp<E>).Place{u}", "ref/Rate<ref{y}/i32>{u}", "IncompatibleContractImplementation_Kd: Self is Turn<ref{y}/i32, Fam{y}>")]
+    [InlineData("Grp<E>", "contract Grp<E>\n    associate Place{origin o}\ncontract Kid<E>: Grp<E>\n    associate Grp<E>.Place{origin o} is Rate<E>{o}", "ref/F.(Grp<E>).Place{u}", "ref/Rate<ref{y}/i32>{u}", "")]
     public void AFormThatTheContractFixesIsNoSecret(string bound, string contracts, string requirement, string member, string records, string shelf = "struct Shelf<E, F is Grp<E>> {origin o}|    public let at: %")
     {
         var kid = contracts.Contains("Kid", StringComparison.Ordinal);
@@ -238,10 +240,11 @@ public partial class ContractBindingTest
     }
 
     // SPEC 8.6.3 (PLAN G4179): an implementation that gives what the rule in its own case may give passes on a Loan that the requirement does not state, whether the case writes the rule or `F.Place{o}`, which the Contract makes one.
+    // It owes nothing for it: its caller, which knows the clerk or the desk alone, is refused.
     [Theory]
     [InlineData("F.(Grp<E>).Place{o}")]
     [InlineData("Rate<E>{o}")]
-    public void AnImplementationOwesWhatItsOwnCaseHides(string part)
+    public void AnImplementationOwesNothingForWhatItsOwnCaseHides(string part)
         => CompilationTestHelper.AssertRecordsAtLines(
             part,
             """
@@ -265,7 +268,7 @@ public partial class ContractBindingTest
             public func main() => ()
 
             """.Replace("$part", part, StringComparison.Ordinal),
-            "IncompatibleContractImplementation_Kd: Self is Desk<T>");
+            string.Empty);
 
     // A requirement whose own contract is past the limit asks nothing here: each call of it is at that limit.
     [Fact]
@@ -292,9 +295,10 @@ public partial class ContractBindingTest
     public void AMapOverAnIteratorIsLent(string result, string own, string records)
         => CompilationTestHelper.AssertRecordsAtLines(result, Team.Replace("$result", result, StringComparison.Ordinal).Replace("$own", own, StringComparison.Ordinal), records);
 
+    // A desk that gives a name at the finder's Origin is not refused: whoever asks it is, where it writes the names while it uses what came back, for the finder's Function Type gives both Origins together.
     [Theory]
     [InlineData("", "ref/Self", "()", "Console.writeLine(\"\\(find.first(self.names)@follow)\")", "")]
-    [InlineData("", "ref/Self", "ref{u}/string", "find.first(self.names)", "IncompatibleContractImplementation_Kd: Self is Desk")]
+    [InlineData("", "ref/Self", "ref{u}/string", "find.first(self.names)", "")]
     [InlineData(" for ref{o}/Self", "ref{u}/Self", "ref{u}/string", "find.first(self.names)", "")]
     public void ADeskShowsWhatItsFinderFinds(string formation, string self, string result, string body, string records)
     {
@@ -302,15 +306,12 @@ public partial class ContractBindingTest
         CompilationTestHelper.AssertRecordsAtLines(self + result, program.Replace("$body", body, StringComparison.Ordinal), records);
     }
 
-    // SPEC 23.1: the record names the requirement and both Origins.
+    // No record of any kind stands for what such an implementation passes on, in either direction: its caller has it.
     [Theory]
-    [InlineData(Finder, "ref{u}/i32", "ref{y}/Array<i32>", "what a call passes on requires self.y outlives u, which show does not state")]
-    [InlineData("(ref{o}/i32) -> ref{x}/i32", "E", "ref{y}/i32", "what a call passes on requires u outlives self.y, which show does not state")]
-    public void ARefusedImplementationNamesBothOrigins(string function, string result, string given, string reason)
-    {
-        var error = Assert.Single(DiagnosticCorpus.Check(ShownProgram("Work<T>{x: x, o: o}", function, Place, Place, result, given, string.Empty)).Diagnostics);
-        Assert.Equal((nameof(DiagnosticCode.IncompatibleContractImplementation_Kd), reason, "requirement"), (error.Code, error.Label, Assert.Single(error.Related!).Role));
-    }
+    [InlineData(Finder, "ref{u}/i32", "ref{y}/Array<i32>")]
+    [InlineData("(ref{o}/i32) -> ref{x}/i32", "E", "ref{y}/i32")]
+    public void AnImplementationThatPassesALoanOnHasNoRecord(string function, string result, string given)
+        => Assert.Empty(DiagnosticCorpus.Check(ShownProgram("Work<T>{x: x, o: o}", function, Place, Place, result, given, string.Empty)).Diagnostics);
 
     private static void AssertShown(string place, string function, string requirement, string member, string result, string given, string premise, string records)
         => CompilationTestHelper.AssertRecordsAtLines(place + function + requirement + result + premise, ShownProgram(place, function, requirement, member, result, given, premise), records);

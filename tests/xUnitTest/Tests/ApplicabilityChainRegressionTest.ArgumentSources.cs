@@ -1243,7 +1243,7 @@ public partial class ApplicabilityChainRegressionTest
     // arguments, a Never source, a Tuple and an exact argument beside a borrow (fm2-ft1). A fixed slot can make a further candidate
     // applicable, and SPEC 10.4 ranks it (fo1-fo3): it is selected (fo1), opposing advantages leave none (fo1n), and the selected
     // candidate's result is the call's (fo2n).
-    // The same entry serves a construction's Type (fv1: `ConstructorType` forms `source` from the adapted argument) and a Case
+    // The same entry serves a construction's Type (fv1: the solve values `source` from the adapted argument) and a Case
     // construction's payload whose Type holds the enum's own Origin (fc1, fc2), and a written Function Type takes an Item's or
     // a group member's call signature as its evidence, erased at the fit (fe1-fe5; PLAN G731 c01). An unsafe function's Item is no
     // value (fe3n), nor an import's (fe4n; SPEC 22.6, DECISIONS BU-158).

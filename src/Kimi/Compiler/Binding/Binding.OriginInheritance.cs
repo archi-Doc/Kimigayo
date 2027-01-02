@@ -295,7 +295,7 @@ public sealed partial class Binding
 
                 foreach (var relation in originalDeclaration.Relations)
                 {
-                    forming.Relations.Add(relation with { Longer = BindContractOrigin(relation.Longer), Shorter = BindContractOrigin(relation.Shorter) });
+                    forming.Relations.Add(relation with { Longer = BindContractOrigin(relation.Longer), Shorter = BindContractOrigin(relation.Shorter, shorter: true) });
                 }
             }
 
@@ -374,7 +374,7 @@ public sealed partial class Binding
                     BindContractType(this.RewriteOrigins(reference, originalDeclaration!)) is { } mapped ? this.BoundContractReference(this.types.Unrested(mapped)) : null;
                 if (stated is not null && BindContractType(this.RewriteOrigins(subject, originalDeclaration!)) is { } inherited)
                 {
-                    this.writtenProjections.Add((function, inherited, stated, function)); // Stated as the header's (StatesPremise).
+                    this.writtenProjections.Add((function.IsSpecialization ? function.GenericArguments[0] : function, inherited, stated, function)); // An override's as the header's (StatesPremise), a specialization's owed (OweConditions).
                 }
             }
 
@@ -483,8 +483,12 @@ public sealed partial class Binding
             => this.SubstituteType(type, definition, arguments, lengths, binders.AsSpan(0, definitionOrigins.Count), inputs.AsSpan(0, count)) is { } substituted &&
                 this.MemberType(substituted, declaringType) is { } member ? this.ContractType(member, this.scopes[function]) : null;
 
-        BoundOrigin BindContractOrigin(BoundOrigin origin)
-            => this.SubstituteStoredOrigin(this.AtCall(origin, declaringType), definition, binders.AsSpan(0, definitionOrigins.Count), inputs.AsSpan(0, count));
+        // An owned atom of a Type parameter included, which stands for the Origins of the header's argument, as at a call (RelationAt).
+        BoundOrigin BindContractOrigin(BoundOrigin origin, bool shorter = false)
+        {
+            var read = SubstitutionOf(definition, declaringType, arguments, lengths, binders.AsSpan(0, definitionOrigins.Count), inputs.AsSpan(0, count)) with { Shorter = shorter };
+            return this.OwnedMeet(this.Substitute(origin, read), read, function, default);
+        }
 
         // SPEC 8.13.2: a projection that the header writes where the original writes the same one but for its Origins, by the same way down the two written
         // Types, repeats it: the original's receiver and Contract reference give what the repeat leaves out, an Origin that no Type shows included. The header

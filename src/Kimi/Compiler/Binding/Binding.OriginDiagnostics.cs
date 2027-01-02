@@ -53,7 +53,8 @@ public sealed partial class Binding
             : origin.Occurrence is null && origin.InputIndex < InputCount(binder) && InputName(binder, origin.InputIndex) is { Length: > 0 } name ? name : null;
 
     // SPEC 15.2.1: the omitted slot `slot` of an input's Type, written directly or under one borrow layer, is the projection
-    // `p.slot`, a named function's as an anonymous one's and a Function Type's (SPEC 15.4.2); any other omitted slot has no name.
+    // `p.slot`, a named function's as an anonymous one's and a Function Type's (SPEC 15.4.2); one of a specialization's Type argument, which no
+    // input need show (SPEC 8.13.2), is shown as one of its Type; any other omitted slot has no name.
     private static string? SlotProjection(Koto occurrence, int slot)
     {
         var owner = occurrence.Parent;
@@ -75,7 +76,7 @@ public sealed partial class Binding
             }
         }
 
-        return null;
+        return SpecializedBy(occurrence) is null ? null : HirTables.TypeOf(occurrence)!.Symbol!.Name + "." + slots[slot].Name;
     }
 
     // SPEC 15.1.6, 23.1: the Subject whose in-place Borrow is a Subject Place's region (AcquireSubject, a match's, a named term's or a

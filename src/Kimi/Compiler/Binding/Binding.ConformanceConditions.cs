@@ -462,6 +462,13 @@ public sealed partial class Binding
         return clause is IsKoto { Parent: FunctionKoto };
     }
 
+    // SPEC 15.6.4, what a call passes on: where a condition is proven by a premise of the asking body, for a Type of it is abstract, each name of the two may lead to each other one, which that body decides
+    // at the call (OriginRelation.Assumed).
+    private static List<OriginRelation> AssumedRows(List<BoundOrigin> names, Koto use)
+        => [.. names.SelectMany(x => names.FindAll(y => !ReferenceEquals(x, y)).ConvertAll(y => AssumedRow(x, y, use)))];
+
+    private static OriginRelation AssumedRow(BoundOrigin from, BoundOrigin to, Koto use) => new(from, to, false, use, RegionCases.Every, OriginPremiseRule.Evidence) { Assumed = true };
+
     // The signature whose request assumes `inputs`, a Tuple's elements, well-formed with those that `around` assumes: a signature's own inputs and
     // those of the signatures around it, a set in one order, so that equal premises are one interned Type.
     private BoundType WithInputs(BoundType inputs, BoundType? around)
@@ -1210,7 +1217,7 @@ public sealed partial class Binding
     // then, before any use reads its clauses. The publication does it for each signature stated before it (PublishEvidence).
     private void StateConditions(Koto signature)
     {
-        if (this.publishesConditions == true)
+        if (this.publishesConditions == true && signature is not FunctionKoto { IsSpecialization: true })
         {
             var saved = this.EnterBody(ExecutableBody.Declarations);
             this.StateEvidence(signature);
@@ -1219,9 +1226,34 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 8.13.2 (DECISIONS Q135): what the conformances need that the Types of a specialization's header and its inherited Constraints use is no premise there. The callers of the original
+    // read that one's contract alone, whose Type arguments may hide it, so the header owes it as a use, at its Type arguments (ExtractOriginPremises), and states nothing.
+    private void OweConditions(FunctionKoto header)
+    {
+        if (this.publishesConditions != true)
+        {
+            return;
+        }
+
+        var saved = this.EnterBody(ExecutableBody.Declarations);
+        var (entry, scope) = (this.specializations[header], this.ConstraintScope(header));
+        var use = header.GenericArguments[0]; // One for all; a record stands at the one that it is about (OwedAt).
+        this.originStateVersion++; // From here on the header has its original, by which its premises are read.
+        this.AddSignatureParts(header, use);
+        foreach (var argument in entry.Arguments)
+        {
+            this.AddEvidenceParts(null, header, use, argument);
+        }
+
+        this.OweParts();
+        this.OweMemberEvidence(entry.Original, Restated(entry), null, scope, use);
+        this.StateProjections(header);
+        this.formingBody = saved;
+    }
+
     // SPEC 15.6.1 "A definition may assume that the Types of its signature ... are well-formed", 8.6.1 "A declaration that publishes these
     // obligations publishes their conjunction", 8.9.2 (O-829 (D); B's ruling of 12-19): what the conformances that the Types of `signature` use as
-    // evidence need (its inputs, the result it assumes, the Types its where clause names), the paths chosen once, by its own premises, as clauses
+    // evidence need (its inputs, the result it assumes, for a constructor the Type it constructs, the Types its where clause names), the paths chosen once, by its own premises, as clauses
     // of its own beside its domains (StateDomains): its body assumes them, and a call, a Function Item's or a Closure's, a comparison and a
     // reading of its contract owe or take them substituted, as every clause. A named signature's after the pass's columns (StateConditions); a Closure's, of its
     // inputs, with its header, held until the publication.
@@ -1240,14 +1272,14 @@ public sealed partial class Binding
             }
         }
 
-        this.AddSignatureParts(signature);
+        this.AddSignatureParts(signature, signature);
         this.StateParts();
     }
 
     // What `signature` will state so (StateEvidence, StateProjections), read while the columns are.
     private List<OriginRelation> SignatureEvidence(Koto signature)
     {
-        this.AddSignatureParts(signature);
+        this.AddSignatureParts(signature, signature);
         foreach (var projection in this.writtenProjections.Where(x => ReferenceEquals(x.Signature, signature) && StatesPremise(x)).ToList())
         {
             this.AddProjectionParts(projection, null, signature, signature);
@@ -1256,37 +1288,23 @@ public sealed partial class Binding
         return this.evidenceParts.Count == 0 ? [] : this.PartRows(this.PartUse(null, signature, null), [.. this.evidenceParts], []);
     }
 
-    private void AddSignatureParts(Koto signature)
+    private void AddSignatureParts(Koto signature, Koto use)
     {
         this.evidenceParts.Clear();
         for (var i = 0; i < InputCount(signature); i++)
         {
-            this.AddEvidenceParts(null, signature, signature, this.BoundInputType(signature, i));
+            this.AddEvidenceParts(null, signature, use, this.BoundInputType(signature, i));
         }
 
-        this.AddEvidenceParts(null, signature, signature, AssumedResult(signature));
+        this.AddEvidenceParts(null, signature, use, signature is FunctionKoto { IsConstructor: true } constructor ? this.ResultPattern(constructor) : AssumedResult(signature));
         if (this.scopes.GetValueOrDefault(signature)?.Constraints is { } clauses)
         {
             foreach (var fact in clauses.DirectFacts)
             {
                 if (WhereType(fact) is { } named)
                 {
-                    this.AddEvidenceParts(null, signature, signature, clauses.Stated(named)); // Each use proves them (RequireWhereTypes).
+                    this.AddEvidenceParts(null, signature, use, clauses.Stated(named)); // Each use proves them (RequireWhereTypes).
                 }
-            }
-        }
-
-        this.AddInheritedParts(signature);
-    }
-
-    // SPEC 8.13.2: those of the Constraints that a specialization inherits, at its arguments. Its header writes none.
-    private void AddInheritedParts(Koto signature)
-    {
-        if (signature is FunctionKoto function && this.specializations.TryGetValue(function, out var entry))
-        {
-            foreach (var atom in this.MemberAtoms(entry.Original, new(entry.Original.Declaration, entry.Arguments, entry.Lengths), null, this.ConstraintScope(function)))
-            {
-                this.evidenceParts.Add((null, function, function, BoundType.Unit, atom, null, null));
             }
         }
     }
@@ -1301,6 +1319,23 @@ public sealed partial class Binding
             if (this.PublishRows(null, owner, at, this.PartRows(at, this.evidenceParts, [])))
             {
                 this.originStateVersion++; // A premise environment is versioned by the declarations' state.
+            }
+        }
+    }
+
+    // What the parts of one use (evidenceParts), which no contract states, use there: owed at once after the publication, held for it before.
+    private void OweParts()
+    {
+        foreach (var (_, _, use, part, proven, _, _) in this.evidenceParts.ToArray()) // An owe may state another signature, whose parts take the list (StateEvidence).
+        {
+            var at = new EvidenceUse(this.ConstraintScope(use), use);
+            if (this.publishesConditions is null)
+            {
+                this.HoldEvidence(proven, proven is null ? part : null, at);
+            }
+            else
+            {
+                this.OweHeld(proven, proven is null ? part : null, at);
             }
         }
     }
@@ -1468,6 +1503,15 @@ public sealed partial class Binding
             {
                 this.OweEvidence(atom, scope, use);
             }
+
+            // A constructor's Constraints are those of the Type that it constructs.
+            if (member.Declaration is FunctionKoto { IsConstructor: true })
+            {
+                foreach (var atom in new FormationAtomWalk(this, declaringType!))
+                {
+                    this.OweEvidence(this.ContractConstraint(atom, scope, null), scope, use);
+                }
+            }
         }
 
         // SPEC 15.6.4 ("the relations of the declarations around the callee"; PLAN G3188): its body assumes the clauses of its Containers too. The formation of `declaringType` owes
@@ -1561,8 +1605,22 @@ public sealed partial class Binding
     }
 
     // The clauses of `type` that a well-formed Type gives and those that its use owes at `use` (NextClause): the declared ones, which a Type with a slot
-    // left open owes where it is bound (StatesClauses), and the conditions of the conformances that its formation uses as evidence.
-    private ClauseCursor GivenClauses(BoundType type, Koto use, in CallableInstance comparison) => ClausesOf(type) with { Evidence = this.GivenEvidence(type, use, comparison) };
+    // left open owes where it is bound (StatesClauses), and the conditions of the conformances that its formation uses as evidence. A constructor's
+    // call (not `stated`) owes these as any call: what its signature states, with its clauses (StateEvidence), and those of its Constraints (OweMemberEvidence).
+    // But for the rule Evidence, only what its declaration publishes of itself is among the latter, not what the conformances need by which its arguments are formed (AddHeaderPremises).
+    private ClauseCursor GivenClauses(BoundType type, Koto use, in CallableInstance comparison, OriginPremiseRules except = default)
+        => ClausesOf(type) with { Evidence = except.Contains(OriginPremiseRule.Evidence) ? this.PublishedEvidence(type, use, comparison) : this.GivenEvidence(type, use, comparison) };
+
+    private List<OriginRelation> PublishedEvidence(BoundType type, Koto use, in CallableInstance comparison)
+    {
+        List<OriginRelation> rows = [];
+        if (type is { StoresOrigin: true, Symbol.Declaration: DeclarationContainerKoto })
+        {
+            this.AddStatedEvidence(rows, type, new(this.RelationScope(use, comparison)!, use, comparison, Given: true));
+        }
+
+        return rows;
+    }
 
     private ClauseCursor OwedClauses(BoundType type, Koto use, bool stated)
     {
@@ -1571,7 +1629,7 @@ public sealed partial class Binding
             this.LeaveFormation(type, use); // Else the declaration does, once it has fixed the slot (BindVariable).
         }
 
-        return (this.StatesClauses(type) ? ClausesOf(type) : default) with { Evidence = this.OwedEvidence(type, new(this.RelationScope(use, default)!, use, Stated: stated)) };
+        return (this.StatesClauses(type) ? ClausesOf(type) : default) with { Evidence = stated ? this.OwedEvidence(type, new(this.RelationScope(use, default)!, use, Stated: true)) : null };
     }
 
     // SPEC 8.2.3, 15.3.6, 15.6.1: a body that forms `type` at `use`, or uses a member of it, owes its clauses as a call owes its own: what each needs over a region of the body is a row of that body
@@ -1679,7 +1737,7 @@ public sealed partial class Binding
             var view = this.retentionViews.Instantiated;
             asked = this.Seen(asked, view);
             var holds = this.ProveConstraint(Atom(this.KnownConformance(self, asked, view)?.Reference ?? asked), scope, QuerySite.AfterPass) == ConstraintProof.Proven;
-            return this.EvidenceOf([Atom(asked)], new(scope, use, comparison, Given: true, Available: holds, PassesLoans: true));
+            return this.EvidenceOf([Atom(asked)], new(scope, use, comparison, Given: true, Available: holds, PassesLoans: true))?.FindAll(static x => x.Shorter.Kind != OriginKind.Static);
         }
         finally
         {
@@ -2082,16 +2140,27 @@ public sealed partial class Binding
 
     // SPEC 15.6.4, 8.2.3, 15.2.3 (the owner's O-1258 (A); PLAN G3135): what one premise that passes Loans, no `and` or `or`, relates by itself beside its evidence: an identity makes the Origins
     // at each same place one, and what is Owned stores Origins that outlive `static`.
-    private List<OriginRelation> OwnRows(BoundConstraint constraint, in EvidenceUse at) => constraint switch
+    private List<OriginRelation> OwnRows(BoundConstraint constraint, in EvidenceUse at)
     {
-        { Kind: ConstraintKind.And, Left: { } left, Right: { } right } => [.. this.OwnRows(left, at), .. this.OwnRows(right, at)],
-        { Kind: ConstraintKind.Contract, Subject: { } subject, Contract.Contract.ImpliesOwned: true } => this.OwnedRows(subject, at),
-        { Kind: ConstraintKind.TypeIdentity, Subject: { } subject, RequiredType: { } required } => this.IdentityRows(subject, required, at.Use),
-        _ => [],
-    };
+        var (rows, use) = (new List<OriginRelation>(), at.Use);
+        if (constraint.Subject is { } subject && RequiredBy(constraint) is { } required)
+        {
+            rows.AddRange(this.AbstractNames(constraint.Kind, subject, required, this.retentionViews.Instantiated).SelectMany(x => AssumedRows(x, use)));
+        }
+
+        rows.AddRange(constraint switch
+        {
+            { Kind: ConstraintKind.And, Left: { } left, Right: { } right } => [.. this.OwnRows(left, at), .. this.OwnRows(right, at)],
+            { Kind: ConstraintKind.Contract, Contract.Contract.ImpliesOwned: true } => this.OwnedRows(constraint.Subject!, at),
+            { Kind: ConstraintKind.TypeIdentity } => this.IdentityRows(constraint.Subject!, constraint.RequiredType!, use),
+            { Kind: ConstraintKind.Callable } => this.AssumedRows(constraint, use),
+            _ => [], // A Contract has its evidence besides (EvidenceRows). An `or` and a `not` supply no body anything (SPEC 8.3.2), and of a pair's binder a condition tells the case, whose Origins are names of the pair.
+        });
+        return rows;
+    }
 
     private List<OriginRelation> IdentityRows(BoundType subject, BoundType required, Koto use)
-        => ConformanceArguments(this.Seen(subject, this.retentionViews.Instantiated), this.Seen(required, this.retentionViews.Instantiated))
+        => subject.IsAbstractType || required.IsAbstractType ? AssumedRows(this.PremiseNames(subject, required, identity: true), use) : ConformanceArguments(this.Seen(subject, this.retentionViews.Instantiated), this.Seen(required, this.retentionViews.Instantiated))
             .ConvertAll(x => new OriginRelation(x.Reference, x.Conformance, true, use, RegionCases.Every, OriginPremiseRule.Evidence));
 
     // Each Origin that `subject` stores, in the signature of a callable too, but for those that a call chooses.
@@ -2465,6 +2534,7 @@ public sealed partial class Binding
         {
             // No declared conformance: a Type that no declaration states, a per-call callable, whose comparison is its proof, or a Type parameter's atom that
             // PrimitiveInteger or a Wrapping supplies (SPEC 8.7.4, ProveConformance).
+            rows.AddRange(at.PassesLoans && type.IsAbstractType ? AssumedRows(this.PremiseNames(type, asked, identity: false), at.Use) : []);
             return;
         }
 
@@ -2820,15 +2890,15 @@ public sealed partial class Binding
 
         var each = this.ProvenByEach(ways.ConvertAll(static way => way.Where(static x => x.Cases.IsEvery)
             .SelectMany(static x => x.Equality ? new[] { (x.Longer, x.Shorter), (x.Shorter, x.Longer) } : [(x.Longer, x.Shorter)]).ToList()));
-        Join(common, [.. each.Select(x => ways[0][0] with { Longer = x.Longer, Shorter = x.Shorter, Equality = false, Cases = RegionCases.Every, Layer = null })]);
+        var assumed = ways.Exists(static way => way.Exists(static x => x.Assumed));
+        Join(common, [.. each.Select(x => ways[0][0] with { Longer = x.Longer, Shorter = x.Shorter, Equality = false, Cases = RegionCases.Every, Layer = null, Assumed = assumed })]);
         return common;
     }
 
     // SPEC 15.6.4 (the owner's O-1214 (A), O-1258 (A); PLAN G3471, G3501; Q-1672): what the rows that hold on `path` of `member` at its Type, its scope's and the path's, relate at the
     // places of `asked`: what stands at the longer end or above it with what stands at the shorter one or below it. Both are read at `type` with its places apart (PlacesApart), and what
-    // `type` has at a place is put in last: no two places that only `type` makes one are related. Two arguments at one stated Origin are related by the signatures of the requirements alone;
-    // at two different ones as the scope relates these two, also where it makes them one place (MadeOne) and inside one Type parameter. The subject carries nothing from one argument to
-    // another at one place: what stands at two names there is related directly, and no argument with the subject; a third argument with another name does carry it.
+    // `type` has at a place is put in last: no two places that only `type` makes one are related. What the conformance writes with one name, in two arguments or in an argument and the
+    // subject, is related, and what it writes with two as the scope relates these two.
     // `static` at a shorter end is each other Origin of the Type and the reference: the first Origin over it outlives each, and each other one over it outlives the first; it is an end itself
     // only for an argument that the conformance has at `static`. An abstract Type's atom is what the caller's premises make of the Type (FormEndImage), as in the reference (StatedReference).
     private List<OriginRelation> PlacedRows(BoundConformance member, BoundConformancePath path, BoundType type, BoundType asked, in EvidenceUse at)
@@ -2856,87 +2926,62 @@ public sealed partial class Binding
             }
         }
 
-        var stated = this.StatedReference(member, self, view)!.Components.SelectMany((part, i) => ConformanceArguments(asked.Components[i], part)
-            .Select(x => (Asked: x.Reference, Stated: x.Conformance, Argument: i))).ToList();
+        // SPEC 15.6.4: what the conformance writes with one name, in the reference and in its Type, is one place to another.
+        var (stated, parts) = (new List<FlowPair>(), this.StatedReference(member, self, view)!.Components);
+        for (var i = 0; i < parts.Count; i++)
+        {
+            this.Pair(this.Apart(asked.Components[i]), this.Apart(parts[i]), OriginVariance.Invariant, stated);
+        }
+
         rows.RemoveAll(static x => x.Longer.Kind == OriginKind.Static);
         if (rows.Find(static x => x.Shorter.Kind == OriginKind.Static) is { Longer: { } first } top)
         {
             rows.AddRange(rows.FindAll(static x => x.Shorter.Kind == OriginKind.Static).ConvertAll(x => x with { Shorter = first }));
-            rows.AddRange(stated.Select(static x => x.Stated).Concat(apart.Places.Select(static x => x.Atom)).Distinct().Select(x => top with { Shorter = x }));
+            rows.AddRange(stated.Select(static x => x.Right).Concat(apart.Places.Select(static x => x.Atom)).Distinct().Select(x => top with { Shorter = x }));
         }
 
-        rows.RemoveAll(static x => ReferenceEquals(x.Longer, x.Shorter));
-        var one = this.MadeOne(rows);
-        var places = stated.ConvertAll(x => (x.Asked, x.Stated, x.Argument, One: One(x.Stated)));
-        // One name of each argument at a place, wherever the argument has it: what the argument has at another name there reaches it, and is reached, through this one.
-        var heads = places.GroupBy(static x => (x.One, x.Argument)).SelectMany(static at => at.Where(x => ReferenceEquals(x.Stated, at.First().Stated))).ToList();
-        var (placed, met) = (new HashSet<OriginRelation>(), new HashSet<BoundOrigin>());
+        var placed = new HashSet<OriginRelation>();
         foreach (var row in rows)
         {
-            var (longer, shorter) = (One(row.Longer), One(row.Shorter));
-            var (above, below) = (this.MeetImage(row.Longer, ref apart, out _), row.Shorter.Kind == OriginKind.Static ? null : this.MeetImage(row.Shorter, ref apart, out _));
-            Pass(above, below);
-            if (!ReferenceEquals(longer, shorter))
-            {
-                var (uppers, lowers) = (heads.FindAll(x => HeldAlone(x.One, longer)), heads.FindAll(x => HeldAlone(shorter, x.One)));
-                uppers.ForEach(x => Pass(x.Asked, below));
-                lowers.ForEach(x => Pass(above, x.Asked));
-                uppers.ForEach(x => lowers.ForEach(y => Pass(x.Asked, y.Asked)));
-            }
-            else if (row.Cases.IsEvery && met.Add(longer))
-            {
-                var here = heads.FindAll(x => ReferenceEquals(x.One, longer));
-                foreach (var x in places.FindAll(x => ReferenceEquals(x.One, longer)))
-                {
-                    foreach (var y in here.FindAll(y => !ReferenceEquals(x.Stated, y.Stated)))
-                    {
-                        Pass(x.Asked, y.Asked);
-                        Pass(y.Asked, x.Asked);
-                    }
-                }
-            }
+            Pass(row with { Longer = this.MeetImage(row.Longer, ref apart, out _), Shorter = this.MeetImage(row.Shorter, ref apart, out _) });
+        }
 
-            void Pass(BoundOrigin from, BoundOrigin? to) => _ = to is null || ReferenceEquals(from, to) || placed.Add(row with { Longer = from, Shorter = to });
+        foreach (var (here, there, _) in stated)
+        {
+            var held = this.MeetImage(there, ref apart, out _);
+            Pass(new(here, held, false, at.Use, RegionCases.Every, OriginPremiseRule.Evidence));
+            Pass(new(held, here, false, at.Use, RegionCases.Every, OriginPremiseRule.Evidence));
         }
 
         return [.. placed];
 
-        BoundOrigin One(BoundOrigin origin) => this.MeetImage(one.Of(origin), ref one, out _);
+        void Pass(OriginRelation row) => _ = row is { Longer.Kind: OriginKind.Static } || ReferenceEquals(row.Longer, row.Shorter) || placed.Add(row);
     }
 
-    // SPEC 15.3.6: the Origins that the rows of every case make one, each with the first of them: an earlier one that outlives it and that as many outlive as it.
-    private OneImage MadeOne(List<OriginRelation> rows)
+    // What AssumedRows says of the names of two Types, of a Callable condition, which hands a body its subject: what the signature and the subject name may come to each place where a callable that a contract hands its body may leave a Loan
+    // (CallableNodes), and so for each Function part of the signature.
+    private List<OriginRelation> AssumedRows(BoundConstraint callable, Koto use)
     {
-        OriginPremiseEnvironment environment = new(shared: false);
-        foreach (var row in rows.FindAll(static x => x.Cases.IsEvery))
+        var (names, rows, view) = (new List<BoundOrigin>(), new List<OriginRelation>(), this.retentionViews.Instantiated);
+        List<HandedCallable> handed = [this.HandedCallableOf(callable.Subject!, callable.RequiredType!, callable.Mask)];
+        this.DeclaredPart(handed[0].Signature, handed, this.retentionPast, view);
+        foreach (var one in handed)
         {
-            this.AddPremise(environment, row.Longer, row.Shorter, equality: false, OriginPremiseRule.Handed, RegionCases.Every);
+            var places = this.CallableNodes(one, Node, 0, [], this.CopiesIn(view), view);
+            rows.AddRange(places.Takers.SelectMany(static x => x.Into).Distinct().SelectMany(to => places.Nodes.Where(x => x != to).Select(from => AssumedRow(names[from], names[to], use))));
         }
 
-        var graph = environment.Closure;
-        var (made, above) = (new Dictionary<BoundOrigin, BoundOrigin>(), new int[graph.NodeCount]);
-        for (var node = 0; node < above.Length; node++)
+        return rows;
+
+        short Node(BoundOrigin origin, bool adds)
         {
-            this.EvidenceCloseWork++;
-            graph.Close(node, -1, RegionCases.Every, OriginPremiseRules.Of(OriginPremiseRule.Anchor));
-            above[node] = graph.LastWork.Insertions;
-            for (var i = 0; i < above[node]; i++)
+            if (!names.Contains(origin.Content) && adds)
             {
-                if (graph.ReachedNode(i) is var other && other < node && above[other] == above[node])
-                {
-                    made[graph.Origin(node)!] = made.GetValueOrDefault(graph.Origin(other)!, graph.Origin(other)!);
-                    break;
-                }
+                names.Add(origin.Content);
             }
+
+            return (short)names.IndexOf(origin.Content);
         }
-
-        return new(made);
-    }
-
-    // Each Origin as MadeOne has it, a meet too.
-    private readonly struct OneImage(Dictionary<BoundOrigin, BoundOrigin> made) : IOriginImage
-    {
-        public BoundOrigin Of(BoundOrigin atom) => made.GetValueOrDefault(atom, atom);
     }
 
     // SPEC 15.6.4, 8.6.1: what the declaration of `type` proves there: its Origin relations, its base's and its published formation's among them (NextClause), and what the

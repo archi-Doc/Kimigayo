@@ -525,7 +525,7 @@ public sealed partial class Binding
     // `atom`, an atom of an end that the callee's declaration states, as the solve names it: a variable by its region, so that no Origin of the caller, which in a
     // recursive call may be the same object, is taken for it; any other as the call reads it.
     private BoundOrigin CallName(OriginInference inference, BoundOrigin atom)
-        => !inference.IsVariable(atom) ? this.AtomsAtUse(atom, inference.Use) : inference.SolvesSlotVariable(atom) ? atom : this.CallRegion(inference.Use, atom);
+        => IsOwnVariable(atom, inference.Binder) ? this.CallRegion(inference.Use, atom) : inference.IsVariable(atom) ? atom : this.AtomsAtUse(atom, inference.Use);
 
     private readonly struct CallNameImage(Binding binding, OriginInference inference) : IOriginImage
     {
@@ -1479,18 +1479,18 @@ public sealed partial class Binding
 
         var origins = this.originScratch.Rent(CallOriginCount(inference.Binder));
         var inputs = this.originScratch.Rent(InputOriginCount(inference.Binder));
-        var slots = this.originScratch.Rent(inference.SlotVariableCount);
+        var (width, slots) = (inference.SlotValueCount, this.originScratch.Rent(inference.SlotValueCount));
         try
         {
             foreach (var node in this.SummaryOf(projection).Nodes)
             {
                 if (inference.IsVariable(node))
                 {
-                    SetSolved(node, this.ReadCallAtom(this.CallName(inference, node), at).Read ?? this.callClasses[at].Region, origins, inputs, slots.AsSpan(0, inference.SlotVariableCount));
+                    SetSolved(node, this.ReadCallAtom(this.CallName(inference, node), at).Read ?? this.callClasses[at].Region, origins, inputs, slots.AsSpan(0, width));
                 }
             }
 
-            return this.SubstituteType(this.SubstituteSlotVariables(projection, inference, slots.AsSpan(0, inference.SlotVariableCount)), inference.Binder, [], default, origins, inputs) is { Kind: BoundTypeKind.AssociatedProjection } read
+            return this.SubstituteType(this.SubstituteSlotVariables(projection, inference, slots.AsSpan(0, width)), inference.Binder, [], default, origins, inputs) is { Kind: BoundTypeKind.AssociatedProjection } read
                 ? this.AtomsAtUse(this.ProjectionAtom(read), inference.Use) : atom;
         }
         finally

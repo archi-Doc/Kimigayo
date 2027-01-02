@@ -296,16 +296,18 @@ public partial class TypeIdentityTest
         => Assert.Equal(records, PremiseRecords($"struct Cell\n    public init() => ()\nfunc see<T>(x: {parameter})\n    ()\nfunc give<T is Cell>(z: {given})\n    see<{written}>(z)\n"));
 
     // PLAN G3450 (SPEC 6.3, 8.2.3, 15.3.6): an argument that fits a constructor's parameter only as the premise makes it leaves the constructed Type's Origin a region of the call, which its row bounds: the
-    // holder keeps no longer than what it was given (before: no applicable overload for every row).
+    // holder keeps no longer than what it was given (before: no applicable overload for every row). An argument read through its layers gives the innermost `ref`'s Origin
+    // (SPEC 10.2): z gives b, which outlives o by the Type of y, and w gives an Origin that nothing relates to o.
     [Theory]
     [InlineData("(ref{a}/i32, T.(Items).Item)", "(n, (1, true))", "")]
     [InlineData("(ref{a}/i32, T.(Items).Item)", "(m@ref, (1, true))", "UnsatisfiedOriginRelation_Kd@9")]
     [InlineData("ref{a}/T.(Items).Item", "y", "")]
-    [InlineData("ref{a}/T.(Items).Item", "z", "UnprovenOriginRelation_Kd@9")]
+    [InlineData("ref{a}/T.(Items).Item", "z", "")]
+    [InlineData("ref{a}/T.(Items).Item", "w", "UnprovenOriginRelation_Kd@9")]
     public void AConstructorKeepsAnArgumentAsItsPremiseMakesIt(string parameter, string argument, string records)
         => Assert.Equal(records, PremiseRecords(
             $"contract Items\n    associate Item\nstruct Keep<T is Items>{{origin a}}\n    public let kept: {parameter}\n    public init(given: {parameter}) => self.kept = given@move\n" +
-            "func f<T is Items> {origin o, origin b} (n: ref{o}/i32, y: ref{o}/ref{b}/(i32, bool), z: ref/ref{b}/(i32, bool)) -> Keep<T>{o}\n    T.(Items).Item is (i32, bool)\n" +
+            "func f<T is Items> {origin o, origin b} (n: ref{o}/i32, y: ref{o}/ref{b}/(i32, bool), z: ref/ref{b}/(i32, bool), w: ref/ref/(i32, bool)) -> Keep<T>{o}\n    T.(Items).Item is (i32, bool)\n" +
             $"    let m: i32 = 7\n    return Keep<T>.init({argument})\n"));
 
     // PLAN G3450 (SPEC 15.3.7, 15.6.1): what a call's result owes is read in the form that the caller's premise gives it, a borrow, a parameter or another projection, and is the relation that

@@ -39,7 +39,7 @@ namespace Kimi.Compiler;
 //     FrameSlot), and its substitutions read them from that occurrence and from Self, as here;
 //   - a comparison of two signatures, where no call is made: the Origin step of FunctionTypes' Bound (ContractFits; its Type part is
 //     the one pass, PLAN G457 (R2) its Origins), CallableContracts' Corresponding and Translate and ContractMatching's parameter read
-//     (a witness's signature in the requirement's terms), OriginInheritance's BindContractType and BindContractOrigin (an inherited
+//     (a witness's signature in the requirement's terms), OriginInheritance's BindContractType (an inherited
 //     definition's contract);
 //   - an associated Type's formation under its projection (AssociatedOrigins): the projection's substitution, not a call's;
 //   - PLAN G2852, a staged removal: an instance's conforming Self (SubstitutionOf(Subst) sets none), a requirement Item's and a
@@ -219,6 +219,9 @@ public sealed partial class Binding
         // SPEC 10.5, 15.3.7: whether the binder's call Origins are open, as in a function reference (ReferenceSubstitution), whose value takes them at each fit
         // and each call: a clause that names one (NamesCallOrigin) says nothing yet but where its structure refutes it.
         internal bool OpensCallOrigins { get; init; }
+
+        // Whether the shorter end of a declared relation is read (PairOuterImage).
+        internal bool Shorter { get; init; }
 
         // SPEC 10.8: whether the column is a candidate's frame, in which a declaring container's slots and a requirement's Self follow the owner's
         // own (FrameSlot).

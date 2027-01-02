@@ -2221,28 +2221,6 @@ A layer is a borrow or a `Slice` with a written Origin; the nested signature is 
 - **Why it is not fixed:** no harm is shown (by reading, no premise states the relation, so no body can rest on it), and no line says what such a program does: it names a callable whose input is a projection of a borrowed host that the projection drops.
 - **Where to begin:** the condition that leaves out every such input; `TypeBindingContext.Projected` tells a subject from the rest.
 
-## UC120 A construction that keeps a borrow of its own closure's Type, beside a second callback with a written header
-
-- **Program:** (`artifacts/units/f-repairs/q1472/rvd/p2/ctor-clo-v` (`Q` below is `artifacts/units/f-repairs/q1472`); `Q/p/at-6` = the test row `ctx-pat-v`; `Q/p/at-12` = the test row `ctx-par-m`)
-
-  ```kimi
-  struct Button<F> {origin x}
-      public let label: ref{x}/string
-      public let action: F
-      public var last: Option<ref{x}/F>
-      public init(label: ref{x}/string, style: (ref{x}/string) -> i32, action: F)
-          self.label = label
-          self.action = action@move
-          self.last = .None
-  func k(label: ref/string, count: ref/string)
-      let b = Button.init(label, func [] (w: ref/string) => 1, func [count] (n: i32) => Console.writeLine("\(count@follow)"))
-  ```
-- **Right by SPEC:** valid (7.7.1, 10.8, 15.3.6; `ctx-pat-v` blind .80): x is the meet of the label's Origin and of what the closure captured.
-- **Today:** `UnprovenOriginContract_Kd` at the construction since Q-1472; accepted before it. Without the header's Type (`at-12`) it is refused before Q-1472 too, with the same record.
-- **Cause:** the Field `ref{x}/F` shortens the construction's own slot x only after the call is solved, when the header has already taken x as it stood (SPEC 7.7.1). The same call of a function is accepted (`Q/p/rw-fn-v`): there x is a variable of the solve.
-- **Way out:** the closure in a local, `let act = func [count] ..` (`Q/rvd/p2/ctor-clo-out-v`), or no such Field (`ctor-plain-v`).
-- **Why it is not fixed:** F is the Type of that one literal, so the Field `Option<ref{x}/F>` can only borrow a closure of the same literal; eight everyday constructions beside it pass. No run shows harm. To have it means to take a construction's own slots into the call's solve.
-
 ## UC113 A write through `has get, set` whose Type is a projection of a written `Slice` that needs a relation
 - **Program, invalid by SPEC 11.9 and 15.6.1 and accepted** (`artifacts/units/f-repairs/q1716/rv2/p/rq-plain-i`), in short:
   ```kimi
@@ -2327,13 +2305,6 @@ A layer is a borrow or a `Slice` with a written Origin; the nested signature is 
 - **Right by SPEC:** VALID .86.
 - **Today:** `UnprovenOriginRelation_Kd` 47:12, twice.
 - **Why it is not fixed:** one hand-made form, the price of O-996. No harm.
-
-## UC135 A specialization that needs what two paths of an inherited Constraint both give
-
-- **Program** (was PLAN G3100): `joint3/formed/p/x-cag-v` (below `artifacts/units/b-rows2/conv/p/`; own ones below `artifacts/units/b-rows2/p/`)
-- **Right by SPEC:** VALID (the author's label).
-- **Today:** `UnprovenOriginRelation_Kd` 43:57.
-- **Why it is not fixed:** made for the review; way out: a function of its own. No harm.
 
 ## UC136 Two function values of one form, one at an input `Option<ref{static}/ref{q}/i32>`, given to one `F`
 
@@ -2848,14 +2819,6 @@ public func main()
 - **Right by SPEC:** VALID.
 - **Today:** USR, UOR, UC.
 - **Why it is not fixed:** the commit that adds the bound loses an everyday form (`o11-v`), says the row; "none of them everyday". No harm.
-
-## UC149 A specialization over a view of a view, written with a raw Field and a `Loan` Field apart
-
-- **Program:** `struct Wn<X> {origin a}` with `at: raw/X` and `loan: Loan<ref{a}/X>`; `func f<K> {origin q} (t: ref/K, x: Wn<Wn<i32>{q}>{q}) -> Own<Wn<i32>{q}>` and `specialize func f<i32>(..) => Own.init(Wn.init(x.get().get()))` (`artifacts/units/k-owner/own-mark/raw-two/s2/wn-resgg-u`; the generated `C76AFA4D..`). The generated `at4-458BB324..` is another shape, with no view of a view: from an `Array` of plain views, `x[0].get()` goes into a new view, its owner and a dictionary of owners, which is written whole through `o.place()` of a `Cell`; none of the simpler forms with a list that were tried falls.
-- **Right by SPEC:** valid (8.13.2); the compiler should accept it.
-- **Today:** `Unsupported_Kd` at the specialization. Before Q-1773 it was accepted where the owner's raw Field had the mark `raw{own}`, and refused so where it had none.
-- **Cause:** what a specialization keeps is still asked of the old retention (`Binding.SpecializationBound`; PLAN G3008), which sees nothing behind a raw layer.
-- **Why it is not fixed:** nobody can say in one line what a specialization over a view of a view, or over this chain of holders, is for. No harm. With `Raw.Ref<X>{a}` in the place of the two Fields it is accepted, and so are the 18 plainer forms that were tried with the two Fields apart or none (`s.list`, `s2.list`).
 
 ## UC202 A Contract with two parents, one over a pair and one over its target, narrowed to owner alone
 
@@ -3943,6 +3906,15 @@ public func main()
 - **Cause:** the local closes at the body's end, before a call that waits for it is solved again, and with an initializer before the call is made. That order is a rule of its own (R7-M721: a close needs no value of a call that waits; the other order and rounds of both refuse VALID programs), no matter of two lines.
 - **Why it is not fixed:** two pairs `s/T` that share one Origin with each helper's body `$abort`: no line says what it is for. No harm shown. (Q-1474, 2027-01-02)
 
+## UC326 A region in a Closure's omitted result whose value differs by Semantics case, over an empty Option
+
+- **Programs:** `f-repairs/g2017/t/c3-c1`, `c3-c2` (rows 566, 567 and `ALetRegionBeyondTheCaseBoundIsReadInNoCase`).
+- **Right by SPEC:** valid.
+- **Today:** `Unsupported_Kd` at the returned construction, as at a call of a function before.
+- **Cause:** the limit of R7-M251.
+- **Why it is not fixed:** no line says what the program does; what ordinary code meets of it is PLAN G1812's.
+- **Way out:** write the Closure's result (`-> C{o}`).
+
 ## UC327 A `let`'s annotation whose n slots are chained by Function values and bounded at the far end
 
 - A `let`'s annotation whose n slots are chained by Function values and bounded at the far end costs n * n / 2 steps (`OriginProofMetrics.CandidateSteps`: 187, 627, 2,275, 8,643 at n = 16, 32, 64, 128, on dev W-790 and on this head alike; 21 ms at 128). PLAN G2813 made it 4n only where the Names were declared inside the Function Types, which no program may write any more. Programs: `hod/steps/p/first-*.kimi` and `onelets-*.kimi`, counted by `hod/steps/`.
@@ -4010,3 +3982,41 @@ public func main()
 - **Today** (with HO-D): refused at the Name (`InvalidOriginBinding_Kd`); `q2-capture-name` is refused too. Before it the old form was accepted.
 - **Cause:** the Name was the one way to say the outer input's Origin behind a capture of the same name.
 - **Why it is not fixed:** no harm, and no realistic code (Agent Rule). The ordinary text gives `low` its own Origin, `func low(v: ref/i32) -> ref{v}/i32` (`q2-capture-own`), and takes the same calls.
+
+## UC328 A specialization's parameter that is a Function Type, whose input writes a projection that the original has not
+
+- **Program:** `artifacts/units/q1617/uc328/min-spec-v` (today's spelling; `q1617/grid/p7/min-spec-v` and the review's own `l1-spec-v` there are in the old one).
+
+  ```kimi
+  contract Source
+      associate Item
+  contract Kept
+      associate Item
+  struct View {origin at}
+      public let item: ref{at}/i32
+  struct Free {origin a, origin b, origin c}
+      b outlives c
+      Self is Kept
+      associate Item is View{a}
+  struct Mark {origin m}
+      Self is Source
+      associate Source.Item is ref{m}/i32
+      public let r: ref{m}/i32
+
+  func keep<T is Source> {origin p, origin h} (t: T, v: View{p}, k: Option<ref{h}/T.(Source).Item>, l: ref{h}/i32, f: (View{p}) -> ()) -> i32
+      return 0
+  specialize func keep<Mark>(t: Mark, v: View{p}, k: Option<ref{h}/ref{t.m}/i32>, l: ref{h}/i32, f: (Free{a: p, b: t.m, c: h}.(Kept).Item) -> ()) -> i32 => 1
+  ```
+
+- **Right by SPEC:** valid (8.13.2): `Free{..}` needs `t.m outlives h`, and `k` needs the same by a layer that the original has at that place, so it is a premise for the Types of the parameters.
+- **Today:** `UnprovenOriginRelation_Kd` at `Free{..}`, since Q-1617; dev before it (W-794) accepts. Accepted are the same projection as the parameter itself (`min-param-v`), the same header on an ordinary function (`min-func-v`) and `f: (View{p}) -> ()`, as the original writes it (`min-plain-v`).
+- **Cause:** `JudgedAt` of a relation (`Binding.OriginPremises.cs`) sends the row to the Type argument because `t.m` is an Origin of the argument, and there the parameters are no premise. By the review one condition would mend it, `(ReferenceEquals(at, signature) ? signature is FunctionTypeKoto : !IsWithin(at, signature))`; not built, not run.
+- **Why it is not fixed:** nobody writes a projection with all its Origins where the original has a plain Type, and no line says what it is for; a refusal, no harm. (Q-1617, 2027-01-02)
+
+## UC335 An override keeps under its base's view a borrow that only the override's Type relates
+
+- **Program:** `artifacts/units/k-owner/guard/p/gt-virt-i`, the stored `virtBad`: an override keeps under its base's view a borrow that only the override's Type relates.
+- **Right by SPEC:** the body is judged at its own signature, by which it is valid; the harm would need a view of the override as its base with a payload that is not `Owned`.
+- **Today:** accepted, as the seven ways to such a view are all refused (`UnprovenConstraint_Kd`, SPEC 15.8.1; `artifacts/units/k-owner/guard/trial/p7`, `op-*`). Dev refused it.
+- **Cause:** an open Type's names are given together with nothing (R7-M952).
+- **Why it is not fixed:** no harm, for no caller can make the view.
