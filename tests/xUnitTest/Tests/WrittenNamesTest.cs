@@ -741,7 +741,8 @@ public sealed partial class WrittenNamesTest
                 {
                     read++;
                     var word = text.Substring(place.Name.Start, place.Name.Length);
-                    Check(at.Contains(place) || Words.Contains(word) || AtWords.KindOf(word) is var kind && (kind == AtWordKind.Semantics || (kind != AtWordKind.None && before == TokenKind.At)), "no entry", place);
+                    var kind = before == TokenKind.At || SemanticsMaskHelper.TryParse(word, out SemanticsKind _) ? AtWords.KindOf(word) : AtWordKind.None;
+                    Check(at.Contains(place) || kind != AtWordKind.None || Words.Contains(word), "no entry", place);
                 }
             }
 

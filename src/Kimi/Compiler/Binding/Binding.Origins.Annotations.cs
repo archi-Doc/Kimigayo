@@ -38,6 +38,23 @@ public sealed partial class Binding
         Value,
     }
 
+    // SPEC 15.3.4: the Origin header that a callable signature writes, or null: the one reader of where a signature writes one.
+    internal static OriginEntries? HeaderOf(Koto owner) => owner switch { FunctionKoto f => f.OriginHeader, FunctionTypeKoto t => t.OriginHeader, PropertyAccessorKoto a => a.OriginHeader, _ => null };
+
+    // The slot of the Origin that a symbol's schema declares as `name`, or -1.
+    internal static int OriginSlotOf(BindingSymbol? symbol, string name)
+    {
+        for (var i = 0; symbol?.Schema is { } schema && i < schema.Origins.Count; i++)
+        {
+            if (schema.Origins[i].Name == name)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
     // SPEC 15.4.4 (R7-O2 O2-F): `origin` with each deferred slot's atom that Final proved read as `static`, the identity of a meet (so a
     // slot's provisional meet reads as its default), a meet operand by operand; an atom not proven, and any other Origin, as it is. The
     // one completion reading: every reader of an Origin after the slot's resolution passes through it (DeclaredAtUse, SuppliedAtUse,
@@ -97,9 +114,6 @@ public sealed partial class Binding
     private static Koto? InputType(Koto owner, int index) => owner is FunctionKoto f ? f.Parameters[index].Type : owner is PropertyAccessorKoto a ? index == 0 ? a.ReceiverType : a.ValueType : owner is FunctionTypeKoto t ? t.Parameters is TupleTypeKoto tuple ? tuple.ElementNodes[index] : t.Parameters : null;
 
     private static Koto? ResultType(Koto owner) => owner is FunctionKoto f ? f.ReturnType : (owner as FunctionTypeKoto)?.ReturnType;
-
-    // SPEC 15.3.4: the Origin header that a callable signature writes, or null: the one reader of where a signature writes one.
-    internal static OriginEntries? HeaderOf(Koto owner) => owner switch { FunctionKoto f => f.OriginHeader, FunctionTypeKoto t => t.OriginHeader, PropertyAccessorKoto a => a.OriginHeader, _ => null };
 
     // The Name of a signature's input; empty for one of a Function Type without a Name.
     private static string InputName(Koto owner, int index) => owner switch
@@ -231,20 +245,6 @@ public sealed partial class Binding
 
             return false;
         }
-    }
-
-    // The slot of the Origin that a symbol's schema declares as `name`, or -1.
-    internal static int OriginSlotOf(BindingSymbol? symbol, string name)
-    {
-        for (var i = 0; symbol?.Schema is { } schema && i < schema.Origins.Count; i++)
-        {
-            if (schema.Origins[i].Name == name)
-            {
-                return i;
-            }
-        }
-
-        return -1;
     }
 
     // SPEC 15.3.4: the slot a projection's name selects in the Type of its value past that Type's borrow layers (`type` becomes that
