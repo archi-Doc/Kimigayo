@@ -168,7 +168,7 @@
   + Name="MissingContractImplementation_Kd"
     Category="Language"
     Message="No implementation matches the Contract requirement after Type substitution"
-    Evidence="requirement:Text"
+    Evidence="requirement:Text,declaration:Declaration|requirement:Text"
     Label="{0} has no matching implementation"
 
   + Name="InvalidEffectBound_Kd"
@@ -186,7 +186,7 @@
   + Name="IncompatibleContractImplementation_Kd"
     Category="Language"
     Message="The identified implementation does not satisfy the Contract's constraints, Origins, result, or access contract"
-    Evidence="reason:Text,requirement:Text|reason:Text"
+    Evidence="reason:Text,requirement:Text,declaration:Declaration|reason:Text,requirement:Text|reason:Text"
     Label="{0}"
 
   + Name="AssociatedTypeInferenceFailed_Kd"

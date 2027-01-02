@@ -536,7 +536,7 @@ public sealed partial class Binding
                     var propertyProof = this.VerifyPropertyRequirement(conformance, property, self, scope);
                     if (propertyProof == ConstraintProof.Refuted)
                     {
-                        proof = CombineProof(proof, Invalid(BindingRequirement.IncompatibleImplementation, [Rel(requirement.Declaration)]), true);
+                        proof = CombineProof(proof, Invalid(BindingRequirement.IncompatibleImplementation, Required(requirement.Declaration)), true);
                         continue;
                     }
 
@@ -566,7 +566,7 @@ public sealed partial class Binding
 
                 if (match.State == RequirementMatchState.Missing)
                 {
-                    proof = CombineProof(proof, Invalid(BindingRequirement.MissingImplementation, [Rel(function)]), true);
+                    proof = CombineProof(proof, Invalid(BindingRequirement.MissingImplementation, Required(function)), true);
                     continue;
                 }
 
@@ -587,7 +587,7 @@ public sealed partial class Binding
                     // and the requirement (role 1); the requirement and the Origin condition that fails (SPEC 15.3.7); any other names the requirement alone.
                     ProblemFact[] facts = bound is not null ? [new(ProblemFactKind.Related, this.FactSite(bound), 0), Rel(function)]
                         : failure.IsCondition ? [Rel(function), this.OriginFact(conformance.Use, new(null, this.ContractFact(conformance.Use, failure, conformance.Use)))]
-                        : [Rel(function)];
+                        : Required(function);
                     var incompatible = Invalid(BindingRequirement.IncompatibleImplementation, facts);
                     proof = CombineProof(proof, incompatible, true);
                     continue;
@@ -722,6 +722,9 @@ public sealed partial class Binding
 
         // The requirement an own check failed (Related, role 1), so each failed requirement is its own record (RecordNumbered).
         ProblemFact Rel(Koto requirement) => new(ProblemFactKind.Related, this.FactSite(requirement), 1);
+
+        // That requirement with the declaration it asks for.
+        ProblemFact[] Required(Koto requirement) => view ? [Rel(requirement)] : this.RequiredFacts(requirement, conformance);
     }
 
     // Whether the conformance's use holds its component's one inference-limit record (DecideAtLimit: a Resource binding's ProblemDetail;

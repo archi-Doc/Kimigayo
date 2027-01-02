@@ -128,5 +128,12 @@
     "edits": [
       { "name": "line-added-before", "stayed": "6:ComparisonLoanConflict", "new": "", "gone": "", "text": "func f() -> i32\n    var count = 1\n    var code = 1\n    let r = count@ref\n    code = 5\n    count = 2\n    return r@follow + code\n\npublic func main() => ()\n" }
     ]
+  },
+  {
+    "name": "unmet",
+    "text": "struct Down\n    Self is Iterator\n    public init() => ()\n\npublic func main() => ()\n",
+    "edits": [
+      { "name": "associated-type-added", "stayed": "2:MissingContractImplementation", "new": "", "gone": "2:MissingContractImplementation", "text": "struct Down\n    Self is Iterator\n    associate Iterator.Item is i32\n    public init() => ()\n\npublic func main() => ()\n" }
+    ]
   }
 ]

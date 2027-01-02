@@ -440,7 +440,7 @@
         "additionalProperties": false,
         "properties": {
           "name": { "type": "string" },
-          "kind": { "enum": ["Number", "Enumeration", "Boolean", "Text", "Requirement", "Origin"] },
+          "kind": { "enum": ["Number", "Enumeration", "Boolean", "Text", "Requirement", "Origin", "Declaration"] },
           "value": { "type": "string" },
           "elided": { "type": "boolean" },
           "origin": { "enum": ["expression", "borrow", "omitted", "closure"] }
