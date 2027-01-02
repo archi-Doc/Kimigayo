@@ -104,70 +104,6 @@ public partial class KimiLibraryShapeTest
         bool IsStore(object item) => Array.Exists(stores, x => x.IsInstanceOfType(item));
     }
 
-    // Every object that the fields of `roots` reach, themselves included: an array element by element; a string, a primitive, a Type or another
-    // reflection object is none, and no path goes on from an object that `ends` holds of.
-    private static HashSet<object> Reached(IEnumerable<object?> roots, Func<object, bool> ends)
-    {
-        var fields = new Dictionary<Type, FieldInfo[]>();
-        var seen = new HashSet<object>(ReferenceEqualityComparer.Instance);
-        var pending = new Stack<object>();
-        foreach (var root in roots)
-        {
-            Push(root);
-        }
-
-        while (pending.TryPop(out var item))
-        {
-            if (ends(item))
-            {
-                continue;
-            }
-
-            if (item is Array array)
-            {
-                foreach (var element in array)
-                {
-                    Push(element);
-                }
-            }
-            else
-            {
-                foreach (var field in Fields(item.GetType()))
-                {
-                    Push(field.GetValue(item));
-                }
-            }
-        }
-
-        return seen;
-
-        void Push(object? value)
-        {
-            if (value is not (null or string or MemberInfo or Pointer) && value.GetType() is { IsPrimitive: false, IsEnum: false } && seen.Add(value))
-            {
-                pending.Push(value);
-            }
-        }
-
-        FieldInfo[] Fields(Type type)
-        {
-            if (!fields.TryGetValue(type, out var known))
-            {
-                var list = new List<FieldInfo>();
-                for (var level = type; level is not null; level = level.BaseType)
-                {
-                    list.AddRange(level.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
-                        .Where(static x => x.FieldType is { IsPointer: false, IsFunctionPointer: false, IsPrimitive: false, IsEnum: false }));
-                }
-
-                known = [.. list];
-                fields.Add(type, known);
-            }
-
-            return known;
-        }
-    }
-
     // PLAN G949 Stage 2 U3's step 0 (the Front's U2b C3; B's U2 ruling 49): a detached syntax record is about one document, its own, so the
     // fact's one renumbering (WithSource) moves every source index it holds to that document's index in a reading owner, once. The seam's
     // syntax-only library defect after a program document (the Front's P5: every index the freeze owner gave is the library document's)
@@ -368,6 +304,70 @@ public partial class KimiLibraryShapeTest
             .Concat((fact.Related ?? []).Select(static x => x.Source))
             .Concat((fact.Repairs ?? []).SelectMany(static x => x.Edits).Select(static x => x.Source))
             .Where(static x => x >= 0)];
+
+    // Every object that the fields of `roots` reach, themselves included: an array element by element; a string, a primitive, a Type or another
+    // reflection object is none, and no path goes on from an object that `ends` holds of.
+    private static HashSet<object> Reached(IEnumerable<object?> roots, Func<object, bool> ends)
+    {
+        var fields = new Dictionary<Type, FieldInfo[]>();
+        var seen = new HashSet<object>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<object>();
+        foreach (var root in roots)
+        {
+            Push(root);
+        }
+
+        while (pending.TryPop(out var item))
+        {
+            if (ends(item))
+            {
+                continue;
+            }
+
+            if (item is Array array)
+            {
+                foreach (var element in array)
+                {
+                    Push(element);
+                }
+            }
+            else
+            {
+                foreach (var field in Fields(item.GetType()))
+                {
+                    Push(field.GetValue(item));
+                }
+            }
+        }
+
+        return seen;
+
+        void Push(object? value)
+        {
+            if (value is not (null or string or MemberInfo or Pointer) && value.GetType() is { IsPrimitive: false, IsEnum: false } && seen.Add(value))
+            {
+                pending.Push(value);
+            }
+        }
+
+        FieldInfo[] Fields(Type type)
+        {
+            if (!fields.TryGetValue(type, out var known))
+            {
+                var list = new List<FieldInfo>();
+                for (var level = type; level is not null; level = level.BaseType)
+                {
+                    list.AddRange(level.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
+                        .Where(static x => x.FieldType is { IsPointer: false, IsFunctionPointer: false, IsPrimitive: false, IsEnum: false }));
+                }
+
+                known = [.. list];
+                fields.Add(type, known);
+            }
+
+            return known;
+        }
+    }
 
     // A frozen library whose freeze compilation only a weak reference names (the compilation made and dropped in a frame of its own).
     [MethodImpl(MethodImplOptions.NoInlining)]

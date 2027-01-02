@@ -77,19 +77,6 @@ public partial class Program
         }
     }
 
-    // The publish's own run of the file that it has just linked, no command of kimi's (scripts/library-image.ps1): each target's image of the
-    // library by the target's name, and a line of each that says whether this file froze the library or read it from the image that it carries.
-    private static void WriteLibraryImages(string folder)
-    {
-        foreach (var row in TargetProfile.Rows)
-        {
-            var target = TargetTriple.Parse(row.Target);
-            var image = CompilerThread.Run(target, static x => LibraryImage.Write(KimiLibrary.Of(x)));
-            File.WriteAllBytes(Path.Combine(folder, row.Target), image);
-            Console.WriteLine($"{row.Target}: {image.Length} bytes, {(LibraryImage.Carries(target) ? "read" : "frozen")}");
-        }
-    }
-
     /// <summary>Ends this process at once with 130, running no handler. On Windows TerminateProcess, not Environment.Exit, which would run
     /// tatara.dll's detach (it can wait on a lock a stuck thread holds) and the process-exit handler; off Windows libc's _exit, not
     /// Environment.Exit, which runs AppCloseHandler, and that requests the root's termination and waits up to two seconds.</summary>
@@ -102,6 +89,19 @@ public partial class Program
         else
         {
             Exit(130);
+        }
+    }
+
+    // The publish's own run of the file that it has just linked, no command of kimi's (scripts/library-image.ps1): each target's image of the
+    // library by the target's name, and a line of each that says whether this file froze the library or read it from the image that it carries.
+    private static void WriteLibraryImages(string folder)
+    {
+        foreach (var row in TargetProfile.Rows)
+        {
+            var target = TargetTriple.Parse(row.Target);
+            var image = CompilerThread.Run(target, static x => LibraryImage.Write(KimiLibrary.Of(x)));
+            File.WriteAllBytes(Path.Combine(folder, row.Target), image);
+            Console.WriteLine($"{row.Target}: {image.Length} bytes, {(LibraryImage.Carries(target) ? "read" : "frozen")}");
         }
     }
 

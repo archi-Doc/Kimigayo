@@ -247,7 +247,7 @@ internal static unsafe partial class LibraryImage
 
         foreach (var meet in (BoundOrigin[])root[3])
         {
-            LibraryLayer.File(library.Layer.Intersections, Binding.LevelKey((BoundOrigin[])meet.Operands), meet);
+            LibraryLayer.File(library.Layer.Intersections, TyCtxt.MeetKey((BoundOrigin[])meet.Operands), meet);
         }
 
         return library;
@@ -331,12 +331,8 @@ internal static unsafe partial class LibraryImage
     private static ReadOnlySpan<byte> Find(TargetTriple target)
     {
         const nint RawData = 10;
-        if (!OperatingSystem.IsWindows() || FindResource(0, target.Value.ToUpperInvariant(), RawData) is var found && found == 0)
-        {
-            return default;
-        }
-
-        return new((void*)LockResource(LoadResource(0, found)), (int)SizeofResource(0, found));
+        var found = OperatingSystem.IsWindows() ? FindResource(0, target.Value.ToUpperInvariant(), RawData) : 0;
+        return found == 0 ? default : new((void*)LockResource(LoadResource(0, found)), (int)SizeofResource(0, found));
     }
 
     [LibraryImport("kernel32.dll", EntryPoint = "FindResourceW", StringMarshalling = StringMarshalling.Utf16)]
@@ -401,7 +397,9 @@ internal static unsafe partial class LibraryImage
     // Any object as its fields' first byte.
     private sealed class Fields
     {
-        internal byte First;
+        private byte first;
+
+        internal ref byte First => ref this.first;
     }
 
     // A runtime type with its layout, read from its method table: the size of its fields or of one element, and which words of them are references.

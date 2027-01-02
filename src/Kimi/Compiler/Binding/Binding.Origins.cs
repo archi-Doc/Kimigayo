@@ -2,7 +2,6 @@
 
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
-using System.Runtime.CompilerServices;
 using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
@@ -269,20 +268,6 @@ public sealed partial class Binding
         return this.MeetOf([a, b]);
     }
 
-    /// <summary>Gets the key of an interned meet by its operands in their order, which holds for its process alone (TyCtxt.TypeContent).</summary>
-    /// <param name="operands">The operands.</param>
-    /// <returns>The key.</returns>
-    internal static int LevelKey(ReadOnlySpan<BoundOrigin> operands)
-    {
-        var hash = default(HashCode);
-        foreach (var operand in operands)
-        {
-            hash.Add(RuntimeHelpers.GetHashCode(operand));
-        }
-
-        return hash.ToHashCode();
-    }
-
     // The meet of `origins`, the union of their operands without `static`, interned once: `static` where nothing is left (what a signature closes,
     // where each is that), an atom alone where one is. The one union past Meet's shortcuts, for its two and for every operand's image of a meet (MeetImage).
     private BoundOrigin MeetOf(ReadOnlySpan<BoundOrigin> origins)
@@ -325,7 +310,7 @@ public sealed partial class Binding
             }
 
             // The one find over the two levels (PassPart.Levels; PLAN G949 Stage 2 U4).
-            var key = LevelKey(scratch.AsSpan(0, count));
+            var key = TyCtxt.MeetKey(scratch.AsSpan(0, count));
             var levels = PassPart.Interned(this.Library, this.Library.Layer.Intersections, this.originExpressions);
             foreach (var level in levels)
             {

@@ -81,8 +81,9 @@ public partial class KimiLibraryShapeTest
     {
         var library = Reached([KimiLibrary.Of(TargetTriple.Parse(target))], static x => x is Delegate);
         Assert.Empty(library.Where(static x => x is WaitHandle or System.Runtime.ConstrainedExecution.CriticalFinalizerObject or Delegate).Select(static x => $"{x.GetType()} {(x as Delegate)?.Method.DeclaringType} {(x as Delegate)?.Method}"));
-        Assert.Empty(library.Select(static x => x.GetType()).Distinct().SelectMany(static x => x.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
-            .Where(static x => x.FieldType.IsPointer || x.FieldType.IsFunctionPointer || x.FieldType == typeof(nint) || x.FieldType == typeof(nuint)));
+        Assert.DoesNotContain(
+            library.Select(static x => x.GetType()).Distinct().SelectMany(static x => x.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)),
+            static x => x.FieldType.IsPointer || x.FieldType.IsFunctionPointer || x.FieldType == typeof(nint) || x.FieldType == typeof(nuint));
         Assert.All(library.Where(static x => x.GetType() == typeof(Lock)), static x => Assert.Equal(0u, typeof(Lock).GetField("_state", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(x)));
     }
 }

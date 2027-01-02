@@ -5,10 +5,20 @@ using Kimi.Compiler.Parsing;
 
 namespace Kimi.Compiler;
 
-// What TyCtxt's interners keep one instance of: a content, its key in the interner's levels and its one comparison with an instance. Every
+// What the interners keep one instance of: a content, its key in the interner's levels and its one comparison with an instance. Every
 // part counts by its identity, so a key holds for its process alone: a library read from its image is filed anew by it (LibraryImage).
 internal sealed partial class TyCtxt
 {
+    /// <summary>Gets the key of an interned meet (Binding.MeetOf).</summary>
+    /// <param name="operands">Its operands, in their order.</param>
+    /// <returns>The key.</returns>
+    internal static int MeetKey(ReadOnlySpan<BoundOrigin> operands)
+    {
+        var hash = default(HashCode);
+        Add(ref hash, operands);
+        return hash.ToHashCode();
+    }
+
     private static void Add<T>(ref HashCode hash, ReadOnlySpan<T> parts)
     {
         foreach (var part in parts)
