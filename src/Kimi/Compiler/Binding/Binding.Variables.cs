@@ -104,8 +104,8 @@ public sealed partial class Binding
             this.CheckCaseBound(variable);
         }
 
-        // The rows the declaration forms from here on, before any part of it is bound: an array hole's elements' (InferArrayAnnotation) among them. Its initializer's close (ResolveInitializerOrigins) and
-        // its block (RecordReplacedRows) read them.
+        // The rows the declaration forms from here on, before any part of it is bound: an array hole's elements' (InferArrayAnnotation) among them; its block
+        // (RecordReplacedRows) reads them.
         var begin = this.obligations.Count;
         if (symbol.Kind == BindingSymbolKind.Local && variable.TypeKoto is { } annotation && variable.InitializerKoto is { } arrayInitializer and not NoInitKoto)
         {
@@ -140,7 +140,7 @@ public sealed partial class Binding
             if (inferred is not null && this.initializerOrigins.TryGetValue(variable, out var initializerOrigins) && !initializerOrigins.Resolves)
             {
                 // SPEC 15.4.4: finish all initializer acquisition bounds before checking the local's fixed Type.
-                inferred = this.ResolveInitializerOrigins(inferred, initializerOrigins, variable, scope, begin, ref slot);
+                inferred = this.ResolveInitializerOrigins(inferred, initializerOrigins, variable, scope, ref slot);
             }
 
             // PLAN G2166: with no Type from its initializer (it failed or rests), the local's omitted Origins rest on that initializer

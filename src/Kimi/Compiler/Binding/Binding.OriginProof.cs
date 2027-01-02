@@ -990,7 +990,7 @@ public sealed partial class Binding
 
     // Records `bound` for the Origin `variable` that `local`'s initializer infers, on its record (RecordInitializerBound). The obligation is
     // the fit's one row and keeps the bound whole. What a body inside the initializer publishes of it is known only once that body is bound
-    // and its receiver classified, so the local's declaration takes it from the obligation then (ResolveInitializerOrigins).
+    // and its receiver classified, so that body's completion forms it then, as a row of the body around (FormBodyRows).
     private void BoundInitializerOrigin(VariableKoto local, BoundOrigin variable, BoundOrigin bound, Koto use, BorrowPattern condition, bool own)
     {
         this.InitializerDeclaration(local);

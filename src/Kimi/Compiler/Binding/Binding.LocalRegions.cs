@@ -5588,15 +5588,6 @@ public sealed partial class Binding
                 this.pendingIndex[this.pendingCloses[i].Region] = i;
             }
 
-            for (var r = this.pendingCloses[start].Rows; r < this.obligations.Count; r++)
-            {
-                var row = this.obligations[r];
-                if (InnerBoundEnd(row) is { } slot && this.pendingIndex.TryGetValue(slot, out var at) && at >= start && Initializes(row.Use, slot.Binder!) && this.PublishedBound(row) is { } published)
-                {
-                    this.RecordInitializerBound(slot, published, row.Use, row.Cases.Fixed, row.Own); // SPEC 15.4.4: inside an assignment as inside an initializer; this body reads a `let` slot as its value, so it needs no row.
-                }
-            }
-
             var saved = this.completedBody;
             this.completedBody = this.formingBody;
             try
