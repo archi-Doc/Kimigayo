@@ -185,6 +185,37 @@ public partial class TypeDagScalingTest
         Assert.Equal(BoundTypeKind.Parameter, read.Kind);
     }
 
+    // SPEC 8.2.3, 8.5.1 (PLAN G4422): a chain of n adapters, each of whose two bindings names both of its source's: 2n + 2 bindings on 2^n paths. Each is formed once for the outermost
+    // reading of a parameter's Type (contractParts' base), and for the completion of a Field's (completedParts, continued through the bindings on the way), which an operand's
+    // capability asks for. The chain of 64 is checked too; the sizes rise by steps, so that a walk of the paths fails at 16 and never meets 64.
+    [Theory]
+    [InlineData("parameter", "func f(x: ref/{0}.(Two).A) => ()\n")]
+    [InlineData("Field", "struct Hold<S is Two>\n    let a: S.(Two).A\nfunc need<T is Owned>(x: ref/T) => ()\nfunc f(b: ref/Hold<{0}>) => need(b)\n")]
+    public void AChainOfAdaptersFormsEachBindingOnce(string form, string use)
+    {
+        int[] sizes = [8, 16, 32, 64];
+        var work = new long[sizes.Length];
+        for (var i = 0; i < sizes.Length; i++)
+        {
+            work[i] = Work(sizes[i]);
+            var text = $"{form}: {string.Join(' ', work)} at {string.Join(' ', sizes)}";
+            TestContext.Current.TestOutputHelper?.WriteLine(text);
+            Assert.True(i == 0 || (work[i - 1] < work[i] && work[i] <= 2.5 * work[i - 1]), text);
+        }
+
+        long Work(int n)
+        {
+            var type = string.Concat(Enumerable.Repeat("Twice<", n)) + "Leaf<i32>" + new string('>', n);
+            var c = MirBuildTest.Compile("contract Two\n    associate A\n    associate B\nstruct Leaf<T>\n    Self is Two\n    associate Two.A is T\n    associate Two.B is i32\n    let v: T\n" +
+                "struct Twice<S is Two>\n    Self is Two\n    associate Two.A is (S.(Two).A, S.(Two).B)\n    associate Two.B is (S.(Two).B, S.(Two).A)\n    let s: S\n" +
+                string.Format(System.Globalization.CultureInfo.InvariantCulture, use, type) + "public func main() => ()\n");
+            Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+            c.Analyze();
+            Assert.Empty(c.Problems);
+            return c.Binding.ContractPartWork + c.Binding.SubstitutedPartWork;
+        }
+    }
+
     // SPEC 8.4: a Contract's requirement over a projection chain of its Type parameter, conformed by `struct X<U>` with `Self is Get<U>`,
     // reaches the shared parts through the conformance path. ContractType's outer entry substitutes its scope's reference and requirement
     // in one frame each, which every nested query of its tower continues (DECISIONS BU-64), so the substitution core rewrites each

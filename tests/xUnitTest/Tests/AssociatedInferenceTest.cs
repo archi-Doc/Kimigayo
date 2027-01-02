@@ -69,6 +69,17 @@ public partial class AssociatedInferenceTest
     private const string MismatchRecords = "NoApplicableOverload_Kd: let x: bool = a.x() | NoApplicableOverload_Kd: let z: bool = a.z() | " +
         "NoApplicableOverload_Kd: let y: bool = b.y() | NoApplicableOverload_Kd: let w: bool = b.w()";
 
+    // Each binding of Twice names both of its source's, and Hold stores one of them (PLAN G4422).
+    private const string TwiceContracts = "contract Two\n    associate A\n    associate B\nstruct Twice<S is Two>\n    Self is Two\n    associate Two.A is (S.(Two).A, S.(Two).B)\n" +
+        "    associate Two.B is (S.(Two).B, S.(Two).A)\nstruct Hold<S is Two>\n    public let a: S.(Two).A\n";
+
+    private const string Through = TwiceContracts + "contract Src\n    associate Item\n    func get(self: ref/Self) -> Self.(Src).Item\n" +
+        "struct Box<T is Src>\n    Self is Two\n    associate Two.A is (T.(Src).Item, One.(Src).Item, T.(Src).Item)\n    associate Two.B is T.(Src).Item\n" +
+        "struct Last\n    Self is Src\n    public func get(self: ref/Self) -> Twice<Box<One>>.(Two).A => $abort(\"get\")\nstruct One\n    Self is Src\n    public func get(self: ref/Self) -> i32 => 1\n";
+
+    private const string Between = TwiceContracts + PqContracts + PaFirstField + "struct At<T is P>\n    Self is Two\n    associate Two.A is T.(P).X\n    associate Two.B is T.(P).Z\n" +
+        "struct PB\n    Self is Q\n    public func y(self: ref/Self) -> i64 => 0\n    public func w(self: ref/Self) -> (At<PA>.(Two).B, PA.(P).Z, At<PA>.(Two).B) => $abort(\"w\")\n";
+
     // SPEC 8.5.5's evidence per position: D's `pair` gives i32 and E's X, E's `a` gives D's X (PairE) or i32 (PairFixedE); a row adds P's requirement.
     private const string PairContracts = "contract C\n    associate X\n    func a(self: ref/Self) -> Self.X\ncontract P\n    associate X\n";
 
@@ -713,6 +724,11 @@ public partial class AssociatedInferenceTest
     [InlineData("guard", "shared-own", PairContracts + "    associate Z\n    func pair(self: ref/Self) -> (Self.X, Self.Z)\n" + PairSharedD + PairE, "AssociatedTypeInferenceFailed_Kd: Self is C | AssociatedTypeInferenceFailed_Kd: Self is P")]
     [InlineData("guard", "shared-fixed", PairContracts + "    func pair(self: ref/Self) -> (Self.X, Option<i32>)\n" + PairSharedD + PairFixedE, "")]
     [InlineData("guard", "shared-fixed-own", PairContracts + "    func pair(self: ref/Self) -> (Self.X, Option<i32>)\n" + PairSharedD + PairE, "AssociatedTypeInferenceFailed_Kd: Self is C | AssociatedTypeInferenceFailed_Kd: Self is P")]
+
+    // SPEC 8.5.5, 8.2.3 (PLAN G4422): a binding to infer that one Type names through a chain of bindings, beside itself and twice, is the Type that its evidence gives at each place:
+    // alone (through), and where two definitions infer from each other through a binding between them (between). Each right annotation is accepted, each wrong one has its record.
+    [InlineData("guard", "through", Through + "func right(h: ref/Hold<Twice<Box<One>>>, x: ref/Last) -> i32\n    let y: ((i32, i32, i32), i32) = h.a\n    let z: ((i32, i32, i32), i32) = x.get()\n    return y.1\nfunc wrong(h: ref/Hold<Twice<Box<One>>>, x: ref/Last) -> i32\n    let y: ((i32, bool, i32), i32) = h.a\n    let z: ((i32, i32, bool), i32) = x.get()\n    return y.1\n", "TypeMismatch_Kd: let y: ((i32, bool, i32), i32) = h.a | NoApplicableOverload_Kd: let z: ((i32, i32, bool), i32) = x.get()")]
+    [InlineData("guard", "between", Between + "func right(h: ref/Hold<Twice<At<PA>>>, b: ref/PB) -> i32\n    let y: (i64, i32) = h.a\n    let w: (i32, i32, i32) = b.w()\n    return w.1\nfunc wrong(h: ref/Hold<Twice<At<PA>>>, b: ref/PB) -> i32\n    let y: (i64, i64) = h.a\n    let w: (i32, i64, i32) = b.w()\n    return w.0\n", "TypeMismatch_Kd: let y: (i64, i64) = h.a | NoApplicableOverload_Kd: let w: (i32, i64, i32) = b.w()")]
     public void AssociatedValuesFollowTheirEvidenceInEveryOrder(string unit, string form, string program, string records)
         => CompilationTestHelper.AssertRecordsInEveryOrder($"{form} [{unit}]", program + "()", records);
 

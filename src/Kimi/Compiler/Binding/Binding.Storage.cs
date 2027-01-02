@@ -13,7 +13,7 @@ public sealed partial class Binding
     private readonly List<PropertyKoto> storedFields = new();
     private readonly List<BoundEnumCase?> storedCases = new();
     private readonly List<BoundType> enumPayloadTypes = new();
-    private readonly TypeMemo<BoundType, BoundType?> completedParts = new(); // CompleteProjections' results.
+    private readonly TypeMemo<(BoundType Part, Koto Declaration), BoundType?> completedParts = new(); // CompleteProjections' results.
     private HiddenOrigins? hiddenOrigins; // PrepareStorage's walk, one per Binding; none before a conformance clause declares an Origin (OmittedOrigin).
 
     // The stored Types of a struct or enum instance: its declaration's base, Fields and Case payloads under the instance's
@@ -219,8 +219,8 @@ public sealed partial class Binding
     // DECISIONS BU-60: the closing step is last, on the completed instance). SPEC 8.2.3, 15.3.5 (PLAN G2300, G4072): `owner` stands, so its Constraints hold there, and a
     // projection that stays has the form that its Self's conformance states whatever Origins its conditions name (KnownForm), once the conformances say it (keptReady); null where it does not substitute or names no Type (a
     // projection that finally names none, whatever its subject: a dependent of Binding's records, so the instance's storage is Rejected,
-    // DECISIONS BU-38).
-    private BoundType? KeptType(BoundType written, BoundType owner)
+    // DECISIONS BU-38). `query`: the completion it continues, where it is a binding on that one's way (CompletedProjection); 0: none.
+    private BoundType? KeptType(BoundType written, BoundType owner, uint query = 0)
     {
         if (owner.Symbol is null)
         {
@@ -228,12 +228,12 @@ public sealed partial class Binding
         }
 
         var declaration = owner.Symbol.Declaration;
-        if (this.CompleteProjections(written, declaration) is not { } declared)
+        if (this.CompleteProjections(written, declaration, query) is not { } declared)
         {
             return null;
         }
 
-        var stored = this.StoredType(declared, owner) is { } substituted ? this.CompleteProjections(substituted, declaration) : null;
+        var stored = this.StoredType(declared, owner) is { } substituted ? this.CompleteProjections(substituted, declaration, query) : null;
         stored = this.keptReady && stored is { NamesAssociatedProjection: true } ? this.KnownForm(stored, this.scopes[declaration]) : stored;
         return stored is { ContainsNested: true } ? this.CloseHeldNested(stored, owner) : stored;
     }
@@ -259,18 +259,20 @@ public sealed partial class Binding
     // Type, whatever its subject and reason (SPEC 8.3.3 so ends an expanding or cyclic specification), makes the part null. A part
     // without an abstract part is its own result, and a projection is completed after its components, so a subject that is itself a
     // projection is completed first. A projection is resolved in the scope of the owner's `declaration`, where its parts are
-    // bound. A part's result depends on the part alone in one query (its declaration fixed), so each distinct part is completed once
-    // (DECISIONS BU-19, BU-55). PLAN G651 a2 (F2, BU-161; IMPL 21.3.2): the completion runs in a site frame at that declaration where
+    // bound. The outermost call (`query` 0) begins and ends the query, and the kept parts of the bindings on its way continue it, each at its subject's
+    // declaration. A part's result depends on the part and the declaration alone in one query, so each distinct pair is completed once (DECISIONS BU-19, BU-55; PLAN G4422): a
+    // part that stays pending does so throughout it, since what it waits for is the pass's stage or is being formed around the query, never by it (the resolving of a projection
+    // has returned before its binding is completed). PLAN G651 a2 (F2, BU-161; IMPL 21.3.2): the completion runs in a site frame at the outermost declaration where
     // none is open, so a Type past the limit it forms outside the projections' proofs is refused there.
-    private BoundType? CompleteProjections(BoundType part, Koto declaration)
+    private BoundType? CompleteProjections(BoundType part, Koto declaration, uint query = 0)
     {
-        if (!part.HasAbstractPart)
+        if (query != 0 || !part.HasAbstractPart)
         {
-            return part;
+            return this.CompletedPart(part, declaration, query);
         }
 
         var site = this.OpenQuerySite(declaration);
-        var query = this.completedParts.Begin(this.storageVersion);
+        query = this.completedParts.Begin(this.storageVersion);
         BoundType? completed;
         try
         {
@@ -299,10 +301,10 @@ public sealed partial class Binding
             return this.CompletedParts(part, declaration, query);
         }
 
-        if (!this.completedParts.TryGet(part, query, out var result))
+        if (!this.completedParts.TryGet((part, declaration), query, out var result))
         {
             result = this.CompletedParts(part, declaration, query);
-            this.completedParts.Set(part, query, result);
+            this.completedParts.Set((part, declaration), query, result);
         }
 
         return result;
@@ -339,7 +341,7 @@ public sealed partial class Binding
                 completed = this.WithContext(completed, this.types.MapHeld(part, image));
             }
 
-            return completed.Kind == BoundTypeKind.AssociatedProjection ? this.CompletedProjection(completed, declaration) : completed;
+            return completed.Kind == BoundTypeKind.AssociatedProjection ? this.CompletedProjection(completed, declaration, query) : completed;
         }
         finally
         {
@@ -350,7 +352,7 @@ public sealed partial class Binding
     // A projection with no Type stays itself while it is Pending, and where its outcome rests on a reached limit's record (SPEC 8.3.3
     // Limits, 23.1.2; O-639 (e) A4-2, the owner's O-690 (a)): the storage is not Rejected by a resource failure, so a reader of the part
     // (a capability's derivation, a bridge) forms it in its own query, where it rests on that record and its judgment with it.
-    private BoundType? CompletedProjection(BoundType projection, Koto declaration)
+    private BoundType? CompletedProjection(BoundType projection, Koto declaration, uint query)
     {
         var outcome = this.ProjectionSpecification(projection, this.scopes[declaration], declaration);
         if (outcome.Type is not { } specified)
@@ -363,7 +365,7 @@ public sealed partial class Binding
             return specified;
         }
 
-        return this.KeptType(specified, subject);
+        return this.KeptType(specified, subject, query);
     }
 
     // A Case's payload Types under an instance's substitution, as one Tuple; null when one does not
