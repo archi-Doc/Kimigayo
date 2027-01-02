@@ -544,7 +544,7 @@ public sealed partial class Binding
         var originCount = CallOriginCount(declaration);
         var frame = this.infer.Rent(slots, use, scope);
         var origins = this.originScratch.Rent(2 * originCount); // The construction's, then those fixed before any evidence (SlotSolution.Given).
-        var operations = this.argumentOperationScratch.Rent(count);
+        var operations = this.argumentOperationScratch.Rent(count + 1); // The last for a slot that no payload holds (SlotSolution.HolderOf).
         var settled = this.RentSlotSet(count);
         var adapted = this.typeScratch.Rent(count);
         var rows = this.rowScratch.Rent(count);
@@ -598,7 +598,10 @@ public sealed partial class Binding
                 }
             }
 
-            var solution = this.Solution(use, call, enumeration, scope, frame, origins);
+            var row = default(EvaluatedCandidate);
+            scoped var solution = this.Solution(use, call, enumeration, scope, frame, origins);
+            solution.Row = ref row;
+            solution.Operations = operations.AsSpan(0, count + 1);
             solution.Fixed = new(declaration, anyFixed ? frame.FixedTypes[..slots] : default, frame.FixedLengths[..slots]) { Open = frame.OpenMarks[..slots] };
             solution.Rows = rows.AsSpan(0, count);
             solution.Mapping = mapping.AsSpan(0, count);

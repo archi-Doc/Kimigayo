@@ -310,11 +310,6 @@ public sealed partial class Binding
 
             (row.CallableRead, row.RequiredRead) = (null, null);
             solution.OpenArguments(ref sources, 0);
-            for (var g = 0; g < CallSlotCount(function); g++)
-            {
-                sources.Add(g); // Its Type's known call signature.
-            }
-
             this.SettleTrial(ref solution, ref sources, ref refused);
 
             // Supplied inputs have an independent mapping even when a required input is absent.

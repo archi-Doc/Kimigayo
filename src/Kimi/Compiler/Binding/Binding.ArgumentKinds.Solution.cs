@@ -200,7 +200,7 @@ public sealed partial class Binding
         // (SolveLate, InferPayloads); the pattern the expected result is matched at (null without one), the Type it is read as
         // (ExpectedResultRead) and whether it misfits the pattern's structure, which refuses nothing before step 5 (SPEC 10.3); whether its
         // wholes misfit, which is reported once; the argument of the last reading; the
-        // trial's operations and row, which take the facts of a misfit. A construction has no expected result here, no operations and no row.
+        // trial's operations and row, which take the facts of a misfit. A construction has no expected result here.
         internal int WholesFrom;
         internal int OwnTypesFrom;
         internal bool Gathered; // Whether own Types were gathered since their stage last began (InferGathered).

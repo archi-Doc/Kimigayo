@@ -296,6 +296,39 @@ public class ConstructorTypeInferenceTest
     public void AConstructionKeepsTheSlotsThatItsQualifierGives(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + Main, records);
 
+    // SPEC 6.5.2, 10.8, 10.8.1, 15.3.6, 15.6.4: a Case construction is solved as the constructor that it is like, and each row is read as both. What binds a slot
+    // F gives its known call signature to the slots of S, and an argument that gives the construction its Type is no longer checked at the expected one
+    // (10.5.1). A misfit is the Case's own record, a constructor's the call's.
+    [Theory]
+    [InlineData("name", "Job", "<T, F is Callable<() -> T>>", "", "F", "func five() -> i32 => 5\nfunc need<F is Callable<() -> i32>>(v: ref/Job<i32, F>) => ()\nfunc use()\n    let v = Job.«make»(five)\n    need(v@ref)\n", "", null)]
+    [InlineData("name-i", "Job", "<T, F is Callable<() -> T>>", "", "F", "func five(n: i32) -> i32 => n\nfunc need<F is Callable<() -> i32>>(v: ref/Job<i32, F>) => ()\nfunc use()\n    let v = Job.«make»(five)\n    need(v@ref)\n", "NoApplicableOverload_Kd: let v = Job.«make»(five)", "UnsatisfiedConstraint_Kd")]
+    [InlineData("closure", "Job", "<T, F is Callable<() -> T>>", "", "F", "func need<F is Callable<() -> i32>>(v: ref/Job<i32, F>) => ()\nfunc use(n: i32)\n    let g = func [n] () => n + 1\n    let v = Job.«make»(g@move)\n    need(v@ref)\n", "", null)]
+    [InlineData("closure-i", "Job", "<T, F is Callable<() -> T>>", "", "F", "func need<F is Callable<() -> i32>>(v: ref/Job<i32, F>) => ()\nfunc use()\n    let g = func [] (n: i32) => n + 1\n    let v = Job.«make»(g@move)\n    need(v@ref)\n", "NoApplicableOverload_Kd: let v = Job.«make»(g@move)", "UnsatisfiedConstraint_Kd")]
+    [InlineData("input", "Job", "<T, F is Callable<(T) -> i32>>", "", "F", "func twice(n: i32) -> i32 => n + n\nfunc need<F is Callable<(i32) -> i32>>(v: ref/Job<i32, F>) => ()\nfunc use()\n    let v = Job.«make»(twice)\n    need(v@ref)\n", "", null)]
+    [InlineData("input-i", "Job", "<T, F is Callable<(T) -> i32>>", "", "F", "func twice(n: i32, m: i32) -> i32 => n + m\nfunc need<F is Callable<(i32) -> i32>>(v: ref/Job<i32, F>) => ()\nfunc use()\n    let v = Job.«make»(twice)\n    need(v@ref)\n", "NoApplicableOverload_Kd: let v = Job.«make»(twice)", "TypeMismatch_Kd")]
+    [InlineData("below", "Job", "<T, F is Callable<(ref/T) -> i32>>", "", "F", "func size(n: ref/i32) -> i32 => 3\nfunc need<F is Callable<(ref/i32) -> i32>>(v: ref/Job<i32, F>) => ()\nfunc use()\n    let v = Job.«make»(size)\n    need(v@ref)\n", "", null)]
+    [InlineData("below-i", "Job", "<T, F is Callable<(ref/T) -> i32>>", "", "F", "func size(n: i32) -> i32 => 3\nfunc need<F is Callable<(ref/i32) -> i32>>(v: ref/Job<i32, F>) => ()\nfunc use()\n    let v = Job.«make»(size)\n    need(v@ref)\n", "NoApplicableOverload_Kd: let v = Job.«make»(size)", "TypeMismatch_Kd")]
+    [InlineData("larger", "Job", "<T, F is Callable<() -> T>>", "", "Option<F>", "func five() -> i32 => 5\nfunc need<F is Callable<() -> i32>>(v: ref/Job<i32, F>) => ()\nfunc use()\n    let v = Job.«make»(Option.Some(five))\n    need(v@ref)\n", "", null)]
+    [InlineData("larger-i", "Job", "<T, F is Callable<() -> T>>", "", "Option<F>", "func five(n: i32) -> i32 => n\nfunc need<F is Callable<() -> i32>>(v: ref/Job<i32, F>) => ()\nfunc use()\n    let v = Job.«make»(Option.Some(five))\n    need(v@ref)\n", "NoApplicableOverload_Kd: let v = Job.«make»(Option.Some(five))", "UnsatisfiedConstraint_Kd")]
+    [InlineData("borrow", "Job", "<T, F is Callable<() -> T>>", "", "F", "func result<T, F is Callable<() -> T>>(v: ref/Job<T, F>) -> Option<T> => .None\nfunc use(p: ref/i32, q: ref/i32) -> Option<ref{p}/i32>\n    let g = func [p] () -> ref{p}/i32 => p\n    let v = Job.«make»(g@move)\n    return result(v@ref)\n", "", null)]
+    [InlineData("borrow-i", "Job", "<T, F is Callable<() -> T>>", "", "F", "func result<T, F is Callable<() -> T>>(v: ref/Job<T, F>) -> Option<T> => .None\nfunc use(p: ref/i32, q: ref/i32) -> Option<ref{q}/i32>\n    let g = func [p] () -> ref{p}/i32 => p\n    let v = Job.«make»(g@move)\n    return result(v@ref)\n", "UnprovenOriginRelation_Kd: return result(v@ref)", null)]
+    [InlineData("two", "Job", "<T, F is Callable<() -> T>, G is Callable<() -> T>>", "", "F, G", "func result<T, F is Callable<() -> T>, G is Callable<() -> T>>(v: ref/Job<T, F, G>) -> Option<T> => .None\nfunc use(p: ref/i32, q: ref/i32) -> Option<ref{p and q}/i32>\n    let g = func [p] () -> ref{p}/i32 => p\n    let k = func [q] () -> ref{q}/i32 => q\n    let v = Job.«make»(g@move, k@move)\n    return result(v@ref)\n", "", null)]
+    [InlineData("two-i", "Job", "<T, F is Callable<() -> T>, G is Callable<() -> T>>", "", "F, G", "func result<T, F is Callable<() -> T>, G is Callable<() -> T>>(v: ref/Job<T, F, G>) -> Option<T> => .None\nfunc use(p: ref/i32, q: ref/i32) -> Option<ref{p}/i32>\n    let g = func [p] () -> ref{p}/i32 => p\n    let k = func [q] () -> ref{q}/i32 => q\n    let v = Job.«make»(g@move, k@move)\n    return result(v@ref)\n", "UnprovenOriginRelation_Kd: return result(v@ref)", null)]
+    [InlineData("waiting", "Job", "<T, F is Callable<() -> T>, G is Callable<() -> T>>", "", "F, G", "func result<T, F is Callable<() -> T>, G is Callable<() -> T>>(v: ref/Job<T, F, G>) -> Option<T> => .None\nfunc use(p: ref/i32, q: ref/i32) -> Option<ref{p}/i32>\n    let g = func [p] () -> ref{p}/i32 => p\n    let v = Job.«make»(g@move, func [p] () => p)\n    return result(v@ref)\n", "", null)]
+    [InlineData("argument", "Job", "<T, F is Callable<() -> T>>", "", "F", "func five() -> i32 => 5\nfunc take<T, F is Callable<() -> T>>(v: Job<T, F>) => ()\nfunc use() => take(Job.«make»(five))\n", "", null)]
+    [InlineData("argument-i", "Job", "<T, F is Callable<() -> T>>", "", "F", "func five() -> i32 => 5\nfunc take(v: Job<i32, () -> i32>) => ()\nfunc use() => take(Job.«make»(five))\n", "NoApplicableOverload_Kd: func use() => take(Job.«make»(five))", null)]
+    public void ACaseIsSolvedAsTheConstructorThatItIsLike(string form, string path, string slots, string stored, string inputs, string use, string records, string? @case)
+    {
+        var parts = inputs.Split(", ");
+        (string Case, string Field, string Value) kept = stored.Length == 0 ? (string.Empty, string.Empty, string.Empty) : ($"    Kept({stored})\n", $"    public let s: Option<{stored}>\n", "        self.s = .None\n");
+        var structure = $"struct Job{slots}\n{kept.Field}{string.Concat(parts.Select((x, i) => $"    public let x{i}: {x}\n"))}    public init({string.Join(", ", parts.Select((x, i) => $"x{i}: {x}"))})\n{kept.Value}{string.Concat(parts.Select((_, i) => $"        self.x{i} = x{i}@move\n"))}";
+        foreach (var (type, name, expected) in new[] { (structure, "init", records), ($"enum Job{slots}\n{kept.Case}    Made({inputs})\n", "Made", @case is null ? records : @case + records[records.IndexOf(':')..]) })
+        {
+            var declared = path == "Job" ? type : "struct Shelf {origin w}\n    public let at: ref{w}/i32\n    public " + type.TrimEnd('\n').Replace("\n", "\n    ", StringComparison.Ordinal) + "\n";
+            CompilationTestHelper.AssertRecordsAtLines($"{form} {name}", declared + use.Replace("«make»", name, StringComparison.Ordinal) + Main, expected.Replace("«make»", name, StringComparison.Ordinal));
+        }
+    }
+
     // SPEC 10.5.1, 10.8, 10.8.1 (PLAN G527): the fixed-binding check gives a completed waiting argument the context its completion used:
     // a waiting callable the fixed expected call signature S, every other part (a contextual Case) its instantiated parameter Type, so
     // waiting alone never rejects the single constructor (ConstructorSelectionChanged_Kd before, the first ten rows, the ninth at a
