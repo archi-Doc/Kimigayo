@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Kimi.Checking;
+using Kimi.Csp;
 using Kimi.Mcp;
 using Kimi.Pipes;
 using Xunit;
@@ -85,6 +86,17 @@ public sealed partial class EditorTextsTest
         (json, text) = await ai.TryAsync();
         Assert.Equal((13, 10), (json.GetProperty("state").GetProperty("editor").GetProperty("otherwise").GetProperty("count").GetInt32(), json.GetProperty("state").GetProperty("editor").GetProperty("otherwise").GetProperty("items").GetArrayLength()));
         Assert.Contains("n6.kimi (no such file on the disk), and 3 more. This answer", text, StringComparison.Ordinal);
+    }
+
+    // Two servers have a document, and each another text of it: it is told once.
+    [Fact]
+    public void WhatTwoEditorsHaveIsToldOnce()
+    {
+        this.WriteShop();
+        var (state, order) = (new Session(this.ShopFile).Take(), this.In("Shop/Order.kimi"));
+        var view = EditorView.Of(new(true, [(order, EditorTexts.DigestOf(Order)), (order, EditorTexts.DigestOf("// mine\n")), (order, null)]), state, []);
+        Assert.Equal(1, view.Otherwise!.Count);
+        Assert.Equal(new NotSeenItem("Order.kimi", null), Assert.Single(view.Otherwise.Items!));
     }
 
     // A project that does not load has no sources in the state, so nothing can be said of an open one: that is told, and of a dependency's too.

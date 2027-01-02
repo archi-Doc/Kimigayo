@@ -180,25 +180,6 @@
         "editor": { "$ref": "#/$defs/editor" }
       }
     },
-    "editor": {
-      "description": "With now: what the open editors have beside the files, which this answer did not see. found: whether an editor was found. otherwise: the documents that it has otherwise than the disk, unsaved or not read again yet, the first ten named. notKnown: why what it has is not known.",
-      "type": "object",
-      "required": ["found"],
-      "additionalProperties": false,
-      "properties": {
-        "found": { "type": "boolean" },
-        "otherwise": {
-          "type": "object",
-          "required": ["count", "items"],
-          "additionalProperties": false,
-          "properties": {
-            "count": { "$ref": "#/$defs/count" },
-            "items": { "type": "array", "items": { "type": "object", "required": ["file"], "additionalProperties": false, "properties": { "file": { "type": "string" }, "why": { "enum": ["NoFile", "TextNotKnown"], "description": "NoFile: the disk has no such file. TextNotKnown: what the editor has is not known there." } } } }
-          }
-        },
-        "notKnown": { "type": "string" }
-      }
-    },
     "notChecked": {
       "type": "object",
       "required": ["count"],

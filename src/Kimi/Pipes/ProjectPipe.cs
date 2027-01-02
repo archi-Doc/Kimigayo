@@ -8,6 +8,7 @@
 // Must not: know what is said over the pipe.
 
 using System.IO.Pipes;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
@@ -27,16 +28,15 @@ internal static partial class ProjectPipe
 
     /// <summary>Gets the name of a project's pipe.</summary>
     /// <param name="project">The project file, or the lone <c>.kimi</c>.</param>
-    /// <param name="user">The user; null for this process's.</param>
     /// <returns>The name.</returns>
-    public static string NameOf(SourceIdentity project, string? user = null)
+    public static string NameOf(SourceIdentity project)
     {
-        var named = $"{Environment.UserDomainName}\n{user ?? Environment.UserName}\n{project.Value}";
+        var named = $"{Environment.UserDomainName}\n{Environment.UserName}\n{project.Value}";
         return Prefix + Digits(OperatingSystem.IsWindows() ? named.ToUpperInvariant() : named, 32);
     }
 
     /// <summary>Holds a name until it is stopped: two instances wait all the time, and a client is given away once the next one is there. It ends by itself where somebody has the
-    /// name, or it or an instance cannot be made. Behind its end nothing of the name is left.</summary>
+    /// name, or it or an instance cannot be made. Behind its end nobody has the name; elsewhere than on Windows its empty lock file stays.</summary>
     /// <param name="name">The name.</param>
     /// <param name="answer">Answers a client and closes its stream; it throws nothing, and ends when it is stopped.</param>
     /// <param name="stop">Ends it.</param>
@@ -81,7 +81,7 @@ internal static partial class ProjectPipe
                 }
             }
         }
-        catch (Exception ex) when (FileFailures.IsOutputFailure(ex))
+        catch (Exception ex) when (FileFailures.IsOutputFailure(ex) || ex is SocketException)
         {
             // Who wants the name tries again later.
         }
@@ -120,9 +120,9 @@ internal static partial class ProjectPipe
             }
             catch (UnauthorizedAccessException)
             {
-                never = "access was refused, so it runs as administrator, or another user holds its name";
+                never = "access was refused, so one of the two runs as administrator, or another user holds its name";
             }
-            catch (Exception ex) when (ex is TimeoutException or IOException)
+            catch (Exception ex) when (ex is TimeoutException or IOException or SocketException)
             {
                 Thread.Sleep(1); // Another client was quicker, the holder is gone, or its socket is not there yet.
             }

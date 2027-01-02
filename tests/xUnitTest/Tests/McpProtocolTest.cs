@@ -3,6 +3,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Kimi.Csp;
 using Kimi.Mcp;
@@ -372,7 +373,7 @@ public sealed class McpProtocolTest : IDisposable
 
     private static async Task AssertGoesOn(McpTestClient client) => Assert.True((await client.AskAsync("tools/list", McpTestClient.Meta)).TryGetProperty("result", out _));
 
-    // The tools, of which apply alone writes, each with its two published schemas: of try and apply the files as they are, of look with the definitions that it has from try's.
+    // The tools, of which apply alone writes, each with its two published schemas: the file as it is, and what it refers to and does not define as in that of try.
     private static void AssertTools(JsonElement listed)
     {
         var tools = listed.GetProperty("tools").EnumerateArray().ToArray();
@@ -383,7 +384,14 @@ public sealed class McpProtocolTest : IDisposable
         {
             var (name, schema) = (tool.GetProperty("name").GetString()!, tool.GetProperty(form + "Schema"));
             Assert.Equal("object", schema.GetProperty("type").GetString());
-            Assert.True(name == "look" || JsonElement.DeepEquals(JsonElement.Parse(McpTestClient.Resource(form, name)), schema));
+            var (file, published) = (JsonNode.Parse(McpTestClient.Resource(form, name))!, JsonNode.Parse(schema.GetRawText())!);
+            foreach (var (definition, text) in published["$defs"]?.AsObject().Where(x => file["$defs"]![x.Key] is null).ToArray() ?? [])
+            {
+                Assert.True(JsonNode.DeepEquals(JsonNode.Parse(McpTestClient.Resource(form))!["$defs"]![definition], text));
+                published["$defs"]!.AsObject().Remove(definition);
+            }
+
+            Assert.True(JsonNode.DeepEquals(file, published));
             Assert.All(Regex.Matches(schema.GetRawText(), "#/\\$defs/(\\w+)"), x => Assert.Equal(JsonValueKind.Object, schema.GetProperty("$defs").GetProperty(x.Groups[1].Value).ValueKind));
         }
     }

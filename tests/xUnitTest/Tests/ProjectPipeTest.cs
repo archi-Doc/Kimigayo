@@ -2,7 +2,9 @@
 
 using System.IO.Pipes;
 using System.Net.Sockets;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 using Kimi.Checking;
 using Kimi.Pipes;
@@ -30,7 +32,6 @@ public sealed class ProjectPipeTest
         var folder = Path.GetDirectoryName(this.project.Value)!;
         Assert.Equal(this.Name, ProjectPipe.NameOf(SourceIdentity.FromPath(Path.Combine(folder, "..", Path.GetFileName(folder), "Shop.kimiproj"))));
         Assert.Equal(OperatingSystem.IsWindows(), this.Name == ProjectPipe.NameOf(SourceIdentity.FromPath(this.project.Value.ToUpperInvariant())));
-        Assert.NotEqual(this.Name, ProjectPipe.NameOf(this.project, Environment.UserName + "2"));
         Assert.NotEqual(this.Name, ProjectPipe.NameOf(SourceIdentity.FromPath(Path.Combine(folder, "Shop2.kimiproj"))));
     }
 
@@ -77,6 +78,36 @@ public sealed class ProjectPipeTest
         Assert.Null(ProjectPipe.Connect(this.Name, stopped.Token, out _));
 
         NamedPipeServerStream Instance() => new(this.Name, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+    }
+
+    // The pipe is the user's, and its one rule lets him in alone. Where it is somebody else's, no time is waited: the two can never speak.
+    [Fact]
+    public async Task TheSameUserAloneIsLetIn()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return; // The rights of the folder say it here.
+        }
+
+        var user = WindowsIdentity.GetCurrent().Owner!;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        var holder = ProjectPipe.Hold(this.Name, static x => Say(x, 1), stop.Token);
+        using (var pipe = (PipeStream)ProjectPipe.Connect(this.Name, Token, out _)!)
+        {
+            var rights = pipe.GetAccessControl();
+            var rule = (PipeAccessRule)Assert.Single(rights.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<AuthorizationRule>());
+            Assert.Equal((user, user, AccessControlType.Allow, PipeAccessRights.FullControl), (rights.GetOwner(typeof(SecurityIdentifier)), rule.IdentityReference, rule.AccessControlType, rule.PipeAccessRights));
+            Assert.Equal(1, pipe.ReadByte());
+        }
+
+        await stop.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => holder);
+
+        var others = new PipeSecurity();
+        others.AddAccessRule(new(user, PipeAccessRights.ReadPermissions, AccessControlType.Allow));
+        using var other = NamedPipeServerStreamAcl.Create(this.Name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 0, others);
+        Assert.Null(ProjectPipe.Connect(this.Name, Token, out var never));
+        Assert.Equal("access was refused, so one of the two runs as administrator, or another user holds its name", never);
     }
 
     // Two instances wait, and three clients come all the time: each is answered, and none finds nobody.

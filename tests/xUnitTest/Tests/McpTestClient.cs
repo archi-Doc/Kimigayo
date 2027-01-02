@@ -17,7 +17,7 @@ internal sealed class McpTestClient : IAsyncDisposable
     /// <summary>The <c>_meta</c> of a request of the newer revision.</summary>
     public const string Meta = "\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}";
 
-    private static readonly Dictionary<string, JsonSchema> Schemas = new() { ["try"] = new(Resource("output")), ["look"] = new(TryTool.Schema("output", "look")), ["apply"] = new(Resource("output", "apply")) };
+    private static readonly Dictionary<string, JsonSchema> Schemas = new() { ["try"] = new(Resource("output")), ["look"] = new(TryTool.Schema("output", "look")), ["apply"] = new(TryTool.Schema("output", "apply")) };
 
     private readonly Pipe input = new();
     private readonly Pipe output = new();

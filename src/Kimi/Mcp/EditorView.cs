@@ -34,7 +34,7 @@ internal sealed record EditorView(bool Found, AnswerList<NotSeenItem>? Otherwise
     /// <returns>The view.</returns>
     public static EditorView Of(EditorTexts said, Snapshot state, IEnumerable<SourceIdentity> written)
     {
-        // The project's own documents first, then those of its dependencies, which are named by their full paths.
+        // Each document once, which the set makes. The project's own first, then those of its dependencies, which are named by their full paths.
         var folder = Path.GetDirectoryName(state.Input.Value)!;
         NotSeenItem[] items = [.. Differing(said, state).ExceptBy(written, static x => x.File)
             .Select(x => new NotSeenItem(TryAnswer.Name(x.File.Value, folder), x.State.Absent ? NotSeenReason.NoFile : x.Digest is null ? NotSeenReason.TextNotKnown : null))
@@ -51,9 +51,10 @@ internal sealed record EditorView(bool Found, AnswerList<NotSeenItem>? Otherwise
     internal static IEnumerable<SourceIdentity> ProjectsOf(Snapshot state)
         => state.States.Keys.Where(static x => x.Kind == InputKind.File && x.Identity.Value.EndsWith(Constants.KimiProjectExtension, StringComparison.OrdinalIgnoreCase)).Select(static x => x.Identity);
 
-    // The open documents that an editor has otherwise than a state that speaks of them, each once, with its state and the digest that the editor has, null where it knows none.
+    // The open documents that an editor has otherwise than a state that speaks of them, with its state and the digest that the editor has, null where it knows none. One that two
+    // editors have stands there twice.
     internal static IEnumerable<(SourceIdentity File, InputState State, string? Digest)> Differing(EditorTexts said, Snapshot state)
-        => said.Texts.Select(x => (x.File, State: state.StateOf(x.File)!, x.Digest)).Where(static x => x.State is not null && (x.Digest is null || x.Digest != DigestOf(x.State))).DistinctBy(static x => x.File);
+        => said.Texts.Select(x => (x.File, State: state.StateOf(x.File)!, x.Digest)).Where(static x => x.State is not null && (x.Digest is null || x.Digest != DigestOf(x.State)));
 
     // The digest of a document's text, or null where no text is there.
     internal static string? DigestOf(InputState state) => PathChange.TextOf(state.Content) is { } text ? EditorTexts.DigestOf(text.SourceText) : null;

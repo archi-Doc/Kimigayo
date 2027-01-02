@@ -224,7 +224,7 @@ public sealed partial class McpProcessTest : IDisposable
             while (await Editor(++id) is var found && found != "{\"found\":true,\"otherwise\":{\"count\":1,\"items\":[{\"file\":\"main.kimi\"}]}}")
             {
                 patience.Token.ThrowIfCancellationRequested();
-                Assert.Equal("{\"found\":false}", found); // The name is there behind the editor's first check.
+                Assert.True(found == "{\"found\":false}" || found.Contains("notKnown", StringComparison.Ordinal), found); // The name is there behind the editor's first check, and a full machine may keep the answer too long.
             }
 
             editor.Kill();
