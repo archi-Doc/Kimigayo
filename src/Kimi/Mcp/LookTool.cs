@@ -96,7 +96,7 @@ internal sealed class LookTool(ClientStates client)
         catch (TryException ex)
         {
             // A failure that names the state is remembered as an answer is, since the client goes on from that; it tells of no change.
-            var failure = ex.Failure with { Editor = editor, Next = ex.Failure.Next ?? next };
+            var failure = ex.Failure with { Editor = editor, Next = ex.Failure.Next ?? (ex.Failure.Projects is { Count: > 0 } ? null : next) }; // Where projects lie further down, one of them is meant.
             failure = sent is null || failure is { Place: null, Next: null } ? failure : failure with { Answer = number ??= client.Number() };
             var (text, json) = AnswerPage.Cut(failure, Words);
             return (text, json, true, failure.Answer is null ? null : sent);

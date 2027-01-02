@@ -690,6 +690,7 @@ public sealed partial class McpLookTest : IDisposable
     [InlineData("", """{"name":"append"}""", "NoProject", """{"place":{"module":"Kimi"},"want":"outline","name":"append"}""")]
     [InlineData("", """{"want":"tests","name":"append"}""", "NoProject")]
     [InlineData("app/App.kimiproj", """{"place":{"module":"Kimi"}}""", null)]
+    [InlineData("app/App.kimiproj", """{"name":"append"}""", "NoProject")]
     [InlineData("", """{"place":{"declaration":"Array.append"}}""", "NoProject", """{"place":{"declaration":"Kimi.Array.append"}}""")]
     [InlineData("A.kimiproj,B.kimiproj", """{"place":{"declaration":"Array.append"}}""", "SeveralProjects")]
     [InlineData("main.kimi", """{"place":{"declaration":"Array.append"}}""", "NoProject", """{"place":{"declaration":"Kimi.Array.append"}}""")]
