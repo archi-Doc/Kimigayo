@@ -209,9 +209,9 @@ public class ReferenceDiagnosticTest
     {
         const string Head = "struct Holder {origin a}\n    public let item: ref{a}/i32\n\n    public init(item: ref{a}/i32) => self.item = item\n\n";
         const string Tail = "let n = 3\nrequire n == 3 else => $abort(\"n\")";
-        const string Source = Head + "    public func make(value: ref{a}/i32) -> Holder{origin a} => Holder.init(value)\n" + Tail;
+        const string Source = Head + "    public func make {origin a} (value: ref{a}/i32) -> Holder{a} => Holder.init(value)\n" + Tail;
         var error = Assert.Single(DiagnosticCorpus.Check(Source).Diagnostics);
-        Assert.Equal((nameof(DiagnosticCode.DuplicateBinding_Kd), new SourceSpan(Source.LastIndexOf("a} => ", StringComparison.Ordinal), 1)), (error.Code, error.Span!.Value));
+        Assert.Equal((nameof(DiagnosticCode.DuplicateBinding_Kd), new SourceSpan(Source.LastIndexOf("a} (", StringComparison.Ordinal), 1)), (error.Code, error.Span!.Value));
         Assert.Equal("'a' is declared again", error.Label);
         var related = Assert.Single(error.Related!);
         Assert.Equal(("declaration", "Origin slot", new SourceSpan(Source.IndexOf("{origin a}", StringComparison.Ordinal) + 8, 1)), (related.Role, related.Label, related.Span!.Value));
@@ -225,9 +225,9 @@ public class ReferenceDiagnosticTest
     public void ARepeatedOriginRelatesTheOneItRepeats()
     {
         const string Source = "struct Holder {origin a}\n    public let item: ref{a}/i32\n\n    public init(item: ref{a}/i32) => self.item = item\n\n" +
-            "    public func pair(x: ref/Holder{origin a}, y: ref/Holder{origin a}) -> i32 => 0\n\nlet n = 3\nrequire n == 3 else => $abort(\"n\")";
-        var x = Source.IndexOf("Holder{origin a}", StringComparison.Ordinal) + 14;
-        var y = Source.LastIndexOf("Holder{origin a}", StringComparison.Ordinal) + 14;
+            "    public func pair {origin a, origin a} (x: ref/Holder{a}, y: ref/Holder{a}) -> i32 => 0\n\nlet n = 3\nrequire n == 3 else => $abort(\"n\")";
+        var x = Source.IndexOf("a, origin", StringComparison.Ordinal);
+        var y = Source.IndexOf("a} (", StringComparison.Ordinal);
         var slot = Source.IndexOf("{origin a}", StringComparison.Ordinal) + 8;
         var errors = DiagnosticCorpus.Check(Source).Diagnostics;
         Assert.Equal(
@@ -334,7 +334,7 @@ public class ReferenceDiagnosticTest
     [Theory]
     [InlineData(Holder + "func run {origin x, origin y} (h: ref{x}/Holder{x}, g: ref{y}/Holder{y}) -> i32\n    let k: (ref/Holder{origin y}, Option<ref{y}/ref{x}/i32>) = (h, .None)\n    return k.0.peek()\nlet n = 3\nlet h = Holder.init(n@ref)\nrequire run(h@ref, h@ref) == 3 else => $abort(\"run\")", "y}, Option")]
     [InlineData(Holder + "func run {origin x} (h: ref{x}/Holder{x}) -> i32\n    let k: ref/Holder{origin x} = h\n    let j: ref{x}/i32 = k.item\n    return j@follow\n" + RunTail, "x} = h")]
-    [InlineData(Holder + "struct Box {origin a}\n    public let item: ref{a}/i32\n\n    public init(item: ref{a}/i32) => self.item = item\n\n    public func make(value: ref{a}/i32) -> Holder{origin a}\n        a outlives a\n        return Holder.init(value)\nlet n = 3\nrequire n == 3 else => $abort(\"n\")", "a}\n        a outlives")]
+    [InlineData(Holder + "struct Box {origin a}\n    public let item: ref{a}/i32\n\n    public init(item: ref{a}/i32) => self.item = item\n\n    public func make {origin a} (value: ref{a}/i32) -> Holder{a}\n        a outlives a\n        return Holder.init(value)\nlet n = 3\nrequire n == 3 else => $abort(\"n\")", "a} (value")]
     public void ARepeatedOriginRestsItsUsesOnTheDuplicate(string source, string set)
     {
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
@@ -363,13 +363,13 @@ public class ReferenceDiagnosticTest
 
     // SPEC 15.3.1: a reused set is one DuplicateBinding_Kd at the set in every position that writes one, relating the first declaration.
     [Theory]
-    [InlineData(Holder + "func run {origin x} (h: ref{x}/Holder{x}) -> i32\n    let f: (ref/Holder{origin x}) -> i32 = func (g) => g.peek()\n    return f(h)\n" + RunTail, "x}) -> i32 =")]
+    [InlineData(Holder + "func run {origin x} (h: ref{x}/Holder{x}) -> i32\n    var xSlot: Option<Ink{origin x}> = .None\n    let f: (ref/Holder{x}) -> i32 = func (g) => g.peek()\n    return f(h)\n" + RunTail + "\n" + LocalOriginClauseTest.InkType, "x}> = .None")]
     [InlineData(Holder + "func run {origin x} (h: ref{x}/Holder{x}) -> i32\n    let k: ref/Holder{origin x} = h\n    return k.peek()\n" + RunTail, "x} = h")]
     [InlineData(Holder + "func run {origin x} (h: ref{x}/Holder{x}) -> i32\n    let t: (ref/Holder{origin x}, i32) = (h, 1)\n    return t.0.peek()\n" + RunTail, "x}, i32")]
     [InlineData(Holder + Slotted + "    public func get(self: ref/Self) -> i32\n        let j = Holder.init(self.item)\n        let k: ref/Holder{origin x} = j@ref\n        return k.peek()\nlet n = 3\nlet s = S.init(n@ref)\nrequire s.get() == 3 else => $abort(\"s\")", "x} = j")]
-    [InlineData(Holder + Slotted + "    public func get(self: ref/Self, h: ref/Holder{origin x}) -> i32 => h.peek()\nlet n = 3\nrequire n == 3 else => $abort(\"n\")", "x}) -> i32 => h")]
-    [InlineData(Holder + Slotted + "    public func make(self: ref/Self) -> Holder{origin x} => Holder.init(self.item)\nlet n = 3\nrequire n == 3 else => $abort(\"n\")", "x} =>")]
-    [InlineData(Holder + "contract Peeks\n    func get(self: ref/Self, h: ref/Holder{origin x}, g: ref/Holder{origin x}) -> i32\nlet n = 3\nrequire n == 3 else => $abort(\"n\")", "x}) -> i32\n")]
+    [InlineData(Holder + Slotted + "    public func get {origin x} (self: ref/Self, h: ref/Holder{x}) -> i32 => h.peek()\nlet n = 3\nrequire n == 3 else => $abort(\"n\")", "x} (self: ref/Self, h")]
+    [InlineData(Holder + Slotted + "    public func make {origin x} (self: ref/Self) -> Holder{x} => Holder.init(self.item)\nlet n = 3\nrequire n == 3 else => $abort(\"n\")", "x} (self: ref/Self) ->")]
+    [InlineData(Holder + "contract Peeks\n    func get {origin x, origin x} (self: ref/Self, h: ref/Holder{x}, g: ref/Holder{x}) -> i32\nlet n = 3\nrequire n == 3 else => $abort(\"n\")", "x} (self")]
     public void AReusedSetIsADuplicateInEveryPosition(string source, string set)
     {
         var start = source.IndexOf(set, StringComparison.Ordinal);

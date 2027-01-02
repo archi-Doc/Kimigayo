@@ -596,12 +596,13 @@ public sealed partial class Binding
         this.localSites.RemoveRange(kept, this.localSites.Count - kept);
     }
 
-    // The one binding of an entry of a written list. A declared Name binds as a use of itself where its signature's list holds it; one that was
+    // The one binding of an entry of a written list. A declared Name binds as a use of itself; one that was
     // refused keeps its record, which a binding would clear, and is what each use of it is (UnknownOrigin); `own` and `_` name none. Null when the atom
     // failed otherwise (its own record), but where the Type forms with an Origin that rests on that record too (FormsOverFailure).
     private BoundOrigin? WrittenOrigin(in OriginEntry entry, BindingScope scope)
         => (entry.Kind == OriginEntryKind.Unused ? null :
-                entry.Kind == OriginEntryKind.Declaration && !this.Declares(entry.Value) ? this.UnknownOrigin(entry.Value as IdentifierNameKoto) : this.BindOrigin(entry.Value, scope)) ??
+                entry.Kind == OriginEntryKind.Declaration && (entry.Value is not IdentifierNameKoto name || this.RefusalOf(name) is not null) ? this.UnknownOrigin(entry.Value as IdentifierNameKoto)
+                    : this.BindOrigin(entry.Value, scope)) ??
             this.OriginOverFailure(entry.Value, scope);
 
     // SPEC 23.1.2: the Origin that is not known in the place of `failed`, a written entry or a Type that omits an Origin it owes (OmittedOrigin): it rests on

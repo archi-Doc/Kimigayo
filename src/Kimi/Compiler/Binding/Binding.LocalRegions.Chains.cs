@@ -695,7 +695,7 @@ public sealed partial class Binding
     {
         // Ends: a fixed Origin (an enclosing body's region too), a Borrow's Origin, a call's region (its value is its sources), and a pending
         // Origin that rests on no failure. Any other inner node is followed only: a `var`
-        // region, a `let` one, a raw Borrow's, a local input, an open call's, an omitted Origin.
+        // region, a `let` one, a raw Borrow's, an open call's, an omitted Origin.
         var inner = origin.Kind != OriginKind.Intersection && InnerNodeIn(origin, body) ? RelationNode.Inner : RelationNode.None;
         return FixedIn(origin, body) || BodyLocalIn(origin, body) || this.FixedAtCall(origin) ? RelationNode.End | inner
             : this.Rests(origin) ? RelationNode.None

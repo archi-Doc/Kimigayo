@@ -258,7 +258,7 @@ public partial class LocalRegionInferenceTest
         CompilationTestHelper.AssertRecordsAtLines(form, Program(string.Empty), "UnprovenOriginRelation_Kd: var r = pk(o, .Some(q))");
         CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    b outlives o\n"), string.Empty);
 
-        string Program(string premise) => FromBelow($"func idc(c: Option<C{{origin x}}>) -> Option<C{{x}}> => c@move\nfunc k(b: ref/i32, o: ref/i32) -> ref{{o}}/i32\n{premise}", body);
+        string Program(string premise) => FromBelow($"func idc {{origin x}} (c: Option<C{{x}}>) -> Option<C{{x}}> => c@move\nfunc k(b: ref/i32, o: ref/i32) -> ref{{o}}/i32\n{premise}", body);
     }
 
     // Two such regions in a row: d has p and o, c has b and p. Labels: blind INVALID .95, set 1225-m-tt; the twin on the author's.

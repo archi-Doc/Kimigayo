@@ -81,6 +81,66 @@ public partial class TypeIdentityTest
         CompilationTestHelper.AssertRecordsAtLines(number, program, record);
     }
 
+    private const string HandedKind = StatedKind +
+        """
+        struct Bag<T>
+            public let item: T
+            public init(item: T) => self.item = item@move
+        func weigh<P is Kind> {origin s} (bag: ref/Bag<P.(Kind).Part{s}>, y: ref{s}/i32) -> i32 => y@follow
+
+        """;
+
+    private const string HandedHeader = "func open<P is Kind>(u: uniq/i32, r: ref{u}/i32, z: ref/i32, bag: Bag<ref{u}/i32>, xs: Array<ref{u}/i32>, o: ref/Option<ref{u}/i32>) -> i32\n    P.(Kind).Part{u} is ref{u}/i32\n";
+
+    // SPEC 10.2, 15.3.6 (PLAN G4268): an argument stands at a part as the common adaptation hands it there: a number that is lent alone, or out of a list, as the shared number that the part is, a bag as what
+    // is lent of it. Each row had the record of a call that fits nothing before, unless it says guard. The last guard keeps an answer that SPEC does not ask for: by 15.3.6 both stated parts take the number, one by a value read, so the other bounds would decide.
+    [Theory]
+    [InlineData("counts a number that is lent to it alone", "", "return P.count(u)", "")]
+    [InlineData("the same by a rule kept in a local", "", "let f = plain<P>\n    return f(u)", "")]
+    [InlineData("weighs it beside a longer number", "    z outlives u\n", "return P.size(u, z)", "")]
+    [InlineData("weighs it beside a number that dies first", "", "return P.size(u, z)", "UnprovenOriginRelation_Kd: return P.size(u, z)")]
+    [InlineData("has it back and changes the number behind the last look", "", "let k = P.back(u)@follow\n    u@follow = 8\n    return k + u@follow", "")]
+    [InlineData("changes the number while it is lent on", "", "let k = P.back(u)\n    u@follow = 8\n    return k@follow", "ComparisonLoanConflict_Kd: u@follow = 8")]
+    [InlineData("counts each of a list", "", "var sum = 0\n    for x in xs => sum += P.count(x)\n    return sum", "")]
+    [InlineData("counts one that an Option holds", "", "return match o\n        .Some(let x) => P.count(x)\n        .None => 0", "")]
+    [InlineData("looks into a bag", "    z outlives u\n", "return weigh<P>(bag, z)", "")]
+    [InlineData("the same by a rule kept in a local (guard)", "    z outlives u\n", "let f = weigh<P>\n    return f(bag, z)", "")]
+    [InlineData("looks into it beside a number that dies first", "", "return weigh<P>(bag, z)", "UnprovenOriginRelation_Kd: return weigh<P>(bag, z)")]
+    [InlineData("counts a number of its own (guard)", "", "let own = 5\n    return P.count(own)", "NoApplicableOverload_Kd: return P.count(own)")]
+    [InlineData("counts a shared number where another part is a plain one (guard)", "    P.(Kind).Part{z} is i32\n", "return P.count(r)", "")]
+    public void AnArgumentStandsAtAPartAsItIsHandedOver(string does, string relations, string body, string record)
+        => CompilationTestHelper.AssertRecordsAtLines(does, HandedKind + HandedHeader + relations + "    " + body + "\npublic func main() => ()\n", record);
+
+    // PLAN G4414: a function as an argument of a function value whose parameter is a part that a premise states as a Function Type is erased once the call has said which part it is. Before: InternalInvariant_Kd.
+    [Theory]
+    [InlineData("add")]
+    [InlineData("kept")]
+    public void AFunctionIsHandedToAFunctionValueAsAPart(string rule)
+    {
+        var program =
+            $$"""
+            contract Kind
+                associate Part{origin s}
+                func run {origin s} (part: Self.Part{s}, n: i32) -> i32
+            struct Word
+                Self is Kind
+                associate Part{_} is (i32) -> i32
+                public func run(part: (i32) -> i32, n: i32) -> i32 => part(n)
+            func add(n: i32) -> i32 => n + 4
+            func run<P is Kind> {origin s} (part: P.(Kind).Part{s}, y: ref{s}/i32) -> i32 => P.run(part@move, y@follow)
+            func open<P is Kind>(y: ref/i32) -> i32
+                P.(Kind).Part{y} is (i32) -> i32
+                let f = run<P>
+                let kept = add
+                return f({{rule}}, y)
+            public func main()
+                let m = 30
+                Console.writeLine("\(open<Word>(m@ref))")
+
+            """;
+        ScalarEmissionTest.EmitFixture("TypeIdentityHandedRule_" + rule, program, "34\n");
+    }
+
     private const string LentKind =
         """
         contract Kind
@@ -114,7 +174,7 @@ public partial class TypeIdentityTest
     private const string LentShelf = "struct Shelf<P is Kind> {origin a}\n    P.(Kind).Part{a} is ref{a}/i32\n    let r: ref{a}/i32\n    public init(r: ref{a}/i32) => self.r = r\n";
 
     // SPEC 8.2.3 Equivalents, 15.3.5 Projections: where the Contract says what the part is at every Origin, the argument is evidence for that Type, and a premise at one Origin fixes nothing.
-    // The first two rows were refused before, and the last had the record of a call that fits nothing. The others guard: a premise at a, read in the place of the Contract, refused the VALID ones.
+    // The first two rows and the last were refused before, and so were the numbers that 10.2 lends there (PLAN G4268: weighed, each had an Origin relation that fails). The others guard: a premise at a, read in the place of the Contract, refused the VALID ones.
     [Theory]
     [InlineData("weighs the shorter number beside the longer", "func open<P is Lent>" + LentHeader + "i32\n    return P.size(r, z)\n", "")]
     [InlineData("does so with a premise at the longer life", "func open<P is Lent>" + LentHeader + "i32\n    P.(Kind).Part{b} is ref{b}/i32\n    return P.size(r, z)\n", "")]
@@ -123,6 +183,10 @@ public partial class TypeIdentityTest
     [InlineData("puts the longer number into a slot of its life", "func open<P is Lent>" + LentHeader + "()\n" + LentAtR + "    P.put(slot, z)\n", "")]
     [InlineData("puts the shorter number there", "func open<P is Lent>" + LentHeader + "()\n" + LentAtR + "    P.put(slot, r)\n", "UnprovenOriginRelation_Kd: P.put(slot, r)")]
     [InlineData("gives the longer number back by itself", "func open<P is Lent> {origin a} (x: P.(Kind).Part{a}, z: ref/i32, left: i32) -> ref{a}/i32\n    P.(Kind).Part{a} is ref{a}/i32\n    z outlives a\n    let y: ref{z}/i32 = if left == 0 => z else => open<P>(z, z, left - 1)\n    return y\n", "")]
+    [InlineData("weighs a number that is lent to it alone", "func open<P is Lent>(u: uniq/i32, z: ref/i32) -> i32\n    return P.size(u, z)\n", "")]
+    [InlineData("gives it back as one that lives longer", "func open<P is Lent>(u: uniq/i32, z: ref/i32) -> ref{z}/i32\n    return P.back(u)\n", "UnprovenOriginRelation_Kd: return P.back(u)")]
+    [InlineData("weighs a number of its own", "func open<P is Lent>(z: ref/i32) -> i32\n    let own = 5\n    return P.size(own, z)\n", "")]
+    [InlineData("gives a number of its own back", "func open<P is Lent>(z: ref/i32) -> ref{z}/i32\n    let own = 5\n    return P.back(own)\n", "UnsatisfiedOriginRelation_Kd: return P.back(own)")]
     [InlineData("weighs a number that has no life", "func open<P is Even>(r: ref/i32) -> i32\n    P.(Scale).Mark{r} is i32\n    let own = 5\n    return P.weigh(r@follow, own@ref)\n", "")]
     [InlineData("gives a constant back in a block", LentShelf + "    Self is Asked when P is Lent\n        public func asked(self: ref/Self) -> i32 => 1\n        public func fixed(self: ref/Self, z: ref{static}/i32) -> ref{static}/i32 => P.back(z)\n", "")]
     [InlineData("gives it back outside of the block", LentShelf + "    public func fixed(self: ref/Self, z: ref{static}/i32) -> ref{static}/i32 => P.back(z)\n", "UnprovenOriginRelation_Kd: public func fixed(self: ref/Self, z: ref{static}/i32) -> ref{static}/i32 => P.back(z)")]
@@ -217,6 +281,15 @@ public partial class TypeIdentityTest
     [InlineData("the same where the premise speaks of another life (guard)", "func open<P is Shelf>(good: Option<Num>, r: ref/i32) -> i32\n    P.(Shelf).Good{r} is Num{r}\n    return count<Maybe<P>>(good@move)\n", "NoApplicableOverload_Kd: return count<Maybe<P>>(good@move)")]
     public void APartGivesWhatTheTypeThatItIsGives(string does, string body, string record)
         => CompilationTestHelper.AssertRecordsAtLines(does, ViewKind + body, record);
+
+    [Fact]
+    public void AHandedPartIsReadAtRun()
+    {
+        var program = HandedKind + "func open<P is Kind>(u: uniq/i32, z: ref/i32, bag: Bag<ref{u}/i32>, xs: Array<ref{u}/i32>) -> i32\n    P.(Kind).Part{u} is ref{u}/i32\n    z outlives u\n    let f = plain<P>\n" +
+            "    var sum = 0\n    for x in xs => sum += P.count(x)\n    return sum + P.count(u) + f(u) + P.size(u, z) + weigh<P>(bag, z)\n" +
+            "public func main()\n    var n = 7\n    let m = 30\n    let k = 2\n    Console.writeLine(\"\\(open<Word>(n@uniq, m@ref, Bag.init(k@ref), [k@ref, k@ref]))\")\n";
+        ScalarEmissionTest.EmitFixture("TypeIdentityHandedParts", program, "85\n");
+    }
 
     [Fact]
     public void AStatedPartIsReadAtRun()

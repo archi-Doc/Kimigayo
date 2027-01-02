@@ -175,20 +175,21 @@ public sealed partial class Binding
     }
 
     // SPEC 8.13.2, 15.3.4: a declared name of a signature inside the body of a specialization or an override that repeats an inherited name is an Error,
-    // like one that repeats any name bound around it. The inherited names enter their scope after DiscoverOriginNames has asked HiddenBy, so it is
+    // like one that repeats any name bound around it. The inherited names enter their scope after DeclareHeader has asked HiddenBy, so it is
     // asked again before the signature's header is bound, in the scope without the name itself, with the same consequence: the name declares nothing,
     // and its uses rest on its record.
     private void RefuseInheritedNames(Koto signature)
     {
-        if (!this.discoveredOrigins.TryGetValue(signature, out var names))
+        if (HeaderOf(signature) is not { } header)
         {
             return;
         }
 
         var scope = this.scopes[signature];
-        foreach (var place in ((OriginNameList)names).Places)
+        foreach (var entry in header.Items)
         {
-            if (place.Name is not IdentifierNameKoto declared || !scope.Origins!.Remove(declared.IdentifierName, out var own))
+            if (entry.Value is not IdentifierNameKoto declared || !ReferenceEquals(HeaderName(header, declared.IdentifierName), declared) ||
+                scope.Origins is not { } origins || !origins.Remove(declared.IdentifierName, out var own))
             {
                 continue;
             }
@@ -285,6 +286,11 @@ public sealed partial class Binding
                             this.originStateVersion++;
                         }
                     }
+                }
+
+                foreach (var (_, refused) in originalDeclaration.DeclaredNames)
+                {
+                    this.MakeKnown(refused, function); // SPEC 23.1.2: a use here of a Name that the original's signature may not declare rests on its record too.
                 }
 
                 foreach (var relation in originalDeclaration.Relations)

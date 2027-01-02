@@ -87,7 +87,6 @@ public sealed partial class Binding
         this.overrideEntries = new(this);
         this.virtualOverrides = new(this);
         this.originDeclarations = new(this);
-        this.discoveredOrigins = new(this);
         this.initializerOrigins = new(this);
         this.propertyCalls = new(this);
         this.storageProjections = new(this);
