@@ -134,6 +134,7 @@ public sealed partial class Binding
             {
                 TypeSemanticsKoto { IsTransparentWrapper: false, SemanticsParameter: { } pair } => !this.IsSlot(pair),
                 FixedArrayTypeKoto { Length: not NumberLiteralKoto and var length } => TypeSpelling(length) is not { } name || !this.IsSlot(name),
+                _ when symbol is null && ReferenceEquals(head, node) => false, // A Property's own Name among them.
                 _ when written is { Kind: BoundTypeKind.AssociatedProjection } => !ReferenceEquals(image, written) &&
                     !(image is { Kind: BoundTypeKind.AssociatedProjection } && ReferenceEquals(image.Components[0], this.Self)),
                 _ => symbol is not null && ((UseNode(node) is not GenericsKoto && !ReferenceEquals(image, written)) ||
