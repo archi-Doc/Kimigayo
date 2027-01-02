@@ -1,18 +1,18 @@
 # Introduction-Site Requirements and Implementation Plan
 
 Specification change and implementation plan — 2026-10-21, revised 2026-12-28. Baseline: dev after W-707 (`5b22f1eccf`).
-Status: open. Nothing is integrated or frozen, and no compiler support is claimed.
+Status: 取り込み済み (closed 2027-01-02; dispositions in `docs/archive/INTEGRATED.md`).
 
 ## 1. Position
 
-- **Decision.** The owner adopted this rule (recorded on 2026-10-21 in [INTEGRATED](../archive/INTEGRATED.md)): a
+- **Decision.** The owner adopted this rule (recorded on 2026-10-21 in [INTEGRATED](../INTEGRATED.md)): a
   requirement on an ordinary Type slot is written on the slot, `<T is R>`, as an associated Type's requirement already is
-  (`associate X is R`). For the changes stated here the plan takes precedence over [SPEC](../SPEC.md); every other rule of
+  (`associate X is R`). For the changes stated here the plan takes precedence over [SPEC](../../SPEC.md); every other rule of
   SPEC stands.
 - **Reason.** Today a parameter and its requirement are apart, and a one-word requirement forces an indented body on a
   function that would be one `=>` line. One concept has two forms, one for `associate` and one for a slot.
 - **Start gate.** The owner has settled the order (DECISIONS Q57): the simplification of SPEC, the three plans of
-  [docs/implementing](../implementing/README.md), then the open proposals in four steps. This plan is step 4, last and alone.
+  [docs/implementing](../../implementing/README.md), then the open proposals in four steps. This plan is step 4, last and alone.
   It starts when it moves to docs/implementing with the answers of §9 and the instruction to change SPEC.
 - **Notation.** The text is written for dev after W-708: `a outlives b` states a relation and `origin` only declares
   (DECISIONS Q51).
@@ -351,15 +351,15 @@ program outside §2.6 is refused.
 ## 6. Other plans and shared files
 
 The owner's order (DECISIONS Q57) puts this plan last and alone, after every other open proposal. So nothing must be held back for
-it, and the hold that [As Naming Syntax](../archive/Changes/2026-10-20%20As%20Naming%20Syntax%20and%20Implementation%20Plan.md) speaks of in its §4 is
+it, and the hold that [As Naming Syntax](2026-10-20%20As%20Naming%20Syntax%20and%20Implementation%20Plan.md) speaks of in its §4 is
 not needed. The reason: the conversion rewrites 475 test files, after which every open branch must be converted, and at the end
 the fewest are open. Waiting has a price, since the tests grow; the tool runs on any newer dev.
 
 | Work | What this plan must know |
 | --- | --- |
-| [As Naming Syntax](../archive/Changes/2026-10-20%20As%20Naming%20Syntax%20and%20Implementation%20Plan.md), [Named Alias Declarations](../archive/Changes/2026-10-16%20Named%20Alias%20Declarations.md), [Accessor Result Contracts](../archive/Changes/2026-10-20%20Accessor%20Result%20Contracts%20and%20Implementation%20Plan.md) | No shared rule. They change `FunctionKoto.cs`, `DeclarationContainerKoto.cs`, `Parser.Functions.cs`, `SyntaxForm.cs` and F.6 before it |
-| [Named Conditions](../archive/Changes/2026-12-26%20Named%20Conditions%20and%20Implementation%20Plan.md) | It rewrites 13.6.4, which this plan leaves alone. Neither makes a rule of the other unnecessary: a body can still begin with a Constraint Clause, so the leading region stays |
-| [Unlabeled Exit from Do](../archive/Changes/2026-10-17%20Unlabeled%20Exit%20from%20Do%20B.md), [At Operations](../archive/Changes/2026-12-28%20At%20Operations%20and%20Implementation%20Plan.md), [Published Copy Verdicts](../archive/Changes/2026-11-03%20Published%20Copy%20Verdicts%20Plan.md) | No shared rule; the tool converts the clauses in their inputs |
+| [As Naming Syntax](2026-10-20%20As%20Naming%20Syntax%20and%20Implementation%20Plan.md), [Named Alias Declarations](2026-10-16%20Named%20Alias%20Declarations.md), [Accessor Result Contracts](2026-10-20%20Accessor%20Result%20Contracts%20and%20Implementation%20Plan.md) | No shared rule. They change `FunctionKoto.cs`, `DeclarationContainerKoto.cs`, `Parser.Functions.cs`, `SyntaxForm.cs` and F.6 before it |
+| [Named Conditions](2026-12-26%20Named%20Conditions%20and%20Implementation%20Plan.md) | It rewrites 13.6.4, which this plan leaves alone. Neither makes a rule of the other unnecessary: a body can still begin with a Constraint Clause, so the leading region stays |
+| [Unlabeled Exit from Do](2026-10-17%20Unlabeled%20Exit%20from%20Do%20B.md), [At Operations](2026-12-28%20At%20Operations%20and%20Implementation%20Plan.md), [Published Copy Verdicts](2026-11-03%20Published%20Copy%20Verdicts%20Plan.md) | No shared rule; the tool converts the clauses in their inputs |
 | PLAN G3412 and G1498, `Tokenizer.IsGenericOpen` | Their repair takes a `<` for a list only when the tokens between form Type arguments. A requirement in a declaration's list forms none, so whichever comes second must admit the other |
 
 ## 7. Risks
