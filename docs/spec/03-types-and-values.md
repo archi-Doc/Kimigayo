@@ -423,11 +423,33 @@ for number in numbers        // numbers: Array<i32>; number: ref/i32.
 
 A **Temporary Value** (a *temporary*) is an expression result that is not a persistent Place. **Materialization** gives it a Temporary Place when storage is needed, without reevaluation, Copy, allocation or lifetime extension; it never turns a failed Consume into a Read. A newly owned temporary is exclusively writable unless restricted, such as a getter result ([§11.5](11-properties.md#115-getter-results)); this permits an explicit exclusive borrow but bypasses no Loan, Origin or read-only part.
 
-A temporary lasts until its outermost expression finishes. A Body's items are outermost expressions ([§14.2.1](14-control-flow.md#1421-body-forms)), and so is each omitted default ([§7.2.3](07-functions-and-callable-values.md#723-default-evaluation)). Argument temporaries last through the call. An owner value (neither a Place nor a borrow value, [§3.4.1](#341-access-paths-and-value-kinds)) at a `ref/U` or `objref/U` position is one temporary of that position ([§10.2](10-overload-resolution-and-inference.md#102-common-adaptation)): at an argument, or at an element position of a literal, or a payload position of a Case construction, written as the argument, it is an argument temporary; in a declared binding's initializer, it ends with the statement. A selection, `do` or `loop` that [§14.9.2](14-control-flow.md#1492-target-result-type-and-expression-type) step 3 makes one value has the selected source's value; at a `ref/U` or `objref/U` position it is moved into the position's temporary. A position inside a source is in the source's Body ([§14.2.1](14-control-flow.md#1421-body-forms)): the temporaries created there, those of its `ref/U` and `objref/U` positions included, end with the source, so a borrow of one cannot leave the source, also not as a part of the source's value. Temporaries created while evaluating a `match` or `for` Subject expression live until that construct finishes; they are destroyed after the Subject, in reverse creation order. Remaining temporaries are destroyed in reverse creation order. A transfer that interrupts the expression cleans them up under [§16.2.1](16-scope-exit-and-destruction.md#1621-cleanup-order). After a Move, a Temporary Place destroys only its remaining parts. Each condition test is a lifetime boundary ([§14.2.3](14-control-flow.md#1423-conditions)). A temporary that is already a borrow is acquired as that reference with its Origins; `@ref` on it adds a layer. A borrow of a temporary cannot outlive it, and borrow or Slice formation extends no lifetime. Result transfers secure their values before scope-exit cleanup ([§16.2](16-scope-exit-and-destruction.md#162-scope-exit)).
+**Lifetime.** A temporary lasts until its outermost expression finishes, unless a local keeps it (below). A Body's items are outermost expressions ([§14.2.1](14-control-flow.md#1421-body-forms)), and so is each omitted default ([§7.2.3](07-functions-and-callable-values.md#723-default-evaluation)). The end of some temporaries:
+
+| Temporary | Its end |
+| --- | --- |
+| An argument temporary | It lasts through the call. |
+| The one that a local keeps (below) | It lives to the end of the local's block. |
+| That of a `ref/U` or `objref/U` position in a declared binding's initializer, where no local keeps it | It ends with the statement. |
+| One created at a position inside a source of a selection, `do` or `loop`, those of the source's `ref/U` and `objref/U` positions included | It ends with the source, since such a position is in the source's Body ([§14.2.1](14-control-flow.md#1421-body-forms)). So a borrow of it cannot leave the source, also not as a part of the source's value. |
+| One created while evaluating a `match` or `for` Subject expression | It lives until that construct finishes. |
+| One of a condition test | Each condition test is a lifetime boundary ([§14.2.3](14-control-flow.md#1423-conditions)). |
+
+**At a `ref/U` or `objref/U` position,** an owner value (neither a Place nor a borrow value, [§3.4.1](#341-access-paths-and-value-kinds)) is one temporary of that position ([§10.2](10-overload-resolution-and-inference.md#102-common-adaptation)). At an argument, or at an element position of a literal, or a payload position of a Case construction, written as the argument, it is an argument temporary. A selection, `do` or `loop` that [§14.9.2](14-control-flow.md#1492-target-result-type-and-expression-type) step 3 makes one value has the selected source's value; at a `ref/U` or `objref/U` position it is moved into the position's temporary.
+
+**Kept by a local.** Where the initializer of a `let` or `var` local is, apart from parentheses, `@move` and `@copy`, a borrow of a Place that a temporary owns, the local keeps that temporary. The borrow is written, as in `make()@ref`, `make()@uniq` or `list()[0]@ref`, or is the one that the local takes of an owner value or a bare Place because its Type is a borrow's ([§10.2](10-overload-resolution-and-inference.md#102-common-adaptation)). No other temporary of the initializer is kept: not an argument's or a key's, not one whose borrow a call returns, as in `list().slice()`, and not one created inside a source of a selection, `do` or `loop`.
+
+A temporary **owns** itself, its parts, the payload of an `obj`, `rc` or `arc` handle that it owns, and an element that an index expression selects in what it owns, whatever the `index` of an author's Type returns. It owns nothing behind a borrow, a `Slice`, a `UniqSlice` or a raw pointer, nor, in any Semantics case, below a pair layer ([§13.5.5](13-operators-and-assignment.md#1355-follow)).
+
+**Destruction.** A kept temporary is destroyed where a local declared right before the one that keeps it would be ([§16.2.1](16-scope-exit-and-destruction.md#1621-cleanup-order)). Temporaries created while evaluating a `match` or `for` Subject expression are destroyed after the Subject, in reverse creation order; remaining temporaries are destroyed in reverse creation order. A transfer that interrupts the expression cleans them up under [§16.2.1](16-scope-exit-and-destruction.md#1621-cleanup-order). After a Move, a Temporary Place destroys only its remaining parts. Result transfers secure their values before scope-exit cleanup ([§16.2](16-scope-exit-and-destruction.md#162-scope-exit)).
+
+**Borrows.** A temporary that is already a borrow is acquired as that reference with its Origins; `@ref` on it adds a layer. A borrow of a temporary cannot outlive it, and only a local that keeps a temporary lets it live longer for a borrow.
 
 ```kimi
 let view = makeResource()@ref
-// inspect(view)                // Error: the temporary expired.
+inspect(view)                   // OK: view keeps the Resource to the end of the block.
+let first = makeResources()[0]@ref  // first keeps the Array.
+let all = makeResources().slice()
+// inspectAll(all)              // Error: a call returned the borrow, so the Array ended with the statement.
 match makeHolder().item         // A Place in a temporary: shared borrow.
     .Some(let v) => inspect(v)  // v: ref/Item; the Holder temporary is still alive.
     _ => ()
@@ -437,8 +459,8 @@ match makeHolder().item         // A Place in a temporary: shared borrow.
 // identity<T>(value: T) -> T; inspectWide(value: ref/i64); inspectRecord(record: ref/(i64, ref/[2 of i32])).
 inspectRecord((1, if ready => [2 of 1] else => [2 of 2]))         // One temporary at the element position, through the call.
 // inspectRecord(if ready => (1, [2 of 1]) else => (2, [2 of 2])) // Error: each source's value borrows its fill's temporary, which ends with the source.
-let wide: ref/i64 = if ready => identity(1) else => identity(2)   // One temporary, ending with this statement.
-// inspectWide(wide)                                              // Error: wide's temporary has ended.
+let wide: ref/i64 = if ready => identity(1) else => identity(2)   // One temporary, which wide keeps.
+inspectWide(wide)                                                 // OK.
 ```
 
 ## 3.7. Origins and Loans

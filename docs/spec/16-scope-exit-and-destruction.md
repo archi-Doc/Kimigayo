@@ -69,7 +69,7 @@ consume(resource@move)       // Error: the cleanup reads a Moved value.
 
 ### 16.2.1. Cleanup order
 
-Departing scopes are cleaned up from inner to outer. Within a scope, declarations and `defer` statements are processed in reverse lexical order; later initialization or reassignment does not move a binding. Only registered blocks run, and only Initialized values whose destruction responsibility remains with the scope are destroyed. A last use does not end responsibility.
+Departing scopes are cleaned up from inner to outer. Within a scope, declarations and `defer` statements are processed in reverse lexical order; later initialization or reassignment does not move a binding. A temporary that a local keeps ([§3.6](03-types-and-values.md#36-temporaries)) stands right before that local. Only registered blocks run, and only Initialized values whose destruction responsibility remains with the scope are destroyed. A last use does not end responsibility.
 
 Bindings introduced at scope entry (parameters, `self`, iteration and Pattern bindings, the names of an `if` or `while` condition) precede the body's statements, in written order, and a `require`'s names stand at the `require`; each construct places its implicit bindings.
 
@@ -82,7 +82,7 @@ func process(first: Resource, second: Resource)
 // Cleanup: "B", b, "A", a, second, first.
 ```
 
-**Interrupted expressions.** When a transfer leaves an expression before it completes, each live temporary, each placed component of an unfinished Tuple, array or enum Case construction and each inserted entry of an unfinished Dictionary literal ([§12.4.3](12-expressions.md#1243-dictionary-literals)) belongs to the innermost enclosing body scope at the point where it was acquired. It is cleaned up with that scope in reverse acquisition order, so it is destroyed before that scope's earlier declarations and Deferred Blocks. This includes match guard temporaries and match Subjects. The temporaries of a named condition are cleaned up before its names ([§14.10.2](14-control-flow.md#14102-evaluation-transfer-and-cleanup)). Transferring a value's responsibility removes it from this order.
+**Interrupted expressions.** When a transfer leaves an expression before it completes, each live temporary, each placed component of an unfinished Tuple, array or enum Case construction and each inserted entry of an unfinished Dictionary literal ([§12.4.3](12-expressions.md#1243-dictionary-literals)) belongs to the innermost enclosing body scope at the point where it was acquired. It is cleaned up with that scope in reverse acquisition order, so it is destroyed before that scope's earlier declarations and Deferred Blocks. This includes match guard temporaries and match Subjects. The temporaries of a named condition are cleaned up before its names ([§14.10.2](14-control-flow.md#14102-evaluation-transfer-and-cleanup)). Transferring a value's responsibility removes it from this order. A temporary that the local of an interrupted initializer keeps ([§3.6](03-types-and-values.md#36-temporaries)) comes last, after every other temporary of the initializer.
 
 ```kimi
 func f() -> Result<i32, ParseError>
