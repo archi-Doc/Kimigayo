@@ -215,7 +215,7 @@ public sealed partial class Binding
 
     // SPEC 23.1.1 (DECISIONS BU-76, BU-81): each site a settled proof needed fails its stored Type: in Binding.Check's Final prologue,
     // where a derived use held on it is settled, and again after the producers' loop for the sites its checks needed. The counting
-    // records and counts that Use once, as PublishNeededLimits' limits.
+    // records and counts that Use once.
     private void FailNeededSites()
     {
         for (var i = 0; this.capabilityMode == BindingMode.Final && i < this.neededSites.Count; i++)
@@ -817,7 +817,7 @@ public sealed partial class Binding
     }
 
     // A binding read under its Subject: the published verdicts first (V: its record place failed, Error resting on it; a root path's
-    // Limit or OCC-X, a limit carried in Limits), else its node keyed by the path, the identity and the later steps over its binding
+    // Limit, carried in Limits), else its node keyed by the path, the identity and the later steps over its binding
     // (Antisubstitute; none or several is the named limit at the reading node's site; more than ProjectionBound steps, the reading node's
     // family site), read by its parts mapped through the Subject. An inherited path's node is its source's (InheritedBindingSource) under
     // the base clause's instance.
@@ -839,7 +839,7 @@ public sealed partial class Binding
         {
             summary.Fail(site); // V: the binding's specification failed (its formation's record): Error resting on it.
         }
-        else if ((path.RootPath.Limit ?? (path.Unsupported ? path : null)) is { } limit)
+        else if (path.RootPath.Limit is { } limit)
         {
             summary.AddLimit(limit);
         }
@@ -1097,7 +1097,8 @@ public sealed partial class Binding
     // A record place whose summary is unsupported (a projection family, the bound, the owner's option 2, a later step's reference with
     // no unique anti-substitution), or BU-22's located limit of another reader (a capability's unreadable instance or call signature; the
     // written callee of a call whose step five a Semantics case's own premises leave Unknown, CheckCaseConstraints, G944; a document-local
-    // function's clause read before its step's pass began, UnboundClause, PLAN G2497); one Unsupported_Kd at Use.
+    // function's clause read before its step's pass began, UnboundClause, PLAN G2497; a part of a conformance that its implementation does not
+    // judge, LimitAt); one Unsupported_Kd at Use.
     private sealed class ComponentSite(List<ComponentSite> needed) : ICheckCause
     {
         public Koto Use { get; set; } = null!;

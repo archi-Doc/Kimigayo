@@ -779,15 +779,14 @@ public sealed partial class Binding
     }
 
     // One conformance path's judgment at its use, ValidateConformances' step (R7-D2 R-b): the path is verified in a frame at its use that
-    // takes the proof's reads of other nodes. An explicit path's verdict is required in that frame, except an Unsupported path in Final
-    // mode, whose frame is dropped and whose use fails as the limit's one location (SPEC 12.7, 23.1.1); an inherited path's frame is dropped,
+    // takes the proof's reads of other nodes. An explicit path's verdict is required in that frame; an inherited path's frame is dropped,
     // and what its heir says about the bindings is judged (JudgeHeirSpecifications).
     private void JudgeConformancePath(BoundConformancePath conformance, BindingMode mode)
     {
         this.failedCause = null;
         var frame = this.BeginSite(conformance.Use); // The proof's reads of other nodes (RequireConstraintInFrame).
         var proof = this.VerifyConformance(conformance);
-        if (conformance.InheritedFrom is null && !(conformance.Unsupported && mode == BindingMode.Final))
+        if (conformance.InheritedFrom is null)
         {
             if (this.RequireConformance(conformance.Use, proof, mode, frame))
             {
@@ -798,15 +797,7 @@ public sealed partial class Binding
         }
 
         this.EndSite(frame);
-        if (conformance.InheritedFrom is null)
-        {
-            this.RecordConstraint(conformance.Use, BindingRequirement.Unsupported, [], BindingState.Invalid); // SPEC 12.7, 23.1.1: the limit's one location
-            HirTables.WriteClauseFailed(conformance.Declaration, true);
-        }
-        else
-        {
-            this.JudgeHeirSpecifications(conformance, mode);
-        }
+        this.JudgeHeirSpecifications(conformance, mode);
     }
 
     // SPEC 8.5.1, 8.6.2 (PLAN G3588): an `associate` line of an heir about a binding that it inherits is judged on the inherited path as a declared

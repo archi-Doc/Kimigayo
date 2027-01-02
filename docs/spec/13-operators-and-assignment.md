@@ -59,7 +59,7 @@ func lowestBit(value: u32) -> u32
 
 ### 13.3.2. Strings and raw pointers
 
-`string` has no arithmetic, bitwise, shift or concatenation operator. `+` or `+=` with a `string` operand, directly or through safe reference layers, is an error, even against a user provider. Strings are joined by an interpolated literal, which produces an owning `string` and borrows what it embeds ([§12.4.2](12-expressions.md#1242-interpolated-strings)); text built in steps uses a byte buffer ([§22.9.2](22-core-execution-and-foreign-functions.md#2292-text-operations)). Raw-pointer arithmetic has only the forms of [§5.3](05-raw-pointers-and-unsafe-memory.md#53-pointer-arithmetic-and-indexing).
+`string` has no arithmetic, bitwise, shift or concatenation operator. `+` or `+=` with a `string` operand, directly or through safe reference layers, is an error, even against a user provider. Strings are joined by an interpolated literal, which produces an owning `string` and borrows what it embeds ([§12.4.2](12-expressions.md#1242-interpolated-strings)); the parts of a list are joined by `Text.join`, and text built in steps uses a byte buffer ([§22.9.2](22-core-execution-and-foreign-functions.md#2292-text-operations)). Raw-pointer arithmetic has only the forms of [§5.3](05-raw-pointers-and-unsafe-memory.md#53-pointer-arithmetic-and-indexing).
 
 ```kimi
 let first = "Hello, "
@@ -215,6 +215,15 @@ Comparing two operands of one user Type requires the Kimi Contract below, whose 
 | `<`, `<=`, `>`, `>=` | `Comparable.compare` on shared borrows of both operands | The `i32` compared with zero |
 
 `Comparable` refines `Equatable`: the sign of `compare` must agree with equality and a total order. Integers, wrapping integers, `char` and `string` provide both; `bool`, Unit, `f32` and `f64` provide `Equatable` only. Safe value-reference and Tuple Types forward or compose these capabilities; object handle Types do not. These built-in conformances add no named members: their `equals` and `compare` are reachable only through the Contract ([§8.6.4](08-generics-constraints-and-contracts.md#864-calls-through-requirements)), so `n.equals(m)` is an error for an integer `n`; a reference still reaches its referent's declared members ([§3.4.3](03-types-and-values.md#343-reference-path-selection)). Structs and enums need explicit conformances; nothing is derived, and comparison grants no arithmetic. The `Equatable.equals` of `f32` and `f64` uses the NaN-reflexive equality of [§12.4.3](12-expressions.md#1243-dictionary-literals), while a built-in `==` on NaN is false.
+
+The group `Kimi.Comparison` declares `compare<T is Comparable>(left: ref/T, right: ref/T) -> i32`, which returns `left.compare(right)` for every such `T`, built-in Types included. It is a published operation: its only user-code effects are those of that one call ([§4.9.6](04-arrays-indexing-and-slices.md#496-loans-dependencies-and-call-effects)).
+
+```kimi
+// In struct Book, with Self is Comparable:
+public func compare(self, other: ref/Self) -> i32
+    let byYear = Comparison.compare(self.year, other.year)   // A bare compare would be Book's own.
+    return if byYear == 0 => Comparison.compare(self.title, other.title) else => byYear
+```
 
 ## 13.5. Explicit operations
 

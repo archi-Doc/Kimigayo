@@ -20,8 +20,6 @@ public sealed class BoundFunctionWitness
 
     public BoundMemberPath? BasePath { get; internal set; }
 
-    public ConstraintProof ObjectCompatibility { get; internal set; }
-
     public ReadOnlySpan<BoundOrigin> Origins => this.origins;
 
     public ReadOnlySpan<BoundOrigin> InputOrigins => this.inputs;
@@ -105,7 +103,7 @@ public sealed partial class Binding
             return a is null && b is null;
         }
 
-        return this.SameMemberPath(a.BasePath, b.BasePath, scope, site) && a.ObjectCompatibility == b.ObjectCompatibility && this.SameConformanceType(a.DeclaringType, b.DeclaringType, scope, site) &&
+        return this.SameMemberPath(a.BasePath, b.BasePath, scope, site) && this.SameConformanceType(a.DeclaringType, b.DeclaringType, scope, site) &&
             this.SameConformanceType(a.RequirementReceiver, b.RequirementReceiver, scope, site) && this.SameConformanceType(a.ImplementationReceiver, b.ImplementationReceiver, scope, site);
     }
 

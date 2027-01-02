@@ -59,6 +59,9 @@ public class StartupBindingTest
     private static readonly string RefiningBoard = "contract Mine: Platform\n" + CompleteBoard.Replace("Self is Platform", "Self is Mine", StringComparison.Ordinal);
     private static readonly string RedundantBoard = "contract Machine: Platform\n" + CompleteBoard.Replace("Self is Platform", "Self is Machine\n    Self is Platform", StringComparison.Ordinal);
     private static readonly string UnresolvedParentBoard = "contract Machine: Platfrom\n" + CompleteBoard.Replace("Self is Platform", "Self is Machine", StringComparison.Ordinal);
+    private static readonly string HeirBoard = BoardOver("open struct Core", "Core");
+    private static readonly string GenericHeirBoard = BoardOver("open struct Core<T>", "Core<i32>");
+    private static readonly string MiddleHeirBoard = BoardOver("open struct Core<T>", "Middle", "open struct Middle : Core<i32>\n    Self is Copy\n    public init() : base() => ()\n");
     private static readonly string FreestandingBoard = "#if os == \"none\"\n" + Indent(CompleteBoard);
     private static readonly string NestedBoard = "group Boards\n" + Indent(CompleteBoard);
 
@@ -130,6 +133,14 @@ public class StartupBindingTest
             "MissingContractImplementation_Kd Self is Platform | Unsupported_Kd Self is Platform"
         },
 
+        // A platform whose members stand in its base (SPEC 8.6.2, 22.4.5): selected as one that declares them. The located limit where a generic Type
+        // declares one, at the base or above it: the collector takes no root of an instance (Compilation.PlatformRoots).
+        { Freestanding, OutputKind.Application, [KernelSources.Hello, HeirBoard], string.Empty, string.Empty },
+        { Freestanding, OutputKind.Application, [KernelSources.Hello, GenericHeirBoard], "Unsupported_Kd Self is Platform", "Unsupported_Kd Self is Platform" },
+        { Freestanding, OutputKind.Application, [KernelSources.Hello, MiddleHeirBoard], "Unsupported_Kd Self is Platform", "Unsupported_Kd Self is Platform" },
+        { WindowsX64, OutputKind.Application, [KernelSources.Hello, GenericHeirBoard], "Unsupported_Kd Self is Platform", "Unsupported_Kd Self is Platform" },
+        { Freestanding, OutputKind.Library, [GenericHeirBoard], string.Empty, string.Empty },
+
         // A generic platform, and one with an Origin parameter (a Phantom Origin, SPEC 15.3.2).
         { Freestanding, OutputKind.Application, [KernelSources.Hello, GenericBoard], "InvalidPlatform_Kd struct Board", "InvalidPlatform_Kd struct" },
         {
@@ -166,6 +177,7 @@ public class StartupBindingTest
         { Freestanding, OutputKind.Application, [KernelSources.Hello, CompleteBoard], "Board start mapPages releasePages write clock terminate", 6 },
         { Freestanding, OutputKind.Application, [KernelSources.Hello, RefiningBoard], "Board start mapPages releasePages write clock terminate", 6 },
         { Freestanding, OutputKind.Application, [KernelSources.Hello, RedundantBoard], "Board start mapPages releasePages write clock terminate", 6 },
+        { Freestanding, OutputKind.Application, [KernelSources.Hello, HeirBoard], "Board start mapPages releasePages write clock terminate", 6 },
         { WindowsX64, OutputKind.Application, [KernelSources.Hello, CompleteBoard], "-", 6 },
         { LinuxX64, OutputKind.Application, [KernelSources.Hello, CompleteBoard], "-", 6 },
         { Freestanding, OutputKind.Application, [KernelSources.Hello, CompleteBoard, SecondBoard], "-", 12 },
@@ -649,6 +661,13 @@ public class StartupBindingTest
         c.Project.AddSource("startup.kimi", source);
         Assert.Equal(expected, await c.Project.Check(TestContext.Current.CancellationToken));
     }
+
+    // The Board of a base: `core` declares the base with every member but `start`, whose `clock` runs `clock`, and the Board derives from `parent`, over `middle`.
+    internal static string BoardOver(string core, string parent, string middle = "", string clock = "        self.ticks += 1\n        return self.ticks\n")
+        => core + "\n    Self is Copy\n    public var ticks: i64 = 0\n    public init() => ()\n    public func mapPages(self: uniq/Self, bytes: isize) -> raw/u8 => null\n" +
+            "    public func releasePages(self: uniq/Self, run: raw/u8, bytes: isize) -> i64 => 0\n    public func write(self: uniq/Self, stream: i32, text: Text.Utf8Slice) -> i64 => 0\n" +
+            $"    public func clock(self: uniq/Self) -> i64\n{clock}{KernelSources.BoardTerminate}{middle}" +
+            $"struct Board : {parent}\n    Self is Copy\n    Self is Platform\n    public init() : base() => ()\n    public func start(boot: Boot) -> Self => Board.init()\n";
 
     // KernelSources' text derived by exact replacements (ruling 121 N7), each old text occurring once.
     internal static string Derive(string source, params (string Old, string New)[] edits)

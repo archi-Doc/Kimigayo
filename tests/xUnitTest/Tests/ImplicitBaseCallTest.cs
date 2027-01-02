@@ -42,7 +42,7 @@ public partial class ImplicitBaseCallTest
         struct Leaf: Base
         """;
 
-    private const string LimitedBumps = "contract Bumps\n    func bump(self: uniq/Self) -> ()\nopen struct Base0\n    Self is Bumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct Leaf: Base0\n";
+    private const string LimitedBumps = "contract Bumps: ObjectPayload\n    func bump(self: objuniq/Self) -> ()\nopen struct Base0\n    Self is Bumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: objuniq/Self) -> () => self.count += 1\nstruct Leaf: Base0\n";
 
     // PLAN G375 (Q13, rule W): RevalidateImplicitConstructors reads a kept Proven, so S's failure after the bodies is seen through its clause's
     // InaccessibleBinding_Kd, and neither S nor the base clause adds a record resting on it.
@@ -231,13 +231,13 @@ public partial class ImplicitBaseCallTest
     [InlineData("open struct Base<T>\n    protected init()\n        T is Equatable\n        ()\nstruct Leaf<U>: Base<U>\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Unproven))]
     [InlineData("open struct Base<T>\n    protected init() => ()\nstruct Leaf: Base<i64>\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Selected))]
     [InlineData("open struct Base {origin a}\n    public var n: i32 = 1\n    public init() => ()\nstruct Leaf {origin b}: Base{b}\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Selected))]
-    // SPEC 23.1.2: a base constructor whose premise rests on a conformance limited by OCC-X leaves the selection resting on that
+    // SPEC 23.1.2: a base constructor whose premise rests on a conformance's limit (PLAN G156) leaves the selection resting on that
     // conformance only where no other operand fails on its own: Owned of GLeaf<U> with U unconstrained is unproven whatever Bumps gives, so
     // that call is Unproven (SPEC 8.3.2 as revised by the owner's O-711 (A) and O-716 (a), DECISIONS R7-M286); with U is Owned it rests.
     [InlineData(LimitedBumps + "open struct Holder<T>\n    protected init()\n        T is Bumps and Owned\n        ()\nstruct Derived: Holder<Leaf>\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Dependent))]
     [InlineData(LimitedBumps + "open struct Holder<T>\n    protected init()\n        T is not Bumps\n        ()\nstruct Derived: Holder<Leaf>\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Dependent))]
     [InlineData(LimitedBumps + "struct GLeaf<U>: Base0\n    var item: U\nopen struct Holder<T>\n    protected init()\n        T is Bumps and Owned\n        ()\nstruct Derived<U>: Holder<GLeaf<U>>\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Unproven))]
-    [InlineData(LimitedBumps + "struct GLeaf<U>: Base0\n    var item: U\nopen struct Holder<T>\n    protected init()\n        T is Bumps and Owned\n        ()\nstruct Derived<U is Owned>: Holder<GLeaf<U>>\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Dependent))]
+    [InlineData(LimitedBumps + "struct GLeaf<U is Owned>: Base0\n    var item: U\nopen struct Holder<T>\n    protected init()\n        T is Bumps and Owned\n        ()\nstruct Derived<U is Owned>: Holder<GLeaf<U>>\n    public init() => ()\n()", nameof(OmittedBaseOutcome.Dependent))]
     public void OmittedBaseQueryAgreesWithTheBoundCall(string source, string outcome)
         => AssertOmittedBaseAgreement(source, outcome, static x => CompilationTestHelper.ParseSuccess(x));
 

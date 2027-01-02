@@ -53,8 +53,7 @@ public partial class KimiLibraryShapeTest
         ["NodeColumns.DeferredDefaults"] = "never written: no library Closure header's result default reads a region with no answer yet (R7-O2 O2-F)",
         ["NodeColumns.ShapeContractHeads"] = "never written: the library declares no shape contract (TheLibraryDeclaresNoShapeContract)",
         ["NodeColumns.ImportedContainers"] = "never written: the library's one alias, its configured `Kimi` (N1-13 C2), binds no environment, so no qualifier selects an alias import",
-        ["NodeColumns.PairFollows"] = "never written: the library follows no pair layer",
-        ["NodeColumns.ImplicitPairFollows"] = "never written: the library follows no pair layer",
+        ["NodeColumns.ImplicitPairFollows"] = "never written: the library follows its one pair layer, a part of Text.join, by @follow",
         ["NodeColumns.EffectBoundRejections"] = "never written: the library pass records no failure (one refuses it: FreezeLibrary)",
         ["NodeColumns.InferredArrayLengths"] = "never written: the library writes no length hole",
         ["NodeColumns.ArrayInferenceShapes"] = "never written: the library writes no fixed-array annotation with a hole",
@@ -791,7 +790,7 @@ public partial class KimiLibraryShapeTest
         Assert.True(open.Length == 0, removal + string.Join(", ", open));
     }
 
-    // c1 (PLAN G949 Stage 2 U3, design R3.7 C1): the freeze leaves every base conformance path verified and none at its OCC-X limit, for
+    // c1 (PLAN G949 Stage 2 U3, design R3.7 C1): the freeze leaves every base conformance path verified, for
     // every key, so verification stops at every frozen path (VerifyConformance's IsVerified return) and no reading compilation verifies
     // one on the shared object. A path whose verification is open is the obligation table's (R7-C2e2 e2-3b; no path field): it is not
     // verified, and the freeze refuses an open one (FreezeLibrary's ObligationDepth).
@@ -805,7 +804,7 @@ public partial class KimiLibraryShapeTest
         var library = KimiLibrary.Of(target.Length == 0 ? Kimi.Compiler.Target.TargetTriple.Invalid : Kimi.Compiler.Target.TargetTriple.Parse(target));
         var paths = StoredPaths(library.Layer.Impls).Where(static x => x.Current).ToArray();
         Assert.NotEmpty(paths);
-        Assert.Empty(paths.Where(static x => !x.IsVerified || x.Unsupported).Select(static x => $"{x.Type.Name} is {x.Contract.Name}"));
+        Assert.Empty(paths.Where(static x => !x.IsVerified).Select(static x => $"{x.Type.Name} is {x.Contract.Name}"));
 
         // SPEC 8.6.1 (PLAN G2242): no library conformance has an Origin condition, so a use of one owes nothing and a program that
         // declares none pays one test a use (Binding.ConformanceConditions: publishesConditions reads the pass's own paths).
@@ -817,7 +816,7 @@ public partial class KimiLibraryShapeTest
         Assert.Empty(paths.Where(binding.NamesCallable).Select(static x => $"{x.Type.Name} is {x.Contract.Name}"));
     }
 
-    // c1's twin (invalid use: an internal contract; SPEC 12.7, OCC-X): a library whose inherited conformance (an exclusive witness reached
+    // c1's twin (invalid use: an internal contract; PLAN G156): a library whose inherited conformance (an exclusive object receiver reached
     // through its base) no check needs is left unverified at its limit with no record, so its freeze is the internal-invariant form and
     // the library stays unfrozen. Before c1 it froze with that path unverified, which every reading compilation would verify again.
     [Fact]
@@ -826,7 +825,7 @@ public partial class KimiLibraryShapeTest
         var freeze = Unfrozen(Kimi.Compiler.Target.TargetTriple.Parse(TargetProfile.Windows.Target), debugAndSetting: false);
         freeze.Library.Kotonoha.CreateCodeContext().Parse(
             freeze.Library.Kotonoha.RootKoto,
-            "contract ZBumps\n    func bump(self: uniq/Self) -> ()\nopen struct ZBase\n    Self is ZBumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct ZLeaf: ZBase\n    public init() => ()\n");
+            "contract ZBumps: ObjectPayload\n    func bump(self: objuniq/Self) -> ()\nopen struct ZBase\n    Self is ZBumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: objuniq/Self) -> () => self.count += 1\nstruct ZLeaf: ZBase\n    public init() => ()\n");
         var refused = Assert.Throws<InvalidOperationException>(() => KimiLibrary.Freeze(freeze));
         Assert.Contains("unverified (InternalInvariant; PLAN G949 Stage 2 U3)", refused.Message, StringComparison.Ordinal);
         Assert.False(freeze.Library.Kotonoha.Syntax.Frozen);

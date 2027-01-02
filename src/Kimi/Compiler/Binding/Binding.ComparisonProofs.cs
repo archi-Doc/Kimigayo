@@ -4,7 +4,7 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    private readonly TypeMemo<BoundType, (ConstraintProof Proof, BoundConstraint? Failed)> comparedParts = new(); // ComparisonProof's composite parts.
+    private readonly TypeMemo<BoundType, (ConstraintProof Proof, BoundConstraint? Failed, ICheckCause? Limit)> comparedParts = new(); // ComparisonProof's composite parts, each with the limit that its Unknown rests on.
 
     // SPEC 13.4, 13.4.1, 12.4.3: how a comparison under Equatable or Comparable composes a Type, the one rule of TyCtxt.Comparison and of
     // the comparison built-in rows (ImplTable.Builtin): elementwise over its parts (a Tuple or a safe reference layer, `ref` or `uniq`),
@@ -41,7 +41,7 @@ public sealed partial class Binding
     {
         if (this.comparedParts.TryGet(type, query, out var known))
         {
-            return known;
+            return (this.ReadVerdict(known.Proof, known.Limit, null), known.Failed);
         }
 
         var requirement = this.Proposition(type, contract);
@@ -52,12 +52,15 @@ public sealed partial class Binding
         }
 
         var result = (Proof: ConstraintProof.Proven, Failed: (BoundConstraint?)null);
+        var (outer, rests) = (this.SetAsideLimit(), default((int Rank, ICheckCause? Limit)));
         for (var i = 0; i < PartCount(type); i++)
         {
             var part = this.ComparisonProof(Part(type, i), contract, scope, site, operators, query);
-            var combined = CombineProof(result.Proof, part.Proof, true);
+            var combined = this.JoinPart(result.Proof, part.Proof, ref rests);
             result = (combined, combined != result.Proof ? part.Failed : result.Failed);
         }
+
+        this.ScopeReads.Limit = outer ?? rests.Limit;
 
         // SPEC 8.3.2: what a premise states of the composite itself (`U is s/T`, `U is Equatable`), as ProveConformance joins it to a leaf's evidence.
         if (result.Proof != ConstraintProof.Proven && this.Supply(requirement, scope).Positive)
@@ -65,7 +68,7 @@ public sealed partial class Binding
             result = (PremiseJoin(true, result.Proof), result.Proof == ConstraintProof.Unknown ? null : result.Failed);
         }
 
-        this.comparedParts.Set(type, query, result);
+        this.comparedParts.Set(type, query, (result.Proof, result.Failed, rests.Limit));
         return result;
     }
 }

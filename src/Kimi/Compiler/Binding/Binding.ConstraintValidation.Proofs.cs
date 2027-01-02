@@ -16,9 +16,9 @@ namespace Kimi.Compiler;
 //   the judgment that left a candidate trial Pending before its proof, carried by the trial frame to its selection (trialPending, BU-86);
 //   the clause fact a scope holds at its answer (ProofClause), which a clause list and a Type's per-use formation hand on (LeaveClause,
 //   G354 (2)) and a candidate trial keeps for its evaluation (trialClause, TakeTrialClause).
-// - Inputs: a proof's answers and the causes its producers met (ICheckCause: a conformance on its specification or limited by OCC-X, a
-//   component summary's site or stored Type); the capability engine's consumer, under which a scope stays combined.
-// - Outputs: each scope's answer combined as P < E < U < L < R in a conjunction (CombineProof, DECISIONS R7-M286); where an answer
+// - Inputs: a proof's answers and the causes its producers met (ICheckCause: a conformance on its specification, a
+//   located limit's site, a component summary's stored Type); the capability engine's consumer, under which a scope stays combined.
+// - Outputs: each scope's answer combined as P < E < L < U < R in a conjunction that JoinPart folds, P < E < U < L < R in any other (CombineProof, DECISIONS R7-M286; PLAN G1930); where an answer
 //   is no longer combined, an L as Error resting on its site and an Error resting on its cause, left in the channel; the Use a failing
 //   check takes; an ancestor conformance's own limit, its refusal settled and its site rested at once (FailOnLimit); a Pending trial's
 //   pre-proof judgment, which its selection takes (TakeTrialPending).
@@ -38,8 +38,8 @@ namespace Kimi.Compiler;
 //   channel decides no proof and publishes no record but a foreign fact's InternalInvariant_Kd at its consumer's use.
 public sealed partial class Binding
 {
-    // The first cause a check's Error rests on (ICheckCause): a conformance resting on its specification, or one limited by OCC-X outside
-    // conformance verification (ResolveConformance), or what a settled proof rested on (EndProof). A consumer clears it before its proof
+    // The first cause a check's Error rests on (ICheckCause): a conformance resting on its specification, or what a settled proof
+    // rested on (EndProof). A consumer clears it before its proof
     // and takes it after (TakeFailedCause); each pass starts with it clear.
     private ICheckCause? failedCause;
 
@@ -115,6 +115,10 @@ public sealed partial class Binding
     private static Refusal? RefusalOf(BindingScope scope, BindingRequirement limit)
         => HirTables.Of(scope.Declaration).Families.Refusals.Get(scope.Declaration.SyntaxId)?.Of(limit);
 
+    // SPEC 8.3.3 Limits, 23.1.2 (PLAN G1930): the one question of those that settle or record an Unknown: the limit on which it rests alone, none where an operand
+    // of its conjunction is Unknown by itself (UnknownBesideLimit), whose record it then is. Whoever does not ask reads a limit there too.
+    private static ICheckCause? LimitAlone(ICheckCause? cause) => cause is UnknownBesideLimit ? null : cause;
+
     // Opens a proof scope: a connective's operand, a clause list, a disjunction of conformance paths, a conformance's own parts, a
     // capability request; a judgment combining parts is one scope, and each part's scope nests in it. It pushes a clear slot; the
     // enclosing scopes' reads stay in theirs. A judgment (a scope whose answer EndProof no longer combines) opens a frame
@@ -171,7 +175,7 @@ public sealed partial class Binding
 
     // SPEC 8.3.3, 23.1.1, 23.1.2 (DECISIONS BU-22): the channel's one join-or-settle of an answer and what it rests on (EndProof's, an Error
     // resting on a failed node's record, a clause's kept limit at CheckConformance's gate). While combined, the cause joins the enclosing
-    // proof, so L combines as P < E < U < L < R in a conjunction; where the answer is no longer combined, an L is Error resting on its
+    // proof (ReadVerdict, JoinPart); where the answer is no longer combined, an L is Error resting on its
     // site and an Error rests on its cause, in the channel; a check that fails on it takes it (TakeFailedCause), which publishes a site.
     private ConstraintProof JoinOrSettle(ConstraintProof proof, ICheckCause? cause, CallableUnknown? fact)
     {
@@ -182,6 +186,7 @@ public sealed partial class Binding
 
         // Where the answer is no longer combined, a refusal it rests on is settled (RefuseProof): its node is failed, so the record
         // exists whoever reads the Error; an answer read after the pass, or held for a selection, rests on none and is its Unknown.
+        cause = LimitAlone(cause);
         if (cause is Refusal refusal && !refusal.Settle())
         {
             cause = null;
@@ -244,7 +249,7 @@ public sealed partial class Binding
         }
     }
 
-    // A clause list's clause fact (G351a): the first clause at the list's combined verdict, R > L > U > E (`Rank`), handed after the
+    // A clause list's clause fact (G351a): the first clause at the list's combined verdict, R > U > L > E (`Rank`), handed after the
     // list's end to its enclosing scope, or where no scope encloses it to the channel under the innermost open frame, and only when
     // the list's combined verdict is that clause's outcome (as LeaveUnknown requires Unknown). The enclosing scope keeps the first at
     // the highest rank of the lists it holds; it hands it on no further (EndProof restores the outer scope's) unless it is a Type's
@@ -434,7 +439,7 @@ public sealed partial class Binding
         if (proof == ConstraintProof.Unknown)
         {
             ref var reads = ref this.ScopeReads;
-            reads.Limit ??= cause;
+            reads.Limit = LimitAlone(reads.Limit) ?? cause ?? reads.Limit; // A disjunction's: what a limit could still prove rests on it.
             reads.Unknown ??= fact;
         }
         else if (proof == ConstraintProof.Error)
@@ -464,28 +469,31 @@ public sealed partial class Binding
         return own;
     }
 
-    // SPEC 8.6.3, 8.3.3 Limits, 23.1.2: a part of a conjunction whose parts are independent requirements (a conformance's, an ancestor's
-    // verification included, and those of one implementation: its conditions, contract and Constraints), folded into `verdict`. The slot is
+    // SPEC 8.6.3, 8.3.3 Limits, 23.1.2: a part of a conjunction whose parts are independent requirements (the clauses of a list, the operands of `and`, a
+    // call's step five, a path's definition and condition, a comparison's parts, a conformance's, an ancestor's verification included, and those of one implementation: its conditions, contract and Constraints), folded into `verdict`. The slot is
     // clear before each part, so the limit after it is its own, and `rests` keeps what the whole's Unknown rests on: the first Unknown part's
-    // of the highest rank (RestRank), whatever the order of the parts. The conjunction's end makes it its proof's limit again.
+    // of the highest rank (RestRank), whatever the order of the parts, with a limit beside a part that is Unknown by itself. The conjunction's end makes it its proof's limit again.
     private ConstraintProof JoinPart(ConstraintProof verdict, ConstraintProof part, ref (int Rank, ICheckCause? Limit) rests)
     {
         var limit = this.SetAsideLimit();
-        if (part == ConstraintProof.Unknown && this.RestRank(limit) is var rank && rank > rests.Rank)
+        if (part == ConstraintProof.Unknown)
         {
-            rests = (rank, limit);
+            var own = (Rank: this.RestRank(limit), Limit: limit);
+            (rests, var beside) = own.Rank > rests.Rank ? (own, rests) : (rests, own);
+            rests.Limit ??= beside is { Rank: > 1, Limit: { } other } ? LimitAlone(other) is null ? other : new UnknownBesideLimit(other) : null;
         }
 
         return CombineProof(verdict, part, true);
     }
 
-    // The rank of an Unknown part by what it rests on: a failed input whose Language record stands, 1, so a part that fails by itself, 2,
-    // keeps its record beside it, as a refutation does; a reached limit, 3 (U < L, DECISIONS BU-22; PLAN G1930), since an Unknown with no limit can be a
-    // limit's too (PLAN G1636) and a valid program gets no Language record. A limit is every other cause: a refusal, a site or an
-    // OCC-X path, whose records come later (ICheckCause), and a premise failure whose use has no Language record: none yet, a limit's, or
+    // The rank of an Unknown part by what it rests on: a failed input whose Language record stands, 1; what a capability work read without a cause, 2, since another work's Unknown may
+    // come from a limit and gets its cause behind the verdicts alone (SettleCauses); a reached limit, 3; and 4 for a part that fails by
+    // itself, which keeps its record beside them, as a refutation does (SPEC 8.3.3: `P and Q`, `P` on a limit and `Q` Unknown independently of it, is unproven). A limit is every other cause: a refusal
+    // or a site, whose records come later (ICheckCause), and a premise failure whose use has no Language record: none yet, a limit's, or
     // one at another node (a condition on a name that binds nothing).
     private int RestRank(ICheckCause? limit)
-        => limit is null ? 2 : limit is PremiseFailure { Use: var use } && this.SlotProblem(use) >= 0 && !this.RestsOnLimit(use) ? 1 : 3;
+        => limit is null && this.capabilityConsumer is not null ? 2 : LimitAlone(limit) is null ? 4
+            : limit is PremiseFailure { Use: var use } && this.SlotProblem(use) >= 0 && !this.RestsOnLimit(use) ? 1 : 3;
 
     // SPEC 8.3.3 Limits, 23.1.2: a judgment fails on a limit outside the channel's one slot (an ancestor conformance's own, read
     // inside its refinement's scope (JoinPart), where that scope is a judgment's own verdict scope: FailAncestorLimit,
@@ -636,14 +644,14 @@ public sealed partial class Binding
 
     // SPEC 3.5, 8.3.3 Limits, 23.1.2 (BU-134's dependents rule, as BU-103's Error rule for an acquisition; R7-C6 a, F's C8 rulings 7 and
     // 9): whether a judgment at `site` that read a verdict other than Proven rests on a limit's record: an Error whose cause (the
-    // channel's failedCause) is a node a limit's record failed. Then the judgment adds no record of its own: the refused site keeps its
+    // channel's failedCause) is a located limit's site (ComponentSite) or a node a limit's record failed. Then the judgment adds no record of its own: the refused site keeps its
     // record, and another site is its dependent (CompleteDependent). Any other verdict is the judgment's own failure, which its reader
     // records. The one place for every reader that fails on such a verdict where the answer is no longer combined (EndProof leaves its
     // cause in the channel): an acquisition's, `@copy`'s or a fill's Copy, a wrap's integer proofs, and a validation pass's proof at a use
     // (RequireConstraint: a conformance's verification, a Constraint use's clause).
     private bool ProofRestsOnLimit(Koto site, ConstraintProof proof)
     {
-        if (proof != ConstraintProof.Error || this.failedCause is not { Use: { } cause } || !this.LimitRecord(cause))
+        if (proof != ConstraintProof.Error || this.failedCause is not { Use: { } cause } read || !(read is ComponentSite || this.LimitRecord(cause)))
         {
             return false;
         }
@@ -695,15 +703,15 @@ public sealed partial class Binding
 
         // Whether it is Unknown on a located limit alone: its comparison's (CallableUnknown.OnLimit), or that of a Semantics case with premises of
         // its own (CheckCaseConstraints). It explains a list, and the cases of a call, only where no other fact is Unknown on its own (SPEC 8.3.3
-        // Limits; for the cause channel's limits that order is PLAN G1930).
+        // Limits).
         internal bool Compared { get; init; }
 
-        // R > L > U > E, the conjunction's order (CombineProof, DECISIONS BU-22, R7-M286), a comparison's limit the last of the U: an Error
+        // R > U > L > E, the conjunction's order (JoinPart, CombineProof, DECISIONS R7-M286), a comparison's limit the last of the L: an Error
         // clause decides a list only beside Proven ones; a Proven clause has none.
         internal int Rank => this.Outcome switch
         {
             ConstraintProof.Refuted => 5,
-            ConstraintProof.Unknown => this.Limit ? 4 : this.Compared ? 2 : 3,
+            ConstraintProof.Unknown => this.Limit ? 3 : this.Compared ? 2 : 4,
             ConstraintProof.Error => 1,
             _ => 0,
         };
@@ -790,6 +798,19 @@ public sealed partial class Binding
         {
             binding.RecordNumbered(this.Use, limit, []); // Beside another bound's analysis limit at the node (its Reason fact).
             this.recorded = binding.storageVersion;
+        }
+    }
+
+    // SPEC 8.3.3 Limits (PLAN G1930): what the Unknown of a conjunction rests on that holds both an operand Unknown by itself and one that rests on `limit`: an
+    // unproven requirement (LimitAlone), whose denial the limit could still prove, so `not` reads the limit again (ProveProposition).
+    private sealed class UnknownBesideLimit(ICheckCause limit) : ICheckCause
+    {
+        public Koto Use => limit.Use;
+
+        internal ICheckCause Limit => limit;
+
+        public void Rest()
+        {
         }
     }
 }

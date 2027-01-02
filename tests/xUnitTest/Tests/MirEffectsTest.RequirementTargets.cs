@@ -7,7 +7,7 @@ namespace XunitTest;
 // SPEC 8.11.3, 4.9.6, 7.2.3, 11.9.2, 9.6.1, 8.2.3, 23.1.2 (R7-P5a, DECISIONS R4-M28): A4's Require by what TyCtxt.Witness resolves, each
 // form with its labelled records as a build checks the program (TestDiagnostics.ErrorSites; the unit's probes and the review's twins,
 // labelled from SPEC before any run; E7's located Unsupported_Kd is gone): a published row's requirement and an atom composed into a
-// Tuple with an abstract part (W, A), a default's copy the body writes (C), a standard Property witness (P), a Refused witness (R), a
+// Tuple with an abstract part (W, A), a default's copy the body writes (C), a standard Property witness (P), a witness that Binding refuses (R), a
 // conformance only a premise states (N, also read by a confined obligation: P1prem, P2prem), a formation past IMPL A.4's height
 // (H) and a requirement Item on a Self that is not abstract (X4, R7-P5b). Fail-before (dev 79934ae85): W1-W5, A1-A3, C3, C4 and P1-P4
 // were E7's located Unsupported_Kd at the conformance, beside W2's and A2's P42 record and P3's and P4's DefaultArgumentAccess_Kd.
@@ -744,7 +744,7 @@ public sealed partial class MirEffectsTest
         => Assert.Equal(expected, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(source + "\n"), source));
 
     // SPEC 9.6.1, 23.1.2: a witness inherited with an owning receiver is Binding's conformance records alone, also where a confined
-    // obligation's default calls it (Refused is Derived); a shared receiver through the base is valid. Under Consume's parent Copy,
+    // obligation's default calls it (the call is Derived); a shared receiver through the base is valid. Under Consume's parent Copy,
     // Leaf's refuted Copy is an independent record beside the missing member (S1 C1).
     [Theory]
     [InlineData(RefusedOwner, "MissingContractImplementation_Kd@7:5")]

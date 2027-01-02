@@ -21,7 +21,7 @@ namespace Kimi.Compiler;
 //   the part again.
 // - Invariants: dependentChecks keys a part by its core's syntax identity (SourceRef, kindRecords' key) and E by reference (an
 //   interned Type), and by whether it is asked in the view of its use, as a selection asks, or in the scope of its use, where the
-//   result has its Origins (SPEC 15.3.6 Applications, FitsStated); it lives for one pass (ResetPass) and a query starts only on a miss, so each part is checked once per distinct E;
+//   result has its Origins (SPEC 15.3.6 Applications, FitsStated); it lives for one pass (ResetPass) and a query starts only on a miss, so each key is asked once;
 //   the queries one outermost resolution starts are counted (resolutionWork; BeginResolution: a named call's selection, or a check
 //   with no evaluation open) and past ResolutionWorkLimit (IMPL A.4) no query runs: the part is kept unchecked and the resolution's
 //   outermost call, or the part whose check began it, is refused (ResolutionWorkLimit_Kd, RefusesResolution), never selected. A verdict
@@ -31,7 +31,7 @@ namespace Kimi.Compiler;
 //   gives an Origin alone; the row's own fit at the part so fixed decides.
 public sealed partial class Binding
 {
-    // IMPL A.4 (the owner's O-351 (a)): the distinct (part, expected Type) queries one outermost call's resolution may start.
+    // IMPL A.4 (the owner's O-351 (a)): the distinct queries (`dependentChecks`) one outermost call's resolution may start.
     internal const int ResolutionWorkLimit = 4096;
 
     private readonly Dictionary<(SourceRef Part, BoundType Expected, bool ReadsNoOrigin), CheckedVerdict> dependentChecks = new();

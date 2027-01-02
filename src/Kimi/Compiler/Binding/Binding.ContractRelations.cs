@@ -179,7 +179,7 @@ public sealed partial class Binding
     // SPEC 15.6.4 step 3, 15.6.1: the relations that a use owes for the Type a declaration writes as `declared`, under `substitution`: the
     // enumeration its calls prove (WellFormedPremises), so what is assumed is what is owed, in the same Semantics cases. A layer that the
     // declaration writes over a slot, a Self or a projection bounds all that these store (WellFormedSubject.Requirement); what they hold
-    // inside is no part of what it writes and gives none (PatternPart): it is a condition of whoever put it there.
+    // inside is no part of what it writes and gives none (PatternPart): it is a condition of whoever put it there. Nor is one over a family (OverFamily).
     private void AddDeclaredPart(OriginPremiseEnvironment environment, BoundType declared, in CallSubstitution substitution, BindingScope scope, OriginPremiseRule rule)
     {
         if (this.DeclaredImage(declared, substitution, scope) is not { } image)
@@ -189,7 +189,10 @@ public sealed partial class Binding
 
         foreach (var premise in new WellFormedPremises(this, declared, substitution, image, null, WellFormedSubject.Requirement, null, environment.Use, environment.Comparison))
         {
-            this.AddPremise(environment, premise.Value, premise.Substituted, premise.Equality, rule, premise.Cases);
+            if (!this.OverFamily(premise.Value, premise.Substituted))
+            {
+                this.AddPremise(environment, premise.Value, premise.Substituted, premise.Equality, rule, premise.Cases);
+            }
         }
     }
 
@@ -426,12 +429,17 @@ public sealed partial class Binding
     // direction, classed as every failed condition of the comparison is (ComparedRegionLimit): the first that is no limit, else the first
     // limit (Decides), none when each holds; it consumes the enumeration.
     // Every row a comparison owes is read here: a definition's inputs and named result, an anonymous implementation's result and a nested
-    // comparison's parts (an image part's own well-formedness: its stored relations and its Types' clauses).
+    // comparison's parts (an image part's own well-formedness: its stored relations and its Types' clauses). Of a clause's Type it owes none over a family (OverFamily).
     private ComparisonFailure FirstUnproven(ComparisonFailureKind kind, WellFormedPremises premises, Koto use, in CallableInstance comparison)
     {
         var limit = default(ComparisonFailure);
         foreach (var premise in premises)
         {
+            if (kind == ComparisonFailureKind.WhereType && this.OverFamily(premise.Value, premise.Substituted))
+            {
+                continue;
+            }
+
             for (var direction = 0; direction < (premise.Equality ? 2 : 1); direction++)
             {
                 var (longer, shorter) = direction == 0 ? (premise.Value, premise.Substituted) : (premise.Substituted, premise.Value);
@@ -655,7 +663,7 @@ public sealed partial class Binding
         // Refuted before any comparison: an arity, a kind, a Shared receiver, an identification, a part without its counterpart.
         internal static readonly OwedContract Refused = new OwedContract(ConstraintProof.Refuted, ComparisonFailure.Shape);
 
-        // Nothing is left unproven: the walk's verdict, and that of a comparison not judged beside its conformance's own limit (CompareCallableContracts).
+        // Nothing is left unproven: the walk's verdict.
         internal static readonly OwedContract Proven = new OwedContract(ConstraintProof.Proven, default);
 
         private readonly ConstraintProof proof;

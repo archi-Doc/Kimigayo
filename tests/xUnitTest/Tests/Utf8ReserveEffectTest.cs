@@ -81,6 +81,8 @@ public class Utf8ReserveEffectTest
     [InlineData("group Constants\n    public let value: i32 = 1\n", "_ = Constants.value")]
     [InlineData("", "_ = Text.toString(42)")]
     [InlineData("", "_ = \"value: \\(42)\"")]
+    [InlineData("", "_ = Comparison.compare(minimum, 1000)")]
+    [InlineData("", "let sizes = [minimum, self.local@isize]\n        let note = Text.join(sizes[..], with: \"+\")\n        _ = Text.utf8(note).split(at: \"+\")[0].trimmed().tryParse<isize>()")]
     [InlineData(Formatter + "return writer.write(42)\n", "_ = \"value: \\(Value.init())\"")]
     [InlineData("group Helpers\n    public func text<T is Utf8Format>(value: ref/T) -> string\n        return Text.toString(value)\n", "_ = Helpers.text(42)")]
     [InlineData("group Helpers\n    public func pure<T is Copy>(value: T) -> T\n        return value\n", "_ = Helpers.pure(42)")]
@@ -101,6 +103,8 @@ public class Utf8ReserveEffectTest
     [InlineData("", "Console.writeLine(\"external\")")]
     [InlineData(State + Formatter + "_ = State.value\n        return .Ok(())\n", "_ = \"value: \\(Value.init())\"")]
     [InlineData(State + Formatter + "_ = State.value\n        return .Ok(())\n", "_ = Text.toString(Value.init())")]
+    [InlineData(State + Formatter + "_ = State.value\n        return .Ok(())\n", "let values = [Value.init()]\n        _ = Text.join(values[..], with: \"+\")")]
+    [InlineData(State + "struct Loud\n    Self is Comparable\n    public func equals(self, other: ref/Self) -> bool => true\n    public func compare(self, other: ref/Self) -> i32 => State.value\n", "_ = Comparison.compare(Loud.init(), Loud.init())")]
     public void AmbientOrUnknownEffectsInvalidateTheConformance(string prefix, string operation)
     {
         var c = Analyze(prefix, operation);
@@ -172,6 +176,7 @@ public class Utf8ReserveEffectTest
 
     [Theory]
     [InlineData("_ = values.tryGet(Key.init())", false)]
+    [InlineData("_ = values.tryGetUniq(Key.init())", false)]
     [InlineData("_ = values.remove(Key.init())", false)]
     [InlineData("_ = values.tryInsert(Key.init(), 1)", false)]
     [InlineData("_ = values.insertOrReplace(Key.init(), 1)", false)]
@@ -190,7 +195,7 @@ public class Utf8ReserveEffectTest
     [Fact]
     public void PureDictionaryCallbacksAndCapacityOperationsAreAllowed()
     {
-        var c = Analyze(string.Empty, "var values: Dictionary<i32, i32> = [:]\n        values.reserve(3)\n        _ = values.tryInsert(1, 2)\n        _ = values.tryGet(1)\n        _ = values.insertOrReplace(1, 3)\n        _ = values.remove(1)\n        values.clear()");
+        var c = Analyze(string.Empty, "var values: Dictionary<i32, i32> = [:]\n        values.reserve(3)\n        _ = values.tryInsert(1, 2)\n        _ = values.tryGet(1)\n        if values.tryGetUniq(1) as value => value@follow += 1\n        _ = values.insertOrReplace(1, 3)\n        _ = values.remove(1)\n        values.clear()");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 

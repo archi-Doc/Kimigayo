@@ -15,10 +15,6 @@ public sealed partial class Binding
     // The written occurrences JudgeOccurrence judged in the running pass, its per-pass query's memo.
     private readonly JudgedOccurrenceRows judgedOccurrences;
 
-    // Conformance verifications and agreements in progress: a limit context, not an obligation (the obligation table holds the paths
-    // being verified), read by ResolveConformance alone: inside them a conformance limited by OCC-X stays Unknown.
-    private int conformanceChecks;
-
     // SPEC 23.1.2: the part of a program whose own judgment runs: the declaration whose validation step runs (ValidateConstraintEnvironment),
     // when it entered the step without a failure, or a written projection (ProveProjection). No declaration that it is or stands in is a
     // failed input of it: neither the declaration's failure (DeclarationFailed) nor a failed premise that does not speak to what is asked
@@ -1155,7 +1151,7 @@ public sealed partial class Binding
     // check and recheck (Patterns), a construction's late Type formation (Enums; R7-E3 E3c-2), the Owned conversion's record (RecordOwned
     // through RecordErasure) and the Callable Origin-only record of FailUnprovenConstraint's Callable branch and FailCallableSelection
     // (RecordCallableConstraint; R7-E4 E4e), and the limit of a proof at its use (FailUnprovenConstraint, JudgeOccurrence, JudgeConformancePath,
-    // PublishNeededLimits; RecordErasure's).
+    // RecordErasure's).
     // FailClauseRecord records always (E2-5b) but at a use that already holds its judged proposition (G1782).
     // CheckConformance's RecordRefuted records always beside the check's own record (S1 C1).
     // `state` is the record's (Invalid, or Unresolved where a later pass may resolve it), passed unchanged to the adder.
@@ -1323,20 +1319,6 @@ public sealed partial class Binding
     // The same for the proposition "`subject` is `contract`", formed in this one place where the caller does not keep it (Proposition).
     private ConstraintProof ProveConstraint(BoundType subject, BindingSymbol contract, BindingScope scope, QuerySite site)
         => this.ProveConstraint(this.Proposition(subject, contract), scope, site);
-
-    // SPEC 23.1.1: each conformance limit a failing check rested on, reported once at its location: an inherited conformance limited by
-    // OCC-X at the derived Type's base clause (an explicit one was reported at its declaration, ValidateConformances). Runs in
-    // Binding.Check's Final prologue, before the summaries' sites (FailNeededSites) and the derived uses resting on either (BU-76).
-    private void PublishNeededLimits()
-    {
-        for (var i = 0; i < this.impls.InPass.Paths.Count; i++)
-        {
-            if (this.impls.InPass.Paths[i] is { Needed: true } path)
-            {
-                this.RecordConstraint(path.Use, BindingRequirement.Unsupported, [], BindingState.Invalid);
-            }
-        }
-    }
 
     // SPEC 8.1.1, 8.1.2, 8.7.3: the independent causes for which a Type occurrence's role or pair formation is not proven, None when
     // it is. A missing outer-Origin slot under an admitted borrow is a Language cause; a target that is not proven a value Type or an

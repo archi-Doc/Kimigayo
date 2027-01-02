@@ -42,6 +42,7 @@ This table is the only list of required Kimi declarations (names relative to `Ki
 | `Raw` group | `allocate`, `release`, `initialize`, `slice`, `lend`, `readVolatile`, `writeVolatile`, `Ref<T> {origin source}` ([§5.6](05-raw-pointers-and-unsafe-memory.md#56-raw-storage-operations)) |
 | `Async` group | `Cancelled`, `SendFailure`, `Raced` (arities 2–4), `Sender<T>`, `Receiver<T>`, `run`, `sleep`, `checkpoint`, `shield`, `join`, `joinOk`, `race`, `each`, `eachReceived`, `pipe`, `offload`, `offloadEach` ([§22.3](#223-asynchronous-tasks)) |
 | `Console` group | `writeLine` ([§22.7](#227-console-output)) |
+| `Comparison` group | `compare` ([§13.4.1](13-operators-and-assignment.md#1341-contract-comparison-mapping)) |
 | `Time` group | `Duration`, `Stopwatch` ([§22.8](#228-time)) |
 | `Windows` group | `queryPerformanceCounter`, `queryPerformanceFrequency`, declared only where the Condition `windows` holds ([§22.8.3](#2283-windows-counter-functions)) |
 | UTF-8 formatting | `Utf8Format`, `BufferWriter`, `WriteWindow`, `Utf8Writer`, `BufferFull`, `Text` group ([§22.9](#229-utf-8-text-and-buffers)) |
@@ -613,7 +614,7 @@ Both are ordinary, user-implementable static Contracts; `Utf8Format` is the only
 - `WriteWindow {origin source}` and `Utf8Writer {origin target}` (in `Kimi`) and `Text.FixedBuffer {origin source}` are Non-Copy structs with a `Loan<uniq{source}/u8>` (or `target`) Field ([§15.3.5](15-ownership-and-lifetime-analysis.md#1535-variance-loan-requirements-and-phantom-origins)) and are not ObjectPayloads.
 - `Text.HeapBuffer` is a Non-Copy struct owning a growable allocation; `Text.Utf8Slice {origin source}` is a Copy view of valid UTF-8 with required Loan `ref`.
 
-`WriteWindow`, `Utf8Writer`, `FixedBuffer`, `HeapBuffer` and `Utf8Slice` have no public constructor; they are obtained only through the operations of [§22.9.2](#2292-text-operations) and [§22.9.4](#2294-reservation-and-windows).
+`WriteWindow`, `Utf8Writer`, `FixedBuffer`, `HeapBuffer` and `Utf8Slice` have no public constructor; they are obtained only through the operations of [§22.9.2](#2292-text-operations) to [§22.9.5](#2295-operations-on-views).
 
 Only `Text.fixed`, `Text.writer` and `reserve` form these Loans; windows, views and adapters allocate nothing.
 
@@ -631,12 +632,16 @@ group Text
     public func toString<T is Utf8Format>(value: ref/T) -> string
     public func tryFormat<T is Utf8Format, length N>(value: ref/T, destination: uniq/[N of u8])
         -> Result<Utf8Slice{destination}, BufferFull>
+    public func join<s/T>(parts: Slice<s/T> ! with as separator: ref/string) -> string
+        s is value or valueborrow
+        T is Utf8Format
 ```
 
 - `fixed` borrows an initialized array: length zero, capacity `N`. `heap` has length zero and at least the requested capacity; zero allocates nothing, and a negative capacity Aborts with `KIMI_E_ARG_RANGE`. `writer` creates an adapter with no recorded failure.
 - `utf8` views a string's bytes; `validateUtf8` validates bytes once; neither allocates or copies.
 - `toString` formats into a new string, Aborting with `KIMI_E_FORMAT` on `BufferFull`; it is also how a string is copied.
 - `tryFormat` formats once into the array, without a pre-pass or retry. The result keeps the exclusive Loan of `destination`, so while it is live the array is read only through the view. On `BufferFull` the array may hold partial bytes.
+- `join` formats each part once, in order, with the bytes of `separator` between each two, into a new string; no parts give the empty string. A part is a value or a value borrow of one. It Aborts as `toString` does.
 
 ```kimi
 var bytes: [3 of u8] = [3 of 0]
@@ -662,7 +667,7 @@ match result@move
 
 `intoText` keeps the exclusive Loan of the original array, so it may return a view of the caller's array but never lets a local array escape. A raw `commit` leaves the validated length unchanged; an adapter commit advances it only when `validated == length` at reservation, so writing only through adapters needs no later scan.
 
-Validation accepts exactly the UTF-8 encodings of Unicode scalar values and rejects truncated sequences, overlong encodings, surrogates and out-of-range values, with no replacement or normalization; NUL is data. A `Utf8Slice` has `length` and `bytes() -> Slice<u8>{self.source}`. `FixedBuffer`, `WriteWindow` and `Utf8Writer` have no `drop`; `HeapBuffer` frees its allocation once.
+Validation accepts exactly the UTF-8 encodings of Unicode scalar values and rejects truncated sequences, overlong encodings, surrogates and out-of-range values, with no replacement or normalization; NUL is data. A `Utf8Slice` has `length`, `bytes() -> Slice<u8>{self.source}` and the operations of [§22.9.5](#2295-operations-on-views). `FixedBuffer`, `WriteWindow` and `Utf8Writer` have no `drop`; `HeapBuffer` frees its allocation once.
 
 ### 22.9.4. Reservation and windows
 
@@ -690,6 +695,26 @@ struct Limited
         return .Ok(window@move.limit(remaining))
 ```
 
+### 22.9.5. Operations on views
+
+`Utf8Slice` conforms to `Comparable`: equality and order are those of its bytes, as for `string`. In the table a result that states `{source}` has the Origin `self.source`.
+
+| Operation | Contract |
+| --- | --- |
+| `split(self: Self ! at as separator: ref/string) -> Array<Utf8Slice{source}>` | The parts between the occurrences of `separator`, found from the start without overlap: one more than the occurrences, empty ones included. An empty separator Aborts with `KIMI_E_ABORT` and the message `Empty separator`, at the call. |
+| `trimmed(self: Self) -> Utf8Slice{source}` | The view without the white space at its two ends. |
+| `tryParse<T is PrimitiveInteger>(self: Self) -> Option<T>` | The number, when the whole text is an optional `+` or `-` and then one or more `DecimalDigit` ([§F.2.3](appendices/F-syntax-summary.md#f23-number-literals)) and the number is a value of `T`; otherwise `None`. |
+
+White space is U+0009 to U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F and U+3000. `Text.join(text.split(at: s)[..], with: s)` has the bytes of `text`. Only `split` allocates, for its Array. `trimmed` and `tryParse` take O(n) time, `split` O(n × m) for a separator of m bytes.
+
+```kimi
+let line = "3, -4, x"
+var sum: i64 = 0
+for part in Text.utf8(line).split(at: ",")
+    if part.trimmed().tryParse<i64>() as number => sum += number   // 3, then -4; "x" gives None.
+let joined = Text.join([1, 2, 3][..], with: ", ")                  // "1, 2, 3"
+```
+
 ## 22.10. Formatting and interpolation
 
 ### 22.10.1. Writer adapter
@@ -698,7 +723,7 @@ struct Limited
 
 `format` borrows its input, and its output depends on neither that borrow nor the Writer. Successful output is the complete representation, the same for the same value and external state whatever the destination; a Writer reports `BufferFull` rather than abbreviating. User formatting may have effects and runs once. Built-in formatting reserves the exact encoded length once (nothing for empty output) and commits complete UTF-8, so `123` fits a three-byte destination.
 
-**Published effects.** `Utf8Writer.write`, `Text.toString` and `Text.tryFormat` ([§22.9.2](#2292-text-operations)) are published operations: the only user-code effects inside each are those of one `format` call on `T`, the value's Type, which callers compose through the call's substitution as they compose a row of [§4.9.6](04-arrays-indexing-and-slices.md#496-loans-dependencies-and-call-effects), never from a library body. With allocation, Abort, the accesses through the operation's inputs and the erased `reserve` under its `confined` bound ([§22.9.1](#2291-declarations)), this is the operation's complete published effect, and the library implementation must stay within it. In an interpolation or `$tryWrite`, the write of each embedded expression ([§22.10.3](#22103-owning-interpolation)) has this published effect.
+**Published effects.** `Utf8Writer.write`, `Text.toString`, `Text.tryFormat` and `Text.join` ([§22.9.2](#2292-text-operations)) are published operations: the only user-code effects inside each are those of one `format` call on `T`, the value's Type (for `join`, one for each part), which callers compose through the call's substitution as they compose a row of [§4.9.6](04-arrays-indexing-and-slices.md#496-loans-dependencies-and-call-effects), never from a library body. With allocation, Abort, the accesses through the operation's inputs and the erased `reserve` under its `confined` bound ([§22.9.1](#2291-declarations)), this is the operation's complete published effect, and the library implementation must stay within it. In an interpolation or `$tryWrite`, the write of each embedded expression ([§22.10.3](#22103-owning-interpolation)) has this published effect.
 
 ### 22.10.2. Default representations
 
@@ -746,7 +771,7 @@ A value is **bounded** when the Type that its write formats ([§22.10.3](#22103-
 - `text`, `validate`, `intoText` and `intoString` scan nothing when the buffer is fully validated.
 - An interpolation makes at most one heap allocation when every value is bounded, or when its only unbounded value is one `string` or `Utf8Slice` preceded only by literal text.
 - `Text.toString` makes at most one heap allocation when built-in formatting reserves the whole output once. It calls the formatter once, without a sizing pass or retry.
-- These bounds count private output-buffer allocations, including the storage retained by the resulting string, but exclude allocations by embedded expressions or user formatters. All other private-buffer allocation counts for interpolation and `Text.toString` are implementation-defined. An implementation may elide, merge, delay or place them on the stack, so their allocation failures need not occur; results, output, evaluation order and count, and user effects never depend on this.
+- These bounds count private output-buffer allocations, including the storage retained by the resulting string, but exclude allocations by embedded expressions or user formatters. All other private-buffer allocation counts for interpolation, `Text.toString` and `Text.join` are implementation-defined. An implementation may elide, merge, delay or place them on the stack, so their allocation failures need not occur; results, output, evaluation order and count, and user effects never depend on this.
 
 ```kimi
 let s = "xyz"

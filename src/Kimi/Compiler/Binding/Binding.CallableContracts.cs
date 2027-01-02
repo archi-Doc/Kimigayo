@@ -85,14 +85,14 @@ public sealed partial class Binding
             inference.Comparison = comparison;
 
             // SPEC 8.15.2, 15.6.5, 23.1.1 (PLAN G2957): the relations of a slot whose binder has no number here are owed in every case and given
-            // in none, which would refuse valid implementations: the conformance's limit, as OCC-X is (UnsupportedProof).
+            // in none, which would refuse valid implementations: the conformance's limit (LimitAt).
             var at = new UseScope(conformance.Use);
             foreach (var binder in comparison.Expected!.PairLayerBinders)
             {
                 if (this.PairSlotCondition(binder.WholeType!, ref at, comparison) == BorrowPattern.All || this.OwnerCase(binder.WholeType!, ref at, comparison) == BorrowPattern.All)
                 {
-                    conformance.Unsupported = true;
-                    return OwedContract.Proven;
+                    _ = this.LimitAt(conformance);
+                    return OwedContract.Rests;
                 }
             }
 
