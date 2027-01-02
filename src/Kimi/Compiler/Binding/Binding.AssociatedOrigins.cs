@@ -58,6 +58,43 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 8.5.4: whether a name with Origin braces stands on the projection chain of a Constraint's subject, whose applications may stand for every Origin.
+    private static bool OnSubject(Koto written)
+    {
+        var at = written;
+        while (at.Parent is { } parent && (ReferenceEquals(SubjectLink(parent), at)))
+        {
+            at = parent;
+        }
+
+        return at.Parent is IsKoto { IsRuntimeTest: false, IsAssociatedConstraint: false } clause && ReferenceEquals(clause.Left, at);
+    }
+
+    // Whether the subject of `clause` declares an Origin for every application of a family (OnSubject).
+    private static bool SubjectDeclares(IsKoto clause)
+    {
+        for (var link = clause.IsRuntimeTest ? null : clause.Left; link is not null; link = SubjectLink(link))
+        {
+            foreach (ref readonly var entry in EntriesOf(link))
+            {
+                if (entry.Kind == OriginEntryKind.Declaration)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    // The next node of a written projection chain below `node`, or null at its root.
+    private static Koto? SubjectLink(Koto node) => node switch
+    {
+        MemberAccessKoto path => path.Left,
+        SyntaxFormKoto { Akind: KotoKind.RootName } root => root.Operands[0],
+        _ => TypeKoto.TransparentInner(node),
+    };
+
     // SPEC 8.5.3, 8.5.4: whether a projection's outermost link is its family at Origin parameters of the family alone, in order and at one depth of them
     // (ClauseOver), which its subject and its Contract's arguments name none of: what states it holds at every Origin; what states one that names them does
     // at those given there.
@@ -219,12 +256,8 @@ public sealed partial class Binding
                     continue;
                 }
 
-                var (family, count, depth) = (link.Symbol!.Declaration, link.OriginArguments.Count, 0);
-                foreach (var origin in this.SummaryOf(self).Nodes)
-                {
-                    depth = origin.Kind == OriginKind.Parameter && ReferenceEquals(origin.Binder, family) ? Math.Max(depth, (origin.Slot / count) + 1) : depth;
-                }
-
+                var (family, count) = (link.Symbol!.Declaration, link.OriginArguments.Count);
+                var depth = this.FamilyDepth(self, family, count);
                 for (var i = 0; depth != 0 && i < count; i++)
                 {
                     var origin = link.OriginArguments[i];
@@ -239,6 +272,18 @@ public sealed partial class Binding
                 Shift(part.Right);
             }
         }
+    }
+
+    // The depth of the parameters of `family`, which has `count`, that `type` names none at nor above.
+    private int FamilyDepth(BoundType type, Koto family, int count)
+    {
+        var depth = 0;
+        foreach (var origin in this.SummaryOf(type).Nodes)
+        {
+            depth = origin.Kind == OriginKind.Parameter && ReferenceEquals(origin.Binder, family) ? Math.Max(depth, (origin.Slot / count) + 1) : depth;
+        }
+
+        return depth;
     }
 
     // Whether `origin` is an Origin parameter of a family or a meet with one: it stands for every Origin and is none itself (SPEC 8.5.4).
@@ -330,7 +375,8 @@ public sealed partial class Binding
     // (SPEC 23.1.2); a list that does not fit the family's parameters, as many entries and none by a slot's name, is one record at the node that
     // writes it. The name rests on the first failure, or on the record of a refused list, a group's by the parser included; so does the writer, since
     // the projection's own use is judged at the name later and may record there what the application's reader caused. A name without a list has no
-    // parameters (UnappliedFamily).
+    // parameters (UnappliedFamily). On a Constraint's subject an application for every Origin stands at the family's own parameters (OpenFamily), as what a
+    // refining Contract states of it does, and its formation is known, not owed.
     private BoundType? ApplyFamily(Koto name, BoundType projection, BindingScope scope)
     {
         if (ListOf(name, out var writer) is not { Items: var entries })
@@ -344,13 +390,19 @@ public sealed partial class Binding
             return null;
         }
 
+        var open = OnSubject(writer) && Array.Exists(entries, static x => x.Kind != OriginEntryKind.Reference);
+        if (open)
+        {
+            this.OpenFamily(entries, projection);
+        }
+
         var arguments = this.originScratch.Rent(entries.Length);
         try
         {
             Koto? failed = null;
             for (var i = 0; i < entries.Length; i++)
             {
-                if (this.WrittenOrigin(entries[i], scope) is { } origin)
+                if ((entries[i].Kind == OriginEntryKind.Unused ? HirTables.Meaning(entries[i].Value) as BoundOrigin : this.WrittenOrigin(entries[i], scope)) is { } origin)
                 {
                     arguments[i] = origin;
                 }
@@ -360,7 +412,7 @@ public sealed partial class Binding
                 }
             }
 
-            if (this.AssociatedParameters(projection.Symbol!.Declaration).Length != entries.Length || Array.Exists(entries, static x => x.Slot is not null))
+            if (this.AssociatedParameters(projection.Symbol!.Declaration).Length != entries.Length || Array.Exists(entries, x => x.Slot is not null || (open && x.Kind == OriginEntryKind.Reference)))
             {
                 this.Record(writer, BindingRequirement.InvalidOrigin, []);
                 failed = writer;
@@ -380,6 +432,11 @@ public sealed partial class Binding
             this.originScratch.Return(arguments, clearArray: true);
         }
 
+        if (open)
+        {
+            return projection;
+        }
+
         this.associatedApplications.Add((writer, projection, this.formingBody));
 
         // A short name stands in a Contract, which has no body.
@@ -389,6 +446,26 @@ public sealed partial class Binding
         }
 
         return projection;
+    }
+
+    // SPEC 8.5.4: gives each open entry of an application for every Origin the family's parameter at its position, at a depth of them that the subject below
+    // names none at (ClauseOver): what the name that it declares means.
+    private void OpenFamily(OriginEntry[] entries, BoundType projection)
+    {
+        var family = projection.Symbol!.Declaration;
+        var parameters = this.AssociatedParameters(family);
+        var (depth, forming) = (this.FamilyDepth(projection, family, Math.Max(parameters.Length, 1)), this.formingBody);
+        this.formingBody = default; // As ClauseOver.
+        for (var i = 0; i < Math.Min(entries.Length, parameters.Length); i++)
+        {
+            if (entries[i].Kind != OriginEntryKind.Reference)
+            {
+                Complete(entries[i].Value, BoundType.Unit);
+                HirTables.WriteMeaning(entries[i].Value, this.OriginAtom(family, OriginKind.Parameter, i + (depth * parameters.Length), parameters[i].Name));
+            }
+        }
+
+        this.formingBody = forming;
     }
 
     // SPEC 8.5.4, 15.3.3, 15.6.1 (DECISIONS R7-M318, PLAN G2002): an associated Type application in a body is a written occurrence that

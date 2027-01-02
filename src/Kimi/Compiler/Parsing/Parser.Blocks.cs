@@ -315,8 +315,8 @@ public static partial class Parser
         // decided at its `is` by its shape (IsAssociatedTypeReference), so the one parse of the shared prefix serves both readings.
         var body = function is not null || state.OriginOwner is PropertyAccessorKoto;
         var rooted = body && IsRootedInGenericParameter(ref reader, function);
-        if (body && (HasSimpleConstraintSubject(ref reader) || (reader.CurrentTokenKind.IsPrimitiveType() && reader.PeekKind(1) == TokenKind.Is)) &&
-            (!state.SeenExecutableItem || rooted))
+        if (body && (!state.SeenExecutableItem || rooted) &&
+            (HasSimpleConstraintSubject(ref reader) || (reader.CurrentTokenKind.IsPrimitiveType() && reader.PeekKind(1) == TokenKind.Is) || IsOpenConstraint(ref reader)))
         {
             ReportPendingAttributes(ref reader);
             RejectAccessWord(ref reader);
