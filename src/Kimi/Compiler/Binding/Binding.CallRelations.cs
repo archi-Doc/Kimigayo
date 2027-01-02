@@ -215,9 +215,9 @@ public sealed partial class Binding
         foreach (var (variable, clause) in inference.Statics)
         {
             // A pair's outer Origin `o` too, no variable of the solve: a fit to it asks for its clause (CallFitRow's OuterOrigin).
-            if (clause is not null && ReferenceEquals(variable.Binder, inference.Binder))
+            if (clause is not null && (ReferenceEquals(variable.Binder, inference.Binder) || inference.SolvesDeclaringSlot(variable)))
             {
-                this.WrittenRegion(this.CallRegion(call, variable)).StaticClause = clause;
+                this.WrittenRegion(IsDeclaringSlot(variable) ? variable : this.CallRegion(call, variable)).StaticClause = clause;
             }
         }
     }
@@ -278,7 +278,7 @@ public sealed partial class Binding
             }
         }
 
-        // SPEC 15.3.3, 15.6.4 step 3 (J2, PLAN G936): a constructor proves nothing of its owner Type's clauses, which are premises
+        // SPEC 15.3.3, 15.6.4 step 3 (J2, PLAN G936): a constructor proves nothing of its owner Type's declared relations, which are premises
         // inside the Type and obligations of each use, and it carries no result premises (CarriesResultPremises).
         if (selected.IsConstructor && substitution.Declaring is { } declaringType)
         {

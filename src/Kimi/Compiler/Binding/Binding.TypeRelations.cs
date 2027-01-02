@@ -190,7 +190,7 @@ public sealed partial class Binding
     // Without images no atom but a failed one has a SlotImage (PerCallImages.Call), so the common substitution of Type slots alone reads the
     // pair arm only, through the one pass's column (PairOuterImage; R7-M153).
     private BoundOrigin? AtomImage(BoundOrigin origin, in CallSubstitution substitution)
-        => (substitution.Origins.IsEmpty && substitution.Images.IsEmpty && origin.Kind != OriginKind.Unbound ? null : this.SlotImage(origin, substitution.Binder, substitution.Origins, substitution.Images, default)) ??
+        => (substitution.Origins.IsEmpty && substitution.Images.IsEmpty && origin.Kind != OriginKind.Unbound ? null : this.SlotImage(origin, substitution.Binder, substitution.Origins, substitution.Images)) ??
             this.PairOuterImage(origin, substitution) ??
             (substitution.Declaring is null ? null : this.DeclaringImage(origin, substitution.Declaring));
 
@@ -201,7 +201,7 @@ public sealed partial class Binding
     {
         Span<BoundOrigin> single = [BoundOrigin.Static];
         var origins = OccurrenceOrigins(declaring, single);
-        return origins.IsEmpty ? null : this.SlotImage(origin, declaring.Symbol!.Declaration, origins, default, default);
+        return origins.IsEmpty ? null : this.SlotImage(origin, declaring.Symbol!.Declaration, origins, default);
     }
 
     // The parts the substitution core rewrote in the latest pass: one per SubstituteTypeCore call, a leaf or a part past substitutedParts.

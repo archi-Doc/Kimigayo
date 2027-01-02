@@ -29,7 +29,7 @@ public sealed partial class Binding
     private readonly Stack<OriginInference> inferencePool = new();
     private readonly ScratchBuffers<OriginInference?> inferenceScratch = new();
 
-    // CloseStatics' clauses of a construction (JoinOwnerBounds) or a local declaration (SubstituteOriginEqualities), a nested one's above
+    // CloseStatics' clauses of a local declaration (SubstituteOriginEqualities), a nested one's above
     // them, and the ends they make `static` (as OriginInference.StaticClauses and Statics are a call's), read at once.
     private readonly List<(BoundOrigin Longer, BoundOrigin Shorter, Koto? Clause)> staticClauses = new();
     private readonly Dictionary<BoundOrigin, Koto?> statics = new(ReferenceEqualityComparer.Instance);
@@ -133,8 +133,7 @@ public sealed partial class Binding
 
     // SPEC 10.8, 15.6.4 step 3 (the owner's O-831 (B)): whether a conformance's Origin condition, `longer outlives shorter`, bounds none of a
     // solve's Origins: one over a Type argument's Origins is checked against the solution that ordinary inference determines and never
-    // shortens it. Its readers: the bounds of a solve (CollectDeclaredRelations, BoundingEvidence, a struct's and an enum's construction:
-    // JoinOwnerBounds, Enums).
+    // shortens it. Its readers: the bounds of a solve (CollectDeclaredRelations, BoundingEvidence, an enum's construction).
     private static bool BoundsNone(BoundOrigin longer, BoundOrigin shorter) => HoldsOwnedAtom(longer) || HoldsOwnedAtom(shorter);
 
     // SPEC 15.3.6 ("What a bound gives"; the owner's O-948 (2); PLAN G2513): whether a relation of a callee's contract, over its ends as declared (null for an
@@ -169,7 +168,7 @@ public sealed partial class Binding
     // per-solve span (R1.3 (e) 4: one index space).
     private static BoundOrigin? SolvedValue(BoundOrigin origin, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
     {
-        if (IsSlotVariable(origin))
+        if (IsSlotVariable(origin) || IsDeclaringSlot(origin))
         {
             return slotValues[SlotVariableIndex(origin, slotValues)];
         }
@@ -181,7 +180,7 @@ public sealed partial class Binding
     // The one writer of a variable's value in a solve's spans, which SolvedValue reads.
     private static void SetSolved(BoundOrigin origin, BoundOrigin? value, Span<BoundOrigin> origins, Span<BoundOrigin> inputs, Span<BoundOrigin> slotValues)
     {
-        if (IsSlotVariable(origin))
+        if (IsSlotVariable(origin) || IsDeclaringSlot(origin))
         {
             slotValues[SlotVariableIndex(origin, slotValues)] = value!;
             return;
@@ -722,7 +721,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.6, 8.1.2, 15.6.4 (PLAN G2456 K1, G2842): a named call's or a Case construction's column of position cases
     // (OriginInference.Positions) from its instantiated signature: each input's Type (a parameter's, a payload's) and the result's
-    // (ResultPattern: a constructor's owner Type, whose slots are no variable of the solve; a Case's enum over its slots, which are), the
+    // (ResultPattern: a constructor's owner Type, a Case's enum), the
     // frame's Type slots substituted (FrameType); a Type with a slot the frame has not bound is read as declared, its callee binders'
     // layers in every case (PairSlotCondition names no binder of the call's scope: All, every case); the Origins inside the slots from
     // their bindings (PlaceSlotVariables). A value call places its own signature's (SolveValueCallOrigins).
@@ -850,7 +849,7 @@ public sealed partial class Binding
             }
 
             var longer = this.AtCall(relation.Longer, declaringType);
-            var shorter = this.AtCall(relation.Shorter, declaringType);
+            var shorter = this.AtCall(relation.Shorter, declaringType, shorter: true);
             inference.Discover(longer, 0);
             inference.Discover(shorter, 0);
             AddStaticClause(inference.StaticClauses, longer, shorter, relation.Equality, relation.Syntax);
@@ -873,7 +872,7 @@ public sealed partial class Binding
         // `pairs` selects (BoundingCase); one on a Type argument's bounds none.
         foreach (var relation in declaration.FormationEvidence)
         {
-            var (longer, shorter) = (this.AtCall(relation.Longer, declaringType), this.AtCall(relation.Shorter, declaringType));
+            var (longer, shorter) = (this.AtCall(relation.Longer, declaringType), this.AtCall(relation.Shorter, declaringType, shorter: true));
             if (!BoundsNone(longer, shorter) && this.BoundingCase(relation, pairs, inference.Use, inference.Comparison) is { } cases)
             {
                 inference.Source = (0, relation.Syntax, relation.Equality);
@@ -1438,7 +1437,7 @@ public sealed partial class Binding
         // J2 (SPEC 15.3.6; PLAN G936, G441): whether `variable` is one the call may open as its region: an own variable of the
         // binder, not given, that no argument's evidence fixes or bounds from below (polarity 0, named by a premise, a clause or
         // the expected result alone, or 1; SlotSolution.OpenWaited): the one shape test of an opening.
-        internal bool Openable((BoundOrigin Origin, int Polarity) variable) => variable.Polarity is 0 or 1 && IsOwnVariable(variable.Origin, this.Binder);
+        internal bool Openable((BoundOrigin Origin, int Polarity) variable) => variable.Polarity is 0 or 1 && (IsOwnVariable(variable.Origin, this.Binder) || this.SolvesDeclaringSlot(variable.Origin));
 
         // SPEC 15.3.6 ("No candidate": "read as what the row forms from them as recorded"): the one fixed Origin that `variable` has to outlive, where nothing bounds it from above;
         // null for none or several. A variable below it takes its own value from this one.
@@ -1459,9 +1458,17 @@ public sealed partial class Binding
             return asked;
         }
 
-        // Whether `origin` is a variable of this solve: the binder's own (IsOwnVariable), or a call's slot variable it values
-        // (SolvesSlotVariable): the one test of Discover, the solver's Resolve and NamesVariable.
-        internal bool IsVariable(BoundOrigin origin) => IsOwnVariable(origin, this.Binder) || this.SolvesSlotVariable(origin);
+        // SPEC 15.6.4 step 1, 10.8.1: whether `origin` is an open Origin of the Type that a constructor's call constructs (Binding.OpenConstruction), a variable of its solve as the
+        // constructor's own Origins are, named by its region.
+        internal bool SolvesDeclaringSlot(BoundOrigin origin)
+            => IsDeclaringSlot(origin) && ReferenceEquals(origin.Binder, this.Use) && this.Binder is FunctionKoto { IsConstructor: true };
+
+        // The width of the span that the solve's values of its slot variables take (SlotVariableIndex), those of the constructed Type's Origins last.
+        internal int SlotValueCount => this.SlotVariableCount + DeclaringSlotCount(this.Binder);
+
+        // Whether `origin` is a variable of this solve: the binder's own (IsOwnVariable), a call's slot variable it values
+        // (SolvesSlotVariable), or an Origin of the constructed Type (SolvesDeclaringSlot): the one test of Discover, the solver's Resolve and NamesVariable.
+        internal bool IsVariable(BoundOrigin origin) => IsOwnVariable(origin, this.Binder) || this.SolvesSlotVariable(origin) || this.SolvesDeclaringSlot(origin);
 
         // Whether `origin` or an operand of its meet is a variable of this solve (IsVariable).
         internal bool NamesVariable(BoundOrigin origin)

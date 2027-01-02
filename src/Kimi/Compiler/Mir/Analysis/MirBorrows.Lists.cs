@@ -6,13 +6,12 @@ namespace Kimi.Compiler.Mir;
 // Input: the view's spots and what each location's values do with them, in their webs (MirBorrows.Reaching's SpotFlow, MirBorrows.Webs).
 // Output: by spot its slots (runs, read by SlotsOf); leaders; the slots' numbers, those that cross heads first; behind these the entries of the
 // classes (MirBorrows.Relations), which have numbers as slots do and are none.
-// A list has the slot of each position that a value brings, E where the storage may be the caller's, a marked input's own (MirBorrows.Inputs)
-// where it is that input's, and a slot of its own where no local's position stands for the storage (Owns; a flow into a part, or one that no
-// spot gives). A value below one exclusive layer brings its giver's
-// list and leaves the giver's as it is (Bring): `let p = if c => l@uniq else => r@uniq` leads to both, l to its own alone. Below two or more the
-// two have one list (Group), for `pp@follow = q` puts a pointer into the local that pp borrows. A value whose taker keeps its Origins (SpotFlow's
-// Part) brings no list, for a list holds on every path: a relation joins the two from there on (IsPart). Positions that bring each other their
-// lists have one (Condense), so each list is made once, after those that it takes in.
+// A list has the slot of each position that a value brings, E where the storage may be the caller's, and a slot of its own where no local's position
+// stands for the storage (Owns; a flow into a part, or one that no spot gives). A value below one exclusive layer brings its giver's list and leaves
+// the giver's as it is (Bring): `let p = if c => l@uniq else => r@uniq` leads to both, l to its own alone. Below two or more the two have one list
+// (Group), for `pp@follow = q` puts a pointer into the local that pp borrows. A value whose taker keeps its Origins (SpotFlow's Part) brings no list,
+// for a list holds on every path: a relation joins the two from there on (IsPart). Positions that bring each other their lists have one (Condense),
+// so each list is made once, after those that it takes in.
 // Invariants: a list has each slot once; a slot that a list of another holder has crosses heads where that holder does.
 // Must not: read a Type for what a value does (Reaching), hold a Loan, or join two lists because a name is the same.
 internal sealed partial class MirBorrows
@@ -93,10 +92,6 @@ internal sealed partial class MirBorrows
             if ((spot.Kind & SpotKind.Group) != 0 && (caller || (this.shown[shown + p] & Standing.Within) != 0))
             {
                 spot.Kind |= caller && !positions[p].Shared ? SpotKind.Escapes : SpotKind.Own;
-                if (this.MarkerOf(local) == Marker.Input)
-                {
-                    this.Brings(OwnOf(this.inputOf[local]), this.spotFirst[web] + p);
-                }
             }
         }
     }

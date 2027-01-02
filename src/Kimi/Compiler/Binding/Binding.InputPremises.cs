@@ -51,6 +51,7 @@ public sealed partial class Binding
         private readonly BoundType? instance;
         private readonly ref UseScope at;
         private readonly CallableInstance comparison;
+        private readonly OriginPremiseRules except;
         private InputFrame[] frames;
         private int depth;
 
@@ -59,13 +60,14 @@ public sealed partial class Binding
         private StoredOrigins stored;
 
         internal InputPremises(
-            Binding binding, BoundType input, HashSet<(BoundType Type, BoundType? Instance)> entered, BoundType? instance, ref UseScope at, in CallableInstance comparison)
+            Binding binding, BoundType input, HashSet<(BoundType Type, BoundType? Instance)> entered, BoundType? instance, ref UseScope at, in CallableInstance comparison, OriginPremiseRules except = default)
         {
             this.binding = binding;
             this.entered = entered;
             this.instance = instance;
             this.at = ref at;
             this.comparison = comparison;
+            this.except = except;
             this.frames = binding.inputFrames.Rent(16);
             this.EnterPart(input);
         }
@@ -142,7 +144,7 @@ public sealed partial class Binding
                 frames.AsSpan(0, this.depth).CopyTo(this.frames);
             }
 
-            this.frames[this.depth++] = new(type) { Clauses = this.binding.GivenClauses(type, this.at.Use, this.comparison) };
+            this.frames[this.depth++] = new(type) { Clauses = this.binding.GivenClauses(type, this.at.Use, this.comparison, this.except) };
         }
 
         // One step of a part: its Type's next clause, then the stored walk of the layer it forms, then its parts (a pair layer's target,

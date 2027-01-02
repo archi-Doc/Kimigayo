@@ -1217,7 +1217,7 @@ public sealed partial class Binding
     // then, before any use reads its clauses. The publication does it for each signature stated before it (PublishEvidence).
     private void StateConditions(Koto signature)
     {
-        if (this.publishesConditions == true)
+        if (this.publishesConditions == true && signature is not FunctionKoto { IsSpecialization: true })
         {
             var saved = this.EnterBody(ExecutableBody.Declarations);
             this.StateEvidence(signature);
@@ -1226,9 +1226,34 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 8.13.2 (DECISIONS Q135): what the conformances need that the Types of a specialization's header and its inherited Constraints use is no premise there. The callers of the original
+    // read that one's contract alone, whose Type arguments may hide it, so the header owes it as a use, at its Type arguments (ExtractOriginPremises), and states nothing.
+    private void OweConditions(FunctionKoto header)
+    {
+        if (this.publishesConditions != true)
+        {
+            return;
+        }
+
+        var saved = this.EnterBody(ExecutableBody.Declarations);
+        var (entry, scope) = (this.specializations[header], this.ConstraintScope(header));
+        var use = header.GenericArguments[0]; // One for all; a record stands at the one that it is about (OwedAt).
+        this.originStateVersion++; // From here on the header has its original, by which its premises are read.
+        this.AddSignatureParts(header, use);
+        foreach (var argument in entry.Arguments)
+        {
+            this.AddEvidenceParts(null, header, use, argument);
+        }
+
+        this.OweParts();
+        this.OweMemberEvidence(entry.Original, Restated(entry), null, scope, use);
+        this.StateProjections(header);
+        this.formingBody = saved;
+    }
+
     // SPEC 15.6.1 "A definition may assume that the Types of its signature ... are well-formed", 8.6.1 "A declaration that publishes these
     // obligations publishes their conjunction", 8.9.2 (O-829 (D); B's ruling of 12-19): what the conformances that the Types of `signature` use as
-    // evidence need (its inputs, the result it assumes, the Types its where clause names), the paths chosen once, by its own premises, as clauses
+    // evidence need (its inputs, the result it assumes, for a constructor the Type it constructs, the Types its where clause names), the paths chosen once, by its own premises, as clauses
     // of its own beside its domains (StateDomains): its body assumes them, and a call, a Function Item's or a Closure's, a comparison and a
     // reading of its contract owe or take them substituted, as every clause. A named signature's after the pass's columns (StateConditions); a Closure's, of its
     // inputs, with its header, held until the publication.
@@ -1247,14 +1272,14 @@ public sealed partial class Binding
             }
         }
 
-        this.AddSignatureParts(signature);
+        this.AddSignatureParts(signature, signature);
         this.StateParts();
     }
 
     // What `signature` will state so (StateEvidence, StateProjections), read while the columns are.
     private List<OriginRelation> SignatureEvidence(Koto signature)
     {
-        this.AddSignatureParts(signature);
+        this.AddSignatureParts(signature, signature);
         foreach (var projection in this.writtenProjections.Where(x => ReferenceEquals(x.Signature, signature) && StatesPremise(x)).ToList())
         {
             this.AddProjectionParts(projection, null, signature, signature);
@@ -1263,37 +1288,23 @@ public sealed partial class Binding
         return this.evidenceParts.Count == 0 ? [] : this.PartRows(this.PartUse(null, signature, null), [.. this.evidenceParts], []);
     }
 
-    private void AddSignatureParts(Koto signature)
+    private void AddSignatureParts(Koto signature, Koto use)
     {
         this.evidenceParts.Clear();
         for (var i = 0; i < InputCount(signature); i++)
         {
-            this.AddEvidenceParts(null, signature, signature, this.BoundInputType(signature, i));
+            this.AddEvidenceParts(null, signature, use, this.BoundInputType(signature, i));
         }
 
-        this.AddEvidenceParts(null, signature, signature, AssumedResult(signature));
+        this.AddEvidenceParts(null, signature, use, signature is FunctionKoto { IsConstructor: true } constructor ? this.ResultPattern(constructor) : AssumedResult(signature));
         if (this.scopes.GetValueOrDefault(signature)?.Constraints is { } clauses)
         {
             foreach (var fact in clauses.DirectFacts)
             {
                 if (WhereType(fact) is { } named)
                 {
-                    this.AddEvidenceParts(null, signature, signature, clauses.Stated(named)); // Each use proves them (RequireWhereTypes).
+                    this.AddEvidenceParts(null, signature, use, clauses.Stated(named)); // Each use proves them (RequireWhereTypes).
                 }
-            }
-        }
-
-        this.AddInheritedParts(signature);
-    }
-
-    // SPEC 8.13.2: those of the Constraints that a specialization inherits, at its arguments. Its header writes none.
-    private void AddInheritedParts(Koto signature)
-    {
-        if (signature is FunctionKoto function && this.specializations.TryGetValue(function, out var entry))
-        {
-            foreach (var atom in this.MemberAtoms(entry.Original, new(entry.Original.Declaration, entry.Arguments, entry.Lengths), null, this.ConstraintScope(function)))
-            {
-                this.evidenceParts.Add((null, function, function, BoundType.Unit, atom, null, null));
             }
         }
     }
@@ -1308,6 +1319,23 @@ public sealed partial class Binding
             if (this.PublishRows(null, owner, at, this.PartRows(at, this.evidenceParts, [])))
             {
                 this.originStateVersion++; // A premise environment is versioned by the declarations' state.
+            }
+        }
+    }
+
+    // What the parts of one use (evidenceParts), which no contract states, use there: owed at once after the publication, held for it before.
+    private void OweParts()
+    {
+        foreach (var (_, _, use, part, proven, _, _) in this.evidenceParts.ToArray()) // An owe may state another signature, whose parts take the list (StateEvidence).
+        {
+            var at = new EvidenceUse(this.ConstraintScope(use), use);
+            if (this.publishesConditions is null)
+            {
+                this.HoldEvidence(proven, proven is null ? part : null, at);
+            }
+            else
+            {
+                this.OweHeld(proven, proven is null ? part : null, at);
             }
         }
     }
@@ -1475,6 +1503,15 @@ public sealed partial class Binding
             {
                 this.OweEvidence(atom, scope, use);
             }
+
+            // A constructor's Constraints are those of the Type that it constructs.
+            if (member.Declaration is FunctionKoto { IsConstructor: true })
+            {
+                foreach (var atom in new FormationAtomWalk(this, declaringType!))
+                {
+                    this.OweEvidence(this.ContractConstraint(atom, scope, null), scope, use);
+                }
+            }
         }
 
         // SPEC 15.6.4 ("the relations of the declarations around the callee"; PLAN G3188): its body assumes the clauses of its Containers too. The formation of `declaringType` owes
@@ -1568,8 +1605,22 @@ public sealed partial class Binding
     }
 
     // The clauses of `type` that a well-formed Type gives and those that its use owes at `use` (NextClause): the declared ones, which a Type with a slot
-    // left open owes where it is bound (StatesClauses), and the conditions of the conformances that its formation uses as evidence.
-    private ClauseCursor GivenClauses(BoundType type, Koto use, in CallableInstance comparison) => ClausesOf(type) with { Evidence = this.GivenEvidence(type, use, comparison) };
+    // left open owes where it is bound (StatesClauses), and the conditions of the conformances that its formation uses as evidence. A constructor's
+    // call (not `stated`) owes these as any call: what its signature states, with its clauses (StateEvidence), and those of its Constraints (OweMemberEvidence).
+    // But for the rule Evidence, only what its declaration publishes of itself is among the latter, not what the conformances need by which its arguments are formed (AddHeaderPremises).
+    private ClauseCursor GivenClauses(BoundType type, Koto use, in CallableInstance comparison, OriginPremiseRules except = default)
+        => ClausesOf(type) with { Evidence = except.Contains(OriginPremiseRule.Evidence) ? this.PublishedEvidence(type, use, comparison) : this.GivenEvidence(type, use, comparison) };
+
+    private List<OriginRelation> PublishedEvidence(BoundType type, Koto use, in CallableInstance comparison)
+    {
+        List<OriginRelation> rows = [];
+        if (type is { StoresOrigin: true, Symbol.Declaration: DeclarationContainerKoto })
+        {
+            this.AddStatedEvidence(rows, type, new(this.RelationScope(use, comparison)!, use, comparison, Given: true));
+        }
+
+        return rows;
+    }
 
     private ClauseCursor OwedClauses(BoundType type, Koto use, bool stated)
     {
@@ -1578,7 +1629,7 @@ public sealed partial class Binding
             this.LeaveFormation(type, use); // Else the declaration does, once it has fixed the slot (BindVariable).
         }
 
-        return (this.StatesClauses(type) ? ClausesOf(type) : default) with { Evidence = this.OwedEvidence(type, new(this.RelationScope(use, default)!, use, Stated: stated)) };
+        return (this.StatesClauses(type) ? ClausesOf(type) : default) with { Evidence = stated ? this.OwedEvidence(type, new(this.RelationScope(use, default)!, use, Stated: true)) : null };
     }
 
     // SPEC 8.2.3, 15.3.6, 15.6.1: a body that forms `type` at `use`, or uses a member of it, owes its clauses as a call owes its own: what each needs over a region of the body is a row of that body

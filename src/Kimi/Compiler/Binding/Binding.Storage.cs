@@ -533,16 +533,16 @@ public sealed partial class Binding
     // Substitutes a stored Origin's declared slots and the binder's per-call atoms (PerCallImages): each atom becomes its SlotImage, a meet
     // the meet of its operands' images, and an atom without an image is kept.
     private BoundOrigin SubstituteStoredOrigin(
-        BoundOrigin origin, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images = default, ReadOnlySpan<BoundType?> types = default)
+        BoundOrigin origin, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images = default)
     {
-        if (this.SlotImage(origin, binder, arguments, images, types) is { } image)
+        if (this.SlotImage(origin, binder, arguments, images) is { } image)
         {
             return image;
         }
 
         if (origin.Kind == OriginKind.Intersection && origin.Operands.Count != 0)
         {
-            var stored = new StoredImage(this, binder, arguments, images, types);
+            var stored = new StoredImage(this, binder, arguments, images);
             return this.MeetImage(origin, ref stored, out _);
         }
 
@@ -550,21 +550,19 @@ public sealed partial class Binding
     }
 
     private readonly ref struct StoredImage(
-        Binding binding, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images, ReadOnlySpan<BoundType?> types) : IOriginImage
+        Binding binding, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images) : IOriginImage
     {
         private readonly ReadOnlySpan<BoundOrigin> arguments = arguments;
         private readonly PerCallImages images = images;
-        private readonly ReadOnlySpan<BoundType?> types = types;
 
-        public BoundOrigin Of(BoundOrigin atom) => binding.SubstituteStoredOrigin(atom, binder, this.arguments, this.images, this.types);
+        public BoundOrigin Of(BoundOrigin atom) => binding.SubstituteStoredOrigin(atom, binder, this.arguments, this.images);
     }
 
     // SPEC 15.3.6, 15.6.4: an atom's image under a substitution of `binder`'s slots, null where it has none. A declared slot takes its
-    // argument, a pair's outer Origin `o` (a negative slot), the binder's or a container's of it (SPEC 6.1.3), its Type argument's when
-    // they are given (SPEC 8.1.1, 8.1.2), an input, a reserved atom, a failed one or a Closure result's fixed Origin its per-call image. Whether an atom
+    // argument, an input, a reserved atom, a failed one or a Closure result's fixed Origin its per-call image; a pair's outer Origin is its Type argument's (PairOuterImage). Whether an atom
     // is substituted is this image's existence, never what the image names: in the binder's own body an image is often one of the binder's
     // own atoms (PLAN G458).
-    private BoundOrigin? SlotImage(BoundOrigin origin, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images, ReadOnlySpan<BoundType?> types)
+    private BoundOrigin? SlotImage(BoundOrigin origin, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images)
     {
         if (images.Argument(origin) is { } valueArgument)
         {
@@ -593,11 +591,6 @@ public sealed partial class Binding
             (uint)origin.Slot < (uint)arguments.Length && arguments[origin.Slot] is { } argument)
         {
             return argument;
-        }
-
-        if (origin.Slot < 0 && this.PairOuterImage(origin, binder, types) is { } image)
-        {
-            return image;
         }
 
         if (origin.Kind == OriginKind.Parameter && binder is DeclarationContainerKoto && HirTables.Symbol(binder)?.Schema is { } schema)
@@ -680,7 +673,7 @@ public sealed partial class Binding
 
         static bool Lacked(Binding binding, BoundOrigin atom, Koto binder, ReadOnlySpan<BoundOrigin> arguments, PerCallImages images)
             => atom.Kind is OriginKind.Parameter or OriginKind.Input && ReferenceEquals(atom.Binder, binder) && !atom.IsRigid &&
-                binding.SlotImage(atom, binder, arguments, images, default) is null;
+                binding.SlotImage(atom, binder, arguments, images) is null;
     }
 
     // One call is one query of rewrittenParts, its binder, arguments, images and corresponding binder fixed: a part's result depends on the

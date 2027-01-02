@@ -62,7 +62,7 @@ internal sealed partial class MirBorrows
         this.givers.Clear();
         for (var i = 0; i < locals; i++)
         {
-            this.producing |= this.MarkerOf(i) != Marker.None; // A role-table marker: γ_H (E7) or a marked input's (MirBorrows.Inputs).
+            this.producing |= this.MarkerOf(i) != Marker.None; // A role-table marker: γ_H (E7).
         }
 
         (this.loanCount, this.loanStepCount, this.dropsStatic) = (0, 0, false);

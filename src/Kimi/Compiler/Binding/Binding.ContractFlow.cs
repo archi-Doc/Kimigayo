@@ -123,7 +123,7 @@ public sealed partial class Binding
 
                 exits.Add(i == inputs.Length || (place.Takes && !copies.Copied(place))); // SPEC 15.6: of a value that is Copy the callee has a copy.
                 unread |= type.NamesAssociatedProjection && place.Hidden is { Kind: BoundTypeKind.AssociatedProjection, Components: [{ IsAbstract: false }, ..] }; // SPEC 8.2.3: a Type that its Self's conformance states, which no form gives here (KnownForm).
-                nodes.Add(this.PlaceOrigin(place) is { } origin ? Node(origin, adds: true) : (short)-1);
+                nodes.Add(place.Origin is { } outer ? Atom(outer, adds: true) : this.PlaceOrigin(place) is { } origin ? Node(origin, adds: true) : (short)-1);
             }
 
             starts[i + 1] = nodes.Count;
@@ -229,7 +229,7 @@ public sealed partial class Binding
 
             ReadRegions(0);
             var before = environment.Closure.NodeCount;
-            this.AddProjectionNames(environment);
+            this.AddProjectionNames(environment, [.. inputs, result], view);
             ReadRegions(before);
 
             // SPEC 15.6.4: a call that may leave no Loan anywhere rests on no part past the bound and on no form left undecided. What a known Self's
@@ -266,7 +266,12 @@ public sealed partial class Binding
         short Node(BoundOrigin origin, bool adds)
         {
             _ = !ReferenceEquals(origin, origin.Content) && atoms.Add(origin);
-            origin = origin.Content;
+            return Atom(origin.Content, adds);
+        }
+
+        // A projection's atom that stands as an Origin is no content: it may be each Origin that the projection names (AddProjectionNames).
+        short Atom(BoundOrigin origin, bool adds)
+        {
             if (!index.TryGetValue((origin, 0), out var node))
             {
                 if (!adds)
@@ -606,9 +611,18 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.4, 15.2.3: an unresolved projection has the names of its Origin arguments and of its Contract reference beside its content: where it outlives an Origin, each of them does.
-    private void AddProjectionNames(OriginPremiseEnvironment environment)
+    // And each of them may be the outer Origin that it has where it is a borrow, which a pair names (PairOuterImage; PLAN G4115): what stands at one may stand there.
+    private void AddProjectionNames(OriginPremiseEnvironment environment, BoundType[] stated, RetentionView view)
     {
         var (closure, edges) = (environment.Closure, environment.Closure.EdgeCount);
+        foreach (var outer in stated.SelectMany(type => this.Positions(type).ToArray()).Select(static x => x.Origin).OfType<BoundOrigin>().Distinct())
+        {
+            foreach (var name in outer.Projection is { } projection ? this.PremiseNames(projection, this.InView(projection, view), identity: true) : [])
+            {
+                AddPremiseEdge(closure, this.PremiseNode(environment, name), this.PremiseNode(environment, outer), OriginPremiseRule.Associated, RegionCases.Every);
+            }
+        }
+
         for (var edge = 0; edge < edges; edge++)
         {
             var (_, shorter, rule, cases) = closure.Edge(edge);
