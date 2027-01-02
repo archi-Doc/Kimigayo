@@ -250,6 +250,11 @@ public sealed partial class Binding
         }
 
         var entries = annotation.OriginEntries!.Items;
+        if (Array.Exists(entries, static x => x.Kind != OriginEntryKind.Reference) && OnSubject(annotation))
+        {
+            return this.Record(use, BindingRequirement.InvalidOrigin, []); // SPEC 8.5.4: a family alone is applied for every Origin.
+        }
+
         var own = this.NamedAliasOf(annotation) is null ? OwnOrigins(annotation) : []; // An alias has no header (SPEC 18.2.1).
         var arguments = (BoundOrigin[])type.OriginArguments;
         var count = Math.Max(arguments.Length, type.Symbol?.Schema?.Origins.Count ?? 0);

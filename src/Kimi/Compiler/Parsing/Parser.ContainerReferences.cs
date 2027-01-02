@@ -40,7 +40,7 @@ public static partial class Parser
     // SPEC F.5: a Type head's PathSuffixes and Type arguments, the one loop for every head, the requirement reader's head word included
     // (an IdentifierNameKoto leaf); a grouped head enters it only where ContinuesGroupedType holds. A Semantics prefix's Type has read
     // its own suffixes, so a "." after it belongs to the enclosing construct.
-    private static Koto ParseTypeSuffixes(ref TokenReader reader, Koto left, bool disambiguateGenerics)
+    private static Koto ParseTypeSuffixes(ref TokenReader reader, Koto left, bool disambiguateGenerics, OriginEntryKind admitted = InType)
     {
         while (reader.CanRead)
         {
@@ -88,7 +88,7 @@ public static partial class Parser
             else if (tokenKind == TokenKind.OpenBrace && KindAfterOrigins(ref reader, 0) == TokenKind.Dot)
             {
                 // SPEC 15.3.1: a segment's braces; the last list is the caller's: a Type's, an item's parameters or a subject's.
-                left = ParseTypeOrigin(ref reader, left);
+                left = ParseTypeOrigin(ref reader, left, admitted);
             }
             else
             {

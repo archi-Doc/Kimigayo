@@ -104,6 +104,9 @@ public sealed partial class Binding
         // SPEC 15.3.4: a name declared in a conformance clause is its declaration's; a conditional conformance owns its `when` list's and its
         // implementation block's, and a Contract-wide clause its own (a Contract has no Origins).
         IsKoto { Parent: ContractKoto } or SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: DeclarationContainerKoto } => true,
+
+        // SPEC 8.5.4: what the subject of a Constraint declares for every Origin is visible in that clause alone.
+        IsKoto clause => SubjectHas(clause, OriginEntryKind.Declaration),
         _ => node.Akind is KotoKind.EnumCase or KotoKind.AssociatedType,
     };
 
@@ -176,10 +179,10 @@ public sealed partial class Binding
     // SPEC 15.3.4: whether a written Type stands in a nested signature, a Function Type's.
     private static bool InFunctionType(Koto written) => FormationEnd(written).Parent is FunctionTypeKoto;
 
-    // SPEC 15.3.4: whether a written Type stands where no Origin is declared: everywhere but in a conformance clause (InConformanceClause) and a local's
-    // annotation, each outside the Function Types in it. Each Name that it declares is its own Error.
+    // SPEC 15.3.4: whether a written Type stands where no Origin is declared: everywhere but in a conformance clause (InConformanceClause), a Constraint's
+    // subject (OnSubject) and a local's annotation, each outside the Function Types in it. Each Name that it declares is its own Error.
     private static bool DeclaresNone(TypeSemanticsKoto written)
-        => InFunctionType(written) || (!InConformanceClause(written) && AnnotatedLocal(written) is null);
+        => InFunctionType(written) || (!InConformanceClause(written) && !OnSubject(written) && AnnotatedLocal(written) is null);
 
     // SPEC 15.3.1: whether a raw layer's list declares an Origin, which a raw layer does not take: one Error at the Type
     // (PrepareOriginDeclarations), and no Type is formed with it.
@@ -1045,6 +1048,11 @@ public sealed partial class Binding
 
         foreach (var domain in this.domains)
         {
+            if (this.NamesFamilyParameter(domain.Longer) || this.NamesFamilyParameter(domain.Shorter))
+            {
+                continue; // SPEC 8.5.4: a clause for every Origin speaks of those that its families admit.
+            }
+
             if (QuantifiedBy(domain.Longer, null) || QuantifiedBy(domain.Shorter, null))
             {
                 continue; // A condition on a per-call Origin of a nested signature is judged there (DeclarationTypeRoot), and no call of this one could prove it.

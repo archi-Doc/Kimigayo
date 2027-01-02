@@ -23,6 +23,9 @@ public static partial class Parser
         /// <summary>A complete Type, a Function Type or an AnnotatedType, in a declaration slot.</summary>
         Type,
 
+        /// <summary>A Constraint's subject (SPEC F.6), read as a Type: the names on its path admit <c>{_}</c> (SPEC 8.5.4).</summary>
+        Subject,
+
         /// <summary>A GenericArgument: an ArrayLength, or else a complete Type.</summary>
         Argument,
 
@@ -56,12 +59,12 @@ public static partial class Parser
             context = TypeContext.Type;
         }
 
-        if (context != TypeContext.Type)
+        if (context is not (TypeContext.Type or TypeContext.Subject))
         {
             return ParseAnnotatedType(ref reader, context, out _, out _);
         }
 
-        var head = ParseFunctionTypeHead(ref reader);
+        var head = ParseFunctionTypeHead(ref reader, context);
         if (reader.CurrentTokenKind != TokenKind.MinusGreaterThan)
         {
             return EndType(ref reader, head);
@@ -87,7 +90,7 @@ public static partial class Parser
             link = (head, reader.CurrentTokenRange);
             reader.Advance();
             reader.Depth++; // The rest of the chain lies one level below its link (DECISIONS BU-112).
-            head = ParseFunctionTypeHead(ref reader);
+            head = ParseFunctionTypeHead(ref reader, TypeContext.Type);
         }
         while (reader.CurrentTokenKind == TokenKind.MinusGreaterThan);
 
@@ -122,10 +125,10 @@ public static partial class Parser
     }
 
     // SPEC F.5: FunctionType := OriginHeader? FunctionParameters "->" Type, up to the arrow, or an AnnotatedType.
-    private static FunctionTypeHead ParseFunctionTypeHead(ref TokenReader reader)
+    private static FunctionTypeHead ParseFunctionTypeHead(ref TokenReader reader, TypeContext context)
     {
         var header = ParseSignatureHeader(ref reader);
-        return new(header, ParseAnnotatedType(ref reader, TypeContext.Type, out var parameterList, out var names), names, parameterList);
+        return new(header, ParseAnnotatedType(ref reader, context, out var parameterList, out var names), names, parameterList);
     }
 
     // SPEC F.5: AnnotatedType := SemanticsType "?"*, with the parts its context admits; parameterList reports a bare group,
@@ -135,6 +138,7 @@ public static partial class Parser
         names = null;
         var start = reader.CurrentTokenRange.Start;
         var target = context is TypeContext.Target or TypeContext.TargetOperand;
+        var admitted = context == TypeContext.Subject ? InSubject : InType;
         Koto type;
         parameterList = false;
         var grouped = reader.CurrentTokenKind == TokenKind.OpenParenthesis;
@@ -144,11 +148,11 @@ public static partial class Parser
         if (grouped)
         {
             // SPEC F.5: a grouped head takes suffixes only as ContinuesGroupedType allows.
-            type = ParseBareParenthesizedType(ref reader, context == TypeContext.Type, out names);
+            type = ParseBareParenthesizedType(ref reader, context is TypeContext.Type or TypeContext.Subject, out names);
             parameterList = true;
             if (!delimitedTarget && ContinuesGroupedType(ref reader, type))
             {
-                type = ParseTypeSuffixes(ref reader, type, target);
+                type = ParseTypeSuffixes(ref reader, type, target, admitted);
                 parameterList = false;
             }
         }
@@ -158,7 +162,7 @@ public static partial class Parser
             type = ParseTypeHead(ref reader, context);
             if (!IsRecoveredType(ref reader, type) && !delimitedTarget)
             {
-                type = ParseTypeSuffixes(ref reader, type, target);
+                type = ParseTypeSuffixes(ref reader, type, target, admitted);
             }
         }
 
@@ -174,7 +178,7 @@ public static partial class Parser
             type = new TypeSemanticsKoto(ref reader, SourceSpan.FromBounds(start, type.Span.End), type);
         }
 
-        var annotated = ParseTypeOrigin(ref reader, type);
+        var annotated = ParseTypeOrigin(ref reader, type, admitted);
         // An Origin annotation or a preceding Container suffix both stop this
         // parenthesized list from acting as a Function Parameter List (SPEC 3.2).
         parameterList &= ReferenceEquals(annotated, type);
@@ -213,7 +217,7 @@ public static partial class Parser
             }
 
             reader.Advance();
-            var path = ParseTypeSuffixes(ref reader, new TypeSemanticsKoto(ref reader, name), target);
+            var path = ParseTypeSuffixes(ref reader, new TypeSemanticsKoto(ref reader, name), target, context == TypeContext.Subject ? InSubject : InType);
             if (path is not (TypeKoto or ErrorKoto))
             {
                 path = new TypeSemanticsKoto(ref reader, path.Span, path);
