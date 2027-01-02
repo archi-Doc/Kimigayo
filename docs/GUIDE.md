@@ -257,11 +257,14 @@ struct View<T> {origin source}
 - A relation is a line at the start of the body: `a outlives b` (a lasts at least as long as b). The body relies on
   it and each call proves it; both directions together make the two equal.
 - An omitted input Origin is independent of all others, also inside another Type, as in `Option<ref/T>`.
-  An omitted result Origin is that of a borrowed `self` alone; otherwise that of the directly borrowed inputs where it
-  is one. Where they have several, write which one the result has: `ref{x}/T`, or `ref{x and y}/T` where either may
-  come back. A Function Type gives its inputs Names for that: `(x: ref/T, y: ref/T) -> ref{x and y}/T`. With no
-  borrowed input it is `static` for a shared borrow and an error for an exclusive one. An Origin inside an input, such as
-  a Slice's `source`, is never chosen: write it.
+  An omitted result Origin is that of a borrowed `self` alone; otherwise the one that the inputs lend. Each
+  input lends its outermost borrows: its own, or those inside it, as of `Option<ref/T>`, `Slice<T>` or a struct's slot;
+  nothing behind a borrow or a Slice, and nothing in a callable. Where the inputs lend several, write which one the
+  result has: `ref{x}/T`, `Slice<T>{x.source}`, or `ref{x and y}/T` where either may come back. A Function Type gives its
+  inputs Names for that: `(x: ref/T, y: ref/T) -> ref{x and y}/T`. An Origin that no Name reaches is declared in the
+  header: `func orElse {origin b} (x: ref/T, y: Option<ref{b}/T>) -> ref{x and b}/T`. Where nothing is lent it is
+  `static` for a shared borrow and an error for an exclusive one; a result that lasts although an input lends says
+  `{static}`.
 - Locals infer their Origins. Braces only state a dependency; they never extend a lifetime.
 
 ## 7. Collections
