@@ -1,12 +1,16 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using Kimi.Checking;
+
 namespace Kimi.Csp;
 
 /// <summary>How the states of a project came about for one client (settled design 6.7, rules 1 and 2): which it made from which by edits, which an answer showed as the
-/// disk's, and which an apply brought to the disk whole or found there. It has their identities alone, so it holds no content, and a state that was let go and is made again is known.</summary>
+/// disk's, which an apply brought to the disk whole or found there, and which documents a candidate has otherwise. It has identities alone, so it holds no content, and a state
+/// that was let go and is made again is known.</summary>
 internal sealed class Lineage
 {
     private readonly Dictionary<string, List<string>> bases = []; // Of each candidate; the one from which it was made last comes first.
+    private readonly Dictionary<string, HashSet<SourceIdentity>> documents = []; // Of each candidate.
     private readonly List<(string Id, Standing By)> stood = []; // In the order of each one's last time.
 
     private enum Standing : byte
@@ -15,6 +19,9 @@ internal sealed class Lineage
         Found,
         Applied,
     }
+
+    /// <summary>Gets each document that the list of any candidate has, as long as the project is remembered.</summary>
+    public IEnumerable<SourceIdentity> Documents => this.documents.Values.SelectMany(static x => x).Distinct();
 
     /// <summary>Tells whether the client made a state by edits; the disk may have been that state, too.</summary>
     /// <param name="id">The state's identity.</param>
@@ -51,11 +58,18 @@ internal sealed class Lineage
         return chain.Find(since.Contains);
     }
 
+    /// <summary>Gives the documents that a candidate has otherwise than the files: those of each time that it was made.</summary>
+    /// <param name="candidate">The candidate's identity.</param>
+    /// <returns>The documents; none of a state that no edits made.</returns>
+    public IReadOnlyCollection<SourceIdentity> DocumentsOf(string candidate) => this.documents.GetValueOrDefault(candidate, []);
+
     /// <summary>Records that edits made a state.</summary>
     /// <param name="base">The identity of the state that was edited.</param>
     /// <param name="candidate">The identity of the state made.</param>
-    public void Make(string @base, string candidate)
+    /// <param name="documents">The documents that it has otherwise, those that were recorded before among them: who allows a run of the candidate is to see each.</param>
+    public void Make(string @base, string candidate, IEnumerable<SourceIdentity> documents)
     {
+        this.documents[candidate] = [.. documents];
         var all = this.bases.GetValueOrDefault(candidate, []);
         all.Remove(@base);
         all.Insert(0, @base);

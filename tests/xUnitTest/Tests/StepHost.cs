@@ -1,5 +1,6 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Collections.Concurrent;
 using System.Threading.Channels;
 using Kimi.Build;
 using Kimi.Checking;
@@ -16,6 +17,7 @@ internal sealed class StepHost(string folder) : ExecutionHost(folder)
 {
     private readonly string folder = folder;
     private readonly Channel<Step> reached = Channel.CreateUnbounded<Step>();
+    private readonly ConcurrentDictionary<string, BuiltProgram> built = new(); // By the program's folder.
     private int made;
     private int inside;
 
@@ -33,8 +35,15 @@ internal sealed class StepHost(string folder) : ExecutionHost(folder)
     /// <summary>Gets what was generated from last.</summary>
     public WeakReference? Compilation { get; private set; }
 
-    /// <summary>Gets or sets what a run gives at its end, of its program and its folder.</summary>
+    /// <summary>Gets or sets what becomes of a chosen case that the test does not end itself, in the folder of the run; it passes.</summary>
+    public Action<TestOutcome, string> Ends { get; set; } = static (_, _) => { };
+
+    /// <summary>Gets or sets what a run gives at its end, of its program and its folder, but for its cases.</summary>
     public Func<PreparedProgram, string, RunResult> Gives { get; set; } = static (_, output) => new(RunEnd.Ran, [], default, default) { Folder = output };
+
+    /// <summary>Gives a chosen case as it passed.</summary>
+    /// <param name="outcome">The case.</param>
+    public static void Pass(TestOutcome outcome) => (outcome.Started, outcome.Completed, outcome.Termination, outcome.NativeExitCode, outcome.Microseconds) = (true, true, "normal", 0, 100_000);
 
     public override void Dispose() => this.IsDisposed = true;
 
@@ -63,10 +72,11 @@ internal sealed class StepHost(string folder) : ExecutionHost(folder)
     /// <param name="catalog">Its cases.</param>
     /// <param name="project">The project's folder.</param>
     /// <param name="bytes">Its size.</param>
+    /// <param name="settings">How its tests run; null for the defaults.</param>
     /// <returns>The program.</returns>
-    public PreparedProgram Make(TestCatalog catalog, string project, int bytes = 0)
+    public PreparedProgram Make(TestCatalog catalog, string project, int bytes = 0, TestSettings? settings = null)
     {
-        var program = new PreparedProgram(ArtifactPaths.Create(Path.Combine(this.Folder("p"), "tests.ll"), "O0", TargetProfile.Windows), catalog, new(), project);
+        var program = new PreparedProgram(ArtifactPaths.Create(Path.Combine(this.Folder("p"), "tests.ll"), "O0", TargetProfile.Windows), catalog, settings ?? new(), project);
         File.WriteAllBytes(program.Paths.Ir, new byte[bytes]);
         File.WriteAllBytes(program.Paths.Manifest, []);
         return program;
@@ -77,31 +87,59 @@ internal sealed class StepHost(string folder) : ExecutionHost(folder)
         this.Stand("checking", cancellationToken).GetAwaiter().GetResult();
         var compilation = accepted.Compilation!;
         this.Compilation = new(compilation);
-        return new(PreparationEnd.Ready, compilation.Tests) { Program = this.Make(compilation.Tests, Path.GetFullPath(compilation.Project.Directory)) };
+        return Chosen(compilation.Tests, choice) is [] ? new(PreparationEnd.NoneChosen, compilation.Tests) : new(PreparationEnd.Ready, compilation.Tests) { Program = this.Make(compilation.Tests, Path.GetFullPath(compilation.Project.Directory), settings: compilation.Project.ProjectFile.Test) };
     }
 
     internal override async Task<RunResult> Run(PreparedProgram program, TestChoice choice, Action<RunPhase> began, Action<TestOutcome> ended, CancellationToken stop)
     {
-        var output = this.Folder("r");
+        var (output, cases, open) = (this.Folder("r"), Chosen(program.Catalog, choice), new List<TestOutcome>());
+        if (cases is [] && program.Catalog.Cases.Count != 0)
+        {
+            return new(RunEnd.NoneChosen, cases, default, default);
+        }
+
+        open.AddRange(cases);
         try
         {
             stop.ThrowIfCancellationRequested();
             began(RunPhase.Building);
             await this.Stand("building", stop, program);
+            this.built.TryAdd(program.Folder, new(new('5', 64), DateTime.UtcNow, new('1', 64), "O0", "t", [("kernel32", new('c', 64))]));
             began(RunPhase.Running);
-            await this.Stand("running", stop, program, ended);
+            await this.Stand("running", stop, program, End, cases);
         }
         catch (OperationCanceledException)
         {
-            return new(RunEnd.Stopped, [], default, default) { Folder = output };
+            open.ForEach(static x => x.Termination = "cancelled");
+            open.FindAll(static x => x.Started).ForEach(ended);
+            return new(RunEnd.Stopped, cases, default, default) { Folder = output, Built = this.built.GetValueOrDefault(program.Folder) };
         }
 
-        return this.Gives(program, output);
+        var result = this.Gives(program, output);
+        if (result.End == RunEnd.Ran)
+        {
+            foreach (var x in open.ToArray())
+            {
+                Pass(x);
+                this.Ends(x, output);
+                End(x);
+            }
+        }
+
+        return result with { Cases = cases, Built = result.End == RunEnd.Ran ? this.built[program.Folder] : null };
+
+        void End(TestOutcome x)
+        {
+            open.Remove(x);
+            ended(x);
+        }
     }
+
+    private static TestOutcome[] Chosen(TestCatalog catalog, TestChoice choice) => [.. TestRun.Choose(catalog, choice).Where(static x => x.Selected)];
 
     private string Folder(string kind) => Directory.CreateDirectory(Path.Combine(this.folder, kind + Interlocked.Increment(ref this.made))).FullName;
 
-    private async Task Stand(string name, CancellationToken stop, PreparedProgram? program = null, Action<TestOutcome>? ended = null)
+    private async Task Stand(string name, CancellationToken stop, PreparedProgram? program = null, Action<TestOutcome>? ended = null, TestOutcome[]? cases = null)
     {
         if (!this.Stands(name))
         {
@@ -111,7 +149,7 @@ internal sealed class StepHost(string folder) : ExecutionHost(folder)
 
         var go = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         Interlocked.Increment(ref this.inside);
-        this.reached.Writer.TryWrite(new(name, program, ended, () => go.TrySetResult()));
+        this.reached.Writer.TryWrite(new(name, program, ended, cases ?? [], () => go.TrySetResult()));
         try
         {
             await go.Task.WaitAsync(this.IsDeaf ? CancellationToken.None : stop).ConfigureAwait(false);
@@ -126,6 +164,7 @@ internal sealed class StepHost(string folder) : ExecutionHost(folder)
     /// <param name="Name">What it is.</param>
     /// <param name="Program">The program that is built or run.</param>
     /// <param name="Ended">Tells that a case has ended, where it runs.</param>
+    /// <param name="Cases">The chosen cases, where it runs. One that is marked as started and not ended is stopped with the run.</param>
     /// <param name="Go">Lets it go.</param>
-    public sealed record Step(string Name, PreparedProgram? Program, Action<TestOutcome>? Ended, Action Go);
+    public sealed record Step(string Name, PreparedProgram? Program, Action<TestOutcome>? Ended, TestOutcome[] Cases, Action Go);
 }

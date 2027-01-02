@@ -32,13 +32,21 @@ internal sealed record SectionItem(string Name, string Heading, int? Inside);
 /// <param name="Next">The request that shows these declarations; null where there are none.</param>
 internal sealed record ModuleItem(string Name, bool? ForTests, int? Count = null, int? Gaps = null, bool? Unread = null, LookArguments? Next = null);
 
+/// <summary>A test of the project.</summary>
+/// <param name="Name">Its full name.</param>
+/// <param name="File">Its source, named as every file of an answer is.</param>
+/// <param name="Line">The line of its declaration.</param>
+/// <param name="CaseId">Its CaseId, where its name does not take it alone; else null.</param>
+internal sealed record TestItem(string Name, string File, int Line, string? CaseId);
+
 /// <summary>The answer of <c>look</c>, whole or a part of it (<see cref="AnswerPage"/>); <c>look.output.schema.json</c> describes its members. A member that is null is left
 /// out.</summary>
 internal sealed record LookAnswer
 {
     public AnswerPart? Part { get; init; }
 
-    public bool Checked { get; }
+    /// <summary>Gets a value indicating whether the answer is a check's: the list of the tests alone is.</summary>
+    public bool Checked { get; init; }
 
     /// <summary>Gets the number, which it has once it is whole.</summary>
     public int Answer { get; init; }
@@ -52,6 +60,12 @@ internal sealed record LookAnswer
     public required bool Debug { get; init; }
 
     public StateName[]? Released { get; init; }
+
+    /// <summary>Gets what the check of the tests gave; null for an answer that is read from the text alone.</summary>
+    public UnitVerdict? Unit { get; init; }
+
+    /// <summary>Gets the other targets and the other <c>Debug</c> setting, where other tests may stand.</summary>
+    public AnswerList<NotCheckedItem>? NotChecked { get; init; }
 
     public EditReason? SourcesNotKnown { get; init; }
 
@@ -93,4 +107,7 @@ internal sealed record LookAnswer
     public int? Line { get; init; }
 
     public ExcludedLines[]? Excluded { get; init; }
+
+    /// <summary>Gets the tests that were asked for; null where a unit that is not accepted tells none.</summary>
+    public AnswerList<TestItem>? Tests { get; init; }
 }

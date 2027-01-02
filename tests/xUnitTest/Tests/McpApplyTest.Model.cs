@@ -772,7 +772,7 @@ public sealed partial class McpApplyTest
             Assert.Empty(changes.Failures);
             var state = this.client.StateOf(candidate!, held.Project);
             var (kept, number) = (this.client.With([state], held), this.client.Number());
-            return (kept.Held.Number(held.Project, state.Id), null, [.. kept.Released.Select(static x => x.Id[..HeldStates.Digits])], () => this.client.Keep(kept, held, false, [], number, state));
+            return (kept.Held.Number(held.Project, state.Id), null, [.. kept.Released.Select(static x => x.Id[..HeldStates.Digits])], () => this.client.Keep(kept, held, false, [], number, (state, this.client.DocumentsOf(state, kept.Held, held))));
         }
 
         private (string Number, string[]? Changed, string[] Released, Action Sent) Call(string arguments)

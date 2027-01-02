@@ -277,14 +277,56 @@ internal sealed class ClientStates(string folder)
         ApplyArguments Ready(HeldState state, AppliedDocument[] own) => new(SourceIdentity.Spelling(project.Input.Value), held.Number(project, state.Id), held.Number(project, candidate.Id), ApplyDocuments.Of(own, folder), answer);
     }
 
+    /// <summary>Finds the documents that who is asked to allow a run of a state is to see (DECISIONS Q189). As edits make a candidate they are those that it has otherwise than the state
+    /// from which it is to be written, and of those that it has otherwise than the files as they were last read, and of all that any list of the project has, the ones that do not stand on
+    /// the disk now as the candidate has them, since the user may have taken back unseen what was applied. Each making adds to its list. Of an older state of the files they are those that
+    /// it has otherwise than the files as they were last read, and that do not stand on the disk now.</summary>
+    /// <param name="candidate">The candidate, or a state that no edits made.</param>
+    /// <param name="held">What is held once the answer is sent.</param>
+    /// <param name="base">The state on which the edits of this request make the candidate; null for an earlier candidate.</param>
+    /// <returns>The documents.</returns>
+    public SourceIdentity[] DocumentsOf(HeldState candidate, HeldStates held, HeldState? @base)
+    {
+        var (lineage, last, own) = (candidate.Project.Lineage, candidate.Project.Session.Current!, candidate.Project.Lineage.DocumentsOf(candidate.Id));
+        if (@base is null)
+        {
+            return [.. lineage.IsCandidate(candidate.Id) ? own : Gone(Otherwise(last))];
+        }
+
+        // Where the state from which it is to be written is not kept, or is the candidate itself, which stood before, the base is as far back as anybody can look.
+        var id = lineage.From(candidate.Id, @base.Id);
+        var from = Array.Find(held.States, x => x.Project == candidate.Project && x.Id == id && id != candidate.Id) ?? @base;
+        SourceIdentity[] known = [.. own.Union(Otherwise(from.Snapshot))];
+        return [.. known, .. Gone(Otherwise(last).Union(lineage.Documents).Except(known))];
+
+        IEnumerable<SourceIdentity> Otherwise(Snapshot state) => ApplyPlan.Decide(state, candidate.Snapshot, static _ => null, static _ => null).Documents.Select(static x => x.File);
+
+        // Files that were last read behind a project file that does not load speak of no source.
+        IEnumerable<SourceIdentity> Gone(IEnumerable<SourceIdentity> documents) => documents.Where(x => !Session.Stands(x, candidate.Snapshot.StateOf(x)));
+    }
+
+    /// <summary>Forms the request by which the tests of a candidate are run.</summary>
+    /// <param name="candidate">The candidate.</param>
+    /// <param name="held">What is held once the answer is sent.</param>
+    /// <param name="documents">Its documents (<see cref="DocumentsOf"/>).</param>
+    /// <param name="target">The target.</param>
+    /// <param name="debug">The <c>Debug</c> setting.</param>
+    /// <returns>The request, or the sentence on why none is handed out.</returns>
+    public (RunArguments? Request, string? None) RunRequest(HeldState candidate, HeldStates held, SourceIdentity[] documents, string target, bool debug)
+    {
+        var request = RunArguments.Of(new(candidate.Project.Input, candidate.Id, target, debug, default), held.Number(candidate.Project, candidate.Id), documents);
+        return request.Fits(RunArguments.MaximumLength) ? (request, null) :
+            (null, Invariant($"The request to run its tests names {request.Documents!.Length} documents, which is too long for an answer. Write it yourself: call run with \"kind\":\"test\", \"at\":\"{request.At}\" and all {request.Documents.Length} of them in \"documents\". Where these do not match, its answer gives the right request."));
+    }
+
     /// <summary>Remembers a request whose answer is sent: what it holds (<see cref="Hold"/>), and what the answer told (<see cref="Tell"/>).</summary>
     /// <param name="kept">What is held from now on, and what no longer is.</param>
     /// <param name="about">The state that the answer is about; of an answer about edits the one that they were made on.</param>
     /// <param name="now">Whether that state was read from the disk for this answer.</param>
     /// <param name="named">The changed files that the answer names, as it names them.</param>
     /// <param name="number">The answer's number.</param>
-    /// <param name="made">The candidates that the edits made; none without edits.</param>
-    public void Keep((HeldStates Held, HeldState[] Released) kept, HeldState about, bool now, IEnumerable<string> named, int number, params HeldState[] made)
+    /// <param name="made">The candidates that the edits made, with their documents (<see cref="DocumentsOf"/>); none without edits.</param>
+    public void Keep((HeldStates Held, HeldState[] Released) kept, HeldState about, bool now, IEnumerable<string> named, int number, params (HeldState State, SourceIdentity[] Documents)[] made)
     {
         this.Hold(kept, about, now, made);
         this.Tell(about, now, named, number);
@@ -294,8 +336,8 @@ internal sealed class ClientStates(string folder)
     /// <param name="kept">What is held from now on, and what no longer is.</param>
     /// <param name="about">The state that the request is about; of edits the one that they are made on.</param>
     /// <param name="now">Whether that state was read from the disk for this request.</param>
-    /// <param name="made">The candidates that the edits make; none without edits.</param>
-    public void Hold((HeldStates Held, HeldState[] Released) kept, HeldState about, bool now, params HeldState[] made)
+    /// <param name="made">The candidates that the edits make, with their documents; none without edits.</param>
+    public void Hold((HeldStates Held, HeldState[] Released) kept, HeldState about, bool now, params (HeldState State, SourceIdentity[] Documents)[] made)
     {
         var project = about.Project;
         this.Held = kept.Held;
@@ -305,13 +347,13 @@ internal sealed class ClientStates(string folder)
             project.Session.Hold(state.Snapshot);
         }
 
-        Array.ForEach(made, x => project.Lineage.Make(about.Id, x.Id));
+        Array.ForEach(made, x => project.Lineage.Make(about.Id, x.State.Id, x.Documents));
         if (now)
         {
             project.Lineage.Show(about.Id);
         }
 
-        project.Made = made.Length != 0 ? Array.ConvertAll(made, static x => x.Id) : now && project.Made.Contains(about.Id) ? [] : project.Made;
+        project.Made = made.Length != 0 ? Array.ConvertAll(made, static x => x.State.Id) : now && project.Made.Contains(about.Id) ? [] : project.Made;
         foreach (var gone in kept.Released)
         {
             gone.Project.Session.Release(gone.Snapshot);

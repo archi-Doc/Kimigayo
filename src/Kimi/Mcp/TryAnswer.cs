@@ -70,6 +70,12 @@ internal sealed record TryAnswer
     /// <summary>Gets, of one of several proposals, the request for its whole answer.</summary>
     public TryArguments? Next { get; init; }
 
+    /// <summary>Gets, of an accepted candidate that may have tests, the request by which they are run.</summary>
+    public RunArguments? Run { get; init; }
+
+    /// <summary>Gets why there is none though they could be run.</summary>
+    public string? NoRun { get; init; }
+
     /// <summary>Gets, of a candidate, the request by which it is written to the files.</summary>
     public ApplyArguments? Apply { get; init; }
 

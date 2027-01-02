@@ -116,6 +116,7 @@ internal static partial class AnswerText
             Line($"\n{(left == 0 ? string.Empty : Number(left, "more diagnostic") + ". ")}For the whole answer call {Request(own)}");
         }
 
+        Line(answer.Run is { } run ? ToRun(run) : answer.NoRun is { } many ? "\n" + many : null);
         Line(answer.Apply is { } apply ? $"\nTo write this candidate to the files call apply with {Request(apply)}" : answer.NoApply is { } none ? "\n" + none : null);
 
         return text.ToString();
@@ -209,7 +210,7 @@ internal static partial class AnswerText
     /// <returns>The text.</returns>
     public static string Of(TryFailure failure, FailureWords words)
     {
-        var text = new StringBuilder("FAILED, ").Append(failure.Failure switch
+        var text = new StringBuilder(failure.Failure == TryFailureKind.OutcomeUnknown ? null : words.First).Append(failure.Failure switch
         {
             TryFailureKind.InvalidRequest => $"invalid request ({failure.Reason}, argument \"{failure.Argument}\")",
             TryFailureKind.TooLarge => "too large",
@@ -250,7 +251,7 @@ internal static partial class AnswerText
         }
 
         text.Append(More(failure.Edits, "more edit", " cannot be made."));
-        return text.Append(failure.Next is { } next ? $"For what stands behind it call {Request(next)}\n" : string.Empty).ToString();
+        return text.Append(failure.Next is { } next ? $"{(failure.Failure == TryFailureKind.TooLarge ? "For what stands behind it" : "Instead")} call {Request(next)}\n" : string.Empty).ToString();
 
         static string More<T>(AnswerList<T>? list, string name, string end) => list is null || list.Count == list.Items!.Length ? string.Empty : $"{Number(list.Count - list.Items.Length, name)}{end}\n";
     }
@@ -259,7 +260,7 @@ internal static partial class AnswerText
     /// <param name="count">The number.</param>
     /// <param name="name">What one of them is called; more have an s.</param>
     /// <returns>The text.</returns>
-    public static string Number(int count, string name) => Invariant($"{count:N0} {name}{(count == 1 ? string.Empty : "s")}");
+    public static string Number(long count, string name) => Invariant($"{count:N0} {name}{(count == 1 ? string.Empty : "s")}");
 
     // One of several proposals has no number of its own.
     private static string Numbered(int? answer) => answer is null ? string.Empty : Invariant($"Answer {answer}. ");
@@ -274,9 +275,14 @@ internal static partial class AnswerText
     }
 
     private static string Of(UnitVerdict unit)
-        => $"{unit.Mode}: {(unit.Outcome != CheckOutcome.Completed ? unit.Outcome.ToString() : unit.Accepted ? "accepted" : "rejected")}, {Number(unit.Errors, "error")}, {Number(unit.Warnings, "warning")}.";
+        => $"{unit.Mode}: {Verdict(unit)}, {Number(unit.Errors, "error")}, {Number(unit.Warnings, "warning")}.";
+
+    private static string Verdict(UnitVerdict unit) => unit.Outcome != CheckOutcome.Completed ? unit.Outcome.ToString() : unit.Accepted ? "accepted" : "rejected";
 
     private static string Of(ChangedItem x) => $"{x.File}: {(x.Change == FileChange.Added ? "new" : x.Change == FileChange.Removed ? "gone" : "changed")}";
+
+    // What a request that an answer hands out would run.
+    private static string ToRun(RunArguments request) => $"\nTo run its tests call {Request(request)}";
 
     private static string Of(StateName[]? released)
         => released is null ? string.Empty : $"No longer kept: {string.Join(", ", released.Select(static x => $"state {x.Number} of {x.Project}"))}.\n";
@@ -286,11 +292,14 @@ internal static partial class AnswerText
     private static string Of(NotCheckedItem item) => "- " + (item.What, item.Known) switch
     {
         (UncheckedKind.Target, _) => $"Target {item.Name}.",
-        (UncheckedKind.Mode, null) => $"{item.Name}: this request asked for the other mode alone.",
+        (UncheckedKind.Mode, null) => $"{item.Name}: only the {(item.Name == nameof(CheckMode.Product) ? CheckMode.Test : CheckMode.Product)} unit was checked.",
         (UncheckedKind.Mode, _) => $"{item.Name}: whether the project has tests is not known.",
         (UncheckedKind.Debug, null) => $"Debug {item.Name}. The code asks for `debug` or `release`, so other code is selected there.",
         (UncheckedKind.Debug, _) => $"Debug {item.Name}. Whether it selects other code is not known.",
         (UncheckedKind.Project, _) => $"{item.Name}, which names this project as a dependency.",
+        (UncheckedKind.Tests, _) => item.Name == "1" ? "1 test that was not selected." : $"{item.Name} tests that were not selected.",
+        (UncheckedKind.OtherFiles, _) => "Files outside the state, such as data files: the tests could read and change them, and nothing tells which.",
+        (UncheckedKind.Surroundings, _) => "The clock, the network, other programs, and the environment, which is that of this server.",
         _ => "Nothing was built or run.",
     };
 
@@ -328,6 +337,7 @@ internal static partial class AnswerText
         TryFailureKind.PlaceNotDecided => "place not decided",
         TryFailureKind.Conflict => "conflict",
         TryFailureKind.InvalidChangeSet => "invalid edits",
+        TryFailureKind.OutcomeUnknown => "OUTCOME UNKNOWN",
         _ => "no longer kept",
     };
 
@@ -336,12 +346,7 @@ internal static partial class AnswerText
     {
         return (state.Now, state.Candidate, state.From) switch
         {
-            (true, var same, _) => $"the files on the disk now{(same is null ? string.Empty : ", the same as the candidate of this number")}{state.NotCandidates switch
-            {
-                null => string.Empty,
-                [var one] => $"; they are not candidate {one}, which was made last",
-                var all => $"; they are none of the candidates {string.Join(", ", all)}, which were made last",
-            }}",
+            (true, _, _) => "the files on the disk now" + Besides(state),
             (_, _, { } from) => $"a candidate made from state {from}; no file was changed{Seen()}",
             (_, null, _) => "as you saw it before; its files were not read again, so a later change is not in it",
             _ => $"a candidate that you made before; no file was changed for it{Seen()}",
@@ -349,6 +354,14 @@ internal static partial class AnswerText
 
         string Seen() => state.Seen is null ? string.Empty : ". The same files were on the disk when you asked for them before";
     }
+
+    // What is said of the candidates where the state is the disk's.
+    private static string Besides(CheckedState state) => $"{(state.Candidate is null ? string.Empty : ", the same as the candidate of this number")}{state.NotCandidates switch
+    {
+        null => string.Empty,
+        [var one] => $"; they are not candidate {one}, which was made last",
+        var all => $"; they are none of the candidates {string.Join(", ", all)}, which were made last",
+    }}";
 
     private static string Of(UnitDifferenceItem unit, string since) => unit.NotCompared switch
     {

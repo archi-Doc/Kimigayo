@@ -66,12 +66,14 @@ internal sealed record LookArguments(string? Project = null, string? Target = nu
 
     public const string Guide = "guide";
 
+    public const string Tests = "tests";
+
     public const string Minimal = "minimal";
 
     public const string Full = "full";
 
     /// <summary>What can be asked for.</summary>
-    public static readonly string[] Wants = [Outline, Text, Guide];
+    public static readonly string[] Wants = [Outline, Text, Guide, Tests];
 
     /// <summary>The words of <see cref="OutlineDetail"/>, in its order.</summary>
     public static readonly string[] Details = [Minimal, "normal", Full];
@@ -98,7 +100,7 @@ internal sealed record LookArguments(string? Project = null, string? Target = nu
                 "at" => read with { At = argument.State },
                 "place" => read with { Place = LookPlace.Read(argument) },
                 "want" => read with { Want = OneOf(Wants) },
-                "name" => read with { Name = argument.Text.Length != 0 ? argument.Text : throw argument.Bad("a part of a Name") },
+                "name" => read with { Name = argument.Text.Length != 0 ? argument.Text : throw argument.Bad("a part of a Name, or of a test's full name") },
                 "detail" => read with { Detail = OneOf(Details) },
                 "section" => read with { Section = argument.Text },
                 "start" => read with { Start = argument.Start },
@@ -110,9 +112,11 @@ internal sealed record LookArguments(string? Project = null, string? Target = nu
 
         return read switch
         {
+            { Want: Tests } when read is not { Place: null, Detail: null, Section: null } => throw Bad(read.Place is not null ? "place" : read.Detail is not null ? "detail" : "section", "The list of tests is of the whole project: narrow it with \"name\"."),
             { Want: Guide } or { Want: null, Section: not null } when read is { Place: null, Name: null, Detail: null } => read with { Want = Guide },
             { Want: Guide } or { Section: not null } => throw Bad(read.Want is not (null or Guide) ? "section" : read.Place is not null ? "place" : read.Name is not null ? "name" : "detail", "The guide is of no project: \"section\" goes with \"want\":\"guide\", and both without \"place\", \"name\" and \"detail\"."),
             { Start: not null, At: null } => throw Bad("start", "\"start\" goes on in an earlier answer, so it needs that answer's state in \"at\"."),
+            { Want: Tests } => read,
             { Want: Text, Place: null or { Module: not null } } => throw Bad("want", "A text is that of a document, a declaration or a quotation: name it in \"place\"."),
             { Want: Outline, Place: { Part: not null } or { Quote: not null } } => throw Bad("want", "An outline is of the project, a module, a document or a whole declaration: leave out \"part\" and \"quote\", or ask for the text."),
             { Name: not null, Want: Text } or { Name: not null, Place: { Part: not null } or { Quote: not null } } => throw Bad("name", "\"name\" looks for declarations, in the project, a module, a document or a whole declaration: leave out \"want\", \"part\" and \"quote\"."),
