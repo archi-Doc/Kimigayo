@@ -193,7 +193,7 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
 
     // SPEC 8.6.2, 9.6.1: a requirement call on a Self with no abstract part makes its witness's call (RequirementImplementation), so where
     // the witness is inherited (its BasePath) its receiver is the borrow of the base that declares it, of the requirement receiver's
-    // Semantics and Origin (the core's Refused leaves only a shared one there): Signature's receiver slot, and the Type a default copy's receiver is
+    // Semantics and Origin: Signature's receiver slot, and the Type a default copy's receiver is
     // projected to (MirBuilder.Inline), as Binding's ProjectReceiver projects a selected call's; null for any other call.
     internal BoundType? ProjectedReceiver(BindingSymbol function, Subst subst)
     {

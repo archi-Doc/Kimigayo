@@ -34,7 +34,7 @@ public sealed partial class Binding
     // SPEC 8.6.2, 9.6.1: a selected requirement call on a Self with no abstract part makes its witness's call, so the receiver of a
     // witness inherited through a base path borrows that base (the core's path; TyCtxt.Signature reads Witness's alike). The call keeps
     // its requirement and its acquisition's Origin and source; only the physical receiver Type becomes the base's, in the requirement
-    // receiver's own Semantics, which the core's Refused leaves shared: the parameter's at `self`, whose Origins may be the call's (OpenOccurrence), the
+    // receiver's own Semantics: the parameter's at `self`, whose Origins may be the call's (OpenOccurrence), the
     // argument's at `operand`, the Type that the receiver has.
     private void ProjectReceiver(CallPlan call, BoundType self, BoundType operand, QuerySite site)
     {
