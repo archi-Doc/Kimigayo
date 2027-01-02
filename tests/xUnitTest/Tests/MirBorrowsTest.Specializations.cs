@@ -232,6 +232,23 @@ public sealed partial class MirBorrowsTest
                 "struct Both<Y>\n    public let y: Y\n    let sink: Option<(Y) -> ()>\n    public init(y: Y)\n        self.y = y@move\n        self.sink = .None\n" +
                 $"func call<T is Viewer>(t: ref/T) -> i32\n    var z: Array<i32> = [1]\n    {body}\npublic func main() => ()\n"));
 
+    // SPEC 15.2.3 (PLAN G4459; `k-owner/guard/rv6/q/own-d-i`): the Origins of an Owned View are `static`, so where a premise says it of every View, a call reads those of `T.View{x}` as `static` and not by
+    // its parts, T and x: a number of the list is not told where a static one is asked, whatever is said of the Closure's body, which is refused today for want of the same premise.
+    [Theory]
+    [InlineData("", "    T.View{_} is Owned\n", "let f = func [t] (x: ref/i32) => Ear.init(none(t.view(x)), func [] (y) => y)\n    let e = f(z[0]@ref)\n    return e.tell(z[0]@ref)@follow", "UnprovenOriginRelation_Kd y; UnsatisfiedOriginRelation_Kd e")]
+    [InlineData("", "    T.View{_} is Owned\n", "let f = func [t] (x: ref/i32) => Ear.init(none(t.view(x)), func [] (y) => y)\n    return ask(z[0]@ref, f@ref)@follow", "UnprovenOriginRelation_Kd y; UnprovenConstraint_Kd f@ref")]
+    [InlineData(" is Owned", "", "let f = func [t] (x: ref/i32) => Ear.init(none(t.view(x)), func [] (y) => y)\n    let e = f(z[0]@ref)\n    return e.tell(z[0]@ref)@follow", "UnprovenOriginRelation_Kd y; UnsatisfiedOriginRelation_Kd e")]
+    [InlineData(" is Owned", "", "let f = func [t] (x: ref/i32) => Ear.init(none(t.view(x)), func [] (y) => y)\n    return ask(z[0]@ref, f@ref)@follow", "UnprovenOriginRelation_Kd y; UnprovenConstraint_Kd f@ref")]
+    [InlineData("", "    T.View{_} is Owned\n", "let e = Ear.init(none(t.view(z[0]@ref)), func [] (y) => y)\n    return e.tell(z[0]@ref)@follow", "UnsatisfiedOriginRelation_Kd e")]
+    [InlineData("", "    T.View{_} is Owned\n", "let e = Ear.init(none(t.view(z[0]@ref)), func [] (y) => y)\n    return e.tell(low)@follow", "")]
+    public void AnOwnedViewsOriginsAreStaticWhereACallReadsThem(string bound, string premise, string body, string records)
+        => Assert.Equal(
+            records,
+            Records($"contract Viewer\n    associate View{{origin o}}{bound}\n    func view(self: ref/Self, x: ref/i32) -> Self.View{{x}}\nfunc none<s/W>(m: s/W) -> Option<ref/i32> => .None\n" +
+                "struct Ear<Y>\n    let hear: (Y) -> ref{static}/i32\n    public init(like: Option<Y>, hear: (Y) -> ref{static}/i32) => self.hear = hear@move\n    public func tell(self: ref/Self, y: Y) -> ref{static}/i32 => self.hear(y@move)\n" +
+                "func ask<F is Callable<(ref{x}/i32) -> Ear<ref{x}/i32>>>(x: ref/i32, f: ref/F) -> ref{static}/i32 => f(x).tell(x)\n" +
+                $"func call<T is Viewer>(t: ref/T, low: ref{{static}}/i32) -> i32\n{premise}    var z: Array<i32> = [1]\n    {body}\npublic func main() => ()\n"));
+
     // SPEC 5.7, 15.3.6 (the Buffer of SPEC 5): a borrow through a raw pointer, whose Origin nothing bounds, has what its Type stores at the longest, an owned atom, which is no pair's outer Origin: a callee
     // takes it at an Origin of its own.
     [Theory]

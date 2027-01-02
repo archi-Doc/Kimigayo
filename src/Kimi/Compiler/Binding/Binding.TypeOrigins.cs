@@ -725,6 +725,11 @@ public sealed partial class Binding
             return this.ProjectionAtom(projection);
         }
 
+        if (this.ProveOwned(projection, use) == ConstraintProof.Proven)
+        {
+            return BoundOrigin.Static; // SPEC 15.2.3: every Origin of an Owned Type is `static`; the parts say less than the premise does (PLAN G4459).
+        }
+
         var (read, at) = (BoundOrigin.Static, new UseScope(use));
         foreach (var part in new AtomParts(this, projection, ref at))
         {
