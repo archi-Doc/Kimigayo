@@ -92,6 +92,22 @@ public partial class AssociatedOriginBindingTest
         => Assert.Equal(codes, string.Join(' ', DiagnosticCorpus.LocatedRecords(Cell + Slot + declarations +
             $"public func main()\n    let n: i32 = 41\n    var z: Option<ref{{origin k}}/i32> = .None\n    let r = {call}\n").Select(static x => x.Split(' ')[0])));
 
+    // SPEC 15.6.4: the clause names the Type parameter's content and `h` together, so a call that hands over a borrow of `h` may leave it in the box: `h` is not
+    // written while the box is there. The clause is read by the slot's associated Type, by a Type parameter and by the slot's Contract.
+    [Theory]
+    [InlineData("M.(Lk).G{_}.(Sl<ref{x}/i32>).Item is ref{x}/i32", "M.(Lk).G{_}.(Sl<ref{h}/i32>).Item is ref{h}/i32")]
+    [InlineData("M.(Lk).G{_} is Sl<ref{x}/i32>", "M.(Lk).G{_} is Sl<ref{h}/i32>")]
+    public void WhatACallLeavesInTheBoxStaysBorrowed(string note, string work)
+    {
+        Assert.Equal(string.Empty, Written("    note(m, h@follow[0]@ref)\n"));
+        Assert.Equal(string.Empty, Written("    h@follow = [1]\n    note(m, h@follow[0]@ref)\n"));
+        Assert.Equal("ComparisonLoanConflict_Kd", Written("    note(m, h@follow[0]@ref)\n    h@follow = [1]\n"));
+
+        string Written(string body) => Codes("contract Sl<E>\n    associate Item is E\n    func put(self: uniq/Self, x: E) -> ()\ncontract Lk\n    associate G{origin a} for uniq{a}/Self\n    func lock(self: uniq/Self) -> Self.G{self}\n" +
+            $"func note<M is Lk>(m: uniq/M, x: ref/i32)\n    M.(Lk).G{{_}} is Sl<ref{{x}}/i32>\n    {note}\n    var g = m.lock()\n    g.put(x)\n" +
+            $"func work<M is Lk>(m: uniq/M, h: uniq/Array<i32>)\n    M.(Lk).G{{_}} is Sl<ref{{h}}/i32>\n    {work}\n{body}");
+    }
+
     // The clause of a declaration keeps its Origins apart from those that an argument brings, by a Type, by an Origin or for the declaring Type: each asks for every
     // Origin of what stands at one.
     [Theory]
