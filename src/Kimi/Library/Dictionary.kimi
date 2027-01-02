@@ -22,12 +22,9 @@ public struct Dictionary<K is Equatable, V>
     #Lang("DictionaryIndexUniq")
     #CallerLocation
     public func indexUniq(self: uniq/Self, key: ref/K) -> uniq{self}/V
-        var state = Storage.borrowStorageUniq(self)
-        loop
-            match Storage.splitFirst(state@uniq)
-                .Some((let storedKey, let value))
-                    if storedKey.equals(key) => return value@move
-                .None => Storage.missingDictionaryKey()
+        match self.tryGetUniq(key)
+            .Some(let value) => return value@move
+            .None => Storage.missingDictionaryKey()
 
     /// Secures capacity for `additional` more entries without touching the stored entries; a negative or unrepresentable
     /// amount Aborts at the caller.
@@ -84,6 +81,17 @@ public struct Dictionary<K is Equatable, V>
         unsafe
             let slot = state.storage + DictionaryStorage.slotOffset(link, DictionaryStorage.slotStride<K, V>())
             return .Some((*DictionaryStorage.valueAt<K, V>(slot))@ref)
+
+    /// Lends the matching value for exclusive access, or returns None. Only the collection, not the search key, is a
+    /// result dependency.
+    #Lang("DictionaryTryGetUniq")
+    public func tryGetUniq(self: uniq/Self, key: ref/K) -> Option<uniq{self}/V>
+        var state = Storage.borrowStorageUniq(self)
+        loop
+            match Storage.splitFirst(state@uniq)
+                .Some((let storedKey, let value))
+                    if storedKey.equals(key) => return .Some(value@move)
+                .None => return .None
 
     /// Starts a shared enumeration in insertion order; `for` does it.
     public func iterate(self: ref/Self) -> DictionaryIterator<K, V>{self}

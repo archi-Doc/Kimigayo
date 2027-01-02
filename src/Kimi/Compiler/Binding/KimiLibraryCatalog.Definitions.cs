@@ -177,6 +177,7 @@ internal static partial class KimiLibraryCatalog
         new(KimiDeclarationId.DictionaryUniqIterator, Flags: EntryFlags.RawExempt),
         new(KimiDeclarationId.DictionaryOwningIterator, Flags: EntryFlags.RawExempt),
         new(KimiDeclarationId.ComparisonCompare, Row: new(KimiDeclarationId.Comparable, On: 0)), // SPEC 13.4.1.
+        new(KimiDeclarationId.DictionaryTryGetUniq, Row: Equality),
     ];
 
     // The public declaration of each linked implementation, by ID; -1 elsewhere.

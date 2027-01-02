@@ -176,6 +176,7 @@ public class Utf8ReserveEffectTest
 
     [Theory]
     [InlineData("_ = values.tryGet(Key.init())", false)]
+    [InlineData("_ = values.tryGetUniq(Key.init())", false)]
     [InlineData("_ = values.remove(Key.init())", false)]
     [InlineData("_ = values.tryInsert(Key.init(), 1)", false)]
     [InlineData("_ = values.insertOrReplace(Key.init(), 1)", false)]
@@ -194,7 +195,7 @@ public class Utf8ReserveEffectTest
     [Fact]
     public void PureDictionaryCallbacksAndCapacityOperationsAreAllowed()
     {
-        var c = Analyze(string.Empty, "var values: Dictionary<i32, i32> = [:]\n        values.reserve(3)\n        _ = values.tryInsert(1, 2)\n        _ = values.tryGet(1)\n        _ = values.insertOrReplace(1, 3)\n        _ = values.remove(1)\n        values.clear()");
+        var c = Analyze(string.Empty, "var values: Dictionary<i32, i32> = [:]\n        values.reserve(3)\n        _ = values.tryInsert(1, 2)\n        _ = values.tryGet(1)\n        if values.tryGetUniq(1) as value => value@follow += 1\n        _ = values.insertOrReplace(1, 3)\n        _ = values.remove(1)\n        values.clear()");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 

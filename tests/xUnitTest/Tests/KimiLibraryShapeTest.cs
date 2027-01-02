@@ -201,8 +201,8 @@ public partial class KimiLibraryShapeTest
         // `Kimi.X86` entries (EntryFlags.X86, T's ruling 197), present on each row here (all x86-64) and absent elsewhere
         // (TheLibraryPassCompletesEveryQuery). O-412 (1)'s Array.sort(by:), which destroys `by` inside the operation, is cataloged for its
         // row (P3). Transferable, and the six iterators whose raw storage it passes over (SPEC 15.2.4), are G124's. CloneWeak, Downgrade and
-        // Upgrade are the functions of `@clone`, `@downgrade` and `@upgrade` (Q-1751). Comparison.compare is cataloged for its row (SPEC 13.4.1).
-        Assert.Equal(137, KimiLibraryCatalog.Entries.Length);
+        // Upgrade are the functions of `@clone`, `@downgrade` and `@upgrade` (Q-1751). Comparison.compare and Dictionary.tryGetUniq are cataloged for their rows (SPEC 13.4.1, 4.9.6).
+        Assert.Equal(138, KimiLibraryCatalog.Entries.Length);
         foreach (var entry in KimiLibraryCatalog.Entries)
         {
             Assert.NotNull(c.Library.GetSymbol(entry.Id));
@@ -215,7 +215,7 @@ public partial class KimiLibraryShapeTest
             Assert.Equal(BindingState.Resolved, symbol.Declaration.StateOf(c));
         }
 
-        Assert.Equal((137, unnamed), (registered.Count(static x => x.LibraryDeclaration is not null), registered.Count(static x => x.LibraryDeclaration is null)));
+        Assert.Equal((138, unnamed), (registered.Count(static x => x.LibraryDeclaration is not null), registered.Count(static x => x.LibraryDeclaration is null)));
     }
 
     // DECISIONS BU-112: the library's trees are compiler-owned source, fixed at build time, so they are checked here and not walked at
@@ -491,7 +491,7 @@ public partial class KimiLibraryShapeTest
                 "DictionaryStorageFindEntry equals 1 0 -1", "ArrayAppendCopies  -1 0 -1",
                 "ArrayTruncate  -1 1 -1", "ArrayRemoveAll  -1 3 1", "ArrayInsertPosition  -1 0 -1", "ArrayAppendAll  -1 0 -1",
                 "ArrayRemovePosition  -1 0 -1", "ArraySwapPositions  -1 0 -1", "ArraySwapRemove  -1 0 -1", "ArrayReverse  -1 0 -1",
-                "ArraySortBy  -1 2 1", "ComparisonCompare compare 0 0 -1",
+                "ArraySortBy  -1 2 1", "ComparisonCompare compare 0 0 -1", "DictionaryTryGetUniq equals 1 0 -1",
             ],
             rows);
     }
@@ -608,6 +608,7 @@ public partial class KimiLibraryShapeTest
     [InlineData(KimiDeclarationId.WriteLineUtf8, "public func writeLine(text: Text.Utf8Slice)")]
     [InlineData(KimiDeclarationId.WriteLine, "public func writeLine(text: ref/string) => Console.writeLine(Text.utf8(text))")]
     [InlineData(KimiDeclarationId.ComparisonCompare, "public func compare<T is Comparable>(left: ref/T, right: ref/T) -> i32 => left.compare(right)")]
+    [InlineData(KimiDeclarationId.DictionaryTryGetUniq, "public func tryGetUniq(self: uniq/Self, key: ref/K) -> Option<uniq{self}/V>")]
     public void OperationBodiesKeepTheirHeaders(KimiDeclarationId id, string header)
         => Assert.Equal(header, HeaderLines(Library.Value.Library.GetSymbol(id)!.Declaration, header));
 
