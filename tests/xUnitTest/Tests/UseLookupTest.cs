@@ -16,6 +16,8 @@ public class UseLookupTest
     private const string ConditionalItem = "contract C\n    associate Item\ncontract K<X>\nstruct P\n    public init() => ()\nstruct S<T>\n" +
         "    public init() => ()\n    Self is C when T is Copy\n        associate C.Item is P\n    public struct Item\n        public init() => ()\n";
 
+    private const string ClosedInit = "struct Held\n    public let n: i32\n    init(n: i32) => self.n = n\n    func make(n: i32) -> i32 => n\n";
+
     private const string CoreX = "struct X\n    public let n: i32 = 1\n";
     private const string NearerContract = "group G\n    contract X\n        func m(self: ref/Self) -> i32\n";
     private const string NearerTake = "contract Take\n    func take(self: ref/Self) -> i32\ngroup G\n    group Take\n        func z() -> i32 => 0\n    contract Q: ::Take\n";
@@ -725,12 +727,38 @@ public class UseLookupTest
     public void AnInaccessibleMemberAtAUseRelatesItsDeclaration(string source, string records)
         => Assert.Equal(records, string.Join('|', DiagnosticCorpus.LocatedRecords(source + "public func main() => ()\n")));
 
-    // An inaccessible member's record rebinds without allocating: RecordAccess's facts are a stack span (R7-E2 E2-4b).
+    // SPEC 6.3.2, 9.4.3, 23.1.2 (PLAN G4444): a construction and a base call select among the constructors that they may access; where there is none,
+    // it is the access record that a function in that place gives (f1, f2), beside what an argument records, whatever the arguments are. Where one
+    // is accessible, the others are no part of the call's group before it (m1 and its function m2).
+    [Theory]
+    [InlineData(ClosedInit + "func f() -> i32 => Held.init(1).n\n", "InaccessibleBinding_Kd 5:20 Held.init, inaccessible declaration 'init'")]
+    [InlineData(ClosedInit + "func f() -> i32 => Held.make(1)\n", "InaccessibleBinding_Kd 5:20 Held.make, inaccessible declaration 'make'")] // f1
+    [InlineData(ClosedInit + "func f() -> i32 => Held.init(missing).n\n", "InaccessibleBinding_Kd 5:20 Held.init, inaccessible declaration 'init'|UnresolvedBinding_Kd 5:30 missing")]
+    [InlineData(ClosedInit + "func f() -> i32 => Held.make(missing)\n", "InaccessibleBinding_Kd 5:20 Held.make, inaccessible declaration 'make'|UnresolvedBinding_Kd 5:30 missing")] // f2
+    [InlineData(ClosedInit + "func f(x: i32 = Held.init(1).n) -> i32 => x\n", "InaccessibleBinding_Kd 5:17 Held.init, inaccessible declaration 'init'")]
+    [InlineData(ClosedInit + "alias Kept = Held\nfunc f() -> i32 => Kept.init(1).n\n", "InaccessibleBinding_Kd 6:20 Kept.init, inaccessible declaration 'init'")]
+    [InlineData(ClosedInit + "func f<T is Held>() -> i32 => T.init(1).n\n", "InaccessibleBinding_Kd 5:31 T.init, inaccessible declaration 'init'")]
+    [InlineData("struct Box<A, B>\n    init(a: A, b: B) => ()\nfunc f<K>(a: K, b: K) -> Box<K, K> => Box.init(a@move, b@move)\n", "InaccessibleBinding_Kd 3:39 Box.init, inaccessible declaration 'init'")]
+    [InlineData("struct Box<A, B>\n    init(a: A, b: B) => ()\n    public func f<K>(a: K, b: K) -> Box<K, K> => Box<K, K>.init(a@move, b@move)\n    public struct In\n        public func g() -> Box<i32, i32> => Box<i32, i32>.init(1, 2)\n", "")]
+    [InlineData("open struct Base\n    protected init() => ()\nfunc outside() -> Base => Base.init()\n", "InaccessibleBinding_Kd 3:27 Base.init, inaccessible declaration 'init'")] // SPEC 9.4.3's example
+    [InlineData("open struct Base\n    protected init() => ()\nstruct Left: Base\n    public init(): base() => ()\n    public func make() -> Base => Base.init()\n", "")] // its valid part
+    [InlineData("open struct Base\n    init(n: i32) => ()\nstruct Left: Base\n    public init(): base(missing) => ()\n", "InaccessibleBinding_Kd 4:20 base, inaccessible declaration 'init'|UnresolvedBinding_Kd 4:25 missing")]
+    [InlineData("open struct Base\n    init(n: i32) => ()\n    protected init() => ()\nstruct Left: Base\n    public init(): base() => ()\n", "")]
+    [InlineData("struct Held\n    public init(b: bool) => ()\n    init(n: i32) => ()\nfunc f() => Held.init(1)\n", "NoApplicableOverload_Kd 4:13 Held.init(1), init")] // m1
+    [InlineData("struct Held\n    public func make(b: bool) => ()\n    func make(n: i32) => ()\nfunc f() => Held.make(1)\n", "NoApplicableOverload_Kd 4:13 Held.make(1), make")] // m2
+    public void AConstructorIsSelectedAmongTheAccessibleOnes(string source, string records)
+        => Assert.Equal(records, string.Join('|', DiagnosticCorpus.LocatedRecords(source + "public func main() => ()\n")));
+
+    // An inaccessible member's record rebinds without allocating, a construction's and a base call's too: RecordAccess's facts are a stack span
+    // (R7-E2 E2-4b).
     [Trait("Purpose", "Allocation")]
-    [Fact]
-    public void AnInaccessibleMemberRebindsWithoutAllocation()
+    [Theory]
+    [InlineData("struct S\n    var h: i32 = 0\n    public init() => ()\nfunc f(s: ref/S) -> i32 => s.h")]
+    [InlineData(ClosedInit + "func f() -> i32 => Held.init(1).n")]
+    [InlineData("open struct Base\n    init() => ()\nstruct Left: Base\n    public init() => ()")]
+    public void AnInaccessibleMemberRebindsWithoutAllocation(string source)
     {
-        var c = MinimalEmissionTest.Analyze("struct S\n    var h: i32 = 0\n    public init() => ()\nfunc f(s: ref/S) -> i32 => s.h");
+        var c = MinimalEmissionTest.Analyze(source);
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Equal(0, AllocationMeasurement.Measure(() => c.Binding.Bind(BindingMode.Final)));
         Assert.False(c.Binding.Result.IsComplete);
