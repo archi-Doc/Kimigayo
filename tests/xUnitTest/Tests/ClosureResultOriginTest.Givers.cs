@@ -158,8 +158,8 @@ public partial class ClosureResultOriginTest
     [InlineData("when", Step + "    Self is Stage when F is Callable<(X) -> i32>\n" + StepFields, Asked, "mk(Step.init(g@move, x))")]
     public void WhatACallableLeavesToTheBodyIsNeverSupplied(string form, string type, string callee, string call)
     {
-        const string Bound = "let g: (ref{origin r}/i32) -> i32 = f@move";
-        AssertLeft(form, type, callee, $"{Bound}\n    return {call}\n", $"UnprovenOriginRelation_Kd: {Bound}");
+        const string Bound = "let g: (ref{r}/i32) -> i32 = f@move";
+        AssertLeft(form, type + LocalOriginClauseTest.InkType, callee, $"var rSlot: Option<Ink{{origin r}}> = .None\n    {Bound}\n    return {call}\n", $"UnprovenOriginRelation_Kd: {Bound}");
     }
 
     [Fact]

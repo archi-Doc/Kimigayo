@@ -24,7 +24,7 @@ public partial class OriginRedesignTest
     [Theory]
     [InlineData("layer", "func f(x: ref/i32) -> ref{x}/i32 => x", "ref{x}/i32, ref{x}/i32")]
     [InlineData("layer, a declared Origin", "func f {origin a} (x: ref{a}/i32, y: ref{a}/i32) -> ref{a}/i32 => x", "ref{a}/i32, ref{a}/i32, ref{a}/i32")]
-    [InlineData("layers", "func f(x: uniq{origin a}/ref{origin b}/i32) -> ref{static}/ref{static}/i32 => $abort(\"x\")", "uniq{a}/ref{b}/i32, ref{static}/ref{static}/i32")]
+    [InlineData("layers", "func f {origin b} (x: uniq/ref{b}/i32, y: ref{b}/i32) -> ref{static}/ref{static}/i32 => $abort(\"x\")", "uniq{x}/ref{b}/i32, ref{b}/i32, ref{static}/ref{static}/i32")]
     [InlineData("pair layers", "func f<s/T>(a: ref/i32, x: s{a}/T, y: s{a}/i32) -> i32\n    s is ref\n    0", "ref{a}/i32, s{a}/T, s{a}/i32, i32")]
     [InlineData("a Slice", "func f(x: ref/i32, v: Slice<i32>{x}) -> i32 => 0", "ref{x}/i32, Kimi.Slice<i32>{x}, i32")]
     [InlineData("one slot", "func f(x: ref/i32, v: S{x}, w: Option<S{static}>) -> i32 => 0", "ref{x}/i32, S{x}, Kimi.Option<S{static}>, i32")]
@@ -39,7 +39,7 @@ public partial class OriginRedesignTest
     [InlineData("a per-call Origin", "func f(g: (ref/i32) -> i32) -> i32 => 0", "(ref{<omitted origin: ref/i32>}/i32,) -> i32, i32")]
     [InlineData("a meet of per-call Origins", "func f(g: (a: ref/i32, ref/i32, b: ref/i32) -> ref{a and b}/i32) -> i32 => 0", "(a: ref{a}/i32, ref{<omitted origin: ref/i32>}/i32, b: ref{b}/i32) -> ref{a and b}/i32, i32")]
     [InlineData("an omitted slot", TwoSlots + "func f(x: ref/i32, v: Pair{a: x}) -> i32 => 0", "ref{x}/i32, Pair{a: x, b: v.b}, i32")]
-    [InlineData("a requirement's own Origins", "contract Q\n    func f(self: ref{origin k}/Self, x: ref{origin l}/i32) -> ref{k and l}/i32", "ref{k}/Self, ref{l}/i32, ref{k and l}/i32")]
+    [InlineData("a requirement's own Origins", "contract Q\n    func f(self: ref/Self, x: ref/i32) -> ref{self and x}/i32", "ref{self}/Self, ref{x}/i32, ref{self and x}/i32")]
     public void HoverShowsEveryOriginInBraces(string form, string source, string types)
     {
         var c = Bound(source);

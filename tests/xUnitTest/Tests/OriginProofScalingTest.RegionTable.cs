@@ -562,7 +562,7 @@ public partial class OriginProofScalingTest
         // An Origin's text, the same in every compilation of one source: its kind, name, slot, its binder's kind and place, and a meet's operands.
         private static string Text(BoundOrigin? origin)
             => origin is null ? "-" : origin.Kind == OriginKind.Intersection ? $"({string.Join(" and ", origin.Operands.Select(Text))})"
-                : $"{origin.Kind}:{origin.Name}:{origin.Slot}:{origin.InputIndex}:{origin.Open}:{origin.IsLocalInput}:{origin.Binder?.GetType().Name}@{origin.Binder?.Span}";
+                : $"{origin.Kind}:{origin.Name}:{origin.Slot}:{origin.InputIndex}:{origin.Open}:{origin.Binder?.GetType().Name}@{origin.Binder?.Span}";
 
         private static string Entries(IEnumerable<Binding.RegionEntry> entries) => string.Join(", ", entries.Select(static x => $"{Text(x.Origin)} {Bits(x.Cases.Fixed)}"));
 

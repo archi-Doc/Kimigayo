@@ -10,7 +10,7 @@ namespace XunitTest;
 /// result keeps its dependence on the call receiver and the capture's Loans exactly as over a `let` binding or a stated Origin.</summary>
 public sealed partial class MirBorrowsTest
 {
-    private const string OverParameter = "func f(value: uniq{origin q}/i32) -> ()\n    var v = value@move\n";
+    private const string OverParameter = "func f {origin q} (value: uniq{q}/i32, other: uniq{q}/i32) -> ()\n    var v = value@move\n";
 
     private const string OverLocal = "func inspect<T>(value: ref/T) => ()\nfunc f() -> ()\n    var x: i32 = 1\n    var v = x@ref\n";
 
@@ -180,23 +180,23 @@ public sealed partial class MirBorrowsTest
     [InlineData(OverParameter + Arrow + "    let r = h()\n    let r2 = h()\n    r@follow = 1\n" + Main, "let r2 = h()", "h")]
     [InlineData("func f() -> ()\n    var x: i32 = 1\n    var v = x@uniq\n" + Arrow + TwoLive, "let r2 = h()", "h")]
     [InlineData("func f(value: uniq/i32) -> ()\n    var v = value@move\n" + Arrow + TwoLive, "let r2 = h()", "h")]
-    [InlineData("func f(value: uniq{origin q}/i32, other: uniq{q}/i32) -> ()\n    var v = value@move\n    var w = other@move\n    var h = func [v, w] () => v\n" + TwoLive, "let r2 = h()", "h")]
+    [InlineData("func f {origin q} (value: uniq{q}/i32, other: uniq{q}/i32) -> ()\n    var v = value@move\n    var w = other@move\n    var h = func [v, w] () => v\n" + TwoLive, "let r2 = h()", "h")]
     [InlineData("struct Keeper<F>\n    public var f: F\n    public init(f: F) => self.f = f@move\n" + OverParameter + "    var k = Keeper.init(func [v] () => v)\n    let r = k.f()\n    let r2 = k.f()\n    r@follow = 1\n    r2@follow = 2\n" + Main, "let r2 = k.f()", "k.f")]
     [InlineData(OverParameter + Arrow + "    let g = h@uniq\n    let r = g()\n    let r2 = g()\n    r@follow = 1\n    r2@follow = 2\n" + Main, "let r2 = g()", "g")]
     [InlineData(OverParameter + "    var h = func [var v] () => v\n" + TwoLive, "let r2 = h()", "h")]
     [InlineData(OverParameter + "    var h = func [v@move] () => v\n" + TwoLive, "let r2 = h()", "h")]
-    [InlineData("func f(value: uniq{origin q}/i32, other: uniq{q}/i32) -> ()\n    var v = value@move\n    v = other@move\n" + Arrow + TwoLive, "let r2 = h()", "h")]
+    [InlineData("func f {origin q} (value: uniq{q}/i32, other: uniq{q}/i32) -> ()\n    var v = value@move\n    v = other@move\n" + Arrow + TwoLive, "let r2 = h()", "h")]
     [InlineData(OverParameter + Arrow + "    let r = h()\n    let moved = h@move\n    r@follow = 1\n" + Main, "let moved = h@move", "h")]
-    [InlineData("func f(value: uniq{origin q}/i32) -> ()\n    var t = (value@move, true)\n    var h = func [t@move] () => t.0\n" + TwoLive, "let r2 = h()", "h")]
+    [InlineData("func f(value: uniq/i32) -> ()\n    var t = (value@move, true)\n    var h = func [t@move] () => t.0\n" + TwoLive, "let r2 = h()", "h")]
     [InlineData(OverParameter + "    var h = func [v] () => v@follow@uniq\n" + TwoLive, "let r2 = h()", "h")]
     [InlineData("func inspect<T>(value: ref/T) => ()\n" + OverParameter + "    var h = func [v] () => v@follow@ref\n    let r = h()\n    let moved = h@move\n    inspect(r)\n" + Main, "let moved = h@move", "h")]
     [InlineData(OverParameter + Arrow + "    var g = func [var h@move] () => h()\n    let r = g()\n    let r2 = g()\n    r@follow = 1\n    r2@follow = 2\n" + Main, "let r2 = g()", "g")]
-    [InlineData("func f<T is Copy>(value: uniq{origin q}/T, x: T) -> ()\n    var v = value@move\n" + Arrow + "    let r = h()\n    let r2 = h()\n    r@follow = x\n    r2@follow = x\n" + Main, "let r2 = h()", "h")]
-    [InlineData("func f(value: uniq{origin p}/i32, other: uniq{origin q}/i32) -> ()\n    var v = value@move\n" + Arrow + "    let r = h()\n    let r2 = h()\n    r@follow = 1\n    r2@follow = 2\n    v = other@move\n" + Main, "let r2 = h()", "h")]
-    [InlineData("func f(value: uniq{origin p}/i32, other: uniq{origin q}/i32, c: bool) -> ()\n    var v = value@move\n    if c\n        v = other@move\n" + Arrow + TwoLive, "let r2 = h()", "h")]
-    [InlineData("func f(value: uniq{origin q}/i32) -> ()\n    let v = value\n" + Arrow + TwoLive, "let r2 = h()", "h")]
+    [InlineData("func f<T is Copy>(value: uniq/T, x: T) -> ()\n    var v = value@move\n" + Arrow + "    let r = h()\n    let r2 = h()\n    r@follow = x\n    r2@follow = x\n" + Main, "let r2 = h()", "h")]
+    [InlineData("func f(value: uniq/i32, other: uniq/i32) -> ()\n    var v = value@move\n" + Arrow + "    let r = h()\n    let r2 = h()\n    r@follow = 1\n    r2@follow = 2\n    v = other@move\n" + Main, "let r2 = h()", "h")]
+    [InlineData("func f(value: uniq/i32, other: uniq/i32, c: bool) -> ()\n    var v = value@move\n    if c\n        v = other@move\n" + Arrow + TwoLive, "let r2 = h()", "h")]
+    [InlineData("func f(value: uniq/i32) -> ()\n    let v = value\n" + Arrow + TwoLive, "let r2 = h()", "h")]
     [InlineData("func f() -> ()\n    var x: i32 = 1\n    let v = x@uniq\n" + Arrow + TwoLive, "let r2 = h()", "h")]
-    [InlineData("func f(value: uniq{origin q}/i32) -> ()\n    var v: uniq{q}/i32 = value@move\n" + Arrow + TwoLive, "let r2 = h()", "h")]
+    [InlineData("func f(value: uniq/i32) -> ()\n    var v: uniq{value}/i32 = value@move\n" + Arrow + TwoLive, "let r2 = h()", "h")]
     [InlineData(OverLocal + Arrow + WriteLive, "x = 5", null)]
     [InlineData(OverLocal + "    var h = func () => v\n" + WriteLive, "x = 5", null)]
     [InlineData("func inspect<T>(value: ref/T) => ()\nfunc f() -> ()\n    var x: i32 = 1\n    var r: ref/i32 = x@ref\n    do\n        var v = x@ref\n        var h = func [v] () => v\n        r = h()\n    x = 5\n    inspect(r)\n" + Main, "x = 5", null)]
@@ -630,7 +630,7 @@ public sealed partial class MirBorrowsTest
     // for it: each was accepted, e01-safe returning m as `{w}` with nothing relating them (wait-i had its record at `return d(m)` alone). A
     // candidate the declaration gives (-v) is the premise; f05-letlet-v and waitref-v name the region itself, which r's candidate is
     // (rejected before), and g2's meet asks nothing of it (15.6.5). The last five read such a region's floor in the oracle (R7-M352): a
-    // call's (d06-safe), a slot of `.None` (capslotlate-i), a local input (alias-i), the record in d (a10-conlate-i) and a pair binder
+    // call's (d06-safe), a slot of `.None` (capslotlate-i), a `var` slot that a Function Type names in an input (alias-i), the record in d (a10-conlate-i) and a pair binder
     // (letfel-t0-i); the floor fill reads RegionValue's gate, so the later bound of z gives none there either. letfel-v is valid (blind
     // f-blind-1222r): the bounds of k's own row are w alone, so "followed without passing that other" they "reach nothing", it "is no
     // bound in the candidate of another variable of that declaration", and w is x.source, which outlives t0 (15.3.6); letfel-t0-i lacks that relation.
@@ -1312,7 +1312,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("contra2", "(x: ref/i32, hz: C, hw: C, hn: D, t: ref/i32) -> ref{t}/i32\n    x outlives hz.s\n    hw.s outlives t\n", "    hz.s outlives hw.s\n", "    var zk: C{origin z} = hz@move\n    var wk: C{origin w} = hw@move\n    var nk: D{origin n} = hn@move\n    let e1: Option<ref{n}/ref{z}/i32> = .None\n    let e2: Option<ref{n}/ref{w}/i32> = .None\n    let d = func [zk@move] (y: ref{x}/i32) -> ref{z}/i32 => y\n    let g = func [wk@move] (y: ref{w}/i32) -> ref{t}/i32 => y\n    return g(d(x))\n", "UnprovenOriginRelation_Kd: let d = func [zk@move] (y: ref{x}/i32) -> ref{z}/i32 => y")]
     [InlineData("viaw", "(x: ref/i32, hw: C, t: ref/i32) -> ref{t}/i32\n    x outlives hw.s\n", "    hw.s outlives t\n", "    var wk: C{origin w} = hw@move\n    var zk: Option<C{origin z}> = .None\n    let e1: Option<ref{w}/ref{z}/i32> = .None\n    let d = func [zk@move] (y: ref{x}/i32) -> ref{z}/i32 => y\n    var q = d(x)\n    return q\n", "UnprovenOriginRelation_Kd: let d = func [zk@move] (y: ref{x}/i32) -> ref{z}/i32 => y")]
     [InlineData("inv", "(x: ref/i32, l: ref/i32, t: ref/i32) -> ref{t}/i32\n    x outlives l\n", "    l outlives t\n", "    var ik: Option<I{origin i}> = .None\n    let e0: Option<ref{l}/ref{i}/i32> = .None\n    let d = func [ik@move] (y: ref{x}/i32) -> ref{i}/i32 => y\n    var q = d(x)\n    return q\n", "UnprovenOriginRelation_Kd: let d = func [ik@move] (y: ref{x}/i32) -> ref{i}/i32 => y")]
-    [InlineData("input", "(x: ref/i32, p: ref/i32, r: ref/i32, t: ref/i32) -> ref{t}/i32\n    r outlives t\n    x outlives p\n", "    p outlives t\n", "    var a: ref/i32 = r\n    var g: (Option<ref{origin k}/i32>) -> i32 = func [] (o: Option<ref{a}/i32>) -> i32 => 0\n    g = func [] (o: Option<ref{p}/i32>) -> i32 => 0\n    let d = func [g@move] (y: ref{x}/i32) -> i32 => g(.Some(y))\n    return a\n", "UnprovenOriginRelation_Kd: let d = func [g@move] (y: ref{x}/i32) -> i32 => g(.Some(y))")]
+    [InlineData("input", "(x: ref/i32, p: ref/i32, r: ref/i32, t: ref/i32) -> ref{t}/i32\n    r outlives t\n    x outlives p\n", "    p outlives t\n", "    var a: ref/i32 = r\n    var kSlot: Option<C{origin k}> = .None\n    var g: (Option<ref{k}/i32>) -> i32 = func [] (o: Option<ref{a}/i32>) -> i32 => 0\n    g = func [] (o: Option<ref{p}/i32>) -> i32 => 0\n    let d = func [g@move] (y: ref{x}/i32) -> i32 => g(.Some(y))\n    return a\n", "UnprovenOriginRelation_Kd: let d = func [g@move] (y: ref{x}/i32) -> i32 => g(.Some(y))")]
     [InlineData("cov", "(x: ref/i32, hz: C, t: ref/i32) -> ref{t}/i32\n    x outlives hz.s\n", "    hz.s outlives t\n", "    var zk: C{origin z} = hz@move\n    var n: ref/i32 = t\n    let e1: Option<ref{n}/ref{z}/i32> = .None\n    let e2: Option<ref{t}/ref{n}/i32> = .None\n    let d = func [zk@move, n] (y: ref{x}/i32) -> ref{n}/i32 => y\n    return d(x)\n", "UnprovenOriginRelation_Kd: let d = func [zk@move, n] (y: ref{x}/i32) -> ref{n}/i32 => y")]
     [InlineData("case", "<s/T>(x: ref/i32, hz: C, t: ref/i32, w0: s{static}/i32) -> i32\n    s is owner or ref\n    x outlives hz.s\n", "    hz.s outlives t\n", "    var zk: C{origin z} = hz@move\n    let d = func [zk@move] (y: ref{x}/i32) -> ref{z}/i32 => y\n    var q = d(x)\n    let e: Option<s{t}/ref{q}/i32> = .None\n    return 0\n", "UnprovenOriginRelation_Kd: let d = func [zk@move] (y: ref{x}/i32) -> ref{z}/i32 => y")]
     [InlineData("cell", "(x: ref/i32, hz: C, u: ref/i32, t: ref/i32) -> ref{t}/i32\n    x outlives hz.s\n    u outlives t\n", "    hz.s outlives u\n", "    var zk: C{origin z} = hz@move\n    let d = func [zk@move] (y: ref{x}/i32) -> ref{z}/i32 => y\n    var q = d(x)\n    var h = Cell.init(v: u)\n    h.set(q)\n    return h.v\n", "UnprovenOriginRelation_Kd: let d = func [zk@move] (y: ref{x}/i32) -> ref{z}/i32 => y")]

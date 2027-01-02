@@ -43,8 +43,8 @@ public struct OriginEntry(OriginEntryKind kind, SourceSpan span, Koto value, str
 /// associated Type's Name (<see cref="OriginApplicationKoto"/>) or before the inputs of a callable signature, as its header
 /// (<see cref="FunctionKoto"/>, <see cref="PropertyAccessorKoto"/>, <see cref="FunctionTypeKoto"/>). It is syntax and no node: its values are children of its owner, which
 /// attaches and walks them through it. Entries without a slot name come first. Input: the parser's entries; output: the entries, their
-/// spans and spelling. It never says what a name denotes, nor which slot or parameter an entry fills (Binding). The names that a header or
-/// a signature declares are its <see cref="OriginNameList"/>. A place without Origins has no list and pays nothing.
+/// spans and spelling. It never says what a name denotes, nor which slot or parameter an entry fills (Binding). The names that the
+/// header of a container or of a named callable declares are its <see cref="OriginNameList"/>. A place without Origins has no list and pays nothing.
 /// </summary>
 public sealed class OriginEntries
 {

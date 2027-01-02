@@ -7,10 +7,10 @@ namespace Kimi.Compiler;
 
 // The Origin header of a callable signature (SPEC 15.3.4): `func f {origin a} (..)`, a constructor's, a requirement's, an accessor's, and a nested one's, an anonymous
 // function's and a Function Type's.
-// - Responsibility: its Names join the names that the signature declares (IntroduceHeader, PrepareOriginDeclarations' step), are bound as a
+// - Responsibility: its Names are the Origins that the signature declares (IntroduceHeader, PrepareOriginDeclarations' step; DeclareHeader), are bound as a
 //   declared Name of a Type is (BindOriginHeader), and are Errors where the signature says the same without them (JudgeOriginHeaders). A Function Type's inputs have
 //   different Names (RepeatsInputName).
-// - Inputs: the written header (HeaderOf); the names that the pass kept of a signature (discoveredOrigins); the written uses (OriginUseWalk) that find
+// - Inputs: the written header (HeaderOf); the signatures of the pass that have one (headers); the written uses (OriginUseWalk) that find
 //   the header's Name (OriginTargetOf).
 // - Outputs: each Name's Origin, a slot of the signature's schema (BindSchemas) or, in a nested signature, a per-call Origin at no input (HeaderOrigin), or its record.
 // - Prohibitions: no second place that declares, and no reading of a bound Origin for the superfluous rule, which is about what is written: a
@@ -19,6 +19,9 @@ public sealed partial class Binding
 {
     // The header in judgment (JudgeHeader): the uses of each good Name.
     private readonly Dictionary<string, HeaderUses> headerUses = new(StringComparer.Ordinal);
+
+    // The signatures of the pass that write a header (PrepareOriginDeclarations).
+    private readonly List<Koto> headers = [];
 
     // The Name that a header declares as `name`, the first of two, or null.
     private static IdentifierNameKoto? HeaderName(OriginEntries header, string name)
@@ -34,13 +37,14 @@ public sealed partial class Binding
         return null;
     }
 
-    // Why a Name of a header is an Error (InvalidOriginBinding_Kd's Reason fact, ReportHeaderName).
+    // Why a Name that a signature declares is an Error (InvalidOriginBinding_Kd's Reason fact, HeaderFact, ReportHeaderName).
     private enum HeaderFault : byte
     {
         Unplaced, // It stands in no input and not in the result.
         Named, // It stands once in the inputs, where the input's Name says it.
         Omitted, // It stands there and nowhere else, where an omission says the same.
-        Inherited, // The header is a specialization's or an override's, which declares none (SPEC 8.13.2).
+        Inherited, // The signature is a specialization's or an override's, which declares none (SPEC 8.13.2).
+        Misplaced, // It stands in the braces of an input or the result.
     }
 
     // Whether the input Name `input` reaches `place`, the layer or the Type name in whose braces an Origin stands (SPEC 15.3.4): the outer layer of
@@ -79,7 +83,12 @@ public sealed partial class Binding
             !(FormationEnd(place).Parent is FunctionTypeKoto nested && !ReferenceEquals(nested, signature)) &&
             !(signature is PropertyAccessorKoto accessor && ReferenceEquals(RestatedType(Accessor(accessor)), type));
 
-    // The signature declares the Names of its header, each once (Introduce); the header of a specialization or an override declares none.
+    // The Reason of a Name that `signature` may not declare there, null for a Function Type's outside every callable's: a specialization or an override declares none, wherever it stands.
+    private ProblemFact HeaderFact(IdentifierNameKoto name, Koto? signature, HeaderFault fault)
+        => new(ProblemFactKind.Reason, this.FactSite(name), (long)(signature is FunctionKoto { InheritsContract: true } ? HeaderFault.Inherited : fault));
+
+    // The signature declares the Names of its header, each once: a second is its own Error, and references bind to the first. The header of a
+    // specialization or an override declares none.
     private void IntroduceHeader(OriginEntries header, Koto signature)
     {
         foreach (var entry in header.Items)
@@ -87,30 +96,56 @@ public sealed partial class Binding
             var name = (IdentifierNameKoto)entry.Value;
             if (signature is FunctionKoto { InheritsContract: true })
             {
-                this.Record(name, BindingRequirement.InvalidOrigin, [new(ProblemFactKind.Reason, this.FactSite(name), (long)HeaderFault.Inherited)]);
+                this.Record(name, BindingRequirement.InvalidOrigin, [this.HeaderFact(name, signature, HeaderFault.Inherited)]);
                 this.MakeKnown(name, signature);
             }
-            else
+            else if (HeaderName(header, name.IdentifierName) is { } first && !ReferenceEquals(first, name))
             {
-                this.Introduce(name, signature);
+                this.RecordReusedName(name, (first, null, 1));
             }
         }
     }
 
-    // SPEC 15.3.4: the header of a nested signature declares its good Names (DiscoverOriginNames), an anonymous function's in its scope; a use in a Function Type
-    // finds them in its header (OriginTargetOf).
-    private void DeclareNestedHeader(Koto signature)
+    // SPEC 15.3.4: `signature` declares the good Names of its header; one that is bound already (HiddenBy) is an Error and declares nothing. A named callable's are the
+    // slots of its schema, in `names`, its own list, kept across passes; an anonymous function's stand in its scope; a use in a Function Type finds them in its header
+    // (OriginTargetOf).
+    private void DeclareHeader(OriginEntries header, Koto signature, BindingScope scope, OriginNameList? names)
     {
-        if (HeaderOf(signature) is not { } header)
+        names?.Clear();
+        names?.Places.Clear();
+        foreach (var entry in signature is FunctionKoto { InheritsContract: true } ? [] : header.Items)
         {
-            return;
+            var name = (IdentifierNameKoto)entry.Value;
+            if (!ReferenceEquals(HeaderName(header, name.IdentifierName), name))
+            {
+                continue;
+            }
+
+            if (this.HiddenBy(name.IdentifierName, signature, scope) is { } hidden)
+            {
+                this.RecordReusedName(name, hidden);
+                if (signature is not FunctionTypeKoto)
+                {
+                    this.MakeKnown(name, signature); // A Function Type is no scope: a use in it finds the Name in its header (OriginTargetOf).
+                }
+            }
+            else if (names is not null)
+            {
+                names.Add(name.IdentifierName, name.Span);
+            }
+            else if (signature is FunctionKoto)
+            {
+                (scope.Origins ??= new(StringComparer.Ordinal)).TryAdd(name.IdentifierName, this.HeaderOrigin(signature, name));
+            }
         }
 
-        var scope = signature is FunctionKoto ? this.scopes[signature] : this.ConstraintScope(signature);
-        var names = this.DiscoverOriginNames(signature, [], scope);
-        for (var i = 0; signature is FunctionKoto && i < names.Count; i++)
+        if (signature is FunctionKoto { IsAnonymous: false } function)
         {
-            (scope.Origins ??= new(StringComparer.Ordinal)).TryAdd(names[i], this.HeaderOrigin(signature, HeaderName(header, names[i])!));
+            function.SetOrigins(names);
+        }
+        else if (signature is PropertyAccessorKoto accessor)
+        {
+            accessor.Origins = names!;
         }
     }
 
@@ -137,26 +172,23 @@ public sealed partial class Binding
         return false;
     }
 
-    // SPEC 15.3.4 (Superfluous declarations): the headers' good Names, judged behind the bodies, which may use one. A header's Names come first in the list.
+    // SPEC 15.3.4 (Superfluous declarations): the headers' good Names, judged behind the bodies, which may use one.
     private void JudgeOriginHeaders()
     {
-        foreach (var names in this.discoveredOrigins.Values.In(this.pass))
+        foreach (var signature in this.headers)
         {
-            if (((OriginNameList)names!).Places is [(_, { Parent: { } signature and not TypeSemanticsKoto }), ..] places)
-            {
-                this.JudgeHeader(signature, places);
-            }
+            this.JudgeHeader(signature, HeaderOf(signature)!);
         }
     }
 
     // The good Names of one header, by the uses of the written Names, which one walk of a part counts for all of them (CountUses): a projection of an input,
     // `{p}`, is none, whatever Origin it is. An operand of a meet is no place that an input's Name or an omission says.
-    private void JudgeHeader(Koto signature, List<(SourceSpan Span, Koto? Name)> places)
+    private void JudgeHeader(Koto signature, OriginEntries header)
     {
         this.headerUses.Clear();
-        foreach (var (_, declared) in places)
+        foreach (var entry in header.Items)
         {
-            if (declared is IdentifierNameKoto { Parent: not TypeSemanticsKoto } name && this.RefusalOf(name) is null)
+            if (entry.Value is IdentifierNameKoto name && this.RefusalOf(name) is null)
             {
                 this.headerUses.Add(name.IdentifierName, default);
             }
@@ -171,9 +203,9 @@ public sealed partial class Binding
         }
 
         var (read, whole) = (ResultType(signature) is not { } result || this.CountUses(signature, result), (bool?)null);
-        foreach (var (_, declared) in places)
+        foreach (var entry in header.Items)
         {
-            if (declared is not IdentifierNameKoto name || !this.headerUses.TryGetValue(name.IdentifierName, out var uses))
+            if (entry.Value is not IdentifierNameKoto name || this.RefusalOf(name) is not null || !this.headerUses.TryGetValue(name.IdentifierName, out var uses))
             {
                 continue;
             }

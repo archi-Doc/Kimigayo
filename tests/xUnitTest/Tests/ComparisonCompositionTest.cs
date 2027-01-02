@@ -359,7 +359,7 @@ public class ComparisonCompositionTest
     [InlineData("func need<U is Equatable>(a: ref/U, b: ref/U) -> bool\n    return a == b\nfunc same<s/T>(a: s/T, b: s/T) -> bool\n    s is owner or ref\n    T is Equatable\n    return need(a@ref, b@ref)", "")]
     [InlineData("struct Box<T>\n    Self is Equatable when T is Equatable\n        public func equals(self: ref/Self, other: ref/Self) -> bool => true\nfunc same<s/T>(a: ref/Box<s/T>, b: ref/Box<s/T>) -> bool\n    s is owner or ref\n    T is Equatable\n    return a == b", "")]
     [InlineData("func same<U is s/T and Equatable, s/T>(k: s/T, a: (U, i32), b: (U, i32)) -> bool\n    s is owner or ref\n    return a == b", "")]
-    [InlineData("func same<U is ref{o}/T and Equatable, T>(k: ref{origin o}/T, a: (U, i32), b: (U, i32)) -> bool\n    return a == b", "")]
+    [InlineData("func same<U is ref{k}/T and Equatable, T>(k: ref/T, a: (U, i32), b: (U, i32)) -> bool\n    return a == b", "")]
     [InlineData("func has<s/T>(k: s/T, a: ref/(s/i32, i32), v: s/i32) -> bool\n    s is owner or ref\n    return a == (v, 1)", "")]
     [InlineData("group G\n    func same<U is s/i32 and Equatable, s/T>(k: s/T, a: (U, i32), b: (U, i32)) -> bool\n        s is owner or rc\n        return a == b\n    public func run() -> bool => same(1, (4, 1), (4, 1))", "")]
     [InlineData("group G\n    func first<U is s/i32 and Comparable, s/T>(k: s/T, a: (U, i32), b: (U, i32)) -> bool\n        s is owner or arc\n        return a < b\n    public func run() -> bool => first(1, (4, 1), (5, 1))", "")]
@@ -369,7 +369,7 @@ public class ComparisonCompositionTest
     [InlineData("func before<s/T>(k: s/T, a: ref/(s/bool, i32), b: ref/(s/bool, i32)) -> bool\n    s is owner or ref\n    return a < b", "UnsatisfiedConstraint_Kd 3:12")]
     [InlineData("struct Note\n    public let n: i32 = 1\nfunc same<s/T>(k: s/T, a: ref/(s/Note, i32), b: ref/(s/Note, i32)) -> bool\n    s is owner or ref\n    return a == b", "UnsatisfiedConstraint_Kd 5:12")]
     [InlineData("func same<s/T>(a: ref/[2 of s/T], b: ref/[2 of s/T]) -> bool\n    s is owner or ref\n    T is Equatable\n    return a == b", "UnsatisfiedConstraint_Kd 4:12")]
-    [InlineData("func same<U is s{o}/T and not Equatable, s/T>(k: s{origin o}/T, a: (U, i32), b: (U, i32)) -> bool\n    s is owner or ref\n    T is Equatable\n    return a == b", "InvalidConstraint_Kd 1:6")]
+    [InlineData("func same<U is s{o}/T and not Equatable, s/T> {origin o} (k: s{o}/T, a: (U, i32), b: (U, i32)) -> bool\n    s is owner or ref\n    T is Equatable\n    return a == b", "InvalidConstraint_Kd 1:6")]
     public void ASafeReferenceLayerForwardsItsReferentsComparison(string source, string records)
     {
         source += "\npublic func main() => ()\n";
@@ -412,10 +412,10 @@ public class ComparisonCompositionTest
                 s is owner or ref
                 T is Comparable
                 return list[0] < list[1]
-            func lentAs<U is s{o}/f64 and Equatable, s/T>(k: s{origin o}/T, a: (U, i32), b: (U, i32)) -> bool
+            func lentAs<U is s{o}/f64 and Equatable, s/T> {origin o} (k: s{o}/T, a: (U, i32), b: (U, i32)) -> bool
                 s is owner or ref
                 return a == b
-            func lend(k: ref{origin q}/i32, r: ref{q}/f64) => Console.writeLine("\(lentAs(k, (r, 1), (r, 1)))")
+            func lend {origin q} (k: ref{q}/i32, r: ref{q}/f64) => Console.writeLine("\(lentAs(k, (r, 1), (r, 1)))")
             func heldAs<U is s/f64 and Equatable, s/T>(k: s/T, a: (U, i32), b: (U, i32)) -> bool
                 s is owner or rc
                 return a == b

@@ -172,13 +172,13 @@ public partial class OriginRelationDiagnosticTest
         => AssertRecords(form, body, records, null);
 
     // SPEC 15.3.7 "Compatibility", 15.4.4, 15.6.1: in a whole-contract comparison an Origin that the implementation quantifies is solved (t4-short, the text's example:
-    // p for each), and so is a local's own on the required side, which its annotation declares (t4-long; t4-two: two of them), never judged from premises. One
+    // p for each), and so is a region of the body on the required side (t4-long; t4-two: two of them), never judged from premises. One
     // that the required side quantifies is rigid (each-long, each-two), and fixed Origins are compared (t4-fixed: q outlives p is not proven).
     [Theory]
     [InlineData("guard", "t4-short", "func use(p: ref/i32) -> i32\n    let h = func [] (o: Option<ref/i32>) -> i32 => 0\n    let k: (Option<ref{p}/i32>) -> i32 = h@move\n    return 0\n", "")]
-    [InlineData("guard", "t4-long", "func use(p: ref/i32) -> i32\n    let f = func [] (o: Option<ref{p}/i32>) -> i32 => 0\n    let g: (Option<ref{origin k}/i32>) -> i32 = f@move\n    return 0\n", "")]
+    [InlineData("guard", "t4-long", "func use(p: ref/i32) -> i32\n    let f = func [] (o: Option<ref{p}/i32>) -> i32 => 0\n    var kSlot: Option<Ink{origin k}> = .None\n    let g: (Option<ref{k}/i32>) -> i32 = f@move\n    return 0\n" + LocalOriginClauseTest.InkType, "")]
     [InlineData("guard", "each-long", "func use(p: ref/i32) -> i32\n    let f = func [] (o: Option<ref{p}/i32>) -> i32 => 0\n    let g: (Option<ref/i32>) -> i32 = f@move\n    return 0\n", "UnprovenOriginContract_Kd: let g: (Option<ref/i32>) -> i32 = f@move")]
-    [InlineData("guard", "t4-two", "func use(p: ref/i32, q: ref/i32) -> i32\n    let f = func [] (o: Option<ref{p}/i32>, r: Option<ref{q}/i32>) -> i32 => 0\n    let g: (Option<ref{origin k}/i32>, Option<ref{origin j}/i32>) -> i32 = f@move\n    return 0\n", "")]
+    [InlineData("guard", "t4-two", "func use(p: ref/i32, q: ref/i32) -> i32\n    let f = func [] (o: Option<ref{p}/i32>, r: Option<ref{q}/i32>) -> i32 => 0\n    var kSlot: Option<Ink{origin k}> = .None\n    var jSlot: Option<Ink{origin j}> = .None\n    let g: (Option<ref{k}/i32>, Option<ref{j}/i32>) -> i32 = f@move\n    return 0\n" + LocalOriginClauseTest.InkType, "")]
     [InlineData("guard", "each-two", "func use(p: ref/i32, q: ref/i32) -> i32\n    let f = func [] (o: Option<ref{p}/i32>, r: Option<ref{q}/i32>) -> i32 => 0\n    let g: (Option<ref/i32>, Option<ref/i32>) -> i32 = f@move\n    return 0\n", "UnprovenOriginContract_Kd: let g: (Option<ref/i32>, Option<ref/i32>) -> i32 = f@move")]
     [InlineData("guard", "t4-fixed", "func use(p: ref/i32, q: ref/i32) -> i32\n    let s: (Option<ref{q}/i32>) -> i32 = func [] (o: Option<ref{p}/i32>) -> i32 => 0\n    return 0\n", "UnprovenOriginContract_Kd: let s: (Option<ref{q}/i32>) -> i32 = func [] (o: Option<ref{p}/i32>) -> i32 => 0")]
     public void AnOriginOfEitherSideIsSolvedInAContractComparison(string unit, string form, string program, string records)

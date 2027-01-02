@@ -77,23 +77,6 @@ public sealed class TypeSemanticsKoto : TypeKoto
     /// <summary>Gets a value indicating whether this layer writes any Origin annotation.</summary>
     internal bool HasOrigin => this.OriginEntries is not null;
 
-    /// <summary>Gets the name of the first Origin that the list declares, or null.</summary>
-    internal string? DeclaredOrigin
-    {
-        get
-        {
-            foreach (var entry in this.OriginEntries?.Items ?? [])
-            {
-                if (entry is { Kind: OriginEntryKind.Declaration, Value: IdentifierNameKoto name })
-                {
-                    return name.IdentifierName;
-                }
-            }
-
-            return null;
-        }
-    }
-
     internal SourceSpan BorrowOriginSpan => this.OriginEntries?.Span ?? default;
 
     internal bool IsTransparentWrapper => this.isTransparentWrapper;

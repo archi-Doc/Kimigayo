@@ -79,7 +79,21 @@ For example, `iterateUniq` need not yield exclusive references. Failure-related 
   `=> item` on the header's ending line or an indented block
   ([SPEC §2.1](spec/02-source-and-lexical-structure.md#21-source-text-and-lines)).
 - `[Kimi]` Use `=>` for a short, single-item body that fits on one line. Otherwise use a block.
-- `[Kimi]` A header longer than 120 columns has one generic parameter on a line.
+- `[Kimi]` A header longer than 120 columns has one generic parameter on a line, its requirement with it and a comma behind
+  each. The closing `>` starts the next line at the header's indentation and takes the rest of the signature with it, an
+  Origin header first:
+
+  ```kimi
+  /// - safety: `storage` refers to `length` initialized, readable elements while `s` lives.
+  unsafe func findFirst<
+      T,
+      F is Callable<(ref/T) -> bool>,
+  > {origin s} (storage: raw/T, length: isize, matching: ref/F) -> Option<ref{s}/T>
+      let values: Slice<T>{s} = unsafe => Raw.slice(storage, length)
+      for value in values
+          if matching(value) => return .Some(value)
+      return .None
+  ```
 - `[Kimi]` Write the task slot and the task argument `task;` with no space before the `;` and one space after it
   when an item follows on the same line: `(task;)`, `(task; url: ref/Url)`, `fetch(task; url)`
   ([SPEC §24.2.1](spec/24-suspension-and-asynchronous-tasks.md#2421-form)).
@@ -281,8 +295,8 @@ during the call; take ownership when storing, returning or consuming them.
 values that can be lent exclusively. Stored callbacks use the constraint needed for later calls.
 
 `[Kimi]` Receive the children of task operations by the same intent. A child called once is consumed,
-`child: F` with `F is Callable<owner, (task;) -> R>`, as in `Async.join`; a child called concurrently is shared,
-`child: ref/F` with `F is Callable<(task; T) -> ()>`, as in `Async.each`
+`child: F` with `<F is Callable<owner, (task;) -> R>>`, as in `Async.join`; a child called concurrently is shared,
+`child: ref/F` with `<F is Callable<(task; T) -> ()>>`, as in `Async.each`
 ([SPEC §22.3.1](spec/22-core-execution-and-foreign-functions.md#2231-declarations)).
 
 `[Language]` Concrete Callable use creates no erased container, but guarantees neither monomorphization

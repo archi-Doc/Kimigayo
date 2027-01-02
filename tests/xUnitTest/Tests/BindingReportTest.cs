@@ -390,7 +390,7 @@ public sealed class BindingReportTest
     [InlineData("let entries = [1: true, +1: false]", "DuplicateDictionaryKey_Kd", true)]
     [InlineData("let l = Loan.init(5)", "InvalidTypeFormation_Kd", true)]
     [InlineData("func f<s/T, q/U>(p: ref/i32) -> i32\n    return 0\n", "OwnershipCaseLimit_Kd", true)]
-    [InlineData("struct Holder {origin a}\n    public let item: ref{a}/i32\n\n    public init(item: ref{a}/i32) => self.item = item\n\n    public func peek(self: ref/Self) -> i32 => self.item@follow\nfunc run(h: ref/Holder{origin x}) -> i32\n    let g: ref/Holder{origin x} = h\n    return g.peek()\n", "DuplicateBinding_Kd", true)]
+    [InlineData("struct Holder {origin a}\n    public let item: ref{a}/i32\n\n    public init(item: ref{a}/i32) => self.item = item\n\n    public func peek(self: ref/Self) -> i32 => self.item@follow\nfunc run {origin x} (h: ref{x}/Holder{x}) -> i32\n    let g: ref/Holder{origin x} = h\n    return g.peek()\n", "DuplicateBinding_Kd", true)]
     [InlineData("func f(pairs: ref/[2 of i32]) -> ()\n    for (a, b) in pairs => ()\n", "TypeMismatch_Kd", true)]
     [InlineData("enum E\n    let x: i32\n", "InvalidTypeFormation_Kd", true)]
     [InlineData("struct S {origin a, origin a}\n    public init() => ()\n", "DuplicateBinding_Kd", true)]

@@ -16,7 +16,7 @@ public class CallableSignatureInferenceTest(ITestOutputHelper output)
 
     private const string Pick = "func pick(n: ref/i32) -> ref/i32 => n\n";
 
-    private const string FixedMake = "func make<T>(v: ref{origin x}/i32, action: (ref{x}/i32) -> T) -> T => action(v)\n";
+    private const string FixedMake = "func make<T>(v: ref/i32, action: (ref{v}/i32) -> T) -> T => action(v)\n";
 
     private const string MixedMake = "func make<T> {origin x} (v: ref{x}/i32, action: (ref{x}/i32, ref/i32) -> T) -> i32 => 1\nfunc run()\n    let n: i32 = 6\n";
 
