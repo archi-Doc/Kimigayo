@@ -567,8 +567,9 @@ Searches use the equality mapping of [§12.4.3](12-expressions.md#1243-dictionar
 | `insertOrReplace(key: K, value: V) -> Option<V>` | Append; `None` | Keep the stored key; `Some(old value)` |
 | `remove(key: ref/K) -> Option<(K, V)>` | `None` | The stored entry |
 | `tryGet(self: ref/Self, key: ref/K) -> Option<ref{self}/V>` | `None` | Shared reference to the value |
+| `tryGetUniq(self: uniq/Self, key: ref/K) -> Option<uniq{self}/V>` | `None` | Exclusive reference to the value |
 
-Both arguments are acquired before lookup. `insertOrReplace` destroys the unused input key after storing. No operation mutates a stored key, and `tryGet` never copies a value; its result Loans the whole Dictionary but not the key. A re-added key appends a new position. `clear` destroys all entries ([§4.9.7](#497-failure-and-destruction-order)).
+Both arguments are acquired before lookup. `insertOrReplace` destroys the unused input key after storing. No operation mutates a stored key, and `tryGet` and `tryGetUniq` never copy a value; their results Loan the whole Dictionary but not the key. A re-added key appends a new position. `clear` destroys all entries ([§4.9.7](#497-failure-and-destruction-order)).
 
 `map[key]` selects the value Place of an existing key ([§4.7.1](#471-index-expression-resolution)); absence Aborts. `map[key] = value` acquires the right-hand side, evaluates receiver and key, searches with shared access, then destroys the old value and places the new one. Throughout, the Dictionary cannot be restructured, moved or destroyed, all Loans, including the key's borrow, are checked before writing, and replacement is rejected if destroying the old value would invalidate a dependency of the right-hand side. Compound assignment searches once.
 
@@ -599,7 +600,7 @@ The exclusive receiver is reserved before later arguments and activated at entry
 | Array `sort(by:)` | Calls of `by`; destruction of `by` |
 | Slice `contains`, `firstIndex(of:)` | `T` equality |
 | Slice `firstIndexWhere` | Calls of `predicate`; destruction of `predicate` |
-| Dictionary `tryGet` / `tryInsert` / `remove` and indexing (`index`, `indexUniq`) | `K` equality |
+| Dictionary `tryGet` / `tryGetUniq` / `tryInsert` / `remove` and indexing (`index`, `indexUniq`) | `K` equality |
 | Dictionary `insertOrReplace` | `K` equality and destruction of the unused input `K` |
 | Dictionary indexed replacement | `K` equality and destruction of the old `V` |
 | Dictionary `clear`, destruction and owning-iterator destruction | Destruction of `V` and `K` |

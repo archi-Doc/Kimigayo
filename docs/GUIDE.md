@@ -43,9 +43,11 @@ public func main()
   uninitialized, never zero-filled. An omitted Type needs an initializer. Parameters are immutable bindings.
 - Integers: `i8/i16/i32/i64/i128/isize`, `u8/u16/u32/u64/u128/usize`; floats: `f32/f64`; also `bool`, `char`,
   UTF-8 `string`, Unit `()`. Unconstrained integer/float literals default to `i32`/`f64`.
-- A `string` has `==`, `<` and interpolation, but no members and no index. Read it as bytes:
-  `Text.utf8(text).bytes()` is a `Slice<u8>`, `bytes.firstIndex(of: 44)` finds a comma, and
-  `Text.validateUtf8(bytes[..3])` makes text of a part. No function splits, trims or parses text.
+- A `string` has `==`, `<` and interpolation, but no members and no index. Its view `Text.utf8(text)` has members:
+  `view.split(at: ",")` is an `Array` of views, `part.trimmed()` has no white space at its ends, and
+  `part.tryParse<i64>()` is an `Option<i64>`; in `for part in parts` over a list that you keep, write
+  `part@follow.trimmed()`. Compare views with views, `part == Text.utf8("add")`. They borrow the text: keep it in a
+  local. `Text.join(parts[..], with: ", ")` makes one `string` of a list. `view.bytes()` is a `Slice<u8>`.
 - Established numeric Types never mix implicitly. Convert with `x@i64`; integer range checks and invalid
   float-to-integer conversions Abort. Integer arithmetic is checked; division truncates toward zero.
 - `Wrapping<u32>` is a distinct Type whose arithmetic wraps modulo 2ᴺ; enter and leave it with `x@Wrapping<u32>`
@@ -219,7 +221,9 @@ func detailOf<T is Describe>(value: ref/T) -> T.(Describe).Detail
   every one, `M.(Cell).Guard{_} is Slot<E>`. With the first, `m` stays borrowed as long as `M` may be used.
   Conditional conformance: `Self is Copy when T is Copy`. Contract refinement: `contract C: A, B`.
 - `==` on your own struct/enum needs `Self is Equatable` and `equals(self, other: ref/Self) -> bool`; `<` also needs
-  `Self is Comparable` and `compare(self, other: ref/Self) -> i32`. Nothing is derived. `+` on a
+  `Self is Comparable` and `compare(self, other: ref/Self) -> i32`. Nothing is derived. `Comparison.compare(a, b)`
+  gives the `i32` for two values of any Comparable Type, in a `compare` of your own or in `values.sort(by: func (a, b)
+  => Comparison.compare(a.name, b.name))`. `+` on a
   `Vec2` needs `Self is Addable<Vec2>` and its function `added`; the other arithmetic operators have such Contracts
   too ([§13.3.3](spec/13-operators-and-assignment.md#1333-arithmetic-contracts)).
 - Supply all explicit generic arguments or omit the list, also at a constructor: `Box.init(1)` makes a `Box<i32>`.
@@ -291,7 +295,8 @@ struct View<T> {origin source}
 - Dictionaries use `[key: value]` or typed `[:]`; keys require stable Equatable equality; a duplicate key in a
   literal is an error or Aborts. Iteration is insertion-ordered; `for (key, value) in map@uniq` gives a shared key
   and exclusive value. `map[key]` and `map[key] = value` need an existing key and Abort without it: look up with
-  `tryGet`, add with `tryInsert` or `insertOrReplace`. Check LIBRARY for exact signatures and outcomes.
+  `tryGet`, change in place with `tryGetUniq` (`if map.tryGetUniq(key) as value => value@follow += 1`), add with
+  `tryInsert` or `insertOrReplace`. Check LIBRARY for exact signatures and outcomes.
 
 ## 8. Failure and cleanup
 
