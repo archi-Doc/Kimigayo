@@ -25,7 +25,7 @@ public sealed partial class WrittenNamesTest
     private const string Windows = "x86_64-pc-windows-msvc";
 
     // What the lexer reads as a Name and the grammar as a word at its place (SPEC F.3.2), beside those of the Semantics.
-    private static readonly string[] Words = ["confined", "effect", "length", "of", "open", "origin", "outlives", "override", "specialize", "virtual", "when"];
+    private static readonly string[] Words = ["confined", "effect", "label", "length", "noinit", "of", "open", "origin", "outlives", "override", "specialize", "to", "virtual", "when"];
 
     // SPEC 6.1, 6.2, 6.3, 7.2, 9.5: declarations, their members and the uses in bodies; a local that shadows; one Name as a Field and a parameter.
     [Fact]
@@ -460,33 +460,27 @@ public sealed partial class WrittenNamesTest
                 return 1
             """));
 
-    // SPEC 4.3.1, 13.8, F.3.2: `_` leaves something out, and a word behind `$` is the compiler's: neither is a Name, in a Test unit too.
+    // SPEC 4.3.1, 13.8, F.3.2: `_` leaves something out, and a word behind `$` is the compiler's: neither is a Name, in a Test unit too. What such a call takes is.
     [Fact]
     public void AHoleAndAWordBehindADollarSignAreNoNames()
-    {
-        const string text = """
-            func check<F is Callable<uniq, (i32) -> i32>>(f: uniq/F) -> i32
-                let grid: [_ of [2 of _]] = [[1, 2], [3, 4]]
-                require grid[0][1] > 0 else => $abort("none")
-                var text = Text.heap(0)
-                var writer = Text.writer(text@uniq)
-                match $tryWrite(writer@uniq, "n = \(grid[1][0]);")
-                    .Ok(_) => ()
-                    .Err(_) => ()
-                return f(grid[0][0])
-            #Test
-            func checks()
-                var f = func (n: i32) -> i32 => n
-                $expect(check(f@uniq) == 1, message: "one")
-                $require(f(2) == 2)
-
-            """;
-        var c = Create(true, text.Replace("\r\n", "\n", StringComparison.Ordinal));
-        Assert.Empty(c.Binding.Issues);
-        Assert.Equal(
-            ["Callable", "Err", "F", "Ok", "Text", "check", "checks", "f", "grid", "heap", "n", "text", "writer"],
-            HoverBuilder.Open(c).Written.Names.Select(x => c.Kotonoha.SourceDocuments.First().SourceText.Substring(x.Place.Name.Start, x.Place.Name.Length)).Distinct().Order(StringComparer.Ordinal));
-    }
+        => Assert.Empty(Differences(
+            true,
+            [
+                """
+                func ⟦1 check⟧<⟦2 F⟧ is ⟨* Callable⟩<uniq, (i32) -> i32>>(⟦3 f⟧: uniq/⟨2 F⟩) -> i32
+                    let ⟦4 grid⟧: [_ of [2 of _]] = [[1, 2], [3, 4]]
+                    require ⟨4 grid⟩[0][1] > 0 else => $abort("none")
+                    return ⟨3 f⟩(⟨4 grid⟩[0][0])
+                func ⟦5 put⟧(⟦6 n⟧: i32, ⟦7 writer⟧: uniq/⟨* Utf8Writer⟩) -> ⟨* Result⟩<(), ⟨* BufferFull⟩> => $tryWrite(⟨7 writer⟩, "n = \(⟨6 n⟩);")
+                #Test
+                func ⟦8 checks⟧()
+                    var ⟦9 f⟧ = func (⟦10 n⟧: i32) -> i32 => ⟨10 n⟩
+                    let ⟦11 fine⟧ = ⟨1 check⟩(⟨9 f⟩@uniq) == 1
+                    $expect(⟨11 fine⟩, message: "one")
+                    $require(⟨11 fine⟩)
+                """,
+            ],
+            tests: true));
 
     // SPEC 12.4.2, 13.6, 14.10.1: a Name in an interpolated text, in a text within it too, and the one that `as` declares.
     [Fact]
@@ -700,7 +694,7 @@ public sealed partial class WrittenNamesTest
     {
         var wrong = new StringBuilder();
         var (asked, read) = (0, 0);
-        var texts = Directory.GetFiles(Path.Combine(Repository.Root, "docs", "examples"), "*.kimi").Select(static x => (Name: Path.GetFileName(x), Source: File.ReadAllText(x)))
+        var texts = Directory.GetFiles(Path.Combine(Repository.Root, "docs", "examples"), "*.kimi", SearchOption.AllDirectories).Select(static x => (Name: Path.GetFileName(x), Source: File.ReadAllText(x)))
             .Concat(DiagnosticCorpus.SpecBlocks.Select(static x => (x.Name, x.Source)));
         foreach (var (name, source) in texts)
         {
@@ -786,7 +780,7 @@ public sealed partial class WrittenNamesTest
 
     private static IEnumerable<string> DifferencesBesideErrors(params string[] marked) => Differences(false, marked);
 
-    private static IEnumerable<string> Differences(bool accepted, string[] marked)
+    private static IEnumerable<string> Differences(bool accepted, string[] marked, bool tests = false)
     {
         var texts = new string[marked.Length];
         var expected = new SortedDictionary<(int File, int Start), (string Name, string Means)>();
@@ -813,7 +807,7 @@ public sealed partial class WrittenNamesTest
                 }) + "\n";
         }
 
-        var c = Create(false, texts);
+        var c = Create(tests, texts);
         Assert.True(accepted == (c.Binding.Issues.Count == 0 && !c.Diagnostics.HasErrors), string.Join('\n', c.Binding.Issues));
         var written = HoverBuilder.Open(c).Written;
         var actual = new SortedDictionary<(int File, int Start), (string Name, string Means)>();

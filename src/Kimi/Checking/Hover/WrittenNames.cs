@@ -298,8 +298,8 @@ internal sealed class WrittenNames
 
     private void Walk(Koto node)
     {
-        // A word behind `$` is the compiler's.
-        if (TokenOf(node) is { } name && (node.Parent as InvocationKoto ?? node).Parent is not MacroKoto && this.DocumentOf(name.Source) is { } document)
+        // A word behind `$` is the compiler's, what is written in its call is not.
+        if (TokenOf(node) is { } name && (CallOf(node) ?? node).Parent is not MacroKoto && this.DocumentOf(name.Source) is { } document)
         {
             this.Name(node, new(document, name.Span), name.Text);
         }
