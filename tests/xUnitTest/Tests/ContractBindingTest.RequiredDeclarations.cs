@@ -83,7 +83,7 @@ public partial class ContractBindingTest
     }
 
     // No declaration where a Name of it would be another one in the conforming Type, or none: a slot, an input or a nested Type takes it, the program's own Result hides the library's, a
-    // clause names a Contract beside the requirement's; nor where the function is a base's, and for several candidates.
+    // clause names a Contract beside the requirement's; nor where a base has the Name, and for several candidates.
     [Theory]
     [InlineData("contract Foldable\n    associate Item\n    func fold<T>(self: ref/Self, start: T, last: ref/Self.Item) -> T\nstruct Shelf<T>\n    Self is Foldable\n    associate Foldable.Item is T\n")]
     [InlineData("struct T\ncontract Foldable<K>\n    func fold<T>(self: ref/Self, start: T, last: ref/K) -> T\nstruct Shelf\n    Self is Foldable<T>\n")]
@@ -92,6 +92,7 @@ public partial class ContractBindingTest
     [InlineData("contract Loader<K>\n    func load(self: ref/Self) -> K\nstruct Result\nstruct Disk\n    Self is Loader<Kimi.Result<i32, string>>\n")]
     [InlineData(Net + "Sink\n        func put<T is Sized>(self, packet: ref/T) -> bool\nstruct Log\n    Self is Net.Sink\n")]
     [InlineData("contract Named\n    func name(self: ref/Self) -> string\nopen struct Animal\n    public init() => ()\n    public func name(self: ref/Self) -> i32 => 1\nstruct Dog: Animal\n    Self is Named\n    public init(): base() => ()\n")]
+    [InlineData("open struct Animal\n    public init() => ()\n    public func equals(self: ref/Self, other: ref/Self) -> bool => true\nstruct Dog: Animal\n    Self is Equatable\n    public init(): base() => ()\n")]
     [InlineData("contract C\n    func one(self: ref/Self, x: i32) -> i32\nstruct S<T>\n    Self is C when T is i32\n    public func one(self: ref/Self, x: i32) -> i32 => 1\n    public func one(self: ref/Self, x: T) -> i32 => 2\n")]
     public void ADeclarationThatWouldSayAnotherThingIsNotGiven(string source)
     {

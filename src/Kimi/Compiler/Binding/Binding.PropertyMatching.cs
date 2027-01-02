@@ -34,10 +34,10 @@ public sealed partial class Binding
 
     // SPEC 11.9.1, 8.6.3 (R7-C2e2 e2-5b): a property requirement's implementation: its selection and headers are formation reads, its
     // conditions and operations one evidence (BeginEvidence) conjoined to the end, which supplies none where it read a held part.
-    private ConstraintProof VerifyPropertyRequirement(BoundConformancePath conformance, BoundProperty requirement, BoundType self, BindingScope scope, out MemberSelection selection, MemberSelection? retained = null)
+    private ConstraintProof VerifyPropertyRequirement(BoundConformancePath conformance, BoundProperty requirement, BoundType self, BindingScope scope, MemberSelection? retained = null)
     {
         this.BindHeader(requirement.Symbol);
-        selection = retained ?? this.LookupMember(self, requirement.Symbol.Name, scope, LookupRole.Value, self);
+        var selection = retained ?? this.LookupMember(self, requirement.Symbol.Name, scope, LookupRole.Value, self);
         if (selection.Pending)
         {
             return ConstraintProof.Unknown; // An early Unknown (R2.1): every later part reads the selection.

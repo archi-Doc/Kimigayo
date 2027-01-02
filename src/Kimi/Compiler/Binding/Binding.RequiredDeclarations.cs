@@ -16,13 +16,14 @@ namespace Kimi.Compiler;
 public sealed partial class Binding
 {
     // The requirement (Related, role 1) and, where its declaration can be written, the conforming Type (Instance, at the requirement) and each part that the Type cannot write as the
-    // Contract does, as the conformance has it (Instance, at the part).
+    // Contract does, as the conformance has it (Instance, at the part). A Type whose base has the Name can declare none (SPEC 6.2.2).
     private ProblemFact[] RequiredFacts(Koto requirement, BoundConformancePath conformance)
     {
         ProblemFact related = new(ProblemFactKind.Related, this.FactSite(requirement), 1);
         var parts = new RequiredParts(this, requirement, conformance);
         requirement.VisitChildren(parts);
-        return parts.Writable ? [related, new(ProblemFactKind.Instance, related.Site, this.report.Keep(parts.Self)), .. parts.Given] : [related];
+        var found = this.FindMember(parts.Self, HirTables.Symbol(requirement)!.Name, conformance.Scope, LookupRole.Value, parts.Self);
+        return parts.Writable && !found.Ambiguous && (found.Member is null || found.Layers == 0) ? [related, new(ProblemFactKind.Instance, related.Site, this.report.Keep(parts.Self)), .. parts.Given] : [related];
     }
 
     // The declaration of those facts, or null: whole, its clauses and accessors on lines below it. No effect clause is in it: an implementation states none (SPEC 8.11.1).
