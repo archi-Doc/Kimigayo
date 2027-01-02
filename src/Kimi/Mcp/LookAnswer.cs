@@ -40,7 +40,7 @@ internal sealed record ModuleItem(string Name, bool? ForTests, int? Count = null
 internal sealed record TestItem(string Name, string File, int Line, string? CaseId);
 
 /// <summary>The answer of <c>look</c>, whole or a part of it (<see cref="AnswerPage"/>); <c>look.output.schema.json</c> describes its members. A member that is null is left
-/// out.</summary>
+/// out. One on the library where no project is has the folder in place of a number, a state, a project and <c>Debug</c>.</summary>
 internal sealed record LookAnswer
 {
     public AnswerPart? Part { get; init; }
@@ -49,15 +49,18 @@ internal sealed record LookAnswer
     public bool Checked { get; init; }
 
     /// <summary>Gets the number, which it has once it is whole.</summary>
-    public int Answer { get; init; }
+    public int? Answer { get; init; }
 
-    public required CheckedState State { get; init; }
+    public CheckedState? State { get; init; }
 
-    public required string Project { get; init; }
+    public string? Project { get; init; }
+
+    /// <summary>Gets the folder in which no project was found.</summary>
+    public string? NoProjectIn { get; init; }
 
     public string? Target { get; init; }
 
-    public required bool Debug { get; init; }
+    public bool? Debug { get; init; }
 
     public StateName[]? Released { get; init; }
 

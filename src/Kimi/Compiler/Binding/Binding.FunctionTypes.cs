@@ -152,7 +152,10 @@ public sealed partial class Binding
 
     // SPEC 7.7.4: an erasure's receiver condition, its source's minimum receiver Shared (ClosureDef.Receiver, classified with its body);
     // an Item, or a Closure with no signature, has none.
-    private static bool SharedReceiver(BoundType actual) => (ClosureDef.Of(actual)?.Receiver ?? SemanticsKind.Ref) == SemanticsKind.Ref;
+    private static bool SharedReceiver(BoundType actual) => MinimumReceiver(actual) == SemanticsKind.Ref;
+
+    // The mode in which a callable of the Type `callable` is called: a Closure's own; a value that is no Closure is called in shared mode, as a nested Function Type is.
+    private static SemanticsKind MinimumReceiver(BoundType callable) => ClosureDef.Of(callable)?.Receiver ?? SemanticsKind.Ref;
 
     // SPEC 7.7.4, 17.3: the plan of a try at `use` whose failure path erases its error (ErrorFit (Move, Erasure)), a failure value with
     // no node. The failure path's own check judges that erasure with FailureType withheld, published once it passes (CheckErrorFit at
@@ -167,8 +170,8 @@ public sealed partial class Binding
     // implementation signature (it solves the implementation's Origins itself): every proof, its solve's too, assumes the required
     // signature's own well-formedness (the owner's (a)), and `rows` is the sink of the reader that builds it (CallableInstance.Rows; null: a
     // region conjunct is not proven).
-    private CallableInstance ContractComparison(BoundType required, Koto use, List<BindingObligation>? rows, BoundType? actual = null)
-        => new(this.OpenedSignature(this.CallableContractType(required, this.ConstraintScope(use)), null), required.Binder, null) { Rows = rows, Supplies = this.Supplies(required, rows, actual) };
+    private CallableInstance ContractComparison(BoundType required, Koto use, List<BindingObligation>? rows, SemanticsKind receiver = SemanticsKind.Ref)
+        => new(this.OpenedSignature(this.CallableContractType(required, this.ConstraintScope(use)), null), required.Binder, null) { Rows = rows, Supplies = this.Supplies(required, rows, receiver) };
 
     // SPEC 7.7.4: a concrete Closure or Function Item converts to an expected common Function Type when its minimum receiver is Shared, its
     // contract fits under its conditions (DefinitionContractFits), its environment is Owned and its result contract does not

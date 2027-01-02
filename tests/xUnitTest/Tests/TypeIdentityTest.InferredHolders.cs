@@ -162,7 +162,7 @@ public partial class TypeIdentityTest
         => CompilationTestHelper.AssertRecordsAtLines(does, Making("F is Callable<() -> ref{x}/i32> and Callable<() -> ref{y}/i32> and Copy", body), string.Empty);
 
     [Theory]
-    [InlineData("short", "UnprovenConstraint_Kd: var m = Eater.init(f@move, e)")]
+    [InlineData("short", "UnprovenOriginRelation_Kd: var m = Eater.init(f@move, e)")]
     [InlineData("e", "")]
     public void AnEaterTakesNoShorterNumber(string number, string record)
         => CompilationTestHelper.AssertRecordsAtLines(number, Making("F is Callable<(ref{static}/i32) -> ()>", "    var m = Eater.init(f@move, e)\n    m.last = " + number + "\n"), record);

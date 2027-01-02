@@ -52,9 +52,19 @@ internal sealed class StepHost(string folder) : ExecutionHost(folder)
     /// <returns>The step.</returns>
     public async Task<Step> At(string name)
     {
-        var step = await this.reached.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(LspTestClient.Patience);
+        var step = await this.Next();
         Assert.Equal(name, step.Name);
         return step;
+    }
+
+    /// <summary>Waits for two steps of two runs, of which either may come first.</summary>
+    /// <param name="one">The name of the one.</param>
+    /// <param name="other">The name of the other.</param>
+    /// <returns>The steps.</returns>
+    public async Task<(Step One, Step Other)> Both(string one, string other)
+    {
+        Step[] steps = [await this.Next(), await this.Next()];
+        return (Assert.Single(steps, x => x.Name == one), Assert.Single(steps, x => x.Name == other));
     }
 
     /// <summary>Waits for steps, one after another, and lets each go.</summary>
@@ -136,6 +146,8 @@ internal sealed class StepHost(string folder) : ExecutionHost(folder)
     }
 
     private static TestOutcome[] Chosen(TestCatalog catalog, TestChoice choice) => [.. TestRun.Choose(catalog, choice).Where(static x => x.Selected)];
+
+    private async Task<Step> Next() => await this.reached.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(LspTestClient.Patience);
 
     private string Folder(string kind) => Directory.CreateDirectory(Path.Combine(this.folder, kind + Interlocked.Increment(ref this.made))).FullName;
 
