@@ -47,15 +47,15 @@ public sealed partial class Binding
             return this.InternConstraint(new(constraint.Kind, left: this.SubstituteConstraint(constraint.Left!, substitution, incomplete), right: this.SubstituteConstraint(constraint.Right!, substitution, incomplete)));
         }
 
+        // SPEC 8.5.4: a clause for every Origin stands beside what the slots are given, but where the substitution is a family's own, whose parameters it gives.
+        if (constraint.Subject is { } family && this.IsFamilyPattern(family) && this.AssociatedParameters(substitution.Binder).Length == 0)
+        {
+            constraint = this.ClauseOver(constraint, substitution);
+        }
+
         if (constraint.Subject is null)
         {
             return constraint;
-        }
-
-        // SPEC 8.5.4: but where the substitution is a family's own, whose parameters it gives.
-        if (this.IsFamilyPattern(constraint.Subject) && this.AssociatedParameters(substitution.Binder).Length == 0)
-        {
-            constraint = this.ClauseOver(constraint, substitution);
         }
 
         // SPEC 10.8, 8.1.1 (PLAN G2793): `s is C` checks the pair's Semantics projection, which needs its binder alone, so while the pair's

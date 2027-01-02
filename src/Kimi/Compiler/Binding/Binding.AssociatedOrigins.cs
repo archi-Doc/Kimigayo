@@ -101,8 +101,9 @@ public sealed partial class Binding
         var depth = 0;
         foreach (var origin in named)
         {
-            depth = Math.Max(depth, origin.Kind == OriginKind.Intersection ? FamilyDepth((BoundOrigin[])origin.Operands, family, count)
-                : origin.Kind == OriginKind.Parameter && ReferenceEquals(origin.Binder, family) ? (origin.Slot / count) + 1 : 0);
+            var at = origin.Kind == OriginKind.Intersection ? FamilyDepth((BoundOrigin[])origin.Operands, family, count)
+                : origin.Kind == OriginKind.Parameter && ReferenceEquals(origin.Binder, family) ? (origin.Slot / count) + 1 : 0;
+            depth = Math.Max(depth, at);
         }
 
         return depth;
