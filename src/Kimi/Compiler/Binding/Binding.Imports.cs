@@ -10,7 +10,8 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    private BindingSymbol? AccessibleImport(BindingSymbol head, BindingScope scope)
+    // SPEC 9.5.1, 6.3.2, 9.4.3: the first declaration of a chain that the use may access, where an import's, a construction's or a base call's group begins; null where all are closed.
+    private BindingSymbol? FirstAccessible(BindingSymbol head, BindingScope scope)
     {
         for (var candidate = head; candidate is not null; candidate = candidate.Next)
         {
@@ -152,7 +153,7 @@ public sealed partial class Binding
     // conflict check, Cases and members needing a receiver too (9.2: the Value role admits all value declarations).
     private void AddImport(ref ValueImports stage, BindingScope? target, in AliasImport alias, string name, BindingScope scope, Koto use)
     {
-        if (target is null || !target.Values.TryGetValue(name, out var candidate) || this.AccessibleImport(candidate, scope) is not { } accessible)
+        if (target is null || !target.Values.TryGetValue(name, out var candidate) || this.FirstAccessible(candidate, scope) is not { } accessible)
         {
             return;
         }
