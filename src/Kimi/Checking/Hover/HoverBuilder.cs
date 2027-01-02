@@ -36,7 +36,7 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
 
     internal static HoverSnapshot Create(Compilation compilation) => AtSite(compilation, () => Open(compilation.Semantics).Build());
 
-    /// <summary>The builder of a checked program, kept with its analysis for questions about one Name each (<see cref="Ask"/>).</summary>
+    /// <summary>The builder of a checked program, kept with its analysis for questions about one Name each (<see cref="Ask(WrittenName)"/>).</summary>
     /// <param name="compilation">The checked program.</param>
     /// <returns>The builder.</returns>
     internal static HoverBuilder Open(Compilation compilation) => AtSite(compilation, () =>

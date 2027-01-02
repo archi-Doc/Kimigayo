@@ -136,8 +136,7 @@ internal sealed class WrittenNames
         {
             BaseReferenceKoto => (node.Span, "base"),
             IdentifierNameKoto { IdentifierName: not "_", Parent: not AttributeKoto } identifier => (node.Span, identifier.IdentifierName),
-            TypeSemanticsKoto { Type: null, IsNamedType: true, BareOperation: null, Parent: not GenericsKoto { Parent: TypeSemanticsKoto { ConversionOperation: not null } } } type
-                => (new(node.Span.Start, type.Identifier.Length), type.Identifier),
+            TypeSemanticsKoto { Type: null, IsNamedType: true } type when !IsOperation(type) => (new(node.Span.Start, type.Identifier.Length), type.Identifier),
             TypeSemanticsKoto { Type: not null, IsTransparentWrapper: false, SemanticsKind: SemanticsKind.Parameter, SemanticsParameter: { } binder } => (new(node.Span.Start, binder.Length), binder),
             SyntaxFormKoto { Akind: KotoKind.ConstructorReference } constructor => (node.Span, constructor.Word),
             _ => default,
@@ -188,6 +187,11 @@ internal sealed class WrittenNames
 
     private static bool Spells(SourceDocument source, SourceSpan span, string? text)
         => span.Length != 0 && span.End <= source.SourceText.Length && source.AsSpan().Slice(span.Start, span.Length).SequenceEqual(text);
+
+    // Whether a word stands behind `@` as the operation, `x@move`, `x@swap(y)`, `x@wrap<T>`: a Type may be named like one.
+    private static bool IsOperation(TypeSemanticsKoto word)
+        => word.Parent is ConversionKoto or InvocationKoto ? word.BareOperation is not null
+            : word.Parent is GenericsKoto { Parent: TypeSemanticsKoto { ConversionOperation: not null } } conversion && ReferenceEquals(conversion.Identifier, word);
 
     private static bool InSelector(Koto? syntax)
     {

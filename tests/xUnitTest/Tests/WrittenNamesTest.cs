@@ -386,6 +386,21 @@ public sealed partial class WrittenNamesTest
                 return ⟨18 x⟩@move
             """));
 
+    // SPEC 13.5.1, 13.5.4: the word of an operation behind `@` is no Name; its Type arguments are, and so is a Type's Name that is spelled like such a word.
+    [Fact]
+    public void AWordBehindAnAtSignIsNoName()
+        => Assert.Empty(Differences(
+            """
+            struct ⟦1 swap⟧<⟦2 follow⟧>
+                public let ⟦3 move⟧: ⟨2 follow⟩
+                public ⟦4 init⟧(⟦5 move⟧: ⟨2 follow⟩) => ⟨4.self self⟩.⟨3 move⟩ = ⟨5 move⟩@move
+            func ⟦6 take⟧(⟦7 x⟧: ⟨1 swap⟩<i32>) -> ⟨1 swap⟩<i32> => ⟨7 x⟩@move
+            func ⟦8 bits⟧<⟦9 T⟧ is u32>() -> ⟨9 T⟩ => 1.5@f32@bits<⟨9 T⟩>
+            func ⟦10 turn⟧(⟦11 b⟧: ⟨1 swap⟩<i32>) -> ⟨1 swap⟩<i32>
+                var ⟦12 a⟧ = ⟨1 swap⟩<i32>.⟨4 init⟩(1)
+                return ⟨12 a⟩@exchange(⟨11 b⟩@move)
+            """));
+
     // Product and Test of one unit, each with its own source objects: the same declarations by module, place and word.
     [Fact]
     public void TwoUnitsAgreeOnADeclaration()
