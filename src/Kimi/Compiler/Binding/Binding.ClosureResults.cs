@@ -10,7 +10,7 @@
 //   value fitted to it in the Closure's body, so a left-out source is Refuted at the returned value, A5's record (R7-O1);
 //   CallResultOrigin, that call result atom, a per-call Origin which each call instantiates as its own call result region in the calling
 //   body (Binding.ValueCalls' P9, B1), and a fixed Origin as FixedResultOrigin's where no call gives it a meaning (PLAN G4188); FormBodyRows,
-//   what a literal's body asks of an Origin that the local declaration around the literal still infers, as a row of the body around (PublishedBound).
+//   what a literal's body asks of an Origin that the local declaration or the call around the literal still infers, as a row of the body around (PublishedBound).
 // - Inputs: the result Type with its own body's regions resolved (ResolveLocalResultOrigins), the classified receiver, the Closure's body and
 //   its result context's sources.
 // - Outputs: the published Type; the literal's one Origin parameter, which each call solves, where the fixed Origin is a per-call Origin by
@@ -247,7 +247,7 @@ public sealed partial class Binding
             : kept is null ? valueless : this.Meet(kept, valueless);
     }
 
-    // SPEC 15.8.2, 15.4.4, 15.3.4, 8.10 (PLAN G2269): what `row`, a fit that a literal's body made to its shorter end `omitted`, an Origin that the body
+    // SPEC 15.8.2, 15.4.4, 15.3.4, 8.10 (PLAN G2269, G4317): what `row`, a fit that a literal's body made to its shorter end `omitted`, an Origin that the body
     // being bound around the literal still infers (FormBodyRows), gives that Origin: the admissible sources of its longer end `bound` in each
     // literal from `body` outward, and of them those that the body being bound classes; null with none (an Origin with no bound has no
     // candidate, never an invented `static`, SPEC 15.4.4). What the body proves to outlive `omitted` by its own premises, whatever value that takes, is no
@@ -284,7 +284,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.5 ("Where the nested body stands in the local declaration or the call that infers the region, an Origin that the relation requires to outlive the region .. bounds the
-    // region"), 15.8.2 (PLAN G2269, G4388): each relation that the body of `literal`, by now bound and classified, and the bodies in it formed, from the obligation `begin` on, over an Origin
+    // region"), 15.8.2 (PLAN G2269, G4317, G4388): each relation that the body of `literal`, by now bound and classified, and the bodies in it formed, from the obligation `begin` on, over an Origin
     // that the body around the literal still infers (InfersAround) is that body's too, used at the literal, with what each publishes of its longer end (PublishedBound). It bounds the Origin and is
     // a row: that body's chains lead on from it, while the nested body's own row, which reads the region as its value, holds wherever they lead. Where that value fails both, they are one failure,
     // at the place of the nested body's relation (Site).
@@ -292,8 +292,13 @@ public sealed partial class Binding
     {
         for (var (i, end) = (begin, this.obligations.Count); i < end; i++)
         {
-            if (this.obligations[i] is not { Kind: BindingObligationKind.OriginOutlives, OnlyChecks: false, Longer: not null, Shorter: { } shorter, Body.IsBody: true } row ||
-                row.Body == this.formingBody || !this.InfersAround(shorter, literal) || this.PublishedBound(row) is not { } published)
+            if (this.obligations[i] is not { Kind: BindingObligationKind.OriginOutlives, OnlyChecks: false, Longer: not null, Shorter: { } named, Body.IsBody: true } row || row.Body == this.formingBody)
+            {
+                continue;
+            }
+
+            var shorter = this.SuppliedAtUse(named, row); // A relation on a region of the nested body is one on the Origin that the region is read as there (SPEC 15.6.5).
+            if (!this.InfersAround(shorter, literal) || this.PublishedBound(row with { Shorter = shorter }) is not { } published)
             {
                 continue;
             }
@@ -312,10 +317,22 @@ public sealed partial class Binding
         }
     }
 
-    // Whether the local declaration of the body being bound in which `literal` stands still infers `origin`: an Origin that its initializer omits (OpenInitializer), or a slot of a local without
-    // one, whose assignments count as it (Initializes).
+    // Whether the local declaration or the call of the body being bound in which `literal` stands still infers `origin`, or an operand of the meet that it is: an Origin that the initializer
+    // omits (OpenInitializer), a slot of a local without one, whose assignments count as it (Initializes), or a region of the call, which its completion fixes (FixCallRegions).
     private bool InfersAround(BoundOrigin origin, FunctionKoto literal)
-        => origin is { Kind: OriginKind.Inference, Open: false, Binder: { } binder } && origin.Body == this.formingBody && (this.OpenInitializer(origin, literal) is not null || Initializes(literal, binder));
+    {
+        for (var i = 0; i < AtomCount(origin); i++)
+        {
+            if (AtomAt(origin, i) is { Kind: OriginKind.Inference, Binder: { } binder } atom && atom.Body == this.formingBody &&
+                (atom.Open ? IsWithin(literal, binder) && this.Region(atom) is not { FixedBy: not RegionFixing.None }
+                    : this.OpenInitializer(atom, literal) is not null || Initializes(literal, binder)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     // SPEC 15.6.5, 15.8.2: `origin` with each raw anchor that `body` formed read as the meet of the sources that the body's relations
     // put above it (SourcesInCase), as the published position reads it, the anchor itself where they put none. What the body itself puts above a

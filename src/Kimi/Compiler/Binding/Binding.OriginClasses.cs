@@ -185,40 +185,24 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 15.6.5, 10.8 (Solving), 15.3.4: whether a relation formed in `body`, `source outlives target`, bounds `target` in the region
-    // graph: a local region or a Borrow's Origin of `body`, unless it is an enclosing body's atom, fixed in `body`, and a meet. A meet
-    // holding an enclosing body's atom and no operand that `body` may bound, such as an enclosing call's solution `(E and region)`,
-    // belongs to the body whose call owns the meet, the innermost that roots an operand: a fit formed in `body` bounds it as a binding
-    // does where that body classes the longer end (ClassedIn; the waiting part's fit, DECISIONS BU-223 D1c), and a longer end naming
-    // `body`'s own atoms, its per-call Origin or a region of it, is `body`'s row (15.3.4: inner per-call Origins cannot escape their
-    // binder; DECISIONS BU-28; PLAN G2352). An operand rooted further out is fixed there and takes no bound.
-    internal bool BoundableIn(BoundOrigin source, BoundOrigin target, ExecutableBody body)
+    // SPEC 15.6.5, 15.3.4: whether a relation formed in `body` with `target` at its shorter end bounds it in the region graph: a local region or a Borrow's Origin of `body`, or a meet that
+    // names one or is no other body's. An enclosing body's atom is fixed in `body` and takes no bound of it, nor does a meet that holds one and nothing of `body`, such as an enclosing call's
+    // solution `(E and region)`: what `body` asks of it is a row of the body around (FormBodyRows; PLAN G2352, G4317).
+    internal static bool BoundableIn(BoundOrigin target, ExecutableBody body)
     {
-        if (target.Kind != OriginKind.Intersection)
+        var fixedThere = target.Kind != OriginKind.Intersection;
+        for (var i = 0; i < AtomCount(target); i++)
         {
-            return (IsLocalRegion(target) || target.Kind is OriginKind.Projection or OriginKind.Anchor) && !EnclosingAtom(target, body);
-        }
-
-        for (var i = 0; i < target.Operands.Count; i++)
-        {
-            if (this.BoundableIn(source, target.Operands[i], body))
+            var (atom, enclosing) = (AtomAt(target, i), EnclosingAtom(AtomAt(target, i), body));
+            if (!enclosing && (IsLocalRegion(atom) || atom.Kind is OriginKind.Projection or OriginKind.Anchor))
             {
                 return true;
             }
+
+            fixedThere |= enclosing;
         }
 
-        for (var outer = EvaluatingBody(body); outer.IsBody; outer = EvaluatingBody(outer))
-        {
-            for (var i = 0; i < target.Operands.Count; i++)
-            {
-                if (RootOf(target.Operands[i], RoleOf(target.Operands[i]), outer))
-                {
-                    return this.ClassedIn(source, outer);
-                }
-            }
-        }
-
-        return true;
+        return !fixedThere;
     }
 
     // SPEC 15.6.5: an Origin that `body` judges through the sources the region graph records for it; an enclosing body's atom, fixed in

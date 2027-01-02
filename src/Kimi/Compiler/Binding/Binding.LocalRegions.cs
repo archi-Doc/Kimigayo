@@ -4653,9 +4653,9 @@ public sealed partial class Binding
     // slot) with its value read anew. Published as an inclusion, but as an equality where the value is the `var` region that the slot is one
     // variable with (RegionEntry.Equal; PLAN G3149) or its strongest lower bound in every case (Lower), which the slot outlives as well;
     // FixedRegion sets an equality-fixed slot's relation (LocalRegion.Equality).
-    // Each call region the value names, itself or a meet's operand, is marked fixed by this declaration (LocalRegion.FixedBy: Declaration,
+    // Each call region of the slot's own body that the value names, itself or a meet's operand, is marked fixed by this declaration (LocalRegion.FixedBy: Declaration,
     // where its call did not fix it), so it is no call region still forming (OriginClasses' FormingCallRegion, read once no body is being
-    // bound).
+    // bound). One of a call around this body still forms: its own call fixes it (PLAN G4317).
     private LocalRegion PublishRegionValue(BoundOrigin region, BoundOrigin? value, Koto evidence)
         => this.PublishRegionValue(region, value is null ? [] : [new(value)], evidence);
 
@@ -4728,7 +4728,7 @@ public sealed partial class Binding
             for (var k = 0; k < (entries[i].Origin.Kind == OriginKind.Intersection ? entries[i].Origin.Operands.Count : 1); k++)
             {
                 var atom = entries[i].Origin.Kind == OriginKind.Intersection ? entries[i].Origin.Operands[k] : entries[i].Origin;
-                if (IsCallRegion(atom))
+                if (IsCallRegion(atom) && atom.Body == region.Body)
                 {
                     this.WrittenRegion(atom).GivesNothing = true; // what the value of an unbounded slot names too: each later slot of the declaration reads it
                 }
@@ -4753,7 +4753,7 @@ public sealed partial class Binding
                     !(SlotRegion(atom) && !VarRegion(atom) && this.Region(atom) is { FixedBy: RegionFixing.None } && !this.Waiting(atom) &&
                         this.RecordedFailure(atom.Binder!) == BindingRequirement.None),
                     "A value names a `let` slot region its declaration has not fixed (InternalInvariant): the declaration fixes every region of its initializer before a later mint reads it (FixDeclaredRegions).");
-                if (IsCallRegion(atom) && this.WrittenRegion(atom) is { FixedBy: RegionFixing.None } row)
+                if (IsCallRegion(atom) && atom.Body == region.Body && this.WrittenRegion(atom) is { FixedBy: RegionFixing.None } row)
                 {
                     row.FixedBy = RegionFixing.Declaration; // a region fixed at its call stays so
                 }
@@ -6475,7 +6475,7 @@ public sealed partial class Binding
     private void RecordParent(in RegionBound bound, BoundOrigin target, BoundOrigin named, ExecutableBody body)
     {
         this.RecordRegionParent(bound, target, body);
-        if (target.Kind == OriginKind.Intersection && this.BoundableIn(bound.Origin, target, body))
+        if (target.Kind == OriginKind.Intersection && BoundableIn(target, body))
         {
             this.RecordOperands(bound, target, named, body);
         }
@@ -6485,7 +6485,7 @@ public sealed partial class Binding
     private void HandOn(in RegionBound bound, BoundOrigin target, ExecutableBody body)
     {
         var slot = this.Region(target);
-        if (PublishedValueIn(target, slot, BodyOwner(bound.Evidence)) && this.BoundableIn(bound.Origin, target, body))
+        if (PublishedValueIn(target, slot, BodyOwner(bound.Evidence)) && BoundableIn(target, body))
         {
             this.HandBound(target, slot.Published, bound, body);
         }
@@ -6667,7 +6667,7 @@ public sealed partial class Binding
     // may bound it (BoundableIn) and it takes a later bound (TakesNoLaterBound), or holds it for its value (HoldsLaterBound); the source's side is RecordRegionTarget's.
     private void RecordRegionParent(RegionBound bound, BoundOrigin target, ExecutableBody body)
     {
-        if (!this.BoundableIn(bound.Origin, target, body))
+        if (!BoundableIn(target, body))
         {
             return;
         }
@@ -6787,7 +6787,7 @@ public sealed partial class Binding
     // J2 (SPEC 15.3.6, 15.2.2; the owner's O-358 (a), O-362 (a); PLAN G936): the record of a region of the selected call that
     // waits beside the evidence candidate `bound` (OriginInference.Opened). The region lies within `bound`, and within the longer
     // end of every relation whose shorter end is the variable's own solution `(bound and region)`: the waiting part's fit, recorded
-    // at its completion before this (one formed in a waiting Closure's body where this body classes its longer end, BoundableIn; PLAN
+    // at its completion before this (what a waiting Closure's body asks of it is a row of this body, FormBodyRows; PLAN
     // G2352), a well-formedness relation over the solution, and any relation formed later
     // (RecordRegionBound reads Solved). Both are free: with the shorter end exactly the solution, replacing the region by its meet
     // with the longer end keeps every requirement over the solution (SPEC 15.2.2). So the region has the sources that the oracle's
@@ -6821,7 +6821,7 @@ public sealed partial class Binding
 
     // SPEC 10.8, 10.8.1, 15.3.6, 15.6.4 step 3 (PLAN G1862, G2043, G2334; DECISIONS R7-M278, R7-M327): the one point that fixes a formed call's
     // regions at their call, after which no relation bounds them. Input: the call, after its last relation (its result premises), and its formed
-    // Types: the result, the declaring Type (a construction's own slots, DeclaringSlotRegion) and the instantiated inputs. Each open
+    // Types: the result, the declaring Type (a construction's own slots, DeclaringSlotRegion), the instantiated inputs and its Type arguments (`own`), whose regions nothing else may name (PLAN G4317). Each open
     // region that those Types name whose binder is the call (the family's one key: BoundOrigin.Open, a call region or a stand-in OpenOrigin mints, an
     // annotated outer region included) is solved once more where it has no value yet, over the bounds that its body has recorded on it, those of J2's evidence
     // candidate and of its waiting parts' fits among them (SolveCallRegions; one that the result alone gives a side, after the others: PlaceBelow), and then fixed (FixedBy, Call) where its solve gave it a value, before the call's
@@ -6840,6 +6840,11 @@ public sealed partial class Binding
             this.RecordOwnRelations(own, call);
             Gather(result);
             Gather(declaringType);
+            foreach (var type in own)
+            {
+                Gather(type);
+            }
+
             foreach (var input in inputs)
             {
                 Gather(input.ParameterType);
