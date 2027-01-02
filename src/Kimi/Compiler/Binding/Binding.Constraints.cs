@@ -332,7 +332,7 @@ public sealed partial class Binding
                 return ConstraintProof.Unknown;
             }
 
-            var receiver = closure?.Receiver ?? SemanticsKind.Ref;
+            var receiver = MinimumReceiver(subject);
             if (!this.permitClosureReceivers && !CallableReceiverFits(receiver, proposition.Mask))
             {
                 return ConstraintProof.Refuted;
