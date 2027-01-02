@@ -356,7 +356,7 @@ internal sealed class ClientStates(string folder, TimeProvider? clock = null)
     /// <returns>The request, or the sentence on why none is handed out.</returns>
     public (RunArguments? Request, string? None) RunRequest(HeldState candidate, HeldStates held, SourceIdentity[] documents, string target, bool debug)
     {
-        var request = RunArguments.Of(new(candidate.Project.Input, candidate.Id, target, debug, default), held.Number(candidate.Project, candidate.Id), documents);
+        var request = RunArguments.Of(new(candidate.Project.Input, candidate.Id, target, debug, new RunArguments(Kind: RunArguments.Test).Call), held.Number(candidate.Project, candidate.Id), documents);
         return request.Fits(RunArguments.MaximumLength) ? (request, null) :
             (null, Invariant($"The request to run its tests names {request.Documents!.Length} documents, which is too long for an answer. Write it yourself: call run with \"kind\":\"test\", \"at\":\"{request.At}\" and all {request.Documents.Length} of them in \"documents\". Where these do not match, its answer gives the right request."));
     }

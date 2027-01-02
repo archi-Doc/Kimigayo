@@ -1,12 +1,12 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-// Owns a prepared test program: a folder with the IR, the link manifest and what its build leaves there, and what its cases run with. Plain data.
+// Owns a prepared program: a folder with the IR, the link manifest and what its build leaves there, and, of a Test unit's, what its cases run with. Plain data.
 // Input: the pair that ExecutionHost.Prepare published. Output: the executable, held, with what its build record names; or the compiler's text.
 // Invariants: each file is named from the folder. An executable stands for the program where the build record says `linked` and names the hash of the
 // very file that is held, and each library that the program supplies still has the recorded hash; else it is built. The record alone is not enough:
 // a build that fails writes the new libraries' hashes into it first. What is handed out is open for reading alone until its taker lets it go.
 // Every build is a child of this compiler's own file (settled design 8.6): it can be stopped, and what ends it ends nothing else.
-// Must not: run cases, or say what a missing file means (the compiler does, in its text).
+// Must not: start the program, or say what a missing file means (the compiler does, in its text).
 
 using System.Runtime.InteropServices;
 using System.Text;
@@ -27,12 +27,16 @@ namespace Kimi.Execution;
 /// <param name="Libraries">Each library's name and hash, the compiler's own among them.</param>
 internal sealed record BuiltProgram(string Sha256, DateTime At, string IrSha256, string Optimization, string Tatara, (string Name, string Sha256)[] Libraries);
 
-/// <summary>A test program that can be run.</summary>
-/// <param name="Paths">Its files.</param>
+/// <summary>What the program of a Test unit has besides.</summary>
 /// <param name="Catalog">Its cases.</param>
 /// <param name="Settings">The project's <c>Test</c> settings.</param>
-/// <param name="Directory">The project's directory, in which each case runs, as a full path.</param>
-internal sealed record PreparedProgram(ArtifactPaths Paths, TestCatalog Catalog, TestSettings Settings, string Directory)
+internal sealed record PreparedTests(TestCatalog Catalog, TestSettings Settings);
+
+/// <summary>A program that can be run.</summary>
+/// <param name="Paths">Its files.</param>
+/// <param name="Directory">The project's directory, in which it runs, as a full path.</param>
+/// <param name="Tests">Its cases; null for the Product unit's, which has none.</param>
+internal sealed record PreparedProgram(ArtifactPaths Paths, string Directory, PreparedTests? Tests)
 {
     /// <summary>How many characters of the compiler's text are kept.</summary>
     internal const int KeptText = 16384;

@@ -23,8 +23,14 @@ namespace Kimi.Csp;
 /// <param name="SnapshotId">The whole identity of the state.</param>
 /// <param name="Target">The target.</param>
 /// <param name="Debug">The <c>Debug</c> setting.</param>
-/// <param name="Choice">The cases.</param>
-internal sealed record RunQuestion(SourceIdentity Project, string SnapshotId, string Target, bool Debug, TestChoice Choice);
+/// <param name="Call">What is run.</param>
+internal sealed record RunQuestion(SourceIdentity Project, string SnapshotId, string Target, bool Debug, RunCall Call)
+{
+    /// <summary>Tells whether one program serves both: that of a unit has all its cases, and does whatever is asked of it.</summary>
+    /// <param name="other">The other question.</param>
+    /// <returns><see langword="true"/> when it does.</returns>
+    public bool SharesProgram(RunQuestion other) => this.Call.Mode == other.Call.Mode && this with { Call = other.Call } == other;
+}
 
 /// <summary>What one execution is about.</summary>
 /// <param name="Question">The question.</param>
@@ -86,10 +92,13 @@ internal sealed class RunExecution(int count, string number, CancellationToken r
     /// <summary>Gets the cases that have ended so far.</summary>
     public ConcurrentQueue<RanCase> Ended { get; } = [];
 
+    /// <summary>Gets or sets the program that it has started; there before its phase is <see cref="ExecutionPhase.Running"/>.</summary>
+    public RanProgram? Ran { get; set; }
+
     /// <summary>Gets or sets the result of its unit's check; null where there was none.</summary>
     public SnapshotCheck? Check { get; set; }
 
-    /// <summary>Gets or sets the cases of its unit, chosen or not; null where they are not known. They are plain data, which stay when the program is let go.</summary>
+    /// <summary>Gets or sets the cases of its unit, chosen or not; null where they are not known or not asked for. They are plain data, which stay when the program is let go.</summary>
     public TestCatalog? Catalog { get; set; }
 
     /// <summary>Gets or sets the number of the run for which its program was made, where that is an earlier one; else null.</summary>
@@ -104,11 +113,11 @@ internal sealed class RunExecution(int count, string number, CancellationToken r
     /// <summary>Gets how it ended, or will.</summary>
     public Task<ExecutionEnd> End => this.end.Task;
 
-    /// <summary>Gets a value indicating whether it answers who asks the same: it goes on, or its end says something of the tests. A stop says
-    /// something where a case had ended before it.</summary>
-    public bool IsAnswer => !this.End.IsCompleted || (this.End.Result is var how && how.Fault is null && how.Result?.End != RunEnd.Failed &&
+    /// <summary>Gets a value indicating whether it answers who asks the same: it goes on, or its end says something of the tests or the program. A stop says
+    /// something where a case had ended before it, and where the program had begun, which did something then. What was built alone is looked at anew, since its file may be gone.</summary>
+    public bool IsAnswer => !this.End.IsCompleted || (this.End.Result is var how && how.Fault is null && how.Result?.End is not (RunEnd.Failed or RunEnd.Built) &&
         how.Preparation?.End is not (PreparationEnd.NoHost or PreparationEnd.Failed) && this.Check?.Document.Outcome != CheckOutcome.Faulted &&
-        !(how is { Preparation: null, Result: null or { End: RunEnd.Stopped } } && this.Ended.All(static x => x.End is CaseEnd.Stopped or CaseEnd.NotBegun)));
+        !(how is { Preparation: null, Result: null or { End: RunEnd.Stopped, Program: null } } && this.Ended.All(static x => x.End is CaseEnd.Stopped or CaseEnd.NotBegun)));
 
     /// <summary>Gets or sets the one that answers in its place, asked under the gate (<see cref="Executions.ActualOf"/>).</summary>
     public RunExecution? Actual { get; set; }
@@ -259,8 +268,7 @@ internal sealed class Executions(ExecutionHost host) : IAsyncDisposable
             execution.Subject = subject;
             if (this.all.FindLast(x => x != execution && x.Actual is null && x.Subject?.Question == subject.Question && x.IsAnswer) is not { } last)
             {
-                // Other cases of the same state: the program that was made for some has them all.
-                if (this.all.FindLast(x => x != execution && x.Program is not null && x.Subject!.Question with { Choice = subject.Question.Choice } == subject.Question) is { } other)
+                if (this.all.FindLast(x => x != execution && x.Program is not null && x.Subject!.Question.SharesProgram(subject.Question)) is { } other)
                 {
                     (execution.Program, execution.Check, execution.MadeFor) = (other.Program, other.Check, other.MadeFor ?? other.Number);
                 }
@@ -286,7 +294,7 @@ internal sealed class Executions(ExecutionHost host) : IAsyncDisposable
     /// <summary>Runs a program, behind those that run in its project's folder already. It goes on elsewhere.</summary>
     /// <param name="execution">The execution, in its turn.</param>
     /// <param name="program">The program.</param>
-    /// <param name="read">Reads a case as it ends, several at a time, and one that never began. Behind the end of the run nobody has it any more.</param>
+    /// <param name="read">Reads a case as it ends, several at a time, and one that never began; of a program none. Behind the end of the run nobody has it any more.</param>
     public void Begin(RunExecution execution, PreparedProgram program, Func<TestOutcome, RanCase> read)
     {
         RunExecution[] earlier;
@@ -294,7 +302,7 @@ internal sealed class Executions(ExecutionHost host) : IAsyncDisposable
         {
             // All of them, not the last alone: one that is stopped while it waits ends before the one that it waits for.
             earlier = [.. this.all.Where(x => x != execution && x.Phase >= ExecutionPhase.Behind && !x.End.IsCompleted && SourceIdentity.PathComparer.Equals(x.Program?.Directory, program.Directory))];
-            (execution.Program, execution.Catalog, execution.Before, execution.Waited) = (program, program.Catalog, earlier, earlier.Length != 0);
+            (execution.Program, execution.Catalog, execution.Before, execution.Waited) = (program, program.Tests?.Catalog, earlier, earlier.Length != 0);
             execution.Phase = earlier.Length == 0 ? ExecutionPhase.Building : ExecutionPhase.Behind; // Last: who reads it asks for the others then.
         }
 
@@ -307,7 +315,7 @@ internal sealed class Executions(ExecutionHost host) : IAsyncDisposable
             {
                 await Task.WhenAll(earlier.Select(static Task (x) => x.End)).WaitAsync(execution.Stop.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
                 execution.Before = []; // It would hold each that went before it.
-                var result = await this.Host.Run(program, execution.Subject!.Question.Choice, Began, x => execution.Ended.Enqueue(read(x)), execution.Stop.Token).ConfigureAwait(false);
+                var result = await this.Host.Run(program, execution.Subject!.Question.Call, Began, x => execution.Ran = x, x => execution.Ended.Enqueue(read(x)), execution.Stop.Token).ConfigureAwait(false);
                 var ended = execution.Ended.ToDictionary(static x => x.Told);
                 end = new(Result: result) { Cases = Array.ConvertAll(result.Cases, x => ended.GetValueOrDefault(x) ?? read(x)) };
             }

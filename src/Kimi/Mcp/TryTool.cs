@@ -119,7 +119,7 @@ internal sealed class TryTool(ClientStates client)
                 var described = ClientStates.Describe(state, after, editor, x.Changes is null ? null : basis);
                 var (edited, offered) = (x.Changes is null ? null : basis, described is { Candidate: true, Now: false });
                 var (request, none) = offered ? client.Request(state, after, answer, edited, null).For(number) : default;
-                var (run, noRun) = offered && whole.Accepted && whole.Tests != TestPresence.No && session.Runs(state.Snapshot, key.Target) ? client.RunRequest(state, after, x.Documents, key.Target, key.Debug) : default;
+                var (run, noRun) = offered && whole.Accepted && whole.Tests != TestPresence.No && session.Runs(state.Snapshot, key.Target, new RunArguments(Kind: RunArguments.Test).Call) ? client.RunRequest(state, after, x.Documents, key.Target, key.Debug) : default;
                 return whole with
                 {
                     Answer = answer,

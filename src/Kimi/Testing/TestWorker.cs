@@ -40,7 +40,7 @@ internal static class TestWorker
             Directory.CreateDirectory(temporary);
             using var child = TestProcess.Start(executable, directory, environment);
             outcome.Started = true;
-            var run = await ChildRun.Run(child, output, error, settings.LogBytes, budget, started, TestSettings.Duration(settings.Timeout), grace, cancellationToken, token => Receive(child.Result, outcome, settings, budget, token)).ConfigureAwait(false);
+            var run = await ChildRun.Run(child, new(output), new(error), settings.LogBytes, budget, started, TestSettings.Duration(settings.Timeout), grace, cancellationToken, token => Receive(child.Result, outcome, settings, budget, token)).ConfigureAwait(false);
             (grace, outcome.NativeExitCode, outcome.OmittedLogBytes) = (run.GraceLeft, run.ExitCode, run.OmittedOutput + run.OmittedError);
 
             // An Abort that the channel told gives way to what ended the case, and goes before the exit code, which may be 0 (PLAN G4359).

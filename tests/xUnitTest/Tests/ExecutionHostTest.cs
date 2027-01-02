@@ -48,7 +48,7 @@ public sealed partial class ExecutionHostTest : IDisposable
         var session = this.Open(source, settings);
         var before = this.Files();
         using var host = new ExecutionHost(this.Root);
-        var (preparation, check) = session.PrepareRun(session.Take(), target switch { "host" => Target, "other" => Other, _ => target }, false, new(null, filter), host, TestContext.Current.CancellationToken);
+        var (preparation, check) = session.PrepareRun(session.Take(), target switch { "host" => Target, "other" => Other, _ => target }, false, new TestCall(new(null, filter)), host, TestContext.Current.CancellationToken);
         Assert.Equal((row, end), (row, preparation.End.ToString()));
         Assert.Equal(end == nameof(PreparationEnd.NoHost) ? null : end != nameof(PreparationEnd.Rejected), check?.Document.Accepted);
         Assert.Equal(check?.Document.Accepted == true ? (source.Contains("#Test", StringComparison.Ordinal) ? 1 : 0) : null, preparation.Catalog?.Cases.Count);
@@ -81,7 +81,7 @@ public sealed partial class ExecutionHostTest : IDisposable
         Assert.Equal(first.Document.Units[0].Diagnostics, Prepare().Document.Units[0].Diagnostics);
         Assert.Equal(recorded, Record.Exception(Check) is null);
 
-        SnapshotCheck Prepare(bool cancelled = false) => session.PrepareRun(snapshot, Target, false, default, host, cancelled ? new(true) : TestContext.Current.CancellationToken).Check!;
+        SnapshotCheck Prepare(bool cancelled = false) => session.PrepareRun(snapshot, Target, false, TestCall.All, host, cancelled ? new(true) : TestContext.Current.CancellationToken).Check!;
         void Check() => session.Check(snapshot, Target, CheckMode.Test, false, new(true));
     }
 
@@ -93,11 +93,11 @@ public sealed partial class ExecutionHostTest : IDisposable
         var session = this.Open(Works);
         File.WriteAllText(this.Root, string.Empty);
         using var host = new ExecutionHost(this.Root);
-        var (failed, check) = session.PrepareRun(session.Take(), Target, false, default, host, TestContext.Current.CancellationToken);
+        var (failed, check) = session.PrepareRun(session.Take(), Target, false, TestCall.All, host, TestContext.Current.CancellationToken);
         Assert.Equal((PreparationEnd.Failed, true, 1), (failed.End, check!.Document.Accepted, failed.Catalog!.Cases.Count));
         Assert.Contains(this.Root, failed.Text, StringComparison.Ordinal);
         File.Delete(this.Root);
-        Assert.Equal(PreparationEnd.Ready, session.PrepareRun(session.Take(), Target, false, default, host, TestContext.Current.CancellationToken).Preparation.End);
+        Assert.Equal(PreparationEnd.Ready, session.PrepareRun(session.Take(), Target, false, TestCall.All, host, TestContext.Current.CancellationToken).Preparation.End);
     }
 
     // Let go twice is let go once; and what is prepared behind that lies in a folder that a later server finds, since somebody holds its mark.
@@ -118,7 +118,7 @@ public sealed partial class ExecutionHostTest : IDisposable
 
         Assert.Empty(Directory.GetDirectories(this.Root));
 
-        void Prepare(ExecutionHost host) => Assert.Equal(PreparationEnd.Ready, session.PrepareRun(session.Take(), Target, false, default, host, TestContext.Current.CancellationToken).Preparation.End);
+        void Prepare(ExecutionHost host) => Assert.Equal(PreparationEnd.Ready, session.PrepareRun(session.Take(), Target, false, TestCall.All, host, TestContext.Current.CancellationToken).Preparation.End);
     }
 
     // A cancelled one has no result and makes nothing, and a program holds no part of the compilation that it was generated from.
@@ -128,12 +128,12 @@ public sealed partial class ExecutionHostTest : IDisposable
         Assert.SkipUnless(TargetProfile.Host == TargetProfile.Windows, NotHere);
         var session = this.Open(Works);
         using var host = new ExecutionHost(this.Root);
-        Assert.ThrowsAny<OperationCanceledException>(() => session.PrepareRun(session.Take(), Target, false, default, host, new(true)));
+        Assert.ThrowsAny<OperationCanceledException>(() => session.PrepareRun(session.Take(), Target, false, TestCall.All, host, new(true)));
         var (program, compilation) = this.Prepare(host);
         Assert.Equal(["p1"], Directory.GetDirectories(this.Root, "p*", SearchOption.AllDirectories).Select(Path.GetFileName));
         GC.Collect();
         Assert.False(compilation.IsAlive);
-        Assert.Equal(["works"], program.Catalog.Cases.Select(static x => x.Name));
+        Assert.Equal(["works"], program.Tests!.Catalog.Cases.Select(static x => x.Name));
     }
 
     // One that was stopped while it waited for another starts nothing.
@@ -144,9 +144,11 @@ public sealed partial class ExecutionHostTest : IDisposable
         this.Open(Works);
         using var host = new ExecutionHost(this.Root);
         var began = new List<RunPhase>();
-        var result = await host.Run(this.Prepare(host).Program, default, began.Add, static _ => { }, new(true));
+        var result = await host.Run(this.Prepare(host).Program, TestCall.All, began.Add, NoProgram, static _ => { }, new(true));
         Assert.Equal((RunEnd.Stopped, 0), (result.End, began.Count));
     }
+
+    private static void NoProgram(RanProgram ran) => Assert.Fail("A program was started.");
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private (PreparedProgram Program, WeakReference Compilation) Prepare(ExecutionHost host)
@@ -155,17 +157,17 @@ public sealed partial class ExecutionHostTest : IDisposable
         Assert.Null(Project.Load(Kimigayo.CreateSilent(), null, this.ProjectFile(), inputs, Target, out var project));
         var context = new CheckContext(inputs);
         Assert.True(CheckService.Run(project!, Target, CheckMode.Test, false, context, TestContext.Current.CancellationToken).Accepted);
-        Assert.ThrowsAny<OperationCanceledException>(() => host.Prepare(context, default, new(true)));
+        Assert.ThrowsAny<OperationCanceledException>(() => host.Prepare(context, TestCall.All, new(true)));
         Assert.False(Directory.Exists(this.Root));
-        return (host.Prepare(context, default, TestContext.Current.CancellationToken).Program!, new(context.Compilation));
+        return (host.Prepare(context, TestCall.All, TestContext.Current.CancellationToken).Program!, new(context.Compilation));
     }
 
     // A session on a project with one source.
-    private Session Open(string source, string? settings = null, string name = "App")
+    private Session Open(string source, string? settings = null, string name = "App", string kind = "Library")
     {
         var project = this.ProjectFile(name);
         Directory.CreateDirectory(Path.GetDirectoryName(project)!);
-        File.WriteAllText(project, $"OutputKind=\"Library\" Optimization=\"O0\" {settings ?? $"Targets={{\"{Target}\"}}"}");
+        File.WriteAllText(project, $"OutputKind=\"{kind}\" Optimization=\"O0\" {settings ?? $"Targets={{\"{Target}\"}}"}");
         File.WriteAllText(Path.Combine(this.directory, name, "main.kimi"), source);
         return new(SourceIdentity.FromPath(project));
     }

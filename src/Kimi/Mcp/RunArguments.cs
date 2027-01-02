@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using Kimi.Checking;
 using Kimi.Csp;
 using Kimi.Diagnostics;
+using Kimi.Execution;
 using Kimi.Testing;
 
 namespace Kimi.Mcp;
@@ -31,9 +32,9 @@ internal sealed record RunArguments(string? Project = null, string? Kind = null,
     /// <summary>The most UTF-16 units of a request that an answer on a candidate hands out: it stands beside the one to write it (<see cref="ReadyRequest.MaximumLength"/>), and four proposals have both.</summary>
     public const int MaximumLength = 1_000;
 
-    /// <summary>Gets the cases that are asked for.</summary>
+    /// <summary>Gets what is asked for.</summary>
     [JsonIgnore]
-    public TestChoice Choice => TestChoice.Of(this.Filter);
+    public RunCall Call => new TestCall(TestChoice.Of(this.Filter));
 
     /// <summary>Gets how much is shown.</summary>
     [JsonIgnore]
@@ -45,7 +46,7 @@ internal sealed record RunArguments(string? Project = null, string? Kind = null,
     /// <param name="documents">The documents that it has otherwise; where there are none they are left out.</param>
     /// <returns>The request.</returns>
     public static RunArguments Of(RunQuestion question, string? at, IEnumerable<SourceIdentity> documents)
-        => new(SourceIdentity.Spelling(question.Project.Value), Test, question.Target, question.Debug ? true : null, at, documents.Select(x => TryAnswer.Name(x.Value, Path.GetDirectoryName(question.Project.Value)!)).Order(StringComparer.Ordinal).ToArray() is { Length: > 0 } names ? names : null, question.Choice.CaseId ?? question.Choice.Filter);
+        => new(SourceIdentity.Spelling(question.Project.Value), Test, question.Target, question.Debug ? true : null, at, documents.Select(x => TryAnswer.Name(x.Value, Path.GetDirectoryName(question.Project.Value)!)).Order(StringComparer.Ordinal).ToArray() is { Length: > 0 } names ? names : null, question.Call is TestCall { Choice: var choice } ? choice.CaseId ?? choice.Filter : null);
 
     /// <summary>Reads the arguments of a call.</summary>
     /// <param name="arguments">The object, or nothing.</param>

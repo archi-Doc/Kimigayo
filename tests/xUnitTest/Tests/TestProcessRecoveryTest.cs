@@ -4,8 +4,10 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Text;
 using Kimi;
 using Kimi.Build;
+using Kimi.Execution;
 using Kimi.Testing;
 using Microsoft.Win32.SafeHandles;
 using Xunit;
@@ -138,8 +140,8 @@ public class TestProcessRecoveryTest
         }
     }
 
-    // ChildRun says what happened, whoever runs the child and with no other reader, too: the exit, and how much the files do not have; the limit, from where the child's time began, which
-    // goes before a read that fails; a stop; and a reader that fails, which ends the child.
+    // ChildRun says what happened, whoever runs the child and with no other reader, too: the exit, how much the files do not have, of which a receiver has all, and with the longest limit
+    // that a setting can have; the limit, from where the child's time began, which goes before a read that fails; a stop; and a reader that fails, which ends the child.
     [Theory]
     [InlineData("exit", "Exited")]
     [InlineData("limit", "Limit")]
@@ -157,8 +159,11 @@ public class TestProcessRecoveryTest
             Func<CancellationToken, Task>[] readers = what is "limit" or "reader" ? [_ => Task.FromException(failure)] : [];
             using var child = TestProcess.Start(Executable, root, environment);
             var began = Stopwatch.GetTimestamp() - (what == "limit" ? 60 * Stopwatch.Frequency : 0);
-            var run = await ChildRun.Run(child, output, Path.Combine(root, "error"), 2, new(new()), began, what == "limit" ? minute : 10 * minute, minute, new(canceled: what == "stop"), readers);
+            var (tail, limit) = (new StreamTail(output), what switch { "limit" => minute, "exit" => TestSettings.Duration("1440m"), _ => 10 * minute });
+            var run = await ChildRun.Run(child, new(output, tail.Take), new(Path.Combine(root, "error")), 2, new(new()), began, limit, minute, new(canceled: what == "stop"), readers);
             Assert.Equal((end, what == "exit" ? 0U : (uint?)null, true), (run.End.ToString(), run.ExitCode, run.Recovered));
+            Assert.Equal(what == "exit" ? root + Environment.NewLine : string.Empty, Encoding.UTF8.GetString(tail.Read().End));
+            Assert.InRange(run.Ran, what == "limit" ? minute : TimeSpan.Zero, Stopwatch.GetElapsedTime(began));
             Assert.Equal(what == "exit" ? (root[..2], root.Length + Environment.NewLine.Length - 2L, 0L) : (string.Empty, 0L, 0L), (File.ReadAllText(output), run.OmittedOutput, run.OmittedError));
             Assert.Same(readers.Length == 0 ? null : failure, run.Failure);
             Assert.InRange(run.GraceLeft, TimeSpan.FromTicks(1), minute - TimeSpan.FromTicks(1)); // What the end took is taken from it.

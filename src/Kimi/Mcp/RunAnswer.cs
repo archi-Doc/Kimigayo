@@ -184,9 +184,10 @@ internal sealed record EvidenceItem(string? Snapshot = null, DateTimeOffset? Bui
     /// <param name="run">The run.</param>
     /// <param name="built">What its tests ran from.</param>
     /// <param name="anew">Whether it built that itself.</param>
+    /// <param name="limits">What the tests could use together.</param>
     /// <param name="detail">How much is shown.</param>
     /// <returns>The evidence.</returns>
-    public static EvidenceItem Of(RunExecution run, BuiltProgram built, bool anew, OutlineDetail detail)
+    public static EvidenceItem Of(RunExecution run, BuiltProgram built, bool anew, TestLimits limits, OutlineDetail detail)
     {
         var full = new RunArguments(Execution: run.Number, Detail: LookArguments.Full);
         if (detail == OutlineDetail.Minimal)
@@ -205,7 +206,7 @@ internal sealed record EvidenceItem(string? Snapshot = null, DateTimeOffset? Bui
             Libraries = new(built.Libraries.Length, [.. built.Libraries.Take(MaximumLibraries).Select(static x => new LibraryItem(x.Name, x.Sha256))]),
             System = RuntimeInformation.OSDescription,
             Processors = Environment.ProcessorCount,
-            AtATime = new TestLimits().Jobs,
+            AtATime = limits.Jobs,
         };
     }
 }
@@ -325,7 +326,7 @@ internal sealed record RunAnswer
         var earlier = run != own && end?.At < subject!.At && outcome is RunOutcome.Passed or RunOutcome.Failed or RunOutcome.NotBuilt or RunOutcome.Stopped ? run.Subject!.At : default(DateTimeOffset?);
         var ran = outcome is RunOutcome.Passed or RunOutcome.Failed or RunOutcome.Stopped;
         var folder = subject is null ? string.Empty : Path.GetDirectoryName(subject.Question.Project.Value)!;
-        var choice = subject?.Question.Choice ?? default;
+        var choice = (subject?.Question.Call as TestCall)?.Choice ?? default;
         var counts = catalog is null ? null : new TestCounts(catalog.Cases.Count, catalog.Cases.Count(choice.Takes), cases.Count(static x => x.EndedItself), cases.Count(static x => x.End == CaseEnd.Passed), cases.Count(static x => x is { End: CaseEnd.NotBegun, Runner: null }) is > 0 and var idle && ran && detail != OutlineDetail.Full ? idle : null);
         var checkedUnit = outcome == RunOutcome.NotAccepted ? TryAnswer.Create(check!, subject!.Number, subject.Question.Project, null, null, null) : null;
         var emission = preparation?.Emission;
@@ -371,7 +372,7 @@ internal sealed record RunAnswer
             Look = names.Length <= MaximumTests ? null : new(SourceIdentity.Spelling(subject!.Question.Project.Value), subject.Question.Target, subject.Question.Debug ? true : null, subject.Number, Want: LookArguments.Tests),
             Printed = silent is [] ? null : new(silent.Length, silent.Sum(static x => (x.Stdout?.Bytes ?? 0) + (x.Stderr?.Bytes ?? 0) + x.Told.OmittedLogBytes)),
             NotChecked = left is [] ? null : AnswerList<NotCheckedItem>.Of(left),
-            Evidence = ran && result?.Built is { } built ? EvidenceItem.Of(run, built, anew, detail) : null,
+            Evidence = ran && result?.Built is { } built ? EvidenceItem.Of(run, built, anew, result.Limits!, detail) : null,
             Again = again?.Fits(ReadyRequest.MaximumLength) == true ? again : null,
             Next = end is null ? new(Execution: run.Number, Detail: asked.Detail) : null,
         };

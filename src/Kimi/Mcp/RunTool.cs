@@ -220,7 +220,7 @@ internal sealed class RunTool(ClientStates client, Executions executions, Func<T
         client.Hold(kept, state, now);
         tell(new(head, state, now ? client.Readings : null));
         var documents = now ? [] : client.DocumentsOf(state, kept.Held, null);
-        var subject = new RunSubject(new(project.Input, state.Id, target, debug, asked.Choice), now, project.Lineage.IsCandidate(state.Id), at, head.State.Number, documents);
+        var subject = new RunSubject(new(project.Input, state.Id, target, debug, asked.Call), now, project.Lineage.IsCandidate(state.Id), at, head.State.Number, documents);
         if (!executions.Ask(execution, subject, again))
         {
             return;
@@ -231,7 +231,7 @@ internal sealed class RunTool(ClientStates client, Executions executions, Func<T
         if (execution.Program is not { IsWhole: true } program)
         {
             execution.MadeFor = null; // Somebody cleared the folder of the program that was made before.
-            (var preparation, execution.Check) = project.Session.PrepareRun(state.Snapshot, target, debug, asked.Choice, executions.Host, stop);
+            (var preparation, execution.Check) = project.Session.PrepareRun(state.Snapshot, target, debug, asked.Call, executions.Host, stop);
             if (preparation.End == PreparationEnd.NoHost)
             {
                 throw new TryException(new(TryFailureKind.UnsupportedCapability, $"This machine does not run the programs of the target {target}{(ExecutionHost.Target is { } own ? $"; it runs those of {own}" : string.Empty)}.", null, "target"));
@@ -247,7 +247,7 @@ internal sealed class RunTool(ClientStates client, Executions executions, Func<T
             program = made;
         }
 
-        executions.Begin(execution, program, new CaseReader(state.Snapshot, execution.Check!.Document.Units[0], program.Settings.Timeout).Read);
+        executions.Begin(execution, program, new CaseReader(state.Snapshot, execution.Check!.Document.Units[0], program.Tests?.Settings).Read);
     }
 
     // Reading: the client's count behind this turn's reading of the disk; null where it read nothing.

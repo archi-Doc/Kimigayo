@@ -277,38 +277,39 @@ internal sealed class Session(SourceIdentity input)
     /// <summary>Tells whether this machine runs the programs of a target, without a check.</summary>
     /// <param name="snapshot">The Snapshot of the project.</param>
     /// <param name="target">The target.</param>
+    /// <param name="call">What is asked for.</param>
     /// <returns>Whether it does; not where the project does not load.</returns>
-    public bool Runs(Snapshot snapshot, string target) => this.Load(target, new(snapshot.Read), out var project) is null && ExecutionHost.Runs(project!, target);
+    public bool Runs(Snapshot snapshot, string target, RunCall call) => this.Load(target, new(snapshot.Read), out var project) is null && ExecutionHost.Refusal(project!, target, call) is null;
 
-    /// <summary>Checks the test unit of a target on a Snapshot, as <see cref="Check"/> does, and makes a program of it, which the host runs anywhere.</summary>
+    /// <summary>Checks the unit that a call needs of a target on a Snapshot, as <see cref="Check"/> does, and makes a program of it, which the host runs anywhere.</summary>
     /// <param name="snapshot">The Snapshot of the project.</param>
     /// <param name="target">The unit's target, or empty where none could be selected.</param>
     /// <param name="debug">The unit's <c>Debug</c> setting.</param>
-    /// <param name="choice">The cases that are wanted; where there is none, nothing is generated.</param>
+    /// <param name="call">What is asked for; where it takes no case, nothing is generated.</param>
     /// <param name="host">The server's host.</param>
     /// <param name="cancellationToken">Cancels it: a check that has ended keeps its result, and no folder stays.</param>
-    /// <returns>The program, or why there is none, and the unit's check; none where this host does not run the target, which is asked first.</returns>
-    public (Preparation Preparation, SnapshotCheck? Check) PrepareRun(Snapshot snapshot, string target, bool debug, TestChoice choice, ExecutionHost host, CancellationToken cancellationToken)
+    /// <returns>The program, or why there is none, and the unit's check; none where this host does nothing with the target (<see cref="ExecutionHost.Refusal"/>), which is asked first.</returns>
+    public (Preparation Preparation, SnapshotCheck? Check) PrepareRun(Snapshot snapshot, string target, bool debug, RunCall call, ExecutionHost host, CancellationToken cancellationToken)
     {
-        if (this.Load(target, new(snapshot.Read), out var project) is null && !ExecutionHost.Runs(project!, target))
+        if (this.Load(target, new(snapshot.Read), out var project) is null && ExecutionHost.Refusal(project!, target, call) is { } refusal)
         {
-            return (new(PreparationEnd.NoHost), null);
+            return (new(refusal), null);
         }
 
-        var standing = this.Standing(snapshot, target, CheckMode.Test, debug);
+        var standing = this.Standing(snapshot, target, call.Mode, debug);
         if (standing is { Output.Accepted: false })
         {
             return (new(PreparationEnd.Rejected), this.Told(project, standing));
         }
 
         // An accepted unit whose result stands is checked once more: its compilation is gone.
-        var (unit, context) = this.Analyze(snapshot, target, CheckMode.Test, debug, cancellationToken);
+        var (unit, context) = this.Analyze(snapshot, target, call.Mode, debug, cancellationToken);
         if (standing is null)
         {
             this.Record(unit);
         }
 
-        return (unit.Output.Accepted ? host.Prepare(context, choice, cancellationToken) : new(PreparationEnd.Rejected), this.Told(project, unit));
+        return (unit.Output.Accepted ? host.Prepare(context, call, cancellationToken) : new(PreparationEnd.Rejected), this.Told(project, unit));
     }
 
     private static bool HasTestSources(Project? project) => project?.ProjectFile.TestSources.Length > 0;
