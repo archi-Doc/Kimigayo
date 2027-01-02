@@ -917,7 +917,13 @@ public sealed partial class Binding
         // A failed selector supplies no subject. Check the independent requirement syntax, then discard the provisional
         // proposition; its valid Type or Contract must not become another failure merely because the selector failed.
         var requirement = this.BindRequirement(clause.Right, unresolvedSubject || failedSubject ? BoundType.Unit : subject, semantics, bindingScope);
-        if (AssociatedHead(clause) is OriginApplicationKoto && this.HasUnsupportedAssociatedIdentity(requirement))
+        var open = this.IsFamilyPattern(subject); // SPEC 8.5.4: it states what a specification of the family does.
+        for (var link = open ? clause.Left : null; link is not null; link = SubjectLink(link))
+        {
+            this.JudgeUses(clause, EntriesOf(link));
+        }
+
+        if ((open || AssociatedHead(clause) is OriginApplicationKoto) && this.HasUnsupportedAssociatedIdentity(requirement))
         {
             this.RecordPending(clause, BindingRequirement.Unsupported, []);
             return;
@@ -1254,11 +1260,12 @@ public sealed partial class Binding
             node.VisitChildren(this);
         }
 
-        // SPEC 8.5.4: whether a specification uses its Origin parameter `name`: in its right-hand side or a clause attached to it. No declaration inside it
-        // may hide the name (SPEC 15.3.4), and what the parser refused counts as a use.
+        // SPEC 8.5.4: whether a specification uses its Origin parameter `name`: in its right-hand side or a clause attached to it; or another Constraint one that
+        // its subject declares: in its requirement, or in the subject once more. No declaration may hide the name (SPEC 15.3.4), and what the parser refused
+        // counts as a use.
         internal bool Uses(IsKoto clause, string name)
         {
-            var used = this.Find(name, clause.Right) is not { Count: 0 };
+            var used = this.Find(name, clause.Right) is not { Count: 0 } || (!clause.IsAssociatedConstraint && this.Find(name, clause.Left) is not { Count: < 2 });
             var relations = OriginClauses.Get(clause);
             for (var i = 0; i < relations.Count && !used; i++)
             {
