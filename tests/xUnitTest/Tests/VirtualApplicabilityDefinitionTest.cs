@@ -77,7 +77,7 @@ public class VirtualApplicabilityDefinitionTest(ITestOutputHelper output)
     public void AGenericOverridesRefutedPremiseIsItsOneRecord()
     {
         const string Source = "public func main() => ()\nopen struct Base<T>\n    public virtual func read(self: objref/Self)\n        T is Copy\n" +
-            "        return\nstruct Derived<U> : Base<U>\n    U is not Copy\n    override func read(self: objref/Self) => ()\n";
+            "        return\nstruct Derived<U is not Copy> : Base<U>\n    override func read(self: objref/Self) => ()\n";
         Assert.Equal(
             ["InvalidConstraint_Kd read(self: objref/Self) => ()"],
             DiagnosticCorpus.Check(Source).Diagnostics.Select(x => $"{x.Code} {Source.Substring(x.Span!.Value.Start, x.Span.Value.Length)}"));

@@ -15,8 +15,8 @@ public sealed partial class MirBuildTest
 {
     // PLAN G750's O1: a conformance block whose `when` premise empties the admitted set D leaves, with a member whose body would fail in
     // D's case (ABinderThatAdmitsNoCaseGivesItsDefinitionNoCase).
-    private const string EmptyingWhen = "    Self is Copy when s is ref\n        public func put(x: s";
-    private const string EmptyingBlock = EmptyingWhen + "{origin b}/i32, target: uniq/ref{origin a}/s{b}/i32)\n" +
+    private const string EmptyingWhen = "    Self is Copy when s is ref\n        public func put";
+    private const string EmptyingBlock = EmptyingWhen + " {origin b} (x: s{b}/i32, target: uniq/ref/s{b}/i32)\n" +
         "            var local = x@move\n            target@follow = local@ref\n";
 
     // Plan 5.6.1, SPEC 8.14, 8.15, 13.5.5: one body serves every Semantics case. Under each view of tests/mir/cases (one binder, two
@@ -94,13 +94,13 @@ public sealed partial class MirBuildTest
     // that its Place has there, whatever gives the target its form: a Type, a premise's class, another binder's pair layer in that binder's own case.
     [Theory]
     [InlineData("s/T", "s is owner or uniq\n    T is i32", "i32 | uniq/i32")]
-    [InlineData("s/T, U", "s is owner or uniq\n    T is U\n    U is Array<i32>", "Array<i32> | uniq/Array<i32>")]
-    [InlineData("s/T", "s is owner or obj\n    T is Option<ref{w}/i32>", "Option<ref/i32> | obj/Option<ref/i32>")]
+    [InlineData("s/T, U is Array<i32>", "s is owner or uniq\n    T is U", "Array<i32> | uniq/Array<i32>")]
+    [InlineData("s/T", "s is owner or obj\n    T is Option<ref{r}/i32>", "Option<ref/i32> | obj/Option<ref/i32>")]
     [InlineData("s/T, t/U", "s is owner or uniq\n    t is owner or ref\n    T is t/U\n    U is i32", "i32 | ref/i32 | uniq/i32 | uniq/ref/i32")]
     [InlineData("s/T", "s is owner or uniq\n    T is Copy", "T | uniq/T")]
     public void AViewsTargetIsWhatThePremisesMake(string binders, string premises, string types)
     {
-        var c = Compile($"func f<{binders}>(x: s/T, r: ref{{origin w}}/i32) -> ()\n    {premises}\n    _ = x@move\npublic func main() => ()\n");
+        var c = Compile($"func f<{binders}>(x: s/T, r: ref/i32) -> ()\n    {premises}\n    _ = x@move\npublic func main() => ()\n");
         Assert.True(c.Binding.Result.IsComplete);
         var body = c.BuildMir().Bodies.ToArray().Single(static x => x.Key is { Kind: MirBodyKind.Fn, Decl.Name: "f" });
         var cases = new MirCases(c.Types);
@@ -293,9 +293,9 @@ public sealed partial class MirBuildTest
     [InlineData("    s is owner\n    s is ref\n", "    public var n: i32 = 1 + 2\n    computed size: i32\n        get(self: ref/Self) => self.n + 1\n", "Fn init 511; Getter size.Get 511")]
     [InlineData("    s is owner and ref\n", "    public func get(self: ref/Self) -> i32 => 0\n", "Fn init 511; Fn get 511")]
     [InlineData("    s is owner\n    T is Missing\n", "", "Fn init 1")]
-    [InlineData("    s is owner\n", EmptyingWhen + "/i32) -> i32\n            return x + 1\n", "Fn init 1; Fn put 511")]
-    [InlineData("    s is owner\n", EmptyingWhen + "/i32) -> ()\n            let y: i32 = x\n            _ = y\n", "Fn init 1; Fn put 511")]
-    [InlineData("    s is owner\n", EmptyingWhen + "/i32) -> bool\n            return x == 1\n", "Fn init 1; Fn put 511")]
+    [InlineData("    s is owner\n", EmptyingWhen + "(x: s/i32) -> i32\n            return x + 1\n", "Fn init 1; Fn put 511")]
+    [InlineData("    s is owner\n", EmptyingWhen + "(x: s/i32) -> ()\n            let y: i32 = x\n            _ = y\n", "Fn init 1; Fn put 511")]
+    [InlineData("    s is owner\n", EmptyingWhen + "(x: s/i32) -> bool\n            return x == 1\n", "Fn init 1; Fn put 511")]
     public void ADefinitionWithAnEmptiedSetIsBuiltInAllCases(string premises, string members, string built)
     {
         var c = Compile("struct Cell<s/T>\n" + premises + "    public var v: s/T\n    public init(v: s/T) => self.v = v@move\n" + members +

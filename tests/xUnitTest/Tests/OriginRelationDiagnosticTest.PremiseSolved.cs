@@ -14,17 +14,17 @@ namespace XunitTest;
 // fit is A5's one record at the call (R7-O1 H; PLAN G430).
 public partial class OriginRelationDiagnosticTest
 {
-    private const string SolvedBand = "func f(p: Option<ref{origin v}/ref{origin a}/i32>, w: Option<ref{origin x}/ref{v}/i32>, y: ref{a}/i32, z: ref{x}/i32) -> i32 => 0\n";
-    private const string SolvedBand2 = "func f(p: Option<ref{origin v}/ref{origin a}/i32>, w: Option<ref{origin x}/ref{v}/i32>, y: ref{a}/i32) -> ref{x}/i32 => $abort(\"f\")\n";
-    private const string SolvedTuple = "func g(p: (Option<ref{origin v}/ref{origin a}/i32>, Option<ref{origin x}/ref{v}/i32>), y: ref{a}/i32) -> ref{x}/i32 => $abort(\"g\")\n";
-    private const string SolvedChild = "func h(p: (ref{origin a}/i32, Option<ref{origin c}/ref{a}/i32>)) -> ref{c}/i32 => $abort(\"h\")\n";
-    private const string SolvedMix = "func d(w: Option<ref{origin c}/ref{origin b}/i32>, v: ref{b}/i32, u: Option<ref{origin e}/ref{c}/i32> = .None) -> ref{e}/i32 => $abort(\"d\")\n";
-    private const string SolvedRecv = "struct H\n    var v: i32 = 0\n    public init() => ()\n    public func m(self: ref{origin s}/Self, w: Option<ref{origin c}/ref{s}/i32>) -> ref{c}/i32 => $abort(\"m\")\n";
-    private const string SolvedZ2 = "func z2(v: ref{origin b}/i32, w: Option<ref{origin a}/ref{b}/i32> = .None) -> ref{a}/i32\n    return v\n";
+    private const string SolvedBand = "func f {origin v, origin a, origin x} (p: Option<ref{v}/ref{a}/i32>, w: Option<ref{x}/ref{v}/i32>, y: ref{a}/i32, z: ref{x}/i32) -> i32 => 0\n";
+    private const string SolvedBand2 = "func f {origin v, origin a, origin x} (p: Option<ref{v}/ref{a}/i32>, w: Option<ref{x}/ref{v}/i32>, y: ref{a}/i32) -> ref{x}/i32 => $abort(\"f\")\n";
+    private const string SolvedTuple = "func g {origin v, origin a, origin x} (p: (Option<ref{v}/ref{a}/i32>, Option<ref{x}/ref{v}/i32>), y: ref{a}/i32) -> ref{x}/i32 => $abort(\"g\")\n";
+    private const string SolvedChild = "func h {origin a, origin c} (p: (ref{a}/i32, Option<ref{c}/ref{a}/i32>)) -> ref{c}/i32 => $abort(\"h\")\n";
+    private const string SolvedMix = "func d {origin c, origin b, origin e} (w: Option<ref{c}/ref{b}/i32>, v: ref{b}/i32, u: Option<ref{e}/ref{c}/i32> = .None) -> ref{e}/i32 => $abort(\"d\")\n";
+    private const string SolvedRecv = "struct H\n    var v: i32 = 0\n    public init() => ()\n    public func m {origin s, origin c} (self: ref{s}/Self, w: Option<ref{c}/ref{s}/i32>) -> ref{c}/i32 => $abort(\"m\")\n";
+    private const string SolvedZ2 = "func z2 {origin b, origin a} (v: ref{b}/i32, w: Option<ref{a}/ref{b}/i32> = .None) -> ref{a}/i32\n    return v\n";
     private const string SolvedId = "func id<T>(v: T) -> T => v@move\n";
-    private const string SolvedUse = "func use(o: Option<ref{origin r}/ref{origin q}/i32>, x: ref{q}/i32, y: ref{r}/i32) -> i32 => 0\n";
-    private const string SolvedBox = "struct Box<E>\n    public let item: E\n    public init(item: E) => self.item = item@move\n    public func put(self: ref/Self, w: Option<ref{origin s}/E>, x: ref{s}/i32) -> i32 => 0\n";
-    private const string SolvedStaticBox = "struct Box<E>\n    public let item: E\n    public init(item: E) => self.item = item@move\n    public func put(self: ref/Self, w: Option<ref{static}/E>, x: ref{origin s}/i32) -> i32 => 0\n";
+    private const string SolvedUse = "func use {origin r, origin q} (o: Option<ref{r}/ref{q}/i32>, x: ref{q}/i32, y: ref{r}/i32) -> i32 => 0\n";
+    private const string SolvedBox = "struct Box<E>\n    public let item: E\n    public init(item: E) => self.item = item@move\n    public func put {origin s} (self: ref/Self, w: Option<ref{s}/E>, x: ref{s}/i32) -> i32 => 0\n";
+    private const string SolvedStaticBox = "struct Box<E>\n    public let item: E\n    public init(item: E) => self.item = item@move\n    public func put(self: ref/Self, w: Option<ref{static}/E>, x: ref/i32) -> i32 => 0\n";
     private const string SolvedMk2 = "func mk2<T>(w: Option<ref{static}/T>) -> i32 => 0\n";
     private const string SolvedNested = "func k(q: ref/i32, r: ref/i32, b: ref/Box<ref{r}/ref{q}/i32>) -> i32\n    return b.put(.None, r)\n";
 

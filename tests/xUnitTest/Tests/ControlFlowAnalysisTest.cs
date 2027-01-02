@@ -204,7 +204,7 @@ public class ControlFlowAnalysisTest
     public void ANestedJoinsSourcesAreItsTrees(string position, string x, string y, string z, bool valid)
     {
         const string Prelude = "func id<T>(v: T) -> T => v@move\nfunc rt<T>(v: ref/T) -> () => ()\nfunc ap(v: (i64) -> i64) -> () => ()\n" +
-            "func apr(v: ref/((i64) -> i64)) -> () => ()\nfunc cf<F>(v: ref/F) -> i64\n    F is Callable<(i64) -> i64>\n    return v(1)\n" +
+            "func apr(v: ref/((i64) -> i64)) -> () => ()\nfunc cf<F is Callable<(i64) -> i64>>(v: ref/F) -> i64\n    return v(1)\n" +
             "func f1(v: i64) -> i64 => v\nfunc f2(v: i64) -> i64 => v\nfunc sh(v: i64) -> i64 => v\nfunc sh(v: i32) -> i32 => v\nfunc mkf() -> (i64) -> i64 => f1\n" +
             "func f(c: bool, b: bool, x: i64, n: ref/i64, u: uniq/i64, h1: (i64) -> i64, h2: (i64) -> i64) -> ()\n    let g1 = f1\n    let g2 = f2\n    ";
         foreach (var join in (string[])[$"(if c => {x} else if b => {y} else => {z})", $"(if c => (if b => {x} else => {y}) else => {z})", $"(if c => {z} else => (if b => {x} else => {y}))"])

@@ -37,7 +37,7 @@ public sealed partial class HoverProjectionTest
     [Fact]
     public void CopyQueriesKeepCompleteTypesAndUseConstraints()
     {
-        const string text = "func unknown<T>(x: ref/T) => ()\nfunc copied<T>(x: T)\n    T is Copy\n    return\nfunc borrowed(x: uniq/i32) => ()\n";
+        const string text = "func unknown<T>(x: ref/T) => ()\nfunc copied<T is Copy>(x: T)\n    return\nfunc borrowed(x: uniq/i32) => ()\n";
         var snapshot = Project(text);
         Assert.Equal(ConstraintProof.Unknown, At(snapshot, text.IndexOf("T>", StringComparison.Ordinal)).Copy);
         Assert.Equal(ConstraintProof.Proven, At(snapshot, text.IndexOf("ref/", StringComparison.Ordinal)).Copy);
@@ -261,7 +261,7 @@ public sealed partial class HoverProjectionTest
     [Fact]
     public void InvalidConstraintsNeverPublishCopyYes()
     {
-        const string text = "func broken<T>(x: T)\n    T is Copy\n    T is not Copy\n    return\n";
+        const string text = "func broken<T is Copy and not Copy>(x: T)\n    return\n";
         var compilation = Create(text);
         Assert.False(compilation.Bind().IsComplete);
         var snapshot = HoverBuilder.Create(compilation);
@@ -271,7 +271,7 @@ public sealed partial class HoverProjectionTest
     [Fact]
     public void RequirementEffectsRetainEveryDeclaringContractAndPremise()
     {
-        const string text = "contract Reader\n    func read(self: ref/Self) -> i32\ncontract Left: Reader\n    effect Reader.read confined\ncontract Right: Reader\n    effect Reader.read confined\nfunc readBoth<T>(x: ref/T) -> i32\n    T is Left\n    T is Right\n    return x.read()\n";
+        const string text = "contract Reader\n    func read(self: ref/Self) -> i32\ncontract Left: Reader\n    effect Reader.read confined\ncontract Right: Reader\n    effect Reader.read confined\nfunc readBoth<T is Left and Right>(x: ref/T) -> i32\n    return x.read()\n";
         var snapshot = Project(text);
         var info = At(snapshot, text.LastIndexOf("read()", StringComparison.Ordinal));
         Assert.Contains("Requirement: Reader.read", info.Effects);
@@ -288,7 +288,7 @@ public sealed partial class HoverProjectionTest
     [Fact]
     public void ABoundReferenceReadsItsDeclarationsEffectBounds()
     {
-        const string text = "contract P<T>\n    func value(self: ref/Self, x: T) -> T\ncontract Q<T>: P<T>\n    effect (P<T>).value confined\nfunc f<S>(s: ref/S) -> i32\n    S is Q<i32>\n    return s.value(1)\n";
+        const string text = "contract P<T>\n    func value(self: ref/Self, x: T) -> T\ncontract Q<T>: P<T>\n    effect (P<T>).value confined\nfunc f<S is Q<i32>>(s: ref/S) -> i32\n    return s.value(1)\n";
         var info = At(Project(text), text.LastIndexOf("value(1)", StringComparison.Ordinal));
         string[] expected = ["Call: s.value(1)", "Requirement: P.value", "Available bound: confined", "Declared by: Q", "Premise: S is Q<i32> effect confined (in f)"];
         Assert.Equal(expected, info.Effects!.Split('\n').Select(static x => x.Trim()));
@@ -298,13 +298,13 @@ public sealed partial class HoverProjectionTest
     // call names the premise on the conforming Type as written, whatever the order of the premises. The call's conforming Type is T
     // for a receiver of either parameter (U is read through `U is T`).
     [Theory]
-    [InlineData("T", "    T is Reader\n    U is Reader\n    U is T\n")]
-    [InlineData("T", "    U is Reader\n    T is Reader\n    U is T\n")]
-    [InlineData("U", "    T is Reader\n    U is Reader\n    U is T\n")]
-    [InlineData("U", "    U is Reader\n    T is Reader\n    U is T\n")]
-    public void ARequirementsEvidenceNamesTheWrittenPremiseInEitherOrder(string receiver, string premises)
+    [InlineData("T", "T is Reader, U is Reader and T")]
+    [InlineData("T", "T is Reader, U is T and Reader")]
+    [InlineData("U", "T is Reader, U is Reader and T")]
+    [InlineData("U", "T is Reader, U is T and Reader")]
+    public void ARequirementsEvidenceNamesTheWrittenPremiseInEitherOrder(string receiver, string slots)
     {
-        var text = $"contract Reader\n    func read(self: ref/Self) -> i32\n        effect confined\nfunc readOne<T, U>(x: ref/{receiver}) -> i32\n{premises}    return x.read()\n";
+        var text = $"contract Reader\n    func read(self: ref/Self) -> i32\n        effect confined\nfunc readOne<{slots}>(x: ref/{receiver}) -> i32\n    return x.read()\n";
         var info = At(Project(text), text.LastIndexOf("read()", StringComparison.Ordinal));
         Assert.Contains("Available bound: confined", info.Effects);
         string[] expected = ["Premise: T is Reader effect confined (in readOne)"];
@@ -318,7 +318,7 @@ public sealed partial class HoverProjectionTest
     [InlineData("Utf8Format", false)]
     public void ASuppliedContractsBoundNamesItsPremise(string premise, bool confined)
     {
-        var text = $"func show<T>(x: ref/T, writer: uniq/Utf8Writer) -> Result<(), BufferFull>\n    T is {premise}\n    return x.format(writer)\n";
+        var text = $"func show<T is {premise}>(x: ref/T, writer: uniq/Utf8Writer) -> Result<(), BufferFull>\n    return x.format(writer)\n";
         var info = At(Project(text), text.LastIndexOf("format(writer)", StringComparison.Ordinal));
         Assert.Contains("Requirement: Kimi.Utf8Format.format", info.Effects);
         Assert.Contains(confined ? "Available bound: confined" : "Available bound: none", info.Effects);
@@ -363,7 +363,7 @@ public sealed partial class HoverProjectionTest
     }
 
     [Theory]
-    [InlineData("func copied<T>(x: T) -> T\n    T is Copy\n    return x\n", "T", "func copied<T>(x: T) -> T\n    T is Copy")]
+    [InlineData("func copied<T is Copy>(x: T) -> T\n    return x\n", "T is Copy", "func copied<T is Copy>(x: T) -> T")]
     [InlineData("func copied<T is Copy and Owned>(x: T) -> T => x\n", "T is Copy and Owned", "func copied<T is Copy and Owned>(x: T) -> T")]
     [InlineData("struct copied<T is Copy>\n    public init() => ()\n", "T is Copy", "struct copied<T is Copy>")]
     public void ParameterSupplementRetainsItsDeclarationConstraints(string text, string slot, string declaration)
@@ -466,7 +466,7 @@ public sealed partial class HoverProjectionTest
     [Fact]
     public void AnAliasOfATypeShowsTheTypeThatItsTargetCompletesTo()
     {
-        const string text = "contract Source\n    associate Item\nstruct Numbers\n    Self is Source\n    associate Item is i32\nstruct Reader<S>\n    S is Source\n    public alias Items = Array<S.Item>\n" +
+        const string text = "contract Source\n    associate Item\nstruct Numbers\n    Self is Source\n    associate Item is i32\nstruct Reader<S is Source>\n    public alias Items = Array<S.Item>\n" +
             "struct Outer<T> {origin a}\n    public alias Id = ref{a}/T\nstruct Cell<s/T>\n    public alias Held = s/T\nalias Number = i32\nalias Size = Number\nalias Fixed = ref{static}/Size\nalias Ask = (Size) -> bool\n" +
             "alias Output = Kimi.Console\nalias K = Kimi\nfunc f(a: Size, b: ref/Reader<Numbers>.Items, c: Fixed) -> Number => a\nfunc g(x: ref/i32) -> Outer<i32>{x}.Id => x\nfunc h() -> () => K.Console.writeLine(\"a\")\n" +
             "func i() -> () => Output.writeLine(\"b\")\ncontract Reads\n    associate Part\n    func get(self: ref/Self) -> Self.Part\nstruct Book\n    Self is Reads\n    public func get(self: ref/Self) -> i32 => 1\n" +
@@ -511,7 +511,7 @@ public sealed partial class HoverProjectionTest
     [InlineData("alias Bad = Array\n")]
     [InlineData("alias Bad = Array<Missing>\n")]
     [InlineData("struct Bad\nalias Bad = i32\n")]
-    [InlineData("struct Only<T>\n    T is Copy\nalias Bad = (Only<Array<i32>>, i32)\n")]
+    [InlineData("struct Only<T is Copy>\nalias Bad = (Only<Array<i32>>, i32)\n")]
     [InlineData("contract Source\n    associate Item\nstruct Numbers\n    Self is Source\n    associate Item is Bad\nalias Bad = Numbers.Item\n")]
     [InlineData("contract Source\n    associate Item\n    func get(self: ref/Self) -> Self.Item\nstruct Numbers\n    Self is Source\nalias Bad = Numbers.Item\n")]
     public void AnAliasWithoutACompletedTargetShowsItsHeaderAlone(string text)

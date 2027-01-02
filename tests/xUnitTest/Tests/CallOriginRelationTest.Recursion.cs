@@ -10,7 +10,7 @@ public partial class CallOriginRelationTest
 {
     private const string Walk =
         "contract Kind\n    associate Part{origin s}\nstruct Word\n    Self is Kind\n    associate Part{origin s} is ref{s}/i32\n" +
-        "func walk<P>(x: P.(Kind).Part{origin a}, y: ref{origin b}/i32, left: i32) -> i32\n    P is Kind\n    P.(Kind).Part{a} is ref{a}/i32\n    if left == 0 => return x@follow\n";
+        "func walk<P is Kind> {origin a} (x: P.(Kind).Part{a}, y: ref/i32, left: i32) -> i32\n    P.(Kind).Part{a} is ref{a}/i32\n    if left == 0 => return x@follow\n";
 
     private const string WalkMain = "public func main()\n    let n = 7\n    let m = 30\n    Console.writeLine(\"\\(walk<Word>(n@ref, m@ref, 1))\")\n";
 
@@ -24,13 +24,13 @@ public partial class CallOriginRelationTest
 
     // The part that the header speaks of is the call's too, where the call hands it on (PLAN G4100).
     [Theory]
-    [InlineData("P.(Kind).Part{origin a}", "x@move", "n@ref")]
-    [InlineData("Option<P.(Kind).Part{origin a}>", "x@move", ".Some(n@ref)")]
-    [InlineData("(P.(Kind).Part{origin a}, i32)", "x@move", "(n@ref, 1)")]
+    [InlineData("P.(Kind).Part{a}", "x@move", "n@ref")]
+    [InlineData("Option<P.(Kind).Part{a}>", "x@move", ".Some(n@ref)")]
+    [InlineData("(P.(Kind).Part{a}, i32)", "x@move", "(n@ref, 1)")]
     public void ARecursiveCallHandsItsPartOn(string part, string argument, string first)
     {
         var program = "contract Kind\n    associate Part{origin s}\nstruct Word\n    Self is Kind\n    associate Part{origin s} is ref{s}/i32\n" +
-            $"func walk<P>(x: {part}, left: i32) -> i32\n    P is Kind\n    P.(Kind).Part{{a}} is ref{{a}}/i32\n    return if left == 0 => 1 else => walk<P>({argument}, left - 1)\n" +
+            $"func walk<P is Kind> {{origin a}} (x: {part}, left: i32) -> i32\n    P.(Kind).Part{{a}} is ref{{a}}/i32\n    return if left == 0 => 1 else => walk<P>({argument}, left - 1)\n" +
             $"public func main()\n    let n = 7\n    Console.writeLine(\"\\(walk<Word>({first}, 1))\")\n";
         CompilationTestHelper.AssertRecordsAtLines(part, program, string.Empty);
     }

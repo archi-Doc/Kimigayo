@@ -19,7 +19,7 @@ public sealed partial class MirEffectsTest
     // The slot's initializer destroys an Option of the key, a None.
     private const string Counted = "struct Cache<T>\n    public group S\n        public let n: i32 = one(.None)\n        func one(v: Option<T>) -> i32 => 1\n";
 
-    private const string Run = "group W\n    public func run<F>(f: F) -> i32\n        F is Callable<() -> i32>\n        return f()\n";
+    private const string Run = "group W\n    public func run<F is Callable<() -> i32>>(f: F) -> i32\n        return f()\n";
 
     // Each initializer reads the slot of a larger key (SPEC 8.15.3), and Grow's destructor does so through its own.
     private const string Chained = "struct Cache<T>\n    public group S\n        public let n: i32 = Cache<Option<T>>.S.n + 1\n";
@@ -59,7 +59,7 @@ public sealed partial class MirEffectsTest
     [InlineData("group W\n    public func f() -> i32\n        defer\n            let n = Cache<i32>.S.n\n        return 1\n", "W.f()", "")]
     [InlineData("struct V<T>\n    Self is Equatable\n    public init() => ()\n    public func equals(self: ref/Self, other: ref/Self) -> bool => Cache<T>.S.n == 1\ngroup W\n    public func f() -> i32\n        if (V<i32>.init(), 1) == (V<i32>.init(), 1) => return 1\n        return 2\n", "W.f()", "")]
     [InlineData("struct V<T>\n    Self is Addable<V<T>>\n    associate Addable<V<T>>.Output is i32\n    public init() => ()\n    public func added(self: ref/Self, right: ref/V<T>) -> i32 => Cache<T>.S.n\n", "V<i32>.init() + V<i32>.init()", "")]
-    [InlineData("contract Has\n    func n() -> i32\nstruct V<T>\n    Self is Has\n    public func n() -> i32 => Cache<T>.S.n\ngroup W\n    public func f<H>() -> i32\n        H is Has\n        return H.n()\n", "W.f<V<i32>>()", AskFails)]
+    [InlineData("contract Has\n    func n() -> i32\nstruct V<T>\n    Self is Has\n    public func n() -> i32 => Cache<T>.S.n\ngroup W\n    public func f<H is Has>() -> i32\n        return H.n()\n", "W.f<V<i32>>()", AskFails)]
     public void EachCallFormReachesTheSlotOfItsKey(string declarations, string read, string silent)
     {
         const string Cache = "struct Cache<T>\n    public group S\n        public let n: i32 = one()\n        func one() -> i32\n";
@@ -94,8 +94,8 @@ public sealed partial class MirEffectsTest
     [InlineData("T is Owned and Copy and Transferable", "Option<T> = .None", "")]
     [InlineData("T is Owned and Copy and Transferable", "Fwd<T> = Fwd<T>.init()", AskLocated)]
     public void AStaticsTypeIsTransferableUnderTheReadersPremises(string premises, string item, string expected)
-        => Assert.Equal(Expected(expected), Problems(Forwarded + $"struct Cache<T>\n    T is Owned and Copy\n    public group S\n        public let item: {item}\n" +
-            $"group W\n    public func peek<T>() -> i32\n        {premises}\n        let r = Cache<T>.S.item@ref\n        return 1\n" + Ask + "W.peek<i32>()\n"));
+        => Assert.Equal(Expected(expected), Problems(Forwarded + $"struct Cache<T is Owned and Copy>\n    public group S\n        public let item: {item}\n" +
+            $"group W\n    public func peek<{premises}>() -> i32\n        let r = Cache<T>.S.item@ref\n        return 1\n" + Ask + "W.peek<i32>()\n"));
 
     // SPEC 15.6.4, 8.15.2 (PLAN G4202): a function over a pair that keeps itself, or the one that names it, in a value and calls that value: its
     // summary is finite, one destruction of the target and no other, and has the key's effects (fail-before: the solve did not end).
@@ -109,7 +109,7 @@ public sealed partial class MirEffectsTest
     public void AFunctionThatKeepsItselfHasAFiniteSummary(string body)
     {
         var declarations = "group W\n    public func walk<s/U>(a: s/U, d: i32) -> i32\n        s is owner or ref\n        if d == 0 => return 1\n        " + body +
-            "group Call\n    public func run<F, s/U>(f: F, a: s/U, d: i32) -> i32\n        s is owner or ref\n        F is Callable<(s/U, i32) -> i32>\n        return f(a@move, d)\n" +
+            "group Call\n    public func run<F is Callable<(s/U, i32) -> i32>, s/U>(f: F, a: s/U, d: i32) -> i32\n        s is owner or ref\n        return f(a@move, d)\n" +
             "    public func back<s/U>(a: s/U, d: i32) -> i32\n        s is owner or ref\n        let g = W.walk<s/U>\n        return g(a@move, d)\n" +
             "struct Step<F>\n    public let run: F\n    public init(run: F) => self.run = run@move\n" + Ask;
         Assert.Equal(Expected(string.Empty), Problems(declarations + "W.walk<owner/i32>(5, 3)\n"));

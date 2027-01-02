@@ -30,7 +30,7 @@ public class WrappingIntegerTest
     [MemberData(nameof(Integers))]
     public void EveryWrappingTypeIsTheInternedScalarOfItsArgument(string integer)
     {
-        var source = $"func ask<T>(value: T)\n    T is PrimitiveInteger\n    ()\nlet a: Wrapping<{integer}> = 1\nlet b: Wrapping<{integer}> = a + 1\nlet c = a@{integer}\nlet d: {integer} = 2\nlet e = d@Wrapping<{integer}>\n" +
+        var source = $"func ask<T is PrimitiveInteger>(value: T)\n    ()\nlet a: Wrapping<{integer}> = 1\nlet b: Wrapping<{integer}> = a + 1\nlet c = a@{integer}\nlet d: {integer} = 2\nlet e = d@Wrapping<{integer}>\n" +
             "let eq = a == b\nlet lt = a < b\nlet r = a@ref\nlet f: Wrapping<" + integer + "> = r\nlet g = a & b\nlet h = a << 1\nlet n = -a\nlet m: Wrapping<" + integer + "> = -(1)";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
@@ -217,7 +217,7 @@ public class WrappingIntegerTest
     [Fact]
     public void WrappingValuesFormatAndStoreLikeTheirArgument()
     {
-        const string source = "struct Pair<T>\n    T is PrimitiveInteger\n    public let value: Wrapping<T>\n    public let tag: u8\n    public init(value: Wrapping<T>, tag: u8)\n        self.value = value\n        self.tag = tag\n" +
+        const string source = "struct Pair<T is PrimitiveInteger>\n    public let value: Wrapping<T>\n    public let tag: u8\n    public init(value: Wrapping<T>, tag: u8)\n        self.value = value\n        self.tag = tag\n" +
             "func twice(x: Wrapping<u16>) -> Wrapping<u16> => x * 2\n" +
             "let p = Pair<u8>.init(250, 1)\nlet q = p.value + 10\nvar a: [2 of Wrapping<u8>] = [255, 1]\na[0] += 1\na[1] += 1\nlet x: Wrapping<u8> = 255\nlet y: Wrapping<i8> = -1\n" +
             "if q == 4 and p.tag == 1 and a[0] == 0 and a[1] == 2 and twice(40000) == 14464 => Console.writeLine(\"\\(x) \\(y)\")";
@@ -271,25 +271,25 @@ public class WrappingIntegerTest
     [Fact]
     public void GenericBodiesUseTheWrappingScalarOfEachInstance()
     {
-        const string source = "func scramble<T>(value: Wrapping<T>, key: Wrapping<T>) -> Wrapping<T>\n    T is PrimitiveInteger\n    return -(value ^ key) * 31\n" +
-            "func halve<T>(value: ref/Wrapping<T>) -> Wrapping<T>\n    T is PrimitiveInteger\n    return value >> 1\n" +
-            "func same<T>(a: Wrapping<T>, b: Wrapping<T>) -> bool\n    T is PrimitiveInteger\n    return a == b and not (a < b) and a <= b\n" +
-            "func enter<T>(value: T) -> Wrapping<T>\n    T is PrimitiveInteger\n    var w = value@Wrapping<T>\n    w += 1\n    w += 1\n    return w - 1\n" +
-            "func leave<T>(value: Wrapping<T>) -> T\n    T is PrimitiveInteger\n    let literal: Wrapping<T> = 127\n    let negated: Wrapping<T> = -(1)\n    if value == literal and negated == -(1) => return value@T\n    return (value / 1)@T\n" +
+        const string source = "func scramble<T is PrimitiveInteger>(value: Wrapping<T>, key: Wrapping<T>) -> Wrapping<T>\n    return -(value ^ key) * 31\n" +
+            "func halve<T is PrimitiveInteger>(value: ref/Wrapping<T>) -> Wrapping<T>\n    return value >> 1\n" +
+            "func same<T is PrimitiveInteger>(a: Wrapping<T>, b: Wrapping<T>) -> bool\n    return a == b and not (a < b) and a <= b\n" +
+            "func enter<T is PrimitiveInteger>(value: T) -> Wrapping<T>\n    var w = value@Wrapping<T>\n    w += 1\n    w += 1\n    return w - 1\n" +
+            "func leave<T is PrimitiveInteger>(value: Wrapping<T>) -> T\n    let literal: Wrapping<T> = 127\n    let negated: Wrapping<T> = -(1)\n    if value == literal and negated == -(1) => return value@T\n    return (value / 1)@T\n" +
             "let a: Wrapping<u8> = 200\nlet b: Wrapping<i32> = -2147483648\n" +
             "if scramble(a, 3) == 107 and halve(a@ref) == 100 and same(a, a) and enter(255@u8) == 0 and leave(a) == 200 and scramble(b, 0) == -2147483648 and halve(b@ref) == -1073741824 and enter(2147483647) == -2147483648 => Console.writeLine(\"\\(scramble(a, 3)) \\(halve(b@ref))\")";
         ScalarEmissionTest.EmitFixture("WrappingGeneric", source, "107 -1073741824\n");
     }
 
     [Theory]
-    [InlineData("func f<T>(x: Wrapping<T>) -> T\n    T is PrimitiveInteger\n    return x")] // No implicit conversion.
-    [InlineData("func f<T>(x: T) -> Wrapping<T>\n    T is PrimitiveInteger\n    return x")]
+    [InlineData("func f<T is PrimitiveInteger>(x: Wrapping<T>) -> T\n    return x")] // No implicit conversion.
+    [InlineData("func f<T is PrimitiveInteger>(x: T) -> Wrapping<T>\n    return x")]
     [InlineData("func f<T>(x: Wrapping<T>) -> Wrapping<T> => x")] // Formation needs the proof.
-    [InlineData("func f<T>(x: Wrapping<T>, n: Wrapping<T>) -> Wrapping<T>\n    T is PrimitiveInteger\n    return x << n")] // Never a shift count.
-    [InlineData("func f<T>(x: Wrapping<T>) -> Wrapping<T>\n    T is PrimitiveInteger\n    let v: [3 of i32] = [1, 2, 3]\n    return x + v[x]")] // Never a position.
-    [InlineData("func f<T>(x: Wrapping<T>) -> Wrapping<T>\n    T is PrimitiveInteger\n    return x + 128")] // Generic literals stop at 127.
-    [InlineData("func f<T>(x: Wrapping<T>) -> Wrapping<T>\n    T is PrimitiveInteger\n    return x + -1")] // A signed literal cannot fit every instance.
-    [InlineData("func f<T>(x: Wrapping<T>) -> Wrapping<u8>\n    T is PrimitiveInteger\n    return x@Wrapping<u8>")]
+    [InlineData("func f<T is PrimitiveInteger>(x: Wrapping<T>, n: Wrapping<T>) -> Wrapping<T>\n    return x << n")] // Never a shift count.
+    [InlineData("func f<T is PrimitiveInteger>(x: Wrapping<T>) -> Wrapping<T>\n    let v: [3 of i32] = [1, 2, 3]\n    return x + v[x]")] // Never a position.
+    [InlineData("func f<T is PrimitiveInteger>(x: Wrapping<T>) -> Wrapping<T>\n    return x + 128")] // Generic literals stop at 127.
+    [InlineData("func f<T is PrimitiveInteger>(x: Wrapping<T>) -> Wrapping<T>\n    return x + -1")] // A signed literal cannot fit every instance.
+    [InlineData("func f<T is PrimitiveInteger>(x: Wrapping<T>) -> Wrapping<u8>\n    return x@Wrapping<u8>")]
     public void InvalidGenericFormsAreRejected(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);

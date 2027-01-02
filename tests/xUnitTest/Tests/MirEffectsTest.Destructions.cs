@@ -157,9 +157,9 @@ public sealed partial class MirEffectsTest
     public void ARefusedPartKeepsTheEffectsOfItsDestruction(string form, string drop, string problems, string records)
     {
         var source = $"contract Holder\n    associate Item\nstruct Res\n    var n: i32 = 0\n    public init() => ()\n    drop => {drop}\n" +
-            "struct Pair\n    public var a: Res\n    public var b: Res\nstruct S<H>\n    H is Holder\n    public var v: H.Item\n" +
-            "contract Run\n    func run<H>(self: uniq/Self, p: S<H>) -> Res\n        H is Holder\n        H.Item is Pair\n        effect confined\n" +
-            "struct W\n    Self is Run\n    var n: i32 = 0\n    public func run<H>(self: uniq/Self, p: S<H>) -> Res\n        H is Holder\n" +
+            "struct Pair\n    public var a: Res\n    public var b: Res\nstruct S<H is Holder>\n    public var v: H.Item\n" +
+            "contract Run\n    func run<H is Holder>(self: uniq/Self, p: S<H>) -> Res\n        H.Item is Pair\n        effect confined\n" +
+            "struct W\n    Self is Run\n    var n: i32 = 0\n    public func run<H is Holder>(self: uniq/Self, p: S<H>) -> Res\n" +
             "        H.Item is Pair\n        return p.v.a@move\n";
         AssertRows(form, source, problems, records);
     }

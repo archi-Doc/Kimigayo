@@ -20,8 +20,7 @@ public class Utf8WriterTest
     public void GenericFactoryUsesConcreteStandardDispatch()
     {
         const string Source = """
-            func make<W>(destination: uniq/W) -> Utf8Writer
-                W is BufferWriter
+            func make<W is BufferWriter>(destination: uniq/W) -> Utf8Writer
                 return Text.writer(destination)
             var destination = Text.heap(0)
             let writer = make(destination@uniq)

@@ -46,9 +46,9 @@ public sealed class HoverSyntaxTest
     [Fact]
     public void HeaderKeepsContractsAndDefaultsButOmitsExecutableCode()
     {
-        var compilation = Create("func apply<T>(x: T, count: i32 = 42) -> T\n    T is Copy\n    return x\nstruct Record\n    public var value: i32 = 123\n        get\n        private set\n    drop => ()\n");
+        var compilation = Create("func apply<T is Copy>(x: T, count: i32 = 42) -> T\n    return x\nstruct Record\n    public var value: i32 = 123\n        get\n        private set\n    drop => ()\n");
         var function = Assert.Single(compilation.HoverAnchors, static a => a.Syntax is FunctionKoto { Name: "apply" }).Syntax;
-        Assert.Equal("func apply<T>(x: T, count: i32 = <default omitted>) -> T\n    T is Copy", HoverBuilder.Header(function));
+        Assert.Equal("func apply<T is Copy>(x: T, count: i32 = <default omitted>) -> T", HoverBuilder.Header(function));
         Assert.Contains("42", function.ToString());
         var property = Assert.Single(compilation.HoverAnchors, static a => a.Syntax is PropertyKoto).Syntax;
         Assert.Equal("public var value: i32\n    get\n    private set", HoverBuilder.Header(property));
@@ -60,9 +60,9 @@ public sealed class HoverSyntaxTest
     [Fact]
     public void ContainerHeaderMergesConstraintsAndKeepsConditionalCopy()
     {
-        var compilation = Create("struct Box<T>\n    T is Copy\n    Self is Copy when T is Copy\n    var item: T\nstruct Box<T>\n    func get(self: ref/Self) -> T => self.item\n");
+        var compilation = Create("struct Box<T is Copy>\n    Self is Copy when T is Copy\n    var item: T\nstruct Box<T>\n    func get(self: ref/Self) -> T => self.item\n");
         var type = compilation.HoverAnchors.First(static a => a.Syntax is StructKoto).Syntax;
-        Assert.Equal("struct Box<T>\n    T is Copy\n    Self is Copy when T is Copy", HoverBuilder.Header(type));
+        Assert.Equal("struct Box<T is Copy>\n    Self is Copy when T is Copy", HoverBuilder.Header(type));
     }
 
     // Each clause of a container, and of a conditional conformance's block, in the header; no other member.
@@ -77,7 +77,7 @@ public sealed class HoverSyntaxTest
     public void AClauseBeyondTheDepthIsRefused()
     {
         var deep = $"{new string('(', 70)}Copy{new string(')', 70)}";
-        foreach (var source in new[] { $"struct S<T>\n    T is {deep}\n", $"struct S<T, U, V>\n    Self is Copy when T is Copy, U is Copy, V is {deep}\n" })
+        foreach (var source in new[] { $"struct S<T is {deep}>\n", $"struct S<T, U, V>\n    Self is Copy when T is Copy, U is Copy, V is {deep}\n" })
         {
             Assert.Throws<HoverLimitException>(() => HoverBuilder.Header(Create(source).HoverAnchors.First(static a => a.Syntax is StructKoto).Syntax));
         }

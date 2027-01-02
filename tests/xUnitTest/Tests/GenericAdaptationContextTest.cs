@@ -17,8 +17,8 @@ public class GenericAdaptationContextTest
             "struct Derived<T>: Base<T>\n    public init() => ()\n" +
             "func inspect<s/T>(value: s/Derived<T>, number: i32 = (value@objref/Base<T>).value) -> i32\n" +
             "    s is object\n    T is Owned and ObjectPayload\n    return number\n" +
-            $"func outer<T>(number: i32 = inspect<{mode}/T>(Derived<T>.init()@{mode})) -> i32\n" +
-            "    T is Owned and ObjectPayload\n    return number\n" +
+            $"func outer<T is Owned and ObjectPayload>(number: i32 = inspect<{mode}/T>(Derived<T>.init()@{mode})) -> i32\n" +
+            "    return number\n" +
             "require outer<i32>() == 9 and outer<bool>() == 9 else => $abort(\"default\")";
         NativeAllocationAudit.WriteFixture("GenericAdaptationDefaultUpcast" + mode, source, 2, 2, 40);
     }

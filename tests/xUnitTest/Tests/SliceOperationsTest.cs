@@ -41,7 +41,7 @@ public class SliceOperationsTest
         "for v in s => n += 1\nfor v in s@uniq => n += 1\nfor v in s@move => n += 1\nfor v in values[..2] => n += 1\n" +
         "func count(items: ref/Slice<string>) -> i32\n    var k = 0\n    for v in items => k += 1\n    return k\n" +
         "func countUniq(items: uniq/Slice<string>) -> i32\n    var k = 0\n    for v in items => k += 1\n    return k\n" +
-        "func generic<C>(items: ref/C) -> i32\n    C is Iterable\n    var k = 0\n    for v in items => k += 1\n    return k\n" +
+        "func generic<C is Iterable>(items: ref/C) -> i32\n    var k = 0\n    for v in items => k += 1\n    return k\n" +
         "var t = values[..]\nn += count(t@ref) + countUniq(t@uniq) + generic(t@ref)\n" +
         "var it = t.iterate()\nmatch it.next()\n    .Some(let first) => Console.writeLine(first)\n    .None => $abort(\"first\")\n" +
         "var owning = values[3..].intoIterator()\nmatch owning.next()\n    .Some(let last) => Console.writeLine(last)\n    .None => $abort(\"last\")\n" +
@@ -57,7 +57,7 @@ public class SliceOperationsTest
         var c = MinimalEmissionTest.Analyze(Entries);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.False(c.Accepts);
-        var loop = MirTargetSide.At("    C is Iterable\n    var k = 0\n    for v in items => k += 1", "for v in items => k += 1");
+        var loop = MirTargetSide.At("func generic<C is Iterable>(items: ref/C) -> i32\n    var k = 0\n    for v in items => k += 1", "for v in items => k += 1");
         MirTargetSide.Check(c, (DiagnosticCode.ComparisonLoanConflict_Kd, loop), (DiagnosticCode.ComparisonLoanConflict_Kd, loop));
         Assert.False(c.Generate(TextWriter.Null));
     }

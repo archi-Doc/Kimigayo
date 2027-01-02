@@ -23,7 +23,7 @@ public class FunctionParameterIdentityBindingTest
     [InlineData("() -> () -> bool", "() -> (()) -> bool", false)]
     public void ParameterListIdentityPreservesArityAndTupleElements(string left, string right, bool same)
     {
-        var c = MinimalEmissionTest.Analyze("public struct Target<T>\n    T is " + right + "\nfunc use(value: Target<" + left + ">) => ()");
+        var c = MinimalEmissionTest.Analyze("public struct Target<T is " + right + ">\nfunc use(value: Target<" + left + ">) => ()");
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.Equal(same, c.Binding.Result.IsComplete);
         Assert.Equal(same, c.Bind().IsComplete);
@@ -58,7 +58,7 @@ public class FunctionParameterIdentityBindingTest
     [InlineData("(())", false)]
     public void GenericRequirementsUseTheCanonicalParameterList(string parameters, bool valid)
     {
-        var c = MinimalEmissionTest.Analyze("group G\n    func take<T>()\n        T is (i32) -> bool\n        ()\n    func call() => take<" + parameters + " -> bool>()");
+        var c = MinimalEmissionTest.Analyze("group G\n    func take<T is (i32) -> bool>()\n        ()\n    func call() => take<" + parameters + " -> bool>()");
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.Equal(valid, c.Binding.Result.IsComplete);
         var call = c.Kotonoha.RootKoto.NestedContainers.Single().Members.OfType<FunctionKoto>().Single(x => x.Name == "call");
@@ -84,7 +84,7 @@ public class FunctionParameterIdentityBindingTest
     [InlineData("((T,))", "((i32,))", true)]
     public void SubstitutionRetainsParameterListStructure(string parameters, string required, bool valid)
     {
-        var c = MinimalEmissionTest.Analyze("public struct Target<T, U>\n    U is " + parameters + " -> bool\nfunc use(value: Target<i32, " + required + " -> bool>) => ()");
+        var c = MinimalEmissionTest.Analyze("public struct Target<T, U is " + parameters + " -> bool>\nfunc use(value: Target<i32, " + required + " -> bool>) => ()");
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.Equal(valid, c.Binding.Result.IsComplete);
         Assert.Equal(valid, CompilationTestHelper.Reload(c).Bind().IsComplete);
@@ -93,7 +93,7 @@ public class FunctionParameterIdentityBindingTest
     [Fact]
     public void ChangingParameterArityRevokesAndRestoresProofs()
     {
-        const string source = "public struct Target<T>\n    T is () -> bool\nfunc use(value: Target<() -> bool>) => ()";
+        const string source = "public struct Target<T is () -> bool>\nfunc use(value: Target<() -> bool>) => ()";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete);
         var function = Assert.IsType<FunctionTypeKoto>(c.Kotonoha.RootKoto.NestedContainers.Single().ConstraintNodes[0].Right);
@@ -111,7 +111,7 @@ public class FunctionParameterIdentityBindingTest
     [Fact]
     public void WarmCanonicalParameterListsAllocateNothing()
     {
-        var c = MinimalEmissionTest.Analyze("public struct Target<T, U>\n    T is (i32,) -> bool\n    U is ((),) -> bool\nfunc use(value: Target<(i32) -> bool, (()) -> bool>) => ()");
+        var c = MinimalEmissionTest.Analyze("public struct Target<T is (i32,) -> bool, U is ((),) -> bool>\nfunc use(value: Target<(i32) -> bool, (()) -> bool>) => ()");
         Assert.True(c.Bind().IsComplete);
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {

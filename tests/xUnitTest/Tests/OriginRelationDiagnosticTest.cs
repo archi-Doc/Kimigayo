@@ -21,31 +21,31 @@ public partial class OriginRelationDiagnosticTest
     private const string Holder = "struct Holder {origin a}\n    public let item: ref{a}/i32\n\n    public init(item: ref{a}/i32) => self.item = item\n\n";
 
     // Host {origin a, origin b} formed at input Origins a0 and b0 that nothing relates (a constant, for InlineData).
-    private const string UseHostAB = "func use(pa: ref{origin a0}/i32, pb: ref{origin b0}/i32) -> i32\n    let h: Option<Host{a: a0, b: b0}> = .None\n    return 0\n";
+    private const string UseHostAB = "func use(a0: ref/i32, b0: ref/i32) -> i32\n    let h: Option<Host{a: a0, b: b0}> = .None\n    return 0\n";
 
     private const string Bad = "func bad(x: ref/i32) -> ref{x}/i32\n    let local: i32 = 1\n    let r = local@ref\n    return r\n";
 
     private const string Refuted = "Return or store an owned value, or a borrow of an input, instead of a borrow of storage that ends with the body";
 
-    private const string Keep = "func keep(view: ref/Slice<i32>{origin s}) -> ref{view}/Slice<i32>{s} => view\n";
+    private const string Keep = "func keep(view: ref/Slice<i32>) -> ref{view}/Slice<i32>{view.source} => view\n";
 
-    private const string Make = "func make(values: Slice<i32>{origin s}) -> Slice<i32>{s} => values\n";
+    private const string Make = "func make(values: Slice<i32>) -> Slice<i32>{values.source} => values\n";
 
     private const string Cursor = "struct Cursor {origin source}\n    Self is Iterator\n    associate Iterator.Item is ref{source}/i32\n    let value: uniq{source}/i32\n";
 
-    private const string Entries = "    var entries: Dictionary<i32, uniq{a}/i32> = [1: value@move]\n";
+    private const string Entries = "    var entries: Dictionary<i32, uniq{value}/i32> = [1: value@move]\n";
 
     private const string Captured = "func run() -> ()\n    var n: i32 = 1\n    let value = n@uniq\n";
 
     private const string Holder2 = "struct Holder2 {origin a}\n    public var link: uniq{a}/i32\n";
 
     // PLAN G1379's signatures: distinct inner Origins under one outer (S_pq), equal inner ones (S_pp), both distinct (S_ps); a Type
-    // argument at a Function input only, so contravariant (SPEC 15.3.5).
-    private const string G1379Pq = "func f(a: uniq{origin r}/ref{origin p}/i32, b: uniq{r}/ref{origin q}/i32) -> i32\n";
+    // argument at a Function input only, so contravariant (SPEC 15.3.5). S_pq's inputs p and q give the two Origins their names.
+    private const string G1379Pq = "func f {origin r} (a: uniq{r}/ref{p}/i32, b: uniq{r}/ref{q}/i32, p: ref/i32, q: ref/i32) -> i32\n";
 
-    private const string G1379Pp = "func f(a: uniq{origin r}/ref{origin p}/i32, b: uniq{origin s}/ref{p}/i32) -> i32\n";
+    private const string G1379Pp = "func f {origin p} (a: uniq/ref{p}/i32, b: uniq/ref{p}/i32) -> i32\n";
 
-    private const string G1379Ps = "func f(a: uniq{origin r}/ref{origin p}/i32, b: uniq{origin s}/ref{origin q}/i32) -> i32\n";
+    private const string G1379Ps = "func f(a: uniq/ref/i32, b: uniq/ref/i32) -> i32\n";
 
     private const string G1379Sink = "struct Sink<T>\n    let f: (T) -> i32\n\n";
 
@@ -58,7 +58,7 @@ public partial class OriginRelationDiagnosticTest
 
     private const string G1379NestedInner = "    func inner(p: Array<Array<Option<ref{r}/ref{q}/i32>>>, x: ref{q}/i32) -> ref{r}/i32 => x\n";
 
-    private const string Discarding = Holder2 + "func f(h: uniq{origin s}/Holder2{origin a}, c: bool) -> ()\n";
+    private const string Discarding = Holder2 + "func f(h: uniq/Holder2, c: bool) -> ()\n";
 
     private const string Box = "struct Box<T>\n    public var item: T\n";
 
@@ -68,7 +68,7 @@ public partial class OriginRelationDiagnosticTest
 
     private const string Lens = "struct Lens<T> {origin source}\n    internal let at: ref{source}/T\n";
 
-    private const string Constant = "func constant() -> ref{origin s}/i32 => $abort(\"never\")\n";
+    private const string Constant = "func constant {origin s} () -> ref{s}/i32 => $abort(\"never\")\n";
 
     private const string Apply = "func apply(f: () -> i32) -> i32 => f()\n";
 
@@ -81,13 +81,13 @@ public partial class OriginRelationDiagnosticTest
 
     private const string WrittenClosure = "func [] (p: ref{lr}/ref{sq}/i32, s: ref{sq}/i32) -> ref{lr}/i32 => s";
 
-    private const string WrittenParameter = "func k(q: ref/i32, r: ref/i32, t: ref{origin b}/ref{origin a}/i32, " +
-        "f: (ref{r}/ref{q}/i32) -> ref{r}/i32) -> ref{r}/i32\n    a outlives q\n    b outlives r\n";
+    private const string WrittenParameter = "func k {origin a} (q: ref/i32, r: ref/i32, t: ref/ref{a}/i32, " +
+        "f: (ref{r}/ref{q}/i32) -> ref{r}/i32) -> ref{r}/i32\n    a outlives q\n    t outlives r\n";
 
     // The same parameter with WrittenClosure's two inputs, passed the Closure by a body that keeps k's result past the block of `short`.
-    private const string WrittenParameterCalled = "func k(q: ref/i32, r: ref/i32, t: ref{origin b}/ref{origin a}/i32, " +
+    private const string WrittenParameterCalled = "func k {origin a} (q: ref/i32, r: ref/i32, t: ref/ref{a}/i32, " +
         "f: (ref{r}/ref{q}/i32, ref{q}/i32) -> ref{r}/i32) -> ref{r}/i32\n" +
-        "    a outlives q\n    b outlives r\n    return f(t, q)\n" + KeepHead +
+        "    a outlives q\n    t outlives r\n    return f(t, q)\n" + KeepHead +
         "    if true\n        let short = 2\n        let sq = short@ref\n" +
         "        let f = " + WrittenClosure + "\n        keep = k(sq, lr, lr2@ref, f)\n    return keep@follow\n";
 
@@ -100,7 +100,7 @@ public partial class OriginRelationDiagnosticTest
     // A local annotation's fit is A5's record at its declaration (R6-check H5, DECISIONS R5-M185; H3b T45: formerly at `b`).
     // A local annotation's fit at its initializer (H11b D5, R7-O1 H).
     [InlineData("func f(a: ref/i32, b: ref/i32) -> i32\n    let r: ref{a}/i32 = b\n    return r@follow\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "b", "requires b outlives a, which is not proven", null)]
-    [InlineData("func pick<length N, T>(values: ref{origin source}/[N of T]) -> ref{origin sorce}/T\n    return values[0]@ref/T\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "values[0]@ref/T", "requires source outlives sorce, which is not proven", null)]
+    [InlineData("func pick<length N, T> {origin sorce} (values: ref/[N of T]) -> ref{sorce}/T\n    return values[0]@ref/T\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "values[0]@ref/T", "requires values outlives sorce, which is not proven", null)]
     // SPEC 15.3.6, 15.6.5 (PLAN G1975): a bound that is a meet with an inferred region asks for the region's candidate, at the argument.
     [InlineData(MirOriginsTest.Slot + "func f(p: ref/i32, q: ref/i32, a: ref/i32) -> ref{q}/i32\n    p outlives q\n    var c: D{origin x} = D.init(v: p)\n" + MirOriginsTest.Carried + "    return d(a)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "a", "requires a outlives (p and q), which is not proven", null)]
     // SPEC 15.6.3, 22.2.3: an Iterator's item Reborrowed through `self` from an exclusive Field is contained in the receiver's Origin;
@@ -145,11 +145,11 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("func g(b: ref/i32) -> ref{b}/ref{b}/i32\n    let c = b\n    return c@ref\n", "c@ref: requires the borrow c@ref outlives b, which is false; borrow c@ref; borrow c@ref, origin c@ref")]
     [InlineData("func g(b: ref/i32) -> ref{b}/ref{b}/i32\n    return b@ref\n", "b@ref: requires the borrow b@ref outlives b, which is false; borrow b@ref; borrow b@ref, origin b@ref")]
     // SPEC 13.5.6, 4.8.1: a Borrow of a Slice handle borrows the handle's own storage, never the elements' source.
-    [InlineData("func leak(values: Slice<i32>{origin s}) -> ref{s}/Slice<i32>{s}\n    return values@ref\n", "values@ref: requires the borrow values@ref outlives s, which is false; borrow values@ref; borrow values@ref, origin values@ref")]
-    [InlineData("func leak(values: Slice<i32>{origin s}) -> ref{s}/Slice<i32>{s}\n    let local = values\n    return local@ref\n", "local@ref: requires the borrow local@ref outlives s, which is false; borrow local@ref; borrow local@ref, origin local@ref")]
-    [InlineData("func leak(values: Slice<i32>{origin s}) -> uniq{s}/Slice<i32>{s}\n    var local = values\n    return local@uniq\n", "local@uniq: requires the borrow local@uniq outlives s, which is false; borrow local@uniq; borrow local@uniq, origin local@uniq")]
-    [InlineData(Keep + "func leak(values: Slice<i32>{origin s}) -> ref{s}/Slice<i32>{s}\n    return keep(values)\n", "keep(values): requires the borrow values outlives s, which is false; borrow values; borrow values, origin values")]
-    [InlineData(Make + "func leak(values: Slice<i32>{origin s}) -> ref{s}/Slice<i32>{s}\n    return make(values)@ref\n", "make(values)@ref: requires the borrow make(values)@ref outlives s, which is false; borrow make(values)@ref; borrow make(values)@ref, origin make(values)@ref")]
+    [InlineData("func leak(values: Slice<i32>) -> ref{values.source}/Slice<i32>{values.source}\n    return values@ref\n", "values@ref: requires the borrow values@ref outlives values.source, which is false; borrow values@ref; borrow values@ref, origin values@ref")]
+    [InlineData("func leak(values: Slice<i32>) -> ref{values.source}/Slice<i32>{values.source}\n    let local = values\n    return local@ref\n", "local@ref: requires the borrow local@ref outlives values.source, which is false; borrow local@ref; borrow local@ref, origin local@ref")]
+    [InlineData("func leak(values: Slice<i32>) -> uniq{values.source}/Slice<i32>{values.source}\n    var local = values\n    return local@uniq\n", "local@uniq: requires the borrow local@uniq outlives values.source, which is false; borrow local@uniq; borrow local@uniq, origin local@uniq")]
+    [InlineData(Keep + "func leak(values: Slice<i32>) -> ref{values.source}/Slice<i32>{values.source}\n    return keep(values)\n", "keep(values): requires the borrow values outlives values.source, which is false; borrow values; borrow values, origin values")]
+    [InlineData(Make + "func leak(values: Slice<i32>) -> ref{values.source}/Slice<i32>{values.source}\n    return make(values)@ref\n", "make(values)@ref: requires the borrow make(values)@ref outlives values.source, which is false; borrow make(values)@ref; borrow make(values)@ref, origin make(values)@ref")]
     public void AnOriginOnlyFailureIsOneA5RecordAtTheValue(string body, string records)
     {
         var source = body + Main;
@@ -183,15 +183,15 @@ public partial class OriginRelationDiagnosticTest
     [Theory]
     [InlineData(Apply + Constant + "func use()\n    let v = constant()\n    let k = func [v] () -> i32 => v@follow\n    let r = apply(k)\n" + Main, "UnprovenConstraint_Kd k: omitted constant(); Common Function conversion requires an Owned environment (SPEC 7.7.4, 15.2.3); the capture v depends on the omitted Origin of constant(), which is not static / origin 4:13 constant(), origin 5:19 v")] // SPEC 15.3.6: v's region has no candidate and is read as what constant() gives (blind .94, 1225ef)
     [InlineData(Apply + "func use(p: raw/i32)\n    let outer = func (q: raw/i32)\n        unsafe\n            let r = (*q)@ref\n            return func [r] () -> i32 => r@follow\n    let r = apply(outer(p))\n" + Main, "UnprovenConstraint_Kd outer(p): omitted outer(p); Common Function conversion requires an Owned environment (SPEC 7.7.4, 15.2.3); the capture r depends on the omitted Origin of outer(p), which is not static / origin 6:26 r")]
-    [InlineData("func bounded(n: ref/i32) -> ref{origin s}/i32\n    n outlives s\n    return n\nfunc makeOf<T>(f: (ref/i32) -> T) -> T => $abort(\"never\")\npublic func main() -> ()\n    let r = makeOf(bounded)\n    Console.writeLine(\"\\(r@follow)\")\n", "UnprovenOriginContract_Kd bounded: omitted ref/i32, omitted bounded; the result requires the omitted Origin of ref/i32 outlives the omitted Origin of bounded, which is not proven / origin 4:20 ref/i32, origin 6:20 bounded")]
-    [InlineData("func bounded(n: ref/i32) -> ref{origin s}/i32\n    n outlives s\n    return n\nfunc makeOf2<T>(f: (ref/i32) -> T, k: i32) -> T => $abort(\"never\")\npublic func main() -> ()\n    let r = makeOf2(bounded, 1)\n    Console.writeLine(\"\\(r@follow)\")\n", "UnprovenOriginContract_Kd bounded: omitted ref/i32, omitted bounded; the result requires the omitted Origin of ref/i32 outlives the omitted Origin of bounded, which is not proven / origin 4:21 ref/i32, origin 6:21 bounded")]
-    [InlineData("func bounded(n: ref/i32) -> ref{origin s}/i32\n    n outlives s\n    return n\nfunc makeOf2<T>(k: i32, f: (ref/i32) -> T) -> T => $abort(\"never\")\npublic func main() -> ()\n    let r = makeOf2(1, bounded)\n    Console.writeLine(\"\\(r@follow)\")\n", "UnprovenOriginContract_Kd bounded: omitted ref/i32, omitted bounded; the result requires the omitted Origin of ref/i32 outlives the omitted Origin of bounded, which is not proven / origin 4:29 ref/i32, origin 6:24 bounded")]
-    [InlineData("func bounded(n: ref/i32) -> ref{origin s}/i32\n    n outlives s\n    return n\nfunc makeOf<T>(f: (ref/i32) -> T) -> T => $abort(\"never\")\npublic func main() -> ()\n    let f = bounded\n    let r = makeOf(f)\n    Console.writeLine(\"\\(r@follow)\")\n", "UnprovenOriginContract_Kd f: omitted ref/i32, omitted f; the result requires the omitted Origin of ref/i32 outlives the omitted Origin of f, which is not proven / origin 4:20 ref/i32, origin 7:20 f")]
+    [InlineData("func bounded {origin s} (n: ref/i32) -> ref{s}/i32\n    n outlives s\n    return n\nfunc makeOf<T>(f: (ref/i32) -> T) -> T => $abort(\"never\")\npublic func main() -> ()\n    let r = makeOf(bounded)\n    Console.writeLine(\"\\(r@follow)\")\n", "UnprovenOriginContract_Kd bounded: omitted ref/i32, omitted bounded; the result requires the omitted Origin of ref/i32 outlives the omitted Origin of bounded, which is not proven / origin 4:20 ref/i32, origin 6:20 bounded")]
+    [InlineData("func bounded {origin s} (n: ref/i32) -> ref{s}/i32\n    n outlives s\n    return n\nfunc makeOf2<T>(f: (ref/i32) -> T, k: i32) -> T => $abort(\"never\")\npublic func main() -> ()\n    let r = makeOf2(bounded, 1)\n    Console.writeLine(\"\\(r@follow)\")\n", "UnprovenOriginContract_Kd bounded: omitted ref/i32, omitted bounded; the result requires the omitted Origin of ref/i32 outlives the omitted Origin of bounded, which is not proven / origin 4:21 ref/i32, origin 6:21 bounded")]
+    [InlineData("func bounded {origin s} (n: ref/i32) -> ref{s}/i32\n    n outlives s\n    return n\nfunc makeOf2<T>(k: i32, f: (ref/i32) -> T) -> T => $abort(\"never\")\npublic func main() -> ()\n    let r = makeOf2(1, bounded)\n    Console.writeLine(\"\\(r@follow)\")\n", "UnprovenOriginContract_Kd bounded: omitted ref/i32, omitted bounded; the result requires the omitted Origin of ref/i32 outlives the omitted Origin of bounded, which is not proven / origin 4:29 ref/i32, origin 6:24 bounded")]
+    [InlineData("func bounded {origin s} (n: ref/i32) -> ref{s}/i32\n    n outlives s\n    return n\nfunc makeOf<T>(f: (ref/i32) -> T) -> T => $abort(\"never\")\npublic func main() -> ()\n    let f = bounded\n    let r = makeOf(f)\n    Console.writeLine(\"\\(r@follow)\")\n", "UnprovenOriginContract_Kd f: omitted ref/i32, omitted f; the result requires the omitted Origin of ref/i32 outlives the omitted Origin of f, which is not proven / origin 4:20 ref/i32, origin 7:20 f")]
     [InlineData("func make<T>(action: (ref/i32) -> T) -> i32 => 7\nfunc run()\n    let m = make(func (k: ref/i32) -> ref/i32 => k)\n" + Main, "UnprovenOriginContract_Kd func (k: ref/i32) -> ref/i32 => k: omitted ref/i32, omitted func (k: ref/i32) -> ref/i32 => k; the result requires the omitted Origin of ref/i32 outlives the omitted Origin of func (k: ref/i32) -> ref/i32 => k, which is not proven / origin 1:23 ref/i32, origin 3:18 func (k: ref/i32) -> ref/i32 => k")]
     [InlineData(Constant + "func keep(x: ref{static}/i32) -> i32 => 0\nfunc f() -> i32\n    return keep(constant())\n" + Main, "")]
     [InlineData(Constant + "func f() -> i32\n    let g = func () -> ref{static}/i32 => constant()\n    return 0\n" + Main, "")]
     [InlineData(Constant + "func use()\n    let k = constant()\n    let g = func () -> ref{static}/i32 => k\n" + Main, "UnprovenOriginRelation_Kd k: omitted constant(), expression static; requires the omitted Origin of constant() outlives static, which is not proven / origin 3:13 constant()")]
-    [InlineData("func make() -> (Option<ref{origin s}/i32>, i32) => $abort(\"never\")\nfunc use()\n    let w: i32 = 1\n    var h = Option<ref/i32>.None\n    match h@move\n        .Some(let m)\n            let g = func [m] () -> ref{static}/i32 => m\n        _ => ()\n" + Main, "UnprovenOriginRelation_Kd m: omitted h, expression static; requires the omitted Origin of h outlives static, which is not proven / origin 4:9 h")]
+    [InlineData("func make {origin s} () -> (Option<ref{s}/i32>, i32) => $abort(\"never\")\nfunc use()\n    let w: i32 = 1\n    var h = Option<ref/i32>.None\n    match h@move\n        .Some(let m)\n            let g = func [m] () -> ref{static}/i32 => m\n        _ => ()\n" + Main, "UnprovenOriginRelation_Kd m: omitted h, expression static; requires the omitted Origin of h outlives static, which is not proven / origin 4:9 h")]
     public void AnOpenStandInIsShownByItsNode(string source, string records)
     {
         var errors = DiagnosticCorpus.Check(source).Diagnostics;
@@ -243,32 +243,32 @@ public partial class OriginRelationDiagnosticTest
     // borrow, a Slice view, a stored reference reached through an exclusive parameter, local, object view or receiver. Binding names it by
     // their meet, so returning it as one inner layer's Origin is Refuted (a body-local layer) or Unknown (a fixed one).
     [Theory]
-    [InlineData("func leak(view: UniqSlice<uniq{origin a}/i32>{origin s}) -> uniq{a}/i32\n    var v = view@move\n    return v[0]@follow@uniq\n", nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), "v[0]@follow@uniq", "requires the borrow v[0]@follow@uniq outlives a, which is false")]
-    [InlineData("func leak(p: uniq{origin a}/i32) -> uniq{a}/i32\n    var slot = p\n    var rr = slot@uniq\n    return rr@follow@follow@uniq\n", nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), "rr@follow@follow@uniq", "requires the borrow slot outlives a, which is false")]
-    [InlineData("func leak(values: Slice<uniq{origin a}/i32>{origin s}) -> ref{a}/i32\n    return values[0]@follow@ref\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "values[0]@follow@ref", "requires s outlives a, which is not proven")]
-    [InlineData("func leak(p: uniq{origin b}/uniq{origin a}/i32) -> uniq{a}/i32\n    var q = p\n    return q@follow@follow@uniq\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "q@follow@follow@uniq", "requires b outlives a, which is not proven")]
-    [InlineData("func leak(a: uniq{origin y}/uniq{origin x}/i32) -> uniq{x}/i32\n    var cur = a@follow@uniq\n    return cur@follow@follow@uniq\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "cur@follow@follow@uniq", "requires y outlives x, which is not proven")]
-    [InlineData(Holder2 + "func leak(holder: uniq{origin h}/Holder2{origin a}) -> uniq{a}/i32\n    return holder.link\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "holder.link", "requires h outlives a, which is not proven")]
-    [InlineData(Box + "func leak(h: objref{origin o}/Box<uniq{origin a}/i32>) -> ref{a}/i32\n    return h.item@follow@ref\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "h.item@follow@ref", "requires o outlives a, which is not proven")]
-    [InlineData(View + "func leak(h: uniq{origin s}/H2{origin a}) -> uniq{a}/i32\n    return h.o@follow.x@uniq\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "h.o@follow.x@uniq", "requires s outlives a, which is not proven")]
-    [InlineData(Optional + "    public func get(self: uniq{origin s}/Self) -> uniq{a}/string\n        match self.o\n            .Some(let v) => return v\n            .None => $abort(\"none\")\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "v", "requires s outlives self.a, which is not proven")]
+    [InlineData("func leak {origin a} (view: UniqSlice<uniq{a}/i32>) -> uniq{a}/i32\n    var v = view@move\n    return v[0]@follow@uniq\n", nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), "v[0]@follow@uniq", "requires the borrow v[0]@follow@uniq outlives a, which is false")]
+    [InlineData("func leak(p: uniq/i32) -> uniq{p}/i32\n    var slot = p\n    var rr = slot@uniq\n    return rr@follow@follow@uniq\n", nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), "rr@follow@follow@uniq", "requires the borrow slot outlives p, which is false")]
+    [InlineData("func leak {origin a} (values: Slice<uniq{a}/i32>) -> ref{a}/i32\n    return values[0]@follow@ref\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "values[0]@follow@ref", "requires values.source outlives a, which is not proven")]
+    [InlineData("func leak {origin a} (p: uniq/uniq{a}/i32) -> uniq{a}/i32\n    var q = p\n    return q@follow@follow@uniq\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "q@follow@follow@uniq", "requires p outlives a, which is not proven")]
+    [InlineData("func leak {origin x} (a: uniq/uniq{x}/i32) -> uniq{x}/i32\n    var cur = a@follow@uniq\n    return cur@follow@follow@uniq\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "cur@follow@follow@uniq", "requires a outlives x, which is not proven")]
+    [InlineData(Holder2 + "func leak(holder: uniq/Holder2) -> uniq{holder.a}/i32\n    return holder.link\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "holder.link", "requires holder outlives holder.a, which is not proven")]
+    [InlineData(Box + "func leak {origin a} (h: objref/Box<uniq{a}/i32>) -> ref{a}/i32\n    return h.item@follow@ref\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "h.item@follow@ref", "requires h outlives a, which is not proven")]
+    [InlineData(View + "func leak(h: uniq/H2) -> uniq{h.a}/i32\n    return h.o@follow.x@uniq\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "h.o@follow.x@uniq", "requires h outlives h.a, which is not proven")]
+    [InlineData(Optional + "    public func get(self: uniq/Self) -> uniq{a}/string\n        match self.o\n            .Some(let v) => return v\n            .None => $abort(\"none\")\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "v", "requires self outlives self.a, which is not proven")]
     // SPEC 3.5.1, 14.9.2: a bare Reborrow, `uniq/T` or `objuniq/T`, at an initializer or as a join's source without a fixed Target
     // Result Type is named so too, and so is the join.
-    [InlineData(Holder2 + "func leak(holder: uniq{origin h}/Holder2{origin a}, c: bool) -> uniq{a}/i32\n    let r = if c => holder.link else => holder.link\n    return r\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "r", "requires h outlives a, which is not proven")]
-    [InlineData(View + "func leak(h: uniq{origin s}/H2{origin a}) -> objuniq{a}/P\n    var x = h.o\n    return x\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "x", "requires s outlives a, which is not proven")]
-    [InlineData(View + "func leak(h: uniq{origin s}/H2{origin a}, c: bool) -> objuniq{a}/P\n    let r = if c => h.o else => h.o\n    return r\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "r", "requires s outlives a, which is not proven")]
+    [InlineData(Holder2 + "func leak(holder: uniq/Holder2, c: bool) -> uniq{holder.a}/i32\n    let r = if c => holder.link else => holder.link\n    return r\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "r", "requires holder outlives holder.a, which is not proven")]
+    [InlineData(View + "func leak(h: uniq/H2) -> objuniq{h.a}/P\n    var x = h.o\n    return x\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "x", "requires h outlives h.a, which is not proven")]
+    [InlineData(View + "func leak(h: uniq/H2, c: bool) -> objuniq{h.a}/P\n    let r = if c => h.o else => h.o\n    return r\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "r", "requires h outlives h.a, which is not proven")]
     // SPEC 3.5.1, 10.1 step 1 (PLAN G757): so is one passed bare at a parameter that is no reference; the call's result carries it.
-    [InlineData(Id + "func leak(p: uniq{origin b}/uniq{origin a}/i32) -> uniq{a}/i32 => id(p@follow)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "id(p@follow)", "requires b outlives a, which is not proven")]
-    [InlineData(Id + View + "func leak(h: uniq{origin s}/H2{origin a}) -> objuniq{a}/P => id(h.o)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "id(h.o)", "requires s outlives a, which is not proven")]
+    [InlineData(Id + "func leak {origin a} (p: uniq/uniq{a}/i32) -> uniq{a}/i32 => id(p@follow)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "id(p@follow)", "requires p outlives a, which is not proven")]
+    [InlineData(Id + View + "func leak(h: uniq/H2) -> objuniq{h.a}/P => id(h.o)\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "id(h.o)", "requires h outlives h.a, which is not proven")]
     // SPEC 7.3.3, 9.6.1, 15.6.3: so is a Receiver Expression's result through layers over an object handle or view, met up to and
     // including the first shared layer: an objuniq view through ref, stored in a Field, a projected base, an exclusive result, two
     // exclusive layers over obj, and a meet that stops at ref b.
-    [InlineData(ReferenceLayerAdaptationTest.ObjectNode + "func f(r: ref{origin b}/objuniq{origin a}/Node) -> ref{a}/i32 => r.view()\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "r.view()", "requires b outlives a, which is not proven")]
-    [InlineData(ReferenceLayerAdaptationTest.ObjectNode + ReferenceLayerAdaptationTest.KeptView + "func f(r: ref{origin b}/objuniq{origin a}/Node, dst: uniq{origin c}/Keep{a}) => dst.v = r.view()\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "r.view()", "requires b outlives a, which is not proven")]
-    [InlineData(ReferenceLayerAdaptationTest.ObjectBase + "func f(r: ref{origin b}/objuniq{origin a}/Leaf) -> ref{a}/i32 => r.view()\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "r.view()", "requires b outlives a, which is not proven")]
-    [InlineData(ReferenceLayerAdaptationTest.ObjectNode + "func f(r: uniq{origin b}/objuniq{origin a}/Node) -> uniq{a}/i32 => r.slot()\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "r.slot()", "requires b outlives a, which is not proven")]
-    [InlineData(ReferenceLayerAdaptationTest.ObjectNode + "func f(r: uniq{origin b}/uniq{origin a}/(obj/Node)) -> ref{a}/i32 => r.view()\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "r.view()", "requires b outlives a, which is not proven")]
-    [InlineData(ReferenceLayerAdaptationTest.ObjectNode + "func f(r: uniq{origin c}/ref{origin b}/objuniq{origin a}/Node) -> ref{a}/i32 => r.view()\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "r.view()", "requires b outlives a, which is not proven")]
+    [InlineData(ReferenceLayerAdaptationTest.ObjectNode + "func f {origin a} (r: ref/objuniq{a}/Node) -> ref{a}/i32 => r.view()\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "r.view()", "requires r outlives a, which is not proven")]
+    [InlineData(ReferenceLayerAdaptationTest.ObjectNode + ReferenceLayerAdaptationTest.KeptView + "func f {origin a} (r: ref/objuniq{a}/Node, dst: uniq/Keep{a}) => dst.v = r.view()\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "r.view()", "requires r outlives a, which is not proven")]
+    [InlineData(ReferenceLayerAdaptationTest.ObjectBase + "func f {origin a} (r: ref/objuniq{a}/Leaf) -> ref{a}/i32 => r.view()\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "r.view()", "requires r outlives a, which is not proven")]
+    [InlineData(ReferenceLayerAdaptationTest.ObjectNode + "func f {origin a} (r: uniq/objuniq{a}/Node) -> uniq{a}/i32 => r.slot()\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "r.slot()", "requires r outlives a, which is not proven")]
+    [InlineData(ReferenceLayerAdaptationTest.ObjectNode + "func f {origin a} (r: uniq/uniq{a}/(obj/Node)) -> ref{a}/i32 => r.view()\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "r.view()", "requires r outlives a, which is not proven")]
+    [InlineData(ReferenceLayerAdaptationTest.ObjectNode + "func f {origin a} (r: uniq/ref/objuniq{a}/Node) -> ref{a}/i32 => r.view()\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "r.view()", "requires the omitted Origin of ref/objuniq{a}/Node outlives a, which is not proven")]
     public void ABorrowThroughLayersIsContainedInEach(string body, string code, string text, string label)
     {
         var source = body + Main;
@@ -282,19 +282,19 @@ public partial class OriginRelationDiagnosticTest
     // returned `entries[0]@follow@ref`, which H builds (no failed return), also conflicts at `entries`' storage end, a record rule W does
     // not derive there: added on a rejected program (DECISIONS Q13, counted: ComparisonLoanConflict_Kd 1).
     [Theory]
-    [InlineData("func leak(value: uniq{origin a}/i32) -> ref{a}/i32\n" + Entries + "    let found = entries[1]@follow@ref\n    return found\n", "found: requires the borrow entries[1]@follow@ref outlives a, which is false")]
+    [InlineData("func leak(value: uniq/i32) -> ref{value}/i32\n" + Entries + "    let found = entries[1]@follow@ref\n    return found\n", "found: requires the borrow entries[1]@follow@ref outlives value, which is false")]
     [InlineData(
         "struct Cell<V>\n    public let v: V\n    public init(v: V) => self.v = v@move\n    public func get(self: ref/Self) -> ref{self}/V\n        return $abort(\"no\")\n" +
-        "func take<V>(c: ref/Cell<V>) -> ref{c}/V\n    return $abort(\"no\")\nfunc leak(value: uniq{origin a}/i32) -> ref{a}/i32\n" +
-        "    var cell = Cell<uniq{a}/i32>.init(value@move)\n    let found = take(cell@ref)@follow@ref\n    return found\n",
-        "found: requires the borrow take(cell@ref)@follow@ref outlives a, which is false")]
-    [InlineData("func leak(value: uniq{origin a}/i32) -> ref{a}/i32\n" + Entries + "    return entries.index(1)@follow@follow@ref\n", "entries.index(1)@follow@follow@ref: requires the borrow entries.index(1)@follow@follow@ref outlives a, which is false")]
-    [InlineData("func leak(value: uniq{origin a}/i32) -> uniq{a}/i32\n" + Entries + "    return entries.indexUniq(1)@follow@follow@uniq\n", "entries.indexUniq(1)@follow@follow@uniq: requires the borrow entries.indexUniq(1)@follow@follow@uniq outlives a, which is false")]
-    [InlineData("func leak(value: uniq{origin a}/i32) -> ref{a}/i32\n    var entries: Array<uniq{a}/i32> = [value@move]\n    return entries[0]@follow@ref\n", "var entries: Array<uniq{a}/i32> = [value@move]: ComparisonLoanConflict_Kd | entries[0]@follow@ref: requires the borrow entries[0]@follow@ref outlives a, which is false")]
-    [InlineData("func leak(value: uniq{origin a}/i32) -> uniq{a}/i32\n" + Entries + "    return entries[1]\n", "entries[1]: requires the borrow entries outlives a, which is false")]
-    [InlineData("func leak(value: uniq{origin a}/i32) -> uniq{a}/i32\n" + Entries + "    let c = entries[1]\n    return c\n", "c: requires the borrow entries outlives a, which is false")]
-    [InlineData("func keep(value: uniq{origin a}/i32) -> uniq{a}/i32 => value\nfunc leak(value: uniq{origin a}/i32) -> uniq{a}/i32\n" + Entries + "    return keep(entries[1])\n", "keep(entries[1]): requires the borrow entries outlives a, which is false")]
-    [InlineData("func leak(value: uniq{origin a}/i32) -> ref{a}/i32\n    let slot = value@move\n    let r = slot@ref\n    return r@follow@follow@ref\n", "r@follow@follow@ref: requires the borrow r@follow@follow@ref outlives a, which is false")]
+        "func take<V>(c: ref/Cell<V>) -> ref{c}/V\n    return $abort(\"no\")\nfunc leak(value: uniq/i32) -> ref{value}/i32\n" +
+        "    var cell = Cell<uniq{value}/i32>.init(value@move)\n    let found = take(cell@ref)@follow@ref\n    return found\n",
+        "found: requires the borrow take(cell@ref)@follow@ref outlives value, which is false")]
+    [InlineData("func leak(value: uniq/i32) -> ref{value}/i32\n" + Entries + "    return entries.index(1)@follow@follow@ref\n", "entries.index(1)@follow@follow@ref: requires the borrow entries.index(1)@follow@follow@ref outlives value, which is false")]
+    [InlineData("func leak(value: uniq/i32) -> uniq{value}/i32\n" + Entries + "    return entries.indexUniq(1)@follow@follow@uniq\n", "entries.indexUniq(1)@follow@follow@uniq: requires the borrow entries.indexUniq(1)@follow@follow@uniq outlives value, which is false")]
+    [InlineData("func leak(value: uniq/i32) -> ref{value}/i32\n    var entries: Array<uniq{value}/i32> = [value@move]\n    return entries[0]@follow@ref\n", "var entries: Array<uniq{value}/i32> = [value@move]: ComparisonLoanConflict_Kd | entries[0]@follow@ref: requires the borrow entries[0]@follow@ref outlives value, which is false")]
+    [InlineData("func leak(value: uniq/i32) -> uniq{value}/i32\n" + Entries + "    return entries[1]\n", "entries[1]: requires the borrow entries outlives value, which is false")]
+    [InlineData("func leak(value: uniq/i32) -> uniq{value}/i32\n" + Entries + "    let c = entries[1]\n    return c\n", "c: requires the borrow entries outlives value, which is false")]
+    [InlineData("func keep(value: uniq/i32) -> uniq{value}/i32 => value\nfunc leak(value: uniq/i32) -> uniq{value}/i32\n" + Entries + "    return keep(entries[1])\n", "keep(entries[1]): requires the borrow entries outlives value, which is false")]
+    [InlineData("func leak(value: uniq/i32) -> ref{value}/i32\n    let slot = value@move\n    let r = slot@ref\n    return r@follow@follow@ref\n", "r@follow@follow@ref: requires the borrow r@follow@follow@ref outlives value, which is false")]
     public void ABorrowThroughLayersIsOneRecordAtTheValue(string body, string records)
     {
         var source = body + Main;
@@ -325,7 +325,7 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("g2", G1379Pq + "    let arr = [a@move, b@move]\n    return 0\n", "UnprovenOriginRelation@2:16 UnprovenOriginRelation@2:24")]
     [InlineData("g3", G1379Pp + "    let arr: Array<uniq/ref/i32> = [a@move, b@move]\n    return 0\n", "")]
     [InlineData("g3u", G1379Pp + "    let arr = [a@move, b@move]\n    return 0\n", "")]
-    [InlineData("g4", "func f(a: ref{origin r}/ref{origin p}/i32, b: ref{r}/ref{origin q}/i32) -> i32\n    let arr: Array<ref/ref/i32> = [a, b]\n    return 0\n", "")]
+    [InlineData("g4", "func f {origin r} (a: ref{r}/ref/i32, b: ref{r}/ref/i32) -> i32\n    let arr: Array<ref/ref/i32> = [a, b]\n    return 0\n", "")]
     [InlineData("g5", G1379Pq + "    let arr: Array<uniq{r}/ref{p}/i32> = [a@move, b@move]\n    return 0\n", "UnprovenOriginRelation@2:51")]
     [InlineData("g5t", G1379Pq + "    var w: uniq{r}/ref{p}/i32 = a@move\n    w = b@move\n    return 0\n", "UnprovenOriginRelation@3:9")]
     [InlineData("g10", G1379Pq + "    let arr: [_ of _] = [a@move, b@move]\n    return 0\n", "UnprovenOriginRelation@2:26 UnprovenOriginRelation@2:34")]
@@ -336,14 +336,14 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("g13u", G1379Ps + "    let arr = [a@move, b@move]\n    return 0\n", "UnprovenOriginRelation@2:16 UnprovenOriginRelation@2:24")]
     [InlineData("k1", G1379Pq + "    p outlives q\n    q outlives p\n    let arr: Array<uniq/ref/i32> = [a@move, b@move]\n    return 0\n", "")]
     [InlineData("k1u", G1379Pq + "    p outlives q\n    q outlives p\n    let arr = [a@move, b@move]\n    return 0\n", "")]
-    [InlineData("c1", G1379Sink + "func g(a: Sink<ref{origin p}/i32>, b: Sink<ref{origin q}/i32>) -> i32\n    let arr = [a@move, b@move]\n    return 0\n", "")]
-    [InlineData("c1c", G1379Sink + "func g(a: Sink<ref{origin p}/i32>, b: Sink<ref{origin q}/i32>) -> i32\n    let arr: Array<Sink<ref/i32>> = [a@move, b@move]\n    return 0\n", "")]
-    [InlineData("c1v", G1379Sink + "func g(a: Sink<ref{origin p}/i32>, b: Sink<ref{origin q}/i32>) -> i32\n    q outlives p\n    let arr = [a@move, b@move]\n    return 0\n", "")]
-    [InlineData("c_stated", G1379Sink + "func g(a: Sink<ref{origin p}/i32>, b: Sink<ref{origin q}/i32>) -> i32\n    let arr: Array<Sink<ref{p}/i32>> = [a@move, b@move]\n    return 0\n", "UnprovenOriginRelation@5:49")]
-    [InlineData("c_stated_v", G1379Sink + "func g(a: Sink<ref{origin p}/i32>, b: Sink<ref{origin q}/i32>) -> i32\n    p outlives q\n    let arr: Array<Sink<ref{p}/i32>> = [a@move, b@move]\n    return 0\n", "")]
-    [InlineData("c1s", G1379Sink + "func g(a: Sink<ref{origin p}/i32>, b: Sink<ref{p}/i32>) -> i32\n    let arr = [a@move, b@move]\n    return 0\n", "")]
-    [InlineData("p1", "func g<s/T>(w: s/T, a: Option<s/i32>, b: Option<s{origin r}/i32>) -> i32\n    s is ref or uniq\n    let arr = [a@move, b@move]\n    return 0\n", "")]
-    [InlineData("p1s", "func g<s/T>(w: s/T, a: Option<s{origin r}/i32>, b: Option<s{r}/i32>) -> i32\n    s is ref or uniq\n    let arr = [a@move, b@move]\n    return 0\n", "")]
+    [InlineData("c1", G1379Sink + "func g(a: Sink<ref/i32>, b: Sink<ref/i32>) -> i32\n    let arr = [a@move, b@move]\n    return 0\n", "")]
+    [InlineData("c1c", G1379Sink + "func g(a: Sink<ref/i32>, b: Sink<ref/i32>) -> i32\n    let arr: Array<Sink<ref/i32>> = [a@move, b@move]\n    return 0\n", "")]
+    [InlineData("c1v", G1379Sink + "func g {origin p, origin q} (a: Sink<ref{p}/i32>, b: Sink<ref{q}/i32>) -> i32\n    q outlives p\n    let arr = [a@move, b@move]\n    return 0\n", "")]
+    [InlineData("c_stated", G1379Sink + "func g {origin p} (a: Sink<ref{p}/i32>, b: Sink<ref/i32>) -> i32\n    let arr: Array<Sink<ref{p}/i32>> = [a@move, b@move]\n    return 0\n", "UnprovenOriginRelation@5:49")]
+    [InlineData("c_stated_v", G1379Sink + "func g {origin p, origin q} (a: Sink<ref{p}/i32>, b: Sink<ref{q}/i32>) -> i32\n    p outlives q\n    let arr: Array<Sink<ref{p}/i32>> = [a@move, b@move]\n    return 0\n", "")]
+    [InlineData("c1s", G1379Sink + "func g {origin p} (a: Sink<ref{p}/i32>, b: Sink<ref{p}/i32>) -> i32\n    let arr = [a@move, b@move]\n    return 0\n", "")]
+    [InlineData("p1", "func g<s/T>(w: s/T, a: Option<s/i32>, b: Option<s/i32>) -> i32\n    s is ref or uniq\n    let arr = [a@move, b@move]\n    return 0\n", "")]
+    [InlineData("p1s", "func g<s/T> {origin r} (w: s/T, a: Option<s{r}/i32>, b: Option<s{r}/i32>) -> i32\n    s is ref or uniq\n    let arr = [a@move, b@move]\n    return 0\n", "")]
     [InlineData("g050d", Twice + Idg + "func k(gv1: (i64) -> i64) -> i32\n    let fs: Array<(i64) -> i64> = [idg, func [] (v) => v, gv1@move, twice]\n    return 0\n", "")]
     [InlineData("cv3_d", WeakPayloadHead + "    let a: Array<Option<ref{r}/ref{q}/i32>> = [Option.Some(v), Option.None]\n    return r\n", "UnprovenOriginRelation@2:25 UnprovenOriginRelation@2:60")]
     [InlineData("a2r", G1379Weak + " -> Array<ref{r}/i32>\n    return [r, v]\n", "UnprovenOriginRelation@2:16")]
@@ -371,50 +371,50 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("func ok(x: ref/i32, y: ref/i32) -> ref{x and y}/i32 => x\n")]
     [InlineData("func viaLocal(x: ref/i32) -> ref{x}/i32\n    let r = x\n    return r\n")]
     [InlineData("func f(b: ref/i32) -> i32\n    let rr = b@ref\n    return rr@follow@follow\n")]
-    [InlineData("func f(p: ref{origin b}/ref{origin a}/i32) -> ref{b}/ref{a}/i32\n    return p@follow@ref\n")]
+    [InlineData("func f {origin a} (p: ref/ref{a}/i32) -> ref{p}/ref{a}/i32\n    return p@follow@ref\n")]
     // SPEC 4.7.1, 4.8.1: elements and reslices of a Slice depend on its source, also through a local, a loop or a Field; a reslice
     // of an array reached through a stored reference depends on that reference.
-    [InlineData("func first(values: Slice<i32>{origin s}) -> ref{s}/i32\n    let local = values\n    return local[0]@ref\n")]
-    [InlineData("func tail(values: Slice<i32>{origin s}) -> Slice<i32>{s}\n    let local = values\n    return local[1..]\n")]
-    [InlineData("func find(values: Slice<i32>{origin s}) -> ref{s}/i32\n    for v in values\n        return v\n    return values[0]@ref\n")]
-    [InlineData(Keep + "func f(values: Slice<i32>{origin s}) -> i32\n    let kept = keep(values@ref)\n    return kept@follow[0]\n")]
-    [InlineData("struct View {origin s}\n    public let items: Slice<i32>{s}\nfunc tail(h: View{origin s}) -> Slice<i32>{s}\n    return h.items[1..]\n")]
-    [InlineData("struct Rows {origin a}\n    public let r: ref{a}/[3 of i32]\nfunc tail(h: Rows{origin a}) -> Slice<i32>{a}\n    return h.r[1..]\n")]
+    [InlineData("func first(values: Slice<i32>) -> ref{values.source}/i32\n    let local = values\n    return local[0]@ref\n")]
+    [InlineData("func tail(values: Slice<i32>) -> Slice<i32>{values.source}\n    let local = values\n    return local[1..]\n")]
+    [InlineData("func find(values: Slice<i32>) -> ref{values.source}/i32\n    for v in values\n        return v\n    return values[0]@ref\n")]
+    [InlineData(Keep + "func f(values: Slice<i32>) -> i32\n    let kept = keep(values@ref)\n    return kept@follow[0]\n")]
+    [InlineData("struct View {origin s}\n    public let items: Slice<i32>{s}\nfunc tail(h: View) -> Slice<i32>{h.s}\n    return h.items[1..]\n")]
+    [InlineData("struct Rows {origin a}\n    public let r: ref{a}/[3 of i32]\nfunc tail(h: Rows) -> Slice<i32>{h.a}\n    return h.r[1..]\n")]
     // SPEC 15.6.3: a Place reached through a selected shared layer, a borrowed Slice handle or a shared reference, depends only on
     // that layer, its last shared dereference, whatever borrow reaches the layer.
-    [InlineData("func first(values: Slice<i32>{origin s}) -> ref{s}/i32\n    let r = values@ref\n    return r@follow[0]@ref\n")]
-    [InlineData("func tail(values: Slice<i32>{origin s}) -> Slice<i32>{s}\n    let r = values@ref\n    return r@follow[1..]\n")]
-    [InlineData("func first(values: Slice<i32>{origin s}) -> ref{s}/i32\n    var local = values\n    let u = local@uniq\n    return u@follow[0]@ref\n")]
-    [InlineData(Keep + "func first(values: Slice<i32>{origin s}) -> ref{s}/i32\n    return keep(values)@follow[0]@ref\n")]
-    [InlineData("struct Item\n    public let name: string\nfunc name(values: Slice<Item>{origin s}) -> ref{s}/string\n    let r = values@ref\n    return r@follow[0].name@ref\n")]
-    [InlineData("func first(values: Slice<i32>{origin s}) -> ref{s}/i32\n    match values\n        let v => return v@follow[0]@ref\n")]
-    [InlineData("func tail(values: Slice<i32>{origin s}) -> Slice<i32>{s}\n    match values\n        let v => return v@follow[1..]\n")]
-    [InlineData("func first(values: Slice<i32>{origin s}) -> ref{s}/i32\n    let t = (values, 1)\n    match t\n        (let a, _) => return a@follow[0]@ref\n")]
-    [InlineData("func first(view: ref/Slice<i32>{origin s}) -> ref{s}/i32 => view@follow[0]@ref\n")]
-    [InlineData("func tail(view: ref/Slice<i32>{origin s}) -> Slice<i32>{s} => view@follow[1..]\n")]
-    [InlineData("func first(p: ref{origin b}/ref{origin a}/[3 of i32]) -> ref{a}/i32 => p@follow[0]@ref\n")]
+    [InlineData("func first(values: Slice<i32>) -> ref{values.source}/i32\n    let r = values@ref\n    return r@follow[0]@ref\n")]
+    [InlineData("func tail(values: Slice<i32>) -> Slice<i32>{values.source}\n    let r = values@ref\n    return r@follow[1..]\n")]
+    [InlineData("func first(values: Slice<i32>) -> ref{values.source}/i32\n    var local = values\n    let u = local@uniq\n    return u@follow[0]@ref\n")]
+    [InlineData(Keep + "func first(values: Slice<i32>) -> ref{values.source}/i32\n    return keep(values)@follow[0]@ref\n")]
+    [InlineData("struct Item\n    public let name: string\nfunc name(values: Slice<Item>) -> ref{values.source}/string\n    let r = values@ref\n    return r@follow[0].name@ref\n")]
+    [InlineData("func first(values: Slice<i32>) -> ref{values.source}/i32\n    match values\n        let v => return v@follow[0]@ref\n")]
+    [InlineData("func tail(values: Slice<i32>) -> Slice<i32>{values.source}\n    match values\n        let v => return v@follow[1..]\n")]
+    [InlineData("func first(values: Slice<i32>) -> ref{values.source}/i32\n    let t = (values, 1)\n    match t\n        (let a, _) => return a@follow[0]@ref\n")]
+    [InlineData("func first(view: ref/Slice<i32>) -> ref{view.source}/i32 => view@follow[0]@ref\n")]
+    [InlineData("func tail(view: ref/Slice<i32>) -> Slice<i32>{view.source} => view@follow[1..]\n")]
+    [InlineData("func first {origin a} (p: ref/ref{a}/[3 of i32]) -> ref{a}/i32 => p@follow[0]@ref\n")]
     // SPEC 15.6.3, 15.6.1 (DECISIONS BU-27): the valid twins of ABorrowThroughLayersIsContainedInEach: each layer outlives the declared
     // Origin (a premise of a signature Type's well-formedness when it is an inner one), or the Borrow is not returned.
-    [InlineData("func run(value: uniq{origin a}/i32) -> i32\n" + Entries + "    let found = entries[1]@follow@ref\n    return found@follow\n")]
-    [InlineData("func run(left: uniq{origin a}/i32, right: uniq{a}/i32) -> i32\n    var first: Dictionary<i32, uniq{a}/i32> = [:]\n    var second: Dictionary<i32, uniq{a}/i32> = [:]\n    _ = first.tryInsert(1, left@move)\n    _ = second.tryInsert(1, right@move)\n    let found = first[1]@follow@ref\n    second[1]@follow = 99\n    return found@follow\n")]
-    [InlineData("func keep(value: uniq{origin a}/i32) -> ref{a}/i32\n    let entries: [1 of uniq{a}/i32] = [value@move]\n    return entries[0]@follow@ref\n")]
-    [InlineData("func get(entries: ref{origin e}/Dictionary<i32, uniq{origin a}/i32>) -> ref{e}/i32\n    return entries[1]@follow@ref\n")]
-    [InlineData("func elem(values: Slice<uniq{origin a}/i32>{origin s}) -> ref{s}/i32\n    return values[0]@follow@ref\n")]
-    [InlineData("func f(p: uniq{origin b}/uniq{origin a}/i32) -> uniq{b}/i32\n    var q = p\n    return q@follow@follow@uniq\n")]
-    [InlineData("func f(a: uniq{origin y}/uniq{origin x}/i32) -> uniq{y}/i32\n    var cur = a@follow@uniq\n    return cur@follow@follow@uniq\n")]
-    [InlineData(Holder2 + "func f(holder: uniq{origin h}/Holder2{origin a}) -> uniq{h}/i32\n    return holder.link\n")]
-    [InlineData(Box + "func f(h: objref{origin o}/Box<uniq{origin a}/i32>) -> ref{o}/i32\n    return h.item@follow@ref\n")]
-    [InlineData(Optional + "    public func get(self: uniq{origin s}/Self) -> uniq{s}/string\n        match self.o\n            .Some(let v) => return v\n            .None => $abort(\"none\")\n")]
-    [InlineData("func f(value: uniq{origin a}/Option<i32>) -> i32\n    var entries: Dictionary<i32, uniq{a}/Option<i32>> = [1: value@move]\n    match entries[1]\n        .Some(let x) => return x\n        .None => return 0\n")]
-    [InlineData("struct Borrowing<I> {origin source}\n    var iterator: uniq{source}/I\n    public func next(self: uniq{origin step}/Self) -> Option<I.(LendingIterator).LentItem{step}>\n        I is LendingIterator\n        return self.iterator.next()\n")]
-    [InlineData("func takeFirst<S>(h: uniq/(uniq{origin s}/S, i32)) -> Option<S.Item>\n    S is Iterator\n    var r = h@follow@uniq\n    let first = r.0.next()\n    h.1 = 5\n    return first@move\n")]
+    [InlineData("func run(value: uniq/i32) -> i32\n" + Entries + "    let found = entries[1]@follow@ref\n    return found@follow\n")]
+    [InlineData("func run {origin a} (left: uniq{a}/i32, right: uniq{a}/i32) -> i32\n    var first: Dictionary<i32, uniq{a}/i32> = [:]\n    var second: Dictionary<i32, uniq{a}/i32> = [:]\n    _ = first.tryInsert(1, left@move)\n    _ = second.tryInsert(1, right@move)\n    let found = first[1]@follow@ref\n    second[1]@follow = 99\n    return found@follow\n")]
+    [InlineData("func keep(value: uniq/i32) -> ref{value}/i32\n    let entries: [1 of uniq{value}/i32] = [value@move]\n    return entries[0]@follow@ref\n")]
+    [InlineData("func get(entries: ref/Dictionary<i32, uniq/i32>) -> ref{entries}/i32\n    return entries[1]@follow@ref\n")]
+    [InlineData("func elem(values: Slice<uniq/i32>) -> ref{values.source}/i32\n    return values[0]@follow@ref\n")]
+    [InlineData("func f(p: uniq/uniq/i32) -> uniq{p}/i32\n    var q = p\n    return q@follow@follow@uniq\n")]
+    [InlineData("func f(a: uniq/uniq/i32) -> uniq{a}/i32\n    var cur = a@follow@uniq\n    return cur@follow@follow@uniq\n")]
+    [InlineData(Holder2 + "func f(holder: uniq/Holder2) -> uniq{holder}/i32\n    return holder.link\n")]
+    [InlineData(Box + "func f(h: objref/Box<uniq/i32>) -> ref{h}/i32\n    return h.item@follow@ref\n")]
+    [InlineData(Optional + "    public func get(self: uniq/Self) -> uniq{self}/string\n        match self.o\n            .Some(let v) => return v\n            .None => $abort(\"none\")\n")]
+    [InlineData("func f(value: uniq/Option<i32>) -> i32\n    var entries: Dictionary<i32, uniq{value}/Option<i32>> = [1: value@move]\n    match entries[1]\n        .Some(let x) => return x\n        .None => return 0\n")]
+    [InlineData("struct Borrowing<I> {origin source}\n    var iterator: uniq{source}/I\n    public func next(self: uniq/Self) -> Option<I.(LendingIterator).LentItem{self}>\n        I is LendingIterator\n        return self.iterator.next()\n")]
+    [InlineData("func takeFirst<S is Iterator>(h: uniq/(uniq/S, i32)) -> Option<S.Item>\n    var r = h@follow@uniq\n    let first = r.0.next()\n    h.1 = 5\n    return first@move\n")]
     // SPEC 3.5.1, 14.9.2: a stored `uniq/T` or `objuniq/T` acquired bare at an initializer, a selection's or `do`'s expression body or a
     // jump's operand without a fixed Target Result Type is Reborrowed, never read as a Copy value.
-    [InlineData(Holder2 + "func f(holder: uniq{origin h}/Holder2{origin a}, c: bool) -> uniq{h}/i32\n    let r = if c => holder.link else => holder.link\n    return r\n")]
-    [InlineData(Holder2 + "func f(holder: uniq{origin h}/Holder2{origin a}) -> uniq{h}/i32\n    let r = label l: do\n        exit to l holder.link\n    return r\n")]
-    [InlineData(View + "func f(h: uniq{origin s}/H2{origin a}) -> objuniq{s}/P\n    var x = h.o\n    return x\n")]
-    [InlineData(View + "func f(h: uniq{origin s}/H2{origin a}, c: bool) -> objuniq{s}/P\n    let r = if c => h.o else => h.o\n    return r\n")]
-    [InlineData(View + "struct H3 {origin a}\n    public var o: objuniq{a}/P\n    public var l: uniq{a}/i32\nfunc f(h: uniq{origin s}/H3{origin a}, c: bool) -> i32\n    var x = h.o\n    let y = if c => h.o else => h.o\n    var u = h.l\n    let w = if c => h.l else => h.l\n    return 0\n")]
+    [InlineData(Holder2 + "func f(holder: uniq/Holder2, c: bool) -> uniq{holder}/i32\n    let r = if c => holder.link else => holder.link\n    return r\n")]
+    [InlineData(Holder2 + "func f(holder: uniq/Holder2) -> uniq{holder}/i32\n    let r = label l: do\n        exit to l holder.link\n    return r\n")]
+    [InlineData(View + "func f(h: uniq/H2) -> objuniq{h}/P\n    var x = h.o\n    return x\n")]
+    [InlineData(View + "func f(h: uniq/H2, c: bool) -> objuniq{h}/P\n    let r = if c => h.o else => h.o\n    return r\n")]
+    [InlineData(View + "struct H3 {origin a}\n    public var o: objuniq{a}/P\n    public var l: uniq{a}/i32\nfunc f(h: uniq/H3, c: bool) -> i32\n    var x = h.o\n    let y = if c => h.o else => h.o\n    var u = h.l\n    let w = if c => h.l else => h.l\n    return 0\n")]
     // SPEC 3.5.1 (PLAN G256): a Dictionary literal's key and value are such positions too, so an unannotated literal takes the Reborrow's
     // Type, which a Closure's call receiver contains, as an Array element and an annotated literal do, inside a Closure and outside.
     [InlineData(Captured + "    var h = func [value] () -> ()\n        let d = [1: value]\n        _ = d@move\n    h()\n")]
@@ -423,19 +423,19 @@ public partial class OriginRelationDiagnosticTest
     [InlineData(Captured + "    let d = [1: value]\n    _ = d@move\n")]
     // A stored `objuniq/P` or `uniq/i32` reached through an exclusive parameter's Field is Reborrowed into a Dictionary literal as into an
     // array literal (formerly TransferRequired_Kd and UnprovenOriginRelation_Kd in the Dictionary).
-    [InlineData(View + "func f(h: uniq{origin s}/H2{origin a}) -> i32\n    let d = [1: h.o]\n    _ = d@move\n    return 0\n")]
-    [InlineData(View + "func f(h: uniq{origin s}/H2{origin a}) -> i32\n    let d = [h.o]\n    _ = d@move\n    return 0\n")]
-    [InlineData(Holder2 + "func f(h: uniq{origin s}/Holder2{origin a}) -> i32\n    let d = [1: h.link]\n    _ = d@move\n    return 0\n")]
-    [InlineData(Holder2 + "func f(h: uniq{origin s}/Holder2{origin a}) -> i32\n    let d = [h.link]\n    _ = d@move\n    return 0\n")]
+    [InlineData(View + "func f(h: uniq/H2) -> i32\n    let d = [1: h.o]\n    _ = d@move\n    return 0\n")]
+    [InlineData(View + "func f(h: uniq/H2) -> i32\n    let d = [h.o]\n    _ = d@move\n    return 0\n")]
+    [InlineData(Holder2 + "func f(h: uniq/Holder2) -> i32\n    let d = [1: h.link]\n    _ = d@move\n    return 0\n")]
+    [InlineData(Holder2 + "func f(h: uniq/Holder2) -> i32\n    let d = [h.link]\n    _ = d@move\n    return 0\n")]
     // SPEC 3.5.1, 10.1 step 1 (PLAN G757): a stored `uniq/i32` or `objuniq/P` reached through an exclusive layer, passed bare at a
     // parameter that is no reference, binds the Reborrow's Type, contained in the layers that reach it (formerly UnprovenOriginRelation_Kd
     // at the argument: the slot kept the stored Origin).
-    [InlineData(Id + "func f(p: uniq{origin b}/uniq{origin a}/i32) -> uniq{b}/i32 => id(p@follow)\n")]
-    [InlineData(Id + Holder2 + "func f(h: uniq{origin s}/Holder2{origin a}) -> uniq{s}/i32 => id(h.link)\n")]
-    [InlineData(Id + View + "func f(h: uniq{origin s}/H2{origin a}) -> objuniq{s}/P => id(h.o)\n")]
-    [InlineData(Id + "func f(h: uniq/uniq{origin a}/i32) -> i32\n    let r = id(h@follow)\n    _ = r\n    return 0\n")]
+    [InlineData(Id + "func f(p: uniq/uniq/i32) -> uniq{p}/i32 => id(p@follow)\n")]
+    [InlineData(Id + Holder2 + "func f(h: uniq/Holder2) -> uniq{h}/i32 => id(h.link)\n")]
+    [InlineData(Id + View + "func f(h: uniq/H2) -> objuniq{h}/P => id(h.o)\n")]
+    [InlineData(Id + "func f(h: uniq/uniq/i32) -> i32\n    let r = id(h@follow)\n    _ = r\n    return 0\n")]
     // SPEC 15.6.3, 22.2.1: a LendingIterator's item may name the receiver borrow `step` that contains the Reborrow.
-    [InlineData("struct Cursor {origin source}\n    Self is LendingIterator\n    associate LentItem{origin step} is ref{step}/i32\n    let value: uniq{source}/i32\n    public func next(self: uniq{origin step}/Self) -> Option<ref{step}/i32> => .Some(self.value)\n")]
+    [InlineData("struct Cursor {origin source}\n    Self is LendingIterator\n    associate LentItem{origin step} is ref{step}/i32\n    let value: uniq{source}/i32\n    public func next(self: uniq/Self) -> Option<ref{self}/i32> => .Some(self.value)\n")]
     public void AProvenRelationIsAccepted(string body)
     {
         var output = DiagnosticCorpus.Check(body + Main);
@@ -459,36 +459,36 @@ public partial class OriginRelationDiagnosticTest
     [InlineData(Discarding + "    do => h.link\n    do\n        (h.link)\n    let z = 0\n", "")]
     [InlineData(Discarding + "    defer\n        h.link\n    let z = 0\n", "")]
     [InlineData(Discarding + "    var g = func [h] () -> ()\n        h.link\n    g()\n", "")]
-    [InlineData(Holder2 + "func f(h: uniq{origin s}/Holder2{origin a}) -> () => h.link\n", "")]
-    [InlineData("struct Holder4 {origin a}\n    public var link: uniq{a}/i32\n    public func touch(self: uniq{origin b}/Self) -> () => self.link\n", "")]
-    [InlineData("func f(p: uniq{origin s}/uniq{origin a}/i32) -> ()\n    _ = p@follow\n    p@follow\n    (p@follow)\n", "")]
-    [InlineData(View + "func f(h: uniq{origin s}/H2{origin a}) -> ()\n    _ = h.o\n    h.o\n    (h.o)\n", "")]
-    [InlineData("func f(p: uniq{origin s}/(uniq{origin a}/i32, i32)) -> ()\n    p.0\n    _ = p.0\n", "")]
-    [InlineData("struct Holder3 {origin a}\n    public var t: (uniq{a}/i32, i32)\nfunc f(h: uniq{origin s}/Holder3{origin a}) -> ()\n    h.t.0\n    _ = h.t.0\n", "")]
-    [InlineData("func f(p: uniq{origin s}/(Array<uniq{origin a}/i32>), q: uniq{s}/([2 of uniq{a}/i32])) -> ()\n    p[0]\n    _ = p[0]\n    (p[0])\n    q[0]\n    (q[0])\n", "")]
-    [InlineData("func f(d: uniq{origin s}/(Dictionary<i32, uniq{origin a}/i32>)) -> ()\n    _ = d[1]\n", "")]
-    [InlineData(Discarding + "    s outlives a\n    _ = h.link\n    h.link\n", "")]
+    [InlineData(Holder2 + "func f(h: uniq/Holder2) -> () => h.link\n", "")]
+    [InlineData("struct Holder4 {origin a}\n    public var link: uniq{a}/i32\n    public func touch(self: uniq/Self) -> () => self.link\n", "")]
+    [InlineData("func f(p: uniq/uniq/i32) -> ()\n    _ = p@follow\n    p@follow\n    (p@follow)\n", "")]
+    [InlineData(View + "func f(h: uniq/H2) -> ()\n    _ = h.o\n    h.o\n    (h.o)\n", "")]
+    [InlineData("func f(p: uniq/(uniq/i32, i32)) -> ()\n    p.0\n    _ = p.0\n", "")]
+    [InlineData("struct Holder3 {origin a}\n    public var t: (uniq{a}/i32, i32)\nfunc f(h: uniq/Holder3) -> ()\n    h.t.0\n    _ = h.t.0\n", "")]
+    [InlineData("func f {origin s, origin a} (p: uniq{s}/(Array<uniq{a}/i32>), q: uniq{s}/([2 of uniq{a}/i32])) -> ()\n    p[0]\n    _ = p[0]\n    (p[0])\n    q[0]\n    (q[0])\n", "")]
+    [InlineData("func f(d: uniq/(Dictionary<i32, uniq/i32>)) -> ()\n    _ = d[1]\n", "")]
+    [InlineData(Discarding + "    h outlives h.a\n    _ = h.link\n    h.link\n", "")]
     [InlineData(Discarding + "    let x = h.link\n    _ = x\n", "")]
-    [InlineData(Holder2 + "func id(x: uniq{origin b}/i32) -> uniq{b}/i32 => x\nfunc f(h: uniq{origin s}/Holder2{origin a}) -> ()\n    id(h.link)\n    _ = id(h.link)\n", "")]
-    [InlineData("func f<s/T>(p: uniq{origin b}/s{origin a}/T) -> ()\n    s is uniq\n    p@follow\n    _ = p@follow\n    (p@follow)\n", "")]
+    [InlineData(Holder2 + "func id(x: uniq/i32) -> uniq{x}/i32 => x\nfunc f(h: uniq/Holder2) -> ()\n    id(h.link)\n    _ = id(h.link)\n", "")]
+    [InlineData("func f<s/T> {origin a} (p: uniq/s{a}/T) -> ()\n    s is uniq\n    p@follow\n    _ = p@follow\n    (p@follow)\n", "")]
     [InlineData(Discarding + "    unsafe\n        h.link\n    let z = 0\n", "UnnecessaryUnsafeBlock_Kd")]
     [InlineData(Discarding + "    let r = h.link\n    _ = h.link\n    r@follow = 1\n", "ComparisonLoanConflict_Kd")]
     [InlineData(Discarding + "    let r = h.link\n    h.link\n    r@follow = 1\n", "ComparisonLoanConflict_Kd")]
     [InlineData(Discarding + "    let r = h\n    _ = h.link\n    h.link\n    r.link@follow = 1\n", "ComparisonLoanConflict_Kd ComparisonLoanConflict_Kd")]
     [InlineData(Discarding + "    let g = h@move\n    _ = h.link\n    h.link\n", "MovedPlace_Kd MovedPlace_Kd")]
     // One fit, `s outlives a`: A5's one record at the initializer (R7-O1 H: the twin went; D5, the fit at its initializer).
-    [InlineData(Discarding + "    let x: uniq{a}/i32 = h.link\n    _ = x\n", "UnprovenOriginRelation_Kd")]
-    [InlineData(Holder2 + "func f(h: uniq{origin s}/Holder2{origin a}) -> uniq{a}/i32 => h.link\n", "UnprovenOriginRelation_Kd")]
-    [InlineData(Holder2 + "func f(h: uniq{origin s}/Holder2{origin a}, g: uniq{origin t}/Holder2{a}) -> ()\n    g.link = h.link\n", "UnprovenOriginRelation_Kd")]
+    [InlineData(Discarding + "    let x: uniq{h.a}/i32 = h.link\n    _ = x\n", "UnprovenOriginRelation_Kd")]
+    [InlineData(Holder2 + "func f(h: uniq/Holder2) -> uniq{h.a}/i32 => h.link\n", "UnprovenOriginRelation_Kd")]
+    [InlineData(Holder2 + "func f {origin a} (h: uniq/Holder2{a}, g: uniq/Holder2{a}) -> ()\n    g.link = h.link\n", "UnprovenOriginRelation_Kd")]
     // R7-O1 b1 (SPEC 15.6.2, 15.6.4, 23.1.2; the Middle's ruling of 2026-11-19): the second `g.store(h.link)` reborrows `h.link` while `g`
     // keeps the first call's exclusive Loan through `self.link = x`, an independent conflict, which the first argument's opaque node hid
     // before (Q13 rule 3: an independent record added to a rejected program).
-    [InlineData("struct Holder5 {origin a}\n    public var link: uniq{a}/i32\n    public func store(self: uniq{origin b}/Self, x: uniq{a}/i32) -> () => self.link = x\nfunc f(h: uniq{origin s}/Holder5{origin a}, g: uniq{origin t}/Holder5{a}) -> ()\n    g.store(h.link)\n    _ = g.store(h.link)\n", "ComparisonLoanConflict_Kd UnprovenOriginRelation_Kd UnprovenOriginRelation_Kd")]
-    [InlineData("func f(p: uniq{origin s}/(uniq{origin a}/i32, i32)) -> uniq{a}/i32 => p.0\n", "UnprovenOriginRelation_Kd")]
+    [InlineData("struct Holder5 {origin a}\n    public var link: uniq{a}/i32\n    public func store(self: uniq/Self, x: uniq{a}/i32) -> () => self.link = x\nfunc f {origin a} (h: uniq/Holder5{a}, g: uniq/Holder5{a}) -> ()\n    g.store(h.link)\n    _ = g.store(h.link)\n", "ComparisonLoanConflict_Kd UnprovenOriginRelation_Kd UnprovenOriginRelation_Kd")]
+    [InlineData("func f {origin a} (p: uniq/(uniq{a}/i32, i32)) -> uniq{a}/i32 => p.0\n", "UnprovenOriginRelation_Kd")]
     // The do's fit at its source `h.link` (D5's Site for a join; b1's record); the containment edge of the Reborrow into the do's result
     // adds a record of the same relation there (a dependent record on a rejected program, counted: DECISIONS Q13).
-    [InlineData(Holder2 + "func f(h: uniq{origin s}/Holder2{origin a}) -> uniq{a}/i32\n    return label w: do => h.link\n", "UnprovenOriginRelation_Kd UnprovenOriginRelation_Kd")]
-    [InlineData(Holder2 + "func f(h: ref{origin s}/Holder2{origin a}) -> ()\n    _ = h.link\n    h.link\n", "TransferRequired_Kd TransferRequired_Kd")]
+    [InlineData(Holder2 + "func f(h: uniq/Holder2) -> uniq{h.a}/i32\n    return label w: do => h.link\n", "UnprovenOriginRelation_Kd UnprovenOriginRelation_Kd")]
+    [InlineData(Holder2 + "func f(h: ref/Holder2) -> ()\n    _ = h.link\n    h.link\n", "TransferRequired_Kd TransferRequired_Kd")]
     public void ADiscardedReborrowNeedsNoRelation(string body, string codes)
     {
         var output = DiagnosticCorpus.Check(body + Main);
@@ -572,18 +572,18 @@ public partial class OriginRelationDiagnosticTest
     // X1: a nested result in a conformance argument is its conformance's column as H13's row is (the owner's O-1128 (A); formerly one record at the root).
     [InlineData("contract Keep<T>\n    func size(self: ref/Self) -> i32\nstruct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    Self is Keep<() -> Hold{a}>\n    public init() => ()\n    public func size(self: ref/Self) -> i32 => 0\n", "")]
     // X5b: a signature's nested result.
-    [InlineData("struct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nfunc take(r: ref{origin a}/i32, make: () -> Hold{a}) -> () => ()\n", "UnprovenOriginRelation_Kd Hold{a} / relation s outlives static")]
+    [InlineData("struct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nfunc take {origin a} (r: ref{a}/i32, make: () -> Hold{a}) -> () => ()\n", "UnprovenOriginRelation_Kd Hold{a} / relation s outlives static")]
     // H22: one Type formed as a Field and as a local: the Field's clause is Host's published formation (O-757 (A)), the local's is its own;
     // the owner's O-835 (A) (SPEC 15.3.6): Hold's clause makes the construction's slot `static`, so its one failure is the argument's
     // record, relating that clause (UnprovenConstraint_Kd at Hold.init(r) before; H24 and H24b's at E.One(r) relate none yet).
-    [InlineData("struct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    public var item: Hold{a}\n        get\n        set\n    public init(item: Hold{a}) => self.item = item@move\nfunc f(r: ref{origin a}/i32) -> ()\n    let h: Hold{a} = Hold.init(r)\n", "UnprovenOriginRelation_Kd Hold{a} / relation s outlives static | UnprovenOriginRelation_Kd r / relation s outlives static")]
+    [InlineData("struct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    public var item: Hold{a}\n        get\n        set\n    public init(item: Hold{a}) => self.item = item@move\nfunc f(r: ref/i32) -> ()\n    let h: Hold{r} = Hold.init(r)\n", "UnprovenOriginRelation_Kd Hold{r} / relation s outlives static | UnprovenOriginRelation_Kd r / relation s outlives static")]
     // H23: a Closure's nested result, its body's (A5).
     [InlineData("struct T {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc k(q: ref/i32) -> i32\n    let c = func [] (g: () -> T{q}) -> i32 => 0\n    return 0\n", "UnprovenOriginRelation_Kd T{q} / relation a outlives static")]
     // H24: a body use: the argument's fit since the owner's O-835 (A) (G491 D1's UnprovenConstraint_Kd at E.One(r) before); a Case
     // payload's fit relates no clause yet (class 4, PLAN row pending).
-    [InlineData("enum E {origin a}\n    a outlives static\n    One(ref{a}/i32)\nfunc take(e: E{origin b}) -> () => ()\nfunc bad(r: ref/i32) -> () => take(E.One(r))\n", "UnprovenOriginRelation_Kd r")]
+    [InlineData("enum E {origin a}\n    a outlives static\n    One(ref{a}/i32)\nfunc take(e: E) -> () => ()\nfunc bad(r: ref/i32) -> () => take(E.One(r))\n", "UnprovenOriginRelation_Kd r")]
     // H24b: a body use in a local's initializer: the same.
-    [InlineData("enum E {origin a}\n    a outlives static\n    One(ref{a}/i32)\nfunc take(e: E{origin b}) -> () => ()\nfunc bad(r: ref/i32) -> ()\n    let e = E.One(r)\n", "UnprovenOriginRelation_Kd r")]
+    [InlineData("enum E {origin a}\n    a outlives static\n    One(ref{a}/i32)\nfunc take(e: E) -> () => ()\nfunc bad(r: ref/i32) -> ()\n    let e = E.One(r)\n", "UnprovenOriginRelation_Kd r")]
     // SPEC 15.3.2, 15.6.1: a payload or a Property states what the subject of the projection in its Type needs (`b outlives static`), so its
     // declaration is valid.
     // A1: an enum Case's projection.
@@ -592,7 +592,7 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("contract Source\n    associate Item\nstruct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    a outlives static\n    Self is Source\n    associate Item is Hold{a}\n    public init() => ()\nstruct Other {origin b}\n    public let x: Host{b}.Item\n    public init(x: Host{b}.Item) => self.x = x@move\n", "")]
     // The same of a layer whose target is a projection: the struct states `e outlives c` with it, and a use of the struct owes both.
     [InlineData("contract Source\n    associate Item\nstruct Host<T> {origin a}\n    a outlives static\n    Self is Source\n    associate Item is T\n    public init() => ()\nstruct S {origin b, origin e, origin c}\n    public let x: Option<ref{c}/(Host<ref{e}/i32>{b}.Item)> = .None\n", "")]
-    [InlineData("contract Source\n    associate Item\nstruct Host<T> {origin a}\n    a outlives static\n    Self is Source\n    associate Item is T\n    public init() => ()\nstruct S {origin b, origin e, origin c}\n    public let x: Option<ref{c}/(Host<ref{e}/i32>{b}.Item)> = .None\nfunc g(p: ref{origin e0}/i32, r: ref{origin c0}/i32) -> i32\n    let w: Option<S{b: static, e: e0, c: c0}> = .None\n    return 0\n", "UnprovenOriginRelation_Kd Option<S{b: static, e: e0, c: c0}> / relation ref{c}/(Host<ref{e}/i32>{b}.Item)")]
+    [InlineData("contract Source\n    associate Item\nstruct Host<T> {origin a}\n    a outlives static\n    Self is Source\n    associate Item is T\n    public init() => ()\nstruct S {origin b, origin e, origin c}\n    public let x: Option<ref{c}/(Host<ref{e}/i32>{b}.Item)> = .None\nfunc g(p: ref/i32, r: ref/i32) -> i32\n    let w: Option<S{b: static, e: p, c: r}> = .None\n    return 0\n", "UnprovenOriginRelation_Kd Option<S{b: static, e: p, c: r}> / relation ref{c}/(Host<ref{e}/i32>{b}.Item)")]
     // rf-fam-v (PLAN G2426): the root's limit rests on its part that failed, as its header read it (SPEC 23.1.2).
     [InlineData("contract Lend\n    associate LentItem{origin step} for uniq{step}/Self\nstruct Host<T> {origin a}\n    a outlives static\n    Self is Lend\n    associate Lend.LentItem{_} is T\n    public init() => ()\nstruct S {origin b, origin e, origin c}\n    public let x: Option<Host<ref{e}/i32>{b}.LentItem{c}>\n", "InvalidOriginBinding_Kd Host<ref{e}/i32>{b}.LentItem{c}")]
     // A3: a Closure's nested result one level deeper, its body's (A5).
@@ -600,19 +600,19 @@ public partial class OriginRelationDiagnosticTest
     // A3b: a named nested function's header: Declaration rows, a root of the second kind.
     [InlineData("struct T {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc k(q: ref/i32) -> i32\n    func inner(g: () -> T{q}) -> i32 => 0\n    return 0\n", "UnprovenOriginRelation_Kd T{q} / relation a outlives static")]
     // G1485 clfd: a function's Constraint clause Type, accepted before G1485; owner O-789 (P): a where clause's Type is a premise of the definition.
-    [InlineData("struct S {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc g<T>(p: ref/i32, t: T) -> i32\n    T is S{p}\n    return 0\n", "")]
+    [InlineData("struct S {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc g<T is S{p}>(p: ref/i32, t: T) -> i32\n    return 0\n", "")]
     // G1485 clfo: a generic argument of it, at its root; owner O-789 (P): a where clause's Type is a premise of the definition.
-    [InlineData("struct S {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc g<T>(p: ref/i32, t: T) -> i32\n    T is Option<S{p}>\n    return 0\n", "")]
+    [InlineData("struct S {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc g<T is Option<S{p}>>(p: ref/i32, t: T) -> i32\n    return 0\n", "")]
     // G1485 clfk: a Contract reference's argument, at its root; owner O-789 (P): a where clause's Type is a premise of the definition.
-    [InlineData("struct S {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\ncontract K<U>\nfunc g<T>(p: ref/i32, t: T) -> i32\n    T is K<S{p}>\n    return 0\n", "")]
+    [InlineData("struct S {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\ncontract K<U>\nfunc g<T is K<S{p}>>(p: ref/i32, t: T) -> i32\n    return 0\n", "")]
     // G1485 clfi: the clause's record beside a body local's over T (the local's own, no dependent record); owner O-789 (P): a where clause's Type is a premise of the definition.
-    [InlineData("struct S {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc g<T>(p: ref/i32, t: T) -> i32\n    T is S{p}\n    let x: Option<T> = .None\n    return 0\n", "")]
+    [InlineData("struct S {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc g<T is S{p}>(p: ref/i32, t: T) -> i32\n    let x: Option<T> = .None\n    return 0\n", "")]
     // G1485 rvreq: a function requirement's Constraint region (SPEC 8.2.1); owner O-789 (P): a where clause's Type is a premise of the definition.
-    [InlineData("struct S {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\ncontract C\n    func f<T>(self: ref/Self, p: ref/i32, t: T) -> i32\n        T is S{p}\n", "")]
+    [InlineData("struct S {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\ncontract C\n    func f<T is S{p}>(self: ref/Self, p: ref/i32, t: T) -> i32\n", "")]
     // G1485 rvnf: a named nested function's clause over the enclosing parameter's Origin; owner O-789 (P): a where clause's Type is a premise of the definition.
-    [InlineData("struct S {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc outer(p: ref/i32) -> i32\n    func inner<T>(t: T) -> i32\n        T is S{p}\n        return 0\n    return 0\n", "")]
+    [InlineData("struct S {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc outer(p: ref/i32) -> i32\n    func inner<T is S{p}>(t: T) -> i32\n        return 0\n    return 0\n", "")]
     // G1485 rvmsi: a member's clause over its Type's slot, which the Type's premises leave unbounded; owner O-789 (P): a where clause's Type is a premise of the definition.
-    [InlineData("struct S {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nstruct H {origin h}\n    public let r: ref{h}/i32\n    public init(r: ref{h}/i32) => self.r = r\n    public func m<T>(self: ref/Self, t: T) -> i32\n        T is S{h}\n        return 0\n", "")]
+    [InlineData("struct S {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nstruct H {origin h}\n    public let r: ref{h}/i32\n    public init(r: ref{h}/i32) => self.r = r\n    public func m<T is S{h}>(self: ref/Self, t: T) -> i32\n        return 0\n", "")]
     public void ADeclarationsWrittenTypeRecordsItsTypesClauseAtItsRoot(string body, string records)
     {
         var source = body + Main;
@@ -641,14 +641,14 @@ public partial class OriginRelationDiagnosticTest
     // enclosing Type's slot (enc).
     [Theory]
     [InlineData("self", "struct S {origin r}\n    r outlives static\n    public let v: ref{r}/i32\n    public init(v: ref{r}/i32) => self.v = v\nfunc f(k: ref/i32) -> i32\n    let s = S.init(k)\n    return 0\n", "k: relation r outlives static")]
-    [InlineData("meth", "struct CC {origin s}\n    Self is Copy\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n    public func pick(self: Self, o: ref{s}/i32, w: ref{origin t}/i32) -> i32\n        t outlives static\n        return 0\nfunc f(d: CC{origin b}, x: ref{origin a}/i32, w: ref{static}/i32) -> i32\n    return d.pick(x, w)\n", "")]
-    [InlineData("meth-inv", "struct CC {origin s}\n    public let v: Option<(ref{s}/i32) -> ref{s}/i32>\n    public init(v: Option<(ref{s}/i32) -> ref{s}/i32>) => self.v = v@move\n    public func pick(self: ref/Self, o: ref{s}/i32, w: ref{origin t}/i32) -> i32\n        t outlives static\n        return 0\nfunc f(d: ref/CC{origin b}, x: ref{origin a}/i32, w: ref{static}/i32) -> i32\n    return d.pick(x, w)\n", "x: ")]
-    [InlineData("own", "struct Echo {origin c}\n    public let f: (ref{c}/i32) -> ref{c}/i32\nstruct S {origin r}\n    r outlives static\n    public let v: ref{r}/i32\n    public init(v: ref{r}/i32, x: Echo{origin t}, y: Echo{t}) => self.v = v\nfunc f(k: ref{static}/i32, x: Echo{origin a}, y: Echo{origin b}) -> i32\n    let s = S.init(k, x@move, y@move)\n    return 0\n", "y@move: relation x@move")]
-    [InlineData("enc", "struct Echo {origin c}\n    public let f: (ref{c}/i32) -> ref{c}/i32\nstruct Ct {origin a}\n    public struct In {origin b}\n        b outlives static\n        public let v: ref{b}/i32\n        public init(v: ref{b}/i32, p: Echo{a}, q: Echo{a}) => self.v = v\nfunc f(k: ref{static}/i32, x: Echo{origin d}, y: Echo{origin e}) -> i32\n    let s = Ct.In.init(k, x@move, y@move)\n    return 0\n", "x@move:  | y@move: ")]
+    [InlineData("meth", "struct CC {origin s}\n    Self is Copy\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n    public func pick(self: Self, o: ref{s}/i32, w: ref/i32) -> i32\n        w outlives static\n        return 0\nfunc f(d: CC, x: ref/i32, w: ref{static}/i32) -> i32\n    return d.pick(x, w)\n", "")]
+    [InlineData("meth-inv", "struct CC {origin s}\n    public let v: Option<(ref{s}/i32) -> ref{s}/i32>\n    public init(v: Option<(ref{s}/i32) -> ref{s}/i32>) => self.v = v@move\n    public func pick(self: ref/Self, o: ref{s}/i32, w: ref/i32) -> i32\n        w outlives static\n        return 0\nfunc f(d: ref/CC, x: ref/i32, w: ref{static}/i32) -> i32\n    return d.pick(x, w)\n", "x: ")]
+    [InlineData("own", "struct Echo {origin c}\n    public let f: (ref{c}/i32) -> ref{c}/i32\nstruct S {origin r}\n    r outlives static\n    public let v: ref{r}/i32\n    public init {origin t} (v: ref{r}/i32, x: Echo{t}, y: Echo{t}) => self.v = v\nfunc f(k: ref{static}/i32, x: Echo, y: Echo) -> i32\n    let s = S.init(k, x@move, y@move)\n    return 0\n", "y@move: relation x@move")]
+    [InlineData("enc", "struct Echo {origin c}\n    public let f: (ref{c}/i32) -> ref{c}/i32\nstruct Ct {origin a}\n    public struct In {origin b}\n        b outlives static\n        public let v: ref{b}/i32\n        public init(v: ref{b}/i32, p: Echo{a}, q: Echo{a}) => self.v = v\nfunc f(k: ref{static}/i32, x: Echo, y: Echo) -> i32\n    let s = Ct.In.init(k, x@move, y@move)\n    return 0\n", "x@move:  | y@move: ")]
     // nest, nestn: an enclosing function's Origin that a nested function's parameter names is a fixed Origin of it (SPEC 15.3.4), no
     // Origin of the call: the clause over the nested function's own Origin of its index is no cause; without that clause, the same record.
-    [InlineData("nest", "func f(x: ref{origin a}/i32, one: ref{origin b}/i32, w: ref{static}/i32) -> i32\n    func g(p: ref{a}/i32, q: ref{origin t}/i32) -> i32\n        t outlives static\n        return 0\n    return g(one, w)\n", "one: ")]
-    [InlineData("nestn", "func f(x: ref{origin a}/i32, one: ref{origin b}/i32, w: ref{static}/i32) -> i32\n    func g(p: ref{a}/i32, q: ref{origin t}/i32) -> i32\n        return 0\n    return g(one, w)\n", "one: ")]
+    [InlineData("nest", "func f(x: ref/i32, one: ref/i32, w: ref{static}/i32) -> i32\n    func g(p: ref{x}/i32, q: ref/i32) -> i32\n        q outlives static\n        return 0\n    return g(one, w)\n", "one: ")]
+    [InlineData("nestn", "func f(x: ref/i32, one: ref/i32, w: ref{static}/i32) -> i32\n    func g(p: ref{x}/i32, q: ref/i32) -> i32\n        return 0\n    return g(one, w)\n", "one: ")]
     public void AFitRelatesOnlyTheClauseOfItsOwnOrigin(string form, string body, string records)
     {
         var source = body + Main;
@@ -724,8 +724,8 @@ public partial class OriginRelationDiagnosticTest
         // The pair's omitted Origin, a declaration parameter: published, proven where View<ref{t0}/i32> is formed.
         {
             "public struct Box<E>\n    public let item: E\n    public init(item: E) => self.item = item@move\nstruct View<s/T> {origin a}\n    s is ref\n    public let b: ref{a}/Box<s/T>\n",
-            "func use(pt: ref{origin t0}/i32, pa: ref{origin a0}/i32) -> i32\n    let h: Option<View<ref{t0}/i32>{a0}> = .None\n    return 0\n",
-            Unproven + "Option<View<ref{t0}/i32>{a0}>: requires t0 outlives a0, which is not proven / relation ref{a}/Box<s/T>"
+            "func use(pt: ref/i32, pa: ref/i32) -> i32\n    let h: Option<View<ref{pt}/i32>{pa}> = .None\n    return 0\n",
+            Unproven + "Option<View<ref{pt}/i32>{pa}>: requires pt outlives pa, which is not proven / relation ref{a}/Box<s/T>"
         },
         // AChainThroughAnUnboundOriginIsJudgedBetweenItsFixedEnds' valid twins (each failed form's repair), in its order: the relations
         // their declarations no longer judge.
@@ -828,11 +828,11 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("struct Hold {origin s}\n    s outlives static\n    public let r: ref{s}/i32\n    public init(r: ref{s}/i32) => self.r = r\nstruct Host {origin a}\n    public let r: ref{a}/i32\n    public computed item: Hold{a}\n        get() => Hold.init(self.r)\n    public init(r: ref{a}/i32) => self.r = r\n")] // V3
     [InlineData("struct T {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc k(q: ref/i32) -> i32\n    q outlives static\n    let c = func [] (g: () -> T{q}) -> i32 => 0\n    return 0\n")] // V4
     [InlineData("struct T {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc k(q: ref/i32) -> i32\n    q outlives static\n    func inner(g: () -> T{q}) -> i32 => 0\n    return 0\n")] // V5
-    [InlineData("enum E {origin a}\n    a outlives static\n    One(ref{a}/i32)\nfunc take(e: E{origin b}) -> () => ()\nfunc bad(r: ref/i32) -> ()\n    r outlives static\n    take(E.One(r))\n")] // H24p
-    [InlineData("struct S {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc g<T>(p: ref/i32, t: T) -> i32\n    T is S{p}\n    p outlives static\n    return 0\n")] // G1485 clfdv
-    [InlineData("struct R {origin a}\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc g<T>(p: ref/i32, t: T) -> i32\n    T is R{p}\n    return 0\n")] // G1485 clfdr
-    [InlineData("struct S {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc g<T>(p: ref/i32, s: S{p}, t: T) -> i32\n    T is S{p}\n    return 0\n")] // G1485 rvpv
-    [InlineData("struct S {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc g<T>(p: ref/i32, t: T) -> S{p}\n    T is S{p}\n    return S.init(x: p)\n")] // G1485 rvrv
+    [InlineData("enum E {origin a}\n    a outlives static\n    One(ref{a}/i32)\nfunc take(e: E) -> () => ()\nfunc bad(r: ref/i32) -> ()\n    r outlives static\n    take(E.One(r))\n")] // H24p
+    [InlineData("struct S {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc g<T is S{p}>(p: ref/i32, t: T) -> i32\n    p outlives static\n    return 0\n")] // G1485 clfdv
+    [InlineData("struct R {origin a}\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc g<T is R{p}>(p: ref/i32, t: T) -> i32\n    return 0\n")] // G1485 clfdr
+    [InlineData("struct S {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc g<T is S{p}>(p: ref/i32, s: S{p}, t: T) -> i32\n    return 0\n")] // G1485 rvpv
+    [InlineData("struct S {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\nfunc g<T is S{p}>(p: ref/i32, t: T) -> S{p}\n    return S.init(x: p)\n")] // G1485 rvrv
     public void ADeclarationsWrittenTypeItsPremisesEntailIsValid(string body) => Assert.Empty(DiagnosticCorpus.Check(body + Main).Diagnostics);
 
     // SPEC 23.1.2 (DECISIONS BU-26): a declaration's failed relation is an independent record beside a body's failed fit, and a declared
@@ -942,8 +942,8 @@ public partial class OriginRelationDiagnosticTest
     // ending, while the Borrow is live conflicts; A5 records a temporary's end at the temporary (R6-check H5, DECISIONS R5-M185; H3b T44:
     // formerly at its statement).
     [Theory]
-    [InlineData("func f(a: Slice<i32>{origin s}, b: Slice<i32>{s}) -> i32\n    var values = a\n    let h = values@ref\n    values = b\n    return h@follow[0]\n", "values = b")]
-    [InlineData(Make + "func f(values: Slice<i32>{origin s}) -> i32\n    let r = make(values)@ref\n    return r@follow[0]\n", "make(values)")]
+    [InlineData("func f {origin s} (a: Slice<i32>{s}, b: Slice<i32>{s}) -> i32\n    var values = a\n    let h = values@ref\n    values = b\n    return h@follow[0]\n", "values = b")]
+    [InlineData(Make + "func f(values: Slice<i32>) -> i32\n    let r = make(values)@ref\n    return r@follow[0]\n", "make(values)")]
     public void ABorrowOfASliceHandleLoansItsStorage(string body, string at)
     {
         var source = body + Main;
@@ -986,9 +986,9 @@ public partial class OriginRelationDiagnosticTest
     // A use that forms `type` at an input Origin q that nothing relates.
     private static string UseAtQ(string type) => $"func use(q: ref/i32) -> i32\n    let u: Option<{type}{{q}}> = .None\n    return 0\n";
 
-    // A use that forms `type` with each slot of `slots` bound to an input Origin of its own (`a` to a0), under `premises`; `rest` binds its other slots.
+    // A use that forms `type` with each slot of `slots` bound to the Origin of an input of its own (`a` to a0's), under `premises`; `rest` binds its other slots.
     private static string UseOf(string type, string slots, string premises, string rest = "")
-        => $"func use({string.Join(", ", slots.Select(static x => $"p{x}: ref{{origin {x}0}}/i32"))}) -> i32\n{premises}    let h: Option<{type}{{{string.Join(", ", slots.Select(static x => $"{x}: {x}0"))}{rest}}}> = .None\n    return 0\n";
+        => $"func use({string.Join(", ", slots.Select(static x => $"{x}0: ref/i32"))}) -> i32\n{premises}    let h: Option<{type}{{{string.Join(", ", slots.Select(static x => $"{x}: {x}0"))}{rest}}}> = .None\n    return 0\n";
 
     private static string Text(string source, SourceSpan? span) => span is { } value ? source.Substring(value.Start, value.Length) : string.Empty;
 

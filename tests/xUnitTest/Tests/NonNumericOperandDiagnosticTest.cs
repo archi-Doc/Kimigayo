@@ -68,7 +68,7 @@ public sealed class NonNumericOperandDiagnosticTest(ITestOutputHelper output)
     [InlineData("let n = 1\nlet b = true\nlet v = n + b", "bool", "+")] // PLAN G1356, Q13 (new)
     [InlineData("let n = 1\nlet b = true\nlet v = n * b", "bool", "*")] // PLAN G1356, Q13 (new)
     [InlineData("let x = 1.5\nlet b = true\nlet v = x - b", "bool", "-")] // PLAN G1356, Q13 (new)
-    [InlineData("func f<T>(t: T, b: bool) -> T\n    T is PrimitiveInteger\n    return t + b\npublic func main() => ()", "bool", "+")] // PLAN G1356, Q13 (new)
+    [InlineData("func f<T is PrimitiveInteger>(t: T, b: bool) -> T\n    return t + b\npublic func main() => ()", "bool", "+")] // PLAN G1356, Q13 (new)
     [InlineData("var n = 1\nlet b = true\nn += b", "bool", "+=")] // PLAN G1356, Q13: AFailedDestinationsMismatchIsAtItsOperand's row, was TypeMismatch_Kd
     [InlineData("let n: i32 = 1\nlet v = n + \"a\"", "string", "+")] // PLAN G1356, Q13: AKnownNumericOperandKeepsTheFailedFit's row, was TypeMismatch_Kd
     [InlineData(Provider + "let value = V.init()\nlet v = true + value", "bool", "+")] // PLAN G1356, Q13: UserArithmeticOperatorTest's row, was ArithmeticSelection_Kd
@@ -108,7 +108,7 @@ public sealed class NonNumericOperandDiagnosticTest(ITestOutputHelper output)
     [InlineData("func f(items: uniq/Array<raw/i32>) -> ()\n    for item in items\n        item += 1\n", "ExclusiveBindingAssignment_Kd", "OperatorNotDefined_Kd")]
     [InlineData("func f(items: uniq/Array<raw/i32>, n: isize) -> ()\n    for item in items\n        item += n\n", "ExclusiveBindingAssignment_Kd", "OperatorNotDefined_Kd")]
     [InlineData("func f(items: uniq/Array<i32>, s: bool) -> ()\n    for item in items\n        item <<= s\n", "ExclusiveBindingAssignment_Kd", "InvalidShiftCount_Kd")]
-    [InlineData("func f(u: ref{origin a}/i32, v: ref{origin b}/i32) -> ()\n    u = v\n", "InvalidAssignment_Kd", "UnprovenOriginRelation_Kd")]
+    [InlineData("func f(u: ref/i32, v: ref/i32) -> ()\n    u = v\n", "InvalidAssignment_Kd", "UnprovenOriginRelation_Kd")]
     public void AFailedDestinationKeepsItsRoute(string source, params string[] codes)
     {
         var c = MinimalEmissionTest.Check(source + "public func main() => ()");
@@ -135,7 +135,7 @@ public sealed class NonNumericOperandDiagnosticTest(ITestOutputHelper output)
     [InlineData("func f(u: i32, n: i32) -> ()\n    u += n\n", "InvalidAssignment_Kd")]
     [InlineData("func f(items: uniq/Array<i32>, n: i32) -> ()\n    for item in items\n        item += n\n", "ExclusiveBindingAssignment_Kd")]
     [InlineData("struct S\n    public var v: i32 = 0\nfunc f(s: ref/S) -> ()\n    s.v += 1\n", "SharedPathAccess_Kd")]
-    [InlineData("func f(u: ref{origin a}/i32, v: ref{a}/i32) -> ()\n    u = v\n", "InvalidAssignment_Kd")]
+    [InlineData("func f {origin a} (u: ref{a}/i32, v: ref{a}/i32) -> ()\n    u = v\n", "InvalidAssignment_Kd")]
     [InlineData("func get() -> bool => true\nfunc f() -> ()\n    get() += true\n", "InvalidAssignment_Kd")]
     public void AHoldingRouteAddsNothing(string source, string destination)
     {
@@ -151,7 +151,7 @@ public sealed class NonNumericOperandDiagnosticTest(ITestOutputHelper output)
     [Theory]
     [InlineData("struct S\n    public var v: i32 = 0\nlet a = S.init()\nlet v = a & a", "a & a", nameof(DiagnosticCode.NonIntegerOperand_Kd))]
     [InlineData("func add<T>(a: T, b: T) -> T => a + b\npublic func main() => ()", "a + b", nameof(DiagnosticCode.UnprovenConstraint_Kd))] // PLAN G1356, Q13: was ArithmeticSelection_Kd
-    [InlineData("func add<P>(a: P, b: P) -> P\n    P is Position\n    return a + b\npublic func main() => ()", "a + b", nameof(DiagnosticCode.UnprovenConstraint_Kd))] // PLAN G1356, Q13: was ArithmeticSelection_Kd
+    [InlineData("func add<P is Position>(a: P, b: P) -> P\n    return a + b\npublic func main() => ()", "a + b", nameof(DiagnosticCode.UnprovenConstraint_Kd))] // PLAN G1356, Q13: was ArithmeticSelection_Kd
     [InlineData("var a = (1, 2)\na += (3, 4)", "a += (3, 4)", nameof(DiagnosticCode.OperatorNotDefined_Kd))] // PLAN G1356, Q13: was ArithmeticSelection_Kd
     [InlineData("func f(p: ref/raw/i32, n: isize) => n + p\npublic func main() => ()", "n + p", nameof(DiagnosticCode.OperatorNotDefined_Kd))] // PLAN G1356, Q13: AKnownNumericOperandKeepsTheFailedFit's row, was TypeMismatch_Kd
     [InlineData("func f<T>(n: i32, t: T) -> i32 => n + t\npublic func main() => ()", "n + t", nameof(DiagnosticCode.UnprovenConstraint_Kd))] // PLAN G1356, Q13 (new)
@@ -191,8 +191,8 @@ public sealed class NonNumericOperandDiagnosticTest(ITestOutputHelper output)
     [Theory]
     [InlineData("ref/string", "provider + text", "ref/string")]
     [InlineData("ref/string", "text + provider", "ref/string")]
-    [InlineData("s{origin a}/string", "provider + text", "s/string")]
-    [InlineData("s{origin a}/string", "text + provider", "s/string")]
+    [InlineData("s/string", "provider + text", "s/string")]
+    [InlineData("s/string", "text + provider", "s/string")]
     public void AProviderCannotEraseTheOriginalStringOperand(string type, string expression, string shown)
     {
         var source = $$"""

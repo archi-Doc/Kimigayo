@@ -79,7 +79,7 @@ public class LiteralExpressionTest
     public void ANullArgumentIsCheckedAtAnUnboundSlot(string call, string rest, string record)
     {
         const string Prelude = "func raw<T>(v: raw/T, w: T) -> () => ()\nfunc borrowed<T>(v: ref/(raw/T), w: T) -> () => ()\n" +
-            "func pick<T>(r: Range<T, T>) -> ()\n    T is PrimitiveInteger\n    return ()\nfunc pick(p: raw/i64) -> () => ()\n" +
+            "func pick<T is PrimitiveInteger>(r: Range<T, T>) -> ()\n    return ()\nfunc pick(p: raw/i64) -> () => ()\n" +
             "func first<T>(v: raw/T) -> T => $abort(\"x\")\nfunc same<T>(a: T, b: T) -> () => ()\nfunc option<T>(v: Option<T>, w: T) -> () => ()\n" +
             "func alone<T>(v: raw/T) -> () => ()\nfunc f(c: bool, x: i64) -> ()\n    ";
         Assert.All(["null", "if c => null else => null", "if c => null else => $abort(\"x\")"], argument =>
@@ -105,10 +105,10 @@ public class LiteralExpressionTest
     [InlineData("let j = hf(", ")", "1", "2", "UnboundTypeArgument_Kd")]
     public void AnIntegerLiteralFitsAnUnboundWrapping(string call, string rest, string first, string second, string record)
     {
-        const string Prelude = "func mv<T>(v: Wrapping<T>) -> T\n    T is PrimitiveInteger\n    return $abort(\"x\")\nfunc hw(r: i64) -> i64 => 1\n" +
-            "func hw<T>(r: Wrapping<T>) -> T\n    T is PrimitiveInteger\n    return $abort(\"x\")\nfunc hf(r: f64) -> i64 => 1\n" +
-            "func hf<T>(r: Wrapping<T>) -> T\n    T is PrimitiveInteger\n    return $abort(\"x\")\nfunc qw<T>(w: T, r: Wrapping<T>) -> T\n    T is PrimitiveInteger\n    return w\n" +
-            "func qr<T>(r: Wrapping<T>, w: T) -> T\n    T is PrimitiveInteger\n    return w\nfunc same<T>(a: T, b: T) -> () => ()\nfunc f(c: bool, x: i64) -> ()\n    ";
+        const string Prelude = "func mv<T is PrimitiveInteger>(v: Wrapping<T>) -> T\n    return $abort(\"x\")\nfunc hw(r: i64) -> i64 => 1\n" +
+            "func hw<T is PrimitiveInteger>(r: Wrapping<T>) -> T\n    return $abort(\"x\")\nfunc hf(r: f64) -> i64 => 1\n" +
+            "func hf<T is PrimitiveInteger>(r: Wrapping<T>) -> T\n    return $abort(\"x\")\nfunc qw<T is PrimitiveInteger>(w: T, r: Wrapping<T>) -> T\n    return w\n" +
+            "func qr<T is PrimitiveInteger>(r: Wrapping<T>, w: T) -> T\n    return w\nfunc same<T>(a: T, b: T) -> () => ()\nfunc f(c: bool, x: i64) -> ()\n    ";
         Assert.All([first, $"if c => {first} else => {second}"], argument =>
         {
             var line = call + argument + rest;
@@ -126,8 +126,8 @@ public class LiteralExpressionTest
     [InlineData("let j = id([", ", m])", "1", "2", "")]
     public void AControlFlowArgumentOfLiteralsIsDecidedByItsBoundTree(string call, string rest, string first, string second, string record)
     {
-        const string Prelude = "func start<T>(range: Range<T, T>) -> T\n    T is PrimitiveInteger\n    return range.start\n" +
-            "func pick<T>(range: Range<T, T>) -> ()\n    T is PrimitiveInteger\n    return ()\nfunc pick(range: Range<i64, i64>) -> () => ()\n" +
+        const string Prelude = "func start<T is PrimitiveInteger>(range: Range<T, T>) -> T\n    return range.start\n" +
+            "func pick<T is PrimitiveInteger>(range: Range<T, T>) -> ()\n    return ()\nfunc pick(range: Range<i64, i64>) -> () => ()\n" +
             "func same<T>(a: T, b: T) -> () => ()\nfunc id<T>(v: T) -> T => v@move\nfunc f(c: bool, d: bool, m: ref/i32, nv: (Never, i32)) -> ()\n    ";
         string[] arguments = [first, $"if c => {first} else => {second}", $"if c => {first} else if d => {second} else => $abort(\"x\")",
             $"if c => {first} else if d => {second} else => nv.0", $"if c => {first} else if d => {second} else => (return ())",
@@ -272,7 +272,7 @@ public class LiteralExpressionTest
     {
         const string Prelude = "func pk<T>(a: T, b: T) -> T => a@move\nfunc same<T>(a: T, b: T) -> () => ()\nfunc sopt<T>(a: T, b: Option<T>) -> () => ()\n" +
             "func pair<s/T>(a: s/T, b: s/T) -> () => ()\nfunc id<T>(v: T) -> T => v@move\n" +
-            "func f(c: bool, m: ref{origin a}/i32, om: Option<ref{a}/i32>, rp: raw/i32) -> ()\n    ";
+            "func f {origin a} (c: bool, m: ref{a}/i32, om: Option<ref{a}/i32>, rp: raw/i32) -> ()\n    ";
         CompilationTestHelper.AssertRecordsAtLines(line, Prelude + line + "\npublic func main() => ()", string.Empty);
     }
 }

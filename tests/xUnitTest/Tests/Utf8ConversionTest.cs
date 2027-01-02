@@ -31,7 +31,7 @@ public class Utf8ConversionTest
     [InlineData("User", User, "Value.init()", "word", 4)]
     public void GenericOwningConversionSelectsTheFormatter(string name, string prefix, string value, string expected, int bytes)
     {
-        var source = prefix + "func copy<T>(value: ref/T) -> string\n    T is Utf8Format\n    return Text.toString(value)\nConsole.writeLine(copy(" + value + "))";
+        var source = prefix + "func copy<T is Utf8Format>(value: ref/T) -> string\n    return Text.toString(value)\nConsole.writeLine(copy(" + value + "))";
         NativeAllocationAudit.WriteFixture("Utf8ConversionGeneric" + name, source, 1, 1, bytes, expected + "\n");
     }
 

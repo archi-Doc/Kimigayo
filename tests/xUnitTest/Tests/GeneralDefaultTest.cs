@@ -13,10 +13,10 @@ public class GeneralDefaultTest
     [InlineData("Interpolation", "func f(x: i32, y: string = \"value \\(x)\") -> bool => y == \"value 3\"\nrequire f(3) else => $abort(\"format\")")]
     [InlineData("Iteration", "func f(x: i32 = label work: do\n    var sum = 0\n    for n in [1, 2, 3]\n        sum += n\n    exit to work sum\n) -> i32 => x\nrequire f() == 6 else => $abort(\"iteration\")")]
     [InlineData("ArrayMutation", "func f(x: Array<i32> = label work: do\n    var a: Array<i32> = []\n    a@uniq.append(3)\n    exit to work a@move\n) -> i32 => x[0]\nrequire f() == 3 else => $abort(\"array local\")")]
-    [InlineData("GenericArray", "func f<T>(x: T, values: Array<T> = [x]) -> T\n    T is Copy\n    return values[0]\nrequire f(3) == 3 and f(true) else => $abort(\"generic array\")")]
-    [InlineData("GenericDictionary", "func f<T>(x: T, values: Dictionary<i32, T> = [1: x]) -> T\n    T is Copy\n    return values[1]\nrequire f(3) == 3 and f(true) else => $abort(\"generic dictionary\")")]
-    [InlineData("GenericArrayMutation", "func f<T>(x: T, values: Array<T> = label work: do\n    var a = Array<T>.init(capacity: 1)\n    a@uniq.append(x)\n    exit to work a@move\n) -> T\n    T is Copy\n    return values[0]\nrequire f(3) == 3 and f(true) else => $abort(\"generic mutation\")")]
-    [InlineData("GenericRepeating", "func f<T>(x: T, values: Array<T> = Array<T>.init(repeating: x, count: 2)) -> isize\n    T is Copy\n    return values.length\nrequire f(3) == 2 and f(true) == 2 else => $abort(\"generic repeating\")")]
+    [InlineData("GenericArray", "func f<T is Copy>(x: T, values: Array<T> = [x]) -> T\n    return values[0]\nrequire f(3) == 3 and f(true) else => $abort(\"generic array\")")]
+    [InlineData("GenericDictionary", "func f<T is Copy>(x: T, values: Dictionary<i32, T> = [1: x]) -> T\n    return values[1]\nrequire f(3) == 3 and f(true) else => $abort(\"generic dictionary\")")]
+    [InlineData("GenericArrayMutation", "func f<T is Copy>(x: T, values: Array<T> = label work: do\n    var a = Array<T>.init(capacity: 1)\n    a@uniq.append(x)\n    exit to work a@move\n) -> T\n    return values[0]\nrequire f(3) == 3 and f(true) else => $abort(\"generic mutation\")")]
+    [InlineData("GenericRepeating", "func f<T is Copy>(x: T, values: Array<T> = Array<T>.init(repeating: x, count: 2)) -> isize\n    return values.length\nrequire f(3) == 2 and f(true) == 2 else => $abort(\"generic repeating\")")]
     public void DefaultsUseOrdinaryBodyOperations(string name, string source)
         => ScalarEmissionTest.EmitFixture("GeneralDefault" + name, source, string.Empty);
 
@@ -45,7 +45,7 @@ public class GeneralDefaultTest
 
     [Fact]
     public void GenericFactoryDefaultsUseThePreparedCopy()
-        => ScalarEmissionTest.EmitFixture("GeneralDefaultGenericObject", "func f<T>(x: T, y: obj/T = x@obj) -> obj/T\n    T is Copy and ObjectPayload\n    return y@move\nlet number = f(3)\nlet flag = f(true)\nrequire number@follow == 3 and flag@follow else => $abort(\"generic object\")", string.Empty);
+        => ScalarEmissionTest.EmitFixture("GeneralDefaultGenericObject", "func f<T is Copy and ObjectPayload>(x: T, y: obj/T = x@obj) -> obj/T\n    return y@move\nlet number = f(3)\nlet flag = f(true)\nrequire number@follow == 3 and flag@follow else => $abort(\"generic object\")", string.Empty);
 
     [Fact]
     public void DefaultDefersFinishBeforeCalleeCleanup()

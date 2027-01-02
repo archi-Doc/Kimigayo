@@ -97,7 +97,7 @@ public class DictionaryLiteralTest
 
     [Theory]
     [InlineData("let entries = [1: [1: true], 2: [2: false]]")]
-    [InlineData("func f<K>(key: K)\n    K is Equatable\n    let entries = [key@move: 1]")]
+    [InlineData("func f<K is Equatable>(key: K)\n    let entries = [key@move: 1]")]
     [InlineData("func f()\n    let entries: Dictionary<i32, bool> = [1: $abort(\"stop\"), 2: true]")]
     public void NestedAndGenericEvidenceAndNeverValuesBind(string source)
     {
@@ -238,7 +238,7 @@ public class DictionaryLiteralTest
     [InlineData("func fd2(d: Dictionary<i64, i64>) -> () => ()\nfunc fd2(d: Dictionary<i32, i32>) -> () => ()", "fd2([1: 2])", "AmbiguousBinding_Kd fd2([1: 2])")]
     [InlineData("func fdo(p: (Dictionary<i32, i32>, i32)) -> () => ()\nfunc fdo(p: (Dictionary<i64, i64>, i32)) -> () => ()", "fdo(([1: 2], v))", "AmbiguousBinding_Kd fdo(([1: 2], v))")]
     [InlineData("func fa(a: Array<Dictionary<i32, i32>>) -> () => ()\nfunc fa(a: Array<Dictionary<i64, i64>>) -> () => ()", "fa([[1: 2]])", "AmbiguousBinding_Kd fa([[1: 2]])")]
-    [InlineData("func fd2(d: Dictionary<i32, i32>) -> () => ()\nfunc fd2<K>(d: Dictionary<K, i32>) -> ()\n    K is Equatable\n    return ()", "fd2([1: 2])", "AmbiguousBinding_Kd fd2([1: 2])")]
+    [InlineData("func fd2(d: Dictionary<i32, i32>) -> () => ()\nfunc fd2<K is Equatable>(d: Dictionary<K, i32>) -> ()\n    return ()", "fd2([1: 2])", "AmbiguousBinding_Kd fd2([1: 2])")]
     [InlineData("func fd2(d: Dictionary<i32, i32>) -> () => ()\nfunc fd2(d: Dictionary<i64, i64>) -> () => ()", "fd2(if c => [1: 2] else => [3: 4])", "AmbiguousBinding_Kd fd2(if c => [1: 2] else => [3: 4])")]
     public void ADictionaryLiteralArgumentsPartsGiveTheCallsRecord(string declarations, string use, string records)
         => Assert.Equal(records, ArgumentRecords(declarations, use));

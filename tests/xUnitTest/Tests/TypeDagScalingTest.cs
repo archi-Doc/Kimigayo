@@ -25,7 +25,7 @@ public partial class TypeDagScalingTest
 
         static int Walks(int calls)
         {
-            var source = "struct Box<T>\n    T is Copy\n    public init() => ()\nfunc take(b: ref/Box<i32>) -> i32 => 1\n" +
+            var source = "struct Box<T is Copy>\n    public init() => ()\nfunc take(b: ref/Box<i32>) -> i32 => 1\n" +
                 string.Concat(Enumerable.Range(0, calls).Select(static i => $"func c{i}(b: ref/Box<i32>) -> i32 => take(b)\n")) + "let present = 1";
             var c = MinimalEmissionTest.Analyze(source);
             Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
@@ -42,7 +42,7 @@ public partial class TypeDagScalingTest
     {
         var type = string.Concat(Enumerable.Repeat("B<", 40)) + "L" + new string('>', 40);
         var source = "contract C\n    func m(self: ref/Self) -> i32\nstruct L\n    Self is C\n    public func m(self: ref/Self) -> i32 => 0\n" +
-            "struct B<A>\n    A is C\n    Self is C\n    public var a: A\n    public func m(self: ref/Self) -> i32 => 0\n" +
+            "struct B<A is C>\n    Self is C\n    public var a: A\n    public func m(self: ref/Self) -> i32 => 0\n" +
             $"func f(x: ref/{type}) -> i32\n    return 0\nlet present = 1";
         var cancel = TestContext.Current.CancellationToken;
         var run = Task.Run(() => MinimalEmissionTest.Analyze(source), cancel);
@@ -56,14 +56,14 @@ public partial class TypeDagScalingTest
     // Refuted, ProperPart), and so does the walk over known heads (IdentityClasses.Distinct), which goes below `obj` and, where `s` has more
     // than one Semantics, not below `s`; as a tree each walk meets 2^40 pairs, so the check has a deadline and fails, never hangs.
     [Theory]
-    [InlineData("s/A", "s", "s is obj or rc")]
-    [InlineData("s/A", "s", "s is obj")]
-    [InlineData("A", "obj", "A is ObjectPayload")]
+    [InlineData("s/A", "s", "    s is obj or rc\n")]
+    [InlineData("s/A", "s", "    s is obj\n")]
+    [InlineData("A is ObjectPayload", "obj", "")]
     public async Task ARefutationJudgesEachPairOfSharedPartsOnce(string parameter, string layer, string clause)
     {
         var source = "contract D\n    associate Y\nstruct L0<X>\n    Self is D\n    associate D.Y is X\n" +
             string.Concat(Enumerable.Range(1, 40).Select(static k => $"struct L{k}<X>\n    Self is D\n    associate D.Y is (L{k - 1}<X>.(D).Y, L{k - 1}<X>.(D).Y)\n")) +
-            $"func need<F, G>(f: ref/F)\n    F is not G\n    ()\nfunc f<{parameter}, T, U>(a: ref/({layer}/A), x: ref/({layer}/L40<T>.(D).Y, i32))\n    {clause}\n" +
+            $"func need<F is not G, G>(f: ref/F)\n    ()\nfunc f<{parameter}, T, U>(a: ref/({layer}/A), x: ref/({layer}/L40<T>.(D).Y, i32))\n{clause}" +
             $"    need<({layer}/L40<T>.(D).Y, i32), ({layer}/L40<U>.(D).Y, string)>(x)\nlet present = 1";
         var cancel = TestContext.Current.CancellationToken;
         var run = Task.Run(() => MinimalEmissionTest.Analyze(source), cancel);
@@ -77,10 +77,10 @@ public partial class TypeDagScalingTest
     [Fact]
     public async Task AProjectionsSubjectIsFormedOnceForItsDistinctParts()
     {
-        const string Written = "Px<L40<ref{q}/i32>.(D).Y>.(D).Y";
+        const string Written = "Px<L40<ref{x}/i32>.(D).Y>.(D).Y";
         var source = "contract D\n    associate Y\nstruct L0<X>\n    Self is D\n    associate D.Y is X\nstruct Px<X>\n    Self is D\n    associate D.Y is i32\n" +
             string.Concat(Enumerable.Range(1, 40).Select(static k => $"struct L{k}<X>\n    Self is D\n    associate D.Y is (L{k - 1}<X>.(D).Y, L{k - 1}<X>.(D).Y)\n")) +
-            $"func f(x: ref{{origin q}}/i32, w: Option<{Written}>) -> i32 => 1\nfunc g(x: ref{{origin q}}/i32) -> i32\n    let z: Option<{Written}> = .None\n    return f(x, z)\nlet present = 1";
+            $"func f(x: ref/i32, w: Option<{Written}>) -> i32 => 1\nfunc g(x: ref/i32) -> i32\n    let z: Option<{Written}> = .None\n    return f(x, z)\nlet present = 1";
         var cancel = TestContext.Current.CancellationToken;
         var run = Task.Run(() => MinimalEmissionTest.Analyze(source), cancel);
         Assert.Same(run, await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(60), cancel)));
@@ -113,8 +113,8 @@ public partial class TypeDagScalingTest
     [InlineData(64)]
     public async Task AnInstanceFamilyIsSummarizedOncePerDeclaration(int depth)
     {
-        var source = "contract C\nstruct Box<T>\n    T is C\n    Self is C\n" +
-            string.Concat(Enumerable.Range(0, depth).Select(i => $"struct D{i}<T>\n    T is C\n    let next: Array<D{(i + 1) % depth}<Box<T>>>\n")) +
+        var source = "contract C\nstruct Box<T is C>\n    Self is C\n" +
+            string.Concat(Enumerable.Range(0, depth).Select(i => $"struct D{i}<T is C>\n    let next: Array<D{(i + 1) % depth}<Box<T>>>\n")) +
             "struct S\n    Self is C\nstruct H\n    let d: D0<S>\nfunc inspect(a: H) -> ()\n    let g: () -> () = func [a@move] () => ()\n    return\n";
         var cancel = TestContext.Current.CancellationToken;
         var run = Task.Run(() => MinimalEmissionTest.Analyze(source), cancel);
@@ -152,9 +152,9 @@ public partial class TypeDagScalingTest
         var counts = new List<(int N, int Evaluations, int Steps)>();
         foreach (var n in new[] { 16, 64, 256 })
         {
-            var source = "struct S<U>\n    U is Owned\n    public var u: U\n" +
+            var source = "struct S<U is Owned>\n    public var u: U\n" +
                 string.Concat(Enumerable.Range(0, n).Select(i => i + 1 < n || ring ? $"struct D{i}\n    let next: Array<S<D{(i + 1) % n}>>\n" : $"struct D{i}\n    let x: i32\n")) +
-                "func needOwned<V>(v: ref/V)\n    V is Owned\n    ()\nfunc use1(d: ref/D0) -> ()\n    needOwned(d)\n";
+                "func needOwned<V is Owned>(v: ref/V)\n    ()\nfunc use1(d: ref/D0) -> ()\n    needOwned(d)\n";
             var run = Task.Run(
                 () =>
                 {
@@ -186,7 +186,7 @@ public partial class TypeDagScalingTest
     [InlineData(true)]
     public async Task APairLayerIsJudgedOncePerCaseOfItsOwnBinder(bool nested)
     {
-        const string Need = "func needCopy<V>(x: V) -> i32\n    V is Copy\n    return 0\n";
+        const string Need = "func needCopy<V is Copy>(x: V) -> i32\n    return 0\n";
         var cancel = TestContext.Current.CancellationToken;
         var sizes = nested ? new[] { 2, 4, 6 } : new[] { 32, 64, 128 };
         var counts = new List<(int Size, int Evaluations)>();
@@ -237,9 +237,9 @@ public partial class TypeDagScalingTest
     [InlineData(false, true)]
     public void AnOwnedRingWaitsForNoConstraintOfItsStorage(bool clause, bool read)
     {
-        var source = "contract C\n    func m(self: ref/Self) -> i32\nstruct Z<A>\n" + (clause ? "    A is C\n" : string.Empty) + "    public var a: A\n" +
-            "struct S<U>\n    U is Owned\n    Self is C\n    public var u: U\n    public func m(self: ref/Self) -> i32 => 0\nstruct D\n    let next: Array<Z<S<D>>>\n" +
-            (read ? "struct B<A>\n    A is C\n    Self is C\n    public var a: A\n    public func m(self: ref/Self) -> i32 => 0\nfunc f(x: ref/B<S<D>>) -> i32\n    return 0\n" : string.Empty);
+        var source = "contract C\n    func m(self: ref/Self) -> i32\nstruct Z<A" + (clause ? " is C" : string.Empty) + ">\n    public var a: A\n" +
+            "struct S<U is Owned>\n    Self is C\n    public var u: U\n    public func m(self: ref/Self) -> i32 => 0\nstruct D\n    let next: Array<Z<S<D>>>\n" +
+            (read ? "struct B<A is C>\n    Self is C\n    public var a: A\n    public func m(self: ref/Self) -> i32 => 0\nfunc f(x: ref/B<S<D>>) -> i32\n    return 0\n" : string.Empty);
         Assert.Equal("clean", DiagnosticCorpus.RecordProfile(source));
     }
 
@@ -293,7 +293,7 @@ public partial class TypeDagScalingTest
     [Fact]
     public async Task TheCopyRuleAsksEachDistinctPartOnce()
     {
-        var source = "func d<T>(t: T) -> (T, T)\n    T is Copy\n    return (t, t)\nfunc f()\n    let a0 = d(())\n" +
+        var source = "func d<T is Copy>(t: T) -> (T, T)\n    return (t, t)\nfunc f()\n    let a0 = d(())\n" +
             string.Concat(Enumerable.Range(1, 39).Select(static i => $"    let a{i} = d(a{i - 1})\n")) + "    let b = a39\n";
         var cancel = TestContext.Current.CancellationToken;
         var run = Task.Run(
@@ -497,7 +497,7 @@ public partial class TypeDagScalingTest
             }
 
             var path = "T" + string.Concat(Enumerable.Range(1, n).Select(static i => $".(C{i}).X"));
-            source.Append("func g<T>() -> i32\n    T is C1\n");
+            source.Append("func g<T is C1>() -> i32\n");
             for (var k = 0; k < uses; k++)
             {
                 source.Append($"    let x{k} = {path}.A.f()\n");
@@ -530,7 +530,7 @@ public partial class TypeDagScalingTest
                 source.Append($"contract D{i}: D{i - 1}\n").Append(i == n - 1 ? "    Self.(D0).X is M\n" : string.Empty);
             }
 
-            source.Append($"contract C\n    associate Item is D{n}\nfunc g<T>() -> i32\n    T is C\n");
+            source.Append($"contract C\n    associate Item is D{n}\nfunc g<T is C>() -> i32\n");
             for (var k = 0; k < 10; k++)
             {
                 source.Append($"    let x{k} = T.(C).Item.(D0).X.A\n");
@@ -572,7 +572,7 @@ public partial class TypeDagScalingTest
             var links = string.Concat(Enumerable.Range(0, depth).Select(i => $"contract H{i}\n    associate N is {(i + 1 < depth ? $"H{i + 1}" : "MyNum")}\n"));
             var provider = "T" + string.Concat(Enumerable.Range(0, depth).Select(static i => $".(H{i}).N"));
             var body = string.Concat(Enumerable.Range(0, uses).Select(static i => $"    let r{i} = a + b\n"));
-            var c = MinimalEmissionTest.Analyze($"contract MyNum: Addable<Self>\n{links}func sum<T>(a: ref/{provider}, b: ref/{provider})\n    T is H0\n{body}    ()\n" +
+            var c = MinimalEmissionTest.Analyze($"contract MyNum: Addable<Self>\n{links}func sum<T is H0>(a: ref/{provider}, b: ref/{provider})\n{body}    ()\n" +
                 "public func main() -> ()\n    return\n");
             Assert.True(CompilationTestHelper.PublishedErrors(c).Length == 0, MinimalEmissionTest.Describe(c));
             return c.Binding.IdentityKeyWork + c.Binding.ClosureIndexWork;
@@ -674,7 +674,7 @@ public partial class TypeDagScalingTest
         var groups = step.EndsWith(".G", StringComparison.Ordinal);
         var ladder = string.Concat(Enumerable.Range(1, 40).Select(i => $"alias A{i} = {step.Replace("@", $"A{i - 1}")}\n"));
         var top = groups ? "A40.N" : "A40";
-        var source = $"struct Box<T, U>\n    public group G\n        public struct N\nstruct Pair<T, U>\n    Self is Copy\n    T is Copy\nalias A0 = {(groups ? $"Box<{lowest}, i32>.G" : lowest)}\n{ladder}" +
+        var source = $"struct Box<T, U>\n    public group G\n        public struct N\nstruct Pair<T is Copy, U>\n    Self is Copy\nalias A0 = {(groups ? $"Box<{lowest}, i32>.G" : lowest)}\n{ladder}" +
             $"contract C\n    associate Item\n    func get(self: ref/Self) -> Self.Item\nstruct S\n    Self is C\n    public func get(self: ref/Self) -> i32 => 1\n    func names(value: ref/{top}) -> i32 => 1\n" +
             $"open struct Animal\nopen struct Dog<T> : Animal\nstruct Pup : Dog<{top}>\nfunc f(x: objref/Animal) -> bool => x is Dog<{top}>\n";
         var cancel = TestContext.Current.CancellationToken;
@@ -717,7 +717,7 @@ public partial class TypeDagScalingTest
         static (int Premises, int Parts) Work(int n)
         {
             var chain = string.Concat(Enumerable.Range(1, n - 1).Select(static i => $"struct D{i} : B<Box<D{i - 1}>>\n"));
-            var c = CompilationTestHelper.ParseSuccess($"contract C\nopen struct B<X>\n    Self is C\nstruct Box<T>\n    T is C\n    public var v: i32\nstruct D0 : B<i32>\n{chain}");
+            var c = CompilationTestHelper.ParseSuccess($"contract C\nopen struct B<X>\n    Self is C\nstruct Box<T is C>\n    public var v: i32\nstruct D0 : B<i32>\n{chain}");
             Assert.True(c.Bind().IsComplete, MinimalEmissionTest.Describe(c));
             return (c.Binding.InheritedPremiseWork, c.Binding.ContractPartWork);
         }
@@ -763,7 +763,7 @@ public partial class TypeDagScalingTest
     [Fact]
     public void ClosuresOfASharedTupleCloseInEachInstance()
     {
-        const string Source = "func make<T>(x: T) -> ()\n    T is Copy\n    let f = func [x] () => x\n    let g = func [x] () => x\n    let p = ((f, g), (f, g))\n" +
+        const string Source = "func make<T is Copy>(x: T) -> ()\n    let f = func [x] () => x\n    let g = func [x] () => x\n    let p = ((f, g), (f, g))\n" +
             "    let q = (p, p)\n    let r = q.0.0.0()\n    let s = q.1.1.1()\n    return\npublic func main() -> ()\n    make(1)\n    make(true)\n    return\n";
         var c = MirBuildTest.Compile(Source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
@@ -795,8 +795,8 @@ public partial class TypeDagScalingTest
     [Fact]
     public void AnEditedClosureSignatureIsInstantiatedAgain()
     {
-        const string Before = "func make<T>(x: T) -> ()\n    T is Copy\n    let f = func [x] () -> T => x\n    let r = f()\n    return\n";
-        const string After = "func make<T>(x: T) -> ()\n    T is Copy\n    let f = func [x] () -> (T, T) => (x, x)\n    let r = f()\n    return\n";
+        const string Before = "func make<T is Copy>(x: T) -> ()\n    let f = func [x] () -> T => x\n    let r = f()\n    return\n";
+        const string After = "func make<T is Copy>(x: T) -> ()\n    let f = func [x] () -> (T, T) => (x, x)\n    let r = f()\n    return\n";
         const string Main = "public func main() -> ()\n    make(1)\n    return\n";
         var c = MirBuildTest.Compile(Before + Main);
         new InstanceCollector(c.Types, c.Layout).Run(c.BuildMir(), 1);
@@ -840,7 +840,7 @@ public partial class TypeDagScalingTest
     [Fact]
     public void AFailedPartOfASharedTupleFailsItsConstraint()
     {
-        const string Source = "struct Bad\n    Self is Copy\n    public var x: Missing\nfunc need<T>(x: ref/T) -> ()\n    T is Copy\n    return\nfunc f(v: ref/((Bad, Bad), (Bad, Bad))) -> ()\n" +
+        const string Source = "struct Bad\n    Self is Copy\n    public var x: Missing\nfunc need<T is Copy>(x: ref/T) -> ()\n    return\nfunc f(v: ref/((Bad, Bad), (Bad, Bad))) -> ()\n" +
             "    need(v)\n    return\npublic func main() -> ()\n    return\n";
         Assert.Equal(
             ["UnresolvedBinding_Kd 3:19"],
@@ -923,7 +923,7 @@ public partial class TypeDagScalingTest
     [Fact]
     public void ASharedPartBelowAnExclusiveLayerIsOnePosition()
     {
-        var c = MirBuildTest.Compile("func f(p: ref{origin a}/i32) -> i32 => 0\npublic func main() => ()\n");
+        var c = MirBuildTest.Compile("func f(p: ref/i32) -> i32 => 0\npublic func main() => ()\n");
         var given = c.BuildMir().Bodies.ToArray().Single(static x => x.Key.Decl?.Name == "f").Locals[1].Type!;
         var held = c.Types.Intern(BoundTypeKind.Semantics, null, SemanticsKind.Uniq, [Dag(given, 26)], origin: given.Origin);
         Assert.Equal([(false, false), (true, true)], c.Types.Positions(held).ToArray().Select(static x => (x.Exclusive, x.Many)));
@@ -1050,7 +1050,7 @@ public partial class TypeDagScalingTest
     public void CopyProofsOverSharedProjectionTuplesHold()
     {
         var source = new System.Text.StringBuilder("contract HasElem\n    associate Element\nstruct Src\n    Self is HasElem\n    associate Element is i32\n" +
-            "func f<S>(e: S.Element) -> ()\n    S is HasElem\n    S.Element is Copy\n    let a0 = (e, e)\n");
+            "func f<S is HasElem>(e: S.Element) -> ()\n    S.Element is Copy\n    let a0 = (e, e)\n");
         for (var i = 1; i < 10; i++)
         {
             source.Append($"    let a{i} = (a{i - 1}, a{i - 1})\n");
@@ -1078,7 +1078,7 @@ public partial class TypeDagScalingTest
     [Fact]
     public void AnInstanceWithAProjectionFieldChecks()
     {
-        const string Source = "contract HasElem\n    associate Element\nstruct Src\n    Self is HasElem\n    associate Element is i32\nstruct W<S>\n    S is HasElem\n" +
+        const string Source = "contract HasElem\n    associate Element\nstruct Src\n    Self is HasElem\n    associate Element is i32\nstruct W<S is HasElem>\n" +
             "    public var e: S.Element\n    public init(e: S.Element) => self.e = e@move\npublic func main() -> ()\n    let w = W<Src>.init(e: 1)\n    let p = (w@move, 2)\n    return\n";
         Assert.Empty(Problems(Checked(Source)));
     }
@@ -1152,10 +1152,9 @@ public partial class TypeDagScalingTest
                     .Append("public func main() -> ()\n    sink(pass(mk()))\n    return\n").ToString();
             case "identityWide":
                 var binders = Enumerable.Range(1, size).ToArray();
-                text.Append($"func probe<{string.Join(", ", binders.Select(static i => $"s{i}/T{i}"))}, U>(x: ref{{origin b}}/i32, y: ref{{origin c}}/i32) -> i32\n");
+                text.Append($"func probe<{string.Join(", ", binders.Select(static i => $"s{i}/T{i}"))}, U is ({string.Join(", ", binders.Select(static i => $"s{i}{{y}}/T{i}"))})>(x: ref/i32, y: ref/i32) -> i32\n");
                 text.Append(string.Concat(binders.Select(static i => $"    s{i} is owner or ref\n")));
-                text.Append($"    U is ({string.Join(", ", binders.Select(static i => $"s{i}{{c}}/T{i}"))})\n");
-                return text.Append("    let w: Option<ref{b}/U> = .None\n    return 0\npublic func main() => ()\n").ToString();
+                return text.Append("    let w: Option<ref{x}/U> = .None\n    return 0\npublic func main() => ()\n").ToString();
             case "chain":
                 for (var i = 0; i < size; i++)
                 {
@@ -1166,7 +1165,7 @@ public partial class TypeDagScalingTest
             case "chainValues":
                 for (var i = 0; i < size; i++)
                 {
-                    text.Append($"func f{i}<T>(x: T) -> ()\n    T is Copy\n    f{i + 1}<(T, T)>((x, x))\n    return\n");
+                    text.Append($"func f{i}<T is Copy>(x: T) -> ()\n    f{i + 1}<(T, T)>((x, x))\n    return\n");
                 }
 
                 return text.Append($"func f{size}<T>(x: T) -> ()\n    return\npublic func main() -> ()\n    f0<i32>(1)\n    return\n").ToString();
@@ -1187,12 +1186,12 @@ public partial class TypeDagScalingTest
                     "slotFreeOption" => $"func take(x: Option<{item}>, y: i32) -> ()\n    return\nfunc call() -> ()\n    take(.None, 1)\n    return\n",
                     "identityArgument" => $"func take<T>(x: {item}, y: T) -> ()\n    return\nfunc pass(c: {item}) -> ()\n    take(c, 1)\n    return\n",
                     "evidence" => $"contract Reads\n    associate Read\n    func read() -> Self.Read\nstruct R\n    Self is Reads\n    public func read() -> {item} => $abort(\"unused\")\n",
-                    _ => $"group G\n    var s: {item} = {string.Concat(Enumerable.Repeat("mk(", size))}1{new string(')', size)}\n    func mk<T>(x: T) -> (T, T)\n        T is Copy\n        return (x, x)\n",
+                    _ => $"group G\n    var s: {item} = {string.Concat(Enumerable.Repeat("mk(", size))}1{new string(')', size)}\n    func mk<T is Copy>(x: T) -> (T, T)\n        return (x, x)\n",
                 }).Append("public func main() -> ()\n    return\n").ToString();
             default:
                 text.Append(shape switch
                 {
-                    "genericLets" => "func f<T>(t: T) -> ()\n    T is Copy\n",
+                    "genericLets" => "func f<T is Copy>(t: T) -> ()\n",
                     "originLets" => "func f(t: ref/i32) -> ()\n",
                     _ => "func f(t: i32) -> ()\n",
                 }).Append("    let a0 = (t, t)\n");

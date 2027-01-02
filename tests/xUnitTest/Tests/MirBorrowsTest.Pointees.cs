@@ -191,7 +191,7 @@ public sealed partial class MirBorrowsTest
                     self.own = own@move
                     self.shown = shown
                     self.notes = notes
-            func notesOf(p: uniq{w}/Page{origin w}) -> ref{w}/Notes<ref{w}/string>
+            func notesOf {origin w} (p: uniq{w}/Page{w}) -> ref{w}/Notes<ref{w}/string>
                 p.shown = p.own@ref
                 return p.notes
             """));
@@ -213,7 +213,7 @@ public sealed partial class MirBorrowsTest
                     _ = many(w, mine@ref, same)
                     ()
                 Console.writeLine(w.get(0)@follow@follow)
-            func same(x: ref/ref{origin p}/string, y: ref/ref{origin q}/string) -> bool => x@follow@follow == y@follow@follow
+            func same(x: ref/ref/string, y: ref/ref/string) -> bool => x@follow@follow == y@follow@follow
             func many<T>(w: Window<T>, like: ref/T, same: (ref/T, ref/T) -> bool) -> i32
                 return if same(w.get(0), like) => 1 else => 0
             struct Window<T> {origin s}

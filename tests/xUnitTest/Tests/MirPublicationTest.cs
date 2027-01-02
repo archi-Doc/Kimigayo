@@ -144,13 +144,10 @@ public sealed class MirPublicationTest
                     associate Keyed.Key is V
                 Self is Keyed when N is string
                     associate Keyed.Key is i32
-            struct Cell<Q>
-                Q is Keyed
+            struct Cell<Q is Keyed>
                 public var key: Q.Key
                 public init(key: Q.Key) => self.key = key@move
-            func store<S, N>(cell: uniq/S, key: i32)
-                N is i32
-                S is Cell<Tag<N, i32>>
+            func store<S is Cell<Tag<N, i32>>, N is i32>(cell: uniq/S, key: i32)
                 cell@follow.key = key
             public func main() => ()
             """,
@@ -533,7 +530,7 @@ public sealed class MirPublicationTest
     {
         var c = MirBuildTest.Compile(
             "struct Chain<T>\n    public let next: Option<obj/Chain<(T, T)>>\n    public init()\n        self.next = .None\n" +
-            "func need<T>(x: T)\n    T is Owned\n    ()\n" + "let c = Chain<i32>.init()\nneed(c@move)\nConsole.writeLine(\"chain\")");
+            "func need<T is Owned>(x: T)\n    ()\n" + "let c = Chain<i32>.init()\nneed(c@move)\nConsole.writeLine(\"chain\")");
         Publish(c, c.BuildMir());
         Assert.Equal(["OwnershipDepthLimit_Kd"], Errors(c).Where(static x => x.Text == "need(c@move)").Select(static x => x.Code).Order());
     }

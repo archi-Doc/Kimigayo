@@ -19,11 +19,11 @@ public sealed class ConditionalCaptureTest
 
     private const string Main = "public func main() -> ()\n    var n: i32 = 1\n    f(n)\n";
     private const string Tag = "contract Iter<T>\n    associate Tag\n";
-    private const string Pair = "func f<s/T>(x: s{origin a}/i32, p: s/(i32, i32), q: uniq/s{a}/i32, m: s/T) -> i32\n";
+    private const string Pair = "func f<s/T> {origin a} (x: s{a}/i32, p: s/(i32, i32), q: uniq/s{a}/i32, m: s/T) -> i32\n";
     private const string NodeHead = "struct Node\n    public var n: i32\n    public init(n: i32) => self.n = n\nfunc f<s/T>(m: s/T, o: obj/Node) -> i32\n";
     private const string ObjectView = NodeHead + "    s is objref or objuniq\n    var p = o@move\n    let y = p@s\n"; // `s/Node` (G759).
     private const string UniqFamily = NodeHead + "    s is uniq or objuniq\n    var p = o@move\n    let y = p@s\n"; // A family.
-    private const string OwnerUniqLayer = "func f<s/T>(m: s/T, x: s{origin a}/uniq{origin b}/i32) -> i32\n    s is owner or uniq\n"; // PLAN G1355's limit.
+    private const string OwnerUniqLayer = "func f<s/T>(m: s/T, x: s/uniq/i32) -> i32\n    s is owner or uniq\n"; // PLAN G1355's limit.
 
     // SPEC 7.7.2, 8.14, 3.5.2 (DECISIONS BU-184): an entry of a pair target or a projection acquires as its initialization would in each
     // case: Copy where Copy is proven, otherwise the entry's TransferRequired_Kd; `@move` transfers it, and a later Move is MovedPlace_Kd.
@@ -32,9 +32,9 @@ public sealed class ConditionalCaptureTest
     [InlineData("func f<s/T>(m: s/T, t: T) -> i32\n    s is owner or ref\n    let g = func [t] () => ()\n    g()\n    return 0\n", "TransferRequired_Kd")]
     [InlineData("func f<s/T>(m: s/T, t: T) -> i32\n    s is owner or ref\n    let g = func [t@move] () => ()\n    g()\n    return 0\n", "")]
     [InlineData("func f<s/T>(m: s/T, t: T) -> i32\n    s is owner or ref\n    let g = func [t@move] () => ()\n    let u = t@move\n    g()\n    return 0\n", "MovedPlace_Kd")]
-    [InlineData(Tag + "func f<T>(t: T.Tag) -> i32\n    T is Iter<i32>\n    T.Tag is Copy\n    let g = func [t] () => ()\n    g()\n    return 0\n", "")]
-    [InlineData(Tag + "func f<T>(t: T.Tag) -> i32\n    T is Iter<i32>\n    let g = func [t] () => ()\n    g()\n    return 0\n", "TransferRequired_Kd")]
-    [InlineData(Tag + "func f<T>(t: T.Tag) -> i32\n    T is Iter<i32>\n    let g = func [t@move] () => ()\n    g()\n    return 0\n", "")]
+    [InlineData(Tag + "func f<T is Iter<i32>>(t: T.Tag) -> i32\n    T.Tag is Copy\n    let g = func [t] () => ()\n    g()\n    return 0\n", "")]
+    [InlineData(Tag + "func f<T is Iter<i32>>(t: T.Tag) -> i32\n    let g = func [t] () => ()\n    g()\n    return 0\n", "TransferRequired_Kd")]
+    [InlineData(Tag + "func f<T is Iter<i32>>(t: T.Tag) -> i32\n    let g = func [t@move] () => ()\n    g()\n    return 0\n", "")]
     public void AnEntryOfAPairTargetOrAProjectionAcquiresAsItsInitialization(string function, string codes)
         => Assert.Equal(codes, Codes(function));
 
@@ -64,10 +64,10 @@ public sealed class ConditionalCaptureTest
     [InlineData(Pair + "    s is owner or uniq\n    let g = func () -> i32 => x + 0\n    return g()\n", "TransferRequired_Kd")]
     [InlineData(ObjectView + "    let g = func [y] () -> i32 => 1\n    return g()\n", "")]
     [InlineData(ObjectView + "    let g = func [y@move] () -> i32 => 1\n    return g()\n", "")]
-    [InlineData("func f<s/T>(x: s{origin a}/string, m: s/T) -> i32\n    s is owner or uniq\n    let g = func [x@move] () -> i32 => 0\n    return g()\n", "")]
-    [InlineData("func f<s/T>(x: s{origin a}/string, m: s/T) -> i32\n    s is owner or uniq\n    let g = func [x] () -> i32 => 0\n    return g()\n", "TransferRequired_Kd")]
-    [InlineData(NodeMe + "func f<s/T>(m: s/T, y: s{origin a}/Node, q: uniq/uniq{a}/i32) -> i32\n    s is uniq\n    var g = func [y, q@move] () -> i32\n        q@follow = y.me()\n        return 0\n    return g()\n", "UnprovenOriginRelation_Kd")]
-    [InlineData(NodeMe + "func f<s/T>(m: s/T, y: s{origin a}/Node) -> i32\n    s is uniq\n    var g = func [y] () -> i32\n        let k = y.me()\n        k@follow = 1\n        return 0\n    return g()\n", "")]
+    [InlineData("func f<s/T>(x: s/string, m: s/T) -> i32\n    s is owner or uniq\n    let g = func [x@move] () -> i32 => 0\n    return g()\n", "")]
+    [InlineData("func f<s/T>(x: s/string, m: s/T) -> i32\n    s is owner or uniq\n    let g = func [x] () -> i32 => 0\n    return g()\n", "TransferRequired_Kd")]
+    [InlineData(NodeMe + "func f<s/T> {origin a} (m: s/T, y: s{a}/Node, q: uniq/uniq{a}/i32) -> i32\n    s is uniq\n    var g = func [y, q@move] () -> i32\n        q@follow = y.me()\n        return 0\n    return g()\n", "UnprovenOriginRelation_Kd")]
+    [InlineData(NodeMe + "func f<s/T>(m: s/T, y: s/Node) -> i32\n    s is uniq\n    var g = func [y] () -> i32\n        let k = y.me()\n        k@follow = 1\n        return 0\n    return g()\n", "")]
     public void ACapturedPairLayerIsAcquiredAsItsInitializationWouldBe(string function, string codes)
         => Assert.Equal(codes, Codes(function));
 
@@ -83,7 +83,7 @@ public sealed class ConditionalCaptureTest
     // binding: one TransferRequired_Kd at the literal for each that it captures and nothing proves Copy; a premise that states it (8.3.2)
     // proves it. A written entry of a Closure inside it keeps its own limit.
     [Theory]
-    [InlineData("func keep<U>(u: U) -> i32 => 0\nfunc f<s/T, W>(m: s/T, t: W, w: ref{origin b}/i32, x: ref{origin a}/i32) -> i32\n    s is owner or raw\n    W is s{a}/uniq{b}/i32\n    W is Copy\n    let g = func () -> i32 => keep(t@ref)\n    return g()\n", "")]
+    [InlineData("func keep<U>(u: U) -> i32 => 0\nfunc f<s/T, W is s{x}/uniq{w}/i32 and Copy>(m: s/T, t: W, w: ref/i32, x: ref/i32) -> i32\n    s is owner or raw\n    let g = func () -> i32 => keep(t@ref)\n    return g()\n", "")]
     [InlineData(UniqFamily + "    let g = func () -> ()\n        let k = y@ref\n        _ = k\n    g()\n    return 0\n", "TransferRequired_Kd")]
     [InlineData(UniqFamily + "    let g = func () -> ()\n        let h = func [y@move] () => ()\n        h()\n    g()\n    return 0\n", "TransferRequired_Kd Unsupported_Kd")]
     [InlineData(OwnerUniqLayer + "    let g = func () -> ()\n        let k = x@ref\n        _ = k\n    g()\n    return 0\n", "TransferRequired_Kd")]
@@ -118,15 +118,15 @@ public sealed class ConditionalCaptureTest
     public void ACapturedTypeIsTheOneThatPremisesGiveIt(string type, string body, string codes)
     {
         const string Declarations = "contract K\n    associate A\nstruct Res\n    public var n: i32\n    public init(n: i32) => self.n = n\n";
-        const string Inputs = "m: s/S, w: ref{origin a}/i32, x: ref{origin b}/i32";
+        const string Inputs = " {origin a, origin b} (m: s/S, w: ref{a}/i32, x: ref{b}/i32, named: (ref{a}/i32, ref{b}/i32)";
         const string Cases = ") -> i32\n    s is owner or uniq\n";
         foreach (var function in new[]
         {
-            $"<s/S>({Inputs}, v: {type}{Cases}",
-            $"<s/S, T>({Inputs}, v: T{Cases}    T is {type}\n",
-            $"<s/S, T>({Inputs}, v: T.(K).A{Cases}    T is K\n    T.(K).A is {type}\n",
-            $"<s/S, T, U>({Inputs}, u: ref/U, v: T.(K).A{Cases}    T is K\n    T.(K).A is U\n    U is {type}\n",
-            $"<s/S, r/T>({Inputs}, u: r/T, v: T{Cases}    r is ref\n    T is {type}\n",
+            $"<s/S>{Inputs}, v: {type}{Cases}",
+            $"<s/S, T is {type}>{Inputs}, v: T{Cases}",
+            $"<s/S, T is K>{Inputs}, v: T.(K).A{Cases}    T.(K).A is {type}\n",
+            $"<s/S, T is K, U is {type}>{Inputs}, u: ref/U, v: T.(K).A{Cases}    T.(K).A is U\n",
+            $"<s/S, r/T>{Inputs}, u: r/T, v: T{Cases}    r is ref\n    T is {type}\n",
         })
         {
             Assert.Equal((function, codes), (function, Codes($"{Declarations}func f{function}{body}")));
@@ -136,13 +136,13 @@ public sealed class ConditionalCaptureTest
     // SPEC 8.2.3 (PLAN G3389): an identity that concerns another Type gives a captured one nothing: it is captured as without the identity.
     // SPEC 8.2.3 Premise errors, 23.1.2: a captured Type of contradictory identities rests on their record; the entry adds none.
     [Theory]
-    [InlineData("func f<s/T, V>(m: s/T, t: T, v: V) -> i32\n    s is owner or ref\n    T is Copy\n    V is i32\n    let g = func [t] () => ()\n    g()\n    return 0\n", "")]
-    [InlineData(Tag + "func f<T, V>(t: T.Tag, v: V) -> i32\n    T is Iter<i32>\n    T.Tag is Copy\n    V is i32\n    let g = func [t] () => ()\n    g()\n    return 0\n", "")]
-    [InlineData(Tag + "func f<T, V>(t: T.Tag, v: V) -> i32\n    T is Iter<i32>\n    V is i32\n    let g = func [t@move] () => ()\n    g()\n    return 0\n", "")]
-    [InlineData(Tag + "func f<T, V>(t: T.Tag, v: V) -> i32\n    T is Iter<i32>\n    V is i32\n    let g = func [t] () => ()\n    g()\n    return 0\n", "TransferRequired_Kd")]
-    [InlineData(Tag + "func f<T, V>(t: T.Tag, v: V) -> i32\n    T is Iter<i32>\n    V is T.Tag\n    V is i32 or bool\n    let g = func [t] () => ()\n    g()\n    return 0\n", "TransferRequired_Kd")]
-    [InlineData("func f<T>(t: T) -> i32\n    T is string\n    T is i32\n    let g = func [t] () => ()\n    g()\n    return 0\n", "InvalidConstraint_Kd")]
-    [InlineData(Tag + "func f<T>(t: T.Tag) -> i32\n    T is Iter<i32>\n    T.Tag is string\n    T.Tag is i32\n    let g = func [t] () => ()\n    g()\n    return 0\n", "InvalidConstraint_Kd")]
+    [InlineData("func f<s/T, V is i32>(m: s/T, t: T, v: V) -> i32\n    s is owner or ref\n    T is Copy\n    let g = func [t] () => ()\n    g()\n    return 0\n", "")]
+    [InlineData(Tag + "func f<T is Iter<i32>, V is i32>(t: T.Tag, v: V) -> i32\n    T.Tag is Copy\n    let g = func [t] () => ()\n    g()\n    return 0\n", "")]
+    [InlineData(Tag + "func f<T is Iter<i32>, V is i32>(t: T.Tag, v: V) -> i32\n    let g = func [t@move] () => ()\n    g()\n    return 0\n", "")]
+    [InlineData(Tag + "func f<T is Iter<i32>, V is i32>(t: T.Tag, v: V) -> i32\n    let g = func [t] () => ()\n    g()\n    return 0\n", "TransferRequired_Kd")]
+    [InlineData(Tag + "func f<T is Iter<i32>, V is T.Tag and (i32 or bool)>(t: T.Tag, v: V) -> i32\n    let g = func [t] () => ()\n    g()\n    return 0\n", "TransferRequired_Kd")]
+    [InlineData("func f<T is string and i32>(t: T) -> i32\n    let g = func [t] () => ()\n    g()\n    return 0\n", "InvalidConstraint_Kd")]
+    [InlineData(Tag + "func f<T is Iter<i32>>(t: T.Tag) -> i32\n    T.Tag is string\n    T.Tag is i32\n    let g = func [t] () => ()\n    g()\n    return 0\n", "InvalidConstraint_Kd")]
     public void AnIdentityThatDoesNotFixACapturedTypeGivesItNothing(string function, string codes)
         => Assert.Equal(codes, Codes(function));
 
@@ -161,7 +161,7 @@ public sealed class ConditionalCaptureTest
     {
         var chain = string.Concat(Enumerable.Repeat("Next.(Pq).", 78));
         var source = ContractChain.Expand("contract Pq[80]\n    associate Next is Pq\n    associate Up\n    Self.(Pq).Up is Self.(Pq).Next.(Pq).Next.(Pq).Up\n" +
-            $"func c<T>(x: T.(Pq).Up) -> i32\n    T is Pq\n    T.(Pq).{chain}{premise}\n    let g = {literal}\n        let k = x@ref\n        return 0\n    return g()\n" +
+            $"func c<T is Pq>(x: T.(Pq).Up) -> i32\n    T.(Pq).{chain}{premise}\n    let g = {literal}\n        let k = x@ref\n        return 0\n    return g()\n" +
             "public func main() -> ()\n    Console.writeLine(\"p\")\n");
         Assert.Equal(
             at is null ? [] : [(nameof(DiagnosticCode.TransferRequired_Kd), source.IndexOf(at, source.IndexOf(literal, StringComparison.Ordinal), StringComparison.Ordinal))],
@@ -174,7 +174,7 @@ public sealed class ConditionalCaptureTest
     public void ACapturedProjectionStoresWhatItsPremisesMakeIt()
     {
         const string Source = "contract K\n    associate A\nstruct Src{origin p}\n    Self is K\n    associate K.A is uniq{p}/i32\n    public let z: ref{p}/i32\n    public init(z: ref{p}/i32) => self.z = z\n" +
-            "func f<T>(t: ref/T, w: ref{origin a}/i32, v: T.(K).A) -> i32\n    T is K\n    T.(K).A is uniq{a}/i32\n    var c = func [v] () -> i32\n        var d = func [v] () => v@follow += 1\n        d()\n        return v@follow\n    return c() + c() + v@follow\n" +
+            "func f<T is K>(t: ref/T, w: ref/i32, v: T.(K).A) -> i32\n    T.(K).A is uniq{w}/i32\n    var c = func [v] () -> i32\n        var d = func [v] () => v@follow += 1\n        d()\n        return v@follow\n    return c() + c() + v@follow\n" +
             "func go(x: ref/i32, y: uniq{x}/i32) -> i32\n    let s: Src{x} = Src.init(x)\n    return f<Src{x}>(s@ref, x, y@move)\n" +
             "public func main()\n    let m: i32 = 3\n    var n: i32 = 10\n    require go(m@ref, n@uniq) == 35 and n == 12 else => $abort(\"capture\")\n";
         ScalarEmissionTest.EmitFixture("ConditionalCaptureProjectedUniq", Source, string.Empty);

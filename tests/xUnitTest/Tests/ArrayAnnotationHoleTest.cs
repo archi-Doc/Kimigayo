@@ -21,9 +21,9 @@ public class ArrayAnnotationHoleTest
     [InlineData("DynamicRows", "let values: [_ of _] = [[1], [2, 3]]\nrequire values[1].length == 2 else => $abort(\"shape\")")]
     [InlineData("Fill", "let values: [_ of i64] = [3 of 2]\nrequire values.length == 3 and values[2] == 2 else => $abort(\"fill\")")]
     [InlineData("Typed", "let original: [2 of string] = [\"a\", \"b\"]\nlet values: [_ of _] = original@move\nrequire values.length == 2 else => $abort(\"move\")")]
-    [InlineData("ExpectedResult", "func zeros<T>() -> [3 of T]\n    T is PrimitiveInteger\n    return [3 of 0]\nlet values: [_ of i64] = zeros()\nrequire values[2] == 0 else => $abort(\"call\")")]
-    [InlineData("ExpectedNestedResult", "func zeros<T>() -> [2 of [3 of T]]\n    T is PrimitiveInteger\n    return [2 of [3 of 0]]\nlet values: [_ of [_ of i64]] = zeros()\nrequire values[1][2] == 0 else => $abort(\"call\")")]
-    [InlineData("Selection", "func zeros<T>() -> [3 of T]\n    T is PrimitiveInteger\n    return [3 of 0]\nlet values: [_ of i64] = if true => zeros() else => zeros()\nrequire values[2] == 0 else => $abort(\"selection\")")]
+    [InlineData("ExpectedResult", "func zeros<T is PrimitiveInteger>() -> [3 of T]\n    return [3 of 0]\nlet values: [_ of i64] = zeros()\nrequire values[2] == 0 else => $abort(\"call\")")]
+    [InlineData("ExpectedNestedResult", "func zeros<T is PrimitiveInteger>() -> [2 of [3 of T]]\n    return [2 of [3 of 0]]\nlet values: [_ of [_ of i64]] = zeros()\nrequire values[1][2] == 0 else => $abort(\"call\")")]
+    [InlineData("Selection", "func zeros<T is PrimitiveInteger>() -> [3 of T]\n    return [3 of 0]\nlet values: [_ of i64] = if true => zeros() else => zeros()\nrequire values[2] == 0 else => $abort(\"selection\")")]
     [InlineData("Symbolic", "func copy<length N>(input: [N of i32]) -> [N of i32]\n    let values: [_ of i32] = input\n    return values\nlet result = copy([1, 2])\nrequire result[1] == 2 else => $abort(\"symbolic\")")]
     [InlineData("ReferenceRead", "let original: [2 of i32] = [1, 2]\nlet reference = original@ref\nlet values: [_ of i32] = reference@follow\nrequire values[1] == 2 else => $abort(\"read\")")]
     [InlineData("InnerOrigins", "let a = 1\nlet b = 2\nlet values: [_ of ref/i32] = [a@ref, b@ref]\nrequire values[1] == 2 else => $abort(\"origins\")")]
@@ -69,7 +69,7 @@ public class ArrayAnnotationHoleTest
     [Fact]
     public void RefutedResultEvidenceLeavesOnlyTheCallsRecord()
     {
-        const string source = "func zeros<T>() -> [3 of T]\n    T is PrimitiveInteger\n    return [3 of 0]\nlet values: [_ of bool] = zeros()";
+        const string source = "func zeros<T is PrimitiveInteger>() -> [3 of T]\n    return [3 of 0]\nlet values: [_ of bool] = zeros()";
         var compilation = MinimalEmissionTest.Analyze(source);
         Assert.Equal("NoApplicableOverload_Kd zeros()", string.Join("; ", CompilationTestHelper.BindingErrors(compilation).Select(x => $"{x.Code} {source.Substring(x.Span.Start, x.Span.Length)}")));
     }

@@ -7,7 +7,7 @@ namespace XunitTest;
 public class ConsumingCallableCleanupTest
 {
     private const string Prefix = "struct Item\n    public var value: i32 = 7\n    public func next(self: uniq/Self) -> i32\n        self.value += 1\n        return self.value\n    drop => Console.writeLine(\"drop\")\n" +
-        "func consume(item: Item) -> i32 => item.value\nfunc invoke<F>(action: F) -> i32\n    F is Callable<owner, () -> i32>\n    return action@move()\nvar item = Item.init()\n";
+        "func consume(item: Item) -> i32 => item.value\nfunc invoke<F is Callable<owner, () -> i32>>(action: F) -> i32\n    return action@move()\nvar item = Item.init()\n";
 
     [Trait("Purpose", "Allocation")]
     [Theory]
@@ -46,7 +46,7 @@ public class ConsumingCallableCleanupTest
     [Fact]
     public void AnAbandonedArgumentKeepsTheReceiversCleanupResponsibility()
     {
-        const string Source = Prefix + "func abandon<F>(action: F) -> i32\n    F is Callable<owner, (i32) -> i32>\n    return action@move((return 42))\n" +
+        const string Source = Prefix + "func abandon<F is Callable<owner, (i32) -> i32>>(action: F) -> i32\n    return action@move((return 42))\n" +
             "let action = func [item@move] (x: i32) -> i32 => x + item.value\nrequire abandon(action@move) == 42 else => $abort(\"early return\")\nConsole.writeLine(\"done\")";
         NativeAllocationAudit.WriteFixture("ConsumingCallableAbandoned", Source, 0, 0, 0, "drop\ndone\n");
     }
@@ -56,7 +56,7 @@ public class ConsumingCallableCleanupTest
     public void ExternalLoansRemainAvailableToTheDestructionObservation()
     {
         const string Source = "struct View {origin source}\n    public let value: ref{source}/i32\n    public init(value: ref{source}/i32) => self.value = value\n    drop => Console.writeLine(\"drop \\(self.value)\")\n" +
-            "func invoke<F>(action: F) -> i32\n    F is Callable<owner, () -> i32>\n    return action@move()\nvar number = 7\nlet view = View.init(number@ref)\nlet action = func [view@move] () -> i32 => view.value\n" +
+            "func invoke<F is Callable<owner, () -> i32>>(action: F) -> i32\n    return action@move()\nvar number = 7\nlet view = View.init(number@ref)\nlet action = func [view@move] () -> i32 => view.value\n" +
             "require invoke(action@move) == 7 else => $abort(\"value\")\nnumber = 9\nConsole.writeLine(\"done\")";
         NativeAllocationAudit.WriteFixture("ConsumingCallableExternalLoan", Source, 0, 0, 0, "drop 7\ndone\n");
     }

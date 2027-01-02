@@ -12,10 +12,10 @@ namespace XunitTest;
 
 public partial class VirtualOverrideContractTest(ITestOutputHelper output)
 {
-    private const string Original = "open struct Base<T>\n    public virtual func choose(self: objref/Self, value: ref{origin source}/T) -> ref{source}/T => value\nstruct Derived : Base<i32>\n    ";
+    private const string Original = "open struct Base<T>\n    public virtual func choose {origin source} (self: objref/Self, value: ref{source}/T, also: ref{source}/T) -> ref{source}/T => value\nstruct Derived : Base<i32>\n    ";
 
     // A virtual method and its override, each from its second parameter to its body; `T` is bound to a Function Type, `Holds.Item` is one too.
-    private const string CallbackBase = "struct View {origin s}\n    let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\ncontract Holds\n    associate Item\nstruct P\n    Self is Holds\n    associate Holds.Item is (ref/i32) -> i32\nopen struct Base<T>\n    public virtual func run(self: objref/Self, ";
+    private const string CallbackBase = "struct View {origin s}\n    let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\ncontract Holds\n    associate Item\nstruct P\n    Self is Holds\n    associate Holds.Item is (ref/i32) -> i32\nopen struct Base<T>\n    public virtual func run";
     private const string CallbackDerived = "\nstruct Derived : Base<(ref/i32) -> i32>\n    override func run(self: objref/Self, ";
 
     [Theory]
@@ -23,7 +23,7 @@ public partial class VirtualOverrideContractTest(ITestOutputHelper output)
     [InlineData("{source}")]
     public void OmittedAndWrittenOriginsKeepTheOriginalResultDependency(string annotation)
     {
-        var c = MinimalEmissionTest.Analyze(Original + "override func choose(self: objref/Self, value: ref" + annotation + "/i32) -> ref" + annotation + "/i32 => value\n()");
+        var c = MinimalEmissionTest.Analyze(Original + "override func choose(self: objref/Self, value: ref" + annotation + "/i32, also: ref/i32) -> ref" + annotation + "/i32 => value\n()");
         var implementation = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(x => x.IsOverride);
         Assert.True(c.Binding.TryGetVirtualOverride(implementation, out _));
         Assert.Same(implementation.Parameters[1].Type.TypeOf()!.Origin, implementation.SymbolOf()!.Type!.Origin);
@@ -37,7 +37,7 @@ public partial class VirtualOverrideContractTest(ITestOutputHelper output)
     [InlineData("{source}", "{static}", DiagnosticCode.UnprovenOriginContract_Kd)]
     public void RenamingOrNarrowingTheOriginalOriginsIsAContractError(string input, string result, DiagnosticCode expected)
     {
-        var c = MinimalEmissionTest.Analyze(Original + "override func choose(self: objref/Self, value: ref" + input + "/i32) -> ref" + result + "/i32 => value\n()");
+        var c = MinimalEmissionTest.Analyze(Original + "override func choose(self: objref/Self, value: ref" + input + "/i32, also: ref/i32) -> ref" + result + "/i32 => value\n()");
         Assert.Contains(c.Binding.Issues, x => x.Code == expected);
         if (expected == DiagnosticCode.MissingOriginBinding_Kd)
         {
@@ -48,9 +48,9 @@ public partial class VirtualOverrideContractTest(ITestOutputHelper output)
 
     [Trait("Purpose", "Allocation")]
     [Theory]
-    [InlineData(Original + "override func choose(self: objref/Self, value: ref/i32) -> ref/i32 => value\n()")]
-    [InlineData(Original + "override func choose(self: objref/Self, value: ref{source}/i32) -> ref/i32 => value\n()")]
-    [InlineData(Original + "override func choose(self: objref/Self, value: ref/i32) -> ref/i32\n        source outlives source\n        return value\n()")]
+    [InlineData(Original + "override func choose(self: objref/Self, value: ref/i32, also: ref/i32) -> ref/i32 => value\n()")]
+    [InlineData(Original + "override func choose(self: objref/Self, value: ref{source}/i32, also: ref/i32) -> ref/i32 => value\n()")]
+    [InlineData(Original + "override func choose(self: objref/Self, value: ref/i32, also: ref/i32) -> ref/i32\n        source outlives source\n        return value\n()")]
     [InlineData("open struct Base\n    public virtual func run(self: objref/Self, g: ((ref/i32) -> i32, ((ref/i32) -> i32) -> i32)) -> i32 => 1\nstruct Derived : Base\n    override func run(self: objref/Self, g: ((ref/i32) -> i32, ((ref/i32) -> i32) -> i32)) -> i32 => 2\n()")]
     public void RepeatedOriginInheritanceReusesStorage(string source)
     {
@@ -65,7 +65,7 @@ public partial class VirtualOverrideContractTest(ITestOutputHelper output)
     [InlineData("objuniq")]
     public void ReferenceResultsAndRepeatedInputBindersUseTheOriginalDependency(string receiver)
     {
-        var source = "open struct Base\n    public virtual func choose(self: " + receiver + "/Self, a: ref{origin source}/i32, b: ref{source}/i32) -> ref{source}/i32 => a\nstruct Derived : Base\n    override func choose(self: " + receiver + "/Self, a as x: ref/i32, b as y: ref/i32) -> ref/i32 => x\n()";
+        var source = "open struct Base\n    public virtual func choose {origin source} (self: " + receiver + "/Self, a: ref{source}/i32, b: ref{source}/i32) -> ref{source}/i32 => a\nstruct Derived : Base\n    override func choose(self: " + receiver + "/Self, a as x: ref/i32, b as y: ref/i32) -> ref/i32 => x\n()";
         var c = MinimalEmissionTest.Analyze(source);
         var implementation = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(x => x.IsOverride);
         var origin = implementation.Parameters[1].Type.TypeOf()!.Origin;
@@ -79,7 +79,7 @@ public partial class VirtualOverrideContractTest(ITestOutputHelper output)
     [Fact]
     public void InheritanceDoesNotHideUnrelatedBodyErrors()
     {
-        var c = MinimalEmissionTest.Analyze(Original + "override func choose(self: objref/Self, value as renamed: ref/i32) -> ref/i32\n        let independent = missing\n        return renamed\n()");
+        var c = MinimalEmissionTest.Analyze(Original + "override func choose(self: objref/Self, value as renamed: ref/i32, also: ref/i32) -> ref/i32\n        let independent = missing\n        return renamed\n()");
         Assert.Contains(c.Binding.Issues, x => x.Code == DiagnosticCode.UnresolvedBinding_Kd && x.Node is IdentifierNameKoto { IdentifierName: "missing" });
         Assert.DoesNotContain(c.Binding.Issues, x => x.Code == DiagnosticCode.UnresolvedBinding_Kd && x.Node is IdentifierNameKoto { IdentifierName: "renamed" });
     }
@@ -124,7 +124,7 @@ public partial class VirtualOverrideContractTest(ITestOutputHelper output)
     public void OriginalNamedEqualityIsInherited(string first, string? second = null)
     {
         second ??= first;
-        var c = MinimalEmissionTest.Analyze("open struct Base\n    public virtual func choose(self: objref/Self, a: ref{origin first}/i32, b: ref{origin second}/i32) -> ref{first}/i32\n        first outlives second\n        second outlives first\n        return a\nstruct Derived : Base\n    override func choose(self: objref/Self, a: ref" + first + "/i32, b: ref" + second + "/i32) -> ref" + first + "/i32 => a\n()");
+        var c = MinimalEmissionTest.Analyze("open struct Base\n    public virtual func choose {origin first, origin second} (self: objref/Self, a: ref{first}/i32, b: ref{second}/i32, named: (ref{first}/i32, ref{second}/i32)) -> ref{first}/i32\n        first outlives second\n        second outlives first\n        return a\nstruct Derived : Base\n    override func choose(self: objref/Self, a: ref" + first + "/i32, b: ref" + second + "/i32, named: (ref" + first + "/i32, ref" + second + "/i32)) -> ref" + first + "/i32 => a\n()");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 
@@ -140,16 +140,16 @@ public partial class VirtualOverrideContractTest(ITestOutputHelper output)
     [InlineData("g: ((ref/i32) -> i32) -> i32) -> i32")]
     [InlineData("g: ((ref/i32) -> i32, ref/i32) -> ref/i32) -> i32")]
     [InlineData("n: i32) -> (ref/i32) -> i32")]
-    [InlineData("x: ref{origin a}/i32, g: (ref{a}/i32, ref/i32) -> i32) -> i32", "x: ref{a}/i32, g: (ref{a}/i32, ref/i32) -> i32) -> i32")]
+    [InlineData("x: ref{a}/i32, g: (ref{a}/i32, ref/i32) -> i32) -> i32", "x: ref{a}/i32, g: (ref{a}/i32, ref/i32) -> i32) -> i32")]
     [InlineData("x: View, g: (View{x.s}, ref/i32) -> i32) -> i32")]
     [InlineData("g: (View) -> i32, h: (Option<ref/i32>, ref/i32) -> i32) -> i32")]
     [InlineData("g: ((View) -> i32) -> i32) -> i32")]
     [InlineData("g: T) -> i32", "g: (ref/i32) -> i32) -> i32")]
     [InlineData("g: P.(Holds).Item) -> i32", "g: (ref/i32) -> i32) -> i32")]
-    [InlineData("x: ref{origin a}/i32, y: ref{origin b}/i32, g: (ref/i32, ref{a}/i32) -> i32) -> i32\n        a outlives b\n        b outlives a\n        return 1", "x: ref{a}/i32, y: ref{b}/i32, g: (ref/i32, ref{b}/i32) -> i32) -> i32")]
+    [InlineData("x: ref{a}/i32, y: ref/i32, g: (ref/i32, ref{a}/i32) -> i32) -> i32\n        a outlives y\n        y outlives a\n        return 1", "x: ref{a}/i32, y: ref/i32, g: (ref/i32, ref{y}/i32) -> i32) -> i32")]
     public void ANestedSignatureIsRestatedAsWritten(string original, string? restated = null)
     {
-        var c = MinimalEmissionTest.Analyze(CallbackBase + original + BaseBody(original) + CallbackDerived + (restated ?? original) + " => $abort(\"derived\")\n()");
+        var c = MinimalEmissionTest.Analyze(BaseOf(original) + CallbackDerived + (restated ?? original) + " => $abort(\"derived\")\n()");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.True(c.Binding.TryGetVirtualOverride(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.IsOverride), out _));
     }
@@ -165,13 +165,13 @@ public partial class VirtualOverrideContractTest(ITestOutputHelper output)
     [InlineData("g: (ref/i32) -> ref/i32) -> i32", "g: (ref/i32) -> ref{static}/i32) -> i32", "the omitted Origin of ref/i32 == static")]
     [InlineData("g: (ref/i32) -> ref{static}/i32) -> i32", "g: (ref/i32) -> ref/i32) -> i32", "static == the omitted Origin of ref/i32")]
     [InlineData("n: i32) -> (ref/i32) -> i32", "n: i32) -> (ref{static}/i32) -> i32", "the omitted Origin of ref/i32 == static")]
-    [InlineData("x: ref{origin a}/i32, y: ref{origin b}/i32, g: (ref{a}/i32, ref/i32) -> i32) -> i32", "x: ref{a}/i32, y: ref{b}/i32, g: (ref{b}/i32, ref/i32) -> i32) -> i32", "a == b")]
+    [InlineData("x: ref{a}/i32, y: ref/i32, g: (ref{a}/i32, ref/i32) -> i32) -> i32", "x: ref{a}/i32, y: ref/i32, g: (ref{y}/i32, ref/i32) -> i32) -> i32", "a == y")]
     [InlineData("g: T) -> i32", "g: (ref{static}/i32) -> i32) -> i32", "the omitted Origin of ref/i32 == static")]
-    [InlineData("x: ref{origin a}/i32, y: ref{origin b}/i32, g: (ref/i32, s{a}/U) -> i32) -> i32", "x: ref{a}/i32, y: ref{b}/i32, g: (ref/i32, s{b}/U) -> i32) -> i32", "a == b", true)]
-    [InlineData("x: ref{origin a}/i32, y: ref{origin b}/i32, g: (ref/i32, ref{a}/i32) -> i32) -> i32\n        a outlives b\n        return 1", "x: ref{a}/i32, y: ref{b}/i32, g: (ref/i32, ref{b}/i32) -> i32) -> i32", "a == b")]
+    [InlineData("x: ref{a}/i32, y: ref/i32, g: (ref/i32, s{a}/U) -> i32) -> i32", "x: ref{a}/i32, y: ref/i32, g: (ref/i32, s{y}/U) -> i32) -> i32", "a == y", true)]
+    [InlineData("x: ref{a}/i32, y: ref/i32, g: (ref/i32, ref{a}/i32) -> i32) -> i32\n        a outlives y\n        return 1", "x: ref{a}/i32, y: ref/i32, g: (ref/i32, ref{y}/i32) -> i32) -> i32", "a == y")]
     public void ANestedSignatureKeepsTheOriginalOrigins(string original, string restated, string expected, bool pair = false)
     {
-        var source = CallbackBase + original + BaseBody(original) + CallbackDerived + restated + " => $abort(\"derived\")\n()";
+        var source = BaseOf(original) + CallbackDerived + restated + " => $abort(\"derived\")\n()";
         if (pair)
         {
             source = source.Replace("Base<T>", "Base<s/U>\n    s is owner", StringComparison.Ordinal).Replace("Derived : Base<(ref/i32) -> i32>", "Derived<s/U> : Base<s/U>\n    s is owner", StringComparison.Ordinal);
@@ -220,6 +220,7 @@ public partial class VirtualOverrideContractTest(ITestOutputHelper output)
         }
     }
 
-    // The body of a base header, which one with lines has already.
-    private static string BaseBody(string original) => original.Contains("return", StringComparison.Ordinal) ? string.Empty : " => $abort(\"base\")";
+    // The base with this header; its body too, which one with lines has already.
+    private static string BaseOf(string original)
+        => CallbackBase + (original.Contains("{a}", StringComparison.Ordinal) ? " {origin a} " : string.Empty) + "(self: objref/Self, " + original + (original.Contains("return", StringComparison.Ordinal) ? string.Empty : " => $abort(\"base\")");
 }

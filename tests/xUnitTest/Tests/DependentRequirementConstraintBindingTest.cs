@@ -43,7 +43,7 @@ public class DependentRequirementConstraintBindingTest
     [InlineData("string", false)]
     public void AssociatedRequirementsAreNormalizedAfterSubstitution(string item, bool valid)
     {
-        var c = MinimalEmissionTest.Analyze("public contract Origin\n    associate Item\npublic struct Source\n    Self is Origin\n    associate Origin.Item is " + item + "\npublic struct Target<T>\n    i32 is T.(Origin).Item\n    T is Origin\nfunc use(value: Target<Source>)\n    return");
+        var c = MinimalEmissionTest.Analyze("public contract Origin\n    associate Item\npublic struct Source\n    Self is Origin\n    associate Origin.Item is " + item + "\npublic struct Target<T is Origin>\n    i32 is T.(Origin).Item\nfunc use(value: Target<Source>)\n    return");
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.Equal(valid, c.Binding.Result.IsComplete);
         Assert.Equal(BindingState.Resolved, c.Kotonoha.RootKoto.NestedContainers.Single(x => x.Name == "Target").StateOf());
@@ -55,7 +55,7 @@ public class DependentRequirementConstraintBindingTest
     [InlineData(true)]
     public void ForwardingRequiresTheExactProposition(bool valid)
     {
-        var c = MinimalEmissionTest.Analyze("public struct Target<T>\n    i32 is T\npublic struct Forward<U>\n    " + (valid ? "i32 is U" : "U is Copy") + "\n    var value: Target<U>");
+        var c = MinimalEmissionTest.Analyze("public struct Target<T>\n    i32 is T\npublic struct Forward<" + (valid ? "U>\n    i32 is U" : "U is Copy>") + "\n    var value: Target<U>");
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.Equal(valid, c.Binding.Result.IsComplete);
     }
@@ -66,7 +66,7 @@ public class DependentRequirementConstraintBindingTest
     [InlineData("i32 is Box<string> or T")]
     public void DependenceDoesNotHideContradictionsOrInvalidFormation(string clause)
     {
-        var c = MinimalEmissionTest.Analyze("public struct Box<T>\n    T is Copy\npublic struct Target<T>\n    " + clause);
+        var c = MinimalEmissionTest.Analyze("public struct Box<T is Copy>\npublic struct Target<T>\n    " + clause);
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);
         Assert.False(CompilationTestHelper.Reload(c).Bind().IsComplete);

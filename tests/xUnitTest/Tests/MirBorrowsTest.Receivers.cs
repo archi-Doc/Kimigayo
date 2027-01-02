@@ -42,9 +42,9 @@ public sealed partial class MirBorrowsTest
             public init(r: ref{a}/i32, v: i32)
                 self.r = r
                 self.v = v
-            public func pick(self: ref{origin s}/Self, z: ref{a}/i32) -> ref{s}/i32 => z
-            public func own(self: ref{origin s}/Self, z: ref{a}/i32) -> ref{s}/i32 => self.v@ref
-            public func get(self: ref{origin s}/Self) -> ref{s}/i32 => self.v@ref
+            public func pick(self: ref/Self, z: ref{a}/i32) -> ref{self}/i32 => z
+            public func own(self: ref/Self, z: ref{a}/i32) -> ref{self}/i32 => self.v@ref
+            public func get(self: ref/Self) -> ref{self}/i32 => self.v@ref
         struct Made {origin a, origin b}
             Self is Copy
             a outlives b

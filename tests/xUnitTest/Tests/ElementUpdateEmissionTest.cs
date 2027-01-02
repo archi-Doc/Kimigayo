@@ -45,14 +45,11 @@ public class ElementUpdateEmissionTest
     public void GenericIntegerUpdatesThroughBorrowsExecute()
     {
         const string Source = """
-            func bumpElement<T>(values: uniq/Array<T>, i: isize)
-                T is PrimitiveInteger
+            func bumpElement<T is PrimitiveInteger>(values: uniq/Array<T>, i: isize)
                 values[i] += 1
-            func bumpReferent<T>(value: uniq/T)
-                T is PrimitiveInteger
+            func bumpReferent<T is PrimitiveInteger>(value: uniq/T)
                 value@follow += 2
-            func bumpFixed<T>(values: uniq/[2 of T])
-                T is PrimitiveInteger
+            func bumpFixed<T is PrimitiveInteger>(values: uniq/[2 of T])
                 values[1] *= 3
             var values: Array<i32> = [1, 2]
             bumpElement(values@uniq, 1)

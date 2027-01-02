@@ -48,8 +48,8 @@ public partial class TypeDagScalingTest
                     string.Concat(Enumerable.Range(0, n).Select(static i => $"    let t{i + 1} = (t{i}, t{i})\n")) + $"    let p = some(t{n})\n    let d = if c => p else => {(waits ? ".None" : "p")}\n    return 0\n",
                 "joins" => "func f(c: bool, p: Option<ref{y}/i32>, w: ref/i32, y: ref/i32) -> i32\n" +
                     string.Concat(Enumerable.Range(0, n).Select(i => $"    let d{i} = if c => p else => {(waits ? ".Some(w)" : "p")}\n")) + "    return 0\n",
-                "sink" or "sink-typed" => "struct E {origin s}\n    public let call: (ref{s}/i32) -> i32\nfunc twice<T>(t: T) -> Option<(T, T)> => .None\nfunc f(c: bool, a: E{origin p}, b: E{origin q}) -> i32\n" +
-                    "    q outlives p\n    let a0 = twice(a@move)\n    let b0 = twice(b@move)\n" +
+                "sink" or "sink-typed" => "struct E {origin s}\n    public let call: (ref{s}/i32) -> i32\nfunc twice<T>(t: T) -> Option<(T, T)> => .None\nfunc f(c: bool, a: E, b: E) -> i32\n" +
+                    "    b.s outlives a.s\n    let a0 = twice(a@move)\n    let b0 = twice(b@move)\n" +
                     string.Concat(Enumerable.Range(0, n).Select(static i => $"    let a{i + 1} = twice(a{i}@move)\n    let b{i + 1} = twice(b{i}@move)\n")) +
                     $"    let d = if c => a{n}@move else => {(!waits ? $"a{n}@move" : shape == "sink" ? ".None" : $"b{n}@move")}\n    return 0\n",
                 _ => "func f(c: bool, d0: Option<ref{y}/i32>, w: ref/i32, y: ref/i32) -> i32\n" +

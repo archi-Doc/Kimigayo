@@ -32,13 +32,13 @@ internal static class ArithmeticWorkloads
             var callable = name.EndsWith("Callable", StringComparison.Ordinal);
             if (callable)
             {
-                declarations += "func apply<F, T>(operation: ref/F, left: ref/T, right: ref/T) -> T\n    F is Callable<(ref/T, ref/T) -> T>\n    return operation(left, right)\n";
+                declarations += "func apply<F is Callable<(ref/T, ref/T) -> T>, T>(operation: ref/F, left: ref/T, right: ref/T) -> T\n    return operation(left, right)\n";
             }
 
-            declarations += "func step" + (requirement ? "<T>" : string.Empty) + "(left: ref/" + operand + ", right: ref/" + operand + ") -> " + operand + "\n";
+            declarations += "func step" + (requirement ? "<T is Addable<T> and Owned>" : string.Empty) + "(left: ref/" + operand + ", right: ref/" + operand + ") -> " + operand + "\n";
             if (requirement)
             {
-                declarations += "    T is Addable<T> and Owned\n    T.(Addable<T>).Output is T\n";
+                declarations += "    T.(Addable<T>).Output is T\n";
             }
 
             if (name == "NumericWitness")

@@ -105,7 +105,7 @@ public class SharedObjectDiagnosticTest(ITestOutputHelper output)
     [Theory]
     [InlineData("r: ref/(obj/Item)", "r.edit()", "r")]
     [InlineData("r: ref/(obj/Item)", "r@follow@objuniq.edit()", "r@follow")]
-    [InlineData("r: objref{origin a}/Item", "r.edit()", "r")]
+    [InlineData("r: objref/Item", "r.edit()", "r")]
     public void AnExclusiveObjectReceiverOnASharedPathIsDeniedAtItsPlace(string parameter, string call, string target)
     {
         var text = $"struct Item\n    public func edit(self: objuniq/Self) => ()\nfunc run({parameter}) => {call}";
