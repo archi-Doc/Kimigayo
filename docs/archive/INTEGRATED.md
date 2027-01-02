@@ -2636,4 +2636,4 @@ An agent that worked on neither plan checked both on dev 770ac5423 (`artifacts/u
 
 The owner's instruction (the dialog of the session Lifetime, 2027-01-02, verbatim): 「「借用つき型消去」は見送りにしましょう。今回の検討を文書にして、docs\archive\Obsolete に保存してください。」
 
-- `Obsolete/2027-01-02 Function Types That Keep a Borrow.md`: 保留, written for this entry. The study of an Origin for the environment of a common Function Type, `(() -> i32){x}`: where it helps, the ways that do the work today, each run, the cost and when to take it up again. It was never a proposal in `docs/proposals`, a PLAN row or a unit, and nothing of it was taken into SPEC, IMPL or the compiler.
+- `Obsolete/2027-01-02 Function Types That Keep a Borrow.md`: 完了, not adopted; written for this entry, and frozen. The study of an Origin for the environment of a common Function Type, `(() -> i32){x}`: where it helps, the ways that do the work today, each run, the cost and when to take it up again. It was never a proposal in `docs/proposals`, a PLAN row or a unit, and nothing of it was taken into SPEC, IMPL or the compiler.
