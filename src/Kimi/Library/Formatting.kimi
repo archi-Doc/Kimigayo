@@ -430,6 +430,7 @@ public group Text
     #Lang("Utf8Slice")
     public struct Utf8Slice {origin source}
         Self is Copy
+        Self is Comparable
         let value: Slice<u8>{source}
 
         /// Views `value`, bytes the caller guarantees are valid UTF-8 (SPEC 22.9.3); nothing checks them.
@@ -438,6 +439,20 @@ public group Text
             get() => self.value.length
         public func bytes(self: Self) -> Slice<u8>{self.source}
             return self.value
+
+        /// Returns whether both views have the same bytes, as `==` of two strings (SPEC 22.9.5).
+        public func equals(self: ref/Self, other: ref/Self) -> bool
+            unsafe
+                let left = self.value@raw@raw/Storage.SliceRepr<u8>
+                let right = other.value@raw@raw/Storage.SliceRepr<u8>
+                return StringBytes.equal((*left).data, (*left).length, (*right).data, (*right).length)
+
+        /// Returns the order of both views' bytes, as `<` of two strings (SPEC 22.9.5).
+        public func compare(self: ref/Self, other: ref/Self) -> i32
+            unsafe
+                let left = self.value@raw@raw/Storage.SliceRepr<u8>
+                let right = other.value@raw@raw/Storage.SliceRepr<u8>
+                return StringBytes.order((*left).data, (*left).length, (*right).data, (*right).length)
 
     /// A buffer over the initialized array: length zero, capacity `N` (SPEC 22.9.2).
     #Lang("TextFixed")
