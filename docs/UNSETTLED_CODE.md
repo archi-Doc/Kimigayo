@@ -3997,6 +3997,36 @@ public func main()
 - **Cause:** `JudgedAt` of a relation (`Binding.OriginPremises.cs`) sends the row to the Type argument because `t.m` is an Origin of the argument, and there the parameters are no premise. By the review one condition would mend it, `(ReferenceEquals(at, signature) ? signature is FunctionTypeKoto : !IsWithin(at, signature))`; not built, not run.
 - **Why it is not fixed:** nobody writes a projection with all its Origins where the original has a plain Type, and no line says what it is for; a refusal, no harm. (Q-1617, 2027-01-02)
 
+## UC334 A premise that states a part of a Type which holds a longer instance of itself, sixteen levels and more a round
+
+- **Program:** `artifacts/units/q2001/x/u-premise-1-16-v`. One level is written here; the program has sixteen, `Option<Option<..<T>..>>`:
+
+  ```kimi
+  contract Grp
+      associate Place
+  struct Node<F is Grp>
+      public let next: Array<F.(Grp).Place>
+  struct Fam<T>
+      Self is Grp
+      associate Grp.Place is Node<Fam<Option<T>>>
+      let one: i32
+
+  group Ask
+      public func owned<T is Owned>(x: ref/T) => ()
+  struct Runner<V is Owned>
+      Fam<V>.(Grp).Place is Owned
+      let at: i32
+      public func run(self: ref/Self, n: ref/Node<Fam<V>>) => Ask.owned(n)
+
+  public func main() => ()
+  ```
+
+- **Right by SPEC:** valid (8.3.2: the premise states what the call asks).
+- **Today** (with Q-2001): `TypeHeightLimit_Kd` at the call, with any number of levels, and also where the premise states the part of a later round (`q2001/g8/premise-1` to `-3`, 128 levels; `q2001/x/k-place-v`, 64). Dev before it accepted these after its climb; with eight levels a round and with one it did not end.
+  The twin whose premise says `is not Owned` (`g8/premise-not`, INVALID) has this record in place of `NoApplicableOverload_Kd`.
+- **Cause:** `Binding.SummaryCapability` refuses a part that grows (`GrowingPart`) before any premise is asked. `Binding.Supply` could answer the premise that states the very part (`u-premise-1-*`, `k-place-v`), by reading, not the one of a later round (`g8/premise-2`, `-3`).
+- **Why it is not fixed:** no line says what such a program does: a Type that holds a Type sixteen levels deeper, and that one a deeper one again, without an end. A refusal, no harm.
+
 ## UC335 An override keeps under its base's view a borrow that only the override's Type relates
 
 - **Program:** `artifacts/units/k-owner/guard/p/gt-virt-i`, the stored `virtBad`: an override keeps under its base's view a borrow that only the override's Type relates.
