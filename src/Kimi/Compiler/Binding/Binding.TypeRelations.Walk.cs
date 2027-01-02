@@ -718,7 +718,7 @@ public sealed partial class Binding
         // `outer` names and judged for the requirement of `around`, the instance it is met in, whose literal it carries (CallableInstance.Literal),
         // its region conjuncts taken by `rows` (CallableInstance.Rows).
         private readonly CallableInstance Comparison(BoundType required, ComparisonPremises? outer, in CallableInstance around, List<BindingObligation>? rows)
-            => new(this.part == OriginPart.Everywhere ? required : this.owner.OpenedSignature(required, outer), required.Binder, outer) { Requirement = around.Requirement, Literal = around.Literal, Rows = rows, Supplies = around.Rows is not null ? around.Supplies : this.binding?.Supplies(required, rows, null) == true };
+            => new(this.part == OriginPart.Everywhere ? required : this.owner.OpenedSignature(required, outer), required.Binder, outer) { Requirement = around.Requirement, Literal = around.Literal, Rows = rows, Supplies = around.Rows is not null ? around.Supplies : this.binding?.Supplies(required, rows, SemanticsKind.Ref) == true };
 
         // SPEC 10.7, 15.3.7: an implementation fits a required signature when its inputs accept the required inputs and its result fits
         // the required result. Each input the implementation binds per call is instantiated at the required input in the same position,
