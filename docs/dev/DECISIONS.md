@@ -4263,6 +4263,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     - Only a component with components (and a query's root, `ComparisonPlans`) is recorded, never a leaf (cheaper to answer again
       than to record, as `FirstVisit` rules). Recording every part cost about 91 KB of cold Bind bytes on Hello; recording only
       those components costs about 21 KB.
+    Amended by R7-M959 (PLAN G4422): completedParts' key names the declaration, since the bindings on a part's way continue its query.
   - Existence walks share `visitedParts` through `FirstVisit`: `ProveTypeLengths` and `DependentType`. `DependentType` becomes an
     instance member that walks through a local function, keeping its parameters; `DependentConstraint` and `IsDependentConstraint`
     follow. `HasUnsubstitutedInput` takes BU-19's exact gate: a part carrying no Origin (`CarriesOrigin`) names none.
@@ -4732,6 +4733,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     StorageBound; at most StorageBound + 1 entries per distinct part (row
     `TypeDagScalingTest.ADeclaredSignatureIsViewedOncePerPartAndDepth`).
   - Amended by R7-M467 and R7-M468: a query's fixed inputs are its scope, Self, the normalize flag and normalizingAssociated's set; neither a used nor a scope's Contract reference is substituted by it, so N2's conformance half has no subject left.
+  - Amended by R7-M959 (PLAN G4422): outside every evidence each nested query directly under an outermost call has a base, which keeps what the guard has not moved; the guard half is open for the rest alone (PLAN G4461).
 
 - **BU-65 A declaration's finite inline storage is judged on per-node summaries by Tarjan over the edges the walks discover**
   (2026-10-30; PLAN G310, unit bu76) SPEC 6.2 Finite inline storage: a struct or enum declaration is invalid iff its storage, its own
@@ -13964,6 +13966,7 @@ its close; superseded in part by R7-M224 (R7-C6 b c2b): R2-1's owner-known split
     - Gates: warm Bind 0 B (no Purpose=Allocation row moved in the Session); cold bytes rise by contractParts' and evidencePairs' depths reached.
     - Tests: none new (the Order-2 twin dropped by P5); KimiLibraryShapeTest's `PerQuery` returns to the single TypeMemo type.
   - Tests: none new (kind R). Every Binding run exercises the stack's checks.
+  - Superseded in part by R7-M959 (PLAN G4422): the rejection of a base outside every evidence, for the nested queries of one outermost call.
 - **BU-284 BU-43 C1 deleted: a Dictionary literal argument's keys and values are its parts, one definition with a Tuple's and an
   array's elements (`LiteralPartCount`/`LiteralPart`)** (2026-11-28; PLAN G980, G814-D; Front, Binding; Major, an acceptance mover;
   F's rulings G980-1 to G980-4, `artifacts/units/g980`) SPEC 10.5.1, 10.8, 12.4.1, 12.4.3, 23.1.2. Supersedes BU-43's DR3 C1 (a
@@ -45671,3 +45674,13 @@ Entries of the Compiler Server Protocol's stages ([part one](<../proposals/2026-
   - **Records.** Where one stated part takes what such an argument holds and something else fails, the record names that now: a relation (`UnprovenOriginRelation_Kd`; `UnsatisfiedOriginRelation_Kd` at the part, for a number made in place at a lent part) or a clause (`UnprovenConstraint_Kd`, one program), where it said `NoApplicableOverload_Kd`, `TypeMismatch_Kd` or `UnresolvedBinding_Kd` before: 34 stored INVALID programs. Where no stated part takes it, or several do and nothing else decides, the record is the old one.
   - **Moves.** Beside dev W-799 and W-800 (lists of 11,864 rows) 229 different programs open, none INVALID by its name, and none falls; 150 run alike at O0 and O2. Of the first reviewer's 100, 37 open, none of his 45 INVALID ones. Compile check of this part (369210e3a beside dev e6c1b9972, W-800): 0 of 117,356 programs moved, 0 LOST. Joined with R7-M957, beside dev W-801: of the 554 programs that moved in either unit's lists or are that reviewer's, 302 open and three fall, the two of R7-M957 and its test row `argument-i`.
   - **Rejected.** No equality from a waiting call at all: `size<P>(left(r), y)` and its kin stay refused. Its class alone in place of its Type: a part that a helper hands on at another life, `size<P>(hand(v, 5), y)`, is taken for the stated one and refused, which dev accepts.
+- **R7-M959 What one outermost reading has formed, each reading below it reads: a base for `contractParts` outside every evidence, and one query of `completedParts` for a part and the bindings on its way** (the Middle, 2027-01-02; Q-2016, W-803; Binding.ContractTypes, Binding.Storage; Major by its state; closes PLAN G4422; design `artifacts/units/next/harm3/design.md` section 1)
+  SPEC 8.2.3, 8.5.1. A check did not end: n adapters, each of whose bindings names both of its source's, were formed once for each of 2^n paths, for a parameter's Type, a Field read, an operand's capability and a specification that writes the chain.
+  - **Rule.** `contractParts`: where no evidence is open, each nested query directly under the outermost `ContractType` call begins one frame more, for itself and the queries under it, and ends it (`ContractQuery.Kept`). An image stands there unless a hit of the guard went into it, directly or through an entry kept for its query (`guardHits`); any other stays its query's. With an evidence open its frame serves and asks `unkeyedReads`, as before (BU-285).
+    `completedParts`: the kept part of a binding on the way continues the running query (`KeptType`'s `query`), so its key names the declaration too, in whose scope the part is resolved.
+  - **Why no wider.** Those nested queries have one scope, Self and flag, and `ContractTypeCore` alone begins them, so nothing that a caller sets (a hold, a lent scope's view, the body being formed) differs between them, and of what `unkeyedReads` counts the guard's set alone does: an open obligation, a running inference, a binding being formed and the body's binding stand around the call. Asking `unkeyedReads` here kept every image over a pending projection out of the base, and a specification is formed while most are pending. An outermost call below them (a condition's proof) keeps its own query: a scope lent twice (`LendScope`) would give it the first lending's image (by reading).
+  - **Supersedes in BU-285 (C2c, Rejected)** "a base outside every evidence". Its ground was that dev shares nothing between formation reads; the harm is that it shares nothing. Q-1666's `BeginParts` had begun it for the loops over one scope's facts. **Supersedes in BU-64** the open limit N2's "the guard half stays open outside every evidence", but for images that the guard moved.
+    **Amends BU-55's line for `completedParts`** ("the declaration fixed"): the pair (part, declaration).
+  - **Rejected.** `BeginParts` at the first nested query (three lines less): its base is every call's below, so an outermost call in another view would read and write it. A test of `Completion.Complete` before the base write: an image is Provisional through most of the pass, so the chain would stay 2^n there. To keep an image that the guard moved, too: `U.Item` has another form of the same Type within the formation of `T.Item` than beside it (`artifacts/units/g4422/rv/p/unk-v`).
+  - **Moves.** None: no verdict and no record but on programs that had no end.
+  - Tests: `TypeDagScalingTest.AChainOfAdaptersFormsEachBindingOnce`; rows of `AssociatedIdentityTest.ABindingThatUsesItselfNamesNoType` and `AssociatedInferenceTest.AssociatedValuesFollowTheirEvidenceInEveryOrder`.
