@@ -330,7 +330,7 @@ public sealed partial class Binding
 
                     if (witness.Requirement.Property is { } property)
                     {
-                        proof = CombineProof(proof, this.VerifyPropertyRequirement(path, property, self, scope, selection), true);
+                        proof = CombineProof(proof, this.VerifyPropertyRequirement(path, property, self, scope, out _, selection), true);
                         continue;
                     }
 

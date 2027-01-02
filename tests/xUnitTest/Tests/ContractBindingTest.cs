@@ -1129,7 +1129,7 @@ public partial class ContractBindingTest
     [InlineData("contract C: Copy\n    func f(self: ref/Self) -> i32\nstruct S\n    Self is Copy\n    Self is C\n    var x: i32", "MissingContractImplementation_Kd")] // c1-k-m-copy
     public void ARefutedPartKeepsItsRecordBesideTheChecksOwnRecords(string source, string codes) => AssertBindingCodes(source, codes);
 
-    // SPEC 8.6.3, 9.1, 23.1.2: each requirement that a Type fails is a record at the one clause, and its last fact names the requirement: the Contract, the
+    // SPEC 8.6.3, 9.1, 23.1.2: each requirement that a Type fails is a record at the one clause, and its fact `requirement` names the requirement: the Contract, the
     // Name and a function's Type parameters and input Types, which tell overloads apart. So does one that fails a Callable premise. The desk that
     // passes on a Loan which its requirement does not state fails nothing (Q-1982): its caller is refused, for the finder's Type gives both Origins together (SPEC 15.6.4).
     [Theory]
@@ -1146,7 +1146,7 @@ public partial class ContractBindingTest
     [InlineData("contract Mapper\n    func map<F is Callable<(i32) -> i32>>(self: ref/Self, f: ref/F) -> i32\n    func map<F is Callable<(i32) -> i32>>(self: ref/Self, f: ref/F, from: i32) -> i32\nstruct Table\n    Self is Mapper\n    let size: i32\n    public func map<F>(self: ref/Self, f: ref/F) -> i32\n        F is Callable<(i32) -> i32>\n            effect confined\n        return f(1)\n    public func map<F>(self: ref/Self, f: ref/F, from: i32) -> i32\n        F is Callable<(i32) -> i32>\n            effect confined\n        return f(from)", "Incompatible Mapper.map<F>(ref/Self, ref/F) | Incompatible Mapper.map<F>(ref/Self, ref/F, i32)")]
     public void AConformancesRecordNamesItsRequirement(string source, string records)
         => Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.Check(source + "\n").Diagnostics.Where(static x => x.Related?.Any(static related => related.Role == "requirement") == true).Select(static x =>
-            $"{x.Code.Replace("ContractImplementation_Kd", null, StringComparison.Ordinal).Replace("Binding_Kd", null, StringComparison.Ordinal).Replace("_Kd", null, StringComparison.Ordinal)} {(x.Reason is [.., { Name: "requirement" } fact] ? fact.Value : "no fact")}")));
+            $"{x.Code.Replace("ContractImplementation_Kd", null, StringComparison.Ordinal).Replace("Binding_Kd", null, StringComparison.Ordinal).Replace("_Kd", null, StringComparison.Ordinal)} {(x.Reason?.FirstOrDefault(static fact => fact.Name == "requirement").Value ?? "no fact")}")));
 
     // SPEC 8.3.1, 8.6.3, 23.1.2 (Q-1830; PLAN G893, G1352): a conformance whose comparison with a requirement is an Error rests on what failed, and has
     // no record beside it: an attribute that is not read, on the declaration, on a parameter or on a Property; a misspelled Type or Contract name in the

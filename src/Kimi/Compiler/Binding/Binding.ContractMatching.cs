@@ -533,10 +533,10 @@ public sealed partial class Binding
 
                 if (requirement.Property is { } property)
                 {
-                    var propertyProof = this.VerifyPropertyRequirement(conformance, property, self, scope);
+                    var propertyProof = this.VerifyPropertyRequirement(conformance, property, self, scope, out var found);
                     if (propertyProof == ConstraintProof.Refuted)
                     {
-                        proof = CombineProof(proof, Invalid(BindingRequirement.IncompatibleImplementation, [Rel(requirement.Declaration)]), true);
+                        proof = CombineProof(proof, Invalid(BindingRequirement.IncompatibleImplementation, found.Ambiguous ? [Rel(requirement.Declaration)] : Required(requirement.Declaration, found)), true);
                         continue;
                     }
 
@@ -566,7 +566,7 @@ public sealed partial class Binding
 
                 if (match.State == RequirementMatchState.Missing)
                 {
-                    proof = CombineProof(proof, Invalid(BindingRequirement.MissingImplementation, [Rel(function)]), true);
+                    proof = CombineProof(proof, Invalid(BindingRequirement.MissingImplementation, Required(function, default)), true);
                     continue;
                 }
 
@@ -587,7 +587,7 @@ public sealed partial class Binding
                     // and the requirement (role 1); the requirement and the Origin condition that fails (SPEC 15.3.7); any other names the requirement alone.
                     ProblemFact[] facts = bound is not null ? [new(ProblemFactKind.Related, this.FactSite(bound), 0), Rel(function)]
                         : failure.IsCondition ? [Rel(function), this.OriginFact(conformance.Use, new(null, this.ContractFact(conformance.Use, failure, conformance.Use)))]
-                        : [Rel(function)];
+                        : Required(function, selection);
                     var incompatible = Invalid(BindingRequirement.IncompatibleImplementation, facts);
                     proof = CombineProof(proof, incompatible, true);
                     continue;
@@ -722,6 +722,10 @@ public sealed partial class Binding
 
         // The requirement an own check failed (Related, role 1), so each failed requirement is its own record (RecordNumbered).
         ProblemFact Rel(Koto requirement) => new(ProblemFactKind.Related, this.FactSite(requirement), 1);
+
+        // That requirement with the declaration it asks for (RequiredFacts), which stands in the place of the member that was found; where that is a base's, the Type can write none.
+        ProblemFact[] Required(Koto requirement, in MemberSelection found)
+            => view || (found.Member is not null && found.Path is not null) ? [Rel(requirement)] : this.RequiredFacts(requirement, conformance);
     }
 
     // Whether the conformance's use holds its component's one inference-limit record (DecideAtLimit: a Resource binding's ProblemDetail;

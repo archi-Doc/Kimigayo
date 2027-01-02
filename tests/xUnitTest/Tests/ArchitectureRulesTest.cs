@@ -94,7 +94,7 @@ public class ArchitectureRulesTest
     // R7-N1e2-1R (LookupEntriesStayAtTheirSites): the evaluation entries and their sites, the use entries and theirs (the census).
     private const string NameEvaluations = "ResolvePath|ResolveName|ResolveValue|ResolveMember|ResolveRootName|ResolveAdaptationTarget|ProbePath|PublishPath|EvaluateUse|EvaluateName";
 
-    private const string NameEvaluationSites = "Binding.Aliases.cs=1;Binding.BaseLayers.cs=1;Binding.Calls.cs=1;Binding.Lengths.cs=2;Binding.Qualification.cs=2;Binding.ResolvePath.cs=25;" +
+    private const string NameEvaluationSites = "Binding.Aliases.cs=1;Binding.BaseLayers.cs=1;Binding.Calls.cs=1;Binding.Lengths.cs=2;Binding.Qualification.cs=2;Binding.RequiredDeclarations.cs=1;Binding.ResolvePath.cs=25;" +
         "Binding.Types.cs=4";
 
     private const string UseLookups = "NamePath|TypeName|LookupAdaptationTarget|PublishLookup|ReadLeft";
@@ -485,6 +485,8 @@ public class ArchitectureRulesTest
         "Binding.Retention.Storage.cs:CalleeFormsOf=2 sufficient", // One Type already; else each place of the two images is related.
         "Binding.Retention.Storage.cs:KnownPart=1 declared", // PLAN G3394: the paths that a use leaves agree on one formed binding, as InheritedBindingSource; bindings one only in a view give none, and the contract is limited.
         "Binding.Retention.Storage.cs:StorageWalk=1 key",
+        "Binding.RequiredDeclarations.cs:AppendGiven=1 record", // Q-1974: which projections the text writes as one of Self
+        "Binding.RequiredDeclarations.cs:IsForeign=2 unchanged", // Q-1974: a part whose Type the conformance leaves as it is keeps its words
         "Binding.Retention.cs:ConformanceArguments=1 sufficient", // Q-1720: an abstract part agrees as written; any other form of it is left to the judge
         "Binding.Retention.cs:DeclaredPart=1 key",
         "Binding.Retention.cs:Answers=1 key", // Q-1666, SPEC 15.6.4: the one subject that answers for all at a Contract reference
@@ -1082,7 +1084,8 @@ public class ArchitectureRulesTest
     // R7-N1e2-1R (the owner's O-111 (a)): a written Type name is evaluated only by name resolution's own file (ResolvePath) and named
     // exceptions, each publishing nothing: BaseLayers' DirectBase and Aliases' AliasTarget, each found by its names (R7-M759), Types'
     // IndirectBase (what a refused base clause's component names, for its record alone: its Contract and its left),
-    // Qualification's repair probe of a Container's own name, Constraints' Container question and Calls' question whether a length
+    // Qualification's repair probe of a Container's own name, RequiredDeclarations' question whether the conforming Type finds a requirement's
+    // Name (Q-1974: a text to write, no use), Constraints' Container question and Calls' question whether a length
     // argument's spelling also names a Type (questions about another reading, not the use's lookup), Lengths' question whether a static's
     // initializer is written in a constant's forms (MayBeConstant, SPEC 4.2: before the initializer is bound; its own binding looks the names
     // up; the owner's O-1164 (A)), and Types' semantics parameter name (a first lookup). A use is looked up only through NamePath, at the
