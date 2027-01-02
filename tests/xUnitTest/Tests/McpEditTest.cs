@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Kimi.Checking;
+using Kimi.Compiler;
 using Kimi.Csp;
 using Kimi.Mcp;
 using Xunit;
@@ -31,7 +32,7 @@ public sealed partial class McpEditTest : IDisposable
         var state = await this.Take(client);
         var (json, text) = await Edit(client, state, new { document = "main.kimi", quote = "one() -> i32 => 1", @new = "one() -> i32 => 4 - 3" }, new { document = "Util.kimi", create = Util });
         Assert.Equal(
-            """
+            Here("""
             ACCEPTED as far as it was checked, Product and Test: 0 errors, 0 warnings. What NOT CHECKED lists was not looked at.
             Answer 2. State #2: a candidate made from state #1; no file was changed.
             Project C:/work/App/App.kimiproj, target x86_64-pc-windows-msvc, Debug false. Files are named from C:/work/App.
@@ -57,9 +58,11 @@ public sealed partial class McpEditTest : IDisposable
 
             FILES READ (4): not listed. For their names and SHA-256 call try with {"project":"C:/work/App/App.kimiproj","base":"#2","from":"#1","start":"files:1"}
 
+            To run its tests call run with {"project":"C:/work/App/App.kimiproj","kind":"test","target":"x86_64-pc-windows-msvc","at":"#2","documents":["Util.kimi","main.kimi"]}
+
             To write this candidate to the files call apply with {"project":"C:/work/App/App.kimiproj","from":"#1","candidate":"#2","documents":{"write":["Util.kimi","main.kimi"],"delete":[]},"answer":2}
 
-            """.ReplaceLineEndings("\n"),
+            """.ReplaceLineEndings("\n")),
             this.Neutral(text, state));
         Assert.Equal(
             """{"count":2,"items":[{"at":{"file":"main.kimi","line":2,"character":17,"endLine":2,"endCharacter":34},"change":"Edited","taken":{"text":"    public func one() -> i32 => 1\n"},"given":{"text":"    public func one() -> i32 => 4 - 3\n"}},{"at":{"file":"Util.kimi"},"change":"Created","given":{"text":"public group U\n    public func three() -> i32 => 3\n"}}],"since":"#1"}""",
@@ -615,6 +618,9 @@ public sealed partial class McpEditTest : IDisposable
         var (second, _) = await client.TryAsync(new { project = "lone.kimi", target = "x86_64-unknown-linux-musl", @base = Number(first), edits = new object[][] { [new { document = "other.kimi", create = string.Empty }] } });
         Assert.Equal("SecondFileOfALoneSource", second.GetProperty("edits").GetProperty("items")[0].GetProperty("reason").GetString());
     }
+
+    // An answer as this machine gives it: only where it runs the target's programs the request to run the tests is handed out.
+    private static string Here(string pinned) => TargetProfile.Host == TargetProfile.Windows ? pinned : Regex.Replace(pinned, "To run its tests[^\n]*\n\n|\"run\":\\{[^}]*\\},", string.Empty);
 
     private static string Number(JsonElement json) => json.GetProperty("state").GetProperty("number").GetString()!;
 

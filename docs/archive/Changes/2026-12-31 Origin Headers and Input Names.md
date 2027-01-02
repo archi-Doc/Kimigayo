@@ -2,6 +2,7 @@
 
 Specification change and implementation plan for DECISIONS Q152 — 2026-12-31. Baseline: dev `94ce3bcf4`; the trials behind
 its figures stood on `951fa3e47` and on Q-1472 joined with `955c8a8cf`.
+Status: 取り込み済み (closed 2027-01-02; dispositions in `docs/archive/INTEGRATED.md`).
 Independent review: GO WITH ROWS, 2026-12-31; its eleven rows are applied.
 
 ## 1. Authority, scope and start gate
@@ -170,7 +171,7 @@ programs run with that change no valid one was lost. No program of today is touc
 | HO-C (Q-1880) — Respelling | the tool's rule (never on dev); library (2 signatures), SPEC examples (59), `docs/examples`, Milestones, goldens; the tests in groups (about 12,600 places); done: the tool's rule, the texts that are no C# test; open: the tests | one compiler says the same of both texts; the listed places are done by hand | HO-A; for locals and one conformance clause HO-B |
 | HO-D (Q-1881) — The old form refused | `origin` in a signature, and in a Function Type of a local or a conformance clause; §5.3 | no text of the repository has the old form; the suite; the compile check over the respelled list | HO-B, HO-C, Q-1848, every living branch respelled |
 | HO-E (Q-1882) — Q136 for Function Types | Q-1848's exception falls | its rows; 135 places of tests respelled; done (W-775, DECISIONS R7-M899) | HO-B, Q-1848 |
-| HO-F (Q-1883) — The check of every item | somebody who built none of it reads §2 to §8 against dev, item by item ([rules](../implementing/README.md), 4) | every item is done or settled otherwise, and the owner has the result; the plan moves to the archive | HO-D, HO-E |
+| HO-F (Q-1883) — The check of every item | somebody who built none of it reads §2 to §8 against dev, item by item ([rules](../../implementing/README.md), 4) | every item is done or settled otherwise, and the owner has the result; the plan moves to the archive | HO-D, HO-E |
 
 - **HO-B takes over** the reader's words W1 to W6 of `artifacts/units/f-repairs/q1873/a/spec-reading.md`; §3's table names no
   landing yet for §15.3.1 (Layers, Multi-slot Types, `tail`), the example in chapter 15 (§15.4.3), F.9.1, and the exceptions

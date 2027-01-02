@@ -8,8 +8,8 @@ namespace Kimi.Build;
 /// 20.3.2): for the IR <c>Name.ll</c>, the manifest <c>Name.link.json</c>, the record <c>Name.link.build.json</c> (Begin keeps its lock
 /// beside it) and the stem <c>Name.O0</c> or <c>Name.O2</c> of the native build's own files, among them the folder
 /// <c>Name.O0.native</c> of its staged inputs, the optimized IR <c>Name.O2.ll</c>, the object <c>Name.O0.obj</c>, the executable, the stem
-/// with its row's format's extension (COFF <c>.exe</c>, ELF none; the Tatara plan's B7b7), and a build's private executable, linked
-/// beside it under a fresh name until the build's commit moves it into place.</summary>
+/// with its row's format's extension (COFF <c>.exe</c>, ELF none; the Tatara plan's B7b7), and a build's private executable,
+/// beside it under a fresh name from the link until the build's commit moves it into place.</summary>
 internal sealed record ArtifactPaths(string Ir, string Manifest, string Record, string Stem, string ExecutableExtension)
 {
     private const string ManifestSuffix = ".link.json";
@@ -22,21 +22,12 @@ internal sealed record ArtifactPaths(string Ir, string Manifest, string Record, 
 
     internal string OptimizedIr => this.Stem + ".ll";
 
-    // A project's output for its artifact target's row (Project.ArtifactTarget): its OutputPath, bin/<target>/<Name>.ll by default.
+    // A project's output for its artifact target's row (Project.ArtifactTarget): its OutputPath, bin/<target>/<Name>.ll by default. The
+    // configuration's rules state what Optimization and OutputPath may be (DependencyConfiguration).
     internal static ArtifactPaths Create(Project project, TargetProfile row)
     {
-        if (project.ProjectFile.Optimization is not ("O0" or "O2"))
-        {
-            throw new InvalidDataException("Optimization must be O0 or O2.");
-        }
-
         var directory = Path.GetFullPath(string.IsNullOrEmpty(project.Directory) ? "." : project.Directory);
-        var ir = ArtifactFiles.ResolvePath(project.ProjectFile.OutputPath ?? Path.Combine("bin", row.Target, project.Name + ".ll"), directory);
-        if (!Path.GetExtension(ir).Equals(".ll", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidDataException("OutputPath must have a .ll extension.");
-        }
-
+        var ir = Path.GetFullPath(project.ProjectFile.OutputPath ?? Path.Combine("bin", row.Target, project.Name + ".ll"), directory);
         return Create(ir, project.ProjectFile.Optimization, row);
     }
 

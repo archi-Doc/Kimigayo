@@ -313,7 +313,8 @@ public class TestProcessRecoveryTest
 
     // Kimi's side of NativeToolchainTest's run rows: runs this apphost as kimi run runs a program, in KIMI_TEST_PROCESS_PROGRAM's mode;
     // KIMI_TEST_PROCESS_ACTION "no input" and "invalid input" set this process's standard input to no handle or to a value no handle of
-    // it has (above the handle table's limit) before the run; when the row has read the program's output (KIMI_TEST_PROCESS_GO), "cancel"
+    // it has (above the handle table's limit) before the run, and "no error mode" takes each flag from its error mode; KIMI_TEST_PROCESS_EXECUTABLE
+    // names another program than this apphost; when the row has read the program's output (KIMI_TEST_PROCESS_GO), "cancel"
     // cancels the run and "end" ends this process as a second Ctrl+C does (Program.EndProcess). Exits with the run's exit code, 130 for a
     // cancellation.
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
@@ -329,8 +330,13 @@ public class TestProcessRecoveryTest
             }
         }
 
+        if (action == "no error mode")
+        {
+            _ = SetErrorMode(0);
+        }
+
         using var cancellation = new CancellationTokenSource();
-        var run = NativeToolchain.RunExecutable(Environment.ProcessPath!, Environment.CurrentDirectory, cancellation.Token);
+        var run = NativeToolchain.RunExecutable(Environment.GetEnvironmentVariable("KIMI_TEST_PROCESS_EXECUTABLE") ?? Environment.ProcessPath!, Environment.CurrentDirectory, cancellation.Token);
         if (action is "cancel" or "end")
         {
             using (var go = EventWaitHandle.OpenExisting(Environment.GetEnvironmentVariable("KIMI_TEST_PROCESS_GO")!))
@@ -360,4 +366,8 @@ public class TestProcessRecoveryTest
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetStdHandle(int kind, nint handle);
+
+    [DllImport("kernel32.dll", ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern uint SetErrorMode(uint mode);
 }

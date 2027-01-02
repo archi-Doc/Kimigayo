@@ -11,7 +11,7 @@ namespace XunitTest;
 
 // SPEC 23.5: the tool `look`, as an AI client uses it: what a project declares and its text, read alone, on a state that it can name. What an entry says of its declaration is
 // OutlineTest's.
-public sealed class McpLookTest : IDisposable
+public sealed partial class McpLookTest : IDisposable
 {
     private const string Box = """
         public contract Describe
@@ -416,6 +416,12 @@ public sealed class McpLookTest : IDisposable
     [InlineData("""{"section":"7.5","place":{"declaration":"Box"}}""", "BadArgument", "place", "of no project")]
     [InlineData("""{"want":"guide","start":"outline:1"}""", "StartPastTheEnd", "start", "outline")]
     [InlineData("""{"want":"guide","start":"sections:99"}""", "StartPastTheEnd", "start", "36 entries")]
+    [InlineData("""{"want":"tests","place":{"declaration":"Box"}}""", "BadArgument", "place", "The list of tests is of the whole project: narrow it with \"name\".")]
+    [InlineData("""{"want":"tests","detail":"full"}""", "BadArgument", "detail", "of the whole project")]
+    [InlineData("""{"want":"tests","section":"7.5","name":"x"}""", "BadArgument", "section", "of the whole project")]
+    [InlineData("""{"want":"tests","start":"tests:2"}""", "BadArgument", "start", "\"at\"")]
+    [InlineData("""{"want":"tests","at":"#","start":"outline:1"}""", "StartPastTheEnd", "start", "outline")]
+    [InlineData("""{"at":"#","start":"tests:1"}""", "StartPastTheEnd", "start", "tests")]
     public async Task AWrongQuestionIsRefused(string asked, string reason, string argument, string said)
     {
         this.Write("Shop/Box.kimi", Box);
@@ -736,7 +742,7 @@ public sealed class McpLookTest : IDisposable
         var tools = (await client.AskAsync("tools/list")).GetProperty("result").GetProperty("tools").EnumerateArray().ToDictionary(static x => x.GetProperty("name").GetString()!);
         var told = tools.ToDictionary(static x => x.Key, static x => x.Value.GetProperty("description").GetString()!);
         Assert.All(told, static x => Assert.InRange(x.Value.Length, 400, 4_000));
-        Assert.InRange(told.Sum(static x => x.Value.Length), 0, 6_500);
+        Assert.InRange(told.Sum(static x => x.Value.Length), 0, 8_000);
         var sent = tools["look"].GetProperty("inputSchema").GetProperty("properties");
         Assert.Equal(["project", "target", "debug", "at", "place", "want", "name", "detail", "section", "start"], sent.EnumerateObject().Select(static x => x.Name));
         Assert.Equal(LookArguments.Wants, sent.GetProperty("want").GetProperty("enum").EnumerateArray().Select(static x => x.GetString()));
@@ -807,6 +813,7 @@ public sealed class McpLookTest : IDisposable
         var parts = new List<JsonElement> { first };
         while (parts[^1].TryGetProperty("part", out var part) && part.TryGetProperty("next", out var next))
         {
+            Assert.NotEqual(part.GetProperty("from").GetString(), next.GetProperty("start").GetString()); // Else it would have no end.
             var (json, text) = await client.LookAsync(next);
             Assert.Equal(next.GetProperty("start").GetString(), json.GetProperty("part").GetProperty("from").GetString());
             Assert.StartsWith("NEXT PART of an answer, ", text, StringComparison.Ordinal);

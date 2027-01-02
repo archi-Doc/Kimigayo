@@ -913,7 +913,7 @@ generic-parameter constraint draft "R1"; implementation starts after R9; the pla
 references for the matters it changes, and existing specifications govern the rest; SPEC is not changed by this task;
 record the intake in INTEGRATED at commit.
 
-- [Introduction-Site Requirements and Implementation Plan](../proposals/2026-10-21%20Introduction-Site%20Requirements%20and%20Implementation%20Plan.md):
+- [Introduction-Site Requirements and Implementation Plan](Changes/2026-10-21%20Introduction-Site%20Requirements%20and%20Implementation%20Plan.md):
   一部取り込み (open, intake only). A requirement on an ordinary Type slot is written on the slot (`<T is R>`), the
   introduction-site concept `associate X is R` already uses; each Constraint Clause has one place, decided by its shape;
   requirements on one slot are one `and` requirement, and a Constraint is a conjunct. Implementation starts after R9
@@ -2427,7 +2427,7 @@ All three stay 一部取り込み (open).
   by now are gone, the placement of clauses was one question to the owner (its §9; answered on the same day, DECISIONS Q59: a Property has no clause of its own), and the SPEC text, what falls, the units AR0 to AR5 and the migration are written anew; the
   wrong number "PLAN G174" is gone. Planned mapping: its §2.1 and §2.2 → SPEC 3.4, 11.1, 11.3, 11.3.1, 11.4, 11.6, 11.9, 15.4.2, F.4.3, F.7 and the examples of 6.5.1, 7.7.2,
   9.4.6, 11.2.2, 11.3.3, 13.7.1; its §9 → 11.6, 15.3.3, F.7.
-- [Introduction-Site Requirements and Implementation Plan](../proposals/2026-10-21%20Introduction-Site%20Requirements%20and%20Implementation%20Plan.md) (intake: the entry of
+- [Introduction-Site Requirements and Implementation Plan](Changes/2026-10-21%20Introduction-Site%20Requirements%20and%20Implementation%20Plan.md) (intake: the entry of
   2026-10-21): checked against dev 5b22f1eccf. Units IR0 to IR12, with IRPa and IRPb before them for PLAN G3899, replace GR0 to GR6; a clause that a header cannot hold (effect
   list, directive) stays in the region; `<length>` stays a slot; the repair kind is dropped; the owner's open decisions are three (its §9). Planned mapping (its §5.2): F.2.1,
   F.3.2, F.4.3, F.5, 6.1.2, 7.5, 8.2.1, 8.4.1, 8.4.2, 8.5.2, 8.11.4, 9.4.4, 15.3.2, 15.3.4, 19.1, 19.4, 22.1, 22.3.6, Appendix E; 8.5.1 only with its decision 2.
@@ -2622,3 +2622,12 @@ An agent that did not work on the plan checked it on dev fd02acf8b (`artifacts/u
 
 - `Changes/2026-12-26 Named Conditions and Implementation Plan.md`: 取り込み済み (closed 2027-01-01), moved from `implementing/` with a status line added; the whole file is now frozen. Its units: Q-1800 (the map), U1 Q-1804 (W-737), U4a Q-1805 (W-746), U2 to U5 with SPEC (W-764; DECISIONS R7-M861, R7-M872 to R7-M876), U8 (W-776).
 - Otherwise than the plan: DECISIONS Q116 departs from its `CastTarget`; `ObjectUpcastResult` was split with U4.
+
+## 2027-01-02 — Origin Headers and Introduction-Site Requirements closed
+
+An agent that worked on neither plan checked both on dev 770ac5423 (`artifacts/units/f-repairs/plans-check.md`), with 198 programs: 376 items, 356 done, 19 settled otherwise by a decision, 1 left, a row of PLAN that had to close (G4197, closed in the window of this entry). No harm and no defect. The owner was told on the same day.
+
+- `Changes/2026-12-31 Origin Headers and Input Names.md`: 取り込み済み (closed 2027-01-02), moved from `implementing/` with a status line added; the whole file is now frozen. Ordered by DECISIONS Q152. Its units: HO-A Q-1873 (W-766; BU-317), Q136 at functions Q-1848 (W-772; R7-M890), HO-B Q-1879 (W-771), HO-C Q-1880 (W-772) and Q-1978 (W-789, all tests in one go by Q191), HO-E Q-1882 (W-775; R7-M899), HO-D Q-1881 (W-793; R7-M948), HO-F the check, with Q-2010 (W-793).
+- `Changes/2026-10-21 Introduction-Site Requirements and Implementation Plan.md`: 取り込み済み (closed 2027-01-02), moved from `proposals/` with its status line changed; the whole file is now frozen. Ordered by DECISIONS Q133; the last of the eight plans of Q82. Its units: landing 1 Q-1960 (W-782; R7-M920), the short names of a list Q-1925 (W-784), the clauses of the tests Q-1978 (W-789), landing 2 Q-2003 (W-792; R7-M947), Q-2010 (W-793).
+- Otherwise than the plans: the 19 items name their decisions in the check (Q133 with the owner's answers O-1390 to O-1394, Q152, Q163, Q188, Q191, Q192, R7-M920, R7-M926, R7-M947, BU-316).
+- Beside them: a header in a condition, `{_}` and `{origin x}`, comes by DECISIONS Q192 and Q197 (Q-2011).

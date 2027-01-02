@@ -59,11 +59,11 @@ public sealed partial class McpRunTest : IDisposable
         site.Holds = true;
         await site.Client.SendAsync(site.Client.Try());
         await site.Entered();
-        var asked = await site.Run(new { Number = site.Number(1) });
+        var asked = await site.Run(new { Execution = site.Number(1) });
         site.Clock(asked.Clock).SetResult();
         Assert.Equal((asked.Id, "Building", null), Says(await site.Client.ReceiveAsync()));
         await site.Ping();
-        var stop = await site.Run(new { Number = site.Number(1), Stop = true });
+        var stop = await site.Run(new { Execution = site.Number(1), Stop = true });
         Assert.Equal(new HashSet<(int, string, bool?)> { (1, "Stopped", false), (stop.Id, "Stopped", null) }, new HashSet<(int, string, bool?)> { Says(await site.Client.ReceiveAsync()), Says(await site.Client.ReceiveAsync()) });
         site.Release();
         Assert.Equal(2, (await site.Client.ReceiveAsync()).GetProperty("id").GetInt32());
@@ -166,7 +166,7 @@ public sealed partial class McpRunTest : IDisposable
         Assert.SkipUnless(TargetProfile.Host == TargetProfile.Windows, NotHere);
         await using var site = new Site(this.Folder("App"));
         var (candidate, _) = await site.Client.TryAsync(new { project = site.Project, @base = await site.State(), edits = new[] { new[] { new { document = "main.kimi", content = Works + "// 1\n" } } } });
-        var run = await site.Run(new { site.Project, At = candidate.GetProperty("state").GetProperty("number").GetString() });
+        var run = await site.Run(new { site.Project, At = candidate.GetProperty("state").GetProperty("number").GetString(), Documents = new[] { "main.kimi" } });
         await site.Host.Pass("checking");
         var step = await site.Host.At("building");
         await Others(8);
@@ -249,7 +249,7 @@ public sealed partial class McpRunTest : IDisposable
         site.Host.Stands = static _ => false;
         var (candidate, _) = await site.Client.TryAsync(new { project = site.Project, @base = await site.State(), edits = new[] { new[] { new { document = "main.kimi", content = Works + "// 1\n" } } } });
         var number = candidate.GetProperty("state").GetProperty("number").GetString();
-        await site.Run(new { site.Project, At = number });
+        await site.Run(new { site.Project, At = number, Documents = new[] { "main.kimi" } });
         AssertRun(await site.Client.ReceiveAsync(), 1, number, now: false);
         Assert.Equal("Applied", (await site.Client.ApplyAsync(candidate.GetProperty("apply"))).Json.GetProperty("applied").GetString());
         await site.Run(new { });
@@ -262,7 +262,7 @@ public sealed partial class McpRunTest : IDisposable
         await site.Run(new { Again = site.Number(2) });
         AssertRun(await site.Client.ReceiveAsync(), 3, number, now: true);
         await site.Run(new { Again = "none-1" });
-        await site.Run(new { Number = "none-1" });
+        await site.Run(new { Execution = "none-1" });
         Assert.All([await site.Client.ReceiveAsync(), await site.Client.ReceiveAsync()], static x => Assert.Equal("unknown", Says(x).Said));
         Assert.Equal((4, null), (site.Executions.CountOf(site.Number(3)), site.Executions.CountOf(site.Number(4)))); // With the test's own.
 
@@ -297,7 +297,7 @@ public sealed partial class McpRunTest : IDisposable
         Assert.Equal((refused.Id, "Waiting", null), Says(await site.Client.ReceiveAsync()));
         site.Release();
         await site.Client.ReceiveAsync();
-        var asked = await site.Run(new { Number = site.Number(3) });
+        var asked = await site.Run(new { Execution = site.Number(3) });
         Assert.Equal((asked.Id, "TryException", null), Says(await site.Client.ReceiveAsync()));
 
         site.Host.Gives = static (_, _) => throw new InvalidOperationException("The host throws.");
@@ -342,8 +342,8 @@ public sealed partial class McpRunTest : IDisposable
         var (client, standing) = (site.Client, new List<StepHost.Step>());
         if (phase is "Waiting" or "Behind")
         {
-            // Another run stands before it. Its request is cancelled, so nobody is answered by it.
-            var other = await site.Run(new { Choice = new { Filter = "w" } });
+            // Another run stands before it, with a program of its own. Its request is cancelled, so nobody is answered by it.
+            var other = await site.Run(new { Debug = true });
             standing.Add(await site.Host.At("checking"));
             await site.Cancel(other.Id);
             if (phase == "Behind")
@@ -392,7 +392,7 @@ public sealed partial class McpRunTest : IDisposable
                     Expect(end ??= "Ran");
                     break;
                 case "stop":
-                    var stop = await site.Run(new { Number = number, Stop = true });
+                    var stop = await site.Run(new { Execution = number, Stop = true });
                     expected.Add((stop.Id, end ??= "Stopped", null));
                     Expect(end);
                     break;
@@ -465,7 +465,12 @@ public sealed partial class McpRunTest : IDisposable
             this.server = first.Number[..^1];
             this.Protocol = new(folder);
             var tool = new RunTool(this.Protocol.Client, this.Executions, () => this.Clock(this.read++).Task);
-            this.Client = new(this.Answer, beside: x => x.Method == "run" ? tool.Read(x.Params.Deserialize<RunArguments>(Options)!, x.Stop, Words) : null);
+            this.Client = new(this.Answer, beside: x => x.Method switch
+            {
+                "run" => tool.Read(x.Params.Deserialize<RunArguments>(Options)!, x.Stop, Words),
+                "tools/call" when x.Params.GetProperty("name").GetString() == RunTool.Name => tool.Call(x.Params.GetProperty("arguments"), x.Stop, static (text, json, failed) => $"{{\"content\":[{{\"type\":\"text\",\"text\":{McpProtocol.Json(text)}}}],\"structuredContent\":{json},\"isError\":{(failed ? "true" : "false")}}}"),
+                _ => null,
+            });
         }
 
         public string Folder { get; }
@@ -496,6 +501,15 @@ public sealed partial class McpRunTest : IDisposable
 
         public void Write(string text, bool works = true) => File.WriteAllText(Path.Combine(this.Folder, "main.kimi"), (works ? Works : string.Empty) + text);
 
+        /// <summary>Gives the project the five tests of the page.</summary>
+        public void Shop()
+        {
+            File.WriteAllText(this.Project, Settings + " TestSources={\"tests.kimi\"} Test={Timeout=\"2s\"}");
+            File.WriteAllText(Path.Combine(this.Folder, "Cart.kimi"), Cart);
+            File.WriteAllText(Path.Combine(this.Folder, "tests.kimi"), CartTests);
+            File.Delete(Path.Combine(this.Folder, "main.kimi"));
+        }
+
         public async Task Ping()
         {
             await this.Client.SendAsync(Ours);
@@ -513,6 +527,24 @@ public sealed partial class McpRunTest : IDisposable
             var line = this.Client.Request("run", JsonSerializer.Serialize(arguments)[1..^1]);
             await this.Client.SendAsync(line);
             return (JsonElement.Parse(line).GetProperty("id").GetInt32(), this.sent++);
+        }
+
+        /// <summary>Sends a call of the tool as an AI does.</summary>
+        /// <param name="arguments">The arguments.</param>
+        /// <returns>The place of its clock among those that wait. One that is refused as it is read has none.</returns>
+        public async Task<int> Call(object arguments)
+        {
+            await this.Client.SendAsync(this.Client.Request("tools/call", $"\"name\":\"run\",\"arguments\":{JsonSerializer.Serialize(arguments)}"));
+            return this.sent++;
+        }
+
+        /// <summary>Calls the tool and takes its answer.</summary>
+        /// <param name="arguments">The arguments.</param>
+        /// <returns>Both forms.</returns>
+        public async Task<(JsonElement Json, string Text)> Ask(object arguments)
+        {
+            await this.Call(arguments);
+            return McpTestClient.Read(await this.Client.ReceiveAsync(), "run");
         }
 
         public async Task Entered() => Assert.True(await this.entered.WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken));
@@ -540,7 +572,7 @@ public sealed partial class McpRunTest : IDisposable
             }
         }
 
-        private static (string Json, IEnumerable<string> Named) Words(RunAnswer answer)
+        private static (string Json, IEnumerable<string>? Named) Words(RunStanding answer)
         {
             string[] changed = answer is { TellsChanges: true, Head.Changed: { } all } ? [.. all.Select(static x => Path.GetFileName(x.File))] : [];
             var (run, head) = (answer.Run, answer.Head);

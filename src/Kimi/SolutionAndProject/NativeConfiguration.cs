@@ -51,17 +51,17 @@ internal static class NativeConfiguration
             file.NativeRequirements.TryGetValue(target, out var requirements);
             foreach (var (name, library) in libraries)
             {
-                ValidateSupply(name, library, requirements?.GetValueOrDefault(name), ref failures);
+                ValidateSupply(target, name, library, requirements?.GetValueOrDefault(name), ref failures);
             }
 
             // Records of one project merge under the same rule as supplies across the graph.
             var packaged = libraries.Packaged;
             for (var i = 0; i < packaged.Length; i++)
             {
-                var valid = ValidatePackaged(packaged[i], ref failures);
+                var valid = ValidatePackaged(target, packaged[i], ref failures);
                 for (var j = 0; valid && j < i; j++)
                 {
-                    if (Conflicts(packaged[i], packaged[j]) && IsValidPackaged(packaged[j]))
+                    if (Conflicts(packaged[i], packaged[j]) && IsValidPackaged(target, packaged[j]))
                     {
                         (failures ??= []).Add($"NativeLibraries supplies of '{packaged[i].Name}' for package '{packaged[i].Package!.PackageId}' " +
                             "assert different ContractId or Sha256 values and cannot merge.");
@@ -169,7 +169,7 @@ internal static class NativeConfiguration
     }
 
     // A self-targeted supply's failures, each its own note.
-    private static void ValidateSupply(string name, NativeLibraryInput library, NativeRequirement? requirement, ref List<string>? failures)
+    private static void ValidateSupply(string target, string name, NativeLibraryInput library, NativeRequirement? requirement, ref List<string>? failures)
     {
         if (!ValidName(name) || library.Package is not null || (library.Name is not null && library.Name != name) ||
             !ValidAssertions(library.ContractId, library.Sha256))
@@ -193,11 +193,13 @@ internal static class NativeConfiguration
         {
             (failures ??= []).Add($"NativeLibraries entry '{name}' requires Kind \"static\" or \"import\" after requirement expansion.");
         }
+
+        CheckInput(target, name, library.Input, ref failures);
     }
 
     // A supply record for another package: each failure its own note; true when the record is valid. A record without a valid Name
     // has nothing else to check.
-    private static bool ValidatePackaged(NativeLibraryInput library, ref List<string>? failures)
+    private static bool ValidatePackaged(string target, NativeLibraryInput library, ref List<string>? failures)
     {
         var count = failures?.Count ?? 0;
         if (!ValidName(library.Name) || library.Package is not { } package ||
@@ -219,7 +221,19 @@ internal static class NativeConfiguration
                 "Kind is allowed only in self-targeted records.");
         }
 
+        CheckInput(target, library.Name, library.Input, ref failures);
         return (failures?.Count ?? 0) == count;
+    }
+
+    // IMPL 20.4: a supply's Input, self-targeted or for a package, used or not, is a path of its target's profile's extension; a target
+    // without a profile states none.
+    private static void CheckInput(string target, string? name, string input, ref List<string>? failures)
+    {
+        var extension = TargetProfile.Find(target)?.InputExtension;
+        if (!DependencyConfiguration.ValidPath(input, extension))
+        {
+            (failures ??= []).Add($"NativeLibraries entry '{name}' for {target} requires an Input that is a {(extension is null ? string.Empty : extension + " ")}path without linker options.");
+        }
     }
 
     // A supply record of a reserved name, self-targeted or for a package, under any target, is an error.
@@ -241,10 +255,10 @@ internal static class NativeConfiguration
             (!Agree(record.ContractId, other.ContractId, StringComparison.Ordinal) || !Agree(record.Sha256, other.Sha256, StringComparison.OrdinalIgnoreCase));
 
     // Whether a packaged record is valid, without a note (reported where it was validated); allocation-free when it is.
-    private static bool IsValidPackaged(NativeLibraryInput record)
+    private static bool IsValidPackaged(string target, NativeLibraryInput record)
     {
         List<string>? ignored = null;
-        return ValidatePackaged(record, ref ignored);
+        return ValidatePackaged(target, record, ref ignored);
     }
 
     // Gets a module's own requirement, declared directly or by a self-targeted combined supply.
