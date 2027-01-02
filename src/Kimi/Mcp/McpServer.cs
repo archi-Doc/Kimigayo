@@ -74,8 +74,8 @@ internal sealed class McpServer(Stream output, Func<McpRequest, (string Json, Ac
     private volatile bool gone; // The input ended: no late answer is given any more.
     private bool ended;
 
-    /// <summary>Gets how long the worker goes on with what was read once the input has ended, as it does where somebody tries the server by a pipe.</summary>
-    public TimeSpan Patience { get; init; } = TimeSpan.FromSeconds(2);
+    /// <summary>Gets how long the worker goes on with what was read once the input has ended, as it does where somebody tries the server by a pipe. The first check of a new process needs 3 to 9 seconds.</summary>
+    public TimeSpan Patience { get; init; } = TimeSpan.FromSeconds(10);
 
     /// <summary>Serves one client until its input ends or it is gone. Behind the end of the input the worker still answers what was read, as long as <see cref="Patience"/>
     /// lasts. What is not answered then is cancelled, and no running check is waited for, but files that are being written are written.</summary>
