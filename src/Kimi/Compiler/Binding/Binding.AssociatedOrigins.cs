@@ -373,10 +373,10 @@ public sealed partial class Binding
     // SPEC 8.5.4: `projection`, which `name` names, with the Origins of the list written for it (ListOf) applied by position: the one owner of an
     // application, whatever it stands in, so every reader above the name sees an ordinary complete Type. Each entry is bound, its failure its own
     // (SPEC 23.1.2); a list that does not fit the family's parameters, as many entries and none by a slot's name, is one record at the node that
-    // writes it, as is one with entries for every Origin beside a given one. The name rests on the first failure, or on the record of a refused list, a group's by the parser included; so does the writer, since
-    // the projection's own use is judged at the name later and may record there what the application's reader caused. A name without a list has no
-    // parameters (UnappliedFamily). On a Constraint's subject an application for every Origin stands at the family's own parameters (OpenParameter), as what a
-    // refining Contract states of it does, and its formation is known, not owed.
+    // writes it, as is one with entries for every Origin beside a given one. The name rests on the first failure, or on the record of a refused list, a
+    // group's by the parser included; so does the writer, since the projection's own use is judged at the name later and may record there what the
+    // application's reader caused. A name without a list has no parameters (UnappliedFamily). On a Constraint's subject an application for every Origin stands
+    // at the family's own parameters (OpenParameter), as what a refining Contract states of it does, and its formation is known, not owed.
     private BoundType? ApplyFamily(Koto name, BoundType projection, BindingScope scope)
     {
         if (ListOf(name, out var writer) is not { Items: var entries })

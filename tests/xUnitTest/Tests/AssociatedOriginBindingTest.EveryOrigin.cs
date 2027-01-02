@@ -47,6 +47,9 @@ public partial class AssociatedOriginBindingTest
     [InlineData("T.(Two).H{_, x} is Copy", "InvalidOriginBinding_Kd T.(Two).H{_, x}")]
     [InlineData("M.(Cell).G{_, _} is Copy", "InvalidOriginBinding_Kd M.(Cell).G{_, _}")]
     [InlineData("F.(Fam).N{_} is Copy", "InvalidOriginBinding_Kd F.(Fam).N{_}")]
+    [InlineData("M{_}.(Cell).G{_} is Copy", "InvalidOriginBinding_Kd M{_}")]
+    [InlineData("M{origin y}.(Cell).G{y} is Copy", "InvalidOriginBinding_Kd M{origin y}")]
+    [InlineData("M.(Cell).G{a: origin y} is ref{y}/i32", "InvalidOriginBinding_Kd M.(Cell).G{a: origin y}")]
     [InlineData("M.(Cell).G{origin x} is Slot<ref{x}/i32>", "DuplicateBinding_Kd x, first declaration")]
     [InlineData("F.(Fam).F{_} is Fam\n    F.(Fam).F{origin y}.(Fam).F{origin y} is Slot<ref{y}/i32>", "DuplicateBinding_Kd y, first declaration")]
     [InlineData("M.(Cell).G{origin y} is Slot<ref{y}/i32>\n    M.(Cell).G{m} is Slot<ref{y}/i32>", "MissingOriginBinding_Kd y")]
@@ -91,11 +94,11 @@ public partial class AssociatedOriginBindingTest
 
     [Fact]
     public void AClauseForEveryOriginRuns()
-        => ScalarEmissionTest.EmitFixture(
-            "AssociatedEveryOrigin",
-            Cell + Slot + KeptS + Number + FirstS + Inner +
-            "func raise<C is UniqIterable>(c: uniq/C)\n    C.(UniqIterable).IteratorType{_} is Iterator\n    C.(UniqIterable).IteratorType{origin x}.(Iterator).Item is uniq{x}/i32\n    for x in c@move => x@follow += 1\n" +
-            "func twice<C is UniqIterable>(c: uniq/C)\n    C.(UniqIterable).IteratorType{_} is Iterator\n    C.(UniqIterable).IteratorType{origin x}.(Iterator).Item is uniq{x}/i32\n    raise(c)\n    raise(c)\n" +
-            "public func main()\n    let n: i32 = 41\n    var z: Option<ref{origin k}/i32> = .None\n    var b = KeptS.init(n@ref)\n    let r = first<KeptS{k}, ref{k}/i32>(b@uniq)\n    b.wipe()\n    var m = Number.init()\n    var xs: Array<i32> = [1, 3]\n    twice(xs@uniq)\n    Console.writeLine(\"\\(r@follow) \\(inner(m@uniq)) \\(xs[0]) \\(xs[1])\")\n",
-            "41 7 3 5\n");
+    {
+        const string Raise = "<C is UniqIterable>(c: uniq/C)\n    C.(UniqIterable).IteratorType{_} is Iterator\n    C.(UniqIterable).IteratorType{origin x}.(Iterator).Item is uniq{x}/i32\n";
+        const string Source = Cell + Slot + KeptS + Number + FirstS + Inner + "func raise" + Raise + "    for x in c@move => x@follow += 1\nfunc twice" + Raise + "    raise(c)\n    raise(c)\n" +
+            "public func main()\n    let n: i32 = 41\n    var z: Option<ref{origin k}/i32> = .None\n    var b = KeptS.init(n@ref)\n    let r = first<KeptS{k}, ref{k}/i32>(b@uniq)\n    b.wipe()\n" +
+            "    var m = Number.init()\n    var xs: Array<i32> = [1, 3]\n    twice(xs@uniq)\n    Console.writeLine(\"\\(r@follow) \\(inner(m@uniq)) \\(xs[0]) \\(xs[1])\")\n";
+        ScalarEmissionTest.EmitFixture("AssociatedEveryOrigin", Source, "41 7 3 5\n");
+    }
 }
