@@ -662,6 +662,13 @@ public class StartupBindingTest
         Assert.Equal(expected, await c.Project.Check(TestContext.Current.CancellationToken));
     }
 
+    // The Board of a base: `core` declares the base with every member but `start`, whose `clock` runs `clock`, and the Board derives from `parent`, over `middle`.
+    internal static string BoardOver(string core, string parent, string middle = "", string clock = "        self.ticks += 1\n        return self.ticks\n")
+        => core + "\n    Self is Copy\n    public var ticks: i64 = 0\n    public init() => ()\n    public func mapPages(self: uniq/Self, bytes: isize) -> raw/u8 => null\n" +
+            "    public func releasePages(self: uniq/Self, run: raw/u8, bytes: isize) -> i64 => 0\n    public func write(self: uniq/Self, stream: i32, text: Text.Utf8Slice) -> i64 => 0\n" +
+            $"    public func clock(self: uniq/Self) -> i64\n{clock}{KernelSources.BoardTerminate}{middle}" +
+            $"struct Board : {parent}\n    Self is Copy\n    Self is Platform\n    public init() : base() => ()\n    public func start(boot: Boot) -> Self => Board.init()\n";
+
     // KernelSources' text derived by exact replacements (ruling 121 N7), each old text occurring once.
     internal static string Derive(string source, params (string Old, string New)[] edits)
     {
@@ -718,13 +725,6 @@ public class StartupBindingTest
     // A source one block deeper, as the body of a Condition or a container.
     private static string Indent(string source)
         => string.Join('\n', source.Split('\n').Select(static x => x.Length == 0 ? x : "    " + x));
-
-    // The Board of a base: `core` declares the base with every member but `start`, whose `clock` runs `clock`, and the Board derives from `parent`, over `middle`.
-    internal static string BoardOver(string core, string parent, string middle = "", string clock = "        self.ticks += 1\n        return self.ticks\n")
-        => core + "\n    Self is Copy\n    public var ticks: i64 = 0\n    public init() => ()\n    public func mapPages(self: uniq/Self, bytes: isize) -> raw/u8 => null\n" +
-            "    public func releasePages(self: uniq/Self, run: raw/u8, bytes: isize) -> i64 => 0\n    public func write(self: uniq/Self, stream: i32, text: Text.Utf8Slice) -> i64 => 0\n" +
-            $"    public func clock(self: uniq/Self) -> i64\n{clock}{KernelSources.BoardTerminate}{middle}" +
-            $"struct Board : {parent}\n    Self is Copy\n    Self is Platform\n    public init() : base() => ()\n    public func start(boot: Boot) -> Self => Board.init()\n";
 
     private static string Describe(Compilation c)
         => string.Join(Environment.NewLine, c.Binding.Issues.Concat(c.Binding.StartupIssues).Select(x => $"{x.Code}: {x.Node}"));

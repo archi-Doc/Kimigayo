@@ -46,11 +46,6 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 8.3.3 Limits, 23.1.1 (DECISIONS BU-22): a part of `path`'s verification that the implementation does not judge: an Unknown resting on the
-    // located limit at the path's clause, or at the base clause that inherits it, one Unsupported_Kd once a failing check rests on it (ComponentSite).
-    private ConstraintProof LimitAt(BoundConformancePath path)
-        => this.ReadVerdict(ConstraintProof.Unknown, new ComponentSite(this.neededSites) { Use = path.Use }, null);
-
     // A function requirement's premises scope on its path, kept with the path (BoundConformancePath.WitnessScopes).
     private static BindingScope WitnessScope(BoundConformancePath path, BoundRequirement identity, FunctionKoto requirement)
     {
@@ -80,6 +75,11 @@ public sealed partial class Binding
             HirTables.WriteClauseFailed(conformance.Declaration, true);
         }
     }
+
+    // SPEC 8.3.3 Limits, 23.1.1 (DECISIONS BU-22): a part of `path`'s verification that the implementation does not judge: an Unknown resting on the
+    // located limit at the path's clause, or at the base clause that inherits it, one Unsupported_Kd once a failing check rests on it (ComponentSite).
+    private ConstraintProof LimitAt(BoundConformancePath path)
+        => this.ReadVerdict(ConstraintProof.Unknown, new ComponentSite(this.neededSites) { Use = path.Use }, null);
 
     // SPEC 8.8.2: a path's conforming Type in its conformance scope, normalized there as both sides of each requirement are (the scope's
     // identity premises included). Every reading of a path's Self (its verification, inherited or declared, its requirement

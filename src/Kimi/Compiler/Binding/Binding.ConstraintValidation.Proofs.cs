@@ -115,6 +115,10 @@ public sealed partial class Binding
     private static Refusal? RefusalOf(BindingScope scope, BindingRequirement limit)
         => HirTables.Of(scope.Declaration).Families.Refusals.Get(scope.Declaration.SyntaxId)?.Of(limit);
 
+    // SPEC 8.3.3 Limits, 23.1.2 (PLAN G1930): the one question of those that settle or record an Unknown: the limit on which it rests alone, none where an operand
+    // of its conjunction is Unknown by itself (UnknownBesideLimit), whose record it then is. Whoever does not ask reads a limit there too.
+    private static ICheckCause? LimitAlone(ICheckCause? cause) => cause is UnknownBesideLimit ? null : cause;
+
     // Opens a proof scope: a connective's operand, a clause list, a disjunction of conformance paths, a conformance's own parts, a
     // capability request; a judgment combining parts is one scope, and each part's scope nests in it. It pushes a clear slot; the
     // enclosing scopes' reads stay in theirs. A judgment (a scope whose answer EndProof no longer combines) opens a frame
@@ -210,10 +214,6 @@ public sealed partial class Binding
     // left in the channel where no proof is open (SPEC 23.1.2). A failed declaration that an open proof reads joins it at the read
     // (ReadFailedDeclaration).
     private ConstraintProof ErrorFrom(Koto failed) => this.JoinOrSettle(ConstraintProof.Error, this.ConstraintScope(failed).FailedCause(failed), null);
-
-    // SPEC 8.3.3 Limits, 23.1.2 (PLAN G1930): the one question of those that settle or record an Unknown: the limit on which it rests alone, none where an operand
-    // of its conjunction is Unknown by itself (UnknownBesideLimit), whose record it then is. Whoever does not ask reads a limit there too.
-    private static ICheckCause? LimitAlone(ICheckCause? cause) => cause is UnknownBesideLimit ? null : cause;
 
     // The cause the answer of the proof scope in progress rests on: an Unknown's limit, an Error's cause (EndProof).
     private ICheckCause? ProofCause(ConstraintProof proof)
@@ -735,19 +735,6 @@ public sealed partial class Binding
         internal BoundConformance? Conformance;
     }
 
-    // SPEC 8.3.3 Limits (PLAN G1930): what the Unknown of a conjunction rests on that holds both an operand Unknown by itself and one that rests on `limit`: an
-    // unproven requirement (LimitAlone), whose denial the limit could still prove, so `not` reads the limit again (ProveProposition).
-    private sealed class UnknownBesideLimit(ICheckCause limit) : ICheckCause
-    {
-        public Koto Use => limit.Use;
-
-        internal ICheckCause Limit => limit;
-
-        public void Rest()
-        {
-        }
-    }
-
     // What a proof that read a refused analysis rests on (RefuseProof): a declaration's limit and the node it is recorded at, failed
     // where an answer resting on it is no longer combined within the pass (Settle; an equal record is the one kept); its declaration's
     // row of NodeColumns.Refusals.
@@ -809,6 +796,19 @@ public sealed partial class Binding
         {
             binding.RecordNumbered(this.Use, limit, []); // Beside another bound's analysis limit at the node (its Reason fact).
             this.recorded = binding.storageVersion;
+        }
+    }
+
+    // SPEC 8.3.3 Limits (PLAN G1930): what the Unknown of a conjunction rests on that holds both an operand Unknown by itself and one that rests on `limit`: an
+    // unproven requirement (LimitAlone), whose denial the limit could still prove, so `not` reads the limit again (ProveProposition).
+    private sealed class UnknownBesideLimit(ICheckCause limit) : ICheckCause
+    {
+        public Koto Use => limit.Use;
+
+        internal ICheckCause Limit => limit;
+
+        public void Rest()
+        {
         }
     }
 }
