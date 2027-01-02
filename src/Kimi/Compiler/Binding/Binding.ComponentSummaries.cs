@@ -200,7 +200,7 @@ public sealed partial class Binding
 
     // SPEC 23.1.1 (DECISIONS BU-76, BU-81): each site a settled proof needed fails its stored Type: in Binding.Check's Final prologue,
     // where a derived use held on it is settled, and again after the producers' loop for the sites its checks needed. The counting
-    // records and counts that Use once, as PublishNeededLimits' limits.
+    // records and counts that Use once.
     private void FailNeededSites()
     {
         for (var i = 0; this.capabilityMode == BindingMode.Final && i < this.neededSites.Count; i++)
@@ -758,7 +758,7 @@ public sealed partial class Binding
     }
 
     // A binding read under its Subject: the published verdicts first (V: its record place failed, Error resting on it; a root path's
-    // Limit or OCC-X, a limit carried in Limits), else its node keyed by the path, the identity and the later steps over its binding
+    // Limit, carried in Limits), else its node keyed by the path, the identity and the later steps over its binding
     // (Antisubstitute; none or several is the named limit at the reading node's site; more than ProjectionBound steps, the reading node's
     // family site), read by its parts mapped through the Subject. An inherited path's node is its source's (InheritedBindingSource) under
     // the base clause's instance.
@@ -780,7 +780,7 @@ public sealed partial class Binding
         {
             summary.Fail(site); // V: the binding's specification failed (its formation's record): Error resting on it.
         }
-        else if ((path.RootPath.Limit ?? (path.Unsupported ? path : null)) is { } limit)
+        else if (path.RootPath.Limit is { } limit)
         {
             summary.AddLimit(limit);
         }

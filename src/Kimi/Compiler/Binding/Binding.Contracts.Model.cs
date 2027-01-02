@@ -316,21 +316,14 @@ public sealed class BoundConformancePath : ICheckCause
 
     internal BoundType? DeclaredSelf { get; set; }
 
-    // SPEC 12.7, 23.1.1: the last completed verification's only unproven part is a witness whose ObjectCallCompatible status
-    // is not computed (OCC-X); a check that needs this conformance rests on its location-only Unsupported_Kd at Use.
-    internal bool Unsupported { get; set; }
-
     // SPEC 8.3.2, 8.3.3 Limits (G1585): on a root path (a clause's own path), the cause its last completed verification's Unknown rested
     // on (Completed), which a reader of the clause reads after that verification (Binding.CheckConformance's gate); null on every other
-    // path, after a Proven or Error verdict, an OCC-X one (a bare Unknown) and an override of the verdict (Overridden, the gate's Error
+    // path, after a Proven or Error verdict and an override of the verdict (Overridden, the gate's Error
     // included). ResetPass clears it; the final call's reset keeps it, since a gated root is never completed again. It needs no Current
     // guard: every read is the RootPath's of a path the pass took from the table, and Register, run for each program clause each pass,
     // names the root through Named, which touches it (ImplTable.Touch); a frozen library path is verified (ImplTable.UnsettledPath), so its
     // check returns at its IsVerified before Completed.
     internal ICheckCause? Limit { get; set; }
-
-    // A failing check rested on this limit, so Binding.Check publishes it; an inherited conformance has no declaration of its own.
-    internal bool Needed { get; set; }
 
     internal BindingSymbol? RejectedSelfSignature { get; set; }
 
@@ -427,15 +420,9 @@ public sealed class BoundConformancePath : ICheckCause
     public BoundPropertyWitness? GetPropertyWitness(BoundRequirement requirement, PropertyAccessorKind kind)
         => this.IsVerified && this.PropertyWitnessMap.TryGetValue((requirement, kind), out var witness) ? witness : null;
 
-    // SPEC 23.1.2: a check resting on a conformance resting on its specification derives its record from Use; one resting on its OCC-X
-    // limit needs that limit published. Stored only on a change, so a frozen path, never Unsupported, is never written (PLAN G949 Stage 2
-    // U3).
+    // SPEC 23.1.2: a check resting on a conformance resting on its specification derives its record from Use.
     void ICheckCause.Rest()
     {
-        if (this.Unsupported)
-        {
-            this.Needed = true;
-        }
     }
 
     internal BoundConformancePath InheritedSource(int index) => index == 0 ? this.InheritedFrom! : this.AdditionalInheritedSources![index - 1];
@@ -481,9 +468,7 @@ public sealed class BoundConformancePath : ICheckCause
         this.RejectedSelfSignature = null;
         this.Invalid = false;
         this.Stores.Clear();
-        this.Unsupported = false;
         this.Limit = null;
-        this.Needed = false;
         this.AssociatedStorage.Clear();
         this.InferenceStorage.Clear();
         this.OriginConditions.Clear();

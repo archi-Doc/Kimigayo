@@ -156,10 +156,8 @@ public sealed partial class Binding
             if (this.impls.PathsOf(identity).Count != 0)
             {
                 this.failedCause = null;
-                this.conformanceChecks++;
                 var frame = this.BeginSite(this.impls.PathsOf(identity)[0].Use); // The agreement's judgment is at its first path's use.
                 var agreement = this.VerifyConformanceAgreement(identity);
-                this.conformanceChecks--;
                 var explicitPath = false;
                 foreach (var path in this.impls.PathsOf(identity))
                 {

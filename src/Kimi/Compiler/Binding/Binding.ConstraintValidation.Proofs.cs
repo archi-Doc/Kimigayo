@@ -16,8 +16,8 @@ namespace Kimi.Compiler;
 //   the judgment that left a candidate trial Pending before its proof, carried by the trial frame to its selection (trialPending, BU-86);
 //   the clause fact a scope holds at its answer (ProofClause), which a clause list and a Type's per-use formation hand on (LeaveClause,
 //   G354 (2)) and a candidate trial keeps for its evaluation (trialClause, TakeTrialClause).
-// - Inputs: a proof's answers and the causes its producers met (ICheckCause: a conformance on its specification or limited by OCC-X, a
-//   component summary's site or stored Type); the capability engine's consumer, under which a scope stays combined.
+// - Inputs: a proof's answers and the causes its producers met (ICheckCause: a conformance on its specification, a
+//   located limit's site, a component summary's stored Type); the capability engine's consumer, under which a scope stays combined.
 // - Outputs: each scope's answer combined as P < E < U < L < R in a conjunction (CombineProof, DECISIONS R7-M286); where an answer
 //   is no longer combined, an L as Error resting on its site and an Error resting on its cause, left in the channel; the Use a failing
 //   check takes; an ancestor conformance's own limit, its refusal settled and its site rested at once (FailOnLimit); a Pending trial's
@@ -38,8 +38,8 @@ namespace Kimi.Compiler;
 //   channel decides no proof and publishes no record but a foreign fact's InternalInvariant_Kd at its consumer's use.
 public sealed partial class Binding
 {
-    // The first cause a check's Error rests on (ICheckCause): a conformance resting on its specification, or one limited by OCC-X outside
-    // conformance verification (ResolveConformance), or what a settled proof rested on (EndProof). A consumer clears it before its proof
+    // The first cause a check's Error rests on (ICheckCause): a conformance resting on its specification, or what a settled proof
+    // rested on (EndProof). A consumer clears it before its proof
     // and takes it after (TakeFailedCause); each pass starts with it clear.
     private ICheckCause? failedCause;
 
@@ -480,9 +480,8 @@ public sealed partial class Binding
     }
 
     // The rank of an Unknown part by what it rests on: a failed input whose Language record stands, 1, so a part that fails by itself, 2,
-    // keeps its record beside it, as a refutation does; a reached limit, 3 (U < L, DECISIONS BU-22; PLAN G1930), since an Unknown with no limit can be a
-    // limit's too (PLAN G1636) and a valid program gets no Language record. A limit is every other cause: a refusal, a site or an
-    // OCC-X path, whose records come later (ICheckCause), and a premise failure whose use has no Language record: none yet, a limit's, or
+    // keeps its record beside it, as a refutation does; a reached limit, 3 (U < L, DECISIONS BU-22; PLAN G1930). A limit is every other cause: a refusal
+    // or a site, whose records come later (ICheckCause), and a premise failure whose use has no Language record: none yet, a limit's, or
     // one at another node (a condition on a name that binds nothing).
     private int RestRank(ICheckCause? limit)
         => limit is null ? 2 : limit is PremiseFailure { Use: var use } && this.SlotProblem(use) >= 0 && !this.RestsOnLimit(use) ? 1 : 3;
@@ -636,14 +635,14 @@ public sealed partial class Binding
 
     // SPEC 3.5, 8.3.3 Limits, 23.1.2 (BU-134's dependents rule, as BU-103's Error rule for an acquisition; R7-C6 a, F's C8 rulings 7 and
     // 9): whether a judgment at `site` that read a verdict other than Proven rests on a limit's record: an Error whose cause (the
-    // channel's failedCause) is a node a limit's record failed. Then the judgment adds no record of its own: the refused site keeps its
+    // channel's failedCause) is a located limit's site (ComponentSite) or a node a limit's record failed. Then the judgment adds no record of its own: the refused site keeps its
     // record, and another site is its dependent (CompleteDependent). Any other verdict is the judgment's own failure, which its reader
     // records. The one place for every reader that fails on such a verdict where the answer is no longer combined (EndProof leaves its
     // cause in the channel): an acquisition's, `@copy`'s or a fill's Copy, a wrap's integer proofs, and a validation pass's proof at a use
     // (RequireConstraint: a conformance's verification, a Constraint use's clause).
     private bool ProofRestsOnLimit(Koto site, ConstraintProof proof)
     {
-        if (proof != ConstraintProof.Error || this.failedCause is not { Use: { } cause } || !this.LimitRecord(cause))
+        if (proof != ConstraintProof.Error || this.failedCause is not { Use: { } cause } read || !(read is ComponentSite || this.LimitRecord(cause)))
         {
             return false;
         }

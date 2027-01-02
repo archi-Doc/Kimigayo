@@ -46,13 +46,10 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 12.7, 23.1.1: a witness whose ObjectCallCompatible status is not computed leaves the verification Unknown; it is the
-    // conformance's limit (Unsupported) only when nothing else is unproven.
-    private static ConstraintProof UnsupportedProof(BoundConformancePath path, ConstraintProof proof)
-    {
-        path.Unsupported &= proof == ConstraintProof.Proven;
-        return path.Unsupported ? ConstraintProof.Unknown : proof;
-    }
+    // SPEC 8.3.3 Limits, 23.1.1 (DECISIONS BU-22): a part of `path`'s verification that the implementation does not judge: an Unknown resting on the
+    // located limit at the path's clause, or at the base clause that inherits it, one Unsupported_Kd once a failing check rests on it (ComponentSite).
+    private ConstraintProof LimitAt(BoundConformancePath path)
+        => this.ReadVerdict(ConstraintProof.Unknown, new ComponentSite(this.neededSites) { Use = path.Use }, null);
 
     // A function requirement's premises scope on its path, kept with the path (BoundConformancePath.WitnessScopes).
     private static BindingScope WitnessScope(BoundConformancePath path, BoundRequirement identity, FunctionKoto requirement)
@@ -178,14 +175,6 @@ public sealed partial class Binding
     // The conformance's check (VerifyConformance's): its own judgment, every exit returning its verdict.
     private ConstraintProof CheckConformance(BoundConformancePath conformance, (ConstraintProof Proof, ICheckCause? Limit)? inheritedProof)
     {
-        // A limit is the fact of a completed verification; an early or in-progress answer has none (ResolveConformance). Stored only on
-        // a change, so a verified frozen path, never Unsupported (FreezeLibrary's UnsettledPath check), is never written (PLAN G949
-        // Stage 2 U3).
-        if (!this.Verifying(conformance) && conformance.Unsupported)
-        {
-            conformance.Unsupported = false;
-        }
-
         if (this.InferenceRequestOpen && (conformance.InheritedFrom is null || this.HeldEntryOf(HeldFactKey.Eligibility(conformance)) is null))
         {
             return this.VerdictInRequest(conformance, inheritedProof);
@@ -271,16 +260,18 @@ public sealed partial class Binding
         }
 
         // SPEC 8.3.3 Recursion at the declaration's own obligation (any instance of the path), keyed by the path in the one table.
-        var otherwise = this.RecordedFailure(conformance.RootContract.Declaration) == BindingRequirement.Unsupported || this.ReadsParentsOtherwise(conformance.RootContract, conformance.Type, conformance.Scope);
-        conformance.Unsupported |= otherwise;
-        if (otherwise || !this.BeginVerification(conformance, out var held))
+        if (this.RecordedFailure(conformance.RootContract.Declaration) == BindingRequirement.Unsupported || this.ReadsParentsOtherwise(conformance.RootContract, conformance.Type, conformance.Scope))
         {
-            return ConstraintProof.Unknown; // An early Unknown: every later part reads the limited clause's parents, or is the open verification's, which this re-entry reads none of.
+            this.BeginProof(conformance.Use);
+            return this.EndProof(this.LimitAt(conformance)); // Early: every later part reads the limited clause's parents.
         }
 
-        this.conformanceChecks++;
+        if (!this.BeginVerification(conformance, out var held))
+        {
+            return ConstraintProof.Unknown; // The open verification's: this re-entry reads no part of it.
+        }
+
         conformance.Stores.Clear();
-        var completed = false;
         var recorded = false; // an ancestor path of the clause recorded in this check (FailClause)
         var rests = default((int Rank, ICheckCause? Limit)); // what the parts judged here rest on (Part, JoinPart)
         var refuted = false; // a part judged here answered Refuted, a failed requirement with no record of its own (Part, RecordRefuted)
@@ -629,7 +620,6 @@ public sealed partial class Binding
 
             this.ScopeReads.Limit = rests.Limit;
             proof = proof == ConstraintProof.Proven && !witnessed ? ConstraintProof.Unknown : proof; // No evidence withholds a Proven (CombineProof).
-            proof = UnsupportedProof(conformance, proof);
             // R7-C3 C3-1b (F's C2 rulings 289-290, R1; SPEC 8.2.3, 23.1.2): in the conformance's own check every check ran and its own
             // Refuted, Error or Unknown verdict keeps its record; a verdict otherwise Proven rests on the conforming scope's Failed
             // premise: the premise leaves it open, and the consult's read is the verification scope's limit, so the verification scope's
@@ -649,14 +639,11 @@ public sealed partial class Binding
                 FailClause(conformance);
             }
 
-            completed = true;
             return proof;
         }
         finally
         {
             this.EndVerification(conformance, held);
-            conformance.Unsupported &= completed; // An interrupted verification records no limit.
-            this.conformanceChecks--;
         }
 
         // The conformance's problem at its use (SPEC 8.6, 23.1.2): its own record beside any other of the use, an inference hole's and an
@@ -1067,8 +1054,9 @@ public sealed partial class Binding
             if (witness is { BasePath: not null, RequirementReceiver.IsObjectBorrow: true })
             {
                 // SPEC 8.6.2, 6.4.5: its base view of the object is an erasure; an exclusive one is a limit until MIR keeps its reservation over the view (PLAN G156).
-                proof = this.JoinPart(proof, this.ProveOwned(self, premises, conformance.Use), ref rests);
-                conformance.Unsupported |= witness.RequirementReceiver.Semantics == SemanticsKind.ObjUniq;
+                var owned = this.ProveOwned(self, premises, conformance.Use);
+                var limited = owned == ConstraintProof.Proven && witness.RequirementReceiver.Semantics == SemanticsKind.ObjUniq;
+                proof = this.JoinPart(proof, limited ? this.LimitAt(conformance) : owned, ref rests);
             }
 
             this.ScopeReads.Limit = outer ?? rests.Limit;

@@ -209,10 +209,8 @@ public sealed partial class Binding
         }
 
         this.BeginVerification(path, out var held);
-        this.conformanceChecks++;
         path.RejectedSelfSignature = null;
         path.Stores.Clear();
-        var completed = false;
         var outer = (this.ScopeReads.Error, this.failedCause); // Joined again at the end: what the channel holds there is this path's.
         (this.ScopeReads.Error, this.failedCause) = (null, null);
         try
@@ -369,28 +367,24 @@ public sealed partial class Binding
                 }
             }
 
-            proof = UnsupportedProof(path, proof);
             if (proof == ConstraintProof.Error && this.ScopeReads.Error is null && this.failedCause is null)
             {
                 proof = ConstraintProof.Refuted; // SPEC 8.3.2, 8.6.2: contradictory evidence of D's premises and P, no failed input: the path fails, not D.
             }
 
             path.IsVerified = proof == ConstraintProof.Proven;
-            completed = true;
             return proof;
         }
         finally
         {
             this.EndVerification(path, held);
             (this.ScopeReads.Error, this.failedCause) = (outer.Error ?? this.ScopeReads.Error, outer.failedCause ?? this.failedCause);
-            path.Unsupported &= completed; // An interrupted verification records no limit.
-            this.conformanceChecks--;
         }
     }
 
     // SPEC 8.6.2, 8.3.3 Finality (O-639 (e) A1e; DECISIONS R7-M271): an inherited path's eligibility in a held view (JudgeHeldFact, inside
     // the request of its entry): VerifyInheritedConformance's verdict, keeping nothing on the path. The path's verification state is
-    // IsVerified, Unsupported, RejectedSelfSignature, the Contract's AssociatedStorage entries and its witness set: the scalars and entries
+    // IsVerified, RejectedSelfSignature, the Contract's AssociatedStorage entries and its witness set: the scalars and entries
     // are restored, and the judge fills a set of its own in place of the path's, which the state keeps when it answers Proven (its reader:
     // ProvenWitnesses). A path verified in the certain view (IsVerified) is Proven at every hold and is
     // not evaluated: its witnesses are the path's set.
@@ -401,7 +395,7 @@ public sealed partial class Binding
             return new(ConstraintProof.Proven, null);
         }
 
-        var (unsupported, rejected, invalid, limit) = (path.Unsupported, path.RejectedSelfSignature, path.Invalid, path.RootPath.Limit);
+        var (rejected, invalid, limit) = (path.RejectedSelfSignature, path.Invalid, path.RootPath.Limit);
         var identities = path.Contract.Contract!.AssociatedStorage;
         var stored = this.typeScratch.Rent(identities.Count);
         for (var i = 0; i < identities.Count; i++)
@@ -424,7 +418,7 @@ public sealed partial class Binding
         finally
         {
             path.ExchangeStores(certain);
-            (path.IsVerified, path.Unsupported, path.RejectedSelfSignature, path.Invalid) = (false, unsupported, rejected, invalid);
+            (path.IsVerified, path.RejectedSelfSignature, path.Invalid) = (false, rejected, invalid);
             path.RootPath.Limit = limit;
             for (var i = 0; i < identities.Count; i++)
             {
