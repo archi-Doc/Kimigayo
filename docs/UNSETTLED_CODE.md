@@ -4042,3 +4042,24 @@ public func main()
 - **Today:** refused. The same meet under the struct's own relation, `K3{k: a and x, j: static}`, is accepted (`rv/b07-v`).
 - **Cause:** `PartRows` takes the meet of a conformance's row apart; a struct's own relation is read whole.
 - **Why it is not fixed:** unrealistic, a refusal, no harm: no body assumes what is not owed (`b01-i`, `b02-i` are refused). (G4435, first review, 2027-01-02)
+
+## UC338 A number written in place under two premises that say Types of different structure for one associated Type
+
+- **Program:** `artifacts/units/q1950/c/t8/order-num-v`, here without its unused functions (also `order-num-rev-v`, `order-some-num-v`, `order-some-num-rev-v` and the four `-back-v`):
+
+  ```kimi
+  contract Kind
+      associate Part{origin s}
+  func one<P is Kind> {origin s} (part: P.(Kind).Part{s}) -> i32 => 1
+  func open<P is Kind>(x: ref/i32, z: ref/i32) -> i32
+      x outlives z
+      P.(Kind).Part{x} is i32
+      P.(Kind).Part{z} is ref{z}/i32
+      return one<P>(5)
+  public func main() => ()
+  ```
+
+- **Right by SPEC:** valid: as it stands `5` fits the first stated Type alone, and the second only as a temporary that is lent (15.3.6 Applications, 10.2).
+- **Today** (dev W-800, unchanged by Q-1950 part C): refused, `NoApplicableOverload_Kd` at the call; its INVALID twin `order-num-rev-i` is refused too.
+- **Cause:** `FitsStated` (Binding) leaves a literal's own fit to the call, so a number fits every stated part and the two count as several.
+- **Why it is not fixed:** the Types of one associated Type differ in their Origins alone, so no Type meets both premises and the function can never be called. A refusal, no harm. (Q-1950, 2027-01-02)
