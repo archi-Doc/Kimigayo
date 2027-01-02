@@ -212,6 +212,8 @@ func detailOf<T is Describe>(value: ref/T) -> T.(Describe).Detail
   A struct/enum writes `Self is C` and supplies accessible implementations; same-named members alone never conform.
   It writes `associate C.Item is T`, or omits it when an implementing function's declared result gives the Type.
   Project as `T.(C).Item` (`T.Item` when unique).
+  A condition on an associated Type that has Origins holds at the one it names, `M.(Cell).Guard{m} is Slot<E>`, or for
+  every one, `M.(Cell).Guard{_} is Slot<E>`. With the first, `m` stays borrowed as long as `M` may be used.
   Conditional conformance: `Self is Copy when T is Copy`. Contract refinement: `contract C: A, B`.
 - `==` on your own struct/enum needs `Self is Equatable` and `equals(self, other: ref/Self) -> bool`; `<` also needs
   `Self is Comparable` and `compare(self, other: ref/Self) -> i32`. Nothing is derived. `+` on a

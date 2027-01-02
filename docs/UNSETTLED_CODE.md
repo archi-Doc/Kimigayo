@@ -4012,3 +4012,11 @@ public func main()
 - **Today:** `UnprovenOriginRelation_Kd` at `Free{..}`, since Q-1617; dev before it (W-794) accepts. Accepted are the same projection as the parameter itself (`min-param-v`), the same header on an ordinary function (`min-func-v`) and `f: (View{p}) -> ()`, as the original writes it (`min-plain-v`).
 - **Cause:** `JudgedAt` of a relation (`Binding.OriginPremises.cs`) sends the row to the Type argument because `t.m` is an Origin of the argument, and there the parameters are no premise. By the review one condition would mend it, `(ReferenceEquals(at, signature) ? signature is FunctionTypeKoto : !IsWithin(at, signature))`; not built, not run.
 - **Why it is not fixed:** nobody writes a projection with all its Origins where the original has a plain Type, and no line says what it is for; a refusal, no harm. (Q-1617, 2027-01-02)
+
+## UC335 An override keeps under its base's view a borrow that only the override's Type relates
+
+- **Program:** `artifacts/units/k-owner/guard/p/gt-virt-i`, the stored `virtBad`: an override keeps under its base's view a borrow that only the override's Type relates.
+- **Right by SPEC:** the body is judged at its own signature, by which it is valid; the harm would need a view of the override as its base with a payload that is not `Owned`.
+- **Today:** accepted, as the seven ways to such a view are all refused (`UnprovenConstraint_Kd`, SPEC 15.8.1; `artifacts/units/k-owner/guard/trial/p7`, `op-*`). Dev refused it.
+- **Cause:** an open Type's names are given together with nothing (R7-M952).
+- **Why it is not fixed:** no harm, for no caller can make the view.

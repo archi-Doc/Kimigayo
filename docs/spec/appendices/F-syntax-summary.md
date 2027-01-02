@@ -419,10 +419,10 @@ AssociatedTypeSpecification := "associate" AssociatedTypeName SpecificationParam
                                "is" IsRequirement OriginClauses?
 SpecificationParameterList := "{" TrailingList<OriginDeclaration | "_"> "}"
 AssociatedTypeName   := Name | ContractSelector "." Name
-AssociatedTypeReference := TypeQualifier "." Name OriginBraces?
-                         | TypeQualifier "." "(" ContractReference ")" "." Name OriginBraces?
-                         // as a ConstraintSubject: where its TypeQualifier writes Type arguments, Name names an associated Type
+AssociatedTypeReference := TypeQualifier AssociatedTypeSuffix+
+                         // as a ConstraintSubject: where its TypeQualifier writes Type arguments, the last Name names an associated Type
                          // ([§8.5.2](../08-generics-constraints-and-contracts.md#852-projections)), never a nested Type ([§9.7.3](../09-names-signatures-and-access.md#973-nested-types-and-associated-projections))
+AssociatedTypeSuffix    := "." ("(" ContractReference ")" ".")? Name (OriginBraces | SpecificationParameterList)?
 TypeQualifier        := ContainerPath | PathQualifier
 ConditionalConformance := "Self" "is" ContractReference "when" ConformanceConditions
                           IndentedList<ConditionalImplementationItem>?
@@ -565,7 +565,7 @@ OriginRelation    := OriginExpression "outlives" OriginExpression
 OriginClauses     := IndentedList<OriginRelation>
 ```
 
-- An OriginHeader follows the generic parameters of a struct or enum and the Name of an associated-Type declaration, and stands right before the parameter list of a callable signature, a Function Type's included, except in a specialization or an override. OriginBraces follow a Semantics word or pair binder ([§3.3.2](../03-types-and-values.md#332-nested-semantics-and-origin-annotations)), a TypeSegment ([§15.3.1](../15-ownership-and-lifetime-analysis.md#1531-origin-braces)), an associated-Type name in a reference ([§8.5.4](../08-generics-constraints-and-contracts.md#854-origin-parameters)) or, in an expression, a segment that denotes a Type ([§F.9.1](#f91-productions)); an associated-Type specification uses a SpecificationParameterList ([§F.6.2](#f62-contracts-requirements-and-conformance)).
+- An OriginHeader follows the generic parameters of a struct or enum and the Name of an associated-Type declaration, and stands right before the parameter list of a callable signature, a Function Type's included, except in a specialization or an override. OriginBraces follow a Semantics word or pair binder ([§3.3.2](../03-types-and-values.md#332-nested-semantics-and-origin-annotations)), a TypeSegment ([§15.3.1](../15-ownership-and-lifetime-analysis.md#1531-origin-braces)), an associated-Type name in a reference ([§8.5.4](../08-generics-constraints-and-contracts.md#854-origin-parameters)) or, in an expression, a segment that denotes a Type ([§F.9.1](#f91-productions)); an associated-Type specification uses a SpecificationParameterList, and an associated-Type name on the projection chain of a ConstraintSubject may ([§F.6.2](#f62-contracts-requirements-and-conformance)) ([§F.6.2](#f62-contracts-requirements-and-conformance)).
 - `Name ":"` entries are only for multi-slot Types, OriginDeclarations only where [§15.3.4](../15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification) permits them. A raw layer takes no OriginBraces ([§5.7](../05-raw-pointers-and-unsafe-memory.md#57-raw-pointers-that-a-value-keeps)). A Contract's own segment and an enum's own segment in a Case reference take no OriginBraces; the Containers before them keep theirs. No segment of a Case Pattern's qualifier ([§F.10](#f10-statements-bodies-and-patterns)) takes any. Types inside Type arguments keep theirs.
 - An intersection inside braces needs no grouping. Relation operands take full OriginExpressions.
 - OriginRelations are declaration metadata, attached one level below their owner or placed in a leading region ([§15.3.3](../15-ownership-and-lifetime-analysis.md#1533-declaration-attached-relations), [§7.5](../07-functions-and-callable-values.md#75-function-constraints)).
