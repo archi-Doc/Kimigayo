@@ -192,18 +192,31 @@ internal sealed class RunTool(ClientStates client, Executions executions, Func<T
             argument));
     }
 
-    // The turn: the state is held and told of before it is asked who answers, for an earlier result ends the wait at once; behind that nothing of the client is touched, since the
-    // waiter may tell.
     private void Begin(RunArguments asked, int? again, RunExecution execution, Action<Found> tell)
     {
         client.Settle();
-        var (stop, at, now) = (execution.Stop.Token, DateTimeOffset.UtcNow, asked.At is null); // The time is before the reading: what was changed before it is in the state.
+        var (stop, at) = (execution.Stop.Token, DateTimeOffset.UtcNow); // The time is before the reading: what was changed before it is in the state.
         var project = client.Select(asked.Project, asked.At, stop);
-        var state = now ? client.StateOf(client.Read(project), project) : client.Find(asked.At!, "at", project);
+        var (state, editor) = asked.At is null ? client.Read(project, stop) : (client.Find(asked.At, "at", project), null);
+        try
+        {
+            this.Begin(asked, again, execution, tell, project, state, editor, at);
+        }
+        catch (TryException ex) when (editor is not null)
+        {
+            throw new TryException(ex.Failure with { Editor = editor }); // What is missed may stand in an editor.
+        }
+    }
+
+    // The turn: the state is held and told of before it is asked who answers, for an earlier result ends the wait at once; behind that nothing of the client is touched, since the
+    // waiter may tell.
+    private void Begin(RunArguments asked, int? again, RunExecution execution, Action<Found> tell, OpenedProject project, HeldState state, EditorView? editor, DateTimeOffset at)
+    {
+        var (stop, now) = (execution.Stop.Token, asked.At is null);
         var (target, debug) = (ClientStates.Target(asked.Target, project, state.Snapshot), asked.Debug == true);
         Array.ForEach([.. client.Behind(state)], x => x.Runs.Add(execution));
         var kept = client.With([], state);
-        var head = new RunHead(ClientStates.Describe(state, kept.Held, now, null), at, now ? client.Known.ChangedIn(state.Snapshot) : null, kept.Held.Names(kept.Released));
+        var head = new RunHead(ClientStates.Describe(state, kept.Held, editor, null), at, now ? client.Known.ChangedIn(state.Snapshot) : null, kept.Held.Names(kept.Released));
         client.Hold(kept, state, now);
         tell(new(head, state, now ? client.Readings : null));
         var documents = now ? [] : client.DocumentsOf(state, kept.Held, null);

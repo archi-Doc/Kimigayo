@@ -17,7 +17,8 @@ namespace Kimi.Mcp;
 /// <param name="folder">The folder in which the client's words are read.</param>
 /// <param name="writer">Makes the writer of a document, for tests; null for the disk's.</param>
 /// <param name="host">Runs the tests, for tests; null for this machine's.</param>
-internal sealed class McpProtocol(string folder, Func<string, InputState, InputState, DiskWriter>? writer = null, ExecutionHost? host = null) : IAsyncDisposable
+/// <param name="clock">The clock by which an editor is waited for, for tests; null for the system's.</param>
+internal sealed class McpProtocol(string folder, Func<string, InputState, InputState, DiskWriter>? writer = null, ExecutionHost? host = null, TimeProvider? clock = null) : IAsyncDisposable
 {
     /// <summary>The revision whose requests each name it.</summary>
     public const string Revision = "2026-07-28";
@@ -36,7 +37,7 @@ internal sealed class McpProtocol(string folder, Func<string, InputState, InputS
     private volatile bool initialized; // A request that names a run asks it beside the worker.
 
     /// <summary>Gets what the client's tools remember.</summary>
-    internal ClientStates Client { get; } = new(folder);
+    internal ClientStates Client { get; } = new(folder, clock);
 
     /// <summary>Gets the runs.</summary>
     internal Executions Executions { get; } = new(host ?? new());

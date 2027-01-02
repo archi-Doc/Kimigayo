@@ -25,11 +25,11 @@ internal sealed class LspTestClient : IAsyncDisposable
     private readonly CancellationTokenSource timeout;
     private int nextId;
 
-    public LspTestClient(Func<long>? clock = null, Action<Workspace>? configure = null)
+    public LspTestClient(Func<long>? clock = null, Action<Workspace>? configure = null, TimeProvider? pipes = null)
     {
         this.timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         this.timeout.CancelAfter(Patience);
-        this.Server = LspServer.Run(this.toServer.Reader.AsStream(), this.fromServer.Writer.AsStream(), clock ?? (static () => Environment.TickCount64), configure, this.timeout.Token);
+        this.Server = LspServer.Run(this.toServer.Reader.AsStream(), this.fromServer.Writer.AsStream(), clock ?? (static () => Environment.TickCount64), configure, pipes, this.timeout.Token);
         this.reader = new(this.fromServer.Reader.AsStream());
     }
 

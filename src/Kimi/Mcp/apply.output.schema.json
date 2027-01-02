@@ -137,7 +137,7 @@
       "required": ["failure", "message"],
       "additionalProperties": false,
       "properties": {
-        "failure": { "enum": ["InvalidRequest", "NoLongerKept", "InvalidChangeSet", "UnsupportedCapability"], "description": "InvalidChangeSet: a document may not be written as the project stands now. UnsupportedCapability: a file is read-only, or its volume lacks what a safe replacement needs. Nothing is remembered of the call." },
+        "failure": { "enum": ["InvalidRequest", "NoLongerKept", "InvalidChangeSet", "UnsupportedCapability", "HeldByEditor"], "description": "InvalidChangeSet: a document may not be written as the project stands now. UnsupportedCapability: a file is read-only, or its volume lacks what a safe replacement needs. HeldByEditor: an open editor has a document otherwise than the disk, or did not say in time. Nothing is remembered of the call." },
         "reason": { "enum": ["UnknownArgument", "BadArgument", "NoProject", "SeveralProjects", "AmbiguousBase", "NeverStood", "NotMadeFromIt", "OtherDocuments", "NoSuchAnswer"], "description": "NeverStood: from was never on the disk. NotMadeFromIt: your edits did not make the candidate from it." },
         "argument": { "type": "string" },
         "message": { "type": "string" },
@@ -176,7 +176,8 @@
         "candidate": { "const": true, "description": "The state was made by edits. With now: the disk is the same as that candidate." },
         "from": { "$ref": "#/$defs/number", "description": "The state that this call edited." },
         "seen": { "const": true, "description": "An earlier answer showed the same files as the disk's." },
-        "notCandidates": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/number" }, "description": "With now: the candidates made last, of which no answer has shown one as the disk's since. This answer is not about them." }
+        "notCandidates": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/number" }, "description": "With now: the candidates made last, of which no answer has shown one as the disk's since. This answer is not about them." },
+        "editor": { "$ref": "#/$defs/editor" }
       }
     },
     "notChecked": {

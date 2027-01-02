@@ -125,7 +125,7 @@ internal static partial class AnswerText
             (_, true) => "a candidate; what was changed in the files since its edits began is not in it",
             _ => "as you saw it before; what was changed in the files since is not in it",
         };
-        return $" State {state.Number}: {said}.{(answer.ReadAt is null || state.Now ? string.Empty : " The files were not read for this answer.")}";
+        return $" State {state.Number}: {said}.{Besides(state.Editor)}{(answer.ReadAt is null || state.Now ? string.Empty : " The files were not read for this answer.")}";
     }
 
     private static string Of(CaseItem item)

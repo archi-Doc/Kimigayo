@@ -235,7 +235,7 @@ internal static class AnswerPage
         var most = Math.Max(failure.Projects?.Items!.Length ?? 0, edits.Max(static x => x.Places?.Items!.Length ?? x.Gaps?.Items!.Length) ?? 0);
         return Fill(1, most, (Maximum, Maximum), taken => Form(Shown(edits.Length, taken) with { Projects = First(failure.Projects, taken) }))?.Best ??
             Fill(1, edits.Length, (Maximum, Maximum), taken => Form(Shown(taken, 1) with { Projects = null }))?.Best ??
-            Form(new(failure.Failure, failure.Message, failure.Reason, failure.Argument) { Answer = failure.Answer });
+            Form(new(failure.Failure, failure.Message, failure.Reason, failure.Argument) { Answer = failure.Answer, Editor = failure.Editor });
 
         TryFailure Shown(int count, int places)
         {
