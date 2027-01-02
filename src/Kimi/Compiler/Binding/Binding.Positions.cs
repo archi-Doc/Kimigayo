@@ -315,8 +315,8 @@ public sealed partial class Binding
             }
         }
 
-        return (origin.Declaration is { } declaration && ReferenceEquals(declaration, callee?.Declaration)) || !this.ClassedIn(origin, body) ||
-            ((RoleOf(origin) == ProjectionRole.ClosureValue || SolvedAtCalls(origin)) && !RunsIn(origin, body));
+        return (origin.Declaration is { } declaration && ReferenceEquals(declaration, callee?.Declaration)) || !this.OneIn(origin, body) ||
+            (SolvedAtCalls(origin) && !RunsIn(origin, body));
     }
 
     // Whether a Type is a borrow or a pair layer, whose position a pair binder's own Origin is where the Type is the binder's argument.
