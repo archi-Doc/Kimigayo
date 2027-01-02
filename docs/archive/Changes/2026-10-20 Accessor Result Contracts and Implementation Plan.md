@@ -258,7 +258,7 @@ All are in the Front's area (Syntax, Binding, diagnostics, Hover, the extension)
 | Q-1703, Q-1713 (the simplification) | the start of a clause in `Parser.Properties.cs`; every test text with a relation; Q-1713's rows of a clause in a computed Property | They land first. AR1 rewrites those rows |
 | [At Operations](<2026-12-28 At Operations and Implementation Plan.md>) | AT2 to AT4: the same test files, by a tool | One right after the other, never in one window; the second records its base anew |
 | [As Naming](<2026-10-20 As Naming Syntax and Implementation Plan.md>) | its list of spans in the test texts; rows of `SyntaxForm.cs`, `DiagnosticRequirement.tinyhand`, `syntax.json` | It lands first |
-| [Introduction-Site Requirements](<../../proposals/2026-10-21 Introduction-Site Requirements and Implementation Plan.md>) | `FunctionKoto.cs`, `SyntaxForm.cs` | This plan first; no shared rule |
+| [Introduction-Site Requirements](<2026-10-21 Introduction-Site Requirements and Implementation Plan.md>) | `FunctionKoto.cs`, `SyntaxForm.cs` | This plan first; no shared rule |
 | [Unlabeled Exit](<2026-10-17 Unlabeled Exit from Do B.md>) | `Binding.ValueContext.cs`, another function; a row with a setter in its tests | Any order; the row is written in, or converted to, the accessor form of the day |
 | [Named Conditions](<2026-12-26 Named Conditions and Implementation Plan.md>) | rows of `SyntaxForm.cs`, `DiagnosticRequirement.tinyhand`, `syntax.json` | Independent; the later one merges |
 | [Named Alias](<2026-10-16 Named Alias Declarations.md>) | none | Independent |
