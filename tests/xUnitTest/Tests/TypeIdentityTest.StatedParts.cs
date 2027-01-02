@@ -160,6 +160,7 @@ public partial class TypeIdentityTest
             associate Part{origin s}
             func count {origin s} (part: Self.Part{s}) -> i32
         func size<P is Kind> {origin s} (part: P.(Kind).Part{s}, y: ref{s}/i32) -> i32 => P.count(part@move) + y@follow
+        func back<P is Kind> {origin s} (part: P.(Kind).Part{s}, y: ref{s}/i32) -> ref{s}/i32 => y
 
         """;
 
@@ -216,22 +217,36 @@ public partial class TypeIdentityTest
 
     // Guard: a call that waits for its number may give back a part itself, at a life of which the header says nothing. The stated part is another one, and the number beside gives the Origin.
     [Theory]
-    [InlineData("hand(v@move, 5)", "y", "")]
-    [InlineData("hand(v@move, 5)", "r", "*: *")]
-    public void AWaitingCallMayBeAnotherPart(string argument, string number, string record)
+    [InlineData("y", true)]
+    [InlineData("r", false)]
+    public void AWaitingCallMayBeAnotherPart(string number, bool holds)
     {
-        foreach (var (form, call) in HeldCalls(argument, number))
+        foreach (var (form, call) in HeldCalls("hand(v@move, 5)", number))
         {
             CompilationTestHelper.AssertRecordsAtLines(
                 $"{form}: {number}",
                 HeldKind + $"func open<P is Kind>(r: ref/i32, y: ref/i32, v: P.(Kind).Part{{y}}) -> i32\n    P.(Kind).Part{{r}} is ref{{r}}/i32\n{call}public func main() => ()\n",
-                record);
+                holds ? string.Empty : "UnprovenOriginRelation_Kd: " + call.Split('\n')[^2].Trim());
         }
     }
 
-    // The named call and the function value, which asks by a solve of its own.
-    private static (string Form, string Call)[] HeldCalls(string argument, string number = "y")
-        => [("named", $"    return size<P>({argument}, {number})\n"), ("value", $"    let f = size<P>\n    return f({argument}, {number})\n")];
+    // SPEC 15.3.6 Applications: the stated parts are asked with what the argument holds as it stands first, as for one with a Type. The number fits the second part so and the first only by its value, so the
+    // callee's Origin is z (refused before); the same call does not give a number for x.
+    [Theory]
+    [InlineData("#", "hand(x, 5)")]
+    [InlineData("Option<#>", ".Some(x)")]
+    [InlineData("(#, i32)", "(x, 5)")]
+    public void WhatAnArgumentHoldsIsAskedAsItStandsFirst(string part, string argument)
+    {
+        foreach (var (life, record) in new[] { ("z", string.Empty), ("x", $"NoApplicableOverload_Kd: return back<P>({argument}, x)") })
+        {
+            var premises = $"    x outlives z\n    P.(Kind).Part{{x}} is {part.Replace("#", "i32")}\n    P.(Kind).Part{{z}} is {part.Replace("#", "ref{z}/i32")}\n";
+            CompilationTestHelper.AssertRecordsAtLines(
+                $"{life}: {part}, {argument}",
+                HeldKind + $"func open<P is Kind>(x: ref/i32, z: ref/i32) -> ref{{{life}}}/i32\n{premises}    return back<P>({argument}, x)\npublic func main() => ()\n",
+                record);
+        }
+    }
 
     [Fact]
     public void WhatAnArgumentHoldsIsReadAtRun()
@@ -482,4 +497,8 @@ public partial class TypeIdentityTest
             "public func main()\n    let n = 7\n    let m = 30\n    Console.writeLine(\"\\(open<Word>(Case<Word>.init(n@ref), m@ref, 2))\")\n";
         ScalarEmissionTest.EmitFixture("TypeIdentityStatedParts", program, "58\n");
     }
+
+    // The named call and the function value, which asks by a solve of its own.
+    private static (string Form, string Call)[] HeldCalls(string argument, string number = "y")
+        => [("named", $"    return size<P>({argument}, {number})\n"), ("value", $"    let f = size<P>\n    return f({argument}, {number})\n")];
 }

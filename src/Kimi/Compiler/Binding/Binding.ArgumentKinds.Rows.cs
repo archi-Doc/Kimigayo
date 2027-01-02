@@ -464,7 +464,8 @@ public sealed partial class Binding
     // SPEC 15.3.6, 15.3.5 Projections (PLAN G4100): what `actual`, an argument's Type or, for a `result`, the expected one, gives the Origins that `written` names in an application of an
     // associated Type, read where the callee's slots have their Types (`type`; null where one has none yet, which gives nothing). What the application is at every Origin, by the binding that a known subject selects or by what a Contract
     // says (IdentityClasses.Equivalent), takes the evidence at its own positions and variances: `P.Part{s}` read as `Num{s}`. Elsewhere it fits only by a premise:
-    // `P.Part{s}` takes a `ref{a}/i32` as `P.Part{a}`, so `s == a`; where several stated applications (NextApplication) fit no one of them is proven, and the other bounds decide.
+    // `P.Part{s}` takes a `ref{a}/i32` as `P.Part{a}`, so `s == a`. The stated applications (NextApplication) are asked with the other side's Type as it stands first, and only where none takes that
+    // as 10.2 hands it over; where several fit, this fit gives nothing, and the other bounds decide.
     // `source` is the argument part that stands at the place itself, which has there what 10.2 hands over (HandedAt); null below it, where a part of its Type stands as it is, and for a result.
     // `actual` is null for a part without a Type of its own: it is asked by what it gives there (FitsStated), and below the place by the parts that it holds (ChildPart).
     private void CollectProjections(BoundType written, BoundType? type, BoundType? actual, ArgumentPart? source, ref SlotSolution solution, BindingScope scope, bool result = false)
@@ -499,14 +500,13 @@ public sealed partial class Binding
                     return;
                 }
 
-                // First as it stands; where no stated Type takes that, an argument as 10.2 hands it over. No order of SPEC: two stated Types of different structure may both take it, and then the one that takes it as it is counts alone.
                 var (only, taken) = (default(BoundType), 0);
-                for (var step = own is null ? 1 : 0; taken == 0 && step < (source is null ? 1 : 2); step++)
+                for (var step = 0; taken == 0 && step < (source is null ? 1 : 2); step++)
                 {
                     for (var at = 0; taken < 2 && classes?.NextApplication(type, ref at) is { } stated;)
                     {
-                        if (step == 0 ? new RelationWalk(this, this, solution.Call, OriginPart.Judged).Fits(own!, stated, variance)
-                            : this.FitsStated(source!.Value, this.CallableContractType(stated, scope), scope, solution.Call))
+                        if (step == 0 && own is not null ? new RelationWalk(this, this, solution.Call, OriginPart.Judged).Fits(own, stated, variance)
+                            : this.FitsStated(source!.Value, this.CallableContractType(stated, scope), scope, solution.Call, adapts: step > 0))
                         {
                             only = ++taken == 1 ? stated : null;
                         }
@@ -547,10 +547,10 @@ public sealed partial class Binding
         return adapts ? adapted : own;
     }
 
-    // SPEC 15.3.6 Applications (PLAN G4268): whether `part` fits `type`, what a premise says of an application, by its Origins: by its own Type or, where it awaits its call, by that of the result
+    // SPEC 15.3.6 Applications (PLAN G4268): whether `part` fits `type`, what a premise says of an application, by its Origins, as it stands or as 10.2 hands it over there (`adapts`): by its own Type or, where it awaits its call, by that of the result
     // that its own resolution there gives (CheckedAt, in the scope of its use); without one, by the parts that it holds (ChildPart). What else these need, a literal's own fit and a callable that is
     // erased there (SPEC 7.7.4) among it, is judged with the call.
-    private bool FitsStated(in ArgumentPart part, BoundType type, BindingScope scope, Koto use)
+    private bool FitsStated(in ArgumentPart part, BoundType type, BindingScope scope, Koto use, bool adapts)
     {
         var core = Core(part);
         if (this.PartFailed(core))
@@ -571,13 +571,13 @@ public sealed partial class Binding
 
         if (own is not null)
         {
-            return this.ErasureSignatureFits(own, type, use, scope) || new RelationWalk(this, this, use, OriginPart.Judged).Fits(this.HandedAt(part, own, type, scope), type);
+            return (adapts && this.ErasureSignatureFits(own, type, use, scope)) || new RelationWalk(this, this, use, OriginPart.Judged).Fits(adapts ? this.HandedAt(part, own, type, scope) : own, type);
         }
 
         var fits = true;
         for (var i = 0; fits && this.ChildPart(part, i, type, scope, out var held) is { } child; i++)
         {
-            fits = this.FitsStated(held, child, scope, use);
+            fits = this.FitsStated(held, child, scope, use, adapts);
         }
 
         return fits;
