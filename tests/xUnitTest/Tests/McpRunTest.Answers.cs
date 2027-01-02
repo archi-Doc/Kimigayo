@@ -131,7 +131,7 @@ public sealed partial class McpRunTest
         var (_, text) = await site.Ask(JsonElement.Parse(arguments));
         var about = arguments.Contains("\"execution\"", StringComparison.Ordinal);
         Assert.StartsWith((about ? "NOT SHOWN, " : "NOT RUN, ") + expected, text, StringComparison.Ordinal);
-        Assert.Contains(about ? "\nThe run stands as it is.\n" : "\nNothing was run.\n", text, StringComparison.Ordinal);
+        Assert.Contains(about ? "\nThe run stands as it is.\n" : arguments.Contains("\"target\"", StringComparison.Ordinal) ? "\nNothing was run. No editor was found.\n" : "\nNothing was run.\n", text, StringComparison.Ordinal); // Of a target the files tell.
     }
 
     // A number that this server did not give, and one that it let go: what became of the run is not known, and the way on is said. It is a failure of the call.
@@ -303,7 +303,7 @@ public sealed partial class McpRunTest
         Assert.Equal(
             """
             TESTS PASSED of the files as they were at hh:mm:ss: 5 in all, 5 selected, 5 ended by themselves, 5 passed.
-            Run 7c1e-1 took n s with its check and build. State #1: the files.
+            Run 7c1e-1 took n s with its check and build. State #1: the files. No editor was found.
             Project C:/work/App/App.kimiproj, target x86_64-pc-windows-msvc, Debug false. Files are named from C:/work/App.
 
             CHANGED on the disk: not known, since no earlier answer about this project is remembered to compare with.
@@ -483,7 +483,7 @@ public sealed partial class McpRunTest
         await Runs(candidate.GetProperty("run"), 1, $"TESTS PASSED of candidate {number}: ");
         await site.Client.ApplyAsync(candidate.GetProperty("apply"));
         var text = await Runs(new { kind = "test" }, 1, "EARLIER RESULT of hh:mm:ss, nothing was run now: TESTS PASSED of the files: ");
-        Assert.Contains($" State {number}: the files on the disk now, which are those of that run, the same as the candidate of this number.\n", text, StringComparison.Ordinal);
+        Assert.Contains($" State {number}: the files on the disk now, which are those of that run, the same as the candidate of this number. No editor was found.\n", text, StringComparison.Ordinal);
         var again = $"{{\"project\":\"{site.Project.Replace('\\', '/')}\",\"kind\":\"test\",\"target\":\"x86_64-pc-windows-msvc\",\"again\":\"{site.Number(1)}\"}}";
         Assert.Contains($"\nChanges of files outside the state, such as data files, were not looked at. To run anew call run with {again}\n", text, StringComparison.Ordinal); // About the files, as this request.
 

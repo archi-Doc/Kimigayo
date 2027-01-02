@@ -195,7 +195,27 @@
         "candidate": { "const": true, "description": "The state was made by edits. With now: the disk is the same as that candidate." },
         "from": { "$ref": "#/$defs/number", "description": "The state that this call edited." },
         "seen": { "const": true, "description": "An earlier answer showed the same files as the disk's." },
-        "notCandidates": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/number" }, "description": "With now: the candidates made last, of which no answer has shown one as the disk's since. This answer is not about them." }
+        "notCandidates": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/number" }, "description": "With now: the candidates made last, of which no answer has shown one as the disk's since. This answer is not about them." },
+        "editor": { "$ref": "#/$defs/editor" }
+      }
+    },
+    "editor": {
+      "description": "With now: what the open editors have beside the files, which this answer did not see. found: whether an editor was found. otherwise: the documents that it has otherwise than the disk, unsaved or not read again yet, the first ten named. notKnown: why what it has is not known.",
+      "type": "object",
+      "required": ["found"],
+      "additionalProperties": false,
+      "properties": {
+        "found": { "type": "boolean" },
+        "otherwise": {
+          "type": "object",
+          "required": ["count", "items"],
+          "additionalProperties": false,
+          "properties": {
+            "count": { "$ref": "#/$defs/count" },
+            "items": { "type": "array", "items": { "type": "object", "required": ["file"], "additionalProperties": false, "properties": { "file": { "type": "string" }, "why": { "enum": ["NoFile", "TextNotKnown"], "description": "NoFile: the disk has no such file. TextNotKnown: what the editor has is not known there." } } } }
+          }
+        },
+        "notKnown": { "type": "string" }
       }
     },
     "units": {
@@ -272,6 +292,7 @@
         "reason": { "enum": ["UnknownArgument", "BadArgument", "NoProject", "SeveralProjects", "UnknownTarget", "TargetNeeded", "AmbiguousBase", "StartWithoutBase", "StartPastTheEnd", "EditsWithoutBase", "EditsWithStart", "RepairOfAnotherCheck", "NoSuchRepair"] },
         "argument": { "type": "string" },
         "message": { "type": "string" },
+        "editor": { "$ref": "#/$defs/editor", "description": "Present where the files were read: what is missed may stand in an editor." },
         "targets": { "type": "array", "items": { "type": "string" } },
         "states": { "$ref": "#/$defs/states", "description": "Kept states that may be meant, the one last asked for first." },
         "projects": {
