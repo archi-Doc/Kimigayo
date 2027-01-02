@@ -1469,9 +1469,10 @@ public sealed partial class Binding
                 this.OweEvidence(atom, scope, use);
             }
 
+            // A constructor's Constraints are those of the Type that it constructs.
             if (member.Declaration is FunctionKoto { IsConstructor: true })
             {
-                foreach (var atom in new FormationAtomWalk(this, declaringType!)) // A constructor's Constraints are those of the Type that it constructs.
+                foreach (var atom in new FormationAtomWalk(this, declaringType!))
                 {
                     this.OweEvidence(this.ContractConstraint(atom, scope, null), scope, use);
                 }
