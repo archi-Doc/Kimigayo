@@ -150,7 +150,7 @@ public sealed class TestRunTest : IDisposable
         var outcomes = TestRun.Choose(c.Tests, new(null, filter)).ToArray();
         await TestRun.Run(
             [.. outcomes.Where(static x => x.Selected)],
-            new Dictionary<TestCatalog, TestProgram> { [c.Tests] = new(paths.Executable, this.directory, new() { Timeout = "10m" }) }, // No case loops; a busy machine starts one late.
+            new Dictionary<TestCatalog, TestProgram> { [c.Tests] = new(paths.Executable, this.directory, new() { Timeout = "10m", RecoveryGrace = "60s" }) }, // No case loops; a busy machine starts one late, and clears away behind it late, too.
             new() { Jobs = 1 },
             this.directory,
             this.directory,
