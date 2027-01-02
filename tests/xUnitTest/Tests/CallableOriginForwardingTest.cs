@@ -295,12 +295,47 @@ public partial class CallableOriginForwardingTest
     public void APremiseServesAStrongerReceiverAlone(string receiver, string record)
         => CompilationTestHelper.AssertRecordsAtLines(receiver, Generic("Callable<" + receiver + "() -> ref{x}/i32>", "x outlives y", "return need(f, x)"), record);
 
+    // SPEC 15.6.1, 15.6.5, 8.10: a comparison made in a body leaves to it each relation with an end that is a region, of that body or of one around it, or the Origin of a Borrow that the body formed, whoever states the
+    // callable: a premise as a function's own Type. The relation is judged with the body's others: a chain that ends at a Borrow of the body holds, one from it to an Origin of the signature does not.
+    [Theory]
+    [InlineData("a maker lent a number of the body", "() -> ref{a}/i32", "let m = Maker.init(f, near@ref)", "")]
+    [InlineData("its number given out", "() -> ref{a}/i32", "let m = Maker.init(f, near@ref)\n    if near > 2 => return m.last", "UnsatisfiedOriginRelation_Kd: if near > 2 => return m.last")]
+    [InlineData("a maker over a function's Type", "() -> i32", "let m = Maker.init(h@move, near@ref)", "")]
+    [InlineData("a number of the body fed", "(ref{a}/i32) -> ()", "feed(f@ref, near@ref)", "UnprovenConstraint_Kd: feed(f@ref, near@ref)")]
+    [InlineData("a variable of two numbers", "(ref{a}/i32) -> ()", "var r = x\n    feed(f@ref, r)\n    r = x", "")]
+    [InlineData("one of them of the body", "(ref{a}/i32) -> ()", "var r = x\n    feed(f@ref, r)\n    r = near@ref", "UnsatisfiedOriginRelation_Kd: feed(f@ref, r)")]
+    [InlineData("a variable around a Closure", "(ref{a}/i32) -> ()", "var r = x\n    let g = func [f, r] () -> () => feed(f@ref, r)\n    g()", "")]
+    [InlineData("around it, one number of the body", "(ref{a}/i32) -> ()", "var r = x\n    r = near@ref\n    let g = func [f, r] () -> () => feed(f@ref, r)\n    g()", "UnprovenOriginRelation_Kd: let g = func [f, r] () -> () => feed(f@ref, r)")]
+    [InlineData("a Type at the variable's Origin", "() -> i32", "var r = x\n    let g = func [r] () -> ()\n        let e: (ref{a}/i32) -> () = func [] (y: ref{a}/i32) -> () => ()\n        Eater<(ref{a}/i32) -> ()>{r}.give(e@ref, r)\n    g()", "")]
+    [InlineData("a number that came back", "(ref/i32) -> ref/i32", "let two = 2\n    let r = either(f@ref, near@ref, two@ref)\n    near = 9", "")]
+    [InlineData("written before it is read", "(ref/i32) -> ref/i32", "let two = 2\n    let r = either(f@ref, near@ref, two@ref)\n    near = 9\n    let s = r@follow", "ComparisonLoanConflict_Kd: near = 9")]
+    public void AComparisonLeavesTheBodyItsOwnRelations(string does, string signature, string body, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(does, Lending("Callable<" + signature + ">", body), records);
+
     // SPEC 8.10: a result cannot borrow the hidden callable receiver, which each call chooses, so no relation of the body gives it, whatever the other end is there.
     [Theory]
-    [InlineData("near@ref")]
-    [InlineData("r")]
-    public void ANumberOfTheEnvironmentIsLeftToNoBody(string number)
-        => CompilationTestHelper.AssertRecordsAtLines(number, Lending("Copy", "var r = x\n    let own = 5\n    let c = func [own] () => own@ref\n    let m = Maker.init(c, " + number + ")"), "UnprovenConstraint_Kd: let m = Maker.init(c, " + number + ")");
+    [InlineData("let m = Maker.init(c, near@ref)")]
+    [InlineData("let m = Maker.init(c, r)")]
+    public void ANumberOfTheEnvironmentIsLeftToNoBody(string use)
+        => CompilationTestHelper.AssertRecordsAtLines(use, Lending("Copy", "var r = x\n    let own = 5\n    let c = func [own] () => own@ref\n    " + use), "UnprovenConstraint_Kd: " + use);
+
+    // SPEC 8.10, 15.4.4 (PLAN G4441, harm): nor does an Origin that an initializer leaves open take it as its bound, which takes a number from outside. Fail-before: accepted, and a number that had gone was read.
+    [Theory]
+    [InlineData("of(c@ref)")]
+    [InlineData("beside(c@ref, r)")]
+    public void AnOpenOriginTakesNoNumberOfTheEnvironment(string call)
+    {
+        var use = "let k = Keep<ref/i32>." + call;
+        CompilationTestHelper.AssertRecordsAtLines(call, Lending("Copy", "let r = x\n    let own = 5\n    let c = func [own] () => own@ref\n    " + use), "UnprovenConstraint_Kd: " + use);
+        CompilationTestHelper.AssertRecordsAtLines(call, Lending("Copy", "let r = x\n    let c = func [x] () -> ref{a}/i32 => x\n    " + use), string.Empty);
+    }
+
+    // SPEC 8.10: what is left to the body is compared at a receiver that serves alone.
+    [Theory]
+    [InlineData("ref, ", "")]
+    [InlineData("owner, ", "UnprovenConstraint_Kd: let m = Maker.init(f, near@ref)")]
+    public void OnlyAReceiverThatServesLeavesTheBodyARow(string receiver, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(receiver, Lending("Callable<" + receiver + "() -> ref{a}/i32>", "let m = Maker.init(f, near@ref)"), records);
 
     // SPEC 15.6.4: what f may keep is what the premise lets it keep, by whatever condition it is handed on.
     [Fact]
@@ -309,6 +344,47 @@ public partial class CallableOriginForwardingTest
         var program = Generic("Callable<uniq, (ref{y}/i32) -> ()>", "x outlives y", "feed(f, p@follow@ref)\n    p@follow = 5").Replace("y: ref", "p: uniq/i32, y: ref", StringComparison.Ordinal).Replace("x outlives y", "p outlives y", StringComparison.Ordinal);
         CompilationTestHelper.AssertRecordsAtLines("written behind it", program, "ComparisonLoanConflict_Kd: p@follow = 5");
         CompilationTestHelper.AssertRecordsAtLines("no more written", program.Replace("    p@follow = 5\n", string.Empty, StringComparison.Ordinal), string.Empty);
+    }
+
+    // SPEC 15.6.4, 15.6.5: so it may where a callback of the body hands it on, at any depth and through what the callback has: a relation that a nested body forms belongs to the Type of its callable.
+    [Theory]
+    [InlineData("by a helper", "tell(h, r)")]
+    [InlineData("from a variable of the callback", "var t = r\n            tell(h, t)\n            t = r")]
+    [InlineData("by a callback in it, from a variable of its own", "let s = r\n            let k = h@follow@uniq\n            var e = func [k@move, s] () -> () => tell(k, s)\n            e()")]
+    [InlineData("by a callback in it, from a note", "let s = Note.init(r)\n            let k = h@follow@uniq\n            var e = func [k@move, s@move] () -> () => tell(k, s.text)\n            e()")]
+    [InlineData("by a callback in it, by a teller that holds the function", "var t = Teller.init(h@follow@uniq)\n            var e = func [t@uniq, r] () -> () => t@follow.say(r)\n            e()")]
+    public void AFunctionHandedOnInACallbackKeepsWhatItsPremiseLetsItKeep(string how, string callback)
+    {
+        const string Write = "    x@follow = [\"third\"]\n";
+        CompilationTestHelper.AssertRecordsAtLines(how + ", then the list replaced", Walk(string.Empty, Write), "ComparisonLoanConflict_Kd: x@follow = [\"third\"]");
+        CompilationTestHelper.AssertRecordsAtLines(how + ", the list replaced before", Walk(Write, string.Empty), string.Empty);
+
+        string Walk(string before, string after)
+            => "struct Note {origin n}\n    public let text: ref{n}/string\n    public init(text: ref{n}/string) => self.text = text\n" +
+                "struct Teller<F is Callable<uniq, (ref{s}/string) -> ()>> {origin s, origin t}\n    let f: uniq{t}/F\n    public init(f: uniq{t}/F) => self.f = f@move\n" +
+                "    public func say(self: uniq/Self, v: ref{s}/string) => self.f@follow(v)\n" +
+                "func tell<F is Callable<uniq, (ref{r}/string) -> ()>>(f: uniq/F, r: ref/string) -> () => f(r)\n" +
+                "func walk<F is Callable<uniq, (ref{a}/string) -> ()>> {origin a} (f: uniq/F, x0: ref{a}/string, x: uniq{a}/Array<string>) -> ()\n" + before +
+                "    var r = x0\n    r = x@follow[0]@ref\n    do\n        let h = f@follow@uniq\n        var g = func [h@move, r] () -> ()\n            " + callback + "\n        g()\n" + after +
+                "public func main() => ()\n";
+    }
+
+    // SPEC 15.6.4, 15.6.5 (PLAN G4442, harm): so it may of what came through two projections, one behind the other. Fail-before: accepted, and the text that had gone was read.
+    [Fact]
+    public void AFunctionHandedOnInACallbackKeepsWhatTwoProjectionsGave()
+    {
+        const string Write = "    z@follow = v@move\n";
+        CompilationTestHelper.AssertRecordsAtLines("the guest given anew behind it", Show(string.Empty, Write), "ComparisonLoanConflict_Kd: z@follow = v@move");
+        CompilationTestHelper.AssertRecordsAtLines("the guest given anew before", Show(Write, string.Empty), string.Empty);
+
+        static string Show(string before, string after)
+            => "contract Lender\n    associate Lent{origin o} for ref{o}/Self\n    func lend(self: ref/Self) -> Self.Lent{self}\n" +
+                "contract Viewer\n    associate View{origin o}\n    func view(self: ref/Self, x: ref/string) -> Self.View{x}\n" +
+                "func near<s/W>(m: s/W, b: i32) -> ref/string => $abort(\"none\")\nspecialize func near<ref/string>(m: ref/string, b: i32) -> ref/string => m\n" +
+                "func tell<F is Callable<uniq, (ref{r}/string) -> ()>>(f: uniq/F, r: ref/string) -> () => f(r)\n" +
+                "func walk<T is Viewer and Owned, U is Lender and Owned, F is Callable<uniq, (ref{z}/string) -> ()>>(f: uniq/F, t: ref{z}/T, z: uniq/U, v: U) -> ()\n" + before +
+                "    let k = near(z@follow@ref.lend(), 5)\n    let r = near(t.view(k), 5)\n    do\n        let h = f@follow@uniq\n        var g = func [h@move, r] () -> () => tell(h, r)\n        g()\n" + after +
+                "public func main() => ()\n";
     }
 
     [Trait("Purpose", "Allocation")]
@@ -330,6 +406,8 @@ public partial class CallableOriginForwardingTest
             "    public init(make: F, last: ref{a}/i32)\n        self.make = make@move\n        self.last = last\n" +
             "struct Eater<F is Callable<(ref{a}/i32) -> ()>> {origin a}\n    public func give(f: ref/F, r: ref{a}/i32) -> () => f(r)\n" +
             "func feed<F is Callable<(ref{r}/i32) -> ()>>(f: ref/F, r: ref/i32) -> ()\n    f(r)\n" +
+            "struct Keep<T>\n    public let item: T\n    public init(item: T) => self.item = item@move\n    public func of<F is Callable<() -> T>>(f: ref/F) -> Keep<T> => Keep<T>.init(f())\n" +
+            "    public func beside<F is Callable<() -> T>>(f: ref/F, last: T) -> Keep<T> => Keep<T>.init(f())\n" +
             "func either<F is Callable<(ref{x}/i32) -> ref{y}/i32>>(f: ref/F, x: ref/i32, y: ref/i32) -> ref{y}/i32\n    return if y@follow > 3 => y else => f(x)\n" +
             $"func work<F is Copy and {premise}> {{origin a}} (f: F, h: () -> ref{{a}}/i32, x: ref{{a}}/i32) -> ref{{a}}/i32\n    var near = 3\n    {body}\n    return x\npublic func main() => ()\n";
 
