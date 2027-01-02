@@ -13,6 +13,11 @@ public partial class LocalRegionInferenceTest
     // C holds a function whose input is `{s}`, a contravariant slot.
     private const string CallC = "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n";
 
+    // A Type that is exact in its Origin, filled by its constructor or later, and two functions that relate two of it.
+    private const string Exact = "struct Kept {origin s}\n    public var first: Option<ref{s}/i32>\n    public let call: Option<(ref{s}/i32) -> i32>\n    public init(first: Option<ref{s}/i32>)\n        self.first = first\n        self.call = .None\n" +
+        "    public func put(self: uniq/Self, value: ref{s}/i32) => self.first = .Some(value)\nfunc made(value: ref/i32) -> Kept{value} => Kept.init(.Some(value))\n" +
+        "func same {origin s} (a: ref/Kept{s}, b: ref/Kept{s}) => ()\nfunc longer(a: ref/Kept, b: ref/Kept) -> ()\n    a.s outlives b.s\n    ()\npublic func main() => ()\n";
+
     // Two slots of one Type parameter, and the same with the first through an object, so that the Origins of two arguments are one variable.
     private const string TwoSlots = "struct S2<T>\n    public let p: Option<T>\n    public let q: Option<T>\n    public init(p: Option<T>, q: Option<T>)\n        self.p = p@move\n        self.q = q@move\n";
     private const string LinkedSlots = "struct N<T>\n    public let p: Option<obj/N<T>>\n    public let q: Option<T>\n    public init(p: Option<obj/N<T>>, q: Option<T>)\n        self.p = p@move\n        self.q = q@move\n";
@@ -327,4 +332,31 @@ public partial class LocalRegionInferenceTest
     [InlineData("premise-i", CurStruct + "struct Kept {origin s}\n    s outlives static\n    public let v: Option<ref{s}/i32>\n    public init(v: Option<ref{s}/i32>) => self.v = v\nfunc f(s: ref/i32)\n    var jSlot: Option<Kept{origin j}> = .None\n    let g: (Cur{j}) -> Kept{j} = func [] (c) => Kept.init(.Some(c.item))\n    let h = g(Cur.init(s))\n", "UnprovenOriginRelation_Kd: let h = g(Cur.init(s))")]
     public void AnInputsNameIsReadOverAllItsBounds(string name, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(name, program + LocalOriginClauseTest.InkType + "public func main() => ()\n", records);
+
+    // SPEC 15.6.5 (PLAN G4334): the region of a `var` local that an equality of its declaration fixes is read as the Origin it is fixed at, as a `let` local's is, so a later use that relates it to
+    // another Origin asks for the relation of those two Origins and lowers neither. Each program stands beside its twin whose two locals keep one borrow.
+    [Theory]
+    [InlineData("var h: Kept{origin x} = Kept.init(.Some(p))", "var c: Kept{origin y} = Kept.init(.Some(q))", "let l: Option<ref{y}/ref{x}/i32> = .None")]
+    [InlineData("var h: Kept{origin x} = made(p)", "var c: Kept{origin y} = made(q)", "let l: Option<ref{y}/ref{x}/i32> = .None")]
+    [InlineData("let h: Kept{origin x} = Kept.init(.Some(p))", "var c: Kept{origin y} = Kept.init(.Some(q))", "let l: Option<ref{y}/ref{x}/i32> = .None")]
+    [InlineData("var h: Option<Kept{origin x}> = .Some(Kept.init(.Some(p)))", "var c: Option<Kept{origin y}> = .Some(Kept.init(.Some(q)))", "let l: Option<ref{y}/ref{x}/i32> = .None")]
+    [InlineData("var h: Array<Kept{origin x}> = [Kept.init(.Some(p))]", "var c: Array<Kept{origin y}> = [Kept.init(.Some(q))]", "let l: Option<ref{y}/ref{x}/i32> = .None")]
+    [InlineData("var h = Kept.init(.Some(p))", "var c = Kept.init(.Some(q))", "longer(h@ref, c@ref)")]
+    [InlineData("var h = Kept.init(.Some(p))", "var c = Kept.init(.Some(q))", "h.put(q)")]
+    [InlineData("var h: Kept{origin x} = Kept.init(.Some(p))", "var c: Kept{origin y} = Kept.init(.Some(q))", "same(h@ref, c@ref)")]
+    public void ALaterUseLowersNoRegionThatItsDeclarationFixes(string first, string second, string use)
+    {
+        string Program(string kept) => Exact + $"func keep(p: ref/i32, q: ref/i32) -> ()\n    {first}\n    {kept}\n    {use}\n";
+        var records = CompilationTestHelper.RecordsAtLines(Program(second));
+        Assert.True(records.Length > 0 && records.All(static x => x.StartsWith("UnprovenOriginRelation_Kd: ", StringComparison.Ordinal)), $"{first}; {use}: [{string.Join(" | ", records)}]");
+        CompilationTestHelper.AssertRecordsAtLines($"{first}; {use}, one borrow", Program(second).Replace("(q)", "(p)", StringComparison.Ordinal), string.Empty);
+    }
+
+    // What nothing of its declaration fixes is lowered by each later use, so that two such locals may be related (SPEC 15.3.6).
+    [Fact]
+    public void ALaterUseLowersARegionThatItsDeclarationLeavesOpen()
+        => CompilationTestHelper.AssertRecordsAtLines(
+            "filled later",
+            Exact + "func keep(p: ref/i32, q: ref/i32) -> ()\n    var h: Kept{origin x} = Kept.init(.None)\n    var c: Kept{origin y} = Kept.init(.None)\n    h.put(p)\n    c.put(q)\n    same(h@ref, c@ref)\n    let l: Option<ref{y}/ref{x}/i32> = .None\n",
+            string.Empty);
 }

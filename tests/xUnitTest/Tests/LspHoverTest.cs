@@ -13,7 +13,7 @@ public sealed class LspHoverTest : IDisposable
 
     public LspHoverTest() => Directory.CreateDirectory(this.directory);
 
-    public void Dispose() => Directory.Delete(this.directory, true);
+    public void Dispose() => TestFolder.DeleteOnceLeft(this.directory);
 
     [Fact]
     public async Task CompilerTypesPropertiesFunctionsAndLinksReachMarkdownResponses()

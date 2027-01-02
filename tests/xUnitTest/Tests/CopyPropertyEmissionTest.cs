@@ -186,7 +186,7 @@ public class CopyPropertyEmissionTest
     [Theory]
     [InlineData("let m = Meter.init()\nm.level = 2")]
     [InlineData("var m = Meter.init()\nlet edit = m.level@uniq")]
-    [InlineData("let m = Meter.init()\nlet view = m.level@ref\n_ = view + 1")]
+    [InlineData("func same(x: ref/i32) -> ref{x}/i32 => x\nlet m = Meter.init()\nlet view = same(m.level@ref)\n_ = view + 1")]
     [InlineData("var m = Meter.init()\nlet view = m@ref\nm.level = 1\n_ = view.raw")]
     public void RejectsInvalidReceiverAndResultLifetimes(string source)
     {

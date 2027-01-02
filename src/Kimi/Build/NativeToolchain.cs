@@ -211,7 +211,7 @@ internal static partial class NativeToolchain
             throw new FileNotFoundException("Executable not found: " + executable);
         }
 
-        using var program = new JobProcess(executable, [], workingDirectory, null, sharesInput: true);
+        using var program = new JobProcess(executable, [], workingDirectory, null, JobProcess.StandardInput);
         var output = Task.WhenAll(
             program.Stdout.CopyToAsync(Console.OpenStandardOutput(), CancellationToken.None),
             program.Stderr.CopyToAsync(Console.OpenStandardError(), CancellationToken.None));

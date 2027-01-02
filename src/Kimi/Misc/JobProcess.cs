@@ -9,13 +9,13 @@
 // check is the launcher's own Win32 precondition (CreateJobObjectW and the process attribute list), not a target rule: run and test
 // refuse a target whose executables this host does not run before they reach it (TargetProfile.Host; IMPL 20.3, 20.6.1).
 // Readers: Testing's TestProcess (a test case, IMPL 20.6.3), Build's NativeToolchain.RunExecutable (run's program, IMPL 20.3) and
-// NativeToolchain.InFreshProcess (a native build's fresh compiler process, IMPL 20.3.2), and Execution's PreparedProgram (a server's build).
+// NativeToolchain.InFreshProcess (a native build's fresh compiler process, IMPL 20.3.2), and Execution's PreparedProgram (a server's build)
+// and ExecutionHost (its run of a program).
 // Input: the executable, its arguments (none for TestProcess and RunExecutable), its working directory, its environment block
-// (null: this process's), whether it shares this process's
-// standard input (the reader's decision: run's, Tatara decision 15; a test case's is closed, IMPL 20.6.3) and the handles it inherits
-// besides (each inheritable). A shared input is an inheritable duplicate of this process's own, read after the host check; when this
-// process has none (no handle, or a value that is no open handle of it) the child gets a closed one, as a child that does not share it
-// does: the one form of "no input", the read end of an anonymous pipe whose write end closes before the start, so it reads end of input
+// (null: this process's), what gives its standard input (the reader's decision: run shares this process's own, Tatara decision 15;
+// a server's program has a file; a test case's is closed, IMPL 20.6.3) and the handles it inherits besides (each inheritable). The
+// input is asked for after the host check, the child gets an inheritable duplicate of it, and the handle given is closed; when there is
+// none (of this process: no handle, or a value that is no open handle of it) the child gets a closed one, as where nothing is given: the one form of "no input", the read end of an anonymous pipe whose write end closes before the start, so it reads end of input
 // at once, never its hidden console's input.
 // Output: the child's standard output and error, each a pipe this process reads; its exit, the one awaitable of it (Exited: a task the
 // thread pool's registered wait on the process completes, so no thread blocks and nothing polls), and its exit code once it has exited;
@@ -64,9 +64,9 @@ internal unsafe class JobProcess : IDisposable
     /// <param name="arguments">The arguments after the executable's path (CommandLine quotes them).</param>
     /// <param name="directory">The working directory.</param>
     /// <param name="environment">The environment block, or null for this process's environment.</param>
-    /// <param name="sharesInput">Whether the child shares this process's standard input (else, or when it has none, a closed one).</param>
+    /// <param name="input">Gives the child's standard input, such as <see cref="StandardInput"/>; null, or where it gives none, for a closed one.</param>
     /// <param name="inherited">The inheritable handles the child inherits besides its standard ones.</param>
-    internal JobProcess(string executable, ReadOnlySpan<string> arguments, string directory, string? environment, bool sharesInput, params ReadOnlySpan<nint> inherited)
+    internal JobProcess(string executable, ReadOnlySpan<string> arguments, string directory, string? environment, Func<SafeHandle?>? input, params ReadOnlySpan<nint> inherited)
     {
         // The host check precedes every handle the start takes and the input it reads (PLAN G1244).
         if (!OperatingSystem.IsWindows() || RuntimeInformation.OSArchitecture != Architecture.X64)
@@ -97,9 +97,9 @@ internal unsafe class JobProcess : IDisposable
             stdout = outRead;
             using var errorWrite = Pipe(out var errorRead);
             stderr = errorRead;
-            SafeHandle? shared = sharesInput ? StandardInput() : null;
-            using var closed = shared is null ? ClosedInput() : null;
-            using var inputCopy = Inheritable(shared ?? closed!, executable);
+            using var given = input?.Invoke();
+            using var closed = given is null ? ClosedInput() : null;
+            using var inputCopy = Inheritable(given ?? closed!, executable);
             nuint bytes = 0;
             _ = InitializeProcThreadAttributeList(0, 2, 0, ref bytes);
             attributes = Marshal.AllocHGlobal(checked((nint)bytes));
@@ -235,6 +235,14 @@ internal unsafe class JobProcess : IDisposable
         this.Stderr.Dispose();
     }
 
+    // This process's standard input, which it does not own; null when it has none: no handle, or a value that is no open handle of
+    // this process (one its parent passed without letting it inherit).
+    internal static SafeFileHandle? StandardInput()
+    {
+        var input = new SafeFileHandle(GetStdHandle(-10), ownsHandle: false);
+        return !input.IsInvalid && GetHandleInformation(input.DangerousGetHandle(), out _) ? input : null;
+    }
+
     // Ends every process of the job (exit code 125); those already ended keep theirs.
     internal void Kill()
     {
@@ -308,15 +316,7 @@ internal unsafe class JobProcess : IDisposable
         return pipe.ClientSafePipeHandle;
     }
 
-    // This process's standard input, which it does not own; null when it has none: no handle, or a value that is no open handle of
-    // this process (one its parent passed without letting it inherit).
-    private static SafeFileHandle? StandardInput()
-    {
-        var input = new SafeFileHandle(GetStdHandle(-10), ownsHandle: false);
-        return !input.IsInvalid && GetHandleInformation(input.DangerousGetHandle(), out _) ? input : null;
-    }
-
-    // The child's input: an inheritable duplicate of an open handle of this process (its standard input or a closed input), owned by
+    // The child's input: an inheritable duplicate of an open handle of this process (what its reader gives or a closed input), owned by
     // the caller, with the handle's access (DUPLICATE_SAME_ACCESS).
     private static SafeFileHandle Inheritable(SafeHandle handle, string executable)
     {

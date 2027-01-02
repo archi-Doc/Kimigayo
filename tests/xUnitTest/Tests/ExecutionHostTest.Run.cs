@@ -3,8 +3,10 @@
 using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Kimi.Build;
@@ -30,6 +32,47 @@ public sealed partial class ExecutionHostTest
     // Where a case's whole record is asked for: on a full machine what is still to be read at its end may wait for a thread longer than the 5 seconds of the default.
     private const string Patient = "Test={RecoveryGrace=\"60s\"}";
 
+    private const string Reader = """
+        group Native
+            #LibraryImport("observer", "GetCommandLineW")
+            public func commandLine() -> raw/u16
+
+            #LibraryImport("kernel32", "GetStdHandle")
+            public func handle(which: i32) -> raw/u8
+
+            #LibraryImport("observer", "ReadFile")
+            public unsafe func read(handle: raw/u8, data: raw/u8, length: u32, read: raw/u32, overlapped: raw/u8) -> i32
+
+            #LibraryImport("kernel32", "WriteFile")
+            public unsafe func write(handle: raw/u8, data: raw/u8, length: u32, written: raw/u32, overlapped: raw/u8) -> i32
+
+            #LibraryImport("observer", "GetCurrentProcess")
+            public func current() -> raw/u8
+
+            #LibraryImport("observer", "TerminateProcess")
+            public func end(process: raw/u8, code: u32) -> i32
+
+        public func main()
+            let data = Raw.allocate<u8>(4096)
+            let count = Raw.allocate<u32>(1)
+            unsafe
+                let line = Native.commandLine()
+                var i: isize = 0
+                while line[i] != 0
+                    Console.writeLine("\(line[i])")
+                    i += 1
+                i = 0
+                while i < 4096
+                    Raw.initialize(data + i, 0)
+                    i += 1
+                Raw.initialize(count, 0)
+                Console.writeLine("input:")
+                while Native.read(Native.handle(-10), data, 4096, count, null) != 0 and *count != 0
+                    _ = Native.write(Native.handle(-11), data, *count, count, null)
+            _ = Native.end(Native.current(), 3)
+
+        """;
+
     private static readonly string Supply = $"Targets={{\"{Target}\"}} NativeLibraries={{\"{Target}\"={{observer={{Kind=\"import\" Input=\"native/observer.lib\"}}}}}} {Patient}";
 
     // A test that passes, one that fails and one that aborts end as `kimi test` says, each told once as it ends; the output of each is kept, and nothing is
@@ -41,9 +84,9 @@ public sealed partial class ExecutionHostTest
         var session = this.Open("#Test\nfunc a_passes()\n    Console.writeLine(\"heard\")\n    $expect(true)\n#Test\nfunc b_fails() => $expect(1 + 1 == 3, message: \"no\")\n#Test\nfunc c_aborts() => $abort(\"ended\")\n", $"Targets={{\"{Target}\"}} {Patient}");
         var before = this.Files();
         using var host = new ExecutionHost(this.Root);
-        var program = session.PrepareRun(session.Take(), Target, false, default, host, TestContext.Current.CancellationToken).Preparation.Program!;
+        var program = session.PrepareRun(session.Take(), Target, false, TestCall.All, host, TestContext.Current.CancellationToken).Preparation.Program!;
         var (phases, told) = (new List<RunPhase>(), new ConcurrentQueue<TestOutcome>());
-        var result = await host.Run(program, default, Began, told.Enqueue, TestContext.Current.CancellationToken);
+        var result = await host.Run(program, TestCall.All, Began, NoProgram, told.Enqueue, TestContext.Current.CancellationToken);
         Assert.Equal((RunEnd.Ran, null, null), (result.End, result.Text, result.Fault));
         Assert.Equal([RunPhase.Building, RunPhase.Running], phases);
         Assert.Equal(result.Cases.ToHashSet(), told.ToHashSet());
@@ -70,9 +113,9 @@ public sealed partial class ExecutionHostTest
         }
 
         var thrown = new InvalidOperationException("The reader failed.");
-        Assert.Equal((RunEnd.Failed, thrown), ((result = await host.Run(program, default, _ => throw thrown, static _ => { }, TestContext.Current.CancellationToken)).End, result.Fault));
+        Assert.Equal((RunEnd.Failed, thrown), ((result = await host.Run(program, TestCall.All, _ => throw thrown, NoProgram, static _ => { }, TestContext.Current.CancellationToken)).End, result.Fault));
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(program.Folder)!, "r2"), string.Empty);
-        result = await host.Run(program, default, static _ => { }, static _ => { }, TestContext.Current.CancellationToken);
+        result = await host.Run(program, TestCall.All, static _ => { }, NoProgram, static _ => { }, TestContext.Current.CancellationToken);
         Assert.Equal((RunEnd.Failed, null, "notStarted"), (result.End, result.Fault, result.Cases[0].Termination));
         Assert.Contains("r2", result.Text, StringComparison.Ordinal);
 
@@ -112,7 +155,7 @@ public sealed partial class ExecutionHostTest
         var (without, library) = (await this.Library(App, "GetCurrentProcessId"), await this.Library(App, "GetCurrentDirectoryW"));
         var (path, missing) = (Path.Combine(this.directory, App, "native", "observer.lib"), PreparedProgram.ConsoleEncoding.GetString(PreparedProgram.ConsoleEncoding.GetBytes(App)));
         using var host = new ExecutionHost(this.Root);
-        var program = session.PrepareRun(session.Take(), Target, false, default, host, TestContext.Current.CancellationToken).Preparation.Program!;
+        var program = session.PrepareRun(session.Take(), Target, false, TestCall.All, host, TestContext.Current.CancellationToken).Preparation.Program!;
         var built = string.Empty;
         string Executable() => Path.Combine(program.Folder, built + ".exe");
         Assert.True(program.IsWhole);
@@ -134,7 +177,7 @@ public sealed partial class ExecutionHostTest
         {
             change();
             var phases = new List<RunPhase>();
-            var result = await host.Run(program, new(null, filter), phases.Add, static _ => { }, TestContext.Current.CancellationToken);
+            var result = await host.Run(program, new TestCall(new(null, filter)), phases.Add, NoProgram, static _ => { }, TestContext.Current.CancellationToken);
             Assert.Equal((what, misses is null ? RunEnd.Ran : RunEnd.NotBuilt, builds), (what, result.End, phases.Contains(RunPhase.Building)));
             Assert.Equal(misses is null, phases.Contains(RunPhase.Running));
             Assert.Equal(filter is null ? ["here", "other"] : ["other"], result.Cases.Select(static x => x.Test.Name));
@@ -149,7 +192,7 @@ public sealed partial class ExecutionHostTest
 
         // No case is no run, and nothing is built for it.
         File.WriteAllBytes(path, without);
-        var none = await host.Run(program, new(null, "nobody"), static x => Assert.Fail(x.ToString()), static _ => { }, TestContext.Current.CancellationToken);
+        var none = await host.Run(program, new TestCall(new(null, "nobody")), static x => Assert.Fail(x.ToString()), NoProgram, static _ => { }, TestContext.Current.CancellationToken);
         Assert.Equal((RunEnd.NoneChosen, 0), (none.End, none.Cases.Length));
 
         // A program of which a part is gone is prepared again; what a build leaves, its record too, is made by the next one.
@@ -158,6 +201,127 @@ public sealed partial class ExecutionHostTest
             File.Move(part, part + ".away");
             Assert.Equal(!needed, program.IsWhole);
             File.Move(part + ".away", part);
+        }
+    }
+
+    // The program of the Product unit: built alone it has its file and starts nothing; then it is started as it is, in the project's folder, and its end is told as it is, with what it
+    // wrote. An Abort ends with 1. One that does not end is ended at its limit or by a stop, and what it wrote last is there. Nothing is written into the project's folder.
+    [Theory]
+    [InlineData("hello", "Console.writeLine(\"りんご 120\")\n", "Ran Exited 0", "りんご 120\n", "")]
+    [InlineData("an Abort", "Console.writeLine(\"before\")\n$abort(\"ended\")\n", "Ran Exited 1", "before\n", "main.kimi:2:1: abort KIMI_E_ABORT: ended\n")]
+    [InlineData("its limit", "loop\n    Console.writeLine(\"tick\")\n", "Ran Limit ", "", "")]
+    [InlineData("a stop", "Console.writeLine(\"tick 1\")\nloop => ()\n", "Stopped Cancelled ", "tick 1\n", "")]
+    public async Task AProgramEndsAsItEnds(string what, string source, string end, string stdout, string stderr)
+    {
+        Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
+        var session = this.Open(source, kind: "Application");
+        var before = this.Files();
+        using var host = new ExecutionHost(this.Root);
+        using var stop = new CancellationTokenSource();
+        var (preparation, check) = session.PrepareRun(session.Take(), Target, false, new BuildCall(), host, TestContext.Current.CancellationToken);
+        Assert.Equal((null, "Product"), (preparation.Catalog, check!.Document.Units[0].Unit.Mode.ToString()));
+        var phases = new List<RunPhase>();
+        var built = await host.Run(preparation.Program!, new BuildCall(), phases.Add, NoProgram, static _ => { }, stop.Token);
+        var (file, bytes) = built.Executable!.Value;
+        Assert.Equal((RunEnd.Built, built.Built!.Sha256, bytes, null), (built.End, ArtifactFiles.Hash(file), new FileInfo(file).Length, built.Folder));
+
+        RanProgram? ran = null;
+        var result = await host.Run(preparation.Program!, new ProgramCall(what == "its limit" ? TimeSpan.FromSeconds(1) : TimeSpan.FromMinutes(10), "unread\0", new string('x', 200_000)), phases.Add, Started, static _ => { }, stop.Token);
+        Assert.Equal([RunPhase.Building, RunPhase.Running], phases);
+        Assert.Equal((ran, end, built.Built.Sha256, file), (result.Program, $"{result.End} {ran!.End!.End} {ran.End.ExitCode}", result.Built!.Sha256, ran.Executable));
+        Assert.Equal((true, null), (ran.End.Recovered, ran.End.Failure));
+        Assert.Equal((stderr, stderr), (Text(ran.Stderr), File.ReadAllText(ran.Stderr.File)));
+        var written = File.ReadAllText(ran.Stdout.File);
+        Assert.Equal((Path.Combine(result.Folder!, "stdout"), what == "its limit" ? written : stdout), (ran.Stdout.File, written)); // How much it wrote by then nobody knows.
+        Assert.EndsWith(Text(ran.Stdout), written, StringComparison.Ordinal);
+        if (what == "hello")
+        {
+            // Whatever goes wrong behind its start, it was started, and nobody takes it for one that was not.
+            var thrown = new InvalidOperationException("The reader failed.");
+            result = await host.Run(preparation.Program!, new ProgramCall(TimeSpan.FromMinutes(10)), phases.Add, _ => throw thrown, static _ => { }, stop.Token);
+            Assert.Equal((RunEnd.Ran, ChildEnd.ReadFailed, thrown, null), (result.End, result.Program!.End!.End, result.Program.End.Failure, result.Fault));
+        }
+
+        Assert.Equal(before, this.Files());
+
+        void Started(RanProgram x)
+        {
+            ran = x;
+            if (what == "a stop")
+            {
+                _ = Task.Run(() =>
+                {
+                    SpinWait.SpinUntil(() => x.Stdout.Read().Bytes != 0 || x.End is not null);
+                    stop.Cancel();
+                });
+            }
+        }
+
+        static string Text(StreamTail stream) => Encoding.UTF8.GetString(stream.Read().End);
+    }
+
+    // A program has what it was given: each argument as it stands, and its input as a file, to the last byte and then its end; without one it meets the end at once. It reads both through the system's
+    // own library, for Kimi's has nothing for it yet, and ends with a code of its own.
+    [Theory]
+    [InlineData("1\r\nりんご😀")]
+    [InlineData(null)]
+    public async Task AProgramReadsWhatItIsGiven(string? input)
+    {
+        Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
+        await this.Library("App", "GetCommandLineW\n    ReadFile\n    GetCurrentProcess\n    TerminateProcess");
+        var session = this.Open(Reader, Supply, kind: "Application");
+        using var host = new ExecutionHost(this.Root);
+        string[] arguments = ["--rows", "りんご😀", "a \"b\" \\", string.Empty];
+        var call = new ProgramCall(TimeSpan.FromMinutes(10), string.Concat(arguments.Select(static x => x + '\0')), input);
+        var (preparation, _) = session.PrepareRun(session.Take(), Target, false, call, host, TestContext.Current.CancellationToken);
+        var result = await host.Run(preparation.Program!, call, static _ => { }, static _ => { }, static _ => { }, TestContext.Current.CancellationToken);
+        Assert.Equal((RunEnd.Ran, ChildEnd.Exited, 3U, string.Empty), (result.End, result.Program!.End!.End, result.Program.End.ExitCode, File.ReadAllText(result.Program.Stderr.File)));
+        File.Delete(Path.Combine(result.Folder!, "stdin")); // Nobody holds it any more, so the folder can go; where nothing was given there is none.
+        var parts = File.ReadAllText(result.Program.Stdout.File).Split("\ninput:\n");
+        var line = string.Concat(parts[0].Split('\n').Select(static x => (char)int.Parse(x, CultureInfo.InvariantCulture)));
+        var words = CommandLineToArgvW(line, out var count);
+        Assert.Equal([result.Program.Executable, .. arguments], Enumerable.Range(0, count).Select(i => Marshal.PtrToStringUni(Marshal.ReadIntPtr(words, i * nint.Size))));
+        Assert.Equal(input ?? string.Empty, parts[1]);
+    }
+
+    // A target that this machine does not run is built all the same; a Library has no program, and neither has a target for which the compiler makes none. All of it is said before a check.
+    [Theory]
+    [InlineData("Application", "x86_64-unknown-linux-musl", "Ready", "NoHost")]
+    [InlineData("Library", "x86_64-pc-windows-msvc", "NoProgram", "NoProgram")]
+    [InlineData("Application", "aarch64-pc-windows-msvc", "NoTarget", "NoTarget")]
+    [InlineData("Application", "another", "Rejected", "Rejected")]
+    [InlineData("Application", "x86_64-pc-windows-msvc", "Ready", "Ready")]
+    public async Task WhatHasNoProgramIsSaidBeforeACheck(string kind, string target, string build, string run)
+    {
+        Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
+        var session = this.Open("Console.writeLine(\"here\")\n", $"Targets={{\"{(target == "another" ? Target : target)}\"}}", kind: kind);
+        using var host = new ExecutionHost(this.Root);
+        var (state, call) = (session.Take(), new ProgramCall(TimeSpan.FromMinutes(1)));
+        Assert.Equal(run, Prepare(session, state, target, call, host).Preparation.End.ToString()); // That a target is not the project's, the check says.
+        var (preparation, check) = Prepare(session, state, target, new BuildCall(), host);
+        Assert.Equal((build, build is "Ready" or "Rejected"), (preparation.End.ToString(), check is not null));
+        if (preparation.Program is { } program)
+        {
+            var built = await host.Run(program, new BuildCall(), static _ => { }, NoProgram, static _ => { }, TestContext.Current.CancellationToken);
+            Assert.Equal((RunEnd.Built, target == Target ? "MZ" : "\u007fE"), (built.End, Encoding.Latin1.GetString(File.ReadAllBytes(built.Executable!.Value.Path)[..2])));
+        }
+    }
+
+    // The end of a stream is what was written last, in whatever pieces it came and however much went before it.
+    [Fact]
+    public void TheEndOfAStreamIsItsEnd()
+    {
+        var (random, all) = (new Random(7), new List<byte>());
+        var stream = new StreamTail("x");
+        for (var i = 0; i < 300; i++)
+        {
+            var piece = new byte[random.Next(i % 50 == 49 ? 70_000 : 900)];
+            random.NextBytes(piece);
+            stream.Take(piece);
+            all.AddRange(piece);
+            var (bytes, end) = stream.Read();
+            Assert.Equal((all.Count, Math.Min(all.Count, StreamTail.Maximum)), (bytes, end.Length));
+            Assert.True(end.AsSpan().SequenceEqual(all.ToArray().AsSpan()[^end.Length..]));
         }
     }
 
@@ -172,8 +336,8 @@ public sealed partial class ExecutionHostTest
         {
             var session = this.Open(source, Supply, name);
             await this.Library(name, "GetCurrentDirectoryW");
-            var program = session.PrepareRun(session.Take(), Target, false, new(null, "here"), host, TestContext.Current.CancellationToken).Preparation.Program!;
-            var result = await host.Run(program, new(null, "here"), static _ => { }, static _ => { }, TestContext.Current.CancellationToken);
+            var program = session.PrepareRun(session.Take(), Target, false, new TestCall(new(null, "here")), host, TestContext.Current.CancellationToken).Preparation.Program!;
+            var result = await host.Run(program, new TestCall(new(null, "here")), static _ => { }, NoProgram, static _ => { }, TestContext.Current.CancellationToken);
             Assert.Equal((name, RunEnd.Ran, failures), (name, result.End, Assert.Single(result.Cases).FailureCount));
         }
     }
@@ -187,8 +351,8 @@ public sealed partial class ExecutionHostTest
         var session = this.Open(Length.Replace("GetCurrentDirectoryW", symbol, StringComparison.Ordinal).Replace("{0}", "1", StringComparison.Ordinal), Supply);
         await this.Library("App", "GetCurrentDirectoryW");
         using var host = new ExecutionHost(this.Root);
-        var program = session.PrepareRun(session.Take(), Target, false, default, host, TestContext.Current.CancellationToken).Preparation.Program!;
-        var result = await host.Run(program, default, static _ => { }, static _ => { }, TestContext.Current.CancellationToken);
+        var program = session.PrepareRun(session.Take(), Target, false, TestCall.All, host, TestContext.Current.CancellationToken).Preparation.Program!;
+        var result = await host.Run(program, TestCall.All, static _ => { }, NoProgram, static _ => { }, TestContext.Current.CancellationToken);
         Assert.Equal((RunEnd.NotBuilt, PreparedProgram.KeptText), (result.End, result.Text!.Length));
         Assert.InRange(result.Omitted, (2 * symbol.Length) - PreparedProgram.KeptText, 2 * symbol.Length);
     }
@@ -287,10 +451,10 @@ public sealed partial class ExecutionHostTest
         using (var stop = new CancellationTokenSource())
         {
             var session = new Session(Kimi.Checking.SourceIdentity.FromPath(Path.Combine(directory, "App", "App.kimiproj")));
-            var program = session.PrepareRun(session.Take(), TargetProfile.Windows.Target, false, default, host, CancellationToken.None).Preparation.Program!;
+            var program = session.PrepareRun(session.Take(), TargetProfile.Windows.Target, false, TestCall.All, host, CancellationToken.None).Preparation.Program!;
             Console.WriteLine(program.Folder);
             Console.ReadLine();
-            var run = host.Run(program, default, new List<RunPhase>().Add, new List<TestOutcome>().Add, stop.Token);
+            var run = host.Run(program, TestCall.All, new List<RunPhase>().Add, NoProgram, new List<TestOutcome>().Add, stop.Token);
             if (Task.WaitAny(run, Task.Run(Console.ReadLine)) == 1)
             {
                 stop.Cancel();
@@ -302,6 +466,13 @@ public sealed partial class ExecutionHostTest
 
         Environment.Exit(0);
     }
+
+    // As a request does it: what the host refuses is asked first.
+    private static (Preparation Preparation, SnapshotCheck? Check) Prepare(Session session, Snapshot state, string target, RunCall call, ExecutionHost host)
+        => session.Refusal(state, target, call) is { } refusal ? (new(refusal), null) : session.PrepareRun(state, target, false, call, host, TestContext.Current.CancellationToken);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern nint CommandLineToArgvW(string line, out int count); // The list stays with the test.
 
     [DllImport("ntdll.dll")]
     private static extern int NtQueryInformationProcess(SafeProcessHandle process, int kind, [Out] nint[] facts, int size, out int length);

@@ -34,21 +34,7 @@ public sealed class McpApplyUsersTest : IDisposable
 
     public McpApplyUsersTest() => Directory.CreateDirectory(this.directory);
 
-    public void Dispose()
-    {
-        for (var i = 0; ; i++)
-        {
-            try
-            {
-                Directory.Delete(this.directory, true);
-                return;
-            }
-            catch (IOException) when (i < 100)
-            {
-                Thread.Sleep(20); // The process that has just ended may hold its folder a moment longer.
-            }
-        }
-    }
+    public void Dispose() => TestFolder.DeleteOnceLeft(this.directory);
 
     [Fact]
     public async Task AnAiReadsWhatTheModelSays()

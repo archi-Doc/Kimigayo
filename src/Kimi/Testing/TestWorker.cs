@@ -3,6 +3,7 @@
 using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using Kimi.Compiler;
 
@@ -33,72 +34,38 @@ internal static class TestWorker
         var started = Stopwatch.GetTimestamp();
         var output = Path.Combine(runDirectory, outcome.Test.CaseId + ".stdout");
         var error = Path.Combine(runDirectory, outcome.Test.CaseId + ".stderr");
-        var recoveryStarted = 0L;
-        var grace = TestSettings.Duration(settings.RecoveryGrace);
-        using var ioCancellation = new CancellationTokenSource();
+        var grace = TestSettings.Duration(settings.RecoveryGrace); // Behind the child's run, what is left of it.
         try
         {
             Directory.CreateDirectory(temporary);
             using var child = TestProcess.Start(executable, directory, environment);
             outcome.Started = true;
-            var channel = Receive(child.Result, outcome, settings, budget, ioCancellation.Token);
-            var stdout = Drain(child.Stdout, output, settings.LogBytes, budget, ioCancellation.Token);
-            var stderr = Drain(child.Stderr, error, settings.LogBytes, budget, ioCancellation.Token);
+            var run = await ChildRun.Run(child, new(output), new(error), settings.LogBytes, budget, started, TestSettings.Duration(settings.Timeout), grace, cancellationToken, token => Receive(child.Result, outcome, settings, budget, token)).ConfigureAwait(false);
+            (grace, outcome.NativeExitCode, outcome.OmittedLogBytes) = (run.GraceLeft, run.ExitCode, run.OmittedOutput + run.OmittedError);
 
-            // The case runs until its exit, else until a stream fails, the run is cancelled or its deadline passes (IMPL 20.6.3: from
-            // launch to exit), by the Stopwatch: a wait whose timer ends it early waits again for the rest. The rest is rounded up to a
-            // whole millisecond, WaitAsync's unit, which completes at once for less than one, so the loop never spins.
-            var deadline = TestSettings.Duration(settings.Timeout);
-
-            // A Task, not WhenAny's Task<Task>: SuppressThrowing throws on a Task<TResult> (CA2261).
-            var wait = (Task)Task.WhenAny(child.Exited, Failure(channel, stdout, stderr));
-            TimeSpan remaining;
-            while (!wait.IsCompleted && !cancellationToken.IsCancellationRequested && (remaining = deadline - Stopwatch.GetElapsedTime(started)) > TimeSpan.Zero)
+            // An Abort that the channel told gives way to what ended the case, and goes before the exit code, which may be 0 (PLAN G4359).
+            if (run.End != ChildEnd.Exited || outcome.Termination == "notStarted")
             {
-                await wait.WaitAsync(TimeSpan.FromMilliseconds(Math.Ceiling(remaining.TotalMilliseconds)), cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                outcome.Termination = run.End switch
+                {
+                    ChildEnd.Cancelled => "cancelled",
+                    ChildEnd.Limit => "timeout",
+                    ChildEnd.ReadFailed => "runnerError",
+                    _ => run.ExitCode == 0 ? "normal" : "crash",
+                };
             }
 
-            if (!child.Exited.IsCompleted)
-            {
-                outcome.Termination = cancellationToken.IsCancellationRequested ? "cancelled" : Stopwatch.GetElapsedTime(started) >= deadline ? "timeout" : "runnerError";
-            }
-
-            if (outcome.Termination == "notStarted")
-            {
-                outcome.Termination = child.ExitCode == 0 ? "normal" : "crash";
-            }
-
-            if (child.Exited.IsCompleted)
-            {
-                outcome.NativeExitCode = child.ExitCode;
-            }
-
-            // Kill remaining descendants even when the selected case exited normally.
-            child.Kill();
-            recoveryStarted = Stopwatch.GetTimestamp();
-            var drains = Task.WhenAll(channel, stdout, stderr);
-            while ((!child.IsRecovered || !drains.IsCompleted) && Stopwatch.GetElapsedTime(recoveryStarted) < grace)
-            {
-                await Task.Delay(10, CancellationToken.None).ConfigureAwait(false);
-            }
-
-            if (!child.IsRecovered || !drains.IsCompleted)
+            if (!run.Recovered)
             {
                 outcome.Errors.Add("Case recovery deadline expired.");
-                ioCancellation.Cancel();
-                _ = drains.ContinueWith(static task => _ = task.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
             }
-            else
+            else if (run.Failure is IOException or InvalidDataException or UnauthorizedAccessException)
             {
-                try
-                {
-                    await drains.ConfigureAwait(false);
-                    outcome.OmittedLogBytes = stdout.Result + stderr.Result;
-                }
-                catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
-                {
-                    outcome.Errors.Add(ex.Message);
-                }
+                outcome.Errors.Add(run.Failure.Message);
+            }
+            else if (run.Failure is not null)
+            {
+                ExceptionDispatchInfo.Throw(run.Failure);
             }
 
             if (outcome.Termination == "normal" && !outcome.Completed)
@@ -120,15 +87,9 @@ internal static class TestWorker
             {
                 if (Directory.Exists(temporary))
                 {
-                    if (recoveryStarted == 0)
-                    {
-                        recoveryStarted = Stopwatch.GetTimestamp();
-                    }
-
-                    var remaining = grace - Stopwatch.GetElapsedTime(recoveryStarted);
                     var deletion = Task.Run(() => Directory.Delete(temporary, true), CancellationToken.None);
                     _ = deletion.ContinueWith(static task => _ = task.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-                    await deletion.WaitAsync(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero).ConfigureAwait(false);
+                    await deletion.WaitAsync(grace).ConfigureAwait(false);
                 }
             }
             catch (Exception ex) when (FileFailures.IsOutputFailure(ex) || ex is TimeoutException)
@@ -275,8 +236,8 @@ internal static class TestWorker
                         throw new InvalidDataException("Invalid Abort record.");
                     }
 
-                    // Main worker chooses timeout/cancellation independently of reported Abort.
-                    if (outcome.Termination is "notStarted" or "crash")
+                    // What else ended the case is the worker's to say, behind this (Run).
+                    if (outcome.Termination == "notStarted")
                     {
                         outcome.Termination = kind == 4 ? "requireAbort" : "abort";
                     }
@@ -330,35 +291,6 @@ internal static class TestWorker
                     throw new InvalidDataException("Unknown test frame kind.");
             }
         }
-    }
-
-    private static async Task<long> Drain(Stream input, string path, int remaining, TestBudget budget, CancellationToken cancellationToken)
-    {
-        await using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read, 4096, FileOptions.Asynchronous);
-        var buffer = new byte[8192];
-        long omitted = 0;
-        int read;
-        while ((read = await input.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) != 0)
-        {
-            var keep = budget.Bytes(Math.Min(read, remaining), true);
-            await output.WriteAsync(buffer.AsMemory(0, keep), cancellationToken).ConfigureAwait(false);
-            remaining -= keep;
-            omitted = checked(omitted + read - keep);
-        }
-
-        return omitted;
-    }
-
-    // A task that completes at the first failure of the tasks, and never when none fails.
-    private static Task Failure(params ReadOnlySpan<Task> tasks)
-    {
-        var failed = new TaskCompletionSource();
-        foreach (var task in tasks)
-        {
-            _ = task.ContinueWith(static (_, state) => ((TaskCompletionSource)state!).TrySetResult(), failed, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-        }
-
-        return failed.Task;
     }
 
     private static string Phase(int phase) => (TestRuntime.Phase)phase switch

@@ -63,14 +63,14 @@ public class Utf8DeclarationTest
         => this.BufferLengthsAreNotWritable(source, site);
 
     // SPEC 22.9.1 (R8-W2 b2-1's coverage F7, ctorx): Utf8Writer has no public constructor: its internal init, which Text.writer's bodies
-    // call (PublicBufferSignaturesBind's writer row), is no overload user code can apply, the record a library Type's internal init gives
-    // (WriteWindow's); before R8-W2 b2-1 Utf8Writer had no init, and the call was UnresolvedBinding_Kd.
+    // call (PublicBufferSignaturesBind's writer row), is inaccessible to user code (SPEC 6.3.2, 9.4.3; PLAN G4444), as a library Type's every
+    // internal init is (WriteWindow's).
     [Fact]
     public void TheAdaptersInternalInitIsUnreachable()
     {
         var c = MinimalEmissionTest.Analyze("var buffer = Text.heap(0)\nlet writer = Utf8Writer.init(null, null, .Heap)\n_ = writer.status()");
         Assert.Equal(
-            [(DiagnosticCode.NoApplicableOverload_Kd, "Utf8Writer.init(null, null, .Heap)")],
+            [(DiagnosticCode.InaccessibleBinding_Kd, "Utf8Writer.init")],
             c.Binding.Issues.Select(static x => (x.Code, x.Node.ToString())));
     }
 

@@ -41,7 +41,7 @@ public class DynamicArrayBorrowTest
         => ScalarEmissionTest.EmitFixture("DynamicArrayBorrowBounds" + name, "let values: Array<i32> = [42]\nlet item = values[" + index + "]@ref", string.Empty, 1, "Hello.kimi:2:12: abort KIMI_E_INDEX_BOUNDS: Index out of bounds\n");
 
     [Theory]
-    [InlineData("func make() -> Array<i32> => [1]\nlet item = make()[0]@ref\nlet n: i32 = item")]
+    [InlineData("func make() -> Array<i32> => [1]\nfunc same(x: ref/i32) -> ref{x}/i32 => x\nlet item = same(make()[0]@ref)\nlet n: i32 = item")]
     [InlineData("var values: Array<i32> = [1]\nlet item = values[(label index: do\n    values@uniq.clear()\n    exit to index 0\n)]@ref\nlet n: i32 = item")]
     [InlineData("var values: Array<i32> = [1]\nlet handle = values@uniq\nlet item = handle[0]@ref\nhandle@follow@uniq.clear()\nlet n: i32 = item")]
     public void RejectsExpiredAndConflictingDependencies(string source)

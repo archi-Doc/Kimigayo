@@ -73,9 +73,9 @@ internal sealed record SnapshotCheck(CheckDocument Document, string[] Targets, T
 }
 
 /// <summary>
-/// One project's state for a client that asks (SPEC 23.5): the Snapshot last taken from the disk, which is Current, the Snapshots that its window
+/// One project's state for a client that asks (SPEC 23.5): the Snapshot last taken, which is Current, the Snapshots that its window
 /// holds, and the results of their units. <see cref="Workspace"/> owns what an editor's server knows, open documents and what is watched; the two
-/// hold no fact in common. One thread at a time asks.
+/// share what one turn gives (<see cref="Workspace.Give"/>). One thread at a time asks.
 /// </summary>
 /// <param name="input">The project file, or the lone <c>.kimi</c> of an implicit project.</param>
 internal sealed class Session(SourceIdentity input)
@@ -98,25 +98,34 @@ internal sealed class Session(SourceIdentity input)
     /// <param name="state">Its state; null where the state does not speak of it.</param>
     /// <returns>Whether it surely does.</returns>
     public static bool Stands(SourceIdentity file, InputState? state)
-    {
-        var standing = DiskReader.Open(file.Value, static x => new FileStream(x, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), out var opened);
-        opened?.Dispose();
-        return standing.SameDocument(state);
-    }
+        => DiskReader.ReadShared(file.Value).SameDocument(state);
 
-    /// <summary>Reads every input anew from the disk and makes that state Current.</summary>
+    /// <summary>Reads every input anew and makes that state Current.</summary>
+    /// <param name="observe">Observes an input, an open document over its file (<see cref="EditorInputs.Read"/>); null for the disk.</param>
     /// <returns>Current: the kept Snapshot with these inputs, or a new one, in which an unchanged input keeps the state of the last Current.</returns>
-    public Snapshot Take()
+    public Snapshot Take(Func<InputKey, InputState>? observe = null)
     {
+        observe ??= DiskReader.Read;
         var last = this.current;
         var taken = Snapshot.Close(this.kimigayo, input, key =>
         {
-            var state = DiskReader.Read(key);
+            var state = observe(key);
             return last?.States.GetValueOrDefault(key) is { } before && before.SameIdentity(state) ? before : state;
         });
         this.current = this.KeptOr(taken);
         this.Forget();
         return this.current;
+    }
+
+    /// <summary>Takes the watch's results over, each that a kept Snapshot gives and for which none stands there: then its unit is not checked again (settled design 3.7). What it read
+    /// decides, never the Snapshot that it names, which may hold a text that no result has read (DECISIONS CS-M26).</summary>
+    /// <param name="results">The results of this project's units (<see cref="EditorState.Results"/>).</param>
+    public void TakeOver(IEnumerable<UnitResult> results)
+    {
+        foreach (var unit in results.Select(static x => x.Checked).Where(x => this.Kept.Any(y => y.Gives(x.Inputs) && this.Standing(y, x.Target, x.Mode, x.Debug) is null)))
+        {
+            this.Record(unit);
+        }
     }
 
     /// <summary>Makes a candidate: the Snapshot that the disk would give if it held a state's files with edits made to them. Nothing is written, and nothing is
@@ -274,41 +283,38 @@ internal sealed class Session(SourceIdentity input)
         return unit;
     }
 
-    /// <summary>Tells whether this machine runs the programs of a target, without a check.</summary>
+    /// <summary>Tells why the host does nothing with what is asked for (<see cref="ExecutionHost.Refusal"/>), without a check.</summary>
     /// <param name="snapshot">The Snapshot of the project.</param>
     /// <param name="target">The target.</param>
-    /// <returns>Whether it does; not where the project does not load.</returns>
-    public bool Runs(Snapshot snapshot, string target) => this.Load(target, new(snapshot.Read), out var project) is null && ExecutionHost.Runs(project!, target);
+    /// <param name="call">What is asked for.</param>
+    /// <returns>Why; null where it does something, and where the project does not load, which the check says.</returns>
+    public PreparationEnd? Refusal(Snapshot snapshot, string target, RunCall call) => this.Load(target, new(snapshot.Read), out var project) is null ? ExecutionHost.Refusal(project!, target, call) : null;
 
-    /// <summary>Checks the test unit of a target on a Snapshot, as <see cref="Check"/> does, and makes a program of it, which the host runs anywhere.</summary>
+    /// <summary>Checks the unit that a call needs of a target on a Snapshot, as <see cref="Check"/> does, and makes a program of it, which the host runs anywhere.</summary>
     /// <param name="snapshot">The Snapshot of the project.</param>
     /// <param name="target">The unit's target, or empty where none could be selected.</param>
     /// <param name="debug">The unit's <c>Debug</c> setting.</param>
-    /// <param name="choice">The cases that are wanted; where there is none, nothing is generated.</param>
+    /// <param name="call">What is asked for, which the host does not refuse (<see cref="Refusal"/>); where it takes no case, nothing is generated.</param>
     /// <param name="host">The server's host.</param>
     /// <param name="cancellationToken">Cancels it: a check that has ended keeps its result, and no folder stays.</param>
-    /// <returns>The program, or why there is none, and the unit's check; none where this host does not run the target, which is asked first.</returns>
-    public (Preparation Preparation, SnapshotCheck? Check) PrepareRun(Snapshot snapshot, string target, bool debug, TestChoice choice, ExecutionHost host, CancellationToken cancellationToken)
+    /// <returns>The program, or why there is none, and the unit's check.</returns>
+    public (Preparation Preparation, SnapshotCheck Check) PrepareRun(Snapshot snapshot, string target, bool debug, RunCall call, ExecutionHost host, CancellationToken cancellationToken)
     {
-        if (this.Load(target, new(snapshot.Read), out var project) is null && !ExecutionHost.Runs(project!, target))
-        {
-            return (new(PreparationEnd.NoHost), null);
-        }
-
-        var standing = this.Standing(snapshot, target, CheckMode.Test, debug);
+        _ = this.Load(target, new(snapshot.Read), out var project); // For what is told of it: where it does not load, the check says so.
+        var standing = this.Standing(snapshot, target, call.Mode, debug);
         if (standing is { Output.Accepted: false })
         {
             return (new(PreparationEnd.Rejected), this.Told(project, standing));
         }
 
         // An accepted unit whose result stands is checked once more: its compilation is gone.
-        var (unit, context) = this.Analyze(snapshot, target, CheckMode.Test, debug, cancellationToken);
+        var (unit, context) = this.Analyze(snapshot, target, call.Mode, debug, cancellationToken);
         if (standing is null)
         {
             this.Record(unit);
         }
 
-        return (unit.Output.Accepted ? host.Prepare(context, choice, cancellationToken) : new(PreparationEnd.Rejected), this.Told(project, unit));
+        return (unit.Output.Accepted ? host.Prepare(context, call, cancellationToken) : new(PreparationEnd.Rejected), this.Told(project, unit));
     }
 
     private static bool HasTestSources(Project? project) => project?.ProjectFile.TestSources.Length > 0;

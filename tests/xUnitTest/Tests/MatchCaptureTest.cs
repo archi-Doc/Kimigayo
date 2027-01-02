@@ -77,7 +77,7 @@ public class MatchCaptureTest
                 await process.WaitForExitAsync(CancellationToken.None);
             }
 
-            Directory.Delete(directory, true);
+            TestFolder.DeleteOnceLeft(directory);
         }
     }
 

@@ -44,10 +44,6 @@ public sealed partial class Binding
     // PlaceInitializerOrigins' walk, made once.
     private WrittenTypeWalk? writtenTypeWalk;
 
-    // SPEC 15.4.4, 15.8.2: the Origin of a body around it that `row`, a fit of a nested body, has at its shorter end; null for any other row.
-    private static BoundOrigin? InnerBoundEnd(in BindingObligation row)
-        => row is { Kind: BindingObligationKind.OriginOutlives, OnlyChecks: false, Longer: not null, Shorter: { } shorter, Body.IsBody: true } && row.Body != shorter.Body ? shorter : null;
-
     // SPEC 15.4.4, 15.3.6: `bound`, formed at `use`, as a bound of `variable`, an Origin that a local's declaration infers: recorded on its record,
     // never met, with `condition` clipped to the case of its binders (PairMask); HandOmittedBounds hands it to the Origin's region once both
     // of the local's declarations are resolved, where the declaration's one solver reads it by its row. A bound that the graph takes moves the Origin
@@ -144,10 +140,6 @@ public sealed partial class Binding
         public BoundOrigin Of(BoundOrigin atom) => binding.OmittedRegion(atom);
     }
 
-    // Whether `origin` is an Origin that `local`'s open initializer infers (OpenInitializer) at `use`, a variable no call opened.
-    private bool InitializerInfers(BoundOrigin origin, Koto use, VariableKoto local)
-        => origin is { Kind: OriginKind.Inference, Open: false } && ReferenceEquals(this.OpenInitializer(origin, use), local);
-
     // Whether an open initializer, whichever local's, infers `origin`, an Origin written in it (OpenInitializer at its own binder): it still gives it bounds.
     private bool InitializerForms(BoundOrigin origin)
         => origin is { Kind: OriginKind.Inference, Open: false, Binder: { } binder } && this.OpenInitializer(origin, binder) is not null;
@@ -174,23 +166,9 @@ public sealed partial class Binding
     // inference obligation is discharged, its resolution published as a region bound (kept as its producers read it at their uses: a fit's
     // bound, a reference's binding; the owner's O-385 (a): never read again here). The bounds recorded on it stay on its record until both
     // of the local's declarations are resolved (HandOmittedBounds); the declaration's rows over them join them at its block
-    // (RecordReplacedRows). `slot` is the local's next region slot (BindVariableCore). A body inside the initializer bounds an Origin by its rows
-    // over it, read first: each with what that body, by now bound and classified, publishes of its longer end (PublishedBound; SPEC 15.8.2;
-    // PLAN G2269), and leaves it as a row of the local's own body (BoundInitializerOrigin): that body's chains lead on from it through a `var` local's region, while the nested
-    // body's own row, which reads the region as its value, holds wherever they lead (15.6.5: PLAN G2841).
-    // `begin` is the obligations' count before the local's declaration bound: a set Type written in the initializer is bound
-    // with the declaration's sets (SPEC 15.4.4), before the initializer, and forms its published conditions there.
-    private BoundType ResolveInitializerOrigins(BoundType type, OriginDeclaration declaration, VariableKoto local, BindingScope scope, int begin, ref int slot)
+    // (RecordReplacedRows). `slot` is the local's next region slot (BindVariableCore).
+    private BoundType ResolveInitializerOrigins(BoundType type, OriginDeclaration declaration, VariableKoto local, BindingScope scope, ref int slot)
     {
-        for (var i = begin; i < this.obligations.Count; i++)
-        {
-            var row = this.obligations[i];
-            if (InnerBoundEnd(row) is { } omitted && this.InitializerInfers(omitted, row.Use, local) && this.PublishedBound(row) is { } published)
-            {
-                this.BoundInitializerOrigin(local, omitted, published, row.Use, row.Cases.Fixed, row.Own);
-            }
-        }
-
         // Every Origin is a region before any bound is handed, so that each end resolves to its region and no order decides anything.
         List<Koto>? failed = null;
         for (var i = this.obligations.Count - 1; i >= 0; i--)

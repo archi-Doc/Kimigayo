@@ -162,7 +162,7 @@ public sealed class RanCaseTest : IDisposable
         this.catalog = new();
         this.catalog.Cases.AddRange(session.Check(snapshot, TargetProfile.Windows.Target, CheckMode.Test, false, TestContext.Current.CancellationToken).Output.Tests!);
         this.catalog.Sites.AddRange([new(0, "main.kimi", 4, 5, "price == 180", false, default), new(1, "main.kimi", 7, 18, "true", false, default)]);
-        return new(snapshot, check.Document.Units[0], "2s");
+        return new(snapshot, check.Document.Units[0], new() { Timeout = "2s" });
     }
 
     private TestOutcome Outcome(int nth) => new(this.catalog!.Cases[nth], this.catalog);

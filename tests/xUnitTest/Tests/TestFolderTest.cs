@@ -80,6 +80,22 @@ public sealed class TestFolderTest : IDisposable
         Assert.True(Stopwatch.GetElapsedTime(start) < TestFolder.Bound / 2);
     }
 
+    // A file that somebody still reads is waited for, where Directory.Delete fails: an ended server's check, which nobody awaits, reads on.
+    [Fact]
+    public void AFileThatIsStillReadIsWaitedFor()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Elsewhere a file that is read can be deleted.");
+        using var read = new FileStream(this.executable, FileMode.Open, FileAccess.Read, FileShare.Read);
+        Assert.Throws<IOException>(() => Directory.Delete(this.folder, true));
+        new Thread(() =>
+        {
+            Thread.Sleep(50);
+            read.Dispose();
+        }).Start(); // A thread of its own: the pool's may all be taken for longer than the bound.
+        TestFolder.DeleteOnceLeft(this.folder);
+        Assert.False(Directory.Exists(this.folder));
+    }
+
     [DllImport("kernel32.dll", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern nint LoadLibraryExW(string path, nint file, uint flags);

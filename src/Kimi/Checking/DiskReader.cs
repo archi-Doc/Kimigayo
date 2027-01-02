@@ -60,7 +60,13 @@ internal static class DiskReader
     /// <param name="key">The input.</param>
     /// <returns>The state.</returns>
     public static InputState Read(InputKey key)
-        => key.Kind == InputKind.File ? ReadFile(key.Identity.Value) : ReadListing(key.Identity.Value, key.Pattern);
+        => key.Kind == InputKind.File ? ReadFile(key.Identity.Value, static x => new FileStream(x, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.SequentialScan)) : ReadListing(key.Identity.Value, key.Pattern);
+
+    /// <summary>Observes the file of an open document, shared with whoever writes: an editor saves it at any moment, which no reading may refuse.</summary>
+    /// <param name="path">The path.</param>
+    /// <returns>The state.</returns>
+    public static InputState ReadShared(string path)
+        => ReadFile(path, static x => new FileStream(x, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.SequentialScan));
 
     /// <summary>Observes a file and leaves it open. The state of a file is formed here alone.</summary>
     /// <param name="path">The path.</param>
@@ -132,26 +138,9 @@ internal static class DiskReader
         }
     }
 
-    /// <summary>Reads whether a file begins with a UTF-8 BOM.</summary>
-    /// <param name="path">The path.</param>
-    /// <returns>The flag; false when the file is absent or unreadable.</returns>
-    public static bool HasBom(string path)
+    private static InputState ReadFile(string path, Func<string, FileStream> open)
     {
-        try
-        {
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.None);
-            Span<byte> head = stackalloc byte[3];
-            return stream.ReadAtLeast(head, 3, false) == 3 && head.SequenceEqual("﻿"u8);
-        }
-        catch (Exception ex) when (CheckInputSource.IsReadFailure(ex))
-        {
-            return false;
-        }
-    }
-
-    private static InputState ReadFile(string path)
-    {
-        var state = Open(path, static x => new FileStream(x, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.SequentialScan), out var file);
+        var state = Open(path, open, out var file);
         file?.Dispose();
         return state;
     }

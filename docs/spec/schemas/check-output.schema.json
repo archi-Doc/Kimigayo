@@ -94,7 +94,7 @@
       "additionalProperties": false,
       "properties": {
         "name": { "type": "string" },
-        "kind": { "enum": ["Number", "Enumeration", "Boolean", "Text", "Requirement", "Origin"] },
+        "kind": { "enum": ["Number", "Enumeration", "Boolean", "Text", "Requirement", "Origin", "Declaration"], "description": "Declaration: the declaration that the failed requirement asks for, as source text without its body; it is never shortened and may have several lines. An associated Type of Self in it has no Type yet." },
         "value": { "type": "string" },
         "origin": { "enum": ["expression", "borrow", "omitted", "closure"], "description": "Present exactly when kind is Origin, whose value names a fixed or finite Origin. expression: an Origin expression as written in a signature; borrow: the source text of a Borrow or capture item; omitted: the Type occurrence or pair binder declaration of an unnamed Origin; closure: a Closure's call receiver or inferred call result." },
         "elided": { "type": "boolean", "description": "True when the value was shortened for display." }
