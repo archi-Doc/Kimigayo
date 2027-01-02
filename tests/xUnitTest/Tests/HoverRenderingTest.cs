@@ -92,7 +92,7 @@ public sealed class HoverRenderingTest
         var deep = HoverRenderer.Render(Info(new string('>', 80) + " text"), true, HoverPlacement.Canonical);
         Assert.Contains("struct Sample", deep.Body);
         Assert.Contains("Documentation stopped: depth limit", deep.Body);
-        var large = Info("Unused.") with { Effects = new string('x', HoverLimits.Output) };
+        var large = Info("Unused.") with { Bound = new(new string('x', HoverLimits.Output), "Requirement", "Reader.read", true, []) };
         var rejected = HoverRenderer.Render(large, true, HoverPlacement.Canonical);
         Assert.Null(rejected.Body);
         Assert.NotNull(rejected.Reason);

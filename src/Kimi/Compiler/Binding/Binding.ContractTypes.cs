@@ -27,11 +27,14 @@ public sealed partial class Binding
     // normalizingAssociated's set fixed, so each distinct part is rewritten once per query; the held Type and a length's values continue
     // the query (ContractPart). The set changes only by a push after a part's components are rewritten, popped before that part returns,
     // and what runs under the push enters ContractType afresh: a nested query (the inner entry) in its own frame. Keyed without the guard
-    // set (R7-C2e2 e2-5b), so a requirement's evidence (BeginEvidence) keeps an entry in its evidence query's frame (evidenceQuery, the base) where its formation made no unkeyed read (unkeyedReads), and any other in its call's frame; a
-    // read looks in the base first, then in the call's own frame (TypeMemo's base read). This rests on the table's contract (DECISIONS BU-285), not on
-    // equality with a recomputation: the evidence's entry answers every call of its evidence, and an entry kept for its call answers that
-    // call. A hit on an entry an evidence kept for its call counts as an unkeyed read, as its formation did, so an image formed over it is
-    // kept for its call too (CC-53 B1). A hit on one it kept for itself is that evidence's read (evidenceReads). A run of the associated
+    // set (R7-C2e2 e2-5b), so an entry is kept in the base (ContractQuery.Kept) only where its formation read nothing that can differ between the queries that read the base, and any other in
+    // its query's own frame; a read looks in the base first, then in the own frame (TypeMemo's base read). The base is the frame of the evidence in progress (BeginEvidence: evidenceQuery),
+    // whose every call reads it and which asks unkeyedReads. Where none is open, each nested query directly under the outermost call begins one and ends it, for itself and the queries
+    // under it (PLAN G4422): what one has formed the next reads, or n bindings that each name the one before twice are formed 2^n times. Those queries have one scope, Self and flag, and
+    // ContractTypeCore alone begins them, so no state that a caller sets differs between them, and this base asks guardHits alone. This rests on the table's contract (DECISIONS BU-285), not on
+    // equality with a recomputation: the base's entry answers every query that reads it, and an entry kept for its query answers that
+    // query. A hit on an entry kept for its query beside a base counts as its formation's read did, so an image formed over it is
+    // kept for its query too (CC-53 B1). A hit on one an evidence kept for itself is that evidence's read (evidenceReads). A run of the associated
     // inference keeps no images of its own: each of its answers is Provisional (AssociatedEvidencePending).
     private readonly TypeMemo<(BoundType Part, BindingScope Scope, BoundType? Self, bool Normalize), (BoundType Image, Completion Completion)> contractParts = new();
 
@@ -49,12 +52,17 @@ public sealed partial class Binding
     // read (BeginFormation) included. Written only by ConditionalConformances' brackets.
     private uint evidenceQuery;
 
-    // The reads a formation made that the evidence query's key does not carry (design R3.1.1, R3.1.4): a guard hit (ContractTypeCore's
+    // The reads a formation made that contractParts' key does not carry and that can differ between the calls of one evidence (design R3.1.1, R3.1.4): a guard hit (ContractTypeCore's
     // normalizingAssociated arm), every hit on an open obligation, held or not (OpenObligation, ReadOpen: HeldPending tests the
     // innermost evidence, which can begin inside the formation; CC-77 P1), the body's binding (ReadBodyBinding) and a projection not yet
     // inferred (ProjectionSpecification). An entry whose formation raised none is the same under every guard set and in every call of
-    // its evidence; any other keeps its call's query. Only ever raised: a store compares it before and after a formation.
+    // its evidence; any other keeps its own query. Only ever raised: a store compares it before and after a formation.
     private int unkeyedReads;
+
+    // The guard's hits among them, and the hits on an entry that one of them kept for its query outside every evidence (ContractPart). The guard's set is the only one of those states that
+    // differs between the nested queries of one outermost call (PLAN G4422): an obligation, an evaluation of the inference, a binding being formed or the body's binding that one of them
+    // meets open stands open around the call, and what a query's own question opens is closed when it is answered. Only ever raised, as unkeyedReads is.
+    private int guardHits;
 
     // The reads a formation made that are the same throughout the evidence in progress but can differ in another (R7-C2e2 e2-5b 3b3a-2,
     // CC-77 P1): an obligation it opened (OpenObligation's open arm) and an entry that evidence kept (a contractParts entry stamped with
@@ -204,10 +212,11 @@ public sealed partial class Binding
     // ContractType's answer with its Completion (W4, ContractSolver's): Complete for its own image, else ContractTypeCore's.
     // The outer entry: a query of its own over the given inputs.
     private (BoundType Image, Completion Completion) ContractTypeAnswer(BoundType type, BindingScope scope, BoundType? self = null, bool normalize = true)
-        => this.ContractTypeAnswer(type, new ContractQuery(scope, self, normalize, 0));
+        => this.ContractTypeAnswer(type, new ContractQuery(scope, self, normalize, 0, this.evidenceQuery));
 
     // The inner entry: a nested query with `running`'s fixed inputs, its own contractParts frame begun here and ended in its finally
-    // (the calls under ContractTypeCore's guard push, whose scope, Self and normalize are their query's).
+    // (the calls under ContractTypeCore's guard push, whose scope, Self and normalize are their query's). The first one under a call that has
+    // no base begins one below it, for itself and the queries under it.
     // In the view of a key each Type is settled (KeyScope), a question's as a condition's.
     private (BoundType Image, Completion Completion) ContractTypeAnswer(BoundType type, in ContractQuery running)
     {
@@ -217,14 +226,19 @@ public sealed partial class Binding
             return (key ? this.types.Settled(type) : type, Completion.Complete);
         }
 
+        var kept = running is { Parts: not 0, Kept: 0 } ? this.contractParts.Begin(this.storageVersion) : 0;
         var query = this.contractParts.Begin(this.storageVersion);
         try
         {
-            return this.ContractTypeCore(type, running with { Parts = query });
+            return this.ContractTypeCore(type, running with { Parts = query, Kept = kept != 0 ? kept : running.Kept });
         }
         finally
         {
             this.contractParts.End(query);
+            if (kept != 0)
+            {
+                this.contractParts.End(kept);
+            }
         }
     }
 
@@ -301,15 +315,16 @@ public sealed partial class Binding
         }
 
         var key = (type, q.Scope, q.Self, q.Normalize);
-        if (!this.contractParts.TryGet(key, q.Parts, this.evidenceQuery, out var answer, out var stamp))
+        ref var moved = ref (this.evidenceQuery != 0 ? ref this.unkeyedReads : ref this.guardHits); // what can differ between the queries that read the base
+        if (!this.contractParts.TryGet(key, q.Parts, q.Kept, out var answer, out var stamp))
         {
-            var reads = this.unkeyedReads;
+            var reads = moved;
             answer = this.ContractTypeCore(type, in q);
-            this.contractParts.Set(key, this.evidenceQuery != 0 && reads == this.unkeyedReads ? this.evidenceQuery : q.Parts, answer);
+            this.contractParts.Set(key, q.Kept != 0 && reads == moved ? q.Kept : q.Parts, answer);
         }
-        else if (this.evidenceQuery != 0 && stamp == q.Parts)
+        else if (q.Kept != 0 && stamp == q.Parts)
         {
-            this.unkeyedReads++; // An entry the evidence kept for its call: its formation's unkeyed read.
+            moved++; // An entry kept for its query alone: what its formation read.
         }
         else if (stamp == this.evidenceQuery)
         {
@@ -385,6 +400,7 @@ public sealed partial class Binding
             if (!this.normalizingAssociated.Add((result, q.Scope)))
             {
                 this.unkeyedReads++; // The guard's hit: the image reads the set, which no key carries.
+                this.guardHits++;
                 return (result, completion);
             }
 
@@ -495,8 +511,9 @@ public sealed partial class Binding
     }
 
     // A query of ContractType (DECISIONS BU-64): the fixed inputs it carries (the scope, Self and normalize flag;
-    // normalizingAssociated's set is fixed through it as contractParts' comment states) and its contractParts frame (Parts). Created only
+    // normalizingAssociated's set is fixed through it as contractParts' comment states), its contractParts frame (Parts) and the base
+    // (Kept, 0: none; the evidence's, which is one throughout a call, since each bracket inside it restores evidenceQuery). Created only
     // by ContractTypeAnswer's entries: the outer one gives the inputs, the inner one begins Parts for each query, its own or a nested one
     // under the guard push; the walk below passes it unchanged by `in`, the held Type and a length's values included (continue).
-    private readonly record struct ContractQuery(BindingScope Scope, BoundType? Self, bool Normalize, uint Parts);
+    private readonly record struct ContractQuery(BindingScope Scope, BoundType? Self, bool Normalize, uint Parts, uint Kept);
 }

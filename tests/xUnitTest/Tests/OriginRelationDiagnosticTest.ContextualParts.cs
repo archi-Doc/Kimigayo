@@ -245,7 +245,7 @@ public partial class OriginRelationDiagnosticTest
         => AssertRecords(form, body, records, null);
 
     // Probes 2 and 3 (d3 §4.9): j02 wraps put2's position in E's Type argument (as j01n does k's) and errs at the argument (dev accepts it);
-    // a Case construction's payload Type that another payload instantiates must be well-formed (cx2 errs at `.None`, dev accepts it), while
+    // a Case construction's payload Type that another payload instantiates must be well-formed (cx2), while
     // cx1's slot `s` takes the meet of its upper bounds, the third payload's well-formedness among them (SPEC 15.3.6), so cx1 is valid, as
     // are cx5 (whose clause `a outlives s` holds by that meet), its call analogue cxc and cxc's concrete twin cxc2 (probe 4);
     // t7c_ok's clause follows from k's premise; fn0's Origins without evidence are local regions; dl1's contextual payload supplies two
@@ -258,10 +258,11 @@ public partial class OriginRelationDiagnosticTest
     // `.None` as the named calls do: the layer `ref{static}/T` around the slot is the construction's, judged with T's stored
     // Origins (DECISIONS BU-99, R1; a soundness move from their former acceptance, the Case's own derivation removed, DECISIONS
     // R7-M132 j). O-757 C1 (o757 ruling 9.1, group A, counted by code; SPEC 15.3.2, 15.3.3): the payload `Option<ref{static}/T>`
-    // publishes `T outlives static` as the enum's formation, so cx2, cx2q, cx2e, cx2c, c3a, c3m, wf and wt also record it where the
+    // publishes `T outlives static` as the enum's formation, so cx2q, cx2e, cx2c, c3a, c3m, wf and wt also record it where the
     // enum's Type is formed (the written Type, the construction or, for mkw's result, the input that gives T's Origin), beside `.None`'s record. c3m has none at
     // `.None`: the part waits, so T's Origin is a region of the call (15.3.6), which its layer `ref{static}/T` bounds from below; `static` alone is one, and `q` does not
-    // outlive it: one failure, recorded at the input (23.1.2; DECISIONS Q13, rule W; PLAN G4065).
+    // outlive it: one failure, recorded at the input (23.1.2; DECISIONS Q13, rule W; PLAN G4065). cx2 is c3m's Case: with no written or expected Type T's Origin is a
+    // region of the construction as of a call (R7-M957, Q-1976), so what `.None` and W's formation ask is the one failure at `short@ref`.
     [Theory]
     [InlineData("j02", EmptyStruct + "func put8 {origin a, origin b} (slot: uniq/ref{a}/i32, v: ref{b}/i32, w: E<Option<ref{a}/ref{b}/i32>>)\n    slot@follow = v\n" + ShortBody + "    put8(p, sr, E.init())\n    return 0\n", "UnsatisfiedOriginRelation_Kd E.init()", null)]
     [InlineData("j02_ok", EmptyStruct + "func put8 {origin a, origin b} (slot: uniq/ref{a}/i32, v: ref{b}/i32, w: E<Option<ref{a}/ref{b}/i32>>)\n    slot@follow = v\n" + LongBody + "    put8(p, v, E.init())\n    return 0\n", "", null)]
@@ -271,7 +272,7 @@ public partial class OriginRelationDiagnosticTest
     [InlineData("cx5", "enum W3 {origin a, origin s}\n    a outlives s\n    Make(ref{a}/i32, ref{s}/i32, Option<ref{s}/ref{a}/i32>)\n    Empty\nfunc ok(p: ref/i32) -> i32\n    let short = 2\n    let w = W3.Make(short@ref, p, .None)\n    return 0\n", "", null)]
     [InlineData("cxc", "func mk<T> {origin s} (t: T, x: ref{s}/i32, w: Option<ref{s}/T>) -> i32\n    return 0\nfunc ok(p: ref/i32) -> i32\n    let short = 2\n    return mk(short@ref, p, .None)\n", "", null)]
     [InlineData("cxc2", "func mk {origin a, origin s} (t: ref{a}/i32, x: ref{s}/i32, w: Option<ref{s}/ref{a}/i32>) -> i32\n    return 0\nfunc ok(p: ref/i32) -> i32\n    let short = 2\n    return mk(short@ref, p, .None)\n", "", null)]
-    [InlineData("cx2", "enum W<T>\n    Make(T, Option<ref{static}/T>)\n    Empty\nfunc bad() -> i32\n    let short = 2\n    let w = W.Make(short@ref, .None)\n    return 0\n", "UnsatisfiedOriginRelation_Kd .None; UnsatisfiedOriginRelation_Kd W.Make(short@ref, .None)", null)]
+    [InlineData("cx2", "enum W<T>\n    Make(T, Option<ref{static}/T>)\n    Empty\nfunc bad() -> i32\n    let short = 2\n    let w = W.Make(short@ref, .None)\n    return 0\n", "UnsatisfiedOriginRelation_Kd short@ref", null)]
     [InlineData("cx2_ok", "enum W<T>\n    Make(T, Option<ref{static}/T>)\n    Empty\nfunc ok(p: ref/i32) -> i32\n    p outlives static\n    let w = W.Make(p, .None)\n    return 0\n", "", null)]
     [InlineData("c3q", "enum W<T>\n    Make(T, Option<ref{static}/T>)\n    Empty\nfunc bad(q: ref/i32) -> i32\n    let w = W<ref{q}/i32>.Make(q, .None)\n    return 0\n", "UnprovenOriginRelation_Kd .None; UnprovenOriginRelation_Kd W<ref{q}/i32>", null)]
     [InlineData("c3q_ok", "enum W<T>\n    Make(T, Option<ref{static}/T>)\n    Empty\nfunc ok(q: ref/i32) -> i32\n    q outlives static\n    let w = W<ref{q}/i32>.Make(q, .None)\n    return 0\n", "", null)]

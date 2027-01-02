@@ -400,12 +400,14 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
     // NoApplicableOverload_Kd. Normalizing or storing an instance whose Field projects through it ends; the growing forms overflowed the stack before (ContractTypeCore at the call, KeptType in the MIR).
     // A Field whose projection names no Type does not substitute (null), so the instance's storage is Rejected, a dependent of the
     // specification's record (SPEC 23.1.2, DECISIONS BU-38): the analysis, and on sel the collector, add no record (before, sel's `check`
-    // added CheckFaulted_Kd, "Layout has no row for the Type Item").
+    // added CheckFaulted_Kd, "Layout has no row for the Type Item"). PLAN G4422: so it is where another binding asks the same parts before and after the one that uses itself.
     [Theory]
     [InlineData("struct A\n    Self is HasItem\n    associate HasItem.Item is A.Item\n", "A")]
     [InlineData("struct A\n    Self is HasItem\n    associate HasItem.Item is B.Item\nstruct B\n    Self is HasItem\n    associate HasItem.Item is A.Item\n", "A")]
     [InlineData("struct G<T>\n    Self is HasItem\n    associate HasItem.Item is G<G<T>>.Item\n", "G<i32>")]
     [InlineData("struct A<T>\n    Self is HasItem\n    associate HasItem.Item is B<A<T>>.Item\nstruct B<T>\n    Self is HasItem\n    associate HasItem.Item is A<T>.Item\n", "A<i32>")]
+    [InlineData("struct G<T>\n    Self is HasItem\n    associate HasItem.Item is G<G<T>>.Item\nstruct W<T>\n    Self is HasItem\n    associate HasItem.Item is (G<T>.Item, G<G<T>>.Item, G<T>.Item)\n", "W<i32>")]
+    [InlineData("struct A\n    Self is HasItem\n    associate HasItem.Item is (B.Item, i32)\nstruct B\n    Self is HasItem\n    associate HasItem.Item is (A.Item, bool)\nstruct W<T>\n    Self is HasItem\n    associate HasItem.Item is (B.Item, A.Item, B.Item)\n", "W<W<i32>>")]
     public void ABindingThatUsesItselfNamesNoType(string declarations, string subject)
     {
         var source = "contract HasItem\n    associate Item\nstruct HA<S is HasItem>\n    var x: S.Item\n" +

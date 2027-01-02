@@ -6436,6 +6436,7 @@ public sealed partial class Binding
         if (this.Region(target) is { OnlyChecked: false } row)
         {
             row.OnlyChecked = true;
+            this.leftRows.Clear(); // IsVacant reads the flag, which moves no version.
             foreach (var entry in row.Published)
             {
                 this.MarkChecked(entry.Origin);

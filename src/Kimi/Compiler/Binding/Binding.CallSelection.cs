@@ -289,8 +289,8 @@ public sealed partial class Binding
     // judges it (NamedCandidates, RentEvaluation, BindExplicitArguments, SelectAt), as a query that publishes nothing (BeginSelectionQuery;
     // Binding.ArgumentKinds.Checked). It reads what the argument probe published: the callee's group, a member's selection, the prepared
     // arguments, the explicit arguments' bound Types. The shape contracts are the publishing call's (BindCallCore): a correlation failure is
-    // the nested call's own error. Selected: kept, with whether its winner returns an owner value. NoneApplicable or Ambiguous: the check
-    // fails. Unproven (Rd6'): where every Pending candidate is unproven only by an Unknown premise, the candidates compared as though
+    // the nested call's own error. Selected: kept, with the Type that its winner returns and whether that is an owner value. Outside the
+    // view the winner has left it, as a selected call's does (FixesOutsideView), and one that does not stand there fails, as NoneApplicable and Ambiguous do. Unproven (Rd6'): where every Pending candidate is unproven only by an Unknown premise, the candidates compared as though
     // applicable (PremisedBest): kept with the strictly best one's result, or Ambiguous with none; any other Pending candidate (BU-86's
     // environment result, an open signature) keeps it unranked (O-335 (a): never Pending). A failed declaration or signature is the nested
     // call's own error, and a callee that names no function group or explicit arguments the probe failed are a failed part, never queried: kept.
@@ -340,8 +340,14 @@ public sealed partial class Binding
                 kind = winner < 0 ? CallSelection.Ambiguous : CallSelection.Selected;
             }
 
-            return kind is CallSelection.NoneApplicable or CallSelection.Ambiguous ? new(kind, default)
-                : new(null, kind == CallSelection.Selected && winner >= 0 ? this.OwnerResultAt(evaluation, winner) : null);
+            var selected = kind == CallSelection.Selected && winner >= 0;
+            if (kind is CallSelection.NoneApplicable or CallSelection.Ambiguous || (selected && !scope.ReadsNoOrigin && !this.FixesOutsideView(ref evaluation, winner)))
+            {
+                return new(selected ? CallSelection.NoneApplicable : kind, default);
+            }
+
+            var result = selected ? this.ResultAt(evaluation, winner) : null;
+            return new(null, selected ? result is null || OwnerResult(result) : null) { Result = result };
         }
         finally
         {
@@ -350,14 +356,12 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 3.4.1, 10.2.2 item 2: whether a candidate's result, substituted by its solution, is an owner value (OwnerResult); a bare slot
-    // still unbound counts as one (its value is what U fills).
-    private bool OwnerResultAt(in CallEvaluation evaluation, int index)
+    // A candidate's result by its solution, as declared where a slot in it is still unbound: a bare one counts as an owner value (SPEC 3.4.1, 10.2.2 item 2; its value is what U fills).
+    private BoundType? ResultAt(in CallEvaluation evaluation, int index)
     {
         ref readonly var row = ref evaluation.Evaluated[index];
         var function = (FunctionKoto)row.Symbol!.Declaration;
-        var pattern = this.ResultPattern(function);
-        return pattern is null || OwnerResult(this.Solution(evaluation, index, function, row.DeclaringType).Type(pattern) ?? pattern);
+        return this.ResultPattern(function) is { } pattern ? this.Solution(evaluation, index, function, row.DeclaringType).Type(pattern) ?? pattern : null;
     }
 
     // SPEC 10.1, 15.4.4: evaluates every candidate. A fit there is pure (FitOrigin): a candidate that is not selected bounds no

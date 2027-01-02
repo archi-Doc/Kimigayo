@@ -18,7 +18,7 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
     private readonly Dictionary<Koto, HoverDeclaration> declarations = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<Koto, HoverInfo?> descriptions = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<Koto, List<DocumentationComment>> comments = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<Koto, List<HoverOrigin>> origins = new(ReferenceEqualityComparer.Instance);
+    private readonly WrittenNames written = new(query);
     private readonly Dictionary<Kotonoha, HoverPlacement> placements = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<(BoundType Type, BindingScope Scope), ConstraintProof> copies = new();
     private readonly Dictionary<BoundType, HoverDeclaration> builtinTypes = new(ReferenceEqualityComparer.Instance);
@@ -30,21 +30,52 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
     private readonly HashSet<string> documentationErrorSources = new(SourceIdentity.PathComparer);
     private readonly List<EffectHover> legacyEffects = [];
     private readonly Dictionary<(string Operation, bool Full), HoverInfo> operations = new();
-    private readonly HoverBudget budget = new(maximumWork: 4 * HoverLimits.Work);
+    private HoverBudget budget = new(maximumWork: 4 * HoverLimits.Work);
 
-    internal static HoverSnapshot Create(Compilation compilation)
+    internal WrittenNames Written => this.written;
+
+    internal static HoverSnapshot Create(Compilation compilation) => AtSite(compilation, () => Open(compilation.Semantics).Build());
+
+    /// <summary>The builder of a checked program, kept with its analysis for questions about one Name each (<see cref="Ask(WrittenName)"/>).</summary>
+    /// <param name="compilation">The checked program.</param>
+    /// <returns>The builder.</returns>
+    internal static HoverBuilder Open(Compilation compilation) => AtSite(compilation, () =>
     {
-        if (compilation.HoverFailure is { } failure)
+        var builder = Open(compilation.Semantics);
+        _ = builder.written.Names; // They are formed here, at the site, since only a question asks for them.
+        return builder;
+    });
+
+    // What a written Name means, with Hover's facts, or null and why. Each question has its own limits, so that one that passes them takes no other answer away.
+    internal (NameState State, HoverInfo? Info) Ask(WrittenName name) => this.Answer(name.State, () => this.Meaning(name));
+
+    // The same of a declaration by its number, also of one that no Name declares, such as the `init` of a struct that writes none.
+    internal (NameState State, HoverInfo? Info) Ask(int declaration) => this.Answer(NameState.Declares, () => this.Declared(declaration, null));
+
+    private static HoverBuilder Open(SemanticQuery query)
+    {
+        if (query.Compilation.HoverFailure is { } failure)
         {
             throw new InvalidOperationException(failure);
         }
 
+        var builder = new HoverBuilder(query);
+        builder.ReadDocuments();
+        return builder;
+    }
+
+    // A written callee shows its call, but one in a group itself; any other Name the path that it ends.
+    private static Koto SyntaxOf(Koto name)
+        => WrittenNames.Effective(name) is var path && WrittenNames.CallOf(path) is { } call && ReferenceEquals(call.Method, path) ? call : path;
+
+    private static T AtSite<T>(Compilation compilation, Func<T> read)
+    {
         // PLAN G651 U2b R5 (C-R3): the one editor entry to Binding's after-pass readers is a body site whose marks are dropped (a query
         // follows publication, SPEC 23.4).
         var site = compilation.Types.OpenBodySite(default);
         try
         {
-            return new HoverBuilder(compilation.Semantics).Build();
+            return read();
         }
         finally
         {
@@ -52,7 +83,20 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
         }
     }
 
-    private HoverSnapshot Build()
+    private (NameState State, HoverInfo? Info) Answer(NameState state, Func<HoverInfo?> read)
+    {
+        this.budget = new(maximumWork: 4 * HoverLimits.Work);
+        try
+        {
+            return (state, AtSite(query.Compilation, read));
+        }
+        catch (Exception ex) when (HoverLimits.OptionalHoverFailure(ex))
+        {
+            return (NameState.Limit, null);
+        }
+    }
+
+    private void ReadDocuments()
     {
         var compilation = query.Compilation;
         foreach (var failedSource in compilation.DocumentationFailureSources)
@@ -116,47 +160,30 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
                 }
             }
         }
+    }
 
-        foreach (var anchor in compilation.HoverAnchors)
-        {
-            if (IsDeclaration(anchor.Syntax))
-            {
-                var declaration = this.Canonical(anchor.Syntax);
-                if (!this.origins.TryGetValue(declaration, out var list))
-                {
-                    this.origins.Add(declaration, list = []);
-                }
-
-                list.Add(this.Origin(anchor.Syntax.CodeContext.SourceModule, anchor.Source, anchor.Token));
-            }
-        }
-
+    private HoverSnapshot Build()
+    {
         // Explicit parser positions own their tokens. References supply names; selected direct calls augment those names.
-        foreach (var anchor in compilation.HoverAnchors)
+        foreach (var anchor in query.Compilation.HoverAnchors)
         {
-            this.Add(anchor.Source, anchor.Token, Effective(anchor.Syntax), anchor.Syntax is ConversionKoto ? 4 : 2);
+            // An associated Type is described at its Name's own node.
+            if (anchor.Role == Compilation.HoverToken.Own && anchor.Syntax is not (IsKoto or SyntaxFormKoto { Akind: KotoKind.AssociatedType }))
+            {
+                this.Add(anchor.Source, anchor.Token, WrittenNames.Effective(anchor.Syntax), anchor.Syntax is ConversionKoto ? 4 : 2);
+            }
         }
 
         this.IndexVariables();
 
         var nodes = query.BoundNodes;
-        for (var n = 0; n < nodes.Count; n++)
+        for (var i = 0; i < nodes.Count; i++)
         {
-            var node = nodes[n];
-            if (node.CodeContext.SourceDocument is not { } source || !this.documents.ContainsKey(source))
+            // A Name owns no token of the parser's but a callee's and an expression's. Here Hover is silent where a question has an answer: at `base`, and where the
+            // Name's syntax alone says nothing (Meaning instead of Describe would speak).
+            if (SyntaxOf(nodes[i]) is var syntax && (syntax is InvocationKoto || nodes[i] is IdentifierNameKoto and not BaseReferenceKoto) && WrittenNames.TokenOf(nodes[i]) is { } name)
             {
-                continue;
-            }
-
-            // A synthesized call names no token: a pinned call (a range's, a formatting write's) has no Method, and an unpinned one's (a
-            // loop's entry and step) spans its consumer, which owns no hover of its own.
-            if (node is IdentifierNameKoto identifier && Written(source, identifier))
-            {
-                this.Add(source, node.Span, Effective(node), 1);
-            }
-            else if (node is InvocationKoto call && Name(call.Method) is { } name && (name is not IdentifierNameKoto named || Written(source, named)))
-            {
-                this.Add(source, name.Span, call, 3);
+                this.Add(name.Source, name.Span, syntax, syntax is InvocationKoto ? 3 : 1);
             }
         }
 
@@ -194,35 +221,69 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
         return new(this.legacyEffects.ToArray()) { Documents = result };
     }
 
+    // By its syntax, as Hover shows it; a variable where it is declared, one of several functions, and what Hover has no words for by the declaration.
+    private HoverInfo? Meaning(WrittenName name)
+    {
+        var byDeclaration = name.State == NameState.OneOf ||
+            (name.State == NameState.Declares && this.written.SourceOf(name.Names).Symbol is { Kind: BindingSymbolKind.Local or BindingSymbolKind.Parameter });
+        var syntax = name.Node is { } node && !byDeclaration ? SyntaxOf(node) : null;
+        return (syntax is null ? null : this.Described(syntax)) ?? (name.Names < 0 ? null : this.Declared(name.Names, syntax));
+    }
+
+    private HoverInfo? Described(Koto syntax)
+    {
+        if (!this.descriptions.TryGetValue(syntax, out var info))
+        {
+            info = this.Describe(syntax);
+            this.descriptions.Add(syntax, info);
+        }
+
+        return info;
+    }
+
+    // A declaration by itself. What Hover has no words for has its kind, its Name or header, its places, and its Type where it has one: a variable's at `use`, since a
+    // captured one is a reference in the body of its closure, and a pattern's one in its guard.
+    private HoverInfo Declared(int number, Koto? use)
+    {
+        var row = this.written.Declarations[number];
+        var (declaration, symbol) = this.written.SourceOf(number);
+        var isVariable = symbol is { Kind: BindingSymbolKind.Local or BindingSymbolKind.Parameter };
+        var type = (isVariable && use is not null ? query.TypeOf(use) : null) ?? symbol?.Type;
+        if (isVariable && type is not null && this.Variable(symbol!, type, use ?? declaration) is { } variable)
+        {
+            return variable;
+        }
+
+        var name = row.Word ?? (row.Places is [var place, ..] ? declaration.CodeContext.SourceDocument!.SourceText.Substring(place.Name.Start, place.Name.Length) : row.Module);
+        (string Kind, string Header)? words = symbol switch
+        {
+            null => declaration switch
+            {
+                LabeledKoto => ("Label", "label " + name),
+                FunctionKoto => ("Parameter", name),
+                _ => ("Origin", "origin " + name),
+            },
+            { Declaration: GroupKoto group } => group.IsRoot ? ("Module", "module " + name) : ("Group", Header(group)),
+            { Kind: BindingSymbolKind.Local or BindingSymbolKind.Parameter } => (symbol.Kind == BindingSymbolKind.Local ? "Variable" : "Parameter", type is null ? name : name + ": " + this.TypeName(type)),
+            { Kind: BindingSymbolKind.SemanticsParameter } => ("Semantics parameter", Header(declaration)),
+            { Kind: BindingSymbolKind.LengthParameter } => ("Length parameter", Header(declaration)),
+            { Kind: BindingSymbolKind.EnumCase } => ("Case", Header(declaration)),
+            _ => null,
+        };
+        if (words is not { } said)
+        {
+            return this.Described(declaration) ?? new([this.Declaration(declaration)]);
+        }
+
+        HoverDeclaration declared = new(said.Kind, this.Owner(declaration), said.Header, [.. row.Places.Select(x => new HoverOrigin(row.Module, x.Document.Value, x.Name))], []);
+        return type is null ? new([declared]) : new([declared], this.TypeName(type), this.Copy(type, declaration), this.Semantics(type), TypeIdentity: this.TypeIdentity(type));
+    }
+
     private Koto Canonical(Koto declaration)
         => declaration is StructKoto && query.SymbolOf(declaration) is { } symbol ? symbol.Declaration : declaration;
 
     private static bool IsDeclaration(Koto node)
         => node is StructKoto or EnumKoto or ContractKoto or PropertyKoto or GenericParameterKoto or AliasKoto { Name: not null } or FunctionKoto { IsAnonymous: false };
-
-    private static Koto? Name(Koto? syntax) => syntax switch
-    {
-        IdentifierNameKoto or TypeSemanticsKoto { Type: null } or SyntaxFormKoto { Akind: KotoKind.ConstructorReference } => syntax,
-        MemberAccessKoto member => Name(member.Right),
-        GenericsKoto { Identifier: var identifier } => Name(identifier),
-        _ => null,
-    };
-
-    private static bool Written(SourceDocument source, IdentifierNameKoto name)
-        => source.SourceText.AsSpan(name.Span.Start, name.Span.Length).SequenceEqual(name.IdentifierName);
-
-    private static Koto Effective(Koto syntax)
-    {
-        while (syntax.Parent is { } parent && ((parent is GenericsKoto generic && ReferenceEquals(generic.Identifier, syntax)) ||
-            (parent is MemberAccessKoto member && ReferenceEquals(member.Right, syntax)) ||
-            (parent is TypeSemanticsKoto { IsTransparentWrapper: true } wrapper && ReferenceEquals(wrapper.Type, syntax)) ||
-            (parent is OriginApplicationKoto application && ReferenceEquals(application.Type, syntax))))
-        {
-            syntax = parent;
-        }
-
-        return syntax;
-    }
 
     private BindingSymbol? ReferenceSymbol(Koto syntax) => syntax switch
     {
@@ -254,13 +315,7 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
             }
         }
 
-        if (!this.descriptions.TryGetValue(syntax, out var info))
-        {
-            info = this.Describe(syntax);
-            this.descriptions.Add(syntax, info);
-        }
-
-        entries[span] = new(syntax, info, priority);
+        entries[span] = new(syntax, this.Described(syntax), priority);
     }
 
     private HoverInfo? Describe(Koto syntax)
@@ -271,7 +326,7 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
             if (!this.operations.TryGetValue((operation, full), out var operationInfo))
             {
                 var header = "@" + operation + (target.ConversionOperation is not null ? "<U>" : full ? "/T" : string.Empty);
-                operationInfo = new([new("Operation", string.Empty, header, [], [], Details: HoverExplanations.Operation(operation, full))], TypeIdentity: new("operation;" + header, []));
+                operationInfo = new([new("Operation", string.Empty, header, [], [], Facts: new(HoverExplanations.Operation(operation, full)))], TypeIdentity: new("operation;" + header, []));
                 this.operations.Add((operation, full), operationInfo);
             }
 
@@ -328,7 +383,7 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
             return symbol.Type is not null && declaration is not null
                 ? new(
                     [this.Declaration(declaration)],
-                    query.TypeOf(syntax) is { Kind: BoundTypeKind.FunctionItem } item && declaration is FunctionKoto { IsVirtual: true } slot ? this.VirtualItemDetails(item, slot) : null,
+                    Call: query.TypeOf(syntax) is { Kind: BoundTypeKind.FunctionItem } item && declaration is FunctionKoto { IsVirtual: true } slot ? this.VirtualItem(null, item, slot) : null,
                     TypeIdentity: this.TypeIdentity(query.TypeOf(syntax) ?? symbol.Type)) : null;
         }
 
@@ -375,8 +430,7 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
         var copy = this.Copy(type, syntax);
         if (!this.typeDescriptions.TryGetValue((declared, type, copy), out var info))
         {
-            var spelling = this.TypeName(type);
-            info = new([declared], "Type: " + spelling + "\nSemantics: " + this.Semantics(type), spelling, copy, TypeIdentity: this.TypeIdentity(type));
+            info = new([declared], this.TypeName(type), copy, this.Semantics(type), TypeIdentity: this.TypeIdentity(type));
             this.typeDescriptions.Add((declared, type, copy), info);
         }
 
@@ -415,8 +469,8 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
         var owner = this.Owner(syntax);
         var source = syntax.CodeContext.SourceDocument;
         var generated = syntax is FunctionKoto { IsGenerated: true } or FunctionKoto { IsImplicitConstructor: true };
-        var origins = generated ? [] : this.origins.TryGetValue(syntax, out var fragments)
-            ? fragments.ToArray()
+        var origins = generated ? [] : IsDeclaration(syntax) && this.written.Fragments(query.SymbolOf(syntax)) is { Count: > 0 } fragments
+            ? fragments.Select(x => this.Origin(x.Syntax.CodeContext.SourceModule, x.Source, x.Token)).ToArray()
             : source is null ? [] : new HoverOrigin[] { this.Origin(syntax.CodeContext.SourceModule, source, syntax.Span) };
         Array.Sort(origins, static (a, b) =>
         {
@@ -441,15 +495,22 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
         if (syntax is GenericParameterKoto parameter && parameter.Parent is { } parent)
         {
             var parentDeclaration = this.Declaration(parent);
-            result = new(kind, owner, header, origins, parentDeclaration.Documentation, parentDeclaration.DocumentationNotice, parameter.Identifier, this.DeclarationDetails(syntax));
+            result = new(kind, owner, header, origins, parentDeclaration.Documentation, parentDeclaration.DocumentationNotice, parameter.Identifier, this.Details(syntax));
         }
         else
         {
             var notice = documentationFailed ? (deferred ? "Documentation deferred: syntax errors\nDocumentation unavailable: collection failure" : "Documentation unavailable: collection failure") : deferred ? "Documentation deferred: syntax errors" : null;
-            result = new(kind, owner, header, origins, documentation, notice, Details: this.DeclarationDetails(syntax), ImplementationNote: syntax is FunctionKoto { IsSpecialization: true });
+            result = new(kind, owner, header, origins, documentation, notice, Facts: this.Details(syntax), ImplementationNote: syntax is FunctionKoto { IsSpecialization: true });
         }
 
-        result = result with { Identity = this.DeclarationIdentity(syntax) };
+        var role = syntax switch
+        {
+            FunctionKoto { IsVirtual: true } => HoverRole.Virtual,
+            FunctionKoto { IsOverride: true } => HoverRole.Override,
+            { Parent: ContractKoto } and not ContractKoto => HoverRole.Requirement,
+            _ => HoverRole.None,
+        };
+        result = result with { Identity = this.DeclarationIdentity(syntax), Role = role };
         this.declarations.Add(syntax, result);
         return result;
     }
@@ -511,7 +572,7 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
     // A document's project and name are its own module's, the module it came from (CodeContext.SourceModule), which a cross-module
     // move keeps; a split declaration's fragment keeps its own document.
     private string Project(Kotonoha module)
-        => module.Url.Length != 0 ? module.Url : query.Compilation.Project.FilePath ?? query.Compilation.Project.Directory;
+        => WrittenNames.ModuleOf(query.Compilation, module);
 
     private HoverOrigin Origin(Kotonoha module, SourceDocument source, SourceSpan span)
         => new(this.Project(module), source.Path, span, module.HoverSourceName(source));
@@ -569,32 +630,15 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
         return string.Join('.', names);
     }
 
-    private string CallUse(CallPlan call, Koto syntax)
+    private HoverCall Selected(CallPlan call, Koto syntax)
     {
-        var text = new StringBuilder("Result: ").Append(this.TypeName(call.ReturnType));
-        if (call.TypeArguments.Length != 0)
+        var arguments = new string[call.TypeArguments.Length];
+        for (var i = 0; i < arguments.Length; i++)
         {
-            text.AppendLine().Append("Static arguments: ");
-            for (var i = 0; i < call.TypeArguments.Length; i++)
-            {
-                if (i != 0)
-                {
-                    text.Append(", ");
-                }
-
-                if (call.TypeArguments[i] is { } argument)
-                {
-                    text.Append(this.TypeName(argument));
-                }
-                else if (call.LengthArguments[i] is { } length)
-                {
-                    text.Append(query.LengthName(length, this.budget));
-                }
-            }
+            arguments[i] = call.TypeArguments[i] is { } type ? this.TypeName(type) : call.LengthArguments[i] is { } length ? query.LengthName(length, this.budget) : string.Empty;
         }
 
-        this.VirtualCallDetails(text, call, syntax);
-        return text.ToString();
+        return new(this.TypeName(call.ReturnType), arguments, this.Dispatch(call, syntax));
     }
 
     private string TypeName(BoundType type)
