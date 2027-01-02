@@ -907,27 +907,6 @@ public sealed partial class Binding
         this.OpenUnsolvedOrigins(use, solution.Origins[..solution.OriginCount], []);
     }
 
-    // SPEC 15.6.4 step 3, 10.8 (PLAN G2242): what the enum's formation needs beside its clauses, its rows and the conditions of the conformances
-    // that it uses as evidence, shortens the construction's own Origins, as a struct's does (AddResultBounds); one on a Type parameter's
-    // Origins bounds none (O-831 (B)). The construction owes the same list (FormOwnClauses).
-    private void CollectFormationBounds(OriginInference inference, InvocationKoto call, in CallSubstitution pairs)
-    {
-        var self = pairs.Declaring ?? this.SelfType(HirTables.Symbol(inference.Binder)!);
-        for (var (i, rows) = (0, this.BoundingEvidence(self, inference.Binder, pairs, call, default)); i < rows?.Count; i++)
-        {
-            this.BoundOrigins(inference, (rows[i].Longer, false, rows[i].Shorter, false), rows[i].Equality, result: false, rows[i].Cases);
-        }
-
-        var cursor = ClausesOf(self);
-        while (this.NextClause(self, ref cursor, call, default, out var clause))
-        {
-            if (this.FormationOf(cursor) is not null && !BoundsNone(clause.Longer, clause.Shorter))
-            {
-                this.BoundOrigins(inference, (clause.Longer, false, clause.Shorter, false), clause.Equality, result: false, clause.Cases);
-            }
-        }
-    }
-
     // SPEC 10.8: each payload but a settled one is evidence by its kind, in the early or the late pass, beside the payloads still open
     // (SettleSources); a payload that refutes the slots is the construction's Type mismatch.
     private bool InferPayloads(Koto use, ReadOnlySpan<Koto> payload, ref SlotSolution solution, SlotSet settled, ref SlotSet sources, bool late)

@@ -74,24 +74,20 @@ public sealed partial class Binding
         };
 
     // SPEC 15.3.6, 15.6.4 steps 1, 3 (J2, DECISIONS BU-223; PLAN G2808 piece 3): the one step list of a call's Origin solve, after its
-    // inputs' premises (CollectPositionPremises): the binder's declared relations, then the callee's result premises (AddResultBounds) or
-    // what the constructed enum's formation needs beside its clauses (CollectFormationBounds), then the Origin parameters that wait (SlotSolution.OpenWaited), then the solve (SolveCall), whose values
+    // inputs' premises (CollectPositionPremises): the binder's declared relations, then the callee's result premises or those of the constructed Type, a
+    // structure's or a Case's enum's (AddResultBounds), then the Origin parameters that wait (SlotSolution.OpenWaited), then the solve (SolveCall), whose values
     // replace the slot variables (G1128 R1.3 (e)): the whole opening, but for the Type slots that a part waits for, which open before it (OpenSlotVariables). Its
     // callers: a candidate's solve (SolveLate) and a Case construction's (SolveConstructionOrigins; SPEC 15.6.4, 10.8.1: a
-    // construction is a call; an enum carries no result premises). Each call's judgment then records the openings (RecordOpenings) and
+    // construction is a call; one without a payload records no bound, 15.3.6). Each call's judgment then records the openings (RecordOpenings) and
     // fixes the call's regions after its last relation (FixCallRegions).
     private void SolveCallOrigins(ref SlotSolution solution)
     {
         if (solution.OriginInference is { } collected)
         {
             this.CollectDeclaredRelations(collected, solution.DeclaringType, solution.Pairs);
-            if (solution.Binder is FunctionKoto function && (solution.Constructor || CarriesResultPremises(function)))
+            if (solution.Binder is FunctionKoto { IsConstructor: false } function ? CarriesResultPremises(function) : solution.Call is not null)
             {
-                this.AddResultBounds(function, collected, solution.DeclaringType, solution.Pairs, solution.FrameType(this.ResultPattern(function)!));
-            }
-            else if (solution.Binder is EnumKoto && solution.Call is { } construction)
-            {
-                this.CollectFormationBounds(collected, construction, solution.Pairs);
+                this.AddResultBounds(solution.Binder, collected, solution.DeclaringType, solution.Pairs, solution.SolvedResult(this.ResultPattern(solution.Binder)!));
             }
 
             this.CollectPositions(collected, solution);
@@ -401,8 +397,7 @@ public sealed partial class Binding
                     }
                 }
 
-                var result = this.Binder is FunctionKoto function ? binding.ResultPattern(function) : binding.SelfType(HirTables.Symbol(this.Binder)!);
-                return result is null ? null : this.FrameType(result);
+                return binding.ResultPattern(this.Binder) is { } result ? this.FrameType(result) : null;
             }
             finally
             {
@@ -553,6 +548,29 @@ public sealed partial class Binding
         // (ResultMisfits), such as a Closure at a Function Type, has no place in it: as declared.
         internal readonly BoundType SkeletonResult(BoundType declared)
             => this.ResultMisfits || this.OriginInference is not { SlotVariableCount: > 0 } inference ? declared : this.InView(this.Erasing(declared, inference)) ?? declared;
+
+        // SPEC 6.5.2, 10.5.4, 15.6.4 step 3: the declared result as the solve of the Origins reads it (AddResultBounds). A Case construction is solved once,
+        // before a waiting callable binds its slot F, and reads such a slot as Unit, which stores no Origin; a call, tried again over F's Type, has none (null).
+        internal readonly BoundType? SolvedResult(BoundType declared)
+        {
+            if (this.Construction is null || this.IsComplete())
+            {
+                return this.FrameType(declared);
+            }
+
+            var waiting = this.Binding.infer.Snapshot();
+            for (var g = 0; g < this.Types.Length; g++)
+            {
+                if (this.Types[g] is null)
+                {
+                    this.Frame.SetType(g, BoundType.Unit);
+                }
+            }
+
+            var image = this.FrameImage(declared);
+            this.Binding.infer.Rollback(waiting);
+            return this.InView(image);
+        }
 
         // `declared` as the callee writes it (FrameImage), a slot's Type that names the callee's own Origins with `static` for each: in a recursive call they are the caller's there (CollectProjections).
         internal readonly BoundType? CalleeImage(BoundType declared) => this.Erasing(declared, null);
