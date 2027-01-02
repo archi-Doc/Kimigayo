@@ -601,6 +601,7 @@ public sealed partial class Binding
         }
 
         this.RequireResultPremises(selected, result, call, solution.Pairs); // SPEC 15.3.7: the callee's result premises.
+        result = this.AtomsAtUse(selected.IsConstructor ? selectedType! : result, call);
         var rests = evaluation.RestsOf(winner);
         if (rests is (var provider, var reference))
         {
@@ -646,11 +647,6 @@ public sealed partial class Binding
         }
 
         HirTables.WriteSymbol(call, symbol);
-        if (selected.IsConstructor)
-        {
-            result = selectedType!;
-        }
-
         if (this.ExecutedTarget(symbol, evaluation.Self) is not { } executed)
         {
             return this.Record(call, BindingRequirement.Internal, []); // SPEC 22.1: the catalog links every linked constructor.

@@ -523,9 +523,8 @@ public sealed partial class Binding
     }
 
     // `atom`, an atom of an end that the callee's declaration states, as the solve names it: a variable by its region, so that no Origin of the caller, which in a
-    // recursive call may be the same object, is taken for it; any other as the call reads it.
-    private BoundOrigin CallName(OriginInference inference, BoundOrigin atom)
-        => IsOwnVariable(atom, inference.Binder) ? this.CallRegion(inference.Use, atom) : inference.IsVariable(atom) ? atom : this.AtomsAtUse(atom, inference.Use);
+    // recursive call may be the same object, is taken for it; any other itself.
+    private BoundOrigin CallName(OriginInference inference, BoundOrigin atom) => IsOwnVariable(atom, inference.Binder) ? this.CallRegion(inference.Use, atom) : atom;
 
     private readonly struct CallNameImage(Binding binding, OriginInference inference) : IOriginImage
     {
@@ -546,7 +545,7 @@ public sealed partial class Binding
 
         if (!variable || this.AtomNamesVariable(inference, end))
         {
-            return variable ? new(end, true) : new(this.AtomsAtUse(end, inference.Use));
+            return new(end, variable);
         }
 
         var image = new CallNameImage(this, inference);
@@ -1491,7 +1490,7 @@ public sealed partial class Binding
             }
 
             return this.SubstituteType(this.SubstituteSlotVariables(projection, inference, slots.AsSpan(0, width)), inference.Binder, [], default, origins, inputs) is { Kind: BoundTypeKind.AssociatedProjection } read
-                ? this.AtomsAtUse(this.ProjectionAtom(read), inference.Use) : atom;
+                ? this.ProjectionAtom(read) : atom;
         }
         finally
         {

@@ -838,9 +838,10 @@ public sealed partial class Binding
         private BoundType? stated; // none outside an environment, and in a part that an instance or a premise made of a Type parameter or a projection.
 
         // A `let` region's value is the initializer's Origin at its slot (SPEC 15.3.6, 15.4.4: its one bound, fixed at the declaration); an Origin
-        // the initializer omits that is a region of the local already (ResolveInitializerOrigins) stays that region.
+        // the initializer omits that is a region of the local already (ResolveInitializerOrigins) stays that region. At an invariant position the slot is equal to that Origin ("Invariant: the proven
+        // equality"), which stands there itself: as a region's value a meet would lose each operand that gives a candidate nothing (PLAN G4437).
         public BoundOrigin Origin(BoundOrigin initial, OriginVariance row, int place = -1)
-            => this.Stated(row, place) is { } stated ? stated : SlotRegion(initial) && ReferenceEquals(initial.Binder, owner) ? initial : this.Query != 0 ? binding.ValuedRegion(owner, this.slot--, RegionRow.Of(row), initial, value) : binding.LocalRegionSlot(owner, this.slot--, RegionRow.Of(row));
+            => this.Stated(row, place) is { } stated ? stated : (SlotRegion(initial) && ReferenceEquals(initial.Binder, owner)) || (this.Query != 0 && row == OriginVariance.Invariant) ? initial : this.Query != 0 ? binding.ValuedRegion(owner, this.slot--, RegionRow.Of(row), initial, value) : binding.LocalRegionSlot(owner, this.slot--, RegionRow.Of(row));
 
         public BoundType Part(BoundType current, OriginVariance variance, in PartSite at = default)
         {

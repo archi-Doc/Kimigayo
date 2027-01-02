@@ -276,7 +276,7 @@ public sealed partial class Binding
 
         if (origin.Projection is { } projection)
         {
-            return this.AtomsAtUse(this.ProjectionAtom(this.SlotValuesOf(projection, inference, slotValues)), inference.Use); // SPEC 8.2.3: one projection.
+            return this.ProjectionAtom(this.SlotValuesOf(projection, inference, slotValues)); // SPEC 8.2.3: one projection.
         }
 
         var image = new SlotValueImage(this, inference, slotValues);

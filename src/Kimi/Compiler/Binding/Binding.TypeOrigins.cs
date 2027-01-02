@@ -692,7 +692,7 @@ public sealed partial class Binding
     {
         foreach (var origin in this.SummaryOf(projection).Nodes)
         {
-            if (!FixedIn(origin, this.formingBody))
+            if (origin.Projection is { } inner ? !this.FixedNodes(inner) : !FixedIn(origin, this.formingBody))
             {
                 return false;
             }
@@ -701,11 +701,50 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 8.2.3, 15.2.3 (PLAN G2414, G4437): `origin`, an end that a call's solve forms a value of at `use`, or one of a Type that a call gives there (a pair's `o`, an image
-    // of a Closure's own input), with each projection's atom in it, itself or a meet's operand, read there: the atom of the projection read there (RegionValuesAt) where that names Origins fixed in the forming
-    // body alone, the only ones a premise states it over; else the meet of its parts (AtomParts), each read so, which it outlives in every
-    // Semantics case. So no region of the body lies inside an atom of a value, whose readers would miss it. Asked while the body forms alone
-    // (FixedIn): a later reader images an atom and never splits it (RegionValueAtUse). A row is split by its cases (AddAtomRow).
+    // SPEC 15.6.4, 8.2.3, 15.2.3 (PLAN G4437): `type`, what the call `use` gives to the body around it, with each projection's atom in it read there (AtomsAtUse, below), so that no
+    // region of that body lies inside an atom of a value, whose readers would miss it. Every kind of call publishes its result through it, and the call alone compares an atom
+    // whole: one projection is one atom. A signature in `type` is a contract and keeps its own.
+    private BoundType AtomsAtUse(BoundType type, Koto use)
+    {
+        foreach (var origin in this.SummaryOf(type).Nodes)
+        {
+            if (origin.Projection is { } projection && !this.FixedNodes(projection))
+            {
+                var query = this.rewrittenParts.Begin(this.storageVersion);
+                try
+                {
+                    return new TypeAtUse(this, use, query).Part(type, OriginVariance.Covariant);
+                }
+                finally
+                {
+                    this.rewrittenParts.End(query);
+                }
+            }
+        }
+
+        return type;
+    }
+
+    private struct TypeAtUse(Binding binding, Koto use, uint query) : IPartRewrite
+    {
+        public BoundOrigin Origin(BoundOrigin origin, OriginVariance variance, int place = -1) => binding.AtomsAtUse(origin, use);
+
+        public BoundType Part(BoundType part, OriginVariance variance, in PartSite at = default)
+        {
+            if (!binding.rewrittenParts.TryGet(part, query, out var read))
+            {
+                read = part.CarriesOrigin && part.Kind is not (BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Closure) ? binding.RebuildEachPart(part, variance, ref this) : part;
+                binding.rewrittenParts.Set(part, query, read);
+            }
+
+            return read!;
+        }
+    }
+
+    // SPEC 8.2.3, 15.2.3 (PLAN G2414): `origin` with each projection's atom in it, itself or a meet's operand, read at `use`: the atom of the projection read there
+    // (RegionValuesAt) where that names Origins fixed in the forming body alone, the only ones a premise states it over; else the meet of its parts (AtomParts), each read so,
+    // which it outlives in every Semantics case. Asked while the body forms alone (FixedIn): a later reader images an atom and never splits it (RegionValueAtUse). A row is split
+    // by its cases (AddAtomRow).
     private BoundOrigin AtomsAtUse(BoundOrigin origin, Koto use)
     {
         if (origin.Kind == OriginKind.Intersection)

@@ -308,7 +308,14 @@ public sealed partial class Binding
 
                 if (this.Frame.OpenLayers == met)
                 {
-                    this.CollectSignaturePremises(actual, binding.OpenKnownOrigins(known, evidence.Binder, source, this.Frame.Node), evidence);
+                    // SPEC 15.3.6, 10.8: each position of the comparison bounds the variables, one without a slot too, as an argument's does (InferFrom).
+                    var opened = binding.OpenKnownOrigins(known, evidence.Binder, source, this.Frame.Node);
+                    if (this.Instantiates(opened))
+                    {
+                        binding.CollectOnce(pattern!, opened, this.EvidenceInference(), this.Frame.Node, known: evidence.Binder ?? evidence.Source);
+                    }
+
+                    this.CollectSignaturePremises(actual, opened, evidence);
                 }
             }
             while (node is not null);
