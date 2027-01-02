@@ -38,6 +38,9 @@ public class Solution
     /// result only and never skips a loaded unit by it.</summary>
     public bool Loaded => this.Projects.Count != 0 && this.SolutionFile.Projects.All(this.Projects.ContainsKey);
 
+    /// <summary>Gets a value indicating whether an input folder of <see cref="LoadForBuild"/> has neither a solution nor a project file, which fails it.</summary>
+    internal bool IsNothingThere { get; private set; }
+
     /// <summary>Initializes a new instance of the <see cref="Solution"/> class.</summary>
     /// <param name="kimigayo">The owning compiler service.</param>
     public Solution(Kimigayo kimigayo)
@@ -118,6 +121,7 @@ public class Solution
         var failures = new List<string>();
         this.SolutionFile = new();
         this.Projects.Clear();
+        this.IsNothingThere = false;
         this.KimiOptions = options;
 
         // SPEC 23.1.2: each input's resolution is its own requirement; a failed input takes no further part.
@@ -176,6 +180,7 @@ public class Solution
                 if (projectList.Count == previousCount)
                 {
                     failures.Add("No solution or project files found in directory: " + x);
+                    this.IsNothingThere = true;
                 }
             }
             catch (CommandInputException ex)

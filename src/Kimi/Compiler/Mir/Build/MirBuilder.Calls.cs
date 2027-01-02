@@ -175,11 +175,12 @@ internal sealed partial class MirBuilder
         }
 
         var declaration = ReferenceEquals(function, compilation.Library.Abort) ? null : function; // The compiler-only $abort has none (SPEC 17.4).
+        var solved = call is { Kind: CalleeKind.Value, DeclaredSignature.NamesAssociatedProjection: true } ? call.Signature : null;
         var callee = disposition.Kind == DispositionKind.Intrinsic ? MirCallee.Intrinsic(disposition.Id, declaration, subst) : call.Kind switch
         {
             CalleeKind.Requirement => new(MirCalleeKind.Requirement, function, subst, Contract: call.RequirementContract),
             CalleeKind.Virtual when !call.VirtualIsDirect => new(MirCalleeKind.Virtual, function, subst),
-            CalleeKind.Value => new(MirCalleeKind.Value, Arg: this.body.Const(new(MirConstKind.TypeToken, call.DeclaredSignature))), // C8.
+            CalleeKind.Value => new(MirCalleeKind.Value, Arg: this.body.Const(new(MirConstKind.TypeToken, call.DeclaredSignature)), Solved: solved), // C8.
             _ => new MirCallee(MirCalleeKind.Fn, direct, subst),
         };
 
