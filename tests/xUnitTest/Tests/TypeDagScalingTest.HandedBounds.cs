@@ -80,21 +80,21 @@ public partial class TypeDagScalingTest
             "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]");
 
     // A clause whose Contract supplies its identity n steps on, and whose member names it there: the forms are asked over what the clause hands, each Type once. The Function parts of
-    // each prefix of the chain's names are read by a walk of their own, to a fixed depth (TyCtxt.HandedBound), so up to about 32 steps the work grows faster than the chain (1,186 and 3,487
-    // at 16 and 32); past it each step costs nearly the same (6,287 at 48: 1.22 times one before), which is what stands here. Until Q-1982 the work was more at each size (1,612, 4,263 and 7,065), and its growth 1.06. The classes count from the walk on: each `Ci` lists what it
+    // each prefix of the chain's names are read by a walk of their own, to a fixed depth (TyCtxt.HandedBound), so up to about 32 steps the work grows faster than the chain (1,186
+    // and 3,487 at 16 and 32); from there each step costs the same, 175 (6,287 and 9,087 at 48 and 64), which is what stands here. The classes count from the walk on: each `Ci` lists what it
     // supplies, n - i premises, once at its declaration (SPEC 8.3.2).
     [Fact]
     public async Task AFormThatAClauseSuppliesByStepsIsReadOncePerStep()
     {
         await Ends(Steps(32), "ComparisonLoanConflict_Kd m@follow = [1, 2, 3, 4]");
-        long[] work = [.. new[] { 16, 32, 48 }.Select(static n =>
+        long[] work = [.. new[] { 32, 48, 64 }.Select(static n =>
         {
             var c = MirBuildTest.Compile("contract G0<X>\n    func put(self: uniq/Self, x: X)\n" + Steps(n));
             var declared = c.Binding.IdentityClassWork;
             _ = c.BuildMir();
             return c.Binding.RetentionWork + c.Binding.TermWalkWork + c.Types.HandedWork + c.Binding.IdentityClassWork - declared;
         })];
-        Assert.True(work[0] < work[1] && MirBorrowsTest.Grows(work, 1.25), $"work {string.Join(", ", work)}");
+        Assert.True(work[0] < work[1] && MirBorrowsTest.Grows(work, 1.1), $"work {string.Join(", ", work)}");
 
         static string Steps(int n)
         {
