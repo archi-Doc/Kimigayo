@@ -351,7 +351,7 @@ public sealed partial class Binding
                 // Role 1, "requirement": the requirement a conformance's own check failed (VerifyConformance's Rel, R7-N6), then the facts of the declaration it asks for (RequiredFacts).
                 var unmet = this.compilation.SyntaxOf(requirement.Site);
                 var unmetText = RequirementText(unmet);
-                object[] texts = this.RequiredText(unmet, given) is { } declaration ? [unmetText, declaration] : [unmetText];
+                object[] texts = !given.IsEmpty && this.RequiredText(unmet, given) is { } declaration ? [unmetText, declaration] : [unmetText];
                 node.ReportIn(
                     store,
                     problem.Requirement,

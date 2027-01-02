@@ -485,8 +485,8 @@ public class ArchitectureRulesTest
         "Binding.Retention.Storage.cs:CalleeFormsOf=2 sufficient", // One Type already; else each place of the two images is related.
         "Binding.Retention.Storage.cs:KnownPart=1 declared", // PLAN G3394: the paths that a use leaves agree on one formed binding, as InheritedBindingSource; bindings one only in a view give none, and the contract is limited.
         "Binding.Retention.Storage.cs:StorageWalk=1 key",
-        "Binding.RequiredDeclarations.cs:AppendGiven=1 record", // Q-1974: which projections the text writes as one of Self
-        "Binding.RequiredDeclarations.cs:IsForeign=2 unchanged", // Q-1974: a part whose Type the conformance leaves as it is keeps its words
+        "Binding.RequiredDeclarations.cs:IsGiven=1 record", // Q-1974: an associated Type without a Type keeps its words
+        "Binding.RequiredDeclarations.cs:IsGiven=2 unchanged", // Q-1974: a part whose Type the conformance leaves as it is keeps its words
         "Binding.Retention.cs:ConformanceArguments=1 sufficient", // Q-1720: an abstract part agrees as written; any other form of it is left to the judge
         "Binding.Retention.cs:DeclaredPart=1 key",
         "Binding.Retention.cs:Answers=1 key", // Q-1666, SPEC 15.6.4: the one subject that answers for all at a Contract reference
