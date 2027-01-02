@@ -1,6 +1,7 @@
 # Kimigayo Coding Guide
 
-Non-normative, compressed excerpts from [SPEC.md](SPEC.md), with conventions from [STYLE.md](STYLE.md).
+Non-normative, compressed excerpts from [SPEC.md](SPEC.md), with conventions from [STYLE.md](STYLE.md);
+section 11 alone is no excerpt: it tells a person how an AI agent works with `kimi`.
 SPEC and its chapters control language meaning; STYLE controls conventions only. This guide adds no rules.
 Examples are independent fragments. Follow the links for omitted details. Check [LIBRARY.md](LIBRARY.md) for APIs
 and [STATUS.md](STATUS.md) for compiler support. A specification rule is not a claim of implementation.
@@ -367,3 +368,74 @@ elsewhere its conventions are recommended.
   Use `try` names for recoverable failure unless the name already expresses checking; normal absence needs none.
 - Document public APIs with `///` before Attributes: summary, then ownership, effects, cost and applicable
   `- name:`, `- return:`, `- abort:`, `- safety:` items. Use short capitalized Abort messages without a final period.
+
+## 11. An AI at work on your project
+
+This section is for the person who lets an AI agent work on a Kimigayo project; it holds no rule of the language.
+The agent's program, such as Claude Code, starts `kimi` beside it. So the agent can ask, before it writes anything,
+what your code declares, whether a change has errors and whether the tests pass. You type none of these requests.
+
+**Set it up** once, in the folder where you start the agent; the project lies there or below:
+
+```text
+claude mcp add kimi "--" kimi csp --Mcp
+```
+
+- The quotes keep PowerShell from dropping the `--`. `claude mcp list` must then say `✔ Connected`.
+  `✘ Failed to connect` means as a rule that `kimi` was not found: take it out with `claude mcp remove kimi` and add it
+  with its full path in place of the second `kimi`, written with `/`, such as `C:/path/to/Kimi.exe`.
+- Where there is no command `claude`, as with Claude's desktop app alone, write a file `.mcp.json` into that folder:
+  `{"mcpServers":{"kimi":{"command":"kimi","args":["csp","--Mcp"]}}}`. The app reads it for its **Code** tab, not for a
+  chat. Leave **Worktree** off there, or `kimi` works on your own folder and not on the copy that the agent edits.
+  Any other program that takes servers of the Model Context Protocol (MCP) needs the same, started in that folder.
+- Start the agent anew and say: "Use kimi: what does this project declare?" It should use the tool `look`.
+
+**Ask in plain words.** "`Cart.total` gives a wrong sum. Mend it and let the tests pass." What then happened:
+
+1. The agent read `Cart.total` and ran the tests: `TESTS FAILED`, 20 where 30 was expected.
+2. It tried a change that was in no file yet: `REJECTED: 1 error`, with the line and the reason.
+3. It tried another one: `ACCEPTED as far as it was checked`.
+4. It ran the tests on this change: `TESTS PASSED`. Your file was still the old one.
+5. It wrote the change: `APPLIED: 1 document written.`
+
+You can also say "Try it in two ways and show me both", "Run only the tests of the cart" or "Take that back". An agent
+that does not know Kimigayo finds in `kimi` this guide, the specification and the library, also in an empty folder.
+
+**What it may do.** `kimi` asks you nothing. The agent's program does, before it uses a tool, unless you told it not to.
+What the agent writes with tools of its own goes past all of this.
+
+| Tool | What it does | Our advice |
+| --- | --- | --- |
+| `look` | Reads your sources, the library and this guide | Allow it always |
+| `try` | Checks the project, or a change that is in no file; writes and runs nothing | Allow it always |
+| `apply` | Writes, makes and deletes sources of a project | Read which project and which files, then allow it |
+| `run` | Builds your tests with the agent's change and runs them, **with your rights and without a sandbox**; on Windows alone | Allow it as you would a program that the agent wrote |
+
+- The request of `apply` names the files, `"documents":{"write":["Cart.kimi"],"delete":[]}`, and their `"project"`,
+  which can be any on your machine; no other file is touched. What changes in them it does not show: ask for that first.
+  It writes all of them or none; also a change with errors, if the agent wants it.
+- One yes to `run` covers building and running. Its `documents` are the files that the change has otherwise than yours;
+  if your tests are among them, ask why. Tests run in the project's folder, and nobody takes back what they do there.
+- "Take that back" gives a file its whole old text. If you wrote in it since, say "Take back only your own change", or
+  what you wrote goes, too. `kimi` keeps the last eight versions of your files that it read or tried, until the agent's
+  program ends. After that only git helps, so commit before a larger piece of work.
+
+**With an editor open.** `kimi` checks the files, not what you have typed and not saved. In VS Code with Kimi's
+extension it sees that there is such text: the answer says `NOT SEEN` and names the file. It does not see a second
+window, an editor that it does not know, or VS Code in its first three seconds: so save before the agent writes. A saved
+file that `apply` changes is new in the editor at once; Undo and Save there bring the old text back.
+
+**When it says something odd:**
+
+| It says | What it means | What you do |
+| --- | --- | --- |
+| `NOT CHECKED` | Neither an error nor a yes: what the answer did not look at, such as another target | Say what you need: "Check it for Linux, too." |
+| `CONFLICT` | You, or a program, changed a file meanwhile. Nothing was written | "Do it again on my text." |
+| `held by an editor` | A file is not saved in your editor; nothing was written | Save it, then "Do it again on my text." |
+| `RUNNING` | The tests take more than 30 seconds and go on, at most until the agent's program ends | Wait, or "Stop the run." |
+| `PARTLY APPLIED` | Rare: the disk was full, say. What was written is named | Mend the cause, then "Again.": the rest is written. A `….old` beside a source, also after a crash, is its old text |
+
+On Linux leave the files alone while an `apply` runs, and run no git command then: for about a millisecond a file that
+it replaces is not there.
+
+**Not yet.** It runs your tests, not your program. What else is missing: [STATUS](STATUS.md), "Language server".

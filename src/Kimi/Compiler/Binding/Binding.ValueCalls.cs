@@ -546,7 +546,7 @@ public sealed partial class Binding
 
                 var parameter = ownBinder is null ? declared :
                     this.ItemPartImage(ownBinder, pairs, instantiation, i, scope) ??
-                    this.SubstituteStoredOrigins(declared, ownBinder, origins.AsSpan(0, originCount), new(argumentOrigins.AsSpan(0, inputCount), null, null, call: call));
+                    this.CallableContractType(this.SubstituteStoredOrigins(declared, ownBinder, origins.AsSpan(0, originCount), new(argumentOrigins.AsSpan(0, inputCount), null, null, call: call)), scope);
                 if (operations[i].AdaptedType is null)
                 {
                     this.AcquireValueCallPart(call, i, parameter, scope, operations, instantiated, ref formed);
@@ -636,10 +636,7 @@ public sealed partial class Binding
                 return null;
             }
 
-            if (this.ItemPartImage(ownBinder, pairs, instantiation, count, scope) is { } itemResult)
-            {
-                result = itemResult;
-            }
+            result = this.ItemPartImage(ownBinder, pairs, instantiation, count, scope) ?? this.CallableContractType(result, scope);
 
             // SPEC 15.3.7, 15.6.4 step 3: the callee's result premises under the Item's binding, as a named call's (RequireResultPremises'
             // CarriesResultPremises): a premise may exist only under the binding (a slot's solution, an annotated original, SPEC 15.6.1, 8.1.2).
