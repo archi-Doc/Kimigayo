@@ -70,14 +70,14 @@ public sealed partial class Binding
         return at.Parent is IsKoto { IsRuntimeTest: false, IsAssociatedConstraint: false } clause && ReferenceEquals(clause.Left, at);
     }
 
-    // Whether the subject of `clause` declares an Origin for every application of a family (OnSubject).
-    private static bool SubjectDeclares(IsKoto clause)
+    // Whether the subject of `clause` has an entry of one of `kinds`: a declaration or `_` stands for every Origin (OnSubject).
+    private static bool SubjectHas(IsKoto clause, OriginEntryKind kinds)
     {
         for (var link = clause.IsRuntimeTest ? null : clause.Left; link is not null; link = SubjectLink(link))
         {
             foreach (ref readonly var entry in EntriesOf(link))
             {
-                if (entry.Kind == OriginEntryKind.Declaration)
+                if ((entry.Kind & kinds) != 0)
                 {
                     return true;
                 }

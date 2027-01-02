@@ -106,7 +106,7 @@ public sealed partial class Binding
         IsKoto { Parent: ContractKoto } or SyntaxFormKoto { Akind: KotoKind.ConditionalConformance, Parent: DeclarationContainerKoto } => true,
 
         // SPEC 8.5.4: what the subject of a Constraint declares for every Origin is visible in that clause alone.
-        IsKoto clause => SubjectDeclares(clause),
+        IsKoto clause => SubjectHas(clause, OriginEntryKind.Declaration),
         _ => node.Akind is KotoKind.EnumCase or KotoKind.AssociatedType,
     };
 
