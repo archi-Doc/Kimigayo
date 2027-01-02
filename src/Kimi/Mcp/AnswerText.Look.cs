@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Text;
 using Kimi.Csp;
 using Kimi.Diagnostics;
+using Kimi.Testing;
 using static System.FormattableString;
 
 namespace Kimi.Mcp;
@@ -21,21 +22,30 @@ internal static partial class AnswerText
         if (answer.Part is { } part)
         {
             var (here, elsewhere) = (new List<string>(), new List<string>());
+            Tell("NOT CHECKED", answer.NotChecked, here, elsewhere);
             Tell("CHANGED", answer.Changed, here, elsewhere);
             Tell("DIAGNOSTICS", answer.Diagnostics, here, elsewhere);
             Tell("OUTLINE", answer.Outline, here, elsewhere);
             Tell("TEXT", answer.Text, here, elsewhere);
+            Tell("TESTS", answer.Tests, here, elsewhere);
             text.Append(Of(part, maximum, here, elsewhere));
         }
 
-        text.Append("NOT CHECKED: ").Append(answer.SourcesNotKnown switch
+        text.Append((answer.Unit, answer.SourcesNotKnown) switch
         {
-            null => "read from the text alone, so nothing here says that the code is valid.\n",
-            EditReason.ProjectNotLoaded => "the project does not load in this state, so which files are its sources is not known. DIAGNOSTICS says why.\n",
-            _ => "the configuration of the project is refused in this state, so its sources were not read. DIAGNOSTICS says why.\n",
+            ({ Accepted: true } unit, _) => $"CHECKED: the Test unit is accepted in this state{(unit.Warnings == 0 ? string.Empty : $" with {Number(unit.Warnings, "warning")}, which try shows")}, and these are its tests. Nothing was built or run.\n",
+            ({ } unit, _) => $"NOT KNOWN which tests there are: the Test unit is {Verdict(unit)} in this state, {Number(unit.Errors, "error")}, {Number(unit.Warnings, "warning")}. DIAGNOSTICS says why.\n",
+            (_, null) => "NOT CHECKED: read from the text alone, so nothing here says that the code is valid.\n",
+            (_, EditReason.ProjectNotLoaded) => "NOT CHECKED: the project does not load in this state, so which files are its sources is not known. DIAGNOSTICS says why.\n",
+            _ => "NOT CHECKED: the configuration of the project is refused in this state, so its sources were not read. DIAGNOSTICS says why.\n",
         });
-        text.Append($"{Numbered(answer.Answer)}State {answer.State.Number}: {Of(answer.State)}.\n").Append(Named(answer.Project, answer.Target, answer.Debug)).Append(Of(answer.Released));
+        text.Append($"{Numbered(answer.Answer)}State {answer.State.Number}: {Of(answer.State)}.{Besides(answer.State.Editor)}\n").Append(Named(answer.Project, answer.Target, answer.Debug)).Append(Of(answer.Released));
         text.Append(answer.ExcludedNotKnown is null ? string.Empty : "What #if and #switch exclude is not known for this target, so nothing is marked as excluded. DIAGNOSTICS says why.\n");
+        if (answer.NotChecked is { } other)
+        {
+            List(text, other, Invariant($"NOT CHECKED, where other tests may stand ({other.Count}):"), string.Empty, static (x, _) => Of(x));
+        }
+
         Changes(text, answer.Changed, answer.State.Now);
         if (answer.Changed is { } changed)
         {
@@ -44,7 +54,7 @@ internal static partial class AnswerText
 
         if (answer.Diagnostics is { } found)
         {
-            List(text, found, Invariant($"DIAGNOSTICS ({found.Count}), of a check that ended before it read a source:"), "DIAGNOSTICS: none.", Counted(found));
+            List(text, found, Invariant($"DIAGNOSTICS ({found.Count}), of {(answer.Unit is null ? "a check that ended before it read a source" : "the Test unit")}:"), "DIAGNOSTICS: none.", Counted(found));
         }
 
         if (answer.Outline is { } outline)
@@ -68,6 +78,23 @@ internal static partial class AnswerText
                 Invariant($"TEXT ({lines.Count}) of {what}, by lines.{Whose(answer)}{(answer.Excluded is null ? string.Empty : $" EXCLUDED: {string.Join("; ", answer.Excluded.Select(static x => $"{Lines(x.Line, x.EndLine)} by {Of(x.By)}"))}.")}"),
                 $"TEXT of {what}: it is empty.",
                 (x, i) => $"{Invariant($"{answer.Line + i - (lines.First ?? 1)}").PadLeft(width)} |{(x.Length == 0 ? string.Empty : " " + x)}");
+        }
+
+        if (answer.Tests is { } tests)
+        {
+            var (caseId, filter) = TestChoice.Of(answer.Name);
+            var named = (caseId, filter) switch
+            {
+                ({ }, _) => $" with the CaseId {caseId}",
+                (_, { }) => $" whose full name contains {DiagnosticText.Bound(filter).Text}",
+                _ => string.Empty,
+            };
+            List(
+                text,
+                tests,
+                Invariant($"TESTS{named} ({tests.Count}{(answer.Searched is { } all ? Invariant($" of {all}") : string.Empty)}), by full name, each with the line of its func:"),
+                answer.Searched is { } none ? Invariant($"TESTS{named}: none of {none}.") : "TESTS: none. The accepted Test unit has no #Test.",
+                static (x, _) => Invariant($"{x.Name}, {x.File}:{x.Line}{(x.CaseId is null ? string.Empty : ", CaseId " + x.CaseId)}"));
         }
 
         return text.ToString();

@@ -20,9 +20,11 @@ internal enum TryFailureKind : byte
     Conflict,
     InvalidChangeSet,
     UnsupportedCapability,
+    OutcomeUnknown,
+    HeldByEditor,
 }
 
-/// <summary>What is wrong with an invalid request. The last four are those of <c>apply</c>. NeverStood: the disk was never the state from which the candidate is to be written,
+/// <summary>What is wrong with an invalid request. The last four are those of <c>apply</c>, and OtherDocuments of <c>run</c>, too. NeverStood: the disk was never the state from which the candidate is to be written,
 /// as far as the client knows. NotMadeFromIt: the candidate does not come from that state by the client's edits. OtherDocuments: others differ between the two than the
 /// request names. NoSuchAnswer: no answer had the number.</summary>
 internal enum RefusalReason : byte
@@ -49,7 +51,8 @@ internal enum RefusalReason : byte
 /// <summary>What the text of a failure says for its tool.</summary>
 /// <param name="Nothing">What was not done.</param>
 /// <param name="Kept">What to do where a state is not kept.</param>
-internal sealed record FailureWords(string Nothing, string Kept);
+/// <param name="First">The words before the failure.</param>
+internal sealed record FailureWords(string Nothing, string Kept, string First = "FAILED, ");
 
 /// <summary>The answer of a call that gives nothing; the output schema of each tool describes the members that it can have.</summary>
 internal sealed record TryFailure(TryFailureKind Failure, string Message, RefusalReason? Reason = null, string? Argument = null)
@@ -78,6 +81,9 @@ internal sealed record TryFailure(TryFailureKind Failure, string Message, Refusa
 
     /// <summary>Gets the number of the answer, where the call is remembered though it failed.</summary>
     public int? Answer { get; init; }
+
+    /// <summary>Gets what the open editors have beside the files, where these were read: what is missed may stand there.</summary>
+    public EditorView? Editor { get; init; }
 
     /// <summary>Gets why a place that is asked about is none: an edit's failure, without an edit.</summary>
     public FailedEdit? Place { get; init; }

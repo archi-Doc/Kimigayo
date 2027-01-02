@@ -70,6 +70,12 @@ internal sealed record TryAnswer
     /// <summary>Gets, of one of several proposals, the request for its whole answer.</summary>
     public TryArguments? Next { get; init; }
 
+    /// <summary>Gets, of an accepted candidate that may have tests, the request by which they are run.</summary>
+    public RunArguments? Run { get; init; }
+
+    /// <summary>Gets why there is none though they could be run.</summary>
+    public string? NoRun { get; init; }
+
     /// <summary>Gets, of a candidate, the request by which it is written to the files.</summary>
     public ApplyArguments? Apply { get; init; }
 
@@ -195,7 +201,8 @@ internal sealed record AnswerPart(string From, ToolRequest? Next);
 /// <param name="From">The state that this request edited; null without edits.</param>
 /// <param name="Seen">Of a candidate, whether an earlier answer showed it as the disk's; null for no.</param>
 /// <param name="NotCandidates">Of the disk's state, the candidates made last, of which no answer has shown one as the disk's since; null for none.</param>
-internal readonly record struct CheckedState(string Number, bool Now, bool? Candidate = null, string? From = null, bool? Seen = null, string[]? NotCandidates = null);
+/// <param name="Editor">Of the disk's state, what the open editors have beside it; null for another one.</param>
+internal readonly record struct CheckedState(string Number, bool Now, bool? Candidate = null, string? From = null, bool? Seen = null, string[]? NotCandidates = null, EditorView? Editor = null);
 
 internal readonly record struct StateName(string Project, string Number);
 

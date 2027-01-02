@@ -27,8 +27,12 @@ internal readonly record struct AnswerPlace(int List, int Item)
 
     public const int Sections = 9;
 
-    /// <summary>The lists in an answer's order, named as in its JSON. No answer has all of them: those behind the files are of <c>look</c>.</summary>
-    private static readonly string[] Lists = ["notChecked", "edited", "changed", "diagnostics", "gone", "repaired", "files", "outline", "text", "sections"];
+    public const int Tests = 10;
+
+    public const int Cases = 11;
+
+    /// <summary>The lists in an answer's order, named as in its JSON. No answer has all of them: those behind the files are of <c>look</c>, and the last one of <c>run</c>.</summary>
+    private static readonly string[] Lists = ["notChecked", "edited", "changed", "diagnostics", "gone", "repaired", "files", "outline", "text", "sections", "tests", "cases"];
 
     /// <summary>Reads a place.</summary>
     /// <param name="text">The text.</param>
@@ -111,7 +115,7 @@ internal static class AnswerPage
     /// <exception cref="TryException">The place is not in the answer, or its entry does not fit alone.</exception>
     public static (string Text, string Json) Cut(LookAnswer whole, LookArguments asked, out ChangedItem[] named, int maximum = Maximum)
     {
-        var start = StartOf(asked.Start, x => x switch { AnswerPlace.Diagnostics => whole.Diagnostics?.Count, AnswerPlace.Outline => whole.Outline?.Count, AnswerPlace.Text => whole.Text?.Count, _ => null } ?? 0);
+        var start = StartOf(asked.Start, x => x switch { AnswerPlace.Diagnostics => whole.Diagnostics?.Count, AnswerPlace.Outline => whole.Outline?.Count, AnswerPlace.Text => whole.Text?.Count, AnswerPlace.Tests => whole.Tests?.Count, _ => null } ?? 0);
         var (shown, best) = PartFrom(start, At(int.MaxValue).Taken, maximum, Form, static x => x.Next, At);
         named = shown.Page.Changed?.Items ?? [];
         return best;
@@ -121,20 +125,48 @@ internal static class AnswerPage
         (LookAnswer Page, LookArguments? Next, int Taken) At(int most)
         {
             var lists = new Taking(start, most);
+            var notChecked = lists.From(0, whole.NotChecked);
             var changed = lists.From(AnswerPlace.Changed, whole.Changed);
             lists.Next = null;
             var text = lists.From(AnswerPlace.Text, whole.Text);
             var first = (whole.Line + (text?.First ?? 1)) - 1;
             var page = whole with
             {
+                NotChecked = notChecked,
                 Changed = changed,
                 Diagnostics = lists.From(AnswerPlace.Diagnostics, whole.Diagnostics),
                 Outline = lists.From(AnswerPlace.Outline, whole.Outline),
                 Text = text,
                 Line = text?.Items is { Length: > 0 } ? first : null,
                 Excluded = whole.Excluded?.Where(x => text?.Items is { } lines && x.Line < first + lines.Length && x.EndLine >= first).ToArray() is { Length: > 0 } excluded ? excluded : null,
+                Tests = lists.From(AnswerPlace.Tests, whole.Tests),
             };
             var next = lists.Next is { } place ? asked with { Start = place.ToString() } : null;
+            return (next is null && asked.Start is null ? page : page with { Part = new(start.ToString(), next) }, next, lists.Taken);
+        }
+    }
+
+    /// <summary>Forms the part of an answer of <c>run</c> that begins at a place, with as many entries as fit. Of what changed a part shows what fits, as an answer of <c>look</c> does.</summary>
+    /// <param name="whole">The answer, with its entries from that place on, as many as an answer can hold.</param>
+    /// <param name="asked">The request.</param>
+    /// <param name="named">The changed files that the part names.</param>
+    /// <param name="maximum">The most UTF-16 units of each form.</param>
+    /// <returns>Both forms.</returns>
+    /// <exception cref="TryException">The place is not in the answer, or its entry does not fit alone.</exception>
+    public static (string Text, string Json) Cut(RunAnswer whole, RunArguments asked, out ChangedItem[] named, int maximum = Maximum)
+    {
+        var start = StartOf(asked.Start, x => x switch { AnswerPlace.Diagnostics => whole.Diagnostics?.Count, AnswerPlace.Cases => whole.Cases?.Count, _ => null } ?? 0);
+        var (shown, best) = PartFrom(start, At(int.MaxValue).Taken, maximum, static x => (AnswerText.Of(x.Page, Maximum), JsonSerializer.Serialize(x.Page, McpJsonContext.Plain.RunAnswer)), static x => x.Next, At);
+        named = shown.Page.Changed?.Items ?? [];
+        return best;
+
+        (RunAnswer Page, RunArguments? Next, int Taken) At(int most)
+        {
+            var lists = new Taking(start, most);
+            var changed = lists.From(AnswerPlace.Changed, whole.Changed);
+            lists.Next = null;
+            var page = whole with { Changed = changed, Diagnostics = lists.From(AnswerPlace.Diagnostics, whole.Diagnostics), Cases = lists.From(AnswerPlace.Cases, whole.Cases) };
+            var next = lists.Next is { } place ? new RunArguments(Execution: whole.Execution, Detail: asked.Detail, Start: place.ToString()) : null;
             return (next is null && asked.Start is null ? page : page with { Part = new(start.ToString(), next) }, next, lists.Taken);
         }
     }
@@ -203,7 +235,7 @@ internal static class AnswerPage
         var most = Math.Max(failure.Projects?.Items!.Length ?? 0, edits.Max(static x => x.Places?.Items!.Length ?? x.Gaps?.Items!.Length) ?? 0);
         return Fill(1, most, (Maximum, Maximum), taken => Form(Shown(edits.Length, taken) with { Projects = First(failure.Projects, taken) }))?.Best ??
             Fill(1, edits.Length, (Maximum, Maximum), taken => Form(Shown(taken, 1) with { Projects = null }))?.Best ??
-            Form(new(failure.Failure, failure.Message, failure.Reason, failure.Argument) { Answer = failure.Answer });
+            Form(new(failure.Failure, failure.Message, failure.Reason, failure.Argument) { Answer = failure.Answer, Editor = failure.Editor });
 
         TryFailure Shown(int count, int places)
         {

@@ -73,7 +73,7 @@ public sealed class LineageTest
             switch (step.Split('>'))
             {
                 case [var from, var made]:
-                    lineage.Make(from, made);
+                    lineage.Make(from, made, []);
                     break;
                 case [[.. var applied, '!' or '?']]:
                     lineage.Apply(applied, step[^1] == '!');

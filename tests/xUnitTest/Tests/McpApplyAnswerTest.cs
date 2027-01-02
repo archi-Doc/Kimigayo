@@ -51,7 +51,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
         Assert.Equal(
             """
             APPLIED: 1 document written, 1 made, 1 deleted. The files are candidate #1 now, which was ACCEPTED as far as it was checked, Product and Test.
-            Answer 4. State #1: the files on the disk now, the same as the candidate of this number; they are not candidate #2, which was made last.
+            Answer 4. State #1: the files on the disk now, the same as the candidate of this number; they are not candidate #2, which was made last. No editor was found.
             Project C:/shop/App.kimiproj. Files are named from C:/shop.
 
             DOCUMENTS (3) that candidate #1 changes:
@@ -75,7 +75,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
         Assert.Equal(
             """
             ALREADY APPLIED: nothing was written. The files are candidate #1 now, which was ACCEPTED as far as it was checked, Product and Test.
-            Answer 5. State #1: the files on the disk now, the same as the candidate of this number; they are not candidate #2, which was made last.
+            Answer 5. State #1: the files on the disk now, the same as the candidate of this number; they are not candidate #2, which was made last. No editor was found.
             Project C:/shop/App.kimiproj. Files are named from C:/shop.
 
             DOCUMENTS (3) that candidate #1 changes:
@@ -107,7 +107,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
         Assert.Equal(
             """
             APPLIED: 1 document written. But the files are NOT candidate #1: Old.kimi differs. This answer did not check them.
-            Answer 3. State #2: the files on the disk now; they are not candidate #1, which was made last.
+            Answer 3. State #2: the files on the disk now; they are not candidate #1, which was made last. No editor was found.
             Project C:/shop/App.kimiproj. Files are named from C:/shop.
 
             DOCUMENTS (1) that candidate #1 changes:
@@ -138,7 +138,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
         Assert.Equal(
             """
             PARTLY APPLIED: main.kimi written, t.kimi NOT written: the system reported: The disk is full; Old.kimi NOT deleted: the writing did not come to it. But the files are NOT candidate #1: Old.kimi and t.kimi differ. This answer did not check them.
-            Answer 3. State #2: the files on the disk now; they are not candidate #1, which was made last.
+            Answer 3. State #2: the files on the disk now; they are not candidate #1, which was made last. No editor was found.
             Project C:/shop/App.kimiproj. Files are named from C:/shop.
 
             DOCUMENTS (3) that candidate #1 changes:
@@ -175,7 +175,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
         Assert.Equal(
             """
             Old.kimi is MISSING: its text is in Old.kimi.*.old. PARTLY APPLIED: main.kimi written. The files are candidate #1 now, which was ACCEPTED as far as it was checked, Product and Test.
-            Answer 3. State #1: the files on the disk now, the same as the candidate of this number.
+            Answer 3. State #1: the files on the disk now, the same as the candidate of this number. No editor was found.
             Project C:/shop/App.kimiproj. Files are named from C:/shop.
 
             DOCUMENTS (2) that candidate #1 changes:
@@ -207,7 +207,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
         Assert.Equal(
             """
             CONFLICT, nothing was written: Cart.kimi is neither what state #1 nor what candidate #2 has. main.kimi has the text of state #1 again; you last knew it as in candidate #2.
-            Answer 4. State #3: the files on the disk now.
+            Answer 4. State #3: the files on the disk now. No editor was found.
             Project C:/shop/App.kimiproj. Files are named from C:/shop.
 
             IN CONFLICT (2), of the documents that candidate #2 changes:
@@ -242,7 +242,7 @@ public sealed class McpApplyAnswerTest : IAsyncLifetime
         Assert.Equal(
             """
             CONFLICT, nothing was written: main.kimi changed, and answer 3 told it, after answer 2, from which this request comes.
-            Answer 4. State #1: the files on the disk now; they are not candidate #2, which was made last.
+            Answer 4. State #1: the files on the disk now; they are not candidate #2, which was made last. No editor was found.
             Project C:/shop/App.kimiproj. Files are named from C:/shop.
 
             IN CONFLICT (1), of the documents that candidate #2 changes:

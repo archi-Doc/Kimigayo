@@ -85,7 +85,7 @@ public sealed class TestCommand(Kimigayo kimigayo, Solution solution) : ISimpleC
                 }
 
                 prepared.Add((project, compilation, options.Settings(project.ProjectFile.Test)));
-                outcomes.AddRange(TestRun.Choose(compilation.Tests, options.Get("--case"), options.Get("--filter")));
+                outcomes.AddRange(TestRun.Choose(compilation.Tests, new(options.Get("--case"), options.Get("--filter"))));
             }
 
             outcomes.Sort(TestRun.Order);

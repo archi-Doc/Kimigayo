@@ -92,7 +92,7 @@ internal static class CheckService
         }
 
         var presence = mode == CheckMode.Product ? ScanTestPresence(compilation) : TestPresence.Unknown;
-        return new(CheckOutcome.Completed, accepted, presence, result) { ReadsDebug = compilation.ReadsDebug };
+        return new(CheckOutcome.Completed, accepted, presence, result) { ReadsDebug = compilation.ReadsDebug, Tests = accepted && mode == CheckMode.Test ? [.. compilation.Tests.Cases] : null };
     }
 
     /// <summary>Gives the values of the Conditions that a check of a unit selects the root module's source by (SPEC 19.2), without a check.</summary>

@@ -96,13 +96,14 @@ internal sealed record ApplyPlan(AppliedDocument[] Documents)
         return Array.TrueForAll(this.Documents, static x => x is { Decision: not ApplyDecision.Conflict, Refused: null });
     }
 
-    /// <summary>Writes what is to be written, where every document of it can be prepared and still stands as it was read: new ones first and deletions last, so that a text that
-    /// goes to another name is always there. A document that is not simply written ends it.</summary>
+    /// <summary>Writes what is to be written, where every document of it can be prepared and still stands as it was read, and the one who is asked last is not against it: new
+    /// ones first and deletions last, so that a text that goes to another name is always there. A document that is not simply written ends it.</summary>
     /// <param name="writer">Makes the writer of a document, for tests; null for the disk's.</param>
+    /// <param name="last">Is asked last, while every document is held and none is written; what it throws leaves as a cancellation does. Null for nobody.</param>
     /// <param name="cancellationToken">Cancels it until the writing begins.</param>
     /// <returns>Whether the writing began. From there on nothing is thrown, and each document has its result as soon as it is written.</returns>
     /// <exception cref="OperationCanceledException">It was cancelled; nothing is written.</exception>
-    public bool Write(Func<string, InputState, InputState, DiskWriter>? writer, CancellationToken cancellationToken)
+    public bool Write(Func<string, InputState, InputState, DiskWriter>? writer, Action<AppliedDocument[]>? last, CancellationToken cancellationToken)
     {
         writer ??= static (path, before, after) => new DiskWriter(path, before, after);
         var writers = this.Documents.Index().Where(static x => x.Item.Decision == ApplyDecision.Write)
@@ -123,6 +124,7 @@ internal sealed record ApplyPlan(AppliedDocument[] Documents)
                 }
             }
 
+            last?.Invoke(this.Documents);
             cancellationToken.ThrowIfCancellationRequested();
             foreach (var (i, document) in writers)
             {

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "What the sources of a project say, or a section of the guide to Kimigayo, or a part of it that is cut at 20,000 UTF-16 units; or a failure, with isError. The text beside it says the same. Nothing was checked: that something stands here does not say that it is valid.",
+  "description": "What the sources of a project say, its tests, or a section of the guide to Kimigayo, or a part of it that is cut at 20,000 UTF-16 units; or a failure, with isError. The text beside it says the same. Nothing was checked but where checked is true: that something stands here does not say that it is valid.",
   "type": "object",
   "if": { "required": ["failure"] },
   "then": { "$ref": "#/$defs/failure" },
@@ -11,25 +11,30 @@
       "additionalProperties": false,
       "properties": {
         "part": { "$ref": "#/$defs/part" },
-        "checked": { "const": false },
+        "checked": { "type": "boolean", "description": "true: this is the list of the tests, of which unit tells how their check ended. false: it is read from the text alone." },
         "answer": { "$ref": "#/$defs/answer" },
         "state": { "$ref": "#/$defs/state" },
         "project": { "type": "string", "description": "The full path. Files below its folder are named from there, others by their full path." },
         "target": { "type": "string", "description": "Absent where no target could be selected." },
         "debug": { "type": "boolean" },
         "released": { "$ref": "#/$defs/states", "description": "States that are not kept any more." },
+        "unit": {
+          "description": "How the check of the tests ended. Where it is not accepted, which tests there are is not known: tests is absent, and diagnostics says why.",
+          "$ref": "#/$defs/verdict"
+        },
+        "notChecked": { "$ref": "#/$defs/notChecked", "description": "With tests: where other tests may stand: the project's other targets, and the other Debug setting where it selects other code." },
         "sourcesNotKnown": { "enum": ["ProjectNotLoaded", "ConfigurationRefused"], "description": "The project does not load, or its configuration is refused, so its sources are not known, and diagnostics is the whole answer." },
         "excludedNotKnown": { "const": true, "description": "What directives exclude is not known for this target, so nothing is marked as excluded; diagnostics says why." },
         "changed": { "$ref": "#/$defs/changed", "description": "The files that stand otherwise on the disk than you were last told, each since the answer that told it: one that no answer named yet stays in the list. What this answer leaves out of it the next answer on the files names. Absent where there is nothing to compare with, and where at was named." },
-        "diagnostics": { "$ref": "#/$defs/diagnostics", "description": "Present where sourcesNotKnown or excludedNotKnown is: what a check says that ends for the same reason before it reads a source." },
+        "diagnostics": { "$ref": "#/$defs/diagnostics", "description": "Present where sourcesNotKnown or excludedNotKnown is: what a check says that ends for the same reason before it reads a source; and where unit is not accepted." },
         "place": { "$ref": "#/$defs/asked", "description": "What is shown, with its document. Absent for the project." },
         "asked": { "type": "string", "description": "The name that was asked for, where the project has no such declaration that could be read: place is the library's then." },
         "unusable": { "const": true, "description": "Only the code of its module can use the declaration that place is." },
         "forTests": { "$ref": "#/$defs/forTests" },
         "gaps": { "$ref": "#/$defs/gaps", "description": "The document of the place, those of a module, or with name those of the searched ones, that could not be read whole, so a declaration may be missing: how many, and the first ones. In the outline of the project each source says it." },
-        "name": { "type": "string", "description": "The text that each declaration listed has in its Name." },
+        "name": { "type": "string", "description": "The text that each declaration listed has in its Name, or each test in its full name, or the CaseId of the test." },
         "detail": { "$ref": "#/$defs/detail" },
-        "searched": { "$ref": "#/$defs/count", "description": "With name: how many declarations could be read, excluded ones included, without local variables and parameters." },
+        "searched": { "$ref": "#/$defs/count", "description": "With name: how many declarations could be read, excluded ones included, without local variables and parameters; or how many tests there are." },
         "sources": { "$ref": "#/$defs/count", "description": "With name: how many sources were searched. Of the library and the dependencies modules tells." },
         "outOfReach": { "$ref": "#/$defs/count", "description": "Of a module or in one: how many declarations, with name those that have it, are not listed, since only the code of that module can use them." },
         "outline": {
@@ -54,6 +59,25 @@
           "properties": { "count": { "$ref": "#/$defs/count" }, "first": { "$ref": "#/$defs/first" }, "items": { "type": "array", "items": { "type": "string" } } }
         },
         "line": { "$ref": "#/$defs/line", "description": "The line of the document that the first of text's items is." },
+        "tests": {
+          "description": "The tests of the project, or those that name takes, by full name. Those of a dependency are not among them.",
+          "type": "object",
+          "required": ["count"],
+          "additionalProperties": false,
+          "properties": {
+            "count": { "$ref": "#/$defs/count" },
+            "first": { "$ref": "#/$defs/first" },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["name", "file", "line"],
+                "additionalProperties": false,
+                "properties": { "name": { "type": "string", "description": "The full name." }, "file": { "type": "string" }, "line": { "$ref": "#/$defs/line", "description": "The line of its func." }, "caseId": { "type": "string", "pattern": "^c1-[0-9a-f]{64}$", "description": "Present where the name takes another test, too: this takes it alone." } }
+              }
+            }
+          }
+        },
         "excluded": {
           "description": "The lines around and in these that directives exclude: no check of this target looks at what they mean.",
           "type": "array",
@@ -61,6 +85,12 @@
           "items": { "type": "object", "required": ["line", "endLine", "by"], "additionalProperties": false, "properties": { "line": { "$ref": "#/$defs/line" }, "endLine": { "$ref": "#/$defs/line" }, "by": { "$ref": "#/$defs/exclusion" } } }
         }
       }
+    },
+    "verdict": {
+      "type": "object",
+      "required": ["mode", "outcome", "accepted", "errors", "warnings"],
+      "additionalProperties": false,
+      "properties": { "mode": { "const": "Test" }, "outcome": { "$ref": "#/$defs/outcome" }, "accepted": { "type": "boolean" }, "errors": { "$ref": "#/$defs/count" }, "warnings": { "$ref": "#/$defs/count" } }
     },
     "part": {
       "description": "Present in a part of an answer: where it begins, and the request for the next part, absent in the last one.",
@@ -158,6 +188,7 @@
         "reason": { "enum": ["UnknownArgument", "BadArgument", "NoProject", "SeveralProjects", "UnknownTarget", "TargetNeeded", "AmbiguousBase", "StartPastTheEnd"] },
         "argument": { "type": "string" },
         "message": { "type": "string" },
+        "editor": { "$ref": "#/$defs/editor", "description": "Present where the files were read: what is missed may stand in an editor." },
         "answer": { "$ref": "#/$defs/answer", "description": "Present where a state was looked at, so what it says of the disk is remembered." },
         "targets": { "type": "array", "items": { "type": "string" } },
         "states": { "$ref": "#/$defs/states", "description": "Kept states that may be meant, the one last asked for first." },
@@ -200,7 +231,7 @@
       "description": "The arguments of a call of look that goes on here.",
       "type": "object",
       "additionalProperties": false,
-      "properties": { "project": { "type": "string" }, "target": { "type": "string" }, "debug": { "type": "boolean" }, "at": { "$ref": "#/$defs/number" }, "place": { "$ref": "#/$defs/asked" }, "want": { "enum": ["outline", "text", "guide"] }, "name": { "type": "string" }, "detail": { "$ref": "#/$defs/detail" }, "section": { "type": "string" }, "start": { "type": "string" } }
+      "properties": { "project": { "type": "string" }, "target": { "type": "string" }, "debug": { "type": "boolean" }, "at": { "$ref": "#/$defs/number" }, "place": { "$ref": "#/$defs/asked" }, "want": { "enum": ["outline", "text", "guide", "tests"] }, "name": { "type": "string" }, "detail": { "$ref": "#/$defs/detail" }, "section": { "type": "string" }, "start": { "type": "string" } }
     }
   }
 }

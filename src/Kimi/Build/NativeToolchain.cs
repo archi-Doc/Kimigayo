@@ -229,6 +229,12 @@ internal static partial class NativeToolchain
 
         program.Kill(); // The descendants the program left end with the run.
         await output;
+        if (program.ExitCode == JobProcess.DllNotFound)
+        {
+            // Else nothing says it: no dialog of the system does (JobProcess), and the program itself never ran.
+            await Console.Error.WriteLineAsync($"The program did not start: Windows did not find a DLL that it needs (0xC0000135). Windows looks beside the executable, in the working directory {workingDirectory} and in PATH.");
+        }
+
         return (int)program.ExitCode;
     }
 
