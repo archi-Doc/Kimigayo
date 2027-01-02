@@ -287,8 +287,8 @@ public sealed partial class Binding
                 this.AddQualificationParty(fact, 5, fact.Container.Owner, fact.Member, null, 0);
             }
             else if (container.Declaration is DeclarationContainerKoto { GenericParameterNodes.Count: 0, OriginNames.Count: 0 } &&
-                ReferenceEquals(this.ProbePath(container.Name, fact.Scope, node, LookupRole.Qualifier), container) &&
-                (fact.Type || this.ProbePath(container.Name, fact.Scope, node, LookupRole.Value) is null))
+                ReferenceEquals(this.ProbePath(container.Name, fact.Scope, node, LookupRole.Qualifier, 0), container) &&
+                (fact.Type || this.ProbePath(container.Name, fact.Scope, node, LookupRole.Value, 0) is null))
             {
                 this.AddQualificationParty(fact, 6, fact.Container.Owner, fact.Member, null, 0);
             }

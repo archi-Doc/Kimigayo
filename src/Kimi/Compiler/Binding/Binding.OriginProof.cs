@@ -706,7 +706,7 @@ public sealed partial class Binding
     // SPEC 15.4.4, 15.3.4, 15.3.7 (PLAN G2269): the local whose open initializer omits `shorter`, where a fit bounds that Origin with
     // `longer`; null where the fit is the pure proof. A bound is one Origin of the body making the fit (OneIn, a meet by its
     // operands), never a Function Type's per-call Origin: no Origin outside that signature is outlived by every call's. A body inside the
-    // initializer bounds the Origin with what it publishes (BoundInitializerOrigin). An open region holds no Loans, so a value fitted into
+    // initializer bounds the Origin with what it publishes, once it is complete (FormBodyRows). An open region holds no Loans, so a value fitted into
     // it would lose its Loans: such a fit bounds none.
     private VariableKoto? BoundedInitializer(BoundOrigin longer, BoundOrigin shorter, Koto use)
         => shorter is { Kind: OriginKind.Inference, Open: false } && !HeldAlone(longer, shorter) && this.OneIn(longer, this.formingBody) ? this.OpenInitializer(shorter, use) : null;
@@ -992,7 +992,7 @@ public sealed partial class Binding
 
     // Records `bound` for the Origin `variable` that `local`'s initializer infers, on its record (RecordInitializerBound). The obligation is
     // the fit's one row and keeps the bound whole. What a body inside the initializer publishes of it is known only once that body is bound
-    // and its receiver classified, so the local's declaration takes it from the obligation then (ResolveInitializerOrigins).
+    // and its receiver classified, so that body's completion forms it then, as a row of the body around (FormBodyRows).
     private void BoundInitializerOrigin(VariableKoto local, BoundOrigin variable, BoundOrigin bound, Koto use, BorrowPattern condition, bool own)
     {
         this.InitializerDeclaration(local);

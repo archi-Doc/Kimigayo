@@ -51,10 +51,23 @@ public partial class LocalRegionInferenceTest
             return Hold<T, bool>.init(f@move)
         func show<T>(value: T) => ()
         func owned<T is Owned>(value: T) -> () => ()
+        func same<T>(value: T) -> T => value@move
+        func made<V, F is Callable<(uniq/Option<V>) -> ()>>(set: F) -> Option<V>
+            var out: Option<V> = .None
+            set(out@uniq)
+            return out@move
+        func passed<A, B, F is Callable<(uniq/Option<A>) -> ()>, G is Callable<(uniq/Option<A>, uniq/Option<B>) -> ()>>(first: F, second: G) -> Option<B>
+            var one: Option<A> = .None
+            var two: Option<B> = .None
+            first(one@uniq)
+            second(one@uniq, two@uniq)
+            return two@move
         public func main() => ()
 
         """;
 
+    // A call whose region the function that it is given fills with a's borrow (PLAN G4317).
+    private const string MadeOfA = "made(func [a] (out: uniq/Option<ref/i32>) => out@follow = .Some(a))";
     private const string RowAt = "Row.init(a, 3)";
     private const string RowThen = "Row.init(b, 9)";
     private const string OverRow = "hold<ref/Row{s}, ref/i32>(func [] (r: ref/Row{s}) -> ref/i32";
@@ -194,10 +207,34 @@ public partial class LocalRegionInferenceTest
     [InlineData("let got: Option<ref{origin g}/i32>\n    got = Fill<ref{g}/i32>.init().empty(func [a] (out) => out@follow = .Some(a))")]
     [InlineData("var kept = a\n    var got = Fill<ref/i32>.init().empty(func [kept] (out) => out@follow = .Some(kept))")]
     [InlineData("var got = Fill<ref/i32>.init().empty(func [a] (out)\n        var put = func [out, a] () => out@follow = .Some(a)\n        put()\n    )")]
+    [InlineData("let got = " + MadeOfA)]
+    [InlineData("var got = " + MadeOfA)]
+    [InlineData("let got: Option<ref/i32> = " + MadeOfA)]
+    [InlineData("var got: Option<ref/i32> = " + MadeOfA)]
+    [InlineData("var got: Option<ref/i32> = .None\n    got = " + MadeOfA)]
+    [InlineData("let got: Option<ref/i32>\n    got = " + MadeOfA)]
+    [InlineData("let got = same(" + MadeOfA + ")")]
+    [InlineData("var kept = a\n    let got = made(func [kept] (out: uniq/Option<ref/i32>) => out@follow = .Some(kept))")]
+    [InlineData("let got = made(func [a] (out: uniq/Option<ref/i32>)\n        var put = func [out, a] () => out@follow = .Some(a)\n        put()\n    )")]
+    [InlineData("let got = passed(func [a] (out: uniq/Option<ref/i32>) => out@follow = .Some(a), func [] (from: uniq/Option<ref/i32>, to: uniq/Option<ref/i32>) => to@follow = from@follow)")]
+    [InlineData("let got = made(func [a] (out: uniq/Option<ref/i32>)\n        out@follow = .Some(a)\n        let now = out@follow\n        show(now)\n    )")]
+    [InlineData("var got = made(func [a] (out: uniq/Option<ref/i32>)\n        let was = out@follow\n        out@follow = .Some(a)\n        show(was)\n    )")]
     public void WhatAFunctionStoresOutlivesWhereItsLocalGoes(string declaration)
     {
         CompilationTestHelper.AssertRecordsAtLines(declaration, Keepers + $"func filled(a: ref/i32, b: ref/i32) -> Option<ref{{a}}/i32>\n    {declaration}\n    return got\n", string.Empty);
         CompilationTestHelper.AssertRecordsAtLines(declaration, Keepers + $"func filled(a: ref/i32, b: ref/i32) -> Option<ref{{b}}/i32>\n    {declaration}\n    return got\n", "UnprovenOriginRelation_Kd: return got");
+    }
+
+    // SPEC 15.6.3: what a function stores in what its call makes stays lent there.
+    [Theory]
+    [InlineData("let got = " + MadeOfA)]
+    [InlineData("var got = " + MadeOfA)]
+    [InlineData("let got = passed(func [a] (out: uniq/Option<ref/i32>) => out@follow = .Some(a), func [] (from: uniq/Option<ref/i32>, to: uniq/Option<ref/i32>) => to@follow = from@follow)")]
+    public void WhatAFunctionStoresStaysLentInWhatItsCallMakes(string declaration)
+    {
+        var program = Keepers + $"func use()\n    var near: i32 = 7\n    let a = near@ref\n    {declaration}\n";
+        CompilationTestHelper.AssertRecordsAtLines(declaration, program + "    show(got)\n    near = 8\n", string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines($"{declaration}, written again", program + "    near = 8\n    show(got)\n", "ComparisonLoanConflict_Kd: near = 8");
     }
 
     // SPEC 15.6.5: a function inside the one that fills gives the Origin a value with what the function around both is lent, an Origin of the region's own body, and none with what the
