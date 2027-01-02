@@ -422,6 +422,18 @@ public class AssociatedIdentityTest(ITestOutputHelper output)
         Assert.Empty(c.BuildMir().Findings);
     }
 
+    // SPEC 8.2.3 (PLAN G4422): `T.Item` is i32 and `U.Item` is `(T.Item, bool)`, and each is read on the way to the other, since the Type that a premise gives its subject names the other one.
+    // So what `U.Item` is while `T.Item` is being formed (`(T.Item, bool)`) is no answer beside it: the Type of z is formed whole at each place.
+    [Fact]
+    public void WhatAProjectionIsWithinAnothersFormationStaysThere()
+    {
+        var c = CompilationTestHelper.BindSuccess("contract Src\n    associate Item\nstruct Pack<A, B>\n    Self is Src\n    associate Src.Item is A\n" +
+            "func f<T is Pack<i32, U.(Src).Item>, U is Pack<(T.(Src).Item, bool), i32>, Z is Pack<(T.(Src).Item, U.(Src).Item, T.(Src).Item), i32>>(z: Z.(Src).Item, whole: (i32, (i32, bool), i32)) => ()\n" +
+            "public func main() => ()\n");
+        var parameters = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f").Parameters;
+        Assert.Same(parameters[1].Type.TypeOf(), parameters[0].Type.TypeOf());
+    }
+
     // SPEC 8.3.3, 8.6.1 (DECISIONS BU-50): an inherited conformance binds what its base's binds, so where the base's binding is rejected
     // (`BaseA.Item is BaseA.Item`) a derived Type's projection names no Type either, one level down (inhcyc), two levels down or under a
     // generic base's arguments: the base's conformance has the one record, on which its specification and projection, each base clause, each
