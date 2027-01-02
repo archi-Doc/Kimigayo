@@ -212,7 +212,7 @@ public sealed partial class Binding
         this.originRowsVersion = this.storageVersion; // Once the walk passed its checks (BU-102).
 
         // SPEC 15.6.5, 23.1.2 (PLAN G4317): a literal's row (FormBodyRows), whose site is a relation of the literal's body, between two Origins that are fixed in the body around: that body inferred
-        // neither from it, so the relation is the nested body's alone, whose own row asks it.
+        // neither from it, so the relation is the nested body's alone, whose own row asks it. No other row may have this shape: it would be asked by none.
         static bool AskedInside(in BindingObligation row, BoundOrigin longer, BoundOrigin shorter)
             => row is { Use: FunctionKoto { IsAnonymous: true } literal, Site: { } site } && !ReferenceEquals(site, literal) && IsWithin(site, literal) &&
                 FixedIn(longer, row.Body) && FixedIn(shorter, row.Body);
