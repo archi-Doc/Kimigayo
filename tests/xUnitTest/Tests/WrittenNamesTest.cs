@@ -363,6 +363,13 @@ public sealed partial class WrittenNamesTest
             contract ⟦19 Quiet⟧: ⟨1 Source⟩
                 associate ⟦20 Kept⟧ is ⟨* Copy⟩
                 effect ⟨1 Source⟩.⟨3 take⟩ confined
+            contract ⟦24 Keyed⟧<⟦25 K⟧>
+                func ⟦26 at⟧(⟦27 self⟧: ref/⟨24 Self⟩, ⟦28 key⟧: ⟨25 K⟩) -> i32
+            contract ⟦29 Strict⟧: ⟨1 Source⟩, ⟨24 Keyed⟩<⟨* Option⟩<i32>>
+                effect (::⟨1 Source⟩).⟨3 take⟩ confined
+                effect (⟨24 Keyed⟩<⟨* Option⟩<i32>>).⟨26 at⟩ confined
+            contract ⟦30 Rooted⟧: ::⟨24 Keyed⟩<i32>
+                effect ::⟨24 Keyed⟩<i32>.⟨26 at⟩ confined
             struct ⟦5 Numbers⟧
                 ⟨5 Self⟩ is ⟨19 Quiet⟩
                 associate ⟨2 Item⟩ is i32
@@ -493,6 +500,23 @@ public sealed partial class WrittenNamesTest
                 "value: Parameter value: i32",
             ],
             silent.Distinct().Order(StringComparer.Ordinal));
+    }
+
+    // SPEC 8.13.2, 15.3.4: what an override and a specialization use before their original declares it is told as the Origin that it is, beside a parameter that only a label names.
+    [Fact]
+    public void AnOriginIsToldAsOneBeforeItsDeclarationToo()
+    {
+        const string text = "struct Leaf : Base\n    public init() => ()\n    override func pick(self: objref/Self, x: ref{a}/i32, y: ref{a}/i32) -> ref{a}/i32 => y\n" +
+            "open struct Base\n    public init() => ()\n    public virtual func pick {origin a}(self: objref/Self, x: ref{a}/i32, y: ref{a}/i32) -> ref{a}/i32 => x\n" +
+            "specialize func same<i32>(x: ref{b}/i32, y: ref{b}/i32) -> ref{b}/i32 => y\nfunc same<T> {origin b}(x: ref{b}/T, y: ref{b}/T) -> ref{b}/T => x\n" +
+            "func main()\n    _ = Array<i32>.init(capacity: 2)\n";
+        var c = Create(false, text);
+        Assert.Empty(c.Binding.Issues);
+        var builder = HoverBuilder.Open(c);
+        var told = builder.Written.Names.Select(x => (Name: text.Substring(x.Place.Name.Start, x.Place.Name.Length), x)).Where(static x => x.Name is "a" or "b" or "capacity")
+            .Select(x => (x.Name, builder.Ask(x.x).Info!.Declarations[0].Kind)).ToArray();
+        Assert.Equal(15, told.Length);
+        Assert.All(told, static x => Assert.Equal(x.Name == "capacity" ? "Parameter" : "Origin", x.Kind));
     }
 
     // SPEC 6.4, 8.5: what a declaration is to others, beside its own header; an accessor has its word's place for who asks from the symbol.

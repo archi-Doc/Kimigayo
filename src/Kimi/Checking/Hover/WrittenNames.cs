@@ -189,15 +189,14 @@ internal sealed class WrittenNames
     private static bool Spells(SourceDocument source, SourceSpan span, string? text)
         => span.Length != 0 && span.End <= source.SourceText.Length && source.AsSpan().Slice(span.Start, span.Length).SequenceEqual(text);
 
-    // Whether a Name stands in the selector of an `effect` item, whose nodes no list of bound nodes holds.
-    private static bool InSelector(Koto syntax)
+    private static bool InSelector(Koto? syntax)
     {
-        while (syntax.Parent is MemberAccessKoto or GenericsKoto or TypeKoto)
+        while (syntax is not (null or EffectBoundKoto))
         {
             syntax = syntax.Parent;
         }
 
-        return syntax.Parent is EffectBoundKoto;
+        return syntax is not null;
     }
 
     private static OriginEntries? EntriesOf(Koto node) => node switch
@@ -238,10 +237,6 @@ internal sealed class WrittenNames
             if (anchor.Role == Compilation.HoverToken.Label || anchor.Syntax is CaptureKoto or LabeledKoto or JumpKoto)
             {
                 this.tokens[(anchor.Source, anchor.Syntax.Span, anchor.Role)] = anchor.Token;
-            }
-            else if (anchor.Syntax is TypeSemanticsKoto { Type: null } && InSelector(anchor.Syntax) && !anchor.Syntax.Kotonoha.Syntax.IsLibrary)
-            {
-                this.Walk(anchor.Syntax);
             }
         }
 
@@ -332,6 +327,9 @@ internal sealed class WrittenNames
                 break;
             case LabeledKoto labeled:
                 this.LabelRow(labeled);
+                break;
+            case EffectBoundKoto effect:
+                effect.VisitChildren(new SelectorNames(this)); // Of a selector the list of bound nodes has the Type arguments alone.
                 break;
             case JumpKoto { Label: { } label } jump when this.TokenOf(jump) is { } at:
                 this.Use(jump, at, label, this.LabelRow(this.query.JumpTargetOf(jump)?.Parent as LabeledKoto));
@@ -542,4 +540,13 @@ internal sealed class WrittenNames
     // The place of a Name that the text spells there, or none.
     private NamePlace[] Written(Koto node, SourceSpan span, string? text)
         => node.CodeContext.SourceDocument is { } source && Spells(source, span, text) && this.DocumentOf(source) is { } document ? [new(document, span)] : [];
+
+    private sealed class SelectorNames(WrittenNames names) : KotoVisitor
+    {
+        public override void Visit(Koto node)
+        {
+            names.Walk(node);
+            node.VisitChildren(this);
+        }
+    }
 }

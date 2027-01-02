@@ -257,7 +257,12 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
         var name = row.Word ?? (row.Places is [var place, ..] ? declaration.CodeContext.SourceDocument!.SourceText.Substring(place.Name.Start, place.Name.Length) : row.Module);
         (string Kind, string Header)? words = symbol switch
         {
-            null => declaration switch { LabeledKoto => ("Label", "label " + name), FunctionKoto => ("Parameter", name), _ => ("Origin", "origin " + name) },
+            null => declaration switch
+            {
+                LabeledKoto => ("Label", "label " + name),
+                FunctionKoto { OriginHeader: var header } when header is null || row.Places[0].Name.Start > header.Span.End => ("Parameter", name),
+                _ => ("Origin", "origin " + name),
+            },
             { Declaration: GroupKoto group } => group.IsRoot ? ("Module", "module " + name) : ("Group", Header(group)),
             { Kind: BindingSymbolKind.Local or BindingSymbolKind.Parameter } => (symbol.Kind == BindingSymbolKind.Local ? "Variable" : "Parameter", type is null ? name : name + ": " + this.TypeName(type)),
             { Kind: BindingSymbolKind.SemanticsParameter } => ("Semantics parameter", Header(declaration)),
