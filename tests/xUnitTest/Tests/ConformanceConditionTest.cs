@@ -49,6 +49,13 @@ public class ConformanceConditionTest
 
     // Types whose formation uses S{a: a, b: b} is K: by a Constraint (Bx, Bt over a generic St), through a Field (Fl) and through a Field's Field (W).
     private const string Bx = "struct Box<T is K>\n    public let v: Option<T>\n";
+    // Host<X>{h} is Src needs X to outlive h, so Need<Host<ref{q}/i32>{h}> needs `q outlives h`, and the body of the init of Views uses it.
+    private const string Hosts = "contract Src\n    associate Jt\nstruct Host<X> {origin h}\n    Self is Src\n    associate Src.Jt is ref{h}/X\n    public let z: ref{h}/i32\nstruct Need<U is Src>\n    public let n: i32\n";
+    private const string Views = " {origin q, origin h}\n    public let f: Option<Need<Host<ref{q}/i32>{h}>>\n    public var b: ref{h}/i32\n    public init(a: uniq/ref{q}/i32, b: uniq/ref{h}/i32)\n        self.b = a@follow\n        self.f = .None\n";
+    private const string Related = " {origin q, origin h}\n    q outlives h\n    public var b: ref{h}/i32\n    public init(a: uniq/ref{q}/i32, b: uniq/ref{h}/i32) => self.b = a@follow\n";
+    private const string Layered = " {origin q, origin h}\n    public let f: Option<ref{h}/ref{q}/i32>\n    public init(a: uniq/ref{q}/i32, b: uniq/ref{h}/i32) => self.f = .None\n";
+    private const string At = "UnprovenOriginRelation_Kd MADE";
+    private const string Make = "func mk {origin q, origin h} (a: uniq/ref{q}/i32, b: uniq/ref{h}/i32) -> Box{q: q, h: h} => Box{q: q, h: h}.init(a@move, b@move)\n";
     private const string Fl = "struct Fl {origin c, origin d}\n    public let f: Option<Box<S{a: c, b: d}>>\n";
     private const string W = "struct W {origin e, origin f}\n    public let g: Option<Fl{c: e, d: f}>\n";
     private const string Bt = Bx + "struct St<T> {origin a, origin b}\n    Self is K\n    public let z: Option<T>\n" + Members + "struct Qh<T> {origin c, origin d}\n    public let f: Option<Box<St<T>{a: c, b: d}>>\n";
@@ -1204,6 +1211,29 @@ public class ConformanceConditionTest
         {
             var source = $"{S}{Bx}{signature}\n{clauses}    return {result}\nfunc k {{origin m, origin n}} (p: uniq/ref{{m}}/i32, q: uniq/ref{{n}}/i32, z: ref/i32, named: (ref{{m}}/i32, ref{{n}}/i32)) -> i32\n{given}    let r = {call}\n    return 0\n";
             OriginRelationDiagnosticTest.AssertRecords($"{form} {given}", source, given.Length != 0 ? string.Empty : $"UnprovenOriginRelation_Kd {use}", null);
+        }
+    }
+
+    // SPEC 15.6.1, 15.6.4 step 3, 8.6.1 (PLAN G2017): a construction owes what the same call of a function owes, once and at the same place: what the constructor's signature
+    // states of its Type (a Field's, which its body uses, a base's) at the first input that names the longer Origin, and what the Type's own Constraints, or its container's, need of
+    // the arguments at the call.
+    [Theory]
+    [InlineData("a container's Constraint", S + "struct Out<T is K>\n    public struct In\n        public let v: Option<T>\n        public init(v: Option<T>) => self.v = v@move\nfunc mk<T is K>(v: Option<T>) -> Out<T>.In => Out<T>.In.init(v@move)\n", "v: Option<S{a: m, b: n}>", "Out<S{a: m, b: n}>.In.init(v@move)", "mk(v@move)", At)]
+    [InlineData("a Constraint that an input's Type has too", S + "struct Cm<T is K>\n    public let n: i32\nstruct Cn<T is K>\n    public let v: Option<T>\n    public init(v: Option<T>, w: Option<Cm<T>>) => self.v = v@move\nfunc mk<T is K>(v: Option<T>, w: Option<Cm<T>>) -> Cn<T> => Cn<T>.init(v@move, w@move)\n", "v: Option<S{a: m, b: n}>", "Cn.init(v@move, .None)", "mk(v@move, .None)", At)]
+    [InlineData("a conditional Copy, of a pair", S + "struct Q<T>\n    Self is Copy when T is K\n    public let n: i32\nstruct Cc<T is Copy>\n    public let v: Option<T>\n    public init(v: Option<T>) => self.v = v@move\nfunc mk<T is Copy>(v: Option<T>) -> Cc<T> => Cc<T>.init(v@move)\n", "v: Option<s{o}/Q<S{a: m, b: n}>>, o: ref/i32", "Cc.init(v@move)", "mk(v@move)", At)]
+    [InlineData("a Field", Hosts + "struct Box" + Views + Make, "x: uniq/ref{m}/i32, y: uniq/ref{n}/i32", "Box.init(x@move, y@move)", "mk(x@move, y@move)", "UnprovenOriginRelation_Kd x@move")]
+    [InlineData("a base", Hosts + "open struct Bs" + Views + "struct Box {origin q, origin h}: Bs{q: q, h: h}\n    public init(a: uniq/ref{q}/i32, b: uniq/ref{h}/i32): base(a@move, b@move) => ()\n" + Make, "x: uniq/ref{m}/i32, y: uniq/ref{n}/i32", "Box.init(x@move, y@move)", "mk(x@move, y@move)", "UnprovenOriginRelation_Kd x@move")]
+    [InlineData("a clause", "struct Box" + Related + Make, "x: uniq/ref{m}/i32, y: uniq/ref{n}/i32", "Box.init(x@move, y@move)", "mk(x@move, y@move)", "UnprovenConstraint_Kd MADE")]
+    [InlineData("a Field's layer", "struct Box" + Layered + Make, "x: uniq/ref{m}/i32, y: uniq/ref{n}/i32", "Box.init(x@move, y@move)", "mk(x@move, y@move)", "UnprovenConstraint_Kd MADE")]
+    public void AConstructionOwesWhatItsFunctionOwes(string form, string declarations, string inputs, string construction, string call, string record)
+    {
+        foreach (var made in new[] { construction, call })
+        {
+            foreach (var given in new[] { string.Empty, "    m outlives n\n" })
+            {
+                var source = $"{declarations}func k<s/X> {{origin m, origin n}} ({inputs}, z: (ref{{m}}/i32, ref{{n}}/i32), u: Option<s/X>) -> i32\n    s is owner or ref\n{given}    let r = {made}\n    return 0\n";
+                OriginRelationDiagnosticTest.AssertRecords($"{form}, {made} {given}", source, given.Length != 0 ? string.Empty : record.Replace("MADE", made, StringComparison.Ordinal), null);
+            }
         }
     }
 

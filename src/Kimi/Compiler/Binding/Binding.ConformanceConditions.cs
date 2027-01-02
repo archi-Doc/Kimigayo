@@ -1221,7 +1221,7 @@ public sealed partial class Binding
 
     // SPEC 15.6.1 "A definition may assume that the Types of its signature ... are well-formed", 8.6.1 "A declaration that publishes these
     // obligations publishes their conjunction", 8.9.2 (O-829 (D); B's ruling of 12-19): what the conformances that the Types of `signature` use as
-    // evidence need (its inputs, the result it assumes, the Types its where clause names), the paths chosen once, by its own premises, as clauses
+    // evidence need (its inputs, the result it assumes, for a constructor the Type it constructs, the Types its where clause names), the paths chosen once, by its own premises, as clauses
     // of its own beside its domains (StateDomains): its body assumes them, and a call, a Function Item's or a Closure's, a comparison and a
     // reading of its contract owe or take them substituted, as every clause. A named signature's after the pass's columns (StateConditions); a Closure's, of its
     // inputs, with its header, held until the publication.
@@ -1264,7 +1264,7 @@ public sealed partial class Binding
             this.AddEvidenceParts(null, signature, signature, this.BoundInputType(signature, i));
         }
 
-        this.AddEvidenceParts(null, signature, signature, AssumedResult(signature));
+        this.AddEvidenceParts(null, signature, signature, signature is FunctionKoto { IsConstructor: true } constructor ? this.ResultPattern(constructor) : AssumedResult(signature));
         if (this.scopes.GetValueOrDefault(signature)?.Constraints is { } clauses)
         {
             foreach (var fact in clauses.DirectFacts)
@@ -1468,6 +1468,14 @@ public sealed partial class Binding
             {
                 this.OweEvidence(atom, scope, use);
             }
+
+            if (member.Declaration is FunctionKoto { IsConstructor: true })
+            {
+                foreach (var atom in new FormationAtomWalk(this, declaringType!)) // A constructor's Constraints are those of the Type that it constructs.
+                {
+                    this.OweEvidence(this.ContractConstraint(atom, scope, null), scope, use);
+                }
+            }
         }
 
         // SPEC 15.6.4 ("the relations of the declarations around the callee"; PLAN G3188): its body assumes the clauses of its Containers too. The formation of `declaringType` owes
@@ -1561,7 +1569,8 @@ public sealed partial class Binding
     }
 
     // The clauses of `type` that a well-formed Type gives and those that its use owes at `use` (NextClause): the declared ones, which a Type with a slot
-    // left open owes where it is bound (StatesClauses), and the conditions of the conformances that its formation uses as evidence.
+    // left open owes where it is bound (StatesClauses), and the conditions of the conformances that its formation uses as evidence. A constructor's
+    // call (not `stated`) owes these as any call: what its signature states, with its clauses (StateEvidence), and those of its Constraints (OweMemberEvidence).
     private ClauseCursor GivenClauses(BoundType type, Koto use, in CallableInstance comparison) => ClausesOf(type) with { Evidence = this.GivenEvidence(type, use, comparison) };
 
     private ClauseCursor OwedClauses(BoundType type, Koto use, bool stated)
@@ -1571,7 +1580,7 @@ public sealed partial class Binding
             this.LeaveFormation(type, use); // Else the declaration does, once it has fixed the slot (BindVariable).
         }
 
-        return (this.StatesClauses(type) ? ClausesOf(type) : default) with { Evidence = this.OwedEvidence(type, new(this.RelationScope(use, default)!, use, Stated: stated)) };
+        return (this.StatesClauses(type) ? ClausesOf(type) : default) with { Evidence = stated ? this.OwedEvidence(type, new(this.RelationScope(use, default)!, use, Stated: true)) : null };
     }
 
     // SPEC 8.2.3, 15.3.6, 15.6.1: a body that forms `type` at `use`, or uses a member of it, owes its clauses as a call owes its own: what each needs over a region of the body is a row of that body
