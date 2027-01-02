@@ -84,6 +84,22 @@ public sealed partial class MirDropTest
             "first\nend\nsecond\nend\nsecond\n", 3
         },
 
+        // SPEC 3.6, 16.2.1, 16.2.2: a temporary that a local keeps is destroyed once, where a local declared right before this one is: between the
+        // named ones, behind the other temporary of its statement, in each round that goes on or leaves, in a defer body of its own, and on an
+        // early return, a `try` behind it and a `try` within its own expression, where the half that is made is destroyed alone.
+        {
+            "FlagKept", "leave", @"^drop _\d+ -> bb\d+ \[flag f0\]", 1,
+            "func second(first: ref/Counted) -> Counted => Counted.init(\"second\")\nfunc order()\n    let a = Counted.init(\"a\")\n" +
+            "    let r = Counted.init(\"r\")@ref\n    let s = (second(Counted.init(\"first\")), 1).0@ref\n    let b = Counted.init(\"b\")\n" +
+            "    Console.writeLine(\"end\")\nfunc rounds()\n    var i = 0\n    loop\n        i += 1\n" +
+            "        let r = (1, Counted.init(if i == 1 => \"one\" else => \"two\")).1@ref\n        if i == 1 => continue\n        if i == 2 => exit\n" +
+            "func leave(v: Option<i32>, early: bool) -> Option<i32>\n    let k: ref/Counted = Counted.init(\"kept\")\n    defer\n" +
+            "        let d = Counted.init(\"deferred\")@ref\n        Console.writeLine(\"defer\")\n    if early => return .None\n" +
+            "    let t = (Counted.init(\"half\"), try v).0@ref\n    Console.writeLine(\"through\")\n    return .Some(1)\n" +
+            "order()\nrounds()\n_ = leave(.Some(1), true)\n_ = leave(.None, false)\n_ = leave(.Some(1), false)\n",
+            "first\nend\nb\nsecond\nr\na\none\ntwo\ndefer\ndeferred\nkept\nhalf\ndefer\ndeferred\nkept\nthrough\nhalf\ndefer\ndeferred\nkept\n", 15
+        },
+
         // SPEC 16.2.2: after a Partial Move the remaining parts are destroyed, each child path by its verdict and the other components by
         // the own bit: through a Field, a constant index, a Case of a decomposed Subject, and in a pair-generic body's owner case (its
         // return's Drop and the one after it, which only the checks reach, PLAN G641 kind 4).

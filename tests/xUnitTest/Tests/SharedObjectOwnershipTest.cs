@@ -114,7 +114,7 @@ public class SharedObjectOwnershipTest(ITestOutputHelper output)
     [Fact]
     public void GenericDefinitionsKeepTheTemporaryHandleLoan()
     {
-        const string Source = "struct Item\n    public var id: i32 = 7\nfunc keep<T is ObjectPayload>(make: () -> rc/T) -> ()\n    let r = make()@objref\n    let s = r\n()";
+        const string Source = "struct Item\n    public var id: i32 = 7\nfunc view<T is ObjectPayload>(x: objref/T) -> objref{x}/T => x\nfunc keep<T is ObjectPayload>(make: () -> rc/T) -> ()\n    let r = view(make()@objref)\n    let s = r\n()";
         var error = Assert.Single(DiagnosticCorpus.Check(Source).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.ComparisonLoanConflict_Kd), "make()"), (error.Code, Source.Substring(error.Span!.Value.Start, error.Span.Value.Length)));
     }

@@ -41,7 +41,7 @@ public sealed partial class Binding
         => !result.IsPairLayer && (result is not { Kind: BoundTypeKind.Semantics } || !(IsBorrow(result.Semantics) || result.Semantics == SemanticsKind.Parameter));
 
     // SPEC 10.2 row 2, 3.6, 14.9.2 step 3: the shared borrow of the owner temporary of `temporary` (U) that `part` is, at the part's own
-    // Place Origin (the temporary lives for its position, never extended): the adapted Type of the argument operation that borrows it,
+    // Place Origin (the temporary lives for its position, 3.6): the adapted Type of the argument operation that borrows it,
     // a literal's (FitLiteral) or an aggregate's or a value join's (FitComposite), which the selected call's fit relates to its
     // parameter (JudgeCallFit) and HIR publishes as the Borrow.
     private BoundType TemporaryBorrow(Koto part, BoundType temporary)

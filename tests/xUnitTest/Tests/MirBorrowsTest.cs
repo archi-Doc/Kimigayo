@@ -2986,8 +2986,8 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     // SPEC 8.15.1, 15.6, 15.6.6, 3.6 (PLAN10-X1 and abstract temporaries; the R5 plan's Q1 programs, its Q5 and ask A-3): a generic body is
     // checked for every instance, so a holder of an abstract Type may observe its Loans when it is destroyed: replacing `local` while the
     // iterator it lent is live conflicts in `hold<C>`, as in its twin over a Bin whose iterator's drop observes the source, while the twin
-    // over Array<i32>, whose iterator observes nothing, is valid; and a borrow of an abstract call's temporary ends with its full
-    // expression, so a later use errs, as in its twin over Array<i32>. hold<C>'s abstract iterator passes the guard (an abstract part may
+    // over Array<i32>, whose iterator observes nothing, is valid; and a borrow of an abstract call's temporary that no local keeps ends with
+    // its full expression, so a later use errs, as in its twin over Array<i32>. hold<C>'s abstract iterator passes the guard (an abstract part may
     // be an exclusive reference, the owner's Q1 (a), DECISIONS R4-M147), so its conflict is the Language problem its twin's is, and the one
     // record of hold<C> (until Q-1982, DECISIONS Q197, `it`'s storage end erred too).
     [Fact]
@@ -3029,11 +3029,11 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     _ = it.next()
                     local = second@move
                 func keep<T>(make: () -> T) -> ()
-                    let r = make()@ref
-                    inspect(r)
+                    let r = (make()@ref, 0)
+                    inspect(r.0)
                 func keepArray(make: () -> Array<i32>) -> ()
-                    let r = make()@ref
-                    inspect(r)
+                    let r = (make()@ref, 0)
+                    inspect(r.0)
                 """);
         Assert.Equal(
             ["hold: local = second@move", "holdBin: local = second@move", "keep: make()", "keepArray: make()"],
