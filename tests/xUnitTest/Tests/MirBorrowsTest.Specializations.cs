@@ -87,13 +87,13 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 8.2.3, 8.13.2 (Q-1889): the body reads the Types that its header states by the premises around it, as any body does, whichever name each of them writes.
     [Theory]
-    [InlineData("<T>", "T is ref{q}/i32", "T", "T", "self.slot = .Some(v)")]
-    [InlineData("<T>", "T is ref{q}/i32", "ref{q}/i32", "T", "self.slot = .Some(v)")]
-    [InlineData("<T>", "T is ref{q}/i32", "T", "T", "to@follow = v")]
-    [InlineData("<T, V>", "T is (V, i32)", "T", "(V, i32)", "self.slot = .Some(v@move)")]
-    [InlineData("<T, V>", "T is V", "V", "T", "self.slot = .Some(v@move)")]
-    [InlineData("<T>", "T is i32", "ref{q}/T", "ref{q}/i32", "self.slot = .Some(v)")]
-    [InlineData("<T>", "T is i32", "ref{q}/T", "ref{q}/i32", "to@follow = v")]
+    [InlineData("<T is ref{q}/i32>", "", "T", "T", "self.slot = .Some(v)")]
+    [InlineData("<T is ref{q}/i32>", "", "ref{q}/i32", "T", "self.slot = .Some(v)")]
+    [InlineData("<T is ref{q}/i32>", "", "T", "T", "to@follow = v")]
+    [InlineData("<T is (V, i32), V>", "", "T", "(V, i32)", "self.slot = .Some(v@move)")]
+    [InlineData("<T is V, V>", "", "V", "T", "self.slot = .Some(v@move)")]
+    [InlineData("<T is i32>", "", "ref{q}/T", "ref{q}/i32", "self.slot = .Some(v)")]
+    [InlineData("<T is i32>", "", "ref{q}/T", "ref{q}/i32", "to@follow = v")]
     [InlineData("<s/T>", "s is uniq", "s/T", "s/T", "self.slot = .Some(v@move)")]
     [InlineData("<s/T>", "s is obj", "s/T", "s/T", "self.slot = .Some(v@move)")]
     [InlineData("<s/T>", "s is ref", "s{q}/i32", "ref{q}/i32", "self.slot = .Some(v)")]
@@ -103,7 +103,7 @@ public sealed partial class MirBorrowsTest
     public void ASpecializationsStatedTypesAreReadAsItsBodysPlaces(string slots, string premise, string given, string kept, string body)
     {
         string Put(string at) => $"func put<{at}>(self: uniq/Self, v: {given}, o: ref{{q}}/{at}, to: uniq/ref{{q}}/{at})";
-        Assert.Equal(string.Empty, Records($"struct Holder{slots} {{origin q}}\n    {premise}\n    public var slot: Option<{kept}> = .None\n    var mark: Option<ref{{q}}/i32> = .None\n" +
+        Assert.Equal(string.Empty, Records($"struct Holder{slots} {{origin q}}\n{(premise.Length == 0 ? string.Empty : $"    {premise}\n")}    public var slot: Option<{kept}> = .None\n    var mark: Option<ref{{q}}/i32> = .None\n" +
             $"    public {Put("U")} => ()\n    specialize {Put("i32")} => {body}\npublic func main() => ()\n"));
     }
 
@@ -163,14 +163,14 @@ public sealed partial class MirBorrowsTest
     // SPEC 8.13.2 (DECISIONS Q135; `q1617/rv-impl/p/s*`): what the original assumes of its own signature is a premise of the header, also where its longer end is what a Type parameter stores: the header's
     // argument stands there, as at a call.
     [Theory]
-    [InlineData("struct Words<V> {origin o}\n    Self is Source\n    associate Source.Item is ref{o}/V\n", " {origin o} ", "Words<V>{o}", "Words<ref/string>{o}")]
-    [InlineData("struct Words<V>\n    Self is Source\n    associate Source.Item is ref{static}/V\n", "", "Words<V>", "Words<ref/string>")]
-    [InlineData("struct Words<s/V>\n    Self is Source\n    associate Source.Item is ref{static}/(s/V)\n", "", "Words<V>", "Words<ref/string>")]
-    public void AHeaderAssumesWhatItsOriginalDoesOfATypeParametersOrigins(string declaration, string header, string type, string restated)
+    [InlineData("struct Words<V> {origin o}\n    Self is Source\n    associate Source.Item is ref{o}/V\n")]
+    [InlineData("struct Words<V>\n    Self is Source\n    associate Source.Item is ref{static}/V\n")]
+    [InlineData("struct Words<s/V>\n    Self is Source\n    associate Source.Item is ref{static}/(s/V)\n")]
+    public void AHeaderAssumesWhatItsOriginalDoesOfATypeParametersOrigins(string declaration)
         => Assert.Equal(
             string.Empty,
             Records($"contract Source\n    associate Item\n{declaration}struct Kept<T is Source>\n    public let n: i32\n    public init(n: i32) => self.n = n\n" +
-                $"func progress<V>{header}(k: ref/Kept<{type}>, v: V) -> i32 => 0\nspecialize func progress<ref/string>(k: ref/Kept<{restated}>, v: ref/string) -> i32 => k.n\npublic func main() => ()\n"));
+                "func progress<V>(k: ref/Kept<Words<V>>, v: V) -> i32 => 0\nspecialize func progress<ref/string>(k: ref/Kept<Words<ref/string>>, v: ref/string) -> i32 => k.n\npublic func main() => ()\n"));
 
     // SPEC 8.13.2, 15.6.4 (DECISIONS Q135): no caller sees the relation that a conformance needs where it knows the Constraint by a premise, so the header proves it, whether the original states the Constraint
     // or a Type argument needs it (`q1617/rv1/p/min-i`, `q1617/b2j/p/fb-{clause,free}-i`). Each was accepted once, and the last read of c.y read freed storage natively.

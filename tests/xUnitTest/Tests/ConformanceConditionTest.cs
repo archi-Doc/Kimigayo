@@ -2401,7 +2401,7 @@ public class ConformanceConditionTest
     public void AHeaderNamesWhatItsTypeDoesNotState(string argument, string input, string clause, string records, string? label)
     {
         var source = "contract K\n    associate Item\nstruct S {origin a, origin b}\n    Self is K\n    associate K.Item is Option<ref{b}/ref{a}/i32>\n" +
-            $"func f<T, X>(t: T, d: uniq/X) -> ()\n    {clause}\n    ()\nspecialize func f<{argument}>({input}) -> () => ()\n";
+            $"func f<T, {clause}>(t: T, d: uniq/X) -> ()\n    ()\nspecialize func f<{argument}>({input}) -> () => ()\n";
         OriginRelationDiagnosticTest.AssertRecords(argument, source, records, label);
     }
 
