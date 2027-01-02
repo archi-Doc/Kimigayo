@@ -184,7 +184,8 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 15.8.2, 8.2.3, 15.2.3 (PLAN G4437; `k-owner/guard/rv5/p/cb-direct-i` and `h2/p/env-i` read freed memory): a Closure's inferred result names the lent value inside the projection that it
     // looks through, so each call of the Closure, also one by a function that is given it, and what the Closure owns stand there as they do in a result that names them itself.
-    // The function may ask for its callback at the Origin of its own input, and a struct may keep the callback, or what it gives at an invariant position: a `let` is equal to what stands there. One row
+    // The function may ask for its callback at the Origin of its own input, and a struct may keep the callback, or what it gives at an invariant position: a `var`, or one expression; a `let`, whose
+    // region reads a meet as SPEC 15.3.6 says ("What a bound gives"), is refused with a View as it is without one (PLAN G4465). One row
     // has no projection. What the function gives may have two sources: two callbacks, a View in a View, an argument that waits for its expected Type, or its own result.
     // A callback may fill a struct that is exact in what it stores: the contract that it states is then read at the call as the answer is, or the two would be equal and not proven so.
     [Theory]
@@ -200,8 +201,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("let f = func [t] () => near(t.view($abort(\"none\")), 5)\n    return f()@follow", "")]
     [InlineData("let f = func [t] (x: ref/i32) => near(t.view(x), 5)\n    let r: ref/i32 = at(z[0]@ref, f@ref)\n    z = [2]\n    return r@follow", "ComparisonLoanConflict_Kd z = [2]")]
     [InlineData("let f = func [t] (x: ref/i32) => near(t.view(x), 5)\n    let r: ref/i32 = at(z[0]@ref, f@ref)\n    let n = r@follow\n    z = [2]\n    return n", "")]
-    [InlineData("let f = func [t] (x: ref/i32) => near(t.view(x), 5)\n    let b = Kept.init(f@move)\n    let r = b.ask(z[0]@ref)\n    z = [2]\n    return r@follow", "ComparisonLoanConflict_Kd z = [2]")]
-    [InlineData("let f = func [t] (x: ref/i32) => near(t.view(x), 5)\n    let b = Kept.init(f@move)\n    let r = b.ask(z[0]@ref)\n    let n = r@follow\n    z = [2]\n    return n", "")]
+    [InlineData("let f = func [t] (x: ref/i32) => near(t.view(x), 5)\n    let r = Kept.init(f@move).ask(z[0]@ref)\n    z = [2]\n    return r@follow", "ComparisonLoanConflict_Kd z = [2]")]
+    [InlineData("let f = func [t] (x: ref/i32) => near(t.view(x), 5)\n    let r = Kept.init(f@move).ask(z[0]@ref)\n    let n = r@follow\n    z = [2]\n    return n", "")]
     [InlineData("let f = func [t] (x: ref/i32) => near(t.view(x), 5)\n    var b = Kept.init(f@move)\n    let r = b.ask(z[0]@ref)\n    z = [2]\n    return r@follow", "ComparisonLoanConflict_Kd z = [2]")]
     [InlineData("let f = func [t] (x: ref/i32) => near(t.view(x), 5)\n    var b = Kept.init(f@move)\n    let r = b.ask(z[0]@ref)\n    let n = r@follow\n    z = [2]\n    return n", "")]
     [InlineData("let f = func [t] (x: ref/i32) => Both.init(near(t.view(x), 5))\n    let r = f(z[0]@ref).y\n    z = [2]\n    return r@follow", "ComparisonLoanConflict_Kd z = [2]")]
@@ -217,8 +218,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("let f = func [t] (x: ref/i32) => near(t.view(x), 5)\n    let r = times(z[0]@ref, 3, f@ref)\n    let n = r@follow\n    z = [2]\n    return n", "")]
     [InlineData("let f = func [t] (x: ref/i32) => Both.init(near(t.view(x), 5))\n    let r = at(z[0]@ref, f@ref)\n    z = [2]\n    return r.y@follow", "ComparisonLoanConflict_Kd z = [2]")]
     [InlineData("let f = func [t] (x: ref/i32) => Both.init(near(t.view(x), 5))\n    let r = at(z[0]@ref, f@ref)\n    let n = r.y@follow\n    z = [2]\n    return n", "")]
-    [InlineData("let f = func [t] (x: ref/i32) => Both.init(near(t.view(x), 5))\n    let b = Kept.init(f@move)\n    let r = b.ask(z[0]@ref)\n    z = [2]\n    return r.y@follow", "ComparisonLoanConflict_Kd z = [2]")]
-    [InlineData("let f = func [t] (x: ref/i32) => Both.init(near(t.view(x), 5))\n    let b = Kept.init(f@move)\n    let r = b.ask(z[0]@ref)\n    let n = r.y@follow\n    z = [2]\n    return n", "")]
+    [InlineData("let f = func [t] (x: ref/i32) => Both.init(near(t.view(x), 5))\n    var b = Kept.init(f@move)\n    let r = b.ask(z[0]@ref)\n    z = [2]\n    return r.y@follow", "ComparisonLoanConflict_Kd z = [2]")]
+    [InlineData("let f = func [t] (x: ref/i32) => Both.init(near(t.view(x), 5))\n    var b = Kept.init(f@move)\n    let r = b.ask(z[0]@ref)\n    let n = r.y@follow\n    z = [2]\n    return n", "")]
     public void WhatAClosureGivesThroughAProjectionItsCallersKeep(string body, string records)
         => Assert.Equal(
             records,
