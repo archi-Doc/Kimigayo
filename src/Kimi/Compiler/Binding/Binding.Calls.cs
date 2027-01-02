@@ -15,8 +15,9 @@ public sealed partial class Binding
     internal CallPlan? CallOf(InvocationKoto call) => this.IsCurrent(call) && HirTables.CallStorage(call) is { Kind: not CalleeKind.Value } plan ? plan : null;
 
     // SPEC 10.1, 23.1.2: what the pass selected for a named callee's call: its plan, or, where a part failed after the selection, so that the call
-    // forms no result, the selection alone (OweClauses). Final asks the call's clauses of it; every other reader asks for the plan.
-    private CallPlan? SelectionOf(InvocationKoto call) => HirTables.CallStorage(call) is { FormsNoResult: true } selection ? selection : this.CallOf(call);
+    // forms no result, the selection alone (OweClauses). Final asks the call's clauses of it, and the written names which function it selected;
+    // every other reader asks for the plan.
+    internal CallPlan? SelectionOf(InvocationKoto call) => HirTables.CallStorage(call) is { FormsNoResult: true } selection ? selection : this.CallOf(call);
 
     private BoundType? BindCall(InvocationKoto call, BindingScope scope, BoundType? expected)
     {

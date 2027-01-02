@@ -56,6 +56,9 @@ public sealed class SyntaxFormKoto : ExpressionKoto, IOriginClauseOwner
     /// <summary>Gets the ordered operands as a list, which the conditions of a conditional declaration are.</summary>
     internal IReadOnlyList<Koto> OperandList => this.children;
 
+    /// <summary>Gets the word that begins the form, empty where none does: of a constructor reference <c>init</c> or <c>base</c>.</summary>
+    internal string Word => this.prefix;
+
     internal bool IsMutablePattern => this.kind == KotoKind.BindingPattern && this.prefix == TokenKind.Var.ToText();
 
     /// <inheritdoc/>

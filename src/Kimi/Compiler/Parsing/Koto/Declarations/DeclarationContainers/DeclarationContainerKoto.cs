@@ -770,7 +770,6 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
 
         reader.Advance();
         var state = reader.TakeContext();
-        var nameSpan = reader.CurrentTokenRange;
         var declaration = Parser.ParseDeclarationContainerHeader(ref reader, tokenKind);
         if (declaration.Name is null)
         {
@@ -781,11 +780,14 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
 
         var container = this.GetOrAddDeclarationContainer(declaration.Name, tokenKind, state, token.Span, declaration.GenericArguments?.Count ?? 0, reader.CodeContext);
         reader.Declare(container, tokenKind, declaration.NameSpan, reader.PreviousSyntaxEnd, state.ModifierKind, state.AttributeKoto, declaration.GenericArguments);
-        reader.Hover(container, nameSpan);
         container.AddFragment(state.AttributeKoto);
         if (container.AddHeader(state.ModifierKind, declaration.GenericArguments, declaration.Origins))
         {
             Parser.JudgeProtectedPlacement(container, (DeclarationContainerKoto)container.Parent!);
+        }
+        else
+        {
+            AnchorLaterHeader(ref reader, container, declaration.GenericArguments, declaration.Origins as OriginNameList);
         }
 
         container.AddSlotConstraints(ref reader, declaration.Constraints);
@@ -801,6 +803,22 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
         }
 
         return true;
+    }
+
+    // SPEC 6.1.2: a later fragment's header repeats the first one's, whose nodes alone stay: its Names are further places of the same declarations.
+    private static void AnchorLaterHeader(ref TokenReader reader, DeclarationContainerKoto container, List<TypeKoto>? parameters, OriginNameList? origins)
+    {
+        for (var i = 0; i < Math.Min(parameters?.Count ?? 0, container.GenericParameterNodes.Count); i++)
+        {
+            var (first, parameter) = (container.GenericParameterNodes[i], parameters![i]);
+            reader.Hover(first, new(parameter.Span.Start, parameter.SemanticsParameter?.Length ?? 0), Compilation.HoverToken.Later);
+            reader.Hover(first, new(parameter.Span.End - parameter.Identifier.Length, parameter.Identifier.Length), Compilation.HoverToken.Later);
+        }
+
+        foreach (var span in origins?.Places ?? [])
+        {
+            reader.Hover(container, span, Compilation.HoverToken.Later);
+        }
     }
 
     /// <summary>Parses an alias declaration at its word (SPEC F.6.1): <c>alias Name = Target</c> of the source root, a group or a struct,
@@ -853,7 +871,6 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
         if (named)
         {
             reader.Declare(alias, TokenKind.Alias, name, reader.PreviousSyntaxEnd, access);
-            reader.Hover(alias, name);
             Parser.JudgeProtectedPlacement(alias, this);
         }
 
@@ -968,7 +985,6 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
                 IsDestructor = true,
             };
             reader.Declare(destructor, token.Kind, token.Span, token.Span.End);
-            reader.Hover(destructor, token.Span);
             destructor.Parse(ref reader);
             this.AddLast(destructor);
             return true;

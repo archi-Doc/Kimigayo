@@ -32,6 +32,15 @@ internal sealed record HoverDocumentation(
     internal string Text() => DocumentationComment.Extract(this.Source, this.Span, this.Indent).Text;
 }
 
+// What a declaration is to others: a Contract's requirement, a virtual function's slot, or what fills one.
+internal enum HoverRole : byte
+{
+    None,
+    Requirement,
+    Virtual,
+    Override,
+}
+
 internal sealed record HoverDeclaration(
     string Kind,
     string Owner,
@@ -40,19 +49,64 @@ internal sealed record HoverDeclaration(
     HoverDocumentation[] Documentation,
     string? DocumentationNotice = null,
     string? Parameter = null,
-    string? Details = null,
+    HoverDetails? Facts = null,
     bool ImplementationNote = false,
-    HoverKey? Identity = null);
+    HoverKey? Identity = null,
+    HoverRole Role = HoverRole.None)
+{
+    internal string? Details => this.Facts?.Text;
+}
 
+// The records below are facts with the one text that shows them, formed once from the other fields (HoverText) when the builder makes the
+// record, so a limit that the text passes ends the projection there.
+
+// What a declaration leaves to Binding, beside its header. Note: text that nobody reads in parts: a Property's accessors, the Constraints on
+// a parameter, an operation's explanation, a variable's declared Type.
+internal sealed record HoverDetails(string? Note = null, HoverSlot? Slot = null, string? ImplicitResult = null, HoverInference[]? Inferred = null)
+{
+    internal string Text { get; } = HoverText.Details(Note, Slot, ImplicitResult, Inferred ?? []);
+}
+
+// The slot that a virtual function declares or an override fills (no Name: Binding found none), and the state of the function's checks.
+internal sealed record HoverSlot(bool IsOverride, string? Name, string Binding, string Ownership);
+
+internal sealed record HoverInference(string Contract, string Name, string Type, string Source);
+
+// What a call selected; a virtual function named without a call has no Result.
+internal sealed record HoverCall(string? Result, string[] StaticArguments, HoverDispatch? Dispatch = null)
+{
+    internal string Text { get; } = HoverText.Call(Result, StaticArguments, Dispatch);
+}
+
+// BaseLookup and Erasure are ready lines: nobody reads their parts.
+internal sealed record HoverDispatch(string Slot, bool IsDirect = false, string? BaseLookup = null, string? Implementation = null, HoverReceiver? Receiver = null, string? Erasure = null);
+
+internal sealed record HoverReceiver(string Source, string Target);
+
+// The bound that holds where a call is written: of a slot, a requirement or a Callable (Role), with every ground.
+internal sealed record HoverBound(string Call, string Role, string Of, bool IsConfined, HoverEvidence[] Evidence)
+{
+    internal string Text { get; } = HoverText.Bound(Call, Role, Of, IsConfined, Evidence);
+}
+
+// Premise: none for a virtual slot's own guarantee. Where: the declaration that states it. Place: the `effect` item.
+internal sealed record HoverEvidence(string DeclaredBy, string? Premise, string Where, HoverOrigin? Place);
+
+// CopyType, Semantics and TypeIdentity are a Type's full text, its outer Semantics and its key; a variable has its Semantics in Variable.
 internal sealed record HoverInfo(
     HoverDeclaration[] Declarations,
-    string? Use = null,
     string? CopyType = null,
     ConstraintProof? Copy = null,
-    string? Effects = null,
+    string? Semantics = null,
+    HoverCall? Call = null,
+    HoverBound? Bound = null,
     HoverKey? TypeIdentity = null,
     HoverVariable? Variable = null)
 {
+    internal string? Use => this.Call?.Text ?? (this.Semantics is { } semantics ? "Type: " + this.CopyType + "\nSemantics: " + semantics : null);
+
+    internal string? Effects => this.Bound?.Text;
+
     internal string? CopyText => this.Copy switch { null => null, ConstraintProof.Proven => "Yes", ConstraintProof.Refuted => "No", ConstraintProof.Unknown => "Unknown", _ => "Error" };
 }
 
