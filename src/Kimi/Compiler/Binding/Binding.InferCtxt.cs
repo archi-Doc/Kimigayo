@@ -16,7 +16,7 @@ namespace Kimi.Compiler;
 //   marks, fixed bindings and selectors are that solve's alone (R7-M40).
 // - Inputs: Rent, with the solve's node and the scope of the use the solve judges (no default: each Rent site gives its own), and
 //   Return from the solve that owns a frame; writes through a SlotFrame (SetType, SetLength, AddBinding, SetEnvironmentJudgment, SetOpen,
-//   SetFixedType, SetFixedLength, SetSelector, SetTarget, ClearTypes, ClearLengths) from the unifier (Infer, InferLength,
+//   SetFixedType, SetFixedLength, SetSelector, SetTarget, ClearTypes, ClearLengths, Reopen) from the unifier (Infer, InferLength,
 //   InferArrayLength), a solve's seeding and clearing and a trial's write-back.
 // - Outputs: read-only views (SlotFrame.Types, SlotFrame.Lengths, SlotFrame.Bindings, SlotFrame.EnvironmentJudgment, SlotFrame.OpenMarks,
 //   SlotFrame.FixedTypes, SlotFrame.FixedLengths, SlotFrame.Selectors, SlotFrame.Targets) and SlotFrame.Node, which SlotSolution and the
@@ -172,6 +172,8 @@ public sealed partial class Binding
         internal void ClearTypes(int count) => this.store.ClearTypes(this.id, count);
 
         internal void ClearLengths(int count) => this.store.ClearLengths(this.id, count);
+
+        internal void Reopen(int count) => this.store.Reopen(this.id, count);
     }
 
     private sealed class InferCtxt
@@ -453,10 +455,7 @@ public sealed partial class Binding
         internal void ClearTypes(int id, int count)
         {
             this.Clear(this.types[id], count);
-            this.Clear(this.marks[id], count);
-            this.Clear(this.selectors[id], count);
-            this.Clear(this.targets[id], count);
-            this.environments[id].AsSpan(0, count).Clear(); // A judgment describes the solve the slots begin.
+            this.ClearEvidence(id, count);
             this.open[id].AsSpan(0, count).Clear(); // So does an open mark: a re-seeding writes its own.
             this.fixedTypes[id].AsSpan(0, count).Clear(); // And a fixed binding.
         }
@@ -465,6 +464,17 @@ public sealed partial class Binding
         {
             this.Clear(this.lengths[id], count);
             this.fixedLengths[id].AsSpan(0, count).Clear();
+        }
+
+        // The slots with what the seeding fixed alone, for a solve that begins again without a new seeding.
+        internal void Reopen(int id, int count)
+        {
+            this.ClearEvidence(id, count);
+            for (var i = 0; i < count; i++)
+            {
+                this.SetType(id, i, this.open[id][i] ? null : this.fixedTypes[id][i]);
+                this.SetLength(id, i, this.open[id][i] ? null : this.fixedLengths[id][i]);
+            }
         }
 
         internal InferSnapshot Snapshot() => new(this.logCount, ++this.depth, this.poolCount);
@@ -485,6 +495,14 @@ public sealed partial class Binding
             {
                 this.logCount = 0;
             }
+        }
+
+        private void ClearEvidence(int id, int count)
+        {
+            this.Clear(this.marks[id], count);
+            this.Clear(this.selectors[id], count);
+            this.Clear(this.targets[id], count);
+            this.environments[id].AsSpan(0, count).Clear(); // A judgment describes the solve the slots begin.
         }
 
         private void Clear<T>(T?[] frame, int count)

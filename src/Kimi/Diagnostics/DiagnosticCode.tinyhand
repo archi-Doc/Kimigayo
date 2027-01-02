@@ -758,7 +758,7 @@
 
   + Name="ResolutionWorkLimit_Kd"
     Category="Resource"
-    Message="The resolution of this call checks more than the implementation limit of {0} nested arguments against distinct expected Types"
+    Message="The resolution of this call makes more than the implementation limit of {0} checks of nested arguments against expected Types"
     Arguments="limit:Number"
 
   + Name="ExpansionLimit_Kd"

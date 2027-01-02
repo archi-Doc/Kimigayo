@@ -70,7 +70,7 @@ public sealed partial class Binding
             Origins = origins,
             Inputs = [],
             FixedConstruction = true,
-            FirstSolve = true, // Its one solve, its `kept` slot rented fresh (as a value call's): J2 writes `(E and region)` (BU-223 D1).
+            FirstSolve = true, // Until Reopen, its `kept` slot rented fresh (as a value call's): J2 writes `(E and region)` (BU-223 D1).
         };
 
     // SPEC 15.3.6, 15.6.4 steps 1, 3 (J2, DECISIONS BU-223; PLAN G2808 piece 3): the one step list of a call's Origin solve, after its
@@ -87,7 +87,7 @@ public sealed partial class Binding
             this.CollectDeclaredRelations(collected, solution.DeclaringType, solution.Pairs);
             if (solution.Binder is FunctionKoto { IsConstructor: false } function ? CarriesResultPremises(function) : solution.Call is not null)
             {
-                this.AddResultBounds(solution.Binder, collected, solution.DeclaringType, solution.Pairs, solution.SolvedResult(this.ResultPattern(solution.Binder)!));
+                this.AddResultBounds(solution.Binder, collected, solution.DeclaringType, solution.Pairs, solution.FrameType(this.ResultPattern(solution.Binder)!));
             }
 
             this.CollectPositions(collected, solution);
@@ -155,7 +155,7 @@ public sealed partial class Binding
         // its openings start empty there (OpenSlotVariables), and a later run keeps them. Every solution that reaches SolveLate carries a
         // slice (TryCandidate's: an evaluation's, unset when the candidate's evaluation begins), so each evaluation's first solve clears
         // them; the fixed-binding query's (R7-M181) is no first solve (FixedConstruction): it keeps each candidate's openings. A Case
-        // construction's and a value call's one solve is a first solve.
+        // construction's solve before Reopen and a value call's one solve are first solves.
         internal bool FirstSolve;
 
         // PLAN G1078: this run's solve, begun at its first bound (BeginInference), and the candidate's state across its runs, the one
@@ -261,6 +261,14 @@ public sealed partial class Binding
             {
                 this.BeginInference();
             }
+        }
+
+        // SPEC 6.5.2, 10.5.4: a Case construction as its seeding left it, for its later solve: no evidence, bound or value of the one before stays, but for its openings (FirstSolve).
+        internal void Reopen()
+        {
+            this.Frame.Reopen(CallSlotCount(this.Binder));
+            this.Given.CopyTo(this.Origins!);
+            (this.OriginInference, this.FirstSolve) = (null, false);
         }
 
         // The slots' owner, whether it is a constructor's structure rather than the binder, and the binder's Origin count.
@@ -548,29 +556,6 @@ public sealed partial class Binding
         // (ResultMisfits), such as a Closure at a Function Type, has no place in it: as declared.
         internal readonly BoundType SkeletonResult(BoundType declared)
             => this.ResultMisfits || this.OriginInference is not { SlotVariableCount: > 0 } inference ? declared : this.InView(this.Erasing(declared, inference)) ?? declared;
-
-        // SPEC 6.5.2, 10.5.4, 15.6.4 step 3: the declared result as the solve of the Origins reads it (AddResultBounds). A Case construction is solved once,
-        // before a waiting callable binds its slot F, and reads such a slot as Unit, which stores no Origin; a call, tried again over F's Type, has none (null).
-        internal readonly BoundType? SolvedResult(BoundType declared)
-        {
-            if (this.Construction is null || this.IsComplete())
-            {
-                return this.FrameType(declared);
-            }
-
-            var waiting = this.Binding.infer.Snapshot();
-            for (var g = 0; g < this.Types.Length; g++)
-            {
-                if (this.Types[g] is null)
-                {
-                    this.Frame.SetType(g, BoundType.Unit);
-                }
-            }
-
-            var image = this.FrameImage(declared);
-            this.Binding.infer.Rollback(waiting);
-            return this.InView(image);
-        }
 
         // `declared` as the callee writes it (FrameImage), a slot's Type that names the callee's own Origins with `static` for each: in a recursive call they are the caller's there (CollectProjections).
         internal readonly BoundType? CalleeImage(BoundType declared) => this.Erasing(declared, null);
