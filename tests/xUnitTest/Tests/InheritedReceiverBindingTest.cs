@@ -260,7 +260,6 @@ public class InheritedReceiverBindingTest
         var witness = Assert.Single(Path(c, "D", "C").Witnesses);
         Assert.Equal("Base", witness.Function!.DeclaringType.Symbol!.Name);
         Assert.NotNull(witness.Function.BasePath);
-        Assert.Equal(ConstraintProof.Proven, witness.Function.ObjectCompatibility);
     }
 
     [Fact]
@@ -274,7 +273,6 @@ public class InheritedReceiverBindingTest
         Assert.NotNull(path.GetImplementation(witness.Identity));
         Assert.Equal("D", witness.Function!.RequirementReceiver!.Components[0].Name);
         Assert.Equal("Base", witness.Function.ImplementationReceiver!.Components[0].Name);
-        Assert.Equal(ConstraintProof.Proven, witness.Function.ObjectCompatibility);
     }
 
     [Theory]
@@ -409,7 +407,6 @@ public class InheritedReceiverBindingTest
         var path = Path(c, "D", "C");
         var witness = Assert.Single(path.PropertyWitnesses);
         Assert.Equal(PropertyWitnessKind.AccessorCall, witness.Kind);
-        Assert.Equal(ConstraintProof.Proven, witness.ObjectCompatibility);
         Assert.NotNull(witness.BasePath);
         Assert.NotNull(path.GetPropertyWitness(witness.Identity, PropertyAccessorKind.Get));
     }

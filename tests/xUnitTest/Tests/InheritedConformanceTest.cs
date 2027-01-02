@@ -37,7 +37,12 @@ public class InheritedConformanceTest
     private const string SentCircle = "contract Sent: Transferable\nstruct Crate<T is Sent>\n    public init() => ()\nstruct Left\n    Self is Sent\n    public let right: Crate<Right>\n    public let inner: Array<Right>\n    public init()\n        self.right = Crate<Right>.init()\n        self.inner = []\n" +
         "struct Right\n    Self is Sent\n    public let left: Crate<Left>\n    public let inner: Array<Left>\n    public init()\n        self.left = Crate<Left>.init()\n        self.inner = []\n        self.v = .None\n    public let v: Option<";
 
-    private const string ObjectExclusive = "contract Bumps: ObjectPayload\n    func bump(self: objuniq/Self) -> ()\nfunc up<T is Bumps>(x: objuniq/T) -> ()\n    x.bump()\n";
+    private const string ObjectBumps = "contract Bumps: ObjectPayload\n    func bump(self: objuniq/Self) -> ()\n";
+    private const string LimitedHeirs = ObjectBumps + "contract Marker\ncontract Both\ncontract Two\n    associate A is Bumps\n    associate B is Copy\nopen struct Base\n    Self is Bumps\n    public init() => ()\n    public func bump(self: objuniq/Self) -> () => ()\n" +
+        "struct Leaf: Base\n    public init() => ()\nstruct Pair<U is Owned>: Base\n    Self is Marker when U is Copy\n    public init() => ()\nstruct Rack<U>: Base\n    var item: U\nstruct Op<T, V>\n    Self is Both when T is Bumps, V is Copy\n    public init() => ()\n" +
+        "contract Show\n    func show<T is Bumps>(self: ref/Self, x: ref/T) -> ()\nstruct Shown<V>\n    Self is Show when V is Copy\n        public func show<T is Bumps>(self: ref/Self, x: ref/T) -> () => ()\n";
+
+    private const string ObjectExclusive = ObjectBumps + "func up<T is Bumps>(x: objuniq/T) -> ()\n    x.bump()\n";
 
     private const string InheritedNamesItsBase = """
         contract C
@@ -84,13 +89,13 @@ public class InheritedConformanceTest
         """;
 
     private const string LimitOneCall = """
-        contract Bumps
-            func bump(self: uniq/Self) -> ()
+        contract Bumps: ObjectPayload
+            func bump(self: objuniq/Self) -> ()
         open struct Base
             Self is Bumps
             public var count: i32 = 1
             public init() => ()
-            public func bump(self: uniq/Self) -> () => self.count += 1
+            public func bump(self: objuniq/Self) -> () => self.count += 1
         struct Leaf: Base
             public init() => ()
         struct Box<T is Bumps>
@@ -100,13 +105,13 @@ public class InheritedConformanceTest
         """;
 
     private const string LimitTwoCalls = """
-        contract Bumps
-            func bump(self: uniq/Self) -> ()
+        contract Bumps: ObjectPayload
+            func bump(self: objuniq/Self) -> ()
         open struct Base
             Self is Bumps
             public var count: i32 = 1
             public init() => ()
-            public func bump(self: uniq/Self) -> () => self.count += 1
+            public func bump(self: objuniq/Self) -> () => self.count += 1
         struct Leaf: Base
             public init() => ()
         struct Box<T is Bumps>
@@ -117,13 +122,13 @@ public class InheritedConformanceTest
         """;
 
     private const string LimitCallThenReference = """
-        contract Bumps
-            func bump(self: uniq/Self) -> ()
+        contract Bumps: ObjectPayload
+            func bump(self: objuniq/Self) -> ()
         open struct Base
             Self is Bumps
             public var count: i32 = 1
             public init() => ()
-            public func bump(self: uniq/Self) -> () => self.count += 1
+            public func bump(self: objuniq/Self) -> () => self.count += 1
         struct Leaf: Base
             public init() => ()
         struct Box<T is Bumps>
@@ -136,11 +141,11 @@ public class InheritedConformanceTest
         """;
 
     private const string LimitExplicit = """
-        contract Bumps
-            func bump(self: uniq/Self) -> ()
+        contract Bumps: ObjectPayload
+            func bump(self: objuniq/Self) -> ()
         open struct Base
             public var count: i32 = 1
-            public func bump(self: uniq/Self) -> () => self.count += 1
+            public func bump(self: objuniq/Self) -> () => self.count += 1
         struct Leaf: Base
             Self is Bumps
             public init() => ()
@@ -152,13 +157,13 @@ public class InheritedConformanceTest
         """;
 
     private const string LimitConformance = """
-        contract Bumps
-            func bump(self: uniq/Self) -> ()
+        contract Bumps: ObjectPayload
+            func bump(self: objuniq/Self) -> ()
         open struct Base
             Self is Bumps
             public var count: i32 = 1
             public init() => ()
-            public func bump(self: uniq/Self) -> () => self.count += 1
+            public func bump(self: objuniq/Self) -> () => self.count += 1
         struct Leaf: Base
             public init() => ()
         struct Box<T is Bumps>
@@ -173,13 +178,13 @@ public class InheritedConformanceTest
         """;
 
     private const string LimitConformanceTwoCalls = """
-        contract Bumps
-            func bump(self: uniq/Self) -> ()
+        contract Bumps: ObjectPayload
+            func bump(self: objuniq/Self) -> ()
         open struct Base
             Self is Bumps
             public var count: i32 = 1
             public init() => ()
-            public func bump(self: uniq/Self) -> () => self.count += 1
+            public func bump(self: objuniq/Self) -> () => self.count += 1
         struct Leaf: Base
             public init() => ()
         struct Box<T is Bumps>
@@ -195,13 +200,13 @@ public class InheritedConformanceTest
         """;
 
     private const string LimitConformanceNoCall = """
-        contract Bumps
-            func bump(self: uniq/Self) -> ()
+        contract Bumps: ObjectPayload
+            func bump(self: objuniq/Self) -> ()
         open struct Base
             Self is Bumps
             public var count: i32 = 1
             public init() => ()
-            public func bump(self: uniq/Self) -> () => self.count += 1
+            public func bump(self: objuniq/Self) -> () => self.count += 1
         struct Leaf: Base
             public init() => ()
         struct Box<T is Bumps>
@@ -299,26 +304,24 @@ public class InheritedConformanceTest
     [InlineData(InheritedPathFails, "1*UnsatisfiedConstraint_Kd")]
     public void AnInheritedConformanceFormsNoSignature(string source, string records) => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
 
-    // SPEC 12.7, 23.1.1, 23.1.2: an exclusive implementation reached through a base has no computed ObjectCallCompatible status
-    // (OCC-X). Its conformance is one location-only Unsupported_Kd at its declaration: an explicit `Self is C`, or the derived Type's base
-    // clause for an inherited conformance once a check that needs it fails. Every check resting on it is derived; an unused inherited
-    // conformance says nothing.
+    // SPEC 8.6.2, 9.6.1, 12.7: an exclusive implementation reached through a base borrows the base's part, a function's as a setter's, whether the
+    // conformance is inherited or declared and whoever needs it. That of an object is the conformance's located limit (PLAN G156; 23.1.1, 23.1.2): one
+    // Unsupported_Kd at an explicit `Self is C`, or at the derived Type's base clause once a check that needs it fails; every check resting on it is derived.
     [Theory]
-    [InlineData(Bumps + "open struct Base\n    Self is Bumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    public init() => ()\nfunc up<T is Bumps>(x: uniq/T) -> ()\n    x.bump()\nvar x = Leaf.init()\nup(x@uniq)\n", "struct Leaf: |Base")]
-    [InlineData(Bumps + "open struct Base\n    public var count: i32 = 1\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    Self is Bumps\n    public init() => ()\nfunc up<T is Bumps>(x: uniq/T) -> ()\n    x.bump()\nvar x = Leaf.init()\nup(x@uniq)\n", "|Self is Bumps")]
-    [InlineData("contract Counted\n    property count: i32 has get, set\nopen struct Base\n    var raw: i32 = 1\n    public computed count: i32\n        get(self: ref/Self) => self.raw\n        set(self: uniq/Self, value: i32) => self.raw = value\nstruct Leaf: Base\n    Self is Counted\n    public init() => ()\nvar x = Leaf.init()\n", "|Self is Counted")]
+    [InlineData(Bumps + "open struct Base\n    Self is Bumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    public init() => ()\nfunc up<T is Bumps>(x: uniq/T) -> ()\n    x.bump()\nvar x = Leaf.init()\nup(x@uniq)\n", null)]
+    [InlineData(Bumps + "open struct Base\n    public var count: i32 = 1\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    Self is Bumps\n    public init() => ()\nfunc up<T is Bumps>(x: uniq/T) -> ()\n    x.bump()\nvar x = Leaf.init()\nup(x@uniq)\n", null)]
+    [InlineData("contract Counted\n    property count: i32 has get, set\nopen struct Base\n    var raw: i32 = 1\n    public computed count: i32\n        get(self: ref/Self) => self.raw\n        set(self: uniq/Self, value: i32) => self.raw = value\nstruct Leaf: Base\n    Self is Counted\n    public init() => ()\nvar x = Leaf.init()\n", null)]
     [InlineData(Bumps + "open struct Base\n    Self is Bumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    public init() => ()\nvar x = Leaf.init()\n", null)]
-    [InlineData(Bumps + "open struct Base\n    Self is Bumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    public init() => ()\nfunc up<T is Bumps and Owned>(x: uniq/T) -> ()\n    x.bump()\nvar x = Leaf.init()\nup(x@uniq)\n", "struct Leaf: |Base")]
-    [InlineData(Bumps + "open struct Base\n    Self is Bumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    public init() => ()\nfunc up<T is not Bumps>(x: uniq/T) -> ()\n    ()\nvar x = Leaf.init()\nup(x@uniq)\n", "struct Leaf: |Base")]
-    [InlineData(Bumps + "open struct Base\n    Self is Bumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    public init() => ()\nfunc up<T is Bumps>(x: uniq/T) -> ()\n    x.bump()\n_ = up<Leaf>\n", "struct Leaf: |Base")]
-    [InlineData(Bumps + "open struct Base\n    Self is Bumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    public init() => ()\nfunc up<T is Bumps>(x: uniq/T) -> ()\n    x.bump()\nlet f: (uniq/Leaf) -> () = up\n", "struct Leaf: |Base")]
-    [InlineData(Bumps + "open struct Base\n    Self is Bumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    public init() => ()\nfunc up<T is Bumps>(x: uniq/T) -> ()\n    x.bump()\nvar x = Leaf.init()\nup(x@uniq)\nup(x@uniq)\n", "struct Leaf: |Base")]
-    [InlineData(Bumps + "open struct Base\n    Self is Bumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    public init() => ()\nfunc up<T is Bumps>(x: uniq/T) -> ()\n    x.bump()\nfunc up(x: uniq/Leaf) -> () => ()\nvar x = Leaf.init()\nup(x@uniq)\n", "struct Leaf: |Base")] // Reduction regression: no longer selected past the limit (STATUS).
-    [InlineData(Bumps + "open struct Base\n    Self is Bumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    public init() => ()\nstruct Box<T is Bumps>\n    var item: T\nfunc peek(b: ref/Box<Leaf>) -> () => ()\nvar x = Leaf.init()\n", "struct Leaf: |Base")]
-    [InlineData("contract Reader: ObjectPayload\n    func score(self: objref/Self, bias: i32) -> i32\nopen struct Base\n    Self is Reader\n    public init() => ()\n    public virtual func score(self: objref/Self, bias: i32 = 1) -> i32 => bias\nfunc call<T is Reader>(value: objref/T) -> i32\n    return value.score(1)\nstruct Leaf: Base\n    public init() : base() => ()\n    override func score(self: objref/Self, bias: i32) -> i32 => base.score(bias) + 1\nlet value = Leaf.init()@obj\n_ = call(value@objref)\n", null)] // PLAN G83: a shared object receiver is projected; an exclusive one is the limit of a value's.
+    [InlineData(Bumps + "open struct Base\n    Self is Bumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    public init() => ()\nfunc up<T is Bumps and Owned>(x: uniq/T) -> ()\n    x.bump()\nvar x = Leaf.init()\nup(x@uniq)\n", null)]
+    [InlineData(Bumps + "open struct Base\n    Self is Bumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    public init() => ()\nfunc up<T is Bumps>(x: uniq/T) -> ()\n    x.bump()\n_ = up<Leaf>\n", null)]
+    [InlineData(Bumps + "open struct Base\n    Self is Bumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    public init() => ()\nfunc up<T is Bumps>(x: uniq/T) -> ()\n    x.bump()\nlet f: (uniq/Leaf) -> () = up\n", null)]
+    [InlineData(Bumps + "open struct Base\n    Self is Bumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    public init() => ()\nfunc up<T is Bumps>(x: uniq/T) -> ()\n    x.bump()\nvar x = Leaf.init()\nup(x@uniq)\nup(x@uniq)\n", null)]
+    [InlineData(Bumps + "open struct Base\n    Self is Bumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    public init() => ()\nfunc up<T is Bumps>(x: uniq/T) -> ()\n    x.bump()\nfunc up(x: uniq/Leaf) -> () => ()\nvar x = Leaf.init()\nup(x@uniq)\n", null)]
+    [InlineData(Bumps + "open struct Base\n    Self is Bumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    public init() => ()\nstruct Box<T is Bumps>\n    var item: T\nfunc peek(b: ref/Box<Leaf>) -> () => ()\nvar x = Leaf.init()\n", null)]
+    [InlineData("contract Reader: ObjectPayload\n    func score(self: objref/Self, bias: i32) -> i32\nopen struct Base\n    Self is Reader\n    public init() => ()\n    public virtual func score(self: objref/Self, bias: i32 = 1) -> i32 => bias\nfunc call<T is Reader>(value: objref/T) -> i32\n    return value.score(1)\nstruct Leaf: Base\n    public init() : base() => ()\n    override func score(self: objref/Self, bias: i32) -> i32 => base.score(bias) + 1\nlet value = Leaf.init()@obj\n_ = call(value@objref)\n", null)] // PLAN G83: a shared object receiver is projected.
     [InlineData(ObjectExclusive + "open struct Base\n    Self is Bumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: objuniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    public init() => ()\nvar x = Leaf.init()@obj\nup(x@objuniq)\n", "struct Leaf: |Base")]
     [InlineData(ObjectExclusive + "open struct Base\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: objuniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    Self is Bumps\n    public init() => ()\nvar x = Leaf.init()@obj\nup(x@objuniq)\n", "|Self is Bumps")]
-    public void AnUncomputedExclusiveWitnessIsOneLimitAtItsConformance(string source, string? at)
+    public void AnExclusiveWitnessOfABaseIsAcceptedAndAnObjectsIsOneLimit(string source, string? at)
     {
         var diagnostics = DiagnosticCorpus.Check(source).Diagnostics;
         if (at is null)
@@ -373,36 +376,47 @@ public class InheritedConformanceTest
         Assert.True(records == actual, $"{form}: {actual}");
     }
 
-    // SPEC 8.3.2, 8.3.3 Limits, 12.7, 23.1.1, 23.1.2 (G1585's guards): a judgment that depends on an OCC-X limit alone is that limit's one
+    // SPEC 8.3.2, 8.3.3 Limits, 12.7, 23.1.1, 23.1.2 (G1585's guards): a judgment that depends on a conformance's limit (PLAN G156) alone is that limit's one
     // record (g-occ-v, a reader inside a check; g-occ-or-r, a disjunction whose other operand is Refuted), and an exact refutation beside it
-    // decides (g-occ-a-i, a refinement over the limited ancestor, one record at the limit's node; g-occ-i-rev, the reader declared first).
+    // decides (g-occ-a-i, a refinement over the limited ancestor, which says its own limit at the same clause; g-occ-i-rev, the reader declared first).
     [Theory]
-    [InlineData("g-occ-a-i", Bumps + "struct Plain\n    let x: i32\nopen struct Base\n    public var count: i32 = 1\n    public func bump(self: uniq/Self) -> () => self.count += 1\ncontract C2x: Bumps\n    associate K is Copy\nstruct Leaf: Base\n    Self is C2x\n    associate C2x.K is Plain\n    public init() => ()\n()\n", "UnsatisfiedConstraint_Kd: Self is C2x")]
-    [InlineData("g-occ-v", Bumps + "open struct Base\n    public var count: i32 = 1\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    Self is Bumps\n    public init() => ()\ncontract C2\n    associate X is Bumps\nstruct Y\n    Self is C2\n    associate C2.X is Leaf\n()\n", "Unsupported_Kd: Self is Bumps")]
-    [InlineData("g-occ-or-r", Bumps + "contract Marker\n    associate M is Copy\nopen struct Base\n    Self is Bumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    public init() => ()\nfunc pick<T is Bumps or Marker>(x: uniq/T) -> ()\n    ()\nvar x = Leaf.init()\npick(x@uniq)\n", "Unsupported_Kd: struct Leaf: Base")]
-    [InlineData("g-occ-i-rev", Bumps + "struct Plain\n    let x: i32\ncontract C2\n    associate X is Bumps\n    associate K is Copy\nstruct Y\n    Self is C2\n    associate C2.X is Leaf\n    associate C2.K is Plain\nopen struct Base\n    public var count: i32 = 1\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    Self is Bumps\n    public init() => ()\n()\n", "UnsatisfiedConstraint_Kd: Self is C2 | Unsupported_Kd: Self is Bumps")]
-    public void AnOccXLimitDecidesOnlyTheJudgmentsRestingOnIt(string form, string program, string records)
+    [InlineData("g-occ-a-i", ObjectBumps + "struct Plain\n    let x: i32\nopen struct Base\n    public var count: i32 = 1\n    public func bump(self: objuniq/Self) -> () => self.count += 1\ncontract C2x: Bumps\n    associate K is Copy\nstruct Leaf: Base\n    Self is C2x\n    associate C2x.K is Plain\n    public init() => ()\n()\n", "Unsupported_Kd: Self is C2x | UnsatisfiedConstraint_Kd: Self is C2x")]
+    [InlineData("g-occ-v", ObjectBumps + "open struct Base\n    public var count: i32 = 1\n    public func bump(self: objuniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    Self is Bumps\n    public init() => ()\ncontract C2\n    associate X is Bumps\nstruct Y\n    Self is C2\n    associate C2.X is Leaf\n()\n", "Unsupported_Kd: Self is Bumps")]
+    [InlineData("g-occ-or-r", ObjectBumps + "contract Marker\n    associate M is Copy\nopen struct Base\n    Self is Bumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: objuniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    public init() => ()\nfunc pick<T is Bumps or Marker>(x: uniq/T) -> ()\n    ()\nvar x = Leaf.init()\npick(x@uniq)\n", "Unsupported_Kd: struct Leaf: Base")]
+    [InlineData("g-occ-i-rev", ObjectBumps + "struct Plain\n    let x: i32\ncontract C2\n    associate X is Bumps\n    associate K is Copy\nstruct Y\n    Self is C2\n    associate C2.X is Leaf\n    associate C2.K is Plain\nopen struct Base\n    public var count: i32 = 1\n    public func bump(self: objuniq/Self) -> () => self.count += 1\nstruct Leaf: Base\n    Self is Bumps\n    public init() => ()\n()\n", "UnsatisfiedConstraint_Kd: Self is C2 | Unsupported_Kd: Self is Bumps")]
+    [InlineData("g-denied", Bumps + "open struct Base\n    Self is Bumps\n    public init() => ()\n    public func bump(self: uniq/Self) -> () => ()\nstruct Leaf: Base\n    public init() => ()\nfunc up<T is not Bumps>(x: uniq/T) -> ()\n    ()\nvar x = Leaf.init()\nup(x@uniq)\n", "NoApplicableOverload_Kd: up(x@uniq)")] // No limit any more: proven.
+    public void AConformancesLimitDecidesOnlyTheJudgmentsRestingOnIt(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
 
-    // SPEC 8.3.2 (the owner's O-711 (A); PLAN G1928), 8.3.3 Limits, 23.1.2: a clause or candidate whose proof rests on a conformance
-    // limited by OCC-X is derived from that conformance's one record only where no other operand or clause fails on its own (`U is Owned`).
-    // Owned of GLeaf<U> with U unconstrained is Unknown on its own, so the conjunction fails whatever the limit gives: the use's
-    // UnprovenConstraint_Kd is its own record, and no failing check needs the limit, whose record is not published (as for an unused
-    // inherited conformance). Before, the limit's Error decided every row (Q13, counted).
+    // SPEC 8.3.2 (the owner's O-711 (A); PLAN G1928), 8.3.3 Limits, 23.1.2 (PLAN G1930): in one conjunction, whatever its order, an operand that is Unknown by itself
+    // decides before one that rests on a limit, so the check has its own record and no failing check needs the limit: the clauses of a list, a
+    // conditional conformance's too, the operands of `and`, a struct's Constraints, a call's step 5 (its own clauses beside its member's conditions) and a conformance's parts. Alone, the limit is the record (`held`); a
+    // disjunction rests on it, and so does the denial of a conjunction, which its operand on the limit could still prove (8.3.3's own example).
     [Theory]
-    [InlineData("func up<T is (Bumps and Owned)>(x: uniq/T) -> ()\n    ()\nfunc outer<U>(x: uniq/GLeaf<U>) -> () => up(x)\n", nameof(DiagnosticCode.UnprovenConstraint_Kd), "=> |up(x)")]
-    [InlineData("func up<T is (Owned and Bumps)>(x: uniq/T) -> ()\n    ()\nfunc outer<U>(x: uniq/GLeaf<U>) -> () => up(x)\n", nameof(DiagnosticCode.UnprovenConstraint_Kd), "=> |up(x)")]
-    [InlineData("func up<T is Bumps and Owned>(x: uniq/T) -> ()\n    ()\nfunc outer<U>(x: uniq/GLeaf<U>) -> () => up(x)\n", nameof(DiagnosticCode.UnprovenConstraint_Kd), "=> |up(x)")]
-    [InlineData("func up<T is Bumps and Owned>(x: uniq/T) -> ()\n    ()\nfunc outer<U>(x: uniq/GLeaf<U>) -> ()\n    _ = up<GLeaf<U>>\n", nameof(DiagnosticCode.UnprovenConstraint_Kd), "_ = |up<GLeaf<U>>")]
-    [InlineData("func up<T is Bumps and Owned>(x: uniq/T) -> ()\n    ()\nfunc outer<U is Owned>(x: uniq/GLeaf<U>) -> ()\n    up(x)\n", nameof(DiagnosticCode.Unsupported_Kd), "struct GLeaf<U>: |Base")]
-    public void AClauseRestsOnTheLimitOnlyWhereNoOperandFailsOnItsOwn(string use, string code, string at)
-    {
-        var source = Bumps + "open struct Base\n    Self is Bumps\n    public var count: i32 = 1\n    public init() => ()\n    public func bump(self: uniq/Self) -> () => self.count += 1\nstruct GLeaf<U>: Base\n    var item: U\n    public init(item: U) => self.item = item@move\n" + use + "()\n";
-        var record = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
-        var marker = at.IndexOf('|', StringComparison.Ordinal);
-        var start = source.IndexOf(at.Remove(marker, 1), StringComparison.Ordinal) + marker;
-        Assert.Equal((code, start, at.Length - marker - 1), (record.Code, record.Span!.Value.Start, record.Span.Value.Length));
-    }
+    [InlineData("list-own", "func up<T is Bumps, V is Copy>(x: ref/T, v: ref/V) => ()\nfunc outer<U>(x: ref/Leaf, u: ref/U) => up(x, u)\n", "UnprovenConstraint_Kd: func outer<U>(x: ref/Leaf, u: ref/U) => up(x, u)")]
+    [InlineData("list-own-turned", "func up<V is Copy, T is Bumps>(x: ref/T, v: ref/V) => ()\nfunc outer<U>(x: ref/Leaf, u: ref/U) => up(x, u)\n", "UnprovenConstraint_Kd: func outer<U>(x: ref/Leaf, u: ref/U) => up(x, u)")]
+    [InlineData("list-held", "func up<T is Bumps, V is Copy>(x: ref/T, v: ref/V) => ()\nfunc outer<U is Copy>(x: ref/Leaf, u: ref/U) => up(x, u)\n", "Unsupported_Kd: struct Leaf: Base")]
+    [InlineData("list-refuted", "func up<T is Bumps, V is Copy>(x: ref/T, v: ref/V) => ()\nfunc outer(x: ref/Leaf, u: ref/string) => up(x, u)\n", "NoApplicableOverload_Kd: func outer(x: ref/Leaf, u: ref/string) => up(x, u)")]
+    [InlineData("and-own", "func up<T is Bumps and Marker>(x: ref/T) => ()\nfunc outer<U is Owned>(x: ref/Pair<U>) => up(x)\n", "UnprovenConstraint_Kd: func outer<U is Owned>(x: ref/Pair<U>) => up(x)")]
+    [InlineData("and-own-turned", "func up<T is Marker and Bumps>(x: ref/T) => ()\nfunc outer<U is Owned>(x: ref/Pair<U>) => up(x)\n", "UnprovenConstraint_Kd: func outer<U is Owned>(x: ref/Pair<U>) => up(x)")]
+    [InlineData("and-owned", "func up<T is Bumps and Owned>(x: ref/T) => ()\nfunc outer<U>(x: ref/Rack<U>) => up(x)\n", "UnprovenConstraint_Kd: func outer<U>(x: ref/Rack<U>) => up(x)")]
+    [InlineData("and-owned-use", "func up<T is Bumps and Owned>(x: ref/T) => ()\nfunc outer<U>(x: ref/Rack<U>) => _ = up<Rack<U>>\n", "UnprovenConstraint_Kd: func outer<U>(x: ref/Rack<U>) => _ = up<Rack<U>>")]
+    [InlineData("and-held", "func up<T is Bumps and Marker>(x: ref/T) => ()\nfunc outer<U is Owned and Copy>(x: ref/Pair<U>) => up(x)\n", "Unsupported_Kd: struct Pair<U is Owned>: Base")]
+    [InlineData("not-and", "func up<T is not (Bumps and Marker)>(x: ref/T) => ()\nfunc outer<U is Owned>(x: ref/Pair<U>) => up(x)\n", "Unsupported_Kd: struct Pair<U is Owned>: Base")]
+    [InlineData("not-and-turned", "func up<T is not (Marker and Bumps)>(x: ref/T) => ()\nfunc outer<U is Owned>(x: ref/Pair<U>) => up(x)\n", "Unsupported_Kd: struct Pair<U is Owned>: Base")]
+    [InlineData("or-own", "func up<T is Marker or Bumps>(x: ref/T) => ()\nfunc outer<U is Owned>(x: ref/Pair<U>) => up(x)\n", "Unsupported_Kd: struct Pair<U is Owned>: Base")]
+    [InlineData("or-and", "func up<T is (Marker and Bumps) or Bumps>(x: ref/T) => ()\nfunc outer<U is Owned>(x: ref/Pair<U>) => up(x)\n", "Unsupported_Kd: struct Pair<U is Owned>: Base")]
+    [InlineData("or-proven", "func up<T is Bumps or Marker>(x: ref/T) => ()\nfunc outer<U is Owned and Copy>(x: ref/Pair<U>) => up(x)\n", "")]
+    [InlineData("when-own", "func need<K is Both>(x: ref/K) => ()\nfunc outer<U>(x: ref/Op<Leaf, U>) => need(x)\n", "UnprovenConstraint_Kd: func outer<U>(x: ref/Op<Leaf, U>) => need(x)")]
+    [InlineData("when-denied", "func need<K is not Both>(x: ref/K) => ()\nfunc outer<U>(x: ref/Op<Leaf, U>) => need(x)\n", "Unsupported_Kd: struct Leaf: Base")]
+    [InlineData("member-own", "func outer<U>(o: ref/Shown<U>, x: ref/Leaf) => o.show(x)\n", "UnprovenConstraint_Kd: func outer<U>(o: ref/Shown<U>, x: ref/Leaf) => o.show(x)")]
+    [InlineData("member-held", "func outer<U is Copy>(o: ref/Shown<U>, x: ref/Leaf) => o.show(x)\n", "Unsupported_Kd: struct Leaf: Base")]
+    [InlineData("type-own", "struct Box<T is Bumps, V is Copy>\n    public init() => ()\nfunc outer<U>(x: ref/Box<Leaf, U>) => ()\n", "UnprovenConstraint_Kd: func outer<U>(x: ref/Box<Leaf, U>) => ()")]
+    [InlineData("part-own", "struct Y<U>\n    Self is Two\n    associate Two.A is Leaf\n    associate Two.B is U\n", "UnprovenConstraint_Kd: Self is Two")]
+    [InlineData("part-own-turned", "struct Y<U>\n    Self is Two\n    associate Two.B is U\n    associate Two.A is Leaf\n", "UnprovenConstraint_Kd: Self is Two")]
+    [InlineData("part-held", "struct Y<U is Copy>\n    Self is Two\n    associate Two.A is Leaf\n    associate Two.B is U\n", "Unsupported_Kd: struct Leaf: Base")]
+    public void AnOperandThatIsUnknownByItselfDecidesBeforeALimit(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, LimitedHeirs + program + "()\n", records);
 
     [Fact]
     public void MultipleLevelsRetainGenericWitnessesAndFunctionValues()
