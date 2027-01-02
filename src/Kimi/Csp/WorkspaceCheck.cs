@@ -28,7 +28,7 @@ internal enum DocumentRole : byte
 /// <param name="Role">The role.</param>
 /// <param name="LastEvent">The number of its last event.</param>
 /// <param name="Text">Its text; null where it is not known (<see cref="Workspace.OpenDocument.Desynchronized"/>).</param>
-/// <param name="Agreed">The text in which it and its file were last the same (<see cref="InputEntry.AgreedWith"/>).</param>
+/// <param name="Agreed">The text in which it and its file were last the same (<see cref="InputEntry.Agree"/>).</param>
 internal readonly record struct OpenDocumentView(SourceIdentity Identity, DocumentRole Role, long LastEvent, string? Text, string? Agreed)
 {
     /// <summary>Lays the document over its file: the editor's text with the file's byte order mark counts (SPEC 23.4), and never the file's text where the editor's is not known.</summary>

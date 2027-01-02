@@ -158,14 +158,14 @@ internal sealed class Workspace : IDisposable
         => [.. from document in this.documents.Values
             let entry = this.store.Get(InputKey.File(document.Identity))
             let text = document.Desynchronized ? null : document.Text.ToString()
-            select new OpenDocumentView(document.Identity, document.Role, entry.LastEvent, text, entry.AgreedWith(text))]; // The editor may have read again what a run found in the file.
+            select new OpenDocumentView(document.Identity, document.Role, entry.LastEvent, text, entry.Agree(text))]; // The editor may have read again what a run found in the file.
 
     /// <summary>Gives what a taking of a project beside the editor needs, behind all that the client sent before. It copies references and asks no disk.</summary>
     /// <param name="project">The project, in any spelling.</param>
     /// <returns>The state; null once the server has stopped, so that nobody takes the disk for the editor.</returns>
     public EditorState? Give(SourceIdentity project)
         => this.Stopped ? null : new(
-            this.Owners.Where(x => x == project).FirstOrDefault(project), this.OpenDocuments(), [.. this.units.Values.Where(x => x.Key.Owner == project).Select(static x => x.Result).OfType<UnitResult>()], this.Owners);
+            this.Owners.Where(x => x == project).FirstOrDefault(project), this.OpenDocuments(), [.. this.units.Values.Where(x => x.Key.Owner == project).Select(static x => x.Result).OfType<UnitResult>()]);
 
     /// <summary>Lists the units that describe a source, and tells whether they are decided; no input is read and nothing is checked.</summary>
     /// <param name="document">The open source.</param>
@@ -347,7 +347,7 @@ internal sealed class Workspace : IDisposable
             {
                 var entry = this.store.Get(key);
                 entry.File = file;
-                _ = entry.AgreedWith(state.Content?.Text);
+                _ = entry.Agree(state.Content?.Text);
             }
         }
 

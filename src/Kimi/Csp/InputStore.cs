@@ -75,12 +75,13 @@ internal sealed class InputEntry
     /// <summary>Gets the items that recorded this input.</summary>
     public List<DerivedItem> Dependents { get; } = [];
 
-    /// <summary>Gives <see cref="Agreed"/> behind a comparison of an open document's text with the file as it is known. Where the document has that text still, nobody typed in it, and
-    /// a file that is otherwise was written by somebody else. Wrong, until the two are the same again, where no run looked between two writings of the file, by whomever, or between a
-    /// saving and its taking back.</summary>
+    /// <summary>Takes an open document's text as <see cref="Agreed"/> where it is that of the file as it is known. Where the document has the agreed text still, nobody typed in it, and a
+    /// file that is otherwise was written by somebody else. What happens between two looks of a run is not known: a text that was opened, saved or read again since the last one was
+    /// never agreed on. Until the two are the same again, one that was saved or read again stands, typed on, as if its file had been written, too, and a saved one, taken back, as if
+    /// nobody had typed; and each of the three, its file moved or written then, as if it had been typed in.</summary>
     /// <param name="open">The document's text; null where it is not known.</param>
-    /// <returns>The text, or null where the two never were the same.</returns>
-    public string? AgreedWith(string? open)
+    /// <returns>The agreed text, or null where the two never were the same.</returns>
+    public string? Agree(string? open)
     {
         if (!ReferenceEquals(this.File, this.Agreed) && SourceContent.SameLines(open, this.File))
         {

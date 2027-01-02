@@ -8,8 +8,9 @@ namespace Kimi.Csp;
 
 /// <summary>What an open document is beside its file, as one taking found the two (settled design 2.5). Nobody typed in the first three, so the file's own state counts. AsFile: the two
 /// are the same (<see cref="SourceContent.SameLines"/>). NotReadAgain: the file was written, and the editor has not read it again. Deleted: the file is gone. Of the others the editor's
-/// text counts. UnsavedAndWritten: the file was written, too, and no state has that text. NoFile: a new document, or one that was typed in and whose file is gone. NotUtf8: the file's
-/// bytes are none, so that saving mends nothing. TextNotKnown: a change could not be followed, and the state is that failure.</summary>
+/// text counts. UnsavedAndWritten: the file is another than the one last agreed on, too. NoFile: a new document, or one that was typed in and whose file is gone. NotUtf8: the file's
+/// bytes are none, so that saving mends nothing. TextNotKnown: a change could not be followed, and the state is that failure. Who typed and who wrote is told as far as the runs of the
+/// watch looked (<see cref="InputEntry.Agree"/>): who saves and types on before one did is told UnsavedAndWritten of his own text.</summary>
 internal enum OpenStanding : byte
 {
     AsFile,
@@ -26,8 +27,7 @@ internal enum OpenStanding : byte
 /// <param name="Project">The project as the watch spells it, where it is watched. Its session is made with that name, for a listing's names are full paths (<c>c:\</c> is not <c>C:\</c>).</param>
 /// <param name="Documents">Every open document.</param>
 /// <param name="Results">The last results of the project's units.</param>
-/// <param name="Watched">The projects that are watched.</param>
-internal sealed record EditorState(SourceIdentity Project, OpenDocumentView[] Documents, UnitResult[] Results, SourceIdentity[] Watched);
+internal sealed record EditorState(SourceIdentity Project, OpenDocumentView[] Documents, UnitResult[] Results);
 
 /// <summary>The supplier of one taking beside an editor (<see cref="Session.Take"/>): an open document lies over its file as it is read now, and everything else is the disk's.</summary>
 internal sealed class EditorInputs

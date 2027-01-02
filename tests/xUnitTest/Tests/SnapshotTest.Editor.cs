@@ -99,8 +99,12 @@ public sealed partial class SnapshotTest
     [InlineData("open A, run, disk B, run, close, late open A, run", "B", OpenStanding.NotReadAgain)]
     [InlineData("open A, run, disk B, run, close, run", "-", null)]
     [InlineData("open A, run, disk B, run, close, run, open A, run", "B", OpenStanding.Unsaved)]
-    [InlineData("open A, run, edit B, quiet B, disk C, run", "C", OpenStanding.UnsavedAndWritten)] // The limits: written twice, by whomever, and saved and taken back, before a run looked.
-    [InlineData("open A, run, edit B, disk B, edit A, run", "B", OpenStanding.NotReadAgain)]
+    [InlineData("open A, run, edit B, quiet B, disk C, run", "C", OpenStanding.UnsavedAndWritten)] // From here on the limit: what happens before a run looked is not known. Written twice.
+    [InlineData("open A, run, edit B, disk B, edit A, run", "B", OpenStanding.NotReadAgain)] // Saved, and taken back, typed on, or moved. Stage 4b's landing 3 turns these three (didSave).
+    [InlineData("open A, run, edit B, disk B, edit C, run", "B", OpenStanding.UnsavedAndWritten)]
+    [InlineData("open A, run, edit B, disk B, gone, run", "-", OpenStanding.NoFile)]
+    [InlineData("open A, run, disk B, edit B, edit C, run", "B", OpenStanding.UnsavedAndWritten)] // Written by somebody else and read again, and typed on or moved. These two stay.
+    [InlineData("open A, run, disk B, edit B, gone, run", "-", OpenStanding.NoFile)]
     public async Task AnOpenDocumentStandsAsItsEditorHasIt(string steps, string file, object? standing)
     {
         this.WriteProject("App", string.Empty, ("main.kimi", TextOf("A")!), ("other.kimi", Valid));
@@ -458,11 +462,11 @@ public sealed partial class SnapshotTest
         var main = this.In("main.kimi").Value;
         await using var harness = new CheckSchedulerTest.SchedulerHarness() { Workspace = { Runner = null } };
         harness.At(0).Open(main, Valid);
-        await CheckedAsync();
+        await CheckedAsync(harness);
         var session = new Session(this.In("App.kimiproj"));
         var (index, unit, state) = TakenOver();
         harness.Change(main, 2, Valid + "\n");
-        await CheckedAsync();
+        await CheckedAsync(harness);
         Collect();
         Assert.Equal((false, true), (index.IsAlive, unit.IsAlive));
         session.Take(new EditorInputs(harness.Workspace.Give(this.In("App.kimiproj"))!).Read);
@@ -480,19 +484,58 @@ public sealed partial class SnapshotTest
             session.TakeOver(given.Results);
             return (new(Assert.Single(given.Results).Output.Hover!), new(session.Check(state, Target, CheckMode.Product, false, TestContext.Current.CancellationToken)), state);
         }
+    }
 
-        async Task CheckedAsync()
+    // A state that a client holds gets the watch's result though another is Current: the user typed the client's candidate himself, and typed on behind its check. Where the client
+    // has checked it already, the watch's is not kept beside that result, or the list would grow with each request.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AHeldStateHasOneResult(bool own)
+    {
+        this.WriteProject("App", string.Empty, ("main.kimi", Valid));
+        var main = this.In("main.kimi");
+        await using var harness = new CheckSchedulerTest.SchedulerHarness() { Workspace = { Runner = null } };
+        var session = new Session(this.In("App.kimiproj"));
+        var candidate = session.Prepare(session.Take(), [new DocumentEdit.Write(main, Valid + "// more\n")]).Candidate!;
+        session.Hold(candidate);
+        if (own)
         {
-            harness.At(harness.Now + 250);
-            await harness.RunCheckAsync();
+            session.Check(candidate, Target, CheckMode.Product, false, TestContext.Current.CancellationToken);
         }
 
-        static void Collect()
+        harness.At(0).Open(main.Value, Valid + "// more\n");
+        await CheckedAsync(harness);
+        harness.Change(main.Value, 2, "// on\n");
+        var unit = TakenOver();
+        await CheckedAsync(harness);
+        Collect();
+        Assert.Equal(!own, unit.IsAlive);
+        GC.KeepAlive(session);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        WeakReference TakenOver()
         {
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            GC.Collect();
+            var given = harness.Workspace.Give(this.In("App.kimiproj"))!;
+            Assert.NotSame(candidate, session.Take(new EditorInputs(given).Read));
+            session.TakeOver(given.Results);
+            var unit = Assert.Single(given.Results).Checked;
+            Assert.Equal(!own, ReferenceEquals(unit, session.Check(candidate, Target, CheckMode.Product, false, TestContext.Current.CancellationToken)));
+            return new(unit);
         }
+    }
+
+    private static async Task CheckedAsync(CheckSchedulerTest.SchedulerHarness harness)
+    {
+        harness.At(harness.Now + 250);
+        await harness.RunCheckAsync();
+    }
+
+    private static void Collect()
+    {
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
     }
 
     // The path with the drive's letter in the other case, by which VS Code names what a terminal names in capitals; elsewhere the path as it is.
