@@ -10,7 +10,7 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
-    // SPEC 9.5.1, 6.3.2, 9.4.3: the first declaration of a chain that the use may access, where an import's, a construction's or a base call's group begins; null where all are closed.
+    // SPEC 9.5, 6.3.2, 9.4.3: the first declaration of a chain that the use may access, where an import's, a construction's or a base call's group begins; null where it may access none.
     private BindingSymbol? FirstAccessible(BindingSymbol head, BindingScope scope)
     {
         for (var candidate = head; candidate is not null; candidate = candidate.Next)
