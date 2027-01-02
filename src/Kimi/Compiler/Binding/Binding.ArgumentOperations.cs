@@ -137,11 +137,6 @@ public sealed partial class Binding
 
     private static bool IsTransfer(Koto source) => KotoHelper.UnwrapParentheses(source) is ConversionKoto transfer && HirTables.Conversion(transfer) == ConversionBinding.Transfer;
 
-    private static ConstraintProof ProjectedReceiverProof(BindingSymbol implementation, BoundAccessor? accessor = null)
-        // A witness reached through a base: a shared receiver only reads. An exclusive one is valid too, since its body keeps SPEC 12.7, and is not implemented (PLAN G2608).
-        // It reads the receiver's shape alone, whether or not the declaration failed: a use rests on that failure at Check (SPEC 23.1.2).
-        => (accessor?.Receiver?.Semantics ?? ReceiverShape(implementation)) is SemanticsKind.Ref or SemanticsKind.ObjRef ? ConstraintProof.Proven : ConstraintProof.Unknown;
-
     // SPEC 10.2, 3.4.3, 15.6.1: whether what an input reaches, `below`, is the expected reference's `referent`: one Type apart from Origins. The
     // one end relation of the input's walks: SharedReferenceThroughLayers, so each of its readers (the through-layers row; ReceiverThroughLayers,
     // StringThroughLayers and ElementRead), AdaptInput's object rows and TryPairReceiver. Each presents `below`, the Type

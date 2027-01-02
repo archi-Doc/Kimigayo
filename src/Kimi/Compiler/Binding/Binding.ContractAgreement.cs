@@ -1109,7 +1109,7 @@ public sealed partial class Binding
 
     // As SameFunctionWitness: the operation's Types and Origins follow from the requirement and the receiver, so they tell no mapping apart.
     private bool SamePropertyWitness(BoundPropertyWitness x, BoundPropertyWitness y, BindingScope scope, QuerySite site)
-        => ReferenceEquals(x.Requirement, y.Requirement) && ReferenceEquals(x.Implementation, y.Implementation) && x.Kind == y.Kind && this.SameMemberPath(x.BasePath, y.BasePath, scope, site) && x.ObjectCompatibility == y.ObjectCompatibility &&
+        => ReferenceEquals(x.Requirement, y.Requirement) && ReferenceEquals(x.Implementation, y.Implementation) && x.Kind == y.Kind && this.SameMemberPath(x.BasePath, y.BasePath, scope, site) &&
             this.SameConformanceType(x.ReceiverType, y.ReceiverType, scope, site) && this.SameConformanceType(x.ImplementationType, y.ImplementationType, scope, site);
 
     // ReferencesRelate's answer (O-639 (e) A1b; SPEC 8.6.1 (11), 8.9.1 (13a)): One, proven one in the Type head; Apart, never one there;
