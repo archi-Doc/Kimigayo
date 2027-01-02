@@ -40,6 +40,8 @@ The required `struct Never` is the uninhabited compiler-intrinsic value Type ([�
 | `Equatable` | `equals(self: ref/Self, other: ref/Self) -> bool` | Equality for Contract-based comparisons and Dictionary keys. |
 | `Comparable: Equatable` | `compare(self: ref/Self, other: ref/Self) -> i32` | Negative, zero or positive for less, equal or greater. |
 
+`Comparison.compare<T is Comparable>(left: ref/T, right: ref/T) -> i32` gives the order of two values of any Comparable Type, built-in ones included, for a `compare` or a `sort(by:)` of one's own.
+
 The floating-point Equatable mapping treats all NaNs as equal and signed zeros as equal. Built-in floating-point `==` retains its IEEE behavior; floats do not conform to Comparable.
 
 ### 1.2.1. Arithmetic
@@ -351,6 +353,7 @@ An owning map constructed with `[:]` or `[k: v, ...]`. It preserves insertion or
 | `insertOrReplace(self: uniq/Self, key: K, value: V) -> Option<V>` | A new entry returns None. Replacement returns the old value, retains the stored key and position, and destroys the unused input key. |
 | `remove(self: uniq/Self, key: ref/K) -> Option<(K, V)>` | Returns the stored pair, or None when absent. |
 | `tryGet(self: ref/Self, key: ref/K) -> Option<ref{self}/V>` | Returns a shared value reference, or None when absent. |
+| `tryGetUniq(self: uniq/Self, key: ref/K) -> Option<uniq{self}/V>` | Returns an exclusive value reference, or None when absent. |
 | `clear(self: uniq/Self) -> ()` | Destroys entries in reverse insertion order, each value before its key; retains capacity. |
 | `iterate(self: ref/Self) -> DictionaryIterator<K, V>{self}` | The Iterable entry: a shared enumeration of the live entries in insertion order. |
 | `iterateUniq(self: uniq/Self) -> DictionaryUniqIterator<K, V>{self}` | The UniqIterable entry: keys stay shared and each value is lent exclusively exactly once, so earlier items stay valid across later steps. |
@@ -420,12 +423,16 @@ All names in this subsection belong to `Text`.
 | `validateUtf8(bytes: Slice<u8>) -> Result<Utf8Slice{bytes.source}, InvalidUtf8>` | Validates once without allocation or copying. |
 | `toString<T is Utf8Format>(value: ref/T) -> string` | Formats once into an owning string; BufferFull Aborts. Also the standard string-copy operation. Private output storage needs at most one heap allocation when built-in formatting reserves the whole output once; other counts are implementation-defined, excluding user-formatter allocations ([§22.10.5](spec/22-core-execution-and-foreign-functions.md#22105-allocation)). |
 | `tryFormat<T is Utf8Format, length N>(value: ref/T, destination: uniq/[N of u8]) -> Result<Utf8Slice{destination}, BufferFull>` | Formats once into the fixed array. Partial bytes may remain on failure. Source Loan rules are in §4.5. |
+| `join<s/T>(parts: Slice<s/T> ! with: ref/string) -> string`, `s is value or valueborrow`, `T is Utf8Format` | The parts in order, each formatted once, with `with` between each two, in one owning string; empty for no parts. BufferFull Aborts. A generic function that calls it takes `<s/T>` with both constraints itself; a Type over `T is Utf8Format` cannot call it. |
 
 | Type | Member | Guarantee |
 | --- | --- | --- |
 | `struct InvalidUtf8` | `init()` | Stateless Copy error for invalid UTF-8. |
-| `struct Utf8Slice {origin source}` | `length: isize` (getter, `self: Self`) | Copy validated view; reports its byte length without owning the source; formatted as its bytes (Utf8Format). |
+| `struct Utf8Slice {origin source}` | `length: isize` (getter, `self: Self`) | Copy validated view; reports its byte length without owning the source; formatted as its bytes (Utf8Format) and compared by them (Comparable). |
 | | `bytes(self: Self) -> Slice<u8>{self.source}` | Returns the backing bytes without copying. |
+| | `split(self: Self ! at: ref/string) -> Array<Utf8Slice{self.source}>` | The parts between the separators, empty ones included: one more than separators. Allocates the Array alone; an empty separator Aborts. |
+| | `trimmed(self: Self) -> Utf8Slice{self.source}` | The view without white space at its ends ([§22.9.5](spec/22-core-execution-and-foreign-functions.md#2295-operations-on-views)). |
+| | `tryParse<T is PrimitiveInteger>(self: Self) -> Option<T>` | The decimal integer that the whole text spells, `+` or `-` allowed; None for any other text and for a number outside T. |
 
 Validation accepts Unicode scalar encodings exactly; it rejects malformed UTF-8 without replacement or normalization. NUL is data. A byte subrange is not automatically a validated view.
 
