@@ -2079,6 +2079,21 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(string.Empty, Records(source + "    let n = x@follow\n    c@follow = [1, 2, 3, 4]\n    return n\npublic func main() => ()\n"));
     }
 
+    // SPEC 8.2.3, 15.6.4 (Q-1982): such a projection is the Type that the declaration states, no abstract one: what its reference names is none of its names, neither where it is the result nor where
+    // an identity of the callee asks for it. What comes at G is in the item where the Type writes A there, and not at l.
+    [Theory]
+    [InlineData("-> F.(Tagger<G>).Out", "ref{l}/i32", "self.text", "r")]
+    [InlineData("-> ref{x}/i32\n    F.(Tagger<G>).Out is ref{x}/i32", "ref{l}/i32", "self.text", "r")]
+    [InlineData("-> F.(Tagger<G>).Out", "(A, ref{l}/i32)", "(g, self.text)", "r.1")]
+    [InlineData("-> F.(Tagger<G>).Out", "(A, ref{l}/i32)", "(g, self.text)", "r.0", "ComparisonLoanConflict_Kd c@follow = [1, 2]")]
+    [InlineData("-> (G, ref{x}/i32)\n    F.(Tagger<G>).Out is (G, ref{x}/i32)", "(A, ref{l}/i32)", "(g, self.text)", "r.0", "ComparisonLoanConflict_Kd c@follow = [1, 2]")]
+    public void AProjectionOfAKnownSelfHasNoNameOfItsReference(string result, string item, string value, string kept, string record = "")
+        => Assert.Equal(record, Records("contract Tagger<G>\n    associate Out\n    func tag(self: ref/Self, g: G) -> Self.Out\n" +
+            $"struct Label<A is Copy> {{origin l}}\n    Self is Tagger<A>\n    associate Tagger<A>.Out is {item}\n    let text: ref{{l}}/i32\n    public init(text: ref{{l}}/i32) => self.text = text\n" +
+            $"    public func tag(self: ref/Self, g: A) -> {item} => {value}\n" +
+            $"func tagged<F is Tagger<G>, G>{(result.Contains("{x}", StringComparison.Ordinal) ? "{origin x}" : string.Empty)}(f: ref/F, g: G) {result}\n    return f.tag(g@move)\n" +
+            $"func k(c: uniq/Array<i32>, o: ref/i32) -> i32\n    let label = Label<ref/i32>.init(o)\n    let r = tagged(label@ref, c@follow[0]@ref)\n    c@follow = [1, 2]\n    return {kept}@follow\npublic func main() => ()\n"));
+
     // SPEC 8.2.3, 8.6.1, 15.6.4 (PLAN G3394; `f-repairs/origrel/fam`, 7 for 41 before): so it does where the declaration of the known Self states Origin relations, which
     // no scope of the contract's instance proves: a Loan at b reaches what `T.Out` holds at b, one at a reaches it where a outlives b, and one at b none at a.
     [Theory]

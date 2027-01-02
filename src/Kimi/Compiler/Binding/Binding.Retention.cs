@@ -1923,10 +1923,11 @@ public sealed partial class Binding
         }
     }
 
-    // The projection at an edge's longer end, at the first such edge; null for none, and for one at some choice of a callable.
+    // The projection at an edge's longer end, at the first such edge, one at a known Self in the form that its declaration states (KnownForm); null for none, and for one at some choice of a callable.
     private BoundType? StoredProjection(OriginPremiseEnvironment environment, int edge)
         => environment.Closure.Origin(environment.Closure.Edge(edge).Longer)?.Projection is { } projection && !environment.Closure.Repeats(edge) &&
-            !Array.Exists(this.SummaryOf(projection).Nodes, static x => x.IsChoice) ? projection : null;
+            !Array.Exists(this.SummaryOf(projection).Nodes, static x => x.IsChoice) &&
+            this.KnownForm(projection, this.retentionViews.Instantiated.Premises!) is { Kind: BoundTypeKind.AssociatedProjection } unresolved ? unresolved : null;
 
     // An atom's node: an Origin's own, or a carrier's one unnamed node for the computation, the Origins its instances hide (SPEC 15.3.5,
     // R4-M36), so occurrences of one carrier share it.

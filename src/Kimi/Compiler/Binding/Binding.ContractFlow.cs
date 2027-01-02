@@ -561,11 +561,12 @@ public sealed partial class Binding
         flow.Close();
     }
 
-    // The groups of the abstract Types that stand in a Type: the names of each, with those of the form that the premises of the asking body give it.
+    // The groups of the abstract Types that stand in a Type: the names of each, with those of the form that the premises of the asking body give it. A projection at a known Self is the Type that its
+    // declaration states (KnownForm), no abstract one.
     private List<List<BoundOrigin>> AbstractNames(BoundType type, RetentionView view)
     {
         var groups = new List<List<BoundOrigin>>();
-        foreach (var place in this.Positions(type).ToArray())
+        foreach (var place in this.Positions(this.KnownForm(type, view.Premises!)).ToArray())
         {
             if (place.Hidden is { } hidden)
             {
