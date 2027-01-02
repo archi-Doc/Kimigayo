@@ -470,7 +470,7 @@ public sealed partial class Binding
     }
 
     // SPEC 8.6.3, 8.3.3 Limits, 23.1.2: a part of a conjunction whose parts are independent requirements (the clauses of a list, the operands of `and`, a
-    // call's step five, a conformance's, an ancestor's verification included, and those of one implementation: its conditions, contract and Constraints), folded into `verdict`. The slot is
+    // call's step five, a path's definition and condition, a comparison's parts, a conformance's, an ancestor's verification included, and those of one implementation: its conditions, contract and Constraints), folded into `verdict`. The slot is
     // clear before each part, so the limit after it is its own, and `rests` keeps what the whole's Unknown rests on: the first Unknown part's
     // of the highest rank (RestRank), whatever the order of the parts, with a limit beside a part that is Unknown by itself. The conjunction's end makes it its proof's limit again.
     private ConstraintProof JoinPart(ConstraintProof verdict, ConstraintProof part, ref (int Rank, ICheckCause? Limit) rests)

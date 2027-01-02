@@ -164,6 +164,26 @@ public class InheritedExclusiveWitnessTest
 
         """;
 
+    // The base lends through its own associated family.
+    private const string Purses = """
+        contract Slotted
+            associate Slot{origin a} for uniq{a}/Self
+            func slot(self: uniq/Self) -> Self.Slot{self}
+        open struct Shelf {origin s}
+            Self is Slotted
+            associate Slotted.Slot{origin a} is uniq{a}/ref{s}/string
+            public var at: ref{s}/string
+            public init(at: ref{s}/string) => self.at = at
+            public func slot(self: uniq/Self) -> uniq{self}/ref{s}/string => self.at@uniq
+        struct Purse {origin q} : Shelf{q}
+            public init(at: ref{q}/string) : base(at) => ()
+        func slotOf<T is Slotted>(x: uniq/T) -> T.(Slotted).Slot{x} => x.slot()
+        let long: string = "long"
+        let second: string = "second"
+        var purse = Purse.init(long@ref)
+
+        """;
+
     private const string Turned = """
         contract Pull
             associate Item
@@ -250,6 +270,7 @@ public class InheritedExclusiveWitnessTest
     [InlineData("Generic", Stacks + "var n = Names.init()\nlet long = \"long\"\nvar k = Notes.init()\ngive(k@uniq, long@ref)\nConsole.writeLine(\"\\(drain(n@uniq))done\")\nmatch k.take()\n    .Some(let t) => Console.writeLine(t)\n    .None => ()", "b a done\nlong\n")]
     [InlineData("Lending", Cursors + "var c = Marked.init()\nfor t in Kimi.Iteration.borrowing(c@uniq)\n    t@follow = \"\\(t)!\"\n    Console.writeLine(t)\nConsole.writeLine(\"\\(c.text) \\(c.mark)\")", "text 1!\ntext 0!\ntext 0! 0\n")]
     [InlineData("Static", Stores + "var l = Leaf.init()\nrun(l@uniq)\nConsole.writeLine(Store.text)", "a second and longer text\n")]
+    [InlineData("Projected", Purses + "slotOf(purse@uniq)@follow = second@ref\nConsole.writeLine(purse.at)", "second\n")]
     [InlineData("Turned", Turned + "let c: string = \"c\"\nlet d: string = \"d\"\nvar t = Turn.init(c@ref, d@ref)\nConsole.writeLine(one(t@uniq))", "d\n")]
     public void AnExclusiveRequirementReachesTheBasesPart(string name, string source, string stdout)
         => ScalarEmissionTest.EmitFixture("InheritedWitness" + name, source, stdout);
@@ -260,6 +281,7 @@ public class InheritedExclusiveWitnessTest
     [InlineData(Stores + "var l = Leaf.init()\nlet held = Store.text@ref\nrun(l@uniq)\nConsole.writeLine(held)", "ComparisonLoanConflict_Kd run(l@uniq)")]
     [InlineData(Turned + "let c: string = \"c\"\nvar got: ref/string = c@ref\nif true\n    let d: string = \"d\"\n    var t = Turn.init(c@ref, d@ref)\n    got = one(t@uniq)\nConsole.writeLine(got)", "ComparisonLoanConflict_Kd let d: string = \"d\"")]
     [InlineData(Steps + "var a = Launch.init(\"moon\", 3)\nfor n in Kimi.Iteration.borrowing(a@uniq) => a = Launch.init(\"sun\", n)\n", "ComparisonLoanConflict_Kd a = Launch.init(\"sun\", n)")]
+    [InlineData(Purses + "if true\n    let t: string = \"t\"\n    slotOf(purse@uniq)@follow = t@ref\nConsole.writeLine(purse.at)", "ComparisonLoanConflict_Kd let t: string = \"t\"")]
     [InlineData(Steps + "let a = Launch.init(\"moon\", 3)\n_ = total(a@uniq)", "InvalidAssignment_Kd a")]
     [InlineData("contract Step\n    func step(self: uniq/Self)\n        effect confined\nopen struct Base\n    public init() => ()\n    public func step(self: uniq/Self) => Console.writeLine(\"step\")\nstruct Leaf : Base\n    Self is Step\n    public init() : base() => ()\n_ = 0", "IncompatibleContractImplementation_Kd Self is Step")]
     [InlineData("contract Ends\n    func finish(self: Self) -> i32\nopen struct Base\n    Self is Ends\n    public init() => ()\n    public func finish(self: Self) -> i32 => 3\nstruct Leaf : Base\n    public init() : base() => ()\nfunc end<T is Ends>(x: T) -> i32 => x@move.finish()\n_ = end(Leaf.init())", "NoApplicableOverload_Kd end(Leaf.init())")]

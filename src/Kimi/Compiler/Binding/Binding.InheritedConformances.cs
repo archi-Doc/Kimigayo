@@ -211,14 +211,15 @@ public sealed partial class Binding
         this.BeginVerification(path, out var held);
         path.RejectedSelfSignature = null;
         path.Stores.Clear();
-        var outer = (this.ScopeReads.Error, this.failedCause); // Joined again at the end: what the channel holds there is this path's.
+        var outer = (this.ScopeReads.Error, this.failedCause, Limit: this.SetAsideLimit()); // Joined again at the end: what the channel holds there is this path's.
+        var rests = default((int Rank, ICheckCause? Limit));
         (this.ScopeReads.Error, this.failedCause) = (null, null);
         try
         {
             var proof = ConstraintProof.Proven;
             for (var i = 0; i < path.InheritedSourceCount; i++)
             {
-                proof = CombineProof(proof, this.VerifyConformance(path.InheritedSource(i)), true);
+                proof = this.JoinPart(proof, this.VerifyConformance(path.InheritedSource(i)), ref rests);
             }
 
             if (proof != ConstraintProof.Proven)
@@ -230,11 +231,11 @@ public sealed partial class Binding
             // heir's scope while this path is open, so a base whose arguments need this conformance reads it open (Unknown, R7-M33). It
             // follows the early verdict (a failed source forms nothing); no later part reads it, so each is still judged.
             this.inheritedPremiseSteps++;
-            proof = this.CheckTypeConstraints(path.InheritedBase!, this.scopes[path.Type.Declaration!], path.Use);
+            proof = this.JoinPart(proof, this.CheckTypeConstraints(path.InheritedBase!, this.scopes[path.Type.Declaration!], path.Use), ref rests);
 
             if (this.RefusedConformance(path))
             {
-                return ConstraintProof.Unknown; // No conformance scope (a refused declared Self, Binding.TypeHeight): every later part reads it.
+                return this.JoinPart(ConstraintProof.Proven, ConstraintProof.Unknown, ref rests); // No conformance scope (a refused declared Self, Binding.TypeHeight): every later part reads it.
             }
 
             var self = this.ConformanceSelf(path);
@@ -245,14 +246,14 @@ public sealed partial class Binding
                 var inheritedProof = IntrinsicContract.Of(ancestor.Intrinsic).Judged
                     ? this.ProveConstraint(self, ancestor, scope, path.Use)
                     : this.VerifyConformance(this.impls.Path(path.Type, ancestor, path.Declaration, path.RootContract));
-                proof = CombineProof(proof, inheritedProof, true);
+                proof = this.JoinPart(proof, inheritedProof, ref rests);
             }
 
             foreach (var associated in shape.AssociatedStorage)
             {
                 if (this.ResolveAssociated(path, associated).Type is not { } binding)
                 {
-                    return ConstraintProof.Unknown; // An early Unknown: every later part reads the path's bindings.
+                    return this.JoinPart(ConstraintProof.Proven, ConstraintProof.Unknown, ref rests); // An early Unknown: every later part reads the path's bindings.
                 }
 
                 if (this.StoredBinding(path, associated, binding) is { } stored)
@@ -275,7 +276,7 @@ public sealed partial class Binding
                     continue;
                 }
 
-                proof = CombineProof(proof, this.ProveRequirement(constraint, scope, self, this.ReferenceAt(path), path.Use), true);
+                proof = this.JoinPart(proof, this.ProveRequirement(constraint, scope, self, this.ReferenceAt(path), path.Use), ref rests);
             }
 
             for (var s = 0; s < path.InheritedSourceCount; s++)
@@ -322,13 +323,14 @@ public sealed partial class Binding
                     var selection = this.InheritedWitnessSelection(self, witness.Implementation);
                     if (selection.Pending)
                     {
-                        proof = CombineProof(proof, ConstraintProof.Unknown, true); // No later witness reads this one's selection.
+                        this.ReadIdentityPremiseError(scope, this.ContractType(path.InheritedBase!, scope)); // A base that names no Type rests on that record (AdtDef.BaseNotStored).
+                        proof = this.JoinPart(proof, ConstraintProof.Unknown, ref rests); // No later witness reads this one's selection.
                         continue;
                     }
 
                     if (witness.Requirement.Property is { } property)
                     {
-                        proof = CombineProof(proof, this.VerifyPropertyRequirement(path, property, self, scope, selection), true);
+                        proof = this.JoinPart(proof, this.VerifyPropertyRequirement(path, property, self, scope, selection), ref rests);
                         continue;
                     }
 
@@ -341,7 +343,7 @@ public sealed partial class Binding
                     var matches = this.MatchesRequirement(requirement, implementation, self, path, selection, out _);
                     if (matches is ConstraintProof.Unknown or ConstraintProof.Error)
                     {
-                        proof = CombineProof(proof, matches, true); // Not identified (a held part's included): no compatibility.
+                        proof = this.JoinPart(proof, matches, ref rests); // Not identified (a held part's included): no compatibility.
                         continue;
                     }
 
@@ -352,7 +354,7 @@ public sealed partial class Binding
                     }
 
                     var (compatible, _, _) = this.CompatibleRequirement(path, requirement, implementation, self, scope, selection);
-                    proof = CombineProof(proof, compatible, true); // An Error rests on what failed, as a declared conformance's does.
+                    proof = this.JoinPart(proof, compatible, ref rests); // An Error rests on what failed, as a declared conformance's does.
                     var inherited = new BoundWitness(identity, witness.Implementation, this.FunctionWitness(path, identity));
                     path.WitnessStorage.Add(inherited);
                     path.WitnessMap.Add(identity, inherited);
@@ -363,7 +365,7 @@ public sealed partial class Binding
             {
                 if (SpecifiedFamilyAt(at) is null && !this.ProvesPlaced(path, at, row))
                 {
-                    proof = CombineProof(proof, row.Counted ? ConstraintProof.Unknown : ConstraintProof.Refuted, true); // SPEC 8.6.2: the clauses on a family fail at `Self := D`: no path, and no record at D. A line of D has its own (ProvePlaced).
+                    proof = this.JoinPart(proof, row.Counted ? ConstraintProof.Unknown : ConstraintProof.Refuted, ref rests); // SPEC 8.6.2: the clauses on a family fail at `Self := D`: no path, and no record at D. A line of D has its own (ProvePlaced).
                 }
             }
 
@@ -378,7 +380,7 @@ public sealed partial class Binding
         finally
         {
             this.EndVerification(path, held);
-            (this.ScopeReads.Error, this.failedCause) = (outer.Error ?? this.ScopeReads.Error, outer.failedCause ?? this.failedCause);
+            (this.ScopeReads.Error, this.failedCause, this.ScopeReads.Limit) = (outer.Error ?? this.ScopeReads.Error, outer.failedCause ?? this.failedCause, outer.Limit ?? rests.Limit);
         }
     }
 

@@ -959,7 +959,6 @@ public sealed partial class Binding
         var mark = this.BeginEvidence();
         var proof = this.FailedDeclarations(new(requirement), new(implementation)); // The first part of the conjunction.
         var rests = default((int Rank, ICheckCause? Limit));
-        var outer = this.SetAsideLimit(); // An enclosing conjunction's (VerifyInheritedConformance), joined at the end.
         IsKoto? bound = null;
         var failure = default(ComparisonFailure);
         try
@@ -1058,7 +1057,7 @@ public sealed partial class Binding
                 proof = witness.RequirementReceiver.Semantics == SemanticsKind.ObjUniq ? this.JoinPart(proof, this.LimitAt(conformance), ref rests) : proof;
             }
 
-            this.ScopeReads.Limit = outer ?? rests.Limit;
+            this.ScopeReads.Limit = rests.Limit;
         }
         finally
         {

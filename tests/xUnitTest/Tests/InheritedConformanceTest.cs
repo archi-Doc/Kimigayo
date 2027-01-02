@@ -42,6 +42,15 @@ public class InheritedConformanceTest
         "struct Leaf: Base\n    public init() => ()\nstruct Pair<U is Owned>: Base\n    Self is Marker when U is Copy\n    public init() => ()\nstruct Rack<U>: Base\n    var item: U\nstruct Op<T, V>\n    Self is Both when T is Bumps, V is Copy\n    public init() => ()\n" +
         "contract Show\n    func show<T is Bumps>(self: ref/Self, x: ref/T) -> ()\nstruct Shown<V>\n    Self is Show when V is Copy\n        public func show<T is Bumps>(self: ref/Self, x: ref/T) -> () => ()\n";
 
+    // A base that can be bumped when its item is Copy, one without the clause, one that conforms to a Contract `Moves`, and a comparison that rests on `Bumps`.
+    private const string Clear = "func clear<T is Bumps>(x: objuniq/T) => x.bump()\n";
+    private const string Bump = "    public func bump(self: objuniq/Self) -> () => ()\n    public init() => ()\n";
+    private const string Sheets = Clear + "open struct Sheet<V>\n    Self is Bumps when V is Copy\n    " + Bump;
+    private const string Plain = Clear + "open struct Plain\n" + Bump;
+    private const string Moved = "open struct Desk\n    Self is Moves\n" + Bump + "func send<T is Moves>(x: objuniq/T) => x.bump()\n";
+    private const string Held = "    public var v: Option<V> = .None\n    public init() => ()\n";
+    private const string Signs = "struct Sign<T>\n    Self is Equatable when T is Bumps\n        public func equals(self: ref/Self, other: ref/Self) -> bool => true\n    public init() => ()\nfunc same<T is Equatable>(x: ref/T) => ()\n";
+
     private const string ObjectExclusive = ObjectBumps + "func up<T is Bumps>(x: objuniq/T) -> ()\n    x.bump()\n";
 
     private const string InheritedNamesItsBase = """
@@ -417,6 +426,46 @@ public class InheritedConformanceTest
     [InlineData("part-held", "struct Y<U is Copy>\n    Self is Two\n    associate Two.A is Leaf\n    associate Two.B is U\n", "Unsupported_Kd: struct Leaf: Base")]
     public void AnOperandThatIsUnknownByItselfDecidesBeforeALimit(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, LimitedHeirs + program + "()\n", records);
+
+    // SPEC 8.3.2, 8.3.3 Limits, 8.6.2, 8.8.2, 13.4.1, 23.1.2 (PLAN G1930): so do the parts that a proof joins by itself: a path's definition and its `when`
+    // condition (the base's or the heir's clause), what an heir's conformance inherits (the Contract's other parents, in both orders) and the parts of a composed
+    // comparison. With `objref`, which is no limit, each program has the same unproven requirement alone, and its twin is accepted (`shared`).
+    [Theory]
+    [InlineData("when-own", Sheets + "struct Page<V is Owned>: Sheet<V>\n    public init() => ()\nfunc wipe<U is Owned>(x: objuniq/Page<U>) => clear(x)\n", "UnprovenConstraint_Kd: func wipe", "UnprovenConstraint_Kd: func wipe")]
+    [InlineData("when-held", Sheets + "struct Page<V is Owned>: Sheet<V>\n    public init() => ()\nfunc wipe<U is Owned and Copy>(x: objuniq/Page<U>) => clear(x)\n", "Unsupported_Kd: struct Page", "")]
+    [InlineData("when-heir-own", Plain + "struct Page<V is Owned>: Plain\n    Self is Bumps when V is Copy\n    public init() => ()\nfunc wipe<U is Owned>(x: objuniq/Page<U>) => clear(x)\n", "Unsupported_Kd: Self is Bumps when V is Copy | UnprovenConstraint_Kd: func wipe", "UnprovenConstraint_Kd: func wipe")]
+    [InlineData("when-heir-held", Plain + "struct Page<V is Owned>: Plain\n    Self is Bumps when V is Copy\n    public init() => ()\nfunc wipe<U is Owned and Copy>(x: objuniq/Page<U>) => clear(x)\n", "Unsupported_Kd: Self is Bumps when V is Copy", "")]
+    [InlineData("parent-own", "contract Moves: Bumps, Transferable\n" + Moved + "struct Page<V is Owned>: Desk\n" + Held + "func wipe<U is Owned>(x: objuniq/Page<U>) => send(x)\n", "UnprovenConstraint_Kd: func wipe", "UnprovenConstraint_Kd: func wipe")]
+    [InlineData("parent-own-turned", "contract Moves: Transferable, Bumps\n" + Moved + "struct Page<V is Owned>: Desk\n" + Held + "func wipe<U is Owned>(x: objuniq/Page<U>) => send(x)\n", "UnprovenConstraint_Kd: func wipe", "UnprovenConstraint_Kd: func wipe")]
+    [InlineData("parent-held", "contract Moves: Bumps, Transferable\n" + Moved + "struct Page<V is Owned and Transferable>: Desk\n" + Held + "func wipe<U is Owned and Transferable>(x: objuniq/Page<U>) => send(x)\n", "Unsupported_Kd: struct Page", "")]
+    [InlineData("requirement-own", "contract Moves: ObjectPayload, Transferable\n    func bump(self: objuniq/Self) -> ()\n" + Moved + "struct Page<V is Owned>: Desk\n" + Held + "func wipe<U is Owned>(x: objuniq/Page<U>) => send(x)\n", "UnprovenConstraint_Kd: func wipe", "UnprovenConstraint_Kd: func wipe")]
+    [InlineData("compared-own", Signs + "func outer<U>(x: ref/(Sign<Leaf>, U)) => same(x)\n", "UnprovenConstraint_Kd: func outer", "UnprovenConstraint_Kd: func outer")]
+    [InlineData("compared-own-turned", Signs + "func outer<U>(x: ref/(U, Sign<Leaf>)) => same(x)\n", "UnprovenConstraint_Kd: func outer", "UnprovenConstraint_Kd: func outer")]
+    [InlineData("compared-own-nested", Signs + "func outer<U>(x: ref/((Sign<Leaf>, i32), (Sign<Leaf>, i32), U)) => same(x)\n", "UnprovenConstraint_Kd: func outer", "UnprovenConstraint_Kd: func outer")]
+    [InlineData("compared-held", Signs + "func outer<U is Equatable>(x: ref/((Sign<Leaf>, U), (Sign<Leaf>, U))) => same(x)\n", "Unsupported_Kd: struct Leaf: Base", "")]
+    public void APartOfAPathsProofThatIsUnknownByItselfDecidesBeforeALimit(string form, string program, string records, string shared)
+    {
+        CompilationTestHelper.AssertRecordsAtLines(form, LimitedHeirs + program + "()\n", Whole(records));
+        CompilationTestHelper.AssertRecordsAtLines(form + "-shared", (LimitedHeirs + program + "()\n").Replace("objuniq", "objref", StringComparison.Ordinal), Whole(shared).Replace("objuniq", "objref", StringComparison.Ordinal));
+
+        // A record names its whole line; the rows name the line's head.
+        string Whole(string heads) => string.Join(" | ", heads.Split(" | ").Select(x => x.IndexOf(": ", StringComparison.Ordinal) is var at and >= 0 ? x[..(at + 2)] + program.Split('\n').Concat(LimitedHeirs.Split('\n')).First(y => y.Trim().StartsWith(x[(at + 2)..], StringComparison.Ordinal)).Trim() : x));
+    }
+
+    // SPEC 8.6.2, 23.1.2: an heir whose base names no Type, because a projection in it rests on a broken conformance, rests on that conformance's record, and so does
+    // what asks the heir's conformance; a condition on another argument fails by itself. With the conformance mended, each program but `own` is accepted.
+    [Theory]
+    [InlineData("plain", "open struct B<T>\n    Self is V\n    public func f(self: ref/Self) -> i32 => 1\nstruct H: B<A.(IO).I>\n    public let q: i32\nfunc g(h: ref/H) -> i32 => need(h)\n", "")]
+    [InlineData("when", "open struct B<T>\n    Self is V when T is Copy\n        public func f(self: ref/Self) -> i32 => 1\nstruct H: B<A.(IO).I>\n    public let q: i32\nfunc g(h: ref/H) -> i32 => need(h)\n", "")]
+    [InlineData("through", "open struct B<T>\n    Self is V\n    public func f(self: ref/Self) -> i32 => 1\nopen struct M<T>: B<T>\n    public let p: i32\nstruct H: M<A.(IO).I>\n    public let q: i32\nfunc g(h: ref/H) -> i32 => need(h)\n", "")]
+    [InlineData("held", "open struct B<T, W>\n    Self is V when W is Copy\n        public func f(self: ref/Self) -> i32 => 1\nstruct H<W>: B<A.(IO).I, W>\n    public let q: i32\nfunc g<W is Copy>(h: ref/H<W>) -> i32 => need(h)\n", "")]
+    [InlineData("own", "open struct B<T, W>\n    Self is V when W is Copy\n        public func f(self: ref/Self) -> i32 => 1\nstruct H<W>: B<A.(IO).I, W>\n    public let q: i32\nfunc g<W>(h: ref/H<W>) -> i32 => need(h)\n", "UnprovenConstraint_Kd: func g<W>(h: ref/H<W>) -> i32 => need(h)")]
+    public void AnHeirOfABaseThatNamesNoTypeRestsOnTheRecordThatSaysSo(string form, string program, string own)
+    {
+        const string Needs = "contract IO\n    associate I\n    func i(self: ref/Self) -> Self.I\ncontract V\n    func f(self: ref/Self) -> i32\nfunc need<Z is V>(z: ref/Z) -> i32 => 0\nstruct A\n    Self is IO\n";
+        CompilationTestHelper.AssertRecordsAtLines(form, Needs + program + "()\n", string.Join(" | ", new[] { "MissingContractImplementation_Kd: Self is IO", own }.Where(x => x.Length != 0)));
+        CompilationTestHelper.AssertRecordsAtLines(form + "-mended", Needs + "    public func i(self: ref/Self) -> i32 => 1\n" + program + "()\n", own);
+    }
 
     [Fact]
     public void MultipleLevelsRetainGenericWitnessesAndFunctionValues()
