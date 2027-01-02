@@ -2148,6 +2148,7 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G3832** (an Origin declared in the result of a local's Function Type was not read in every place; the form is gone, and one of its three cases lives on as PLAN G2841) by Q-1881 (W-793, DECISIONS R7-M948).
   - **G4212** (The compiler still reads `ref{origin a}` inside a signature) by Q-1881 (W-793, DECISIONS R7-M948).
   - **G4414** (A body that knows a kind's part to be a function gives a generic function a name and calls it by that name with an ordinary function) by Q-1950 (W-793, DECISIONS R7-M949).
+  - **G4197** (39 places in 25 test classes still hold the old form,; turned by Q-1881, W-793, and none is left by the last look at both plans) by Q-1881 (W-794).
   - **G4286** (harm: a wrong value at O0 and O2; over a pair `s/T` one instance of a generic function ran another's code) by Q-1929 (W-778, DECISIONS R7-M909): row `FunctionCodegenTest.ATupleOverAPairsTargetHasItsShimInEachInstance`.
   - **G4280** (harm: an internal error on a VALID program: `n + 1` ended in `CheckFaulted_Kd`) by Q-1928 (W-778, DECISIONS R7-M910).
   - **G4252** (harm: freed text at O0 and O2; what the proof of a Constraint relates inside a nested body was never told to the outer judgement) by Q-1912 (W-778, DECISIONS R7-M898); what is left of it is G4306.
