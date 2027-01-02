@@ -183,13 +183,13 @@ tests `check-toolchain.ps1` and takes no `-Configuration` (it runs no compiler);
 (never written; a hard link needs the toolchain's volume) and whose `installation.json` is a copy, the only file the rows
 change.
 
-`scripts/build-kimi.ps1 [-LlvmRoot <the pinned archive, extracted>]` publishes `kimi.exe` with Tatara linked in and checks the
+`scripts/build-kimi.ps1 [-LlvmRoot <the pinned archive, extracted>]` publishes `kimi.exe` with Tatara linked in, puts the library's images into it (`scripts/library-image.ps1`: two runs write the same bytes, the finished file reads them, and every milestone is answered alike with and without them) and checks the
 product. Without `-LlvmRoot` it and `setup.ps1` use the pinned archive's folder in the checkout's `artifacts/llvm`, else check the
 `.tar.xz` there against `profile.json`'s `llvmArchiveSha256` and extract it, else ask for the path at a console, or stop without
 one: `toolchain.ps1`'s `Get-KimiLlvmRoot` (CI's `kimi` job runs it on every `main` push; a unit changing the script or `Kimi.csproj`'s publish items runs it under
 the tooling row, with the NativeAOT instruction in its brief); its product check includes a build of `docs/examples/Hello` by the
 published `Kimi.exe` (exactly 14 bytes, empty stderr, exit 0). Tatara's objects embed the archive's absolute path, so the bytes of `tatara.dll`
-and `kimi.exe` depend on where the archive is extracted: byte comparisons and start-cost runs extract it at one path.
+and `kimi.exe` depend on where the archive is extracted: byte comparisons and start-cost runs extract it at one path. The tests run `Kimi.dll` and cannot see an image, so a change of `LibraryImage.cs`, one of form alone too, runs this script before it lands.
 
 `artifacts/verify/shared-base/<sha9>/` holds the bases of one commit, a dev commit or a branch head other units start
 from: `diagnostic-snapshot.json` (the snapshot step checks its fixed corpus whatever the selection, so
