@@ -615,11 +615,14 @@ public sealed partial class Binding
     private void AddProjectionNames(OriginPremiseEnvironment environment, BoundType[] stated, RetentionView view)
     {
         var (closure, edges) = (environment.Closure, environment.Closure.EdgeCount);
-        foreach (var outer in stated.SelectMany(type => this.Positions(type).ToArray()).Select(static x => x.Origin).OfType<BoundOrigin>().Distinct())
+        foreach (var type in stated)
         {
-            foreach (var name in outer.Projection is { } projection ? this.PremiseNames(projection, this.InView(projection, view), identity: true) : [])
+            foreach (var place in this.Positions(type).ToArray())
             {
-                AddPremiseEdge(closure, this.PremiseNode(environment, name), this.PremiseNode(environment, outer), OriginPremiseRule.Associated, RegionCases.Every);
+                foreach (var name in place.Origin?.Projection is { } projection ? this.PremiseNames(projection, this.InView(projection, view), identity: true) : [])
+                {
+                    AddPremiseEdge(closure, this.PremiseNode(environment, name), this.PremiseNode(environment, place.Origin!), OriginPremiseRule.Associated, RegionCases.Every);
+                }
             }
         }
 
