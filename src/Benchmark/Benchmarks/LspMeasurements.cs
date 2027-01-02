@@ -52,7 +52,7 @@ internal static class LspMeasurements
         {
             var open = InputKey.File(newFile ? Path.Combine(directory, "new.kimi") : files[0]);
             var entries = new Dictionary<InputKey, (long, InputState)> { [open] = (1, new InputState { Overlay = true, Content = SourceContent.FromText("text", false) }) };
-            var inputs = new CheckInputs(new(0, entries, []), static () => []);
+            var inputs = new CheckInputs(new(0, entries, []), static () => [], []);
             InputState? state = null;
             results.Add(new { name = newFile ? "listing1000WithNewOverlay" : "listing1000WithExistingOverlay", cost = Measure(() => state = inputs.ReadListing(key, disk), 5000) });
             GC.KeepAlive(state);

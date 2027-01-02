@@ -127,6 +127,19 @@ internal sealed class SourceContent
     public static SourceContent FromText(string text, bool hasBom)
         => new(null, text, hasBom);
 
+    /// <summary>Gives a text as an open document's and its file's are compared, for an editor's may have another mark and other line ends than its file.</summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The text without a byte order mark, each CRLF and each CR alone as LF.</returns>
+    public static string LinesOf(string text)
+        => (text is ['\uFEFF', .. var body] ? body : text).Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+
+    /// <summary>Tells whether an open document's text is its file's (<see cref="LinesOf"/>).</summary>
+    /// <param name="open">The document's text; null where it is not known.</param>
+    /// <param name="file">The file's text; null where there is none.</param>
+    /// <returns><see langword="true"/> when both are there and the same.</returns>
+    public static bool SameLines(string? open, string? file)
+        => open is not null && file is not null && (open == file || LinesOf(open) == LinesOf(file));
+
     /// <summary>Creates content from a source of the library.</summary>
     /// <param name="path">The path that its places have.</param>
     /// <param name="text">The text.</param>

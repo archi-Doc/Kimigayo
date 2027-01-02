@@ -328,12 +328,29 @@ public class TestProtocolTest
     public void RejectsAmbiguousProjectSettings(string text)
         => Assert.Throws<Kimi.ProjectConfigurationException>(() => Kimi.ProjectFile.Load(Encoding.UTF8.GetBytes(text)));
 
-    private static TestOutcome Create()
+    // A case with one failure's site.
+    internal static TestOutcome Create()
     {
         var compilation = TestExecutionAnalysisTest.Analyze("#Test\nfunc sample() => $expect(false, message: \"message\")");
         Assert.True(compilation.Analysis.IsVerified);
         compilation.Tests.Discover(compilation);
         return new(compilation.Tests.Cases[0], compilation.Tests);
+    }
+
+    // A record of the result channel (TestWorker.Receive).
+    internal static void Frame(Stream stream, ushort kind, ulong issue = 0, int site = -1, ulong count = 0, string payload = "", ushort version = 1)
+    {
+        var bytes = Encoding.UTF8.GetBytes(payload);
+        Span<byte> header = stackalloc byte[32];
+        BinaryPrimitives.WriteInt32LittleEndian(header, 32 + bytes.Length);
+        BinaryPrimitives.WriteUInt16LittleEndian(header[4..], version);
+        BinaryPrimitives.WriteUInt16LittleEndian(header[6..], kind);
+        BinaryPrimitives.WriteUInt64LittleEndian(header[8..], issue);
+        BinaryPrimitives.WriteInt32LittleEndian(header[16..], site);
+        BinaryPrimitives.WriteInt32LittleEndian(header[20..], 1);
+        BinaryPrimitives.WriteUInt64LittleEndian(header[24..], count);
+        stream.Write(header);
+        stream.Write(bytes);
     }
 
     // A case's part of the result document.
@@ -354,21 +371,6 @@ public class TestProtocolTest
         using var document = Written(outcome);
         var location = document.RootElement.GetProperty("terminationLocation");
         return location.ValueKind == JsonValueKind.Null ? null : (location.GetProperty("file").GetString(), location.GetProperty("line").GetInt32(), location.GetProperty("column").GetInt32());
-    }
-
-    private static void Frame(Stream stream, ushort kind, ulong issue = 0, int site = -1, ulong count = 0, string payload = "", ushort version = 1)
-    {
-        var bytes = Encoding.UTF8.GetBytes(payload);
-        Span<byte> header = stackalloc byte[32];
-        BinaryPrimitives.WriteInt32LittleEndian(header, 32 + bytes.Length);
-        BinaryPrimitives.WriteUInt16LittleEndian(header[4..], version);
-        BinaryPrimitives.WriteUInt16LittleEndian(header[6..], kind);
-        BinaryPrimitives.WriteUInt64LittleEndian(header[8..], issue);
-        BinaryPrimitives.WriteInt32LittleEndian(header[16..], site);
-        BinaryPrimitives.WriteInt32LittleEndian(header[20..], 1);
-        BinaryPrimitives.WriteUInt64LittleEndian(header[24..], count);
-        stream.Write(header);
-        stream.Write(bytes);
     }
 
     // The phase of the frame without payload just written: its header's field at offset 20.

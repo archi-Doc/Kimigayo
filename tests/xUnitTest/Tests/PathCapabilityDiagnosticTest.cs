@@ -556,7 +556,8 @@ public class PathCapabilityDiagnosticTest
     [InlineData("follow_shared", "func f<s/T>(x: s/T, n: s/Tw)\n    s is owner or ref\n    n@move@follow.v = 1\n", "SharedPathAccess_Kd n@move@follow.v")]
     [InlineData("follow_let", Bump + "func f<s/T>(x: s/T, n: s/Tw, b: s/Bc)\n    s is owner or uniq\n    let m = n@move\n    take(m@follow.v@uniq)\n    b.bump()\n", "InvalidAssignment_Kd b; InvalidAssignment_Kd m@follow.v")] // R7-M171, Q13 (recode): was NoApplicableOverload_Kd b.bump()
     [InlineData("whole", "func f()\n    tw() = Tw.init()\n    (tw()) = Tw.init()\n    1 = 2\n    var u = Tw.init()\n    u@move = Tw.init()\n", "InvalidAssignment_Kd (tw()); InvalidAssignment_Kd 1; InvalidAssignment_Kd tw(); InvalidAssignment_Kd u@move")]
-    [InlineData("outlive", "func f()\n    let r = tw().v@uniq\n    take(r)\n    let t = pair().0@uniq\n    t@follow = 3\n", "ComparisonLoanConflict_Kd pair(); ComparisonLoanConflict_Kd tw()")]
+    [InlineData("outlive", "func same(x: uniq/i32) -> uniq{x}/i32 => x@move\nfunc f()\n    let r = same(tw().v@uniq)\n    take(r)\n    let t = same(pair().0@uniq)\n    t@follow = 3\n", "ComparisonLoanConflict_Kd pair(); ComparisonLoanConflict_Kd tw()")]
+    [InlineData("outlive_kept", "func f()\n    let r = tw().v@uniq\n    take(r)\n    let t = pair().0@uniq\n    t@follow = 3\n", "")] // Its valid twin: a local keeps the temporary (3.6).
     [InlineData("return", "func g(w: uniq/Tw) -> uniq{w}/i32\n    return tw().v@uniq\n", "UnsatisfiedOriginRelation_Kd tw().v@uniq")] // The twin at `return` went (R7-O1 H).
     [InlineData("origin_limit", RefParts, "")]
     // Its invalid twins: the temporary kept alive past a write of the borrowed local, an exclusive write beside the temporary's

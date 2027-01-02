@@ -195,6 +195,61 @@ public sealed partial class SnapshotTest
         Assert.Null(harness.Workspace.Store.Find(source));
     }
 
+    // What only the closing reads is read once: the next state has the same object while the file has its time and its length, and so has a Test unit that comes to read it. An open text
+    // is no file's. What neither the time nor the length tells is seen where the client tells it in the pause before a check.
+    [Theory]
+    [InlineData("nothing", "disk")]
+    [InlineData("time", "next")]
+    [InlineData("length", "longer")]
+    [InlineData("told", "next")]
+    [InlineData("opened", "disk")]
+    public async Task WhatOnlyTheStateNeedsIsReadOnce(string what, string text)
+    {
+        this.WriteProject("Lib", LibIdentity, ("lib.kimi", Valid + "// disk\n"));
+        this.WriteLock(this.WriteProject("App", $"TestDependencies={{{Lib}}}", ("main.kimi", Valid)));
+        var (main, lib) = (this.In("main.kimi").Value, Path.Combine(this.directory, "Lib", "lib.kimi"));
+        var written = new DateTime(2027, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(lib, written);
+        var product = new UnitKey(SourceIdentity.FromPath(this.In("App.kimiproj").Value), UnitKind.Product, Target);
+        await using var harness = new CheckSchedulerTest.SchedulerHarness() { Workspace = { Runner = null } };
+        harness.At(0).Open(main, Valid);
+        var first = await CheckedAsync();
+        switch (what)
+        {
+            case "opened":
+                harness.Open(lib, Valid + "// open\n");
+                harness.Change(main, 2, Valid + "\n");
+                Assert.True((await CheckedAsync()).Overlay);
+                harness.Close(lib);
+                await CheckedAsync(); // Nobody checks App, and the store lets go of the file.
+                Assert.Null(harness.Workspace.Store.Find(InputKey.File(lib)));
+                break;
+            case not "nothing":
+                File.WriteAllText(lib, $"{Valid}// {text}\n");
+                File.SetLastWriteTimeUtc(lib, what == "time" ? written.AddSeconds(1) : written);
+                if (what == "told")
+                {
+                    harness.Watched(lib);
+                }
+
+                break;
+        }
+
+        harness.Change(main, 3, Valid + "// 3\n");
+        var second = await CheckedAsync();
+        Assert.Equal((what == "nothing", false, $"{Valid}// {text}\n"), (ReferenceEquals(first, second), second.Overlay, Encoding.UTF8.GetString(second.Content!.GetBytes())));
+        harness.Change(main, 4, Valid + Tests);
+        Assert.Same(second, await CheckedAsync());
+        Assert.Same(second, harness.Workspace.Store.Find(InputKey.File(lib))!.State);
+
+        async Task<InputState> CheckedAsync()
+        {
+            harness.At(harness.Now + 250);
+            await harness.RunCheckAsync();
+            return harness.Workspace.Units[product].Result!.Snapshot.States[InputKey.File(lib)];
+        }
+    }
+
     // SPEC 23.4: a result names its state also where nothing was checked or the check failed, and the state says so: a check on it gives the same records. A fault
     // of the compiler is the check's own, and the state is whole.
     [Theory]

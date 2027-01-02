@@ -185,7 +185,7 @@ public sealed partial class SnapshotTest
             }
         }
 
-        Assert.Equal(28, count);
+        Assert.Equal(29, count);
 
         static string Told(IEnumerable<CheckDiagnostic> records)
             => string.Join(' ', records.Select(static x => (Line: (x.Display?.Range?.Start.Line + 1) ?? 0, Code: x.Code[..^3])).OrderBy(static x => x.Line).ThenBy(static x => x.Code, StringComparer.Ordinal).Select(static x => $"{x.Line}:{x.Code}"));

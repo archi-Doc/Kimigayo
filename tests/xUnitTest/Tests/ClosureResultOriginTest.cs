@@ -374,7 +374,7 @@ public partial class ClosureResultOriginTest
     // literal's parameter); used within its statement it is valid. Since the MIR decides (H5, R5-M182), the one record is A5's, at the
     // temporary whose storage ends (the old analysis placed it at the statement).
     [Theory]
-    [InlineData(Inspect + "let n: i32 = 1\nlet r = (func [n] () => n)@ref\ninspect(r()@ref)", "ComparisonLoanConflict_Kd (func [n] () => n)")]
+    [InlineData(Inspect + "func same<T>(x: ref/T) -> ref{x}/T => x\nlet n: i32 = 1\nlet r = same((func [n] () => n)@ref)\ninspect(r()@ref)", "ComparisonLoanConflict_Kd (func [n] () => n)")]
     [InlineData(Inspect + "let n: i32 = 1\ninspect((func [n] () => n)@ref()@ref)", "")]
     public void AClosureLiteralsTemporaryIsItsReceiverAtom(string source, string records)
     {

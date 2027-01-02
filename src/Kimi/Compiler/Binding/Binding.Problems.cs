@@ -347,15 +347,16 @@ public sealed partial class Binding
                 this.ReportConstructionCheck(node, store, index, problem);
                 break;
             case BindingRequirement.MissingImplementation or BindingRequirement.IncompatibleImplementation or BindingRequirement.Ambiguous or BindingRequirement.InvalidAssociatedType
-                when this.report.Facts(index) is [{ Kind: ProblemFactKind.Related, Value: 1 } requirement]:
-                // Role 1, "requirement": the requirement a conformance's own check failed (VerifyConformance's Rel, R7-N6).
+                when this.report.Facts(index) is [{ Kind: ProblemFactKind.Related, Value: 1 } requirement, .. var given] && (given.IsEmpty || given[0].Kind == ProblemFactKind.Instance):
+                // Role 1, "requirement": the requirement a conformance's own check failed (VerifyConformance's Rel, R7-N6), then the facts of the declaration it asks for (RequiredFacts).
                 var unmet = this.compilation.SyntaxOf(requirement.Site);
                 var unmetText = RequirementText(unmet);
+                object[] texts = !given.IsEmpty && this.RequiredText(unmet, given) is { } declaration ? [unmetText, declaration] : [unmetText];
                 node.ReportIn(
                     store,
                     problem.Requirement,
                     problem.Code,
-                    evidence: problem.Code == DiagnosticCode.IncompatibleContractImplementation_Kd ? [unmetText + " is not implemented as its Contract requires", unmetText] : [unmetText],
+                    evidence: problem.Code == DiagnosticCode.IncompatibleContractImplementation_Kd ? [unmetText + " is not implemented as its Contract requires", .. texts] : texts,
                     related: [("requirement", unmet, null)],
                     condition: problem.Condition);
                 break;

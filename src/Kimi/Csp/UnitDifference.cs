@@ -69,8 +69,9 @@ internal sealed record UnitDifference(CheckMode Mode, NotCompared? Reason, bool[
             return Array.ConvertAll(records, x => left.TryGetValue(x, out var count) && (left[x] = count - 1) >= 0);
         }
 
-        // A record without what explains or mends it.
-        static CheckDiagnostic Bare(CheckDiagnostic x) => x with { Related = null, RelatedLines = null, Note = null, Omissions = null, Repairs = null };
+        // A record without what explains or mends it, the declaration to write too.
+        static CheckDiagnostic Bare(CheckDiagnostic x)
+            => x with { Related = null, RelatedLines = null, Note = null, Omissions = null, Repairs = null, Reason = x.Reason is null ? null : Array.FindAll(x.Reason, static y => y.Kind != DiagnosticValueKind.Declaration) };
 
         static bool Fails(CheckUnitResult unit) => Array.Exists(unit.Diagnostics, static x => x.Severity == DiagnosticSeverity.Error);
     }
