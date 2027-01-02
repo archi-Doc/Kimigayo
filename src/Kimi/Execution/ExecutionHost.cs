@@ -8,6 +8,7 @@
 // Must not: know a Snapshot, a window or a client, print, or decide how long a program or a run is kept.
 
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Kimi.Build;
 using Kimi.Checking;
 using Kimi.Command;
@@ -231,14 +232,22 @@ internal class ExecutionHost(string root) : IDisposable
                     return End(RunEnd.Built) with { Executable = (executable.Name, executable.Length) };
                 }
 
-                if (call is ProgramCall { Limit: var limit })
+                if (call is ProgramCall asked)
                 {
                     run = this.folder!.NewRun();
-                    using var child = new JobProcess(executable.Name, [], program.Directory, null, sharesInput: false);
+                    Func<SafeHandle?>? input = null;
+                    if (asked.Input is not null)
+                    {
+                        var given = Path.Combine(run, "stdin"); // A file, as by `program < file`: nobody waits for a program that does not read.
+                        File.WriteAllText(given, asked.Input);
+                        input = () => File.OpenHandle(given);
+                    }
+
+                    using var child = new JobProcess(executable.Name, asked.Arguments, program.Directory, null, input);
                     ran = new(executable.Name, run);
                     started(ran);
                     began(RunPhase.Running);
-                    ran.End = await ChildRun.Run(child, new(ran.Stdout.File, ran.Stdout.Take), new(ran.Stderr.File, ran.Stderr.Take), RanProgram.Bounds.LogBytes, new(limits), ran.Started, limit, TestSettings.Duration(RanProgram.Bounds.RecoveryGrace), stop);
+                    ran.End = await ChildRun.Run(child, new(ran.Stdout.File, ran.Stdout.Take), new(ran.Stderr.File, ran.Stderr.Take), RanProgram.Bounds.LogBytes, new(limits), ran.Started, asked.Limit, TestSettings.Duration(RanProgram.Bounds.RecoveryGrace), stop);
                 }
                 else
                 {

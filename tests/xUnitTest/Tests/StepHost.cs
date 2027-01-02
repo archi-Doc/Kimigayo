@@ -44,6 +44,9 @@ internal sealed class StepHost(string folder) : ExecutionHost(folder)
     /// <summary>Gets or sets how a program ends that the test does not stop: with 0, after a tenth of a second.</summary>
     public Func<RanProgram, ChildResult> Exits { get; set; } = static _ => Exit(0);
 
+    /// <summary>Gets what a run was asked for last.</summary>
+    public RunCall? Asked { get; private set; }
+
     /// <summary>Gives the end of a program that exited.</summary>
     /// <param name="code">Its exit code.</param>
     /// <param name="milliseconds">How long it ran.</param>
@@ -130,6 +133,7 @@ internal sealed class StepHost(string folder) : ExecutionHost(folder)
         }
 
         open.AddRange(cases);
+        this.Asked = call;
         var executable = Path.Combine(program.Folder, new string('5', 64) + program.Paths.ExecutableExtension);
         var ran = default(RanProgram);
         try

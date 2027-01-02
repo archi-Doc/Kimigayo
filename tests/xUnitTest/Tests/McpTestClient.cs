@@ -195,6 +195,9 @@ internal sealed class McpTestClient : IAsyncDisposable
                 case JsonValueKind.Object when name is "next" or "again" or "look" or "full":
                     Contains(value.GetRawText());
                     break;
+                case JsonValueKind.Object when name == "arguments":
+                    Assert.All(value.GetProperty("items").EnumerateArray(), x => Contains(McpProtocol.Json(x.GetString()!))); // As they are sent.
+                    break;
                 case JsonValueKind.Object:
                     foreach (var member in value.EnumerateObject().Where(static x => x.Name is not ("outcome" or "phase" or "end" or "what" or "mode" or "severity" or "change" or "from" or "first" or "counts" or "tookWith" or "unit" or "start" or "length" or "shown")))
                     {

@@ -43,7 +43,13 @@ internal static partial class AnswerText
         Line(answer.EarlierOf is null ? null : "Changes of files outside the state, such as data files, were not looked at. " + Anew("To run anew", answer));
         Line($"Run {answer.Execution}{(answer.Took is not { } took ? string.Empty : $" took {Seconds(took)}{(answer.TookWith is { } with ? $" with its {Few([.. with.Select(static x => x.ToString().ToLowerInvariant())])}" : string.Empty)}")}.{StateOf(answer)}");
         text.Append(answer.Project is null ? string.Empty : Named(answer.Project, answer.Target, answer.Debug == true));
-        Line(answer.Limit is null || answer.Limit == new TestSettings().Timeout ? null : $"Started with limit {answer.Limit}.");
+        var given = new[]
+        {
+            answer.Arguments is { } arguments ? $"[{string.Join(",", arguments.Items!.Select(McpProtocol.Json))}]{(arguments.Count == arguments.Items!.Length ? string.Empty : $" and {Number(arguments.Count - arguments.Items.Length, "more argument")}")}" : null,
+            answer.InputBytes is { } input ? $"{Number(input, "byte")} of input" : null,
+            answer.Limit is null || answer.Limit == new TestSettings().Timeout ? null : "limit " + answer.Limit,
+        }.OfType<string>().ToArray();
+        Line(given is [] ? null : $"Started with {string.Join(", ", given)}.");
         text.Append(Of(answer.Released));
         if (answer.ChangedNotTold is null)
         {
@@ -259,7 +265,7 @@ internal static partial class AnswerText
 
         var text = new StringBuilder($"EVIDENCE: snapshot {x.Snapshot}, built at {Time(x.Built!.Value)}{(x.BuiltFor is null ? string.Empty : " for run " + x.BuiltFor)} with {x.Optimization}, executable {x.Executable}.");
         return (x.Full is { } full ? text.Append($" For all of it call {Request(full)}") :
-            text.Append(CultureInfo.InvariantCulture, $"\nkimi {x.Kimi}, Tatara {x.TataraBuild}, IR {x.Ir}.\nLibraries ({x.Libraries!.Count}{(x.Libraries.Count == x.Libraries.Items!.Length ? string.Empty : $", the first {x.Libraries.Items.Length}")}): {string.Join("; ", x.Libraries.Items.Select(static y => $"{y.Name} {y.Sha256}"))}.\n{x.System}, {Number(x.Processors!.Value, "processor")}{(x.AtATime is { } jobs ? $", at most {Number(jobs, "test")} at a time" : string.Empty)}.")).ToString();
+            text.Append(CultureInfo.InvariantCulture, $"\nkimi {x.Kimi}, Tatara {x.TataraBuild}, IR {x.Ir}{(x.Input is null ? string.Empty : ", input " + x.Input)}.\nLibraries ({x.Libraries!.Count}{(x.Libraries.Count == x.Libraries.Items!.Length ? string.Empty : $", the first {x.Libraries.Items.Length}")}): {string.Join("; ", x.Libraries.Items.Select(static y => $"{y.Name} {y.Sha256}"))}.\n{x.System}, {Number(x.Processors!.Value, "processor")}{(x.AtATime is { } jobs ? $", at most {Number(jobs, "test")} at a time" : string.Empty)}.")).ToString();
     }
 
     // Each line of a text that is not this server's behind a mark; a line end at its end begins no line.

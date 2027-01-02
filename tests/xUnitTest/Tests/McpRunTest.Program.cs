@@ -18,6 +18,8 @@ public sealed partial class McpRunTest
 {
     private const string Started = "the program of the files as they were at hh:mm:ss";
 
+    private static readonly JsonSerializerOptions Plain = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
     // Every end of a program, as its first line tells it: with its code, what it wrote, and never that this is right.
     [Theory]
     [InlineData("ends", "Ended", "ENDED with exit code 0: {0} ran 0.1 s and wrote 4 bytes to stdout, none to stderr.")]
@@ -77,8 +79,8 @@ public sealed partial class McpRunTest
         Assert.StartsWith(expected, Timeless((await site.Ask(new { execution = site.Number(1) })).Text), StringComparison.Ordinal);
     }
 
-    // The answers that an AI meets most, whole, as the built server formed them with the real toolchain (artifacts/units/k-owner/csp/stage5/answers-7.txt): it ends; a candidate aborts; it goes on and is
-    // stopped; its limit ends it behind more than is kept; it is built alone, and asked for again; it is not built.
+    // The answers that an AI meets most, whole, as the built server formed them with the real toolchain (artifacts/units/k-owner/csp/stage5/answers-7.txt, answers-7b.txt): it ends; a candidate aborts; it goes on and is
+    // stopped; its limit ends it behind more than is kept; it is built alone, and asked for again; it has arguments and an input and ends with a code of its own; it is not built.
     [Fact]
     public async Task TheAnswersOfAProgramReadSo()
     {
@@ -235,8 +237,32 @@ public sealed partial class McpRunTest
                 """);
         }
 
+        site.Host.Exits = static x =>
+        {
+            StepHost.Write(x.Stdout, "the rows:\n1 りんご 120\n2 みかん 80\n"u8);
+            return StepHost.Exit(3);
+        };
+        (json, text) = await site.Ask(new { kind = "program", at = known[1], project = site.Project, documents = new[] { "main.kimi" }, arguments = new[] { "--rows", "りんご" }, input = "1 りんご 120\n2 みかん 80\n", limit = "10m" });
+        Reads(
+            $$"""
+            ENDED with exit code 3: the program of candidate #2 ran 0.1 s and wrote 41 bytes to stdout, none to stderr.
+            Run 7c1e-7 took n s. State #2: a candidate; what was changed in the files since its edits began is not in it.
+            {{Project}}
+            Started with ["--rows","りんご"], 31 bytes of input, limit 10m.
+
+            stdout, all 41 bytes:
+            | the rows:
+            | 1 りんご 120
+            | 2 みかん 80
+
+            {{Unit}}
+
+            EVIDENCE: snapshot #, built at hh:mm:ss for run 7c1e-2 with O0, executable #. For all of it call run with {"execution":"7c1e-7","detail":"full"}
+
+            """);
+
         site.Host.Gives = static (_, _) => new(RunEnd.NotBuilt, [], default, default) { Text = "Could not find a part of the path 'C:\\work\\Lib\\native\\observer.lib'.\n" };
-        foreach (var (run, kind, begins, took) in new[] { (7, "program", "no program of state #1 ran", "check and build"), (8, "build", "there is no program of state #1", "build") })
+        foreach (var (run, kind, begins, took) in new[] { (8, "program", "no program of state #1 ran", "check and build"), (9, "build", "there is no program of state #1", "build") })
         {
             (json, text) = await site.Ask(new { kind, at = known[0], project = site.Project, debug = true });
             Reads(
@@ -291,6 +317,52 @@ public sealed partial class McpRunTest
         // The tests are another program.
         site.Host.Stands = static _ => false;
         Assert.Contains(" with its check and build. ", (await site.Ask(new { kind = "test" })).Text, StringComparison.Ordinal);
+    }
+
+    // What a program is started with goes to it as it stands, is told, and is part of the question: who asks with the same content starts nothing. What is long is told in part.
+    [Fact]
+    public async Task AProgramIsGivenWhatIsSent()
+    {
+        Assert.SkipUnless(TargetProfile.Host == TargetProfile.Windows, NotHere);
+        await using var site = this.Program();
+        site.Host.Stands = static _ => false;
+        string[] arguments = ["--rows", "りんご😀", "a \"b\" \\", string.Empty];
+        const string input = "1\r\nりんご";
+        foreach (var run in new[] { 1, 1 })
+        {
+            var (json, text) = await site.Ask(new { kind = "program", arguments, input, limit = "10m" });
+            Assert.Equal((site.Number(run), arguments.Length, 12), (json.GetProperty("execution").GetString(), json.GetProperty("arguments").GetProperty("count").GetInt32(), json.GetProperty("inputBytes").GetInt32()));
+            Assert.Contains($"\nStarted with {JsonSerializer.Serialize(arguments, Plain)}, 12 bytes of input, limit 10m.\n", text, StringComparison.Ordinal); // As a request has them.
+            var asked = Assert.IsType<ProgramCall>(site.Host.Asked);
+            Assert.Equal(arguments, asked.Arguments);
+            Assert.Equal(input, asked.Input);
+        }
+
+        var (_, whole) = await site.Ask(new { kind = "program", arguments, input, limit = "10m", detail = "full" });
+        Assert.Contains($",\"arguments\":{JsonSerializer.Serialize(arguments, Plain)},\"input\":\"1\\r\\nりんご\",\"limit\":\"10m\",\"again\":\"{site.Number(1)}\"}}\n", whole, StringComparison.Ordinal);
+        Assert.Contains($", input {Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(input)))}.\n", whole, StringComparison.Ordinal);
+        foreach (var (run, request) in new (int, object)[]
+        {
+            (4, new { kind = "program", arguments = arguments[..3], input, limit = "10m" }), // An empty one is one, too.
+            (5, new { kind = "program", arguments = new[] { "--rowsりんご😀" }, input, limit = "10m" }),
+            (6, new { kind = "program", arguments, input = input + "\n", limit = "10m" }),
+            (7, new { kind = "program", arguments = Array.Empty<string>(), input = string.Empty }),
+            (7, new { kind = "program" }),
+        })
+        {
+            var (json, text) = await site.Ask(request);
+            Assert.Equal((site.Number(run), run != 7), (json.GetProperty("execution").GetString(), text.Contains("\nStarted with ", StringComparison.Ordinal)));
+        }
+
+        // As much as can be sent, which no answer shows whole and no request hands out.
+        var (_, longest) = await site.Ask(new { kind = "program", arguments = Enumerable.Repeat(new string('a', 100), 300), input = new string('b', 1_000_000) });
+        Assert.Matches("\nStarted with \\[\"a{100}\",\"a{100}\"\\] and 298 more arguments, 1,000,000 bytes of input\\.\n", longest);
+        (_, longest) = await site.Ask(new { kind = "program", arguments = Enumerable.Repeat(new string('a', 100), 300), input = new string('b', 1_000_000) });
+        Assert.Contains($" To run anew send your request once more with \"again\":\"{site.Number(9)}\" beside it.\n", longest, StringComparison.Ordinal);
+        foreach (var (name, refused) in new (string, object)[] { ("arguments", new { kind = "program", arguments = new[] { new string('a', 30_000), "b" } }), ("input", new { kind = "program", input = new string('b', 1_000_001) }) })
+        {
+            Assert.StartsWith($"NOT RUN, invalid request (BadArgument, argument \"{name}\"): ", (await site.Ask(refused)).Text, StringComparison.Ordinal);
+        }
     }
 
     // In each phase an answer says how far it is, and a stop what there was of it; only one that had begun is a result.

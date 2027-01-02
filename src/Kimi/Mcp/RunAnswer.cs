@@ -1,6 +1,8 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Kimi.Checking;
 using Kimi.Csp;
@@ -196,6 +198,9 @@ internal sealed record EvidenceItem(string? Snapshot = null, DateTimeOffset? Bui
 
     public string? Ir { get; init; }
 
+    /// <summary>Gets the hash of what the program's standard input gave; null for nothing.</summary>
+    public string? Input { get; init; }
+
     public AnswerList<LibraryItem>? Libraries { get; init; }
 
     public string? System { get; init; }
@@ -227,6 +232,7 @@ internal sealed record EvidenceItem(string? Snapshot = null, DateTimeOffset? Bui
             Kimi = Workspace.Version,
             TataraBuild = tatara,
             Ir = built.IrSha256,
+            Input = run.Subject.Question.Call is ProgramCall { Input: { } input } ? Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(input))) : null,
             Libraries = new(built.Libraries.Length, [.. built.Libraries.Take(MaximumLibraries).Select(static x => new LibraryItem(x.Name, x.Sha256))]),
             System = RuntimeInformation.OSDescription,
             Processors = Environment.ProcessorCount,
@@ -244,6 +250,7 @@ internal sealed record RunAnswer
     private const int MaximumStderr = 4_000;
     private const int MaximumSoFar = 1_000; // Of each while it runs.
     private const int MaximumPart = 18_000; // What a part of one takes of an answer.
+    private const int MaximumArguments = 300; // Of a program, as JSON; with "full" three times as many.
 
     public AnswerPart? Part { get; init; }
 
@@ -275,6 +282,12 @@ internal sealed record RunAnswer
 
     /// <summary>Gets the seconds that a program has run.</summary>
     public double? Ran { get; init; }
+
+    /// <summary>Gets what it was started with, the first arguments; null for none.</summary>
+    public AnswerList<string>? Arguments { get; init; }
+
+    /// <summary>Gets how many bytes its standard input gave; null for none.</summary>
+    public int? InputBytes { get; init; }
 
     /// <summary>Gets how long it may run; null where that is the default and did not end it.</summary>
     public string? Limit { get; init; }
@@ -421,6 +434,8 @@ internal sealed record RunAnswer
             TookWith = took is not null && steps.Where(static x => x.Done).Select(static x => x.Step).ToArray() is { Length: > 0 } with ? with : null,
             ExitCode = program?.End?.ExitCode,
             Ran = program is null ? null : ranFor,
+            Arguments = program is not null && call is ProgramCall { Arguments: { Length: > 0 } given } ? First(given, detail == OutlineDetail.Full ? 3 * MaximumArguments : MaximumArguments) : null,
+            InputBytes = program is not null && call is ProgramCall { Input: { } input } ? Encoding.UTF8.GetByteCount(input) : null,
             Limit = program is not null && (limit != RanProgram.Bounds.Timeout || outcome is RunOutcome.Running or RunOutcome.TimedOut) ? limit : null,
             State = head?.State ?? (subject is null ? null : new(subject.Number, false, subject.Candidate ? true : null)),
             Project = subject is null ? null : SourceIdentity.Spelling(subject.Question.Project.Value),
@@ -446,6 +461,12 @@ internal sealed record RunAnswer
             Again = earlier is not null || outcome == RunOutcome.NotBuilt ? Anew() : null,
             Next = end is null ? new(Execution: run.Number, Detail: asked.Detail) : null,
         };
+
+        static AnswerList<string> First(string[] arguments, int room)
+        {
+            var longest = room / 2; // Of one; room itself shrinks as they are taken.
+            return new(arguments.Length, [.. arguments.Select(x => DiagnosticText.Bound(x, longest).Text).TakeWhile(x => (room -= McpProtocol.Json(x).Length) >= 0)]);
+        }
 
         RunArguments? Anew() => subject is not null && RunArguments.Of(subject.Question, subject.Files ? null : subject.Number, subject.Documents) with { Again = run.Number } is var again && again.Fits(ReadyRequest.MaximumLength) ? again : null;
 

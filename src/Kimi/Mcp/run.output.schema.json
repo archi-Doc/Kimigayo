@@ -21,6 +21,14 @@
         "took": { "$ref": "#/$defs/seconds", "description": "From the reading of the state that was run to the end." },
         "exitCode": { "$ref": "#/$defs/count", "description": "Of a program that ended by itself. The text writes one from 0x80000000 on in hexadecimal." },
         "ran": { "$ref": "#/$defs/seconds", "description": "How long the program has run." },
+        "arguments": {
+          "description": "What the program was started with: the first ones, where all of them are long.",
+          "type": "object",
+          "required": ["count", "items"],
+          "additionalProperties": false,
+          "properties": { "count": { "$ref": "#/$defs/count" }, "items": { "type": "array", "items": { "type": "string" } } }
+        },
+        "inputBytes": { "$ref": "#/$defs/count", "description": "How many bytes its standard input gave." },
         "limit": { "type": "string", "description": "How long it may run. Absent where that is 30s and did not end it." },
         "tookWith": { "type": "array", "minItems": 1, "items": { "enum": ["Check", "Wait", "Build"] }, "description": "What took has in it besides the tests or the program. Wait: for another run in the project's folder." },
         "state": { "$ref": "#/$defs/state", "description": "now: the files were read for this answer, at readAt." },
@@ -113,6 +121,7 @@
             "kimi": { "type": "string" },
             "tataraBuild": { "type": "string" },
             "ir": { "$ref": "#/$defs/hash" },
+            "input": { "$ref": "#/$defs/hash", "description": "Of what the program's standard input gave." },
             "libraries": {
               "type": "object",
               "required": ["count", "items"],
@@ -233,6 +242,8 @@
         "at": { "$ref": "#/$defs/number" },
         "documents": { "type": "array", "items": { "type": "string" } },
         "filter": { "type": "string" },
+        "arguments": { "type": "array", "items": { "type": "string" } },
+        "input": { "type": "string" },
         "limit": { "type": "string" },
         "again": { "$ref": "#/$defs/execution" },
         "execution": { "$ref": "#/$defs/execution" },

@@ -24,7 +24,13 @@ internal sealed record TestCall(TestChoice Choice) : RunCall
 
 /// <summary>Starts the program once.</summary>
 /// <param name="Limit">How long it may run from its start.</param>
-internal sealed record ProgramCall(TimeSpan Limit) : RunCall;
+/// <param name="Line">What it is started with, each argument behind the other and ended by a NUL, which none can have: so two calls are compared by their arguments.</param>
+/// <param name="Input">All that its standard input gives; null for nothing.</param>
+internal sealed record ProgramCall(TimeSpan Limit, string Line = "", string? Input = null) : RunCall
+{
+    /// <summary>Gets the arguments.</summary>
+    public string[] Arguments => this.Line.Split('\0')[..^1];
+}
 
 /// <summary>Starts nothing.</summary>
 internal sealed record BuildCall : RunCall;

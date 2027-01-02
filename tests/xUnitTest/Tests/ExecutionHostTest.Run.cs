@@ -3,6 +3,7 @@
 using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -30,6 +31,47 @@ public sealed partial class ExecutionHostTest
 
     // Where a case's whole record is asked for: on a full machine what is still to be read at its end may wait for a thread longer than the 5 seconds of the default.
     private const string Patient = "Test={RecoveryGrace=\"60s\"}";
+
+    private const string Reader = """
+        group Native
+            #LibraryImport("observer", "GetCommandLineW")
+            public func commandLine() -> raw/u16
+
+            #LibraryImport("kernel32", "GetStdHandle")
+            public func handle(which: i32) -> raw/u8
+
+            #LibraryImport("observer", "ReadFile")
+            public unsafe func read(handle: raw/u8, data: raw/u8, length: u32, read: raw/u32, overlapped: raw/u8) -> i32
+
+            #LibraryImport("kernel32", "WriteFile")
+            public unsafe func write(handle: raw/u8, data: raw/u8, length: u32, written: raw/u32, overlapped: raw/u8) -> i32
+
+            #LibraryImport("observer", "GetCurrentProcess")
+            public func current() -> raw/u8
+
+            #LibraryImport("observer", "TerminateProcess")
+            public func end(process: raw/u8, code: u32) -> i32
+
+        public func main()
+            let data = Raw.allocate<u8>(4096)
+            let count = Raw.allocate<u32>(1)
+            unsafe
+                let line = Native.commandLine()
+                var i: isize = 0
+                while line[i] != 0
+                    Console.writeLine("\(line[i])")
+                    i += 1
+                i = 0
+                while i < 4096
+                    Raw.initialize(data + i, 0)
+                    i += 1
+                Raw.initialize(count, 0)
+                Console.writeLine("input:")
+                while Native.read(Native.handle(-10), data, 4096, count, null) != 0 and *count != 0
+                    _ = Native.write(Native.handle(-11), data, *count, count, null)
+            _ = Native.end(Native.current(), 3)
+
+        """;
 
     private static readonly string Supply = $"Targets={{\"{Target}\"}} NativeLibraries={{\"{Target}\"={{observer={{Kind=\"import\" Input=\"native/observer.lib\"}}}}}} {Patient}";
 
@@ -184,7 +226,7 @@ public sealed partial class ExecutionHostTest
         Assert.Equal((RunEnd.Built, built.Built!.Sha256, bytes, null), (built.End, ArtifactFiles.Hash(file), new FileInfo(file).Length, built.Folder));
 
         RanProgram? ran = null;
-        var result = await host.Run(preparation.Program!, new ProgramCall(what == "its limit" ? TimeSpan.FromSeconds(1) : TimeSpan.FromMinutes(10)), phases.Add, Started, static _ => { }, stop.Token);
+        var result = await host.Run(preparation.Program!, new ProgramCall(what == "its limit" ? TimeSpan.FromSeconds(1) : TimeSpan.FromMinutes(10), "unread\0", new string('x', 200_000)), phases.Add, Started, static _ => { }, stop.Token);
         Assert.Equal([RunPhase.Building, RunPhase.Running], phases);
         Assert.Equal((ran, end, built.Built.Sha256, file), (result.Program, $"{result.End} {ran!.End!.End} {ran.End.ExitCode}", result.Built!.Sha256, ran.Executable));
         Assert.Equal((true, null), (ran.End.Recovered, ran.End.Failure));
@@ -216,6 +258,30 @@ public sealed partial class ExecutionHostTest
         }
 
         static string Text(StreamTail stream) => Encoding.UTF8.GetString(stream.Read().End);
+    }
+
+    // A program has what it was given: each argument as it stands, and its input as a file, to the last byte and then its end; without one it meets the end at once. It reads both through the system's
+    // own library, for Kimi's has nothing for it yet, and ends with a code of its own.
+    [Theory]
+    [InlineData("1\r\nりんご😀")]
+    [InlineData(null)]
+    public async Task AProgramReadsWhatItIsGiven(string? input)
+    {
+        Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
+        await this.Library("App", "GetCommandLineW\n    ReadFile\n    GetCurrentProcess\n    TerminateProcess");
+        var session = this.Open(Reader, Supply, kind: "Application");
+        using var host = new ExecutionHost(this.Root);
+        string[] arguments = ["--rows", "りんご😀", "a \"b\" \\", string.Empty];
+        var call = new ProgramCall(TimeSpan.FromMinutes(10), string.Concat(arguments.Select(static x => x + '\0')), input);
+        var (preparation, _) = session.PrepareRun(session.Take(), Target, false, call, host, TestContext.Current.CancellationToken);
+        var result = await host.Run(preparation.Program!, call, static _ => { }, static _ => { }, static _ => { }, TestContext.Current.CancellationToken);
+        Assert.Equal((RunEnd.Ran, ChildEnd.Exited, 3U, string.Empty), (result.End, result.Program!.End!.End, result.Program.End.ExitCode, File.ReadAllText(result.Program.Stderr.File)));
+        File.Delete(Path.Combine(result.Folder!, "stdin")); // Nobody holds it any more, so the folder can go; where nothing was given there is none.
+        var parts = File.ReadAllText(result.Program.Stdout.File).Split("\ninput:\n");
+        var line = string.Concat(parts[0].Split('\n').Select(static x => (char)int.Parse(x, CultureInfo.InvariantCulture)));
+        var words = CommandLineToArgvW(line, out var count);
+        Assert.Equal([result.Program.Executable, .. arguments], Enumerable.Range(0, count).Select(i => Marshal.PtrToStringUni(Marshal.ReadIntPtr(words, i * nint.Size))));
+        Assert.Equal(input ?? string.Empty, parts[1]);
     }
 
     // A target that this machine does not run is built all the same; a Library has no program, and neither has a target for which the compiler makes none. All of it is said before a check.
@@ -403,6 +469,9 @@ public sealed partial class ExecutionHostTest
 
         Environment.Exit(0);
     }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern nint CommandLineToArgvW(string line, out int count); // The list stays with the test.
 
     [DllImport("ntdll.dll")]
     private static extern int NtQueryInformationProcess(SafeProcessHandle process, int kind, [Out] nint[] facts, int size, out int length);

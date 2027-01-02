@@ -80,7 +80,7 @@ internal sealed record PreparedProgram(ArtifactPaths Paths, string Directory, Pr
     {
         var text = new StringBuilder();
         var omitted = 0L;
-        using var child = new JobProcess(NativeToolchain.CompilerPath, ["build", "--Manifest", this.Paths.Manifest], this.Folder, null, sharesInput: false);
+        using var child = new JobProcess(NativeToolchain.CompilerPath, ["build", "--Manifest", this.Paths.Manifest], this.Folder, null, null);
         var written = Task.WhenAll(Keep(child.Stdout), Keep(child.Stderr));
         await child.Exited.WaitAsync(stop).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         child.Kill(); // It too, where it was stopped.
