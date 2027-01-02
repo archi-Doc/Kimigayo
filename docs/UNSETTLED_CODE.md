@@ -4004,3 +4004,11 @@ public func main()
 - **Today:** accepted, as the seven ways to such a view are all refused (`UnprovenConstraint_Kd`, SPEC 15.8.1; `artifacts/units/k-owner/guard/trial/p7`, `op-*`). Dev refused it.
 - **Cause:** an open Type's names are given together with nothing (R7-M952).
 - **Why it is not fixed:** no harm, for no caller can make the view.
+
+## UC336 A meet with the Origin of a clause for every Origin is owed by a conformance
+
+- **Program:** `artifacts/units/k-owner/guard/g4435/rv/b06-v`: a clause for every x names a view that is formed by a conformance over `a and x`, `C.(Vw).H{origin x} is Need<Gj{g: a and x, j: static}>`; the view needs the shorter of two borrows to be `static`.
+- **Right by SPEC:** sound either way. By the letter of 8.5.4 what the Type needs of other Origins alone is owed by the call; here `a outlives static` is owed although the meet with x may hold it.
+- **Today:** refused. The same meet under the struct's own relation, `K3{k: a and x, j: static}`, is accepted (`rv/b07-v`).
+- **Cause:** `PartRows` takes the meet of a conformance's row apart; a struct's own relation is read whole.
+- **Why it is not fixed:** unrealistic, a refusal, no harm: no body assumes what is not owed (`b01-i`, `b02-i` are refused). (G4435, first review, 2027-01-02)
