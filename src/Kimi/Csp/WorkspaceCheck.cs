@@ -23,11 +23,21 @@ internal enum DocumentRole : byte
     Project,
 }
 
-/// <summary>An open document as the worker sees it at the base.</summary>
+/// <summary>An open document as it is in one turn of the state owner (<see cref="Workspace.OpenDocuments"/>).</summary>
 /// <param name="Identity">The document.</param>
 /// <param name="Role">The role.</param>
 /// <param name="LastEvent">The number of its last event.</param>
-internal readonly record struct OpenDocumentView(SourceIdentity Identity, DocumentRole Role, long LastEvent);
+/// <param name="Text">Its text; null where it is not known (<see cref="Workspace.OpenDocument.Desynchronized"/>).</param>
+internal readonly record struct OpenDocumentView(SourceIdentity Identity, DocumentRole Role, long LastEvent, string? Text)
+{
+    /// <summary>Lays the document over its file: the editor's text with the file's byte order mark counts (SPEC 23.4), and never the file's text where the editor's is not known.</summary>
+    /// <param name="file">The file's state as it is read now, or the document's own former one where the file stands as it was then.</param>
+    /// <returns>The document's state.</returns>
+    public InputState Over(InputState file)
+        => this.Text is { } text
+            ? new() { Content = SourceContent.FromText(text, file.Content?.HasBom == true), Overlay = true, Stamp = file.Stamp, Length = file.Length }
+            : InputState.Unestablished(new(new DesynchronizedInputException()), file.Stamp, true, file.Length);
+}
 
 /// <summary>One input re-validation considers.</summary>
 /// <param name="Key">The input.</param>
@@ -42,9 +52,6 @@ internal sealed record CheckStart
     public required long Base { get; init; }
 
     public required RevalidationTarget[] Targets { get; init; }
-
-    /// <summary>Gets the base-step text of every marked open document; null for a desynchronized one.</summary>
-    public required Dictionary<SourceIdentity, string?> BaseTexts { get; init; }
 
     public required OpenDocumentView[] Documents { get; init; }
 
@@ -271,12 +278,7 @@ internal sealed class WorkspaceCheck
     private List<(InputKey Key, InputState State)> Revalidate()
     {
         var comparisons = new List<(InputKey, InputState)>();
-        var open = new HashSet<SourceIdentity>();
-        foreach (var document in this.start.Documents)
-        {
-            open.Add(document.Identity);
-        }
-
+        var open = this.start.Documents.ToDictionary(static x => x.Identity);
         foreach (var target in this.start.Targets)
         {
             this.start.CancellationToken.ThrowIfCancellationRequested();
@@ -289,7 +291,7 @@ internal sealed class WorkspaceCheck
         return comparisons;
     }
 
-    private InputState? Observe(RevalidationTarget target, HashSet<SourceIdentity> open)
+    private InputState? Observe(RevalidationTarget target, Dictionary<SourceIdentity, OpenDocumentView> open)
     {
         var (key, previous, marked, watched) = target;
         var path = key.Identity.Value;
@@ -306,27 +308,10 @@ internal sealed class WorkspaceCheck
             return DiskReader.MergeListing(key, disk, CollectionsMarshal.AsSpan(this.openByDirectory.GetValueOrDefault(path)));
         }
 
-        if (this.start.BaseTexts.TryGetValue(key.Identity, out var text))
+        if (open.TryGetValue(key.Identity, out var document))
         {
-            var (fileStamp, length) = DiskReader.Stat(path);
-            var bom = !watched && previous?.Content is { } content && previous.Stamp == fileStamp && previous.Length == length ? content.HasBom : DiskReader.HasBom(path);
-            return text is null
-                ? InputState.Unestablished(new(new DesynchronizedInputException()), fileStamp, true, length)
-                : new() { Content = SourceContent.FromText(text, bom), Overlay = true, Stamp = fileStamp, Length = length };
-        }
-
-        if (open.Contains(key.Identity) && previous is { Overlay: true } overlay)
-        {
-            var (fileStamp, length) = DiskReader.Stat(path);
-            if (!watched && overlay.Stamp == fileStamp && overlay.Length == length)
-            {
-                return null;
-            }
-
-            var content = overlay.Content is { Text: { } overlayText } ? SourceContent.FromText(overlayText, DiskReader.HasBom(path)) : overlay.Content;
-            return overlay.Established
-                ? new() { Content = content, Overlay = true, Stamp = fileStamp, Length = length }
-                : InputState.Unestablished(overlay.Failure!, fileStamp, true, length);
+            var stands = !watched && previous is not null && (previous.Stamp, previous.Length) == DiskReader.Stat(path);
+            return stands && !marked ? null : document.Over(stands && previous!.Content is not null ? previous : DiskReader.ReadShared(path));
         }
 
         if (!marked && previous is { Established: true, Overlay: false })

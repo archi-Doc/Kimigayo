@@ -152,10 +152,10 @@ internal sealed class Workspace : IDisposable
     public void SourceChanged(SourceIdentity identity, long now)
         => this.OpenCloseEvent(now, true, identity);
 
-    /// <summary>Takes every open document with its text: one version of all.</summary>
-    /// <returns>The documents; the text is null where it is not known (<see cref="OpenDocument.Desynchronized"/>).</returns>
-    public (SourceIdentity File, string? Text)[] Texts()
-        => [.. this.documents.Values.Select(static x => (x.Identity, x.Desynchronized ? null : x.Text.ToString()))];
+    /// <summary>Takes every open document as it is now: one version of all.</summary>
+    /// <returns>The documents.</returns>
+    public OpenDocumentView[] OpenDocuments()
+        => [.. this.documents.Values.Select(x => new OpenDocumentView(x.Identity, x.Role, this.store.Find(InputKey.File(x.Identity))?.LastEvent ?? 0, x.Desynchronized ? null : x.Text.ToString()))];
 
     /// <summary>Lists the units that describe a source, and tells whether they are decided; no input is read and nothing is checked.</summary>
     /// <param name="document">The open source.</param>
@@ -238,20 +238,6 @@ internal sealed class Workspace : IDisposable
 
         this.eligibleAt = null;
         this.checkBase = this.store.Begin();
-        var baseTexts = new Dictionary<SourceIdentity, string?>();
-        var views = new OpenDocumentView[this.documents.Count];
-        var index = 0;
-        foreach (var document in this.documents.Values)
-        {
-            var entry = this.store.Find(InputKey.File(document.Identity));
-            if (entry is { Marked: true })
-            {
-                baseTexts.Add(document.Identity, document.Desynchronized ? null : document.Text.ToString());
-            }
-
-            views[index++] = new(document.Identity, document.Role, entry?.LastEvent ?? 0);
-        }
-
         var results = new Dictionary<UnitKey, UnitResult?>(this.units.Count);
         foreach (var (key, unit) in this.units)
         {
@@ -263,8 +249,7 @@ internal sealed class Workspace : IDisposable
         {
             Base = this.checkBase,
             Targets = this.store.RevalidationTargets(),
-            BaseTexts = baseTexts,
-            Documents = views,
+            Documents = this.OpenDocuments(),
             SelectedProjects = this.selectedProjects,
             Choose = this.choose,
             Place = this.place,
