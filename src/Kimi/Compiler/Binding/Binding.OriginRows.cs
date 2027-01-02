@@ -198,7 +198,7 @@ public sealed partial class Binding
             var supplier = longer; // As formed (R4-M133): the adapter shows its Borrow (OriginRow.Supplier).
             longer = this.AsksPlace(longer) && (obligation.Equality || this.AsksMore(longer, shorter, obligation)) ? longer : this.OriginAtUse(longer, obligation);
             shorter = obligation.Equality && this.AsksPlace(shorter) ? shorter : this.OriginAtUse(shorter, obligation);
-            if (!ReferenceEquals(longer, shorter) && !FailedPlace(longer) && !FailedPlace(shorter) && !this.StatedByParts(longer, shorter))
+            if (!ReferenceEquals(longer, shorter) && !FailedPlace(longer) && !FailedPlace(shorter) && !this.StatedByParts(longer, shorter) && !AskedInside(obligation, longer, shorter))
             {
                 var source = obligation.Clause is not null ? OriginRowSource.Declared : obligation.WellFormed ? OriginRowSource.WellFormed : OriginRowSource.Fit;
                 var cases = this.InBody(obligation.Cases, obligation.Use, obligation.Body);
@@ -210,6 +210,12 @@ public sealed partial class Binding
         }
 
         this.originRowsVersion = this.storageVersion; // Once the walk passed its checks (BU-102).
+
+        // SPEC 15.6.5, 23.1.2 (PLAN G4317): a literal's row (FormBodyRows), whose site is a relation of the literal's body, between two Origins that are fixed in the body around: that body inferred
+        // neither from it, so the relation is the nested body's alone, whose own row asks it. No other row may have this shape: it would be asked by none.
+        static bool AskedInside(in BindingObligation row, BoundOrigin longer, BoundOrigin shorter)
+            => row is { Use: FunctionKoto { IsAnonymous: true } literal, Site: { } site } && !ReferenceEquals(site, literal) && IsWithin(site, literal) &&
+                FixedIn(longer, row.Body) && FixedIn(shorter, row.Body);
 
         bool FailedPlace(BoundOrigin end) => IsPlaceRegion(end) && this.RecordedFailure(end.Binder!) != BindingRequirement.None; // 23.1.2: the row rests on the root's record.
     }

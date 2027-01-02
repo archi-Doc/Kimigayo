@@ -943,7 +943,7 @@ public partial class OriginRelationDiagnosticTest
     // formerly at its statement).
     [Theory]
     [InlineData("func f {origin s} (a: Slice<i32>{s}, b: Slice<i32>{s}) -> i32\n    var values = a\n    let h = values@ref\n    values = b\n    return h@follow[0]\n", "values = b")]
-    [InlineData(Make + "func f(values: Slice<i32>) -> i32\n    let r = make(values)@ref\n    return r@follow[0]\n", "make(values)")]
+    [InlineData(Make + "func same<T>(x: ref/T) -> ref{x}/T => x\nfunc f(values: Slice<i32>) -> i32\n    let r = same(make(values)@ref)\n    return r@follow[0]\n", "make(values)")]
     public void ABorrowOfASliceHandleLoansItsStorage(string body, string at)
     {
         var source = body + Main;

@@ -50,8 +50,8 @@ internal static class HoverWorkloads
                 identity = Tree(14);
             }
 
-            var effects = name == "long-effects" ? new string('e', 60_000) : null;
-            var info = new HoverInfo([declaration], CopyType: "Sample", Copy: ConstraintProof.Refuted, Effects: effects, TypeIdentity: identity);
+            var bound = name == "long-effects" ? new HoverBound(new string('e', 60_000), "Requirement", "Reader.read", true, []) : null;
+            var info = new HoverInfo([declaration], CopyType: "Sample", Copy: ConstraintProof.Refuted, Bound: bound, TypeIdentity: identity);
             var owner = SourceIdentity.FromPath("temp/hover-workload/App.kimiproj");
             result[i] = new(new(owner, UnitKind.Product, "target" + i), i + 1, new(new(Source.Value, Text), [new(new(7, 6), info)]));
         }
@@ -113,7 +113,7 @@ internal sealed class HoverSessionWorkload : IDisposable
         this.Process(new LspMessage { Method = LspMethods.DidOpen, Params = new DidOpenTextDocumentParams { TextDocument = new() { Uri = HoverWorkloads.Source.ToUri(), Text = source, Version = 1 } } });
         this.Workspace.Tick(0);
         var file = InputKey.File(HoverWorkloads.Source);
-        this.Process(new CommitRequest([(file, new() { Content = SourceContent.FromText(source, false), Overlay = true })], new()));
+        this.Process(new CommitRequest([(file, new() { Content = SourceContent.FromText(source, false), Overlay = true })], [], new()));
         var owner = participants[0].Key.Owner;
         var project = new LoadedProject { Path = owner, Members = [HoverWorkloads.Source], ProductMembers = [HoverWorkloads.Source] };
         this.Process(new DerivationDone { NewProjects = [project], Reached = [owner], Record = new(), Required = new(participants.Select(static p => p.Key)), KeepOwners = [] });
@@ -122,6 +122,7 @@ internal sealed class HoverSessionWorkload : IDisposable
             var result = new UnitResult
             {
                 Key = participant.Key,
+                Debug = false,
                 Output = new(CheckOutcome.Completed, true, TestPresence.No, DiagnosticResult.Empty) { Hover = new([]) { Documents = new Dictionary<SourceIdentity, HoverDocument> { [HoverWorkloads.Source] = participant.Document } } },
                 Snapshot = Snapshot.Close(Kimigayo.CreateSilent(), owner, DiskReader.Read),
                 View = new PlacedResult([], []),

@@ -392,13 +392,16 @@ public sealed partial class Binding
 
     private BoundType? BindConcreteClosure(FunctionKoto function, BindingScope scope, BoundType? expected, bool openResult)
     {
+        var begin = this.obligations.Count;
         expected = expected is null ? null : this.ClosureExpectation(function, expected);
         if (this.FormClosure(function, expected, openResult) == DeclState.NotStarted)
         {
             return null; // A pending entry source it rests on (SPEC 23.1.2).
         }
 
-        return this.BindClosureChecks(function, scope, HirTables.ClosureStorage(function)!, expected, openResult);
+        var type = this.BindClosureChecks(function, scope, HirTables.ClosureStorage(function)!, expected, openResult);
+        this.FormBodyRows(function, begin);
+        return type;
     }
 
     // The literal before its body: its reset receiver facts, its header against `expected` (restated over its binder, or null) and its

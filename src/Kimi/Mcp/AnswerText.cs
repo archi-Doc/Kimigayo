@@ -278,6 +278,11 @@ internal static partial class AnswerText
     /// <returns>The text.</returns>
     public static string Number(long count, string name) => Invariant($"{count:N0} {name}{(count == 1 ? string.Empty : "s")}");
 
+    /// <summary>Names what a request runs.</summary>
+    /// <param name="request">The request.</param>
+    /// <returns>The word.</returns>
+    public static string Runs(RunArguments request) => request.Kind == RunArguments.Test ? "tests" : "program";
+
     private static bool HasMore(EditorView? editor) => editor is { Otherwise: not null } or { NotKnown: not null };
 
     private static string Of(NotSeenItem x) => x.File + x.Why switch { NotSeenReason.NoFile => " (no such file on the disk)", NotSeenReason.TextNotKnown => " (its text there is not known)", _ => string.Empty };
@@ -301,15 +306,14 @@ internal static partial class AnswerText
 
     private static string Of(ChangedItem x) => $"{x.File}: {(x.Change == FileChange.Added ? "new" : x.Change == FileChange.Removed ? "gone" : "changed")}";
 
-    // What a request that an answer hands out would run.
-    private static string ToRun(RunArguments request) => $"\nTo run its tests call {Request(request)}";
+    private static string ToRun(RunArguments request) => $"\nTo run its {Runs(request)} call {Request(request)}";
 
     private static string Of(StateName[]? released)
         => released is null ? string.Empty : $"No longer kept: {string.Join(", ", released.Select(static x => $"state {x.Number} of {x.Project}"))}.\n";
 
     private static string Of(LookedBelow? below) => below is null ? string.Empty : $"Looked for projects that use this one {Below(below, "looked at")}.\n";
 
-    private static string Of(NotCheckedItem item) => "- " + (item.What, item.Known) switch
+    private static string Of(NotCheckedItem item, string ran = "tests") => "- " + (item.What, item.Known) switch
     {
         (UncheckedKind.Target, _) => $"Target {item.Name}.",
         (UncheckedKind.Mode, null) => $"{item.Name}: only the {(item.Name == nameof(CheckMode.Product) ? CheckMode.Test : CheckMode.Product)} unit was checked.",
@@ -318,7 +322,7 @@ internal static partial class AnswerText
         (UncheckedKind.Debug, _) => $"Debug {item.Name}. Whether it selects other code is not known.",
         (UncheckedKind.Project, _) => $"{item.Name}, which names this project as a dependency.",
         (UncheckedKind.Tests, _) => item.Name == "1" ? "1 test that was not selected." : $"{item.Name} tests that were not selected.",
-        (UncheckedKind.OtherFiles, _) => "Files outside the state, such as data files: the tests could read and change them, and nothing tells which.",
+        (UncheckedKind.OtherFiles, _) => $"Files outside the state, such as data files: the {ran} could read and change them, and nothing tells which.",
         (UncheckedKind.Surroundings, _) => "The clock, the network, other programs, and the environment, which is that of this server.",
         _ => "Nothing was built or run.",
     };

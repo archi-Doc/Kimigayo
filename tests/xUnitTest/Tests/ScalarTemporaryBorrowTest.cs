@@ -178,11 +178,10 @@ public class ScalarTemporaryBorrowTest
     [InlineData("func keep {origin a} (p: (ref{a}/i32, ref{a}/i32)) -> ref{a}/i32 => p.0\nlet x: i32 = 2\nlet r = keep((x@ref, 1))\nlet s = r")]
     [InlineData("func keep {origin a} (p: (ref{a}/(ref{a}/i32, i32), i32)) -> ref{a}/i32 => p.0.0\nlet x: i32 = 2\nlet r = keep(((x@ref, 1), 2))\nlet s = r")]
     [InlineData("func keep {origin a} (p: (ref{a}/i32, ref{a}/i32)) -> ref{a}/i32 => p.0\nlet x: i32 = 2\nlet f = keep\nlet r = f((x@ref, 1))\nlet s = r")]
-    [InlineData("let a: ref/i32 = 1\nlet s = a")]
     [InlineData("let v: i32 = 2\nvar x: ref/i32 = v@ref\nx = 1\nlet s = x")]
-    [InlineData("let c = true\nlet v: i32 = 2\nlet x: ref/i32 = if c => v@ref else => 1\nlet s = x")]
-    [InlineData("let c = true\nlet x: ref/i32 = if c => 1 else => 2\nlet s = x")]
-    [InlineData("let a: ref/(raw/i32) = null\nlet s = a")]
+    [InlineData("let c = true\nlet v: i32 = 2\nvar x: ref/i32 = v@ref\nx = if c => v@ref else => 1\nlet s = x")]
+    [InlineData("let c = true\nlet v: i32 = 2\nvar x: ref/i32 = v@ref\nx = if c => 1 else => 2\nlet s = x")]
+    [InlineData("let p: raw/i32 = null\nvar a: ref/(raw/i32) = p@ref\na = null\nlet s = a")]
     public void RejectsReturnedBorrowOfTemporaryAfterStatement(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -192,10 +191,11 @@ public class ScalarTemporaryBorrowTest
     }
 
     // SPEC 10.2 row 2 at an annotated initializer, its elements and an assignment source (PLAN G585): a literal at ref/U is its owner
-    // temporary at U, borrowed for the statement; U supplies the literal's Type (the owner's O-201 (1) (a): i64) and an aggregate's
+    // temporary at U, borrowed for the statement, or kept by the local whose initializer it is (3.6); U supplies the literal's Type (the owner's O-201 (1) (a): i64) and an aggregate's
     // positions; a join holding a literal source is one temporary, its value (O-201 (2) (a)).
     [Theory]
     [InlineData("let a: ref/i32 = 1")]
+    [InlineData("let a: ref/i32 = 1\nlet s = a")]
     [InlineData("let x: (ref/i32, i32) = (1, 2)")]
     [InlineData("let x: [2 of ref/i32] = [2 of 1]")]
     [InlineData("let a: ref/i64 = 1")]
@@ -295,13 +295,12 @@ public class ScalarTemporaryBorrowTest
     // SPEC 14.9.2, 10.5.1, 3.6 (PLAN G924 rule B, O-333 R2 (a) and R6 (b); BU-187's exception is now Materialization's join row): a
     // value join at `ref/U`, a call's argument or a let's initializer, is one temporary of U, each source checked against U and the
     // selected source's value moved into it, borrowed once: the valid joins are accepted (fills, Tuple literals, a mixed range, an
-    // independently typable source beside a fill, waiting calls), and a let's temporary ends with its statement (used after the let:
-    // the Loan record).
+    // independently typable source beside a fill, waiting calls), and the local keeps a let's temporary (used after the let: no record).
     [Theory]
     [InlineData("arm-let", Fills + "    let x: ref/[2 of i64] = if c => [2 of idf(1)] else => [2 of idf(2)]\n", "")]
     [InlineData("arm32-call", Fills + "    let r = kf32(if c => [2 of idf(1)] else => [2 of idf(2)])\n", "")]
     [InlineData("arm32-let", Fills + "    let x: ref/[2 of i32] = if c => [2 of idf(1)] else => [2 of idf(2)]\n", "")]
-    [InlineData("arm32-let-use", Fills + "    let x: ref/[2 of i32] = if c => [2 of idf(1)] else => [2 of idf(2)]\n    let r = kf32(x)\n", "ComparisonLoanConflict_Kd: let x: ref/[2 of i32] = if c => [2 of idf(1)] else => [2 of idf(2)]")]
+    [InlineData("arm32-let-use", Fills + "    let x: ref/[2 of i32] = if c => [2 of idf(1)] else => [2 of idf(2)]\n    let r = kf32(x)\n", "")]
     [InlineData("arm-geninf", Fills + "    let r = kg(if c => [2 of idf(1)] else => [2 of idf(2)])\n", "")]
     [InlineData("mix-call", Fills + "    let r = kf(if c => [2 of idf(1)] else => a)\n", "")]
     [InlineData("mix-let", Fills + "    let x: ref/[2 of i64] = if c => [2 of idf(1)] else => a\n", "")]
@@ -317,14 +316,15 @@ public class ScalarTemporaryBorrowTest
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "    return 0\n()", records);
 
     // SPEC 14.9.2 step 3, 3.6, 3.4.1 (PLAN G3555): a join at a declared `ref/U` or `objref/U` with an owner value among its sources, at any
-    // depth, a call's or a construction's as well, is one temporary, borrowed once: the borrow outlives the source that gives it and ends
-    // with the statement (used after it: the Loan record). A bare Non-Copy Place or a borrow of a Non-Copy value beside an owner value is
+    // depth, a call's or a construction's as well, is one temporary, borrowed once: the borrow outlives the source that gives it, and the local keeps
+    // the temporary (loop-use), but for one at a position inside its initializer, which ends with the statement (tuple-use: the Loan record). A bare
+    // Non-Copy Place or a borrow of a Non-Copy value beside an owner value is
     // an error at the source, and a call that gives only a borrow finds no Type at U; Places and borrow values alone are taken one by one.
     // A join that fails at one source borrows the others one by one, so a function value beside an item has a Loan record too (erased-mixed;
     // DECISIONS Q13: SPEC does not give it, as it does not where the local is read later).
     [Theory]
     [InlineData("loop", OneValues + "    let r: ref/i64 = loop => exit same(1)\n", "")]
-    [InlineData("loop-use", OneValues + "    let r: ref/i64 = loop => exit same(1)\n    let u: i32 = read(r)\n", "ComparisonLoanConflict_Kd: let r: ref/i64 = loop => exit same(1)")]
+    [InlineData("loop-use", OneValues + "    let r: ref/i64 = loop => exit same(1)\n    let u: i32 = read(r)\n", "")]
     [InlineData("label", OneValues + "    let r: ref/Box = label q: do\n        if c => exit to q Box.init(1)\n        exit to q Box.init(2)\n", "")]
     [InlineData("tuple", OneValues + "    let p: (i32, ref/i64) = (1, if c => five() else => five())\n", "")]
     [InlineData("tuple-use", OneValues + "    let p: (i32, ref/i64) = (1, if c => five() else => five())\n    let u: i32 = read(p.1)\n", "ComparisonLoanConflict_Kd: let p: (i32, ref/i64) = (1, if c => five() else => five())")]
@@ -360,7 +360,7 @@ public class ScalarTemporaryBorrowTest
     [InlineData("slot", OwnedHandles + "    let r = any(make())\n", "")]
     [InlineData("value-call", OwnedHandles + "    let g = hold\n    let r = g(make())\n", "")]
     [InlineData("by-value", OwnedHandles + "    let r = own(make())\n", "")]
-    [InlineData("let-use", OwnedHandles + "    let r: ref/(obj/Box) = make()\n    let k = hold(r)\n", "ComparisonLoanConflict_Kd: let r: ref/(obj/Box) = make()")]
+    [InlineData("let-use", OwnedHandles + "    let r: ref/(obj/Box) = make()\n    let k = hold(r)\n", "")]
     [InlineData("place", OwnedHandles + "    let r = hold(h)\n", "NoApplicableOverload_Kd: let r = hold(h)")]
     [InlineData("place-slot", OwnedHandles + "    let r = any(h)\n", "NoApplicableOverload_Kd: let r = any(h)")]
     [InlineData("part", OwnedHandles + "    let r = hold((make(), 1).0)\n", "NoApplicableOverload_Kd: let r = hold((make(), 1).0)")]
@@ -457,10 +457,11 @@ public class ScalarTemporaryBorrowTest
 
     // SPEC 14.9.2 step 3, 3.6, 10.3, 14.9.1 (PLAN G3581, G3582): what a source of a join gives at `objref/U` as at `ref/U` is an owner value by its
     // result, also a call's that waits for its Type or whose candidates the position alone decides, and the Unit of an omitted operand or a
-    // structural end: the join is one temporary, borrowed once, and a bare Place or a borrow of the object beside it is an error.
+    // structural end: the join is one temporary, borrowed once, which a local keeps (the `-use` rows), and a bare Place or a borrow of the object beside
+    // it is an error.
     [Theory]
     [InlineData("generic", Handles + "    let p: objref/Cell<i32> = loop => exit cell(5)\n", "")]
-    [InlineData("generic-use", Handles + "    let p: objref/Cell<i32> = loop => exit cell(5)\n    let k = p.v\n", "ComparisonLoanConflict_Kd: let p: objref/Cell<i32> = loop => exit cell(5)")]
+    [InlineData("generic-use", Handles + "    let p: objref/Cell<i32> = loop => exit cell(5)\n    let k = p.v\n", "")]
     [InlineData("generic-tuple", Handles + "    let p: (objref/Cell<i32>, i32) = (if c => cell(5) else => cell(6), 1)\n", "")]
     [InlineData("generic-typed", Handles + "    let p: objref/Cell<i64> = if c => cell(5) else => (loop => exit cell(five()))\n", "")]
     [InlineData("generic-default", Handles + "    let p: objref/Cell<i64> = if c => cell(5) else => cell(6)\n", "NoApplicableOverload_Kd: let p: objref/Cell<i64> = if c => cell(5) else => cell(6)")]
@@ -475,7 +476,7 @@ public class ScalarTemporaryBorrowTest
     [InlineData("found-borrow", Handles + "    let k = cell(3@i32)\n    let p = if c => k@objref else => (if c => k@objref else => cell(5))\n", "TypeMismatch_Kd: let p = if c => k@objref else => (if c => k@objref else => cell(5))")]
     [InlineData("borrows-use", Handles + "    let p: objref/Box = if c => view(1, q@objref) else => q\n    let k = read(p)\n", "")]
     [InlineData("exit", Handles + "    let p: ref/() = loop => exit\n", "")]
-    [InlineData("exit-use", Handles + "    let p: ref/() = loop => exit\n    let k = readUnit(p)\n", "ComparisonLoanConflict_Kd: let p: ref/() = loop => exit")]
+    [InlineData("exit-use", Handles + "    let p: ref/() = loop => exit\n    let k = readUnit(p)\n", "")]
     [InlineData("exit-place", Handles + "    let p: ref/() = loop\n        if c => exit u\n        exit\n", "")]
     [InlineData("exit-argument", Handles + "    let k = readUnit(loop => exit)\n", "")]
     [InlineData("end", Handles + "    let p: ref/() = do\n        say()\n        say()\n", "")]
@@ -534,8 +535,8 @@ public class ScalarTemporaryBorrowTest
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "    return 0\n()", records);
 
     // SPEC 14.9.2 step 3, 3.6: a Target Result Type `ref/U` that a join finds itself is as a declared one where the position acquires the join: with
-    // an owner value that waited among its sources the join is one temporary of U, which the binding borrows until the statement ends (read
-    // after it: the Loan record), and a borrow whose referent is no read Type does not fit U.
+    // an owner value that waited among its sources the join is one temporary of U, which the binding borrows and keeps (`read`), and a borrow whose
+    // referent is no read Type does not fit U.
     [Theory]
     [InlineData("if", OneValues + "    let r = if c => q else => same(1)\n", "")]
     [InlineData("match", OneValues + "    let r = match c\n        true => same(1)\n        false => q\n", "")]
@@ -544,7 +545,7 @@ public class ScalarTemporaryBorrowTest
     [InlineData("nested", OneValues + "    let r = if c => (do => q) else => (if c => same(1) else => q)\n", "")]
     [InlineData("tuple", OneValues + "    let p = (1, if c => q else => same(1) + 1)\n", "")]
     [InlineData("discard", OneValues + "    _ = if c => q else => same(1)\n", "")]
-    [InlineData("read", OneValues + "    let r = if c => q else => same(1)\n    let u: i32 = read(r)\n", "ComparisonLoanConflict_Kd: let r = if c => q else => same(1)")]
+    [InlineData("read", OneValues + "    let r = if c => q else => same(1)\n    let u: i32 = read(r)\n", "")]
     [InlineData("case", OneValues + "    let o: Option<i32> = .Some(2)\n    let r = if c => o@ref else => .Some(1)\n", "TypeMismatch_Kd: let r = if c => o@ref else => .Some(1)")]
     public void AJoinThatFindsAReferenceBesideAWaitingValueIsOneTemporary(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "    return 0\n()", records);
@@ -586,15 +587,15 @@ public class ScalarTemporaryBorrowTest
 
     // SPEC 10.2 row 2, 14.4, 14.9.2: a group (a label, parentheses) delivers the temporary its operand is, so the group's Type is that
     // value, which the group's one borrow takes: a labelled `do` or `loop` whose join its call decides at `ref/U`, also in parentheses,
-    // and a value in parentheses at an annotated `ref/U` are built at U. Kept past its statement, the temporary is the Loan record; a
-    // missing source is its own record alone. A Place in parentheses is that Place, borrowed where it is, so its borrow outlives the let;
+    // and a value in parentheses at an annotated `ref/U` are built at U, a temporary that the local keeps (3.6); a missing source is its own
+    // record alone. A Place in parentheses is that Place, borrowed where it is, so its borrow outlives the let;
     // a stored `uniq` one takes the shared-reference row in its own place (paren-uniq: SPEC 3.4.1, 10.2; PLAN G2109).
     [Theory]
     [InlineData("do", Groups + "    let r = rr(label l9: do\n        if a => exit to l9 p\n        exit to l9 rq\n    )\n", "")]
     [InlineData("loop", Groups + "    let r = rr(label l9: loop\n        if a => exit to l9 p\n        exit to l9 rq\n    )\n", "")]
     [InlineData("paren-do", Groups + "    let r = rr((label l9: do\n        if a => exit to l9 p\n        exit to l9 rq\n    ))\n", "")]
     [InlineData("paren-let", Groups + "    let y: ref/i64 = (v + 1)\n", "")]
-    [InlineData("paren-let-use", Groups + "    let y: ref/i64 = (v + 1)\n    let b: i64 = y\n", "ComparisonLoanConflict_Kd: let y: ref/i64 = (v + 1)")]
+    [InlineData("paren-let-use", Groups + "    let y: ref/i64 = (v + 1)\n    let b: i64 = y\n", "")]
     [InlineData("paren-place", Groups + "    let y: ref/i64 = (v)\n    let b: i64 = y\n", "")]
     [InlineData("paren-uniq", "func t2(u: uniq/i64) -> i32\n    let y: ref/i64 = (u)\n    let b: i64 = y\n    return 0\n" + Groups, "")]
     [InlineData("do-missing", Groups + "    let r = rr(label l9: do\n        if a => exit to l9 p\n        exit to l9 missing\n    )\n", "UnresolvedBinding_Kd: exit to l9 missing")]

@@ -63,7 +63,7 @@ public sealed class ExecutionsTest : IAsyncDisposable
     public void AnotherQuestionIsAnotherRun()
     {
         var question = this.Question("s");
-        RunQuestion[] all = [question, question with { Project = this.Question("s", "Bpp").Project }, question with { SnapshotId = "t" }, question with { Target = "u" }, question with { Debug = true }, question with { Choice = new(null, "f") }, question with { Choice = new("c", null) }];
+        RunQuestion[] all = [question, question with { Project = this.Question("s", "Bpp").Project }, question with { SnapshotId = "t" }, question with { Target = "u" }, question with { Debug = true }, question with { Call = new TestCall(new(null, "f")) }, question with { Call = new TestCall(new("c", null)) }, question with { Call = new BuildCall() }, question with { Call = new ProgramCall(TimeSpan.FromSeconds(30)) }, question with { Call = new ProgramCall(TimeSpan.FromSeconds(60)) }];
         var asked = Array.ConvertAll(all, x =>
         {
             var execution = this.Open();
@@ -79,7 +79,29 @@ public sealed class ExecutionsTest : IAsyncDisposable
         });
     }
 
-    // An end that says nothing of the tests is no answer to the one who asks again: a refusal, a failure of the host, a check that faulted, a stop before a case had ended.
+    // The program of a unit does whatever is asked of it, so what is built alone is started without a build; that of the other unit is another one. What was built alone is never an
+    // earlier result: the next one who asks for it has a run of his own, which looks whether it is there.
+    [Fact]
+    public async Task ABuildAndARunHaveOneProgram()
+    {
+        var (build, run, test) = (new BuildCall(), new ProgramCall(TimeSpan.FromSeconds(1)), TestCall.All);
+        var built = this.Turn("s", call: build);
+        Assert.Same(built, this.executions.ActualOf(this.Turn("s", call: build))); // As long as it goes on.
+        await this.host.Pass("building");
+        var result = (await this.Ended(built)).Result!;
+        Assert.Equal((RunEnd.Built, true), (result.End, File.Exists(result.Executable!.Value.Path)));
+        var (started, tested, again) = (this.Turn("s", call: run), this.Turn("s", call: test), this.Turn("s", call: build));
+        Assert.Equal((built.Program, built.Number, null), (started.Program, started.MadeFor, tested.MadeFor));
+        Assert.Equal((again, built.Program), (this.executions.ActualOf(again), again.Program));
+        await this.host.Pass("building", "running", "building", "running", "building");
+        var ran = (await this.Ended(started)).Result!.Program!;
+        Assert.Equal((0U, null, RunEnd.Built), (ran.End!.ExitCode, tested.Ran, (await this.Ended(again)).Result!.End));
+        Assert.Same(started, this.executions.ActualOf(this.Turn("s", call: run)));
+        Assert.Same(ran, started.Ran);
+    }
+
+    // An end that says nothing of the tests is no answer to the one who asks again: a refusal, a failure of the host, a check that faulted, a stop before a case had ended. A program that
+    // was started did something, however it ended.
     [Theory]
     [InlineData("stopped", false)]
     [InlineData("rejected", true)]
@@ -89,9 +111,11 @@ public sealed class ExecutionsTest : IAsyncDisposable
     [InlineData("not built", true)]
     [InlineData("stopped as it ran", false)]
     [InlineData("stopped behind a case", true)]
+    [InlineData("stopped as the program ran", true)]
+    [InlineData("the program was lost", true)]
+    [InlineData("built", false)]
     [InlineData("faulted", false)]
     [InlineData("refused", false)]
-    [InlineData("no host", false)]
     [InlineData("no folder", false)]
     [InlineData("the host failed", false)]
     public async Task OnlyAnEndThatSaysSomethingIsFoundAgain(string end, bool found)
@@ -106,10 +130,10 @@ public sealed class ExecutionsTest : IAsyncDisposable
             "rejected" or "faulted" => new(new Preparation(PreparationEnd.Rejected)),
             "none chosen" => new(new Preparation(PreparationEnd.NoneChosen)),
             "not generated" => new(new Preparation(PreparationEnd.NotGenerated)),
-            "no host" => new(new Preparation(PreparationEnd.NoHost)),
             "no folder" => new(new Preparation(PreparationEnd.Failed)),
             "refused" => new(Fault: new InvalidOperationException()),
-            _ => new(Result: new(end switch { "ran" => RunEnd.Ran, "not built" => RunEnd.NotBuilt, "the host failed" => RunEnd.Failed, _ => RunEnd.Stopped }, [], default, default)),
+            "stopped as the program ran" => new(Result: new(RunEnd.Stopped, [], default, default) { Program = new("x", "y") }),
+            _ => new(Result: new(end switch { "ran" or "the program was lost" => RunEnd.Ran, "built" => RunEnd.Built, "not built" => RunEnd.NotBuilt, "the host failed" => RunEnd.Failed, _ => RunEnd.Stopped }, [], default, default)),
         };
         CaseEnd[] cases = end switch { "stopped as it ran" => [CaseEnd.Stopped], "stopped behind a case" => [CaseEnd.Passed, CaseEnd.Stopped], _ => [] };
         Array.ForEach(cases, x => first.Ended.Enqueue(new(null!, x, [], null, null, null, null)));
@@ -146,12 +170,12 @@ public sealed class ExecutionsTest : IAsyncDisposable
         this.executions.Begin(made, Prepare(made, this.host).Program!, Read);
         Assert.Equal(RunEnd.Ran, (await this.Ended(made)).Result!.End);
         GC.Collect();
-        Assert.Equal((false, true, 1), (this.host.Compilation!.IsAlive, made.Check!.Document.Accepted, made.Program!.Catalog.Cases.Count));
+        Assert.Equal((false, true, 1), (this.host.Compilation!.IsAlive, made.Check!.Document.Accepted, made.Program!.Tests!.Catalog.Cases.Count));
 
         Preparation Prepare(RunExecution execution, ExecutionHost host)
         {
             Assert.True(this.executions.Ask(execution, new(question, true, false, default, "s", []), null));
-            (var preparation, execution.Check) = session.PrepareRun(session.Take(), question.Target, false, default, host, TestContext.Current.CancellationToken);
+            (var preparation, execution.Check) = session.PrepareRun(session.Take(), question.Target, false, TestCall.All, host, TestContext.Current.CancellationToken);
             return preparation;
         }
     }
@@ -363,7 +387,7 @@ public sealed class ExecutionsTest : IAsyncDisposable
 
     private static RanCase Read(TestOutcome x) => new(x, x.Started ? CaseEnd.Passed : CaseEnd.NotBegun, [], null, null, null, null);
 
-    private RunQuestion Question(string state, string project = "App") => new(SourceIdentity.FromPath(Path.Combine(this.directory, project, "App.kimiproj")), state, "t", false, default);
+    private RunQuestion Question(string state, string project = "App") => new(SourceIdentity.FromPath(Path.Combine(this.directory, project, "App.kimiproj")), state, "t", false, TestCall.All);
 
     private async Task<ExecutionEnd> Ended(RunExecution execution) => await execution.End.WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken);
 
@@ -375,12 +399,12 @@ public sealed class ExecutionsTest : IAsyncDisposable
     }
 
     // A request's turn: it finds its answer, or runs on the program that is there, or on a new one.
-    private RunExecution Turn(string state, string project = "App", string? again = null, int bytes = 0)
+    private RunExecution Turn(string state, string project = "App", string? again = null, int bytes = 0, RunCall? call = null)
     {
-        var execution = this.Open();
-        if (this.executions.Ask(execution, new(this.Question(state, project), true, false, default, "s", []), again is null ? null : this.executions.CountOf(again)))
+        var (execution, asked) = (this.Open(), call ?? TestCall.All);
+        if (this.executions.Ask(execution, new(this.Question(state, project) with { Call = asked }, true, false, default, "s", []), again is null ? null : this.executions.CountOf(again)))
         {
-            this.executions.Begin(execution, execution.Program ?? this.host.Make(new(), Path.Combine(this.directory, project), bytes), Read);
+            this.executions.Begin(execution, execution.Program ?? this.host.Make(asked is TestCall ? new() : null, Path.Combine(this.directory, project), bytes), Read);
         }
 
         return execution;

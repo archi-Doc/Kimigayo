@@ -29,7 +29,7 @@ public class CallAdaptationTest
     [Fact]
     public void ATemporaryAtAFixedDestinationBindsButCannotEscapeItsStatement()
     {
-        var c = MinimalEmissionTest.Analyze("let n: i32 = 1\nlet r: ref/(i32, i32) = (n, 2)\nlet value = r@follow");
+        var c = MinimalEmissionTest.Analyze("let n: i32 = 1\nlet pair = (3, 4)\nvar r: ref/(i32, i32) = pair@ref\nr = (n, 2)\nlet value = r@follow");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.False(c.Analysis.IsVerified);
         Assert.DoesNotContain(c.Problems, static x => x.Code == DiagnosticCode.Unsupported_Kd);

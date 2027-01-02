@@ -40,6 +40,6 @@ public class CspCommand : ISimpleCommand
         }
 
         await using var protocol = new McpProtocol(Directory.GetCurrentDirectory()); // Behind the client nothing that it began goes on.
-        Environment.ExitCode = await new McpServer(output, protocol.Answer, protocol.Beside).Run(input, cancellationToken).ConfigureAwait(false);
+        Environment.ExitCode = await new McpServer(output, protocol.Answer, protocol.Beside, () => protocol.Executions.StopAll()).Run(input, cancellationToken).ConfigureAwait(false);
     }
 }

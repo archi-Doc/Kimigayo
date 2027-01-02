@@ -339,7 +339,7 @@ public sealed partial class Binding
         // use's view, published once by this selection (memberSelections), and what an absence is judged on; the qualifier keeps its Type as written.
         var declaring = type is null ? null : this.ClassForm(type, scope, out _);
         if (declaring is not { Semantics: SemanticsKind.Owner, Symbol.Declaration: StructKoto declaration } ||
-            !this.scopes[declaration].Values.TryGetValue("init", out var constructor))
+            !this.scopes[declaration].Values.TryGetValue("init", out var group))
         {
             if (type is null)
             {
@@ -350,6 +350,12 @@ public sealed partial class Binding
             // DECISIONS BU-61, BU-184 (SPEC 23.1.2): a projection that stays one names no structure; its absence names the projection's use,
             // the qualifier formed above.
             this.FailConstructorAbsence(member, declaring!, out recorded, projected is null ? null : projection);
+            return null;
+        }
+
+        if (this.FirstAccessible(group, scope) is not { } constructor)
+        {
+            this.PublishHiddenMember(member, group);
             return null;
         }
 
@@ -387,9 +393,15 @@ public sealed partial class Binding
         if (node.Parent is InvocationKoto { Parent: FunctionKoto { IsConstructor: true } constructor } call &&
             ReferenceEquals(call.Method, node) && ReferenceEquals(constructor.BaseInitializer, call))
         {
-            if (this.BaseConstructorGroup(constructor, out var parent) is { } initializer)
+            if (this.BaseConstructorGroup(constructor, out var parent) is { } group)
             {
-                return this.BindReference(node, initializer, scope);
+                if (this.FirstAccessible(group, scope) is { } initializer)
+                {
+                    return this.BindReference(node, initializer, scope);
+                }
+
+                this.RecordAccess(node, group, null);
+                return null;
             }
 
             if (parent is not null)

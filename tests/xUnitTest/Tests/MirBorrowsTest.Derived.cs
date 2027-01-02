@@ -176,8 +176,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("let p = w.v@ref\n    var y = 1\n    let q = y@ref\n    y = 2\n    see(q)\n    see(p)", "f: y = 2", "f: y = 2")]
     [InlineData("let p = w.v@uniq\n    w.v = 4\n    p@follow = 3", "", "f: w.v = 4")]
     [InlineData("let r = w.inner.pick()\n    w.inner.n = 2\n    see(r)", "", "f: w.inner.n = 2")]
-    [InlineData("let p = (w@move).v@ref\n    see(p)", "", "f: (w@move)")]
-    [InlineData("let p = 1@ref\n    let k = p@follow", "f: 1", "f: 1")]
+    [InlineData("let p = ((w@move).v@ref, 1)\n    see(p.0)", "", "f: (w@move)")]
+    [InlineData("let p = (1@ref, 2)\n    let k = p.0@follow", "f: 1", "f: 1")]
     public void AnOpaqueTempKeepsTheIndependentRecords(string body, string failed, string valid)
     {
         foreach (var (key, expected) in new[] { ("Missing", failed), ("i32", valid) })

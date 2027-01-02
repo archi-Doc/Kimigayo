@@ -94,7 +94,7 @@ public class ArchitectureRulesTest
     // R7-N1e2-1R (LookupEntriesStayAtTheirSites): the evaluation entries and their sites, the use entries and theirs (the census).
     private const string NameEvaluations = "ResolvePath|ResolveName|ResolveValue|ResolveMember|ResolveRootName|ResolveAdaptationTarget|ProbePath|PublishPath|EvaluateUse|EvaluateName";
 
-    private const string NameEvaluationSites = "Binding.Aliases.cs=1;Binding.BaseLayers.cs=1;Binding.Calls.cs=1;Binding.Lengths.cs=2;Binding.Qualification.cs=2;Binding.ResolvePath.cs=25;" +
+    private const string NameEvaluationSites = "Binding.Aliases.cs=1;Binding.BaseLayers.cs=1;Binding.Calls.cs=1;Binding.Lengths.cs=2;Binding.Qualification.cs=2;Binding.RequiredDeclarations.cs=1;Binding.ResolvePath.cs=25;" +
         "Binding.Types.cs=4";
 
     private const string UseLookups = "NamePath|TypeName|LookupAdaptationTarget|PublishLookup|ReadLeft";
@@ -202,7 +202,7 @@ public class ArchitectureRulesTest
     // and MirBuilder the Middle's, HoverBuilder and CodeContext PLAN G1069's; Binding's count, R7-N5's, reached 0 in R7-E4 E4e (its last
     // table, `ownedConversions`), and DiagnosticOwner's in R7-E5 d (the check key's subject a SourceRef), so neither has a row. Each
     // lowering edits its own count, so whichever of two units lands second takes the merged counts.
-    private const string NodeKeyedTableSites = "CodeContext=1;HoverBuilder=5;MirBody=1;MirBuilder=1";
+    private const string NodeKeyedTableSites = "CodeContext=1;HoverBuilder=4;MirBody=1;MirBuilder=1";
 
     // The IL opcodes by value (MethodCalls).
     private static readonly Dictionary<short, OpCode> OpCodesByValue = typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static)
@@ -485,6 +485,8 @@ public class ArchitectureRulesTest
         "Binding.Retention.Storage.cs:CalleeFormsOf=2 sufficient", // One Type already; else each place of the two images is related.
         "Binding.Retention.Storage.cs:KnownPart=1 declared", // PLAN G3394: the paths that a use leaves agree on one formed binding, as InheritedBindingSource; bindings one only in a view give none, and the contract is limited.
         "Binding.Retention.Storage.cs:StorageWalk=1 key",
+        "Binding.RequiredDeclarations.cs:IsGiven=1 record", // Q-1974: an associated Type without a Type keeps its words
+        "Binding.RequiredDeclarations.cs:IsGiven=2 unchanged", // Q-1974: a part whose Type the conformance leaves as it is keeps its words
         "Binding.Retention.cs:ConformanceArguments=1 sufficient", // Q-1720: an abstract part agrees as written; any other form of it is left to the judge
         "Binding.Retention.cs:DeclaredPart=1 key",
         "Binding.Retention.cs:Answers=1 key", // Q-1666, SPEC 15.6.4: the one subject that answers for all at a Contract reference
@@ -972,13 +974,13 @@ public class ArchitectureRulesTest
     // || form, two typed catches and a copy followed by "or X".
     [InlineData("The file-failure predicates' one spelling", "src/Kimi", @"\bIOException or UnauthorizedAccessException\b(?! or\b)|HResult & 0x[Ff]{4}\) is 32 or 33", "Checking/CheckInputSource.cs=1;Misc/FileFailures.cs=2;SolutionAndProject/DependencyLock.cs=1")]
     // SPEC 23.2.1: a check reads through the source that it is given, and the disk is asked for an input's state where one execution begins
-    // alone: a command's ObservedInputs, one a command, and in Kimi.Csp the watch's re-validation and first reads and a Session's taking. A further
+    // alone: a command's ObservedInputs, one a command, and in Kimi.Csp the watch's re-validation and first reads and a Session's taking, beside an editor or not (EditorInputs). A further
     // site is a second observation of an input; the writer's is none: it compares the file that it took away, and tells what stands after a move that failed. The second row counts the host's own reads: DiskReader's, and those of what is no input of a check, the
-    // selection (Solution), the walk for the projects below a folder (ProjectsBelow, whose project files are no input of the check it accompanies), the lock that restore writes (DependencyLock), the lock of a project's pipe (Pipes), the logs of a run's cases (RanCase), whether a document stands as a candidate has it (Session) and artifacts (Build, Testing, Execution). A further site is a read past the supplier.
-    [InlineData("The disk's observations", "src/Kimi", @"\bDiskReader\.(?:Read|Open)\b", "Checking/DiskWriter.cs=2;Csp/CheckInputs.cs=2;Csp/ProjectsBelow.cs=1;Csp/Session.cs=2;Csp/WorkspaceCheck.cs=2;Unit/Command/BuildCommand.cs=1;Unit/Command/CheckCommand.cs=1;Unit/Command/CheckJsonOutput.cs=1;Unit/Command/EmitCommand.cs=1;Unit/Command/RestoreCommand.cs=1;Unit/Command/RunCommand.cs=1;Unit/Command/TestCommand.cs=1")]
-    [InlineData("The host's reads", "src/Kimi", @"\bFile\.(?:Read|Open)\w*\(|\bnew FileStream\([^;]*\bFileAccess\.Read\b|\bDirectory(?:Info\(\w+\))?\.(?:Get|Enumerate)(?:Files|Directories|FileSystemEntries|FileSystemInfos)\(", "Build/ArtifactFiles.cs=1;Build/NativeToolchain.Build.cs=6;Build/NativeToolchain.cs=1;Checking/DiskReader.cs=3;Checking/DiskWriter.cs=1;Csp/ProjectsBelow.cs=2;Csp/RanCase.cs=1;Csp/Session.cs=1;Execution/PreparedProgram.cs=3;Execution/ServerFolder.cs=3;Pipes/ProjectPipe.cs=1;SolutionAndProject/DependencyLock.cs=2;SolutionAndProject/Solution.cs=2;Testing/TestCatalog.cs=1;Testing/TestResultStore.cs=1;Unit/Command/TestCommand.cs=1")]
+    // selection (Solution), the walk for the projects below a folder (ProjectsBelow, whose project files are no input of the check it accompanies), the lock that restore writes (DependencyLock), the lock of a project's pipe (Pipes), the logs of a run's cases (RanCase) and artifacts (Build, Testing, Execution). A further site is a read past the supplier.
+    [InlineData("The disk's observations", "src/Kimi", @"\bDiskReader\.(?:Read(?:Shared)?|Open)\b", "Checking/DiskWriter.cs=2;Csp/CheckInputs.cs=2;Csp/EditorInputs.cs=3;Csp/ProjectsBelow.cs=1;Csp/Session.cs=2;Csp/WorkspaceCheck.cs=3;Unit/Command/BuildCommand.cs=1;Unit/Command/CheckCommand.cs=1;Unit/Command/CheckJsonOutput.cs=1;Unit/Command/EmitCommand.cs=1;Unit/Command/RestoreCommand.cs=1;Unit/Command/RunCommand.cs=1;Unit/Command/TestCommand.cs=1")]
+    [InlineData("The host's reads", "src/Kimi", @"\bFile\.(?:Read|Open)\w*\(|\bnew FileStream\([^;]*\bFileAccess\.Read\b|\bDirectory(?:Info\(\w+\))?\.(?:Get|Enumerate)(?:Files|Directories|FileSystemEntries|FileSystemInfos)\(", "Build/ArtifactFiles.cs=1;Build/NativeToolchain.Build.cs=6;Build/NativeToolchain.cs=1;Checking/DiskReader.cs=3;Checking/DiskWriter.cs=1;Csp/OutputPart.cs=1;Csp/ProjectsBelow.cs=2;Csp/RanCase.cs=1;Execution/ExecutionHost.cs=1;Execution/PreparedProgram.cs=3;Execution/ServerFolder.cs=3;Pipes/ProjectPipe.cs=1;SolutionAndProject/DependencyLock.cs=2;SolutionAndProject/Solution.cs=2;Testing/TestCatalog.cs=1;Testing/TestResultStore.cs=1;Unit/Command/TestCommand.cs=1")]
     // SPEC 23.4, 23.5: a check writes nothing, and the one who writes a user's source is DiskWriter; the others write artifacts, restore's lock, the files of a test run or of a server (Execution), and the lock and the socket of a project's pipe where the system has none of its own (Pipes).
-    [InlineData("The host's writes", "src/Kimi", @"\bFile\.(?:Write|Append|Create|Copy|Move|Replace|Delete|Set)\w*\(|\bFileMode\.(?!Open\b)|\bFileAccess\.(?:Read)?Write\b|\bFileSystemRights\.|\bnew StreamWriter\(|\bFileInfo\([^)]*\)\.\w+\(|\bDirectory(?:Info\(\w+\))?\.(?:Create|Move|Delete|Set)\w*\(", "Build/ArtifactFiles.cs=2;Build/EmissionArtifacts.cs=7;Build/NativeToolchain.Build.cs=9;Build/NativeToolchain.Verification.cs=1;Build/NativeToolchain.cs=5;Checking/DiskWriter.cs=15;Execution/ServerFolder.cs=8;Pipes/ProjectPipe.cs=5;SolutionAndProject/DependencyLock.cs=5;Testing/TestCatalog.cs=2;Testing/TestResultStore.cs=4;Testing/TestWorker.cs=4;Unit/Command/TestCommand.cs=9")]
+    [InlineData("The host's writes", "src/Kimi", @"\bFile\.(?:Write|Append|Create|Copy|Move|Replace|Delete|Set)\w*\(|\bFileMode\.(?!Open\b)|\bFileAccess\.(?:Read)?Write\b|\bFileSystemRights\.|\bnew StreamWriter\(|\bFileInfo\([^)]*\)\.\w+\(|\bDirectory(?:Info\(\w+\))?\.(?:Create|Move|Delete|Set)\w*\(", "Build/ArtifactFiles.cs=2;Build/EmissionArtifacts.cs=7;Build/NativeToolchain.Build.cs=9;Build/NativeToolchain.Verification.cs=1;Build/NativeToolchain.cs=5;Checking/DiskWriter.cs=15;Execution/ExecutionHost.cs=1;Execution/ServerFolder.cs=8;Pipes/ProjectPipe.cs=5;SolutionAndProject/DependencyLock.cs=5;Testing/ChildRun.cs=2;Testing/TestCatalog.cs=2;Testing/TestResultStore.cs=4;Testing/TestWorker.cs=2;Unit/Command/TestCommand.cs=9")]
     // A source is written by an apply alone (ApplyPlan.Write), which a check never reaches, and one tool asks for it. Deciding writes nothing: the windows ask what they may offer.
     [InlineData("The writer's one site", "src/Kimi", @"\bnew DiskWriter\(|\bApplyPlan\.Decide\(|\bSession\.Apply\(", "Csp/ApplyPlan.cs=1;Csp/Session.cs=2;Mcp/ApplyAnswer.cs=1;Mcp/ApplyTool.cs=2;Mcp/ClientStates.cs=2")]
     // A server meets another one at a project's pipe alone, which one file makes and finds. The other pipe carries what a child process writes (JobProcess).
@@ -1044,7 +1046,7 @@ public class ArchitectureRulesTest
     [Theory]
     [InlineData("Kimi.Lsp", "Unit/Command/CspCommand.cs;Unit/CommandUnit.cs")]
     [InlineData("Kimi.Mcp", "Unit/Command/CspCommand.cs")]
-    [InlineData("Kimi.Execution", "Csp/Executions.cs;Csp/Session.cs;Mcp/McpProtocol.cs;Mcp/RunAnswer.cs;Mcp/RunTool.cs")]
+    [InlineData("Kimi.Execution", "Csp/Executions.cs;Csp/Session.cs;Mcp/McpProtocol.cs;Mcp/RunAnswer.cs;Mcp/RunArguments.cs;Mcp/RunTool.cs")]
     [InlineData("Kimi.Pipes", "Lsp/LspServer.cs;Mcp/ApplyTool.cs;Mcp/ClientStates.cs;Mcp/EditorView.cs")]
     public void ANamespaceIsReadOnlyByItsReaders(string name, string readers)
     {
@@ -1084,7 +1086,8 @@ public class ArchitectureRulesTest
     // R7-N1e2-1R (the owner's O-111 (a)): a written Type name is evaluated only by name resolution's own file (ResolvePath) and named
     // exceptions, each publishing nothing: BaseLayers' DirectBase and Aliases' AliasTarget, each found by its names (R7-M759), Types'
     // IndirectBase (what a refused base clause's component names, for its record alone: its Contract and its left),
-    // Qualification's repair probe of a Container's own name, Constraints' Container question and Calls' question whether a length
+    // Qualification's repair probe of a Container's own name, RequiredDeclarations' question whether the conforming Type finds a requirement's
+    // Name (Q-1974: a text to write, no use), Constraints' Container question and Calls' question whether a length
     // argument's spelling also names a Type (questions about another reading, not the use's lookup), Lengths' question whether a static's
     // initializer is written in a constant's forms (MayBeConstant, SPEC 4.2: before the initializer is bound; its own binding looks the names
     // up; the owner's O-1164 (A)), and Types' semantics parameter name (a first lookup). A use is looked up only through NamePath, at the

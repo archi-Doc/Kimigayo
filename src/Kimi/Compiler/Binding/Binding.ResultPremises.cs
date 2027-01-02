@@ -106,8 +106,8 @@ public sealed partial class Binding
         => definition is FunctionKoto { IsAnonymous: false, IsConstructor: false } or PropertyAccessorKoto { AccessorKind: PropertyAccessorKind.Get, Parent: PropertyKoto };
 
     // The definition a call's callee stands for: a getter's accessor syntax for its execution view (its inputs and its own clauses are
-    // there), else the function itself.
-    private static Koto CalleeDefinition(FunctionKoto function) => (Koto?)HirTables.Accessor(function)?.Declaration ?? function;
+    // there), else the callee itself.
+    private static Koto CalleeDefinition(Koto callee) => (callee is FunctionKoto function ? (Koto?)HirTables.Accessor(function)?.Declaration : null) ?? callee;
 
     // A premise as a row of the forming body at `at`: a Type's declared clause, or a borrow layer's stored relation (WellFormed).
     private static BindingObligation WellFormedRow(in WellFormedPremise premise, Koto at)
@@ -268,15 +268,16 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.6.4 step 3, 8.15.2 (PLAN G1945; DECISIONS R7-M358): the result premises of `function` as bounds of a call's solve (BoundsCallSolve,
+    // SPEC 15.6.4 step 3, 8.15.2 (PLAN G1945; DECISIONS R7-M358): the result premises of `callee` as bounds of a call's solve (BoundsCallSolve,
     // BoundOrigins), each in its cases, as its inputs' premises and declared relations: a result over body-local borrows is bounded by every Origin it holds, and
     // the selected call owes what the solution does not satisfy; a premise never decides applicability (SPEC 15.6.1). A run adds them once;
     // a whole-contract comparison's solve reads them in that comparison (OriginInference.Comparison), as its proofs do (OweResult). A clause of theirs
     // fixes its ends whether or not the premise bounds the solve (OriginInference.StaticClauses, AddPremiseClause; SPEC 15.3.6).
-    private void AddResultBounds(FunctionKoto function, OriginInference inference, BoundType? declaringType, in CallSubstitution pairs, BoundType? frame)
+    // What the Type that a constructor or a Case constructs needs bounds its own Origins likewise (SPEC 6.5.2); `callee` is then the constructor or the enum.
+    private void AddResultBounds(Koto callee, OriginInference inference, BoundType? declaringType, in CallSubstitution pairs, BoundType? frame)
     {
-        var type = this.ResultPattern(function)!;
-        foreach (var premise in new WellFormedPremises(this, type, frame is null ? default : pairs, frame ?? type, null, WellFormedSubject.Bounds, CalleeDefinition(function), inference.Use, inference.Comparison))
+        var type = this.ResultPattern(callee)!;
+        foreach (var premise in new WellFormedPremises(this, type, frame is null ? default : pairs, frame ?? type, null, WellFormedSubject.Bounds, CalleeDefinition(callee), inference.Use, inference.Comparison))
         {
             var bound = this.CallBound(premise, declaringType);
             if (BoundsCallSolve(premise, frame))
@@ -968,6 +969,10 @@ public sealed partial class Binding
             {
                 // A default row has no node; a value call's row (clause (iv)), never a prepared part.
                 this.AddTemporaryBound(root, parameters.Components[i], inference, scope);
+                if (start == end)
+                {
+                    this.CollectProjections(parameters.Components[i], parameters.Components[i], null, root, ref waited, scope);
+                }
             }
 
             for (var j = start; j < end; j++)
@@ -983,6 +988,10 @@ public sealed partial class Binding
                 else if (this.childRows[j] is { Pattern: { } borrowed, Part: var temporary })
                 {
                     this.AddTemporaryBound(temporary.Node!, borrowed, inference, scope);
+                    if (this.IsLeaf(solution.ChildSlice[0], j, end))
+                    {
+                        this.CollectProjections(borrowed, borrowed, null, temporary, ref waited, scope);
+                    }
                 }
             }
 

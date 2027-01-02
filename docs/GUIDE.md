@@ -92,8 +92,10 @@ A **Place** is storage, such as a local or an element. `T` (= `owner/T`) owns a 
   `@swap`, and a cast to `objuniq`: `values.append(item)` acquires its mutable receiver implicitly. `let`-owned
   storage cannot be lent exclusively; a `uniq/T` held in a `let` or parameter still permits referent mutation.
   No implicit borrowing of a reference/handle slot.
-- Borrows cannot outlive their source or conflict with mutation, Move or destruction. Temporaries normally
-  end with the full expression: retain an owner before saving its view. Copying a view extends no lifetime.
+- Borrows cannot outlive their source or conflict with mutation, Move or destruction. Temporaries end
+  with the full expression, but for the one that owns what a local's initializer borrows: after `let r = make()@ref` or
+  `let r = list()[0]@ref` it ends with the block. Retain an owner before saving a view that a call returns
+  (`list().slice()`). Copying a view extends no lifetime.
 - Cannot Move out through a borrow or from dynamic collection indexing; use removal or consuming iteration.
   Behind a `uniq`, take a value by leaving another: `job.name@exchange(value)` returns the old value, `=` destroys it
   and `a@swap(b@uniq)` trades two. Each acts on the written Place: with `r: uniq/T` and `q: uniq/T`, write
@@ -376,7 +378,8 @@ elsewhere its conventions are recommended.
 
 This section is for the person who lets an AI agent work on a Kimigayo project; it holds no rule of the language.
 The agent's program, such as Claude Code, starts `kimi` beside it. So the agent can ask, before it writes anything,
-what your code declares, whether a change has errors and whether the tests pass. You type none of these requests.
+what your code declares, whether a change has errors, whether the tests pass and what the program prints. You type
+none of these requests.
 
 **Set it up** once, in the folder where you start the agent; the project lies there or below:
 
@@ -401,8 +404,9 @@ claude mcp add kimi "--" kimi csp --Mcp
 4. It ran the tests on this change: `TESTS PASSED`. Your file was still the old one.
 5. It wrote the change: `APPLIED: 1 document written.`
 
-You can also say "Try it in two ways and show me both", "Run only the tests of the cart" or "Take that back". An agent
-that does not know Kimigayo finds in `kimi` this guide, the specification and the library, also in an empty folder.
+You can also say "Try it in two ways and show me both", "Run only the tests of the cart", "Run the program and tell me
+what it prints", "Build it for Linux and copy it to my desktop" or "Take that back". An agent that does not know Kimigayo
+finds in `kimi` this guide, the specification and the library, also in an empty folder.
 
 **What it may do.** `kimi` asks you nothing. The agent's program does, before it uses a tool, unless you told it not to.
 What the agent writes with tools of its own goes past all of this.
@@ -412,13 +416,17 @@ What the agent writes with tools of its own goes past all of this.
 | `look` | Reads your sources, the library and this guide | Allow it always |
 | `try` | Checks the project, or a change that is in no file; writes and runs nothing | Allow it always |
 | `apply` | Writes, makes and deletes sources of a project | Read which project and which files, then allow it |
-| `run` | Builds your tests with the agent's change and runs them, **with your rights and without a sandbox**; on Windows alone | Allow it as you would a program that the agent wrote |
+| `run` | Builds your tests or your program with the agent's change and runs them, **with your rights and without a sandbox**; or only builds your program, also for Linux. All of it on Windows alone | Allow it as you would a program that the agent wrote |
 
 - The request of `apply` names the files, `"documents":{"write":["Cart.kimi"],"delete":[]}`, and their `"project"`,
   which can be any on your machine; no other file is touched. What changes in them it does not show: ask for that first.
   It writes all of them or none; also a change with errors, if the agent wants it.
-- One yes to `run` covers building and running. Its `documents` are the files that the change has otherwise than yours;
-  if your tests are among them, ask why. Tests run in the project's folder, and nobody takes back what they do there.
+- One yes to `run` covers building and running. The request says what runs: `"kind":"test"` your tests, `"program"` your
+  program, `"build"` nothing. Its `documents` are the files that the change has otherwise than yours; if your tests are
+  among them, ask why. Tests and program run in the project's folder, and nobody takes back what they do there. When a
+  program ends, every process that it started ends, too, so a server that it started is gone then.
+- What `run` built lies in a folder of `kimi`'s own, not in your project, and goes at the latest when the agent's program
+  ends: say where you want a copy.
 - "Take that back" gives a file its whole old text. If you wrote in it since, say "Take back only your own change", or
   what you wrote goes, too. `kimi` keeps the last eight versions of your files that it read or tried, until the agent's
   program ends. After that only git helps, so commit before a larger piece of work.
@@ -435,10 +443,14 @@ file that `apply` changes is new in the editor at once; Undo and Save there brin
 | `NOT CHECKED` | Neither an error nor a yes: what the answer did not look at, such as another target | Say what you need: "Check it for Linux, too." |
 | `CONFLICT` | You, or a program, changed a file meanwhile. Nothing was written | "Do it again on my text." |
 | `held by an editor` | A file is not saved in your editor; nothing was written | Save it, then "Do it again on my text." |
-| `RUNNING` | The tests take more than 30 seconds and go on, at most until the agent's program ends | Wait, or "Stop the run." |
+| `RUNNING` | Tests or program take more than 30 seconds and go on, at most until the agent's program ends. A program is ended after 30 seconds, unless the agent gives it longer | Wait, "Give it ten minutes." or "Stop the run." |
+| `ENDED with exit code 0` | Your program ended by itself. Nobody has looked whether its output is right | Read what it printed, or tell the agent what is right |
+| `ASKED FOR AT 19:14:49` | The agent asked for a run that had been asked for before and had not ended. What you changed in a data file since then may not be in it | "Run it anew." |
 | `PARTLY APPLIED` | Rare: the disk was full, say. What was written is named | Mend the cause, then "Again.": the rest is written. A `….old` beside a source, also after a crash, is its old text |
 
 On Linux leave the files alone while an `apply` runs, and run no git command then: for about a millisecond a file that
 it replaces is not there.
 
-**Not yet.** It runs your tests, not your program. What else is missing: [STATUS](STATUS.md), "Language server".
+**Not yet.** It measures nothing: which of two ways is faster it cannot tell. And Kimi's library cannot read arguments,
+input or files yet, so a program takes nothing from you while it runs. What else is missing: [STATUS](STATUS.md),
+"Language server".

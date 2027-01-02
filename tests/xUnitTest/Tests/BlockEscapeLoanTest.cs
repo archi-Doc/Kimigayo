@@ -40,7 +40,10 @@ public class BlockEscapeLoanTest(ITestOutputHelper output)
     private const string BothExits = "func show(c: bool)\n    let r = label block: do\n        let n = 5\n        if c\n            exit to block n@ref\n        exit to block n@ref\n" +
         "    Console.writeLine(\"\\(r@follow)\")\n\npublic func main() -> ()\n    show(true)\n";
 
-    private const string Temporary = "func make() -> i32 => 4\n\npublic func main() -> ()\n    let r = make()@ref\n    Console.writeLine(\"\\(r@follow)\")\n";
+    // SPEC 3.6: a call that returns the borrow of its argument: no local keeps the argument's temporary, which ends with the statement.
+    private const string Same = "func same<T>(value: ref/T) -> ref{value}/T => value\n";
+
+    private const string Temporary = Same + "func make() -> i32 => 4\n\npublic func main() -> ()\n    let r = same(make()@ref)\n    Console.writeLine(\"\\(r@follow)\")\n";
 
     // SPEC 15.6.6: in a generic body with a loop over `C is Iterable`, the exit delivering z@ref keeps no Loan of n, so the escaping
     // exit has the record (review k06; it was at the z@ref exit only).
@@ -87,7 +90,8 @@ public class BlockEscapeLoanTest(ITestOutputHelper output)
 
     // SPEC 3.6, 13.5.6, 16.3.3: a temporary obj/rc/arc handle is a Loan root of the borrows lent through it, destroyed at its
     // full-expression boundary.
-    private const string TemporaryHandle = "struct Item\n    public var id: i32 = 7\nfunc make() -> rc/Item => Item.init()@rc\n\npublic func main() -> ()\n";
+    private const string TemporaryHandle = Same + "struct Item\n    public var id: i32 = 7\nfunc make() -> rc/Item => Item.init()@rc\nfunc view(item: objref/Item) -> objref{item}/Item => item\n\n" +
+        "public func main() -> ()\n";
 
     private const string TemporaryInTuple = "func make() -> i32 => 4\n\npublic func main() -> ()\n    let r = (make()@ref, 1)\n    Console.writeLine(\"\\(r.0@follow)\")\n";
 
@@ -99,11 +103,11 @@ public class BlockEscapeLoanTest(ITestOutputHelper output)
 
     // SPEC 3.6, 8.15.1: a temporary of any Type ends at its full expression: an abstract one in every instance of its generic body, and a
     // Function value with the environment it owns.
-    private const string TemporaryGeneric = "func inspect<T>(value: ref/T) => ()\nfunc keep<T>(make: () -> T) -> ()\n    let r = make()@ref\n    inspect(r)\n\n" +
+    private const string TemporaryGeneric = Same + "func inspect<T>(value: ref/T) => ()\nfunc keep<T>(make: () -> T) -> ()\n    let r = same(make()@ref)\n    inspect(r)\n\n" +
         "public func main() -> ()\n    Console.writeLine(\"x\")\n";
 
-    private const string TemporaryFunction = "func mk() -> (() -> i32)\n    let values: Array<i32> = [11, 22, 33]\n    return func [values@move] () -> i32 => values[1]\n" +
-        "func call(f: ref/(() -> i32)) -> i32 => f()\n\npublic func main() -> ()\n    let r = mk()@ref\n    Console.writeLine(\"\\(call(r))\")\n";
+    private const string TemporaryFunction = Same + "func mk() -> (() -> i32)\n    let values: Array<i32> = [11, 22, 33]\n    return func [values@move] () -> i32 => values[1]\n" +
+        "func call(f: ref/(() -> i32)) -> i32 => f()\n\npublic func main() -> ()\n    let r = same(mk()@ref)\n    Console.writeLine(\"\\(call(r))\")\n";
 
     private const string Root = "let n = 5";
 
@@ -144,7 +148,7 @@ public class BlockEscapeLoanTest(ITestOutputHelper output)
         { "Parameter", Parameter, Root, Root, "exit to block n@ref", "n@ref", Block(Parameter, "do\n") },
         { "OtherFirst", OtherFirst, Root, Root, "exit to block n@ref", "n@ref", Block(OtherFirst, "do\n") },
         { "BothExits", BothExits, Root, Root, "exit to block n@ref\n    Console", "n@ref", Block(BothExits, "do\n") },
-        { "Temporary", Temporary, "let r = make()@ref", "make()", "make()@ref", "make()@ref", "r@follow" },
+        { "Temporary", Temporary, "let r = same(make()@ref)", "make()", "same(make()@ref)", "make()@ref", "r@follow" },
         { "GenericRequirement", GenericRequirement, Root, Root, "exit to block n@ref", "n@ref", Block(GenericRequirement, "do\n") },
         { "GenericReborrow", GenericReborrow, Root, Root, "exit to block n@ref", "n@ref", Block(GenericReborrow, "do\n") },
         { "AbstractHolder", AbstractHolder, "let n: T = other@follow", "let n: T = other@follow", "exit to block n@ref", "n@ref", Block(AbstractHolder, "do\n") },
@@ -157,16 +161,19 @@ public class BlockEscapeLoanTest(ITestOutputHelper output)
         { "MatchBinding", MatchBinding, Root, Root, "match n@ref", "n@ref", Block(MatchBinding, "do\n") },
         { "LoopItem", LoopItem, "let arr: Array<i32> = [1, 2]", "let arr: Array<i32> = [1, 2]", "for x in arr", "arr", Block(LoopItem, "loop\n") },
         { "TemporaryInTuple", TemporaryInTuple, "let r = (make()@ref, 1)", "make()", "(make()@ref", "make()@ref", "r.0@follow" },
-        { "TemporaryHandleView", TemporaryHandle + "    let r = make()@objref\n    Console.writeLine(\"\\(r.id)\")\n", "let r = make()@objref", "make()", "make()@objref", "make()@objref", "r.id" },
-        { "TemporaryHandleAnnotated", TemporaryHandle + "    let r: objref/Item = make()\n    Console.writeLine(\"\\(r.id)\")\n", "let r: objref/Item = make()", "make()", "let r: objref/Item = make()", "make()", "r.id" },
-        { "TemporaryHandlePayload", TemporaryHandle + "    let r = make()@follow@ref\n    Console.writeLine(\"\\(r.id)\")\n", "let r = make()@follow@ref", "make()", "let r = make()@follow@ref", "make()@follow@ref", "r.id" },
-        { "TemporaryHandleField", TemporaryHandle + "    let r = make().id@ref\n    Console.writeLine(\"\\(r@follow)\")\n", "let r = make().id@ref", "make()", "let r = make().id@ref", "make().id@ref", "r@follow" },
-        { "TemporaryHandleSlot", TemporaryHandle + "    let r = make()@ref\n    let c = r@follow@clone\n", "let r = make()@ref", "make()", "make()@ref", "make()@ref", "r@follow@clone" },
+        { "TemporaryHandleView", TemporaryHandle + "    let r = view(make()@objref)\n    Console.writeLine(\"\\(r.id)\")\n", "let r = view(make()@objref)", "make()", "view(make()@objref)", "make()@objref", "r.id" },
+        { "TemporaryHandleAnnotated", TemporaryHandle + "    let r: objref/Item = view(make())\n    Console.writeLine(\"\\(r.id)\")\n", "let r: objref/Item = view(make())", "make()", "let r: objref/Item = view(make())", "make()", "r.id" },
+        { "TemporaryHandlePayload", TemporaryHandle + "    let r = same(make()@follow@ref)\n    Console.writeLine(\"\\(r.id)\")\n", "let r = same(make()@follow@ref)", "make()", "same(make()@follow@ref)", "make()@follow@ref", "r.id" },
+        { "TemporaryHandleField", TemporaryHandle + "    let r = same(make().id@ref)\n    Console.writeLine(\"\\(r@follow)\")\n", "let r = same(make().id@ref)", "make()", "same(make().id@ref)", "make().id@ref", "r@follow" },
+        { "TemporaryHandleSlot", TemporaryHandle + "    let r = same(make()@ref)\n    let c = r@follow@clone\n", "let r = same(make()@ref)", "make()", "same(make()@ref)", "make()@ref", "r@follow@clone" },
         { "ReferenceSlot", ReferenceSlot, "let q = words[0]@ref", "let q = words[0]@ref", "exit to b q@ref", "q@ref", Block(ReferenceSlot, "do\n") },
-        { "TemporaryReferenceSlot", FirstText + "\npublic func main() -> ()\n    let words: Array<string> = [\"a\"]\n    let r = first(words@ref)@ref\n    Console.writeLine(r@follow)\n", "let r = first(words@ref)@ref", "first(words@ref)", "first(words@ref)@ref", "first(words@ref)@ref", "Console.writeLine(r@follow)" },
-        { "TemporaryGeneric", TemporaryGeneric, "let r = make()@ref", "make()", "make()@ref", "make()@ref", "inspect(r)" },
-        { "TemporaryFunction", TemporaryFunction, "let r = mk()@ref", "mk()", "mk()@ref", "mk()@ref", "call(r)" },
-        { "TemporaryExclusiveReferenceSlot", SlotInt + "\npublic func main() -> ()\n    var xs: Array<i32> = [1]\n    let r = slot(xs@uniq)@uniq\n    r@follow@follow = 2\n", "let r = slot(xs@uniq)@uniq", "slot(xs@uniq)", "slot(xs@uniq)@uniq", "slot(xs@uniq)@uniq", "r@follow@follow = 2" },
+        { "TemporaryReferenceSlot", Same + FirstText + "\npublic func main() -> ()\n    let words: Array<string> = [\"a\"]\n    let r = same(first(words@ref)@ref)\n    Console.writeLine(r@follow)\n", "let r = same(first(words@ref)@ref)", "first(words@ref)", "same(first(words@ref)@ref)", "first(words@ref)@ref", "Console.writeLine(r@follow)" },
+        { "TemporaryGeneric", TemporaryGeneric, "let r = same(make()@ref)", "make()", "same(make()@ref)", "make()@ref", "inspect(r)" },
+        { "TemporaryFunction", TemporaryFunction, "let r = same(mk()@ref)", "mk()", "same(mk()@ref)", "mk()@ref", "call(r)" },
+        { "TemporaryExclusiveReferenceSlot", SlotInt + "func held<T>(value: uniq/T) -> uniq{value}/T => value@move\n\npublic func main() -> ()\n    var xs: Array<i32> = [1]\n    let r = held(slot(xs@uniq)@uniq)\n    r@follow@follow = 2\n", "let r = held(slot(xs@uniq)@uniq)", "slot(xs@uniq)", "held(slot(xs@uniq)@uniq)", "slot(xs@uniq)@uniq", "r@follow@follow = 2" },
+
+        // SPEC 3.6: a temporary that a local keeps ends with the local's block, which its borrow leaves.
+        { "TemporaryKept", "func make() -> i32 => 4\n\npublic func main() -> ()\n    let r = label b: do\n        let k = make()@ref\n        exit to b k\n    Console.writeLine(\"\\(r@follow)\")\n", "let k = make()@ref", "make()", "make()@ref", "make()@ref", "do\n        let k = make()@ref\n        exit to b k" },
     };
 
     // The escape is the one record, also beside a valid `for` over an abstract Iterable (GenericRequirement, AbstractHolder), which had two
@@ -280,6 +287,36 @@ public class BlockEscapeLoanTest(ITestOutputHelper output)
     [InlineData("func mk() -> (() -> i32)\n    let values: Array<i32> = [11, 22, 33]\n    return func [values@move] () -> i32 => values[1]\nfunc call(f: ref/(() -> i32)) -> i32 => f()\n\npublic func main() -> ()\n    Console.writeLine(\"\\(call(mk()@ref))\")\n")]
     public void ABorrowOfATemporaryWithinItsStatementIsValid(string source)
         => Assert.Empty(DiagnosticCorpus.Check(source).Diagnostics);
+
+    // SPEC 3.6: the valid twins of the rows whose borrow a call returns: where the borrow is the local's initializer itself, the local keeps the
+    // temporary that owns what it borrows, a handle's payload, a part of it and a slot that holds a reference included.
+    [Theory]
+    [InlineData("Temporary")]
+    [InlineData("TemporaryGeneric")]
+    [InlineData("TemporaryFunction")]
+    [InlineData("TemporaryHandleView")]
+    [InlineData("TemporaryHandleAnnotated")]
+    [InlineData("TemporaryHandlePayload")]
+    [InlineData("TemporaryHandleField")]
+    [InlineData("TemporaryHandleSlot")]
+    [InlineData("TemporaryReferenceSlot")]
+    [InlineData("TemporaryExclusiveReferenceSlot")]
+    public void ALocalKeepsTheTemporaryThatItBorrows(string name)
+    {
+        var (_, source, statement, _, _, borrow, _) = Escapes.Single(x => x.Data.Item1 == name).Data;
+        var kept = statement[..(statement.IndexOf('=', StringComparison.Ordinal) + 2)] + borrow;
+        Assert.Empty(DiagnosticCorpus.Check(source.Replace(statement, kept, StringComparison.Ordinal)).Diagnostics);
+    }
+
+    // SPEC 3.6, 15.6.6: a kept temporary is destroyed at the block's end, where its `drop` may observe what it borrows: a write of that before
+    // the end conflicts, though nothing reads the local any more; without a `drop`, or in a block of its own, it does not.
+    [Theory]
+    [InlineData("    drop => ()\n", "    let r = View.init(data@ref)@ref\n    data = 5\n", "ComparisonLoanConflict_Kd: data = 5")]
+    [InlineData("", "    let r = View.init(data@ref)@ref\n    data = 5\n", "")]
+    [InlineData("    drop => ()\n", "    do\n        let r = View.init(data@ref)@ref\n    data = 5\n", "")]
+    public void AKeptTemporarysDropObservesItsLoans(string drop, string body, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            "kept", "struct View {origin q}\n    public let item: ref{q}/i32\n    public init(item: ref{q}/i32) => self.item = item\n" + drop + "func f() -> i32\n    var data = 1\n" + body + "    return data\n()", records);
 
     // SPEC 15.6.2, 16.2.2: borrows that never outlive their root's scope are valid and run.
     [Theory]

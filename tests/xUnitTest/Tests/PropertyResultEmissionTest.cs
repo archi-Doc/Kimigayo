@@ -36,7 +36,7 @@ public class PropertyResultEmissionTest
     [InlineData("let view = h.view\nh.item = Resource.init(2)\n_ = view.id", "ComparisonLoanConflict_Kd")]
     [InlineData("let view = h.view\n_ = h@move\n_ = view.id", "ComparisonLoanConflict_Kd")]
     [InlineData("let view = Holder.init(Resource.init(2)).view\n_ = view.id", "ComparisonLoanConflict_Kd")]
-    [InlineData("let view = h.fresh@ref\n_ = view.id", "ComparisonLoanConflict_Kd")]
+    [InlineData("func same(x: ref/Resource) -> ref{x}/Resource => x\nlet view = same(h.fresh@ref)\n_ = view.id", "ComparisonLoanConflict_Kd")]
     public void GetterResultsKeepLoansAndTemporaryLifetimes(string body, string code)
     {
         var result = DiagnosticCorpus.Check(OwnershipPropertyEmissionTest.Resource + Holder + "var h = Holder.init(Resource.init(1))\n" + body);
@@ -112,7 +112,7 @@ public class PropertyResultEmissionTest
     [Fact]
     public void EscapingGetterBorrowExplainsTemporaryCleanupInCliAndLsp()
     {
-        var source = OwnershipPropertyEmissionTest.Resource + Holder + "let h = Holder.init(Resource.init(1))\nlet view = h.fresh@ref\n_ = view.id";
+        var source = OwnershipPropertyEmissionTest.Resource + Holder + "func same(x: ref/Resource) -> ref{x}/Resource => x\nlet h = Holder.init(Resource.init(1))\nlet view = same(h.fresh@ref)\n_ = view.id";
         var path = Path.GetFullPath("property-result.kimi");
         var c = MinimalEmissionTest.Analyze(source, path);
         c.ReportAnalysis();
