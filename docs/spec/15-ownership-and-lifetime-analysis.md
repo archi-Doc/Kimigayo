@@ -431,11 +431,48 @@ func rename {origin p} (slot: uniq/ref{p}/i32, x: ref/i32) -> uniq{slot}/ref{x}/
 
 ### 15.3.4. Names, scope and quantification
 
-A bare name in Origin braces or in an Origin clause only references an Origin. A declaration `origin a` introduces `a` ([§15.3.1](#1531-origin-braces)); each name is declared once in its scope, and within that scope references may precede the declaration. A **named callable signature** is a function's, constructor's, explicit accessor's, function requirement's or Property requirement's; a **nested signature** is an anonymous function's, a Function Type's or that of a `Callable`. An Origin that the header of a callable signature declares is universally quantified, per call in a nested signature, also when it appears only in the result, as in `func empty<T> {origin s} () -> Slice<T>{s}`. The Contract reference of a conformance clause (`Self is C` in a Type, [§8.6.1](08-generics-constraints-and-contracts.md#861-conformance-declarations-and-identity)), its path included, an application for every Origin in a Constraint's subject ([§8.5.4](08-generics-constraints-and-contracts.md#854-origin-parameters)) and a local's annotation may declare Origins too, each outside the nested signatures in it. In the Origin braces of an input's or a result's Type a declaration is an error. No Origin is named `origin`, and a value so named is no Origin; `self` may be declared where no receiver is visible. An Origin clause is a premise in every Semantics case ([§8.15.2](08-generics-constraints-and-contracts.md#8152-semantics-cases)), also where an Origin that it names belongs to a pair layer that is no borrow in the case, and a use proves it there. In such a case the Origin is still one of the declaration's, a fixed Origin in its body ([§15.6.5](#1565-judging-origin-relations)): only the layer that is no borrow gives no relation of it, while its clauses and the other Types that name it do, and a meet that names it keeps it ([§15.2.2](#1522-ordering-and-intersection)). So `d outlives (c and m)` proves `d outlives c` there only where `m outlives c` is proven. Specializations and inherited stored accessors keep the original contract; a specialization or override header references the inherited names and declares none ([§8.13.2](08-generics-constraints-and-contracts.md#8132-inherited-contract)).
+A bare name in Origin braces or in an Origin clause only references an Origin. A declaration `origin a` introduces `a` ([§15.3.1](#1531-origin-braces)). Each name is declared once in its scope, and within that scope references may precede the declaration. No Origin is named `origin`, and a value so named is no Origin; `self` may be declared where no receiver is visible.
 
-The **Origin header** of a callable signature stands right before the `(` of its inputs, behind the Name, the generic parameters or the Capture List where there are any. A specialization and an override have none: their original declares the Origins ([§8.13.2](08-generics-constraints-and-contracts.md#8132-inherited-contract)).
+A **named callable signature** is that of a function, a constructor, an explicit accessor, a function requirement or a Property requirement. A **nested signature** is that of an anonymous function, of a Function Type or of a `Callable`. An Origin that the header of a callable signature declares is universally quantified, per call in a nested signature, also when it appears only in the result, as in `func empty<T> {origin s} () -> Slice<T>{s}`.
 
-The Name of an input, a receiver's `self` included, **reaches** its outer layer where that is written with `ref`, `uniq`, `objref` or `objuniq`, or is an `s/U` that is such a layer since `s` admits one Semantics ([§13.5.5](13-operators-and-assignment.md#1355-follow)), as `{x}`, and a slot of its own struct or enum Type, also behind consecutive safe-borrow layers, as `{x.source}` ([§15.2.1](#1521-origin-expressions), [§15.3.1](#1531-origin-braces)). It reaches no other place: no outer layer of an original `s/T`, whose Origin has no name ([§8.1.1](08-generics-constraints-and-contracts.md#811-type-slots-and-pair-parameters)), or of any other pair, no deeper layer, no Type argument, Tuple or array element, and no Origin argument of an associated Type. The Type of an input may name an Origin through the Name of another input, but never in a circle: neither its own Name nor that of an input whose Type leads back to it. Where two layers or slots of one input, or of inputs that would name each other, share an Origin, the header declares it.
+The **Origin header** of a callable signature stands right before the `(` of its inputs, behind the Name, the generic parameters or the Capture List where there are any. In the Origin braces of an input's or a result's Type a declaration is an error. Specializations and inherited stored accessors keep the original contract. A specialization or an override has no Origin header, for its original declares the Origins; its header references the inherited names and declares none ([§8.13.2](08-generics-constraints-and-contracts.md#8132-inherited-contract)).
+
+**Where an Origin may be declared.**
+
+| Declared in | Visible in |
+| --- | --- |
+| The Origin header of a named callable signature | Its signature, the nested ones in it included, its clauses and its body, in any order. What an accessor's signature declares is not visible in its Property's Type |
+| The Origin header of an anonymous function | Its signature, the nested ones in it included, and its body |
+| The Origin header of a Function Type or of a `Callable`'s signature | That signature, the nested ones in it included |
+| A struct or enum header (a Type slot) | Type declaration. A base clause brings no slot name of the base into the derived struct; in an inherited member the base path gives what stands for them |
+| An associated-Type declaration or specification (an Origin parameter) | Its right-hand side, formation Type and clauses ([§8.5.4](08-generics-constraints-and-contracts.md#854-origin-parameters)) |
+| The Contract reference of a conformance clause (`Self is C` in a Type, [§8.6.1](08-generics-constraints-and-contracts.md#861-conformance-declarations-and-identity)), its path included, outside its nested signatures | Type declaration, nested Containers included; for a conditional conformance, that conformance with its `when` list and its implementation block ([§8.8.1](08-generics-constraints-and-contracts.md#881-conditions-and-implementation-blocks)) |
+| An application for every Origin in the subject of a Constraint Clause ([§8.5.4](08-generics-constraints-and-contracts.md#854-origin-parameters)), outside its nested signatures | That clause alone |
+| A local's annotation, outside its nested signatures | Its Type and the following scope, but not the local's own initializer, as for its Name ([§9.3](09-names-signatures-and-access.md#93-local-scopes-and-contextual-names)) |
+
+These places declare no Origins; they reference visible ones, and a nested signature in them may have a header:
+
+- Fields, payloads and a Property's Type;
+- Constraints other than a conformance clause, save for an application for every Origin in their subject ([§8.5.4](08-generics-constraints-and-contracts.md#854-origin-parameters));
+- base clauses, parent lists and alias targets;
+- expressions;
+- the right-hand side and the formation Type of an associated Type, whose own Origins are the parameters of its family ([§8.5.4](08-generics-constraints-and-contracts.md#854-origin-parameters)).
+
+**What a Name reaches.** The Name of an input, a receiver's `self` included, **reaches** these places of the input's Type:
+
+| Place | Written |
+| --- | --- |
+| Its outer layer, where that is written with `ref`, `uniq`, `objref` or `objuniq`, or is an `s/U` that is such a layer since `s` admits one Semantics ([§13.5.5](13-operators-and-assignment.md#1355-follow)) | `{x}` |
+| A slot of its own struct or enum Type, also behind consecutive safe-borrow layers ([§15.2.1](#1521-origin-expressions), [§15.3.1](#1531-origin-braces)) | `{x.source}` |
+
+It reaches no other place:
+
+- not the outer layer of an original `s/T`, whose Origin has no name ([§8.1.1](08-generics-constraints-and-contracts.md#811-type-slots-and-pair-parameters)), or of any other pair that the table does not name;
+- no deeper layer;
+- no Type argument, and no element of a Tuple or an array;
+- no Origin argument of an associated Type.
+
+The Type of an input may name an Origin through the Name of another input, but never in a circle: neither through its own Name nor through that of an input whose Type leads back to it. Where two layers or slots of one input, or of inputs that would name each other, share an Origin, the header declares it.
 
 **Superfluous declarations.** An Origin that the header of a callable signature declares is an error in these cases, which are read from the declaration alone, by the places where its name stands for it; what a specialization or an override names does not count.
 
@@ -467,18 +504,7 @@ func same<s/T> {origin a} (x: s{a}/T, n: ref{static}/i32) -> ref{a}/i32   // Val
 // func inner(x: ref/ref{x}/i32) -> i32 => 0                                                  // Error: x names its own Origin; `{origin a} (x: ref{a}/ref{a}/i32)` ties the layers.
 ```
 
-| Declared in | Visible in |
-| --- | --- |
-| The Origin header of a named callable signature | Its signature, the nested ones in it included, its clauses and its body, in any order |
-| The Origin header of an anonymous function | Its signature, the nested ones in it included, and its body |
-| The Origin header of a Function Type or of a `Callable`'s signature | That signature, the nested ones in it included |
-| A struct or enum header (a Type slot) | Type declaration. A base clause brings no slot name of the base into the derived struct; in an inherited member the base path gives what stands for them |
-| An associated-Type declaration or specification (an Origin parameter) | Its right-hand side, formation Type and clauses ([§8.5.4](08-generics-constraints-and-contracts.md#854-origin-parameters)) |
-| A conformance clause's Contract reference, outside its nested signatures | Type declaration, nested Containers included; for a conditional conformance, that conformance with its `when` list and its implementation block ([§8.8.1](08-generics-constraints-and-contracts.md#881-conditions-and-implementation-blocks)) |
-| An application for every Origin in the subject of a Constraint Clause ([§8.5.4](08-generics-constraints-and-contracts.md#854-origin-parameters)) | That clause alone |
-| A local's annotation, outside its nested signatures | Its Type and the following scope, but not the local's own initializer, as for its Name ([§9.3](09-names-signatures-and-access.md#93-local-scopes-and-contextual-names)) |
-
-Constraints other than a conformance clause, save for an application for every Origin in their subject ([§8.5.4](08-generics-constraints-and-contracts.md#854-origin-parameters)), Fields, a Property's Type, payloads, base clauses, parent lists, alias targets, expressions, and the right-hand side and formation Type of an associated Type declare no Origins; they reference visible ones, and a nested signature in them may have a header. An associated Type's own Origins are the parameters of its family ([§8.5.4](08-generics-constraints-and-contracts.md#854-origin-parameters)). What an accessor's signature declares is not visible in its Property's Type.
+**Lookup and scope.**
 
 - Lookup searches scopes inside out and stops at the first scope with an Origin-context candidate; a same-scope conflict between value and Origin roles is an error, and a wrong-role match never falls back outward. Bare Fields are no candidates, inside a method neither: a bare Name finds a slot of the Type there, never a Field, and `{self.source}` selects a slot through the receiver ([§15.3.1](#1531-origin-braces)). Type-parameter names are a separate namespace.
 - A declared Origin cannot hide a visible Origin, parameter or local. For this rule a local is visible not only after its declaration ([§9.3](09-names-signatures-and-access.md#93-local-scopes-and-contextual-names)) but also in its own annotation, where a lookup does not find it, so it bars no Origin of a nested function declared before it or inside its initializer. The converse is allowed: a local may have the Name of an Origin visible before it, and a parameter that of a visible Origin that its own signature does not declare. The rule holds for a nested signature's header too, and the Name of an input of a nested signature may be a visible Name that its own header does not declare: inside the signature it is the input. Duplicate declarations are errors, but mutually invisible names may repeat (the declarations of two conditional conformances). Except for locals, resolution does not depend on declaration order.
@@ -573,6 +599,11 @@ func nested(p: ref/i32) -> i32
     // let g: (x: ref/i32, y: ref/i32) -> ref{x}/i32 = func [] (a: ref/i32, b: ref/i32) -> ref{b}/i32 => b   // Error: g's result comes from x.
     return 0
 ```
+
+**Origin clauses in the Semantics cases.** An Origin clause is a premise in every Semantics case ([§8.15.2](08-generics-constraints-and-contracts.md#8152-semantics-cases)), also where an Origin that it names belongs to a pair layer that is no borrow in the case, and a use proves it there. In such a case the Origin is still one of the declaration's, a fixed Origin in its body ([§15.6.5](#1565-judging-origin-relations)):
+
+- Only the layer that is no borrow gives no relation of the Origin, while its clauses and the other Types that name it do.
+- A meet that names it keeps it ([§15.2.2](#1522-ordering-and-intersection)). So `d outlives (c and m)` proves `d outlives c` there only where `m outlives c` is proven.
 
 ### 15.3.5. Variance, Loan requirements and Phantom Origins
 
@@ -1291,7 +1322,14 @@ A call, and each read or write that calls an accessor ([§11.3](11-properties.md
 
 1. creates fresh regions for the callee's abstract Origins, the slots and the Type arguments' Origins of the Type that declares it included, which a receiver bounds by its fit as any argument does;
 2. instantiates the parameter Types and fits the arguments; a pair slot bound to an abstract original `s/T` keeps its Origins, and the conditional slot of `s/U` binds the argument's outer-Origin slot ([§8.1.2](08-generics-constraints-and-contracts.md#812-pair-reconstruction-and-origin-annotations));
-3. instantiates the result Type and proves the substituted declared relations, the well-formedness of every instantiated parameter and result Type and of every Type that the callee's Constraints name, and the Origin conditions of every conformance that proves the callee's Constraints or premises ([§8.6.1](08-generics-constraints-and-contracts.md#861-conformance-declarations-and-identity)), solving the fresh regions by [§15.3.6](#1536-origin-inference), where a conformance's conditions bound no Origin of a Type argument of the call ([§10.8](10-overload-resolution-and-inference.md#108-generic-argument-inference)) but do bound an Origin of the callee's own signature; a call that its callee value, receiver or an argument makes is solved first, by its own contract as [§15.3.6](#1536-origin-inference) states, and this call never reopens that solution: a region that call fixed is read as the value the call fixed, also where a cycle of `outlives` relations makes it one variable with a region of this call, with each region that value names read in turn under its own rules, and a relation of this call on it is a relation on the Origin so obtained.
+3. instantiates the result Type and, solving the fresh regions by [§15.3.6](#1536-origin-inference), proves:
+   - the substituted declared relations;
+   - the well-formedness of every instantiated parameter and result Type and of every Type that the callee's Constraints name;
+   - the Origin conditions of every conformance that proves the callee's Constraints or premises ([§8.6.1](08-generics-constraints-and-contracts.md#861-conformance-declarations-and-identity)). In the solving, a conformance's conditions bound no Origin of a Type argument of the call ([§10.8](10-overload-resolution-and-inference.md#108-generic-argument-inference)), but do bound an Origin of the callee's own signature.
+
+   **A call inside a call.** The callee value, the receiver or an argument of this call may itself make a call. That inner call is solved first, by its own contract as [§15.3.6](#1536-origin-inference) states, and this call never reopens its solution:
+   - A region that the inner call fixed is read as the value that it fixed, also where a cycle of `outlives` relations makes the region one variable with a region of this call. Each region that this value names is read in turn under its own rules.
+   - A relation of this call on such a region is a relation on the Origin so obtained.
 
 ```kimi
 struct View<T> {origin source}
@@ -1709,13 +1747,32 @@ c@follow = 1
 
 ### 15.6.7. Call reservations
 
-A **call reservation** delays exclusive access, not evaluation or lifetime protection. An exclusive Borrow or Reborrow that produces a receiver or argument of an invocation starts a reservation instead of a live Loan. This covers the written forms `@uniq`, `@uniq/T`, `@follow@uniq` and `@objuniq`, and the implicit ones: the exclusive acquisition of a Receiver Expression ([§7.3](07-functions-and-callable-values.md#73-receivers)), the exclusive Reborrow of a borrow value at a `uniq` or `objuniq` parameter ([§10.2](10-overload-resolution-and-inference.md#102-common-adaptation)), the Place of `@exchange` and `@swap` ([§15.7](#157-whole-value-updates)), permitted exclusive payload follows, and generic adaptations whose resolved effect is exclusive. The path from the root through standard Field and element projections that call no user code, up to that receiver or argument, is one preparation and ends at the lending point ([§3.4](03-types-and-values.md#34-places-and-storage)), even when it contains written exclusive borrows; no exclusive Loan on that path is live before the invocation. So `holder@uniq.items.append(x)`, `holder.items@uniq.append(x)` and `holder.items.append(x)` are the same call.
+A **call reservation** delays exclusive access, not evaluation or lifetime protection. An exclusive Borrow or Reborrow that produces a receiver or argument of an invocation starts a reservation instead of a live Loan. This covers the written forms `@uniq`, `@uniq/T`, `@follow@uniq` and `@objuniq`, and the implicit ones:
+
+- the exclusive acquisition of a Receiver Expression ([§7.3](07-functions-and-callable-values.md#73-receivers));
+- the exclusive Reborrow of a borrow value at a `uniq` or `objuniq` parameter ([§10.2](10-overload-resolution-and-inference.md#102-common-adaptation));
+- the Place of `@exchange` and `@swap` ([§15.7](#157-whole-value-updates));
+- a permitted exclusive payload follow;
+- generic adaptations whose resolved effect is exclusive.
+
+The path from the root through standard Field and element projections that call no user code, up to that receiver or argument, is one preparation and ends at the lending point ([§3.4](03-types-and-values.md#34-places-and-storage)), even when it contains written exclusive borrows; no exclusive Loan on that path is live before the invocation. So `holder@uniq.items.append(x)`, `holder.items@uniq.append(x)` and `holder.items.append(x)` are the same call.
 
 - Parentheses are transparent. A getter or another invocation on the path activates at its own call. Every invocation kind follows the rule. Overload selection comes first; reservation legality never changes it.
 - An assignment target starts no call reservation; compound assignment protects its destination as [§13.7.2](13-operators-and-assignment.md#1372-compound-assignment) states.
 - No reservation passes through local or aggregate storage, captures, nested invocations, results of control-flow expressions, compound assignment or index expressions. A Reborrow saved in storage, including the bare acquisition of a stored exclusive reference, is live when formed.
 
-**Reservation and activation.** The target is evaluated, located and checked once, and its Place, owner and the references it was reached through are protected: shared reads and Borrows may coexist; any write, Move, destruction, reallocation or other exclusive operation on it is an error. A child reservation keeps its parent's authority. The receiver is located first, then explicit arguments are evaluated in textual order and defaults in parameter order ([§7.2](07-functions-and-callable-values.md#72-parameters)); defaults may inspect reserved inputs through shared Loans that end before entry. An activation does not conflict with its reservation's own Loan that a recursive default's value carries ([§7.2.3](07-functions-and-callable-values.md#723-default-evaluation)). Then every reservation must be able to become live at once, with the Loans its arguments carry, captures, effects on static storage and cleanup effects; overlapping arguments that are both exclusive, or one shared and one exclusive, are errors even if the callee would not use them. Arguments overlap where the activation of one reaches a Loan that the value of the other carries ([§15.6](#156-borrow-checking), [§15.6.2](#1562-place-overlap-and-conflicts)): a Borrow past a shared dereference forms no Loan of its own ([§15.6.3](#1563-reborrowing-and-region-splitting)), so `g(s@uniq, s.r@follow@ref)` with `r: ref/i32` is valid. No temporary is destroyed early to make activation possible. A control transfer keeps reservation protection while its operand is evaluated and acquired; then only the reservations of the invocations it abandons end, without activation, before the abandoned preparation's remaining cleanup. A transfer caught inside an argument abandons nothing.
+**Reservation and activation.** Preparation and activation run in this order:
+
+1. The receiver is located.
+2. The explicit arguments are evaluated in textual order.
+3. The defaults are evaluated in parameter order ([§7.2](07-functions-and-callable-values.md#72-parameters)). They may inspect reserved inputs through shared Loans that end before entry.
+4. Every reservation must be able to become live at once, with the Loans its arguments carry, captures, effects on static storage and cleanup effects. No temporary is destroyed early to make activation possible. An activation does not conflict with its reservation's own Loan that a recursive default's value carries ([§7.2.3](07-functions-and-callable-values.md#723-default-evaluation)).
+
+**What a reservation protects.** The target of a reservation is evaluated, located and checked once, and its Place, owner and the references it was reached through are protected. Shared reads and Borrows may coexist; any write, Move, destruction, reallocation or other exclusive operation on it is an error. A child reservation keeps its parent's authority.
+
+**Overlapping arguments.** Arguments overlap where the activation of one reaches a Loan that the value of the other carries ([§15.6](#156-borrow-checking), [§15.6.2](#1562-place-overlap-and-conflicts)). Overlapping arguments that are both exclusive, or one shared and one exclusive, are errors even if the callee would not use them. A Borrow past a shared dereference forms no Loan of its own ([§15.6.3](#1563-reborrowing-and-region-splitting)), so `g(s@uniq, s.r@follow@ref)` with `r: ref/i32` is valid.
+
+**Control transfers.** A control transfer keeps reservation protection while its operand is evaluated and acquired; then only the reservations of the invocations it abandons end, without activation, before the abandoned preparation's remaining cleanup. A transfer caught inside an argument abandons nothing.
 
 ```kimi
 // tasks: Array<Task>.

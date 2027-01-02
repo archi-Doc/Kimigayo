@@ -69,7 +69,30 @@ let y = choose<Option<string>>(.None, .Some("a"))
 
 ### 8.2.1. Constraint clauses
 
-A **Constraint Clause** `subject is requirement` states a condition; all clauses of a declaration's **Constraints** must hold, and the body may use what they prove. A subject is a generic parameter, a pair binder or target, a Type written without Type arguments (a name, a primitive Type or a path such as `Self.Inner`), `Self` or an associated-Type projection (Appendix F's `ConstraintSubject`), as the requirement's role permits; a path that writes Type arguments is a subject only as an associated-Type projection (`D<Z>.Item`), never as a nested Type reached through them (`W<Z>.Inner`, [§9.7.3](09-names-signatures-and-access.md#973-nested-types-and-associated-projections)), and any other Type, such as `Option<U>`, is no subject. Each declaration kind restricts subjects ([§7.5](07-functions-and-callable-values.md#75-function-constraints)). Of a declaration's own Constraints (a `when` condition is none), a clause whose subject is an ordinary Type slot of that declaration, no pair's binder or target and no length slot, stands on the slot, `<T is R>`, and only there; elsewhere it is a misplaced-Constraint error, which ends no leading region ([§7.5](07-functions-and-callable-values.md#75-function-constraints)). A slot takes one requirement: several are joined by `and`; a `not` that comes first, or an `or` that is one of them, then takes parentheses ([§8.2.2](#822-requirement-expressions)). It is the same Constraint as anywhere else, and may name every parameter of the list, earlier or later, and every Origin that the declaration's other Constraints see. Two kinds stay in the Constraint region, since a header cannot hold them: a clause with an effect list ([§8.11.4](#8114-callable-effect-bounds)) and one below a compile-time directive of that region ([§19.1](19-compile-time-directives.md#191-placement-and-structure)). A declaration's **Constraint region** holds its other Constraint Clauses and its Origin clauses: a body's leading region ([§7.5](07-functions-and-callable-values.md#75-function-constraints)), a struct or enum fragment's leading Constraint items ([§6.1.2](06-declarations-and-containers.md#612-container-fragments)), a Contract's clauses among its items and a function requirement's indented region ([§8.4.2](#842-function-requirements)). A `when` condition list (the comma-separated ConformanceConditions `P` of [§8.8.1](#881-conditions-and-implementation-blocks)) holds Constraint Clauses alone. A requirement names a Contract ([§8.4](#84-contracts)) or another capability, a complete Type ([§8.2.3](#823-type-identity-and-identity-premises)), or for a pair binder a Semantics or Semantics category ([§3.3](03-types-and-values.md#33-semantics)).
+A **Constraint Clause** `subject is requirement` states a condition; all clauses of a declaration's **Constraints** must hold, and the body may use what they prove. A requirement names a Contract ([§8.4](#84-contracts)) or another capability, a complete Type ([§8.2.3](#823-type-identity-and-identity-premises)), or for a pair binder a Semantics or Semantics category ([§3.3](03-types-and-values.md#33-semantics)).
+
+**Subjects.** A subject has one of the forms marked Yes (Appendix F's `ConstraintSubject`), as the requirement's role permits. Each declaration kind restricts subjects ([§7.5](07-functions-and-callable-values.md#75-function-constraints)).
+
+| Form | A subject? |
+| --- | --- |
+| A generic parameter, a pair binder or target, `Self` | Yes |
+| A Type written without Type arguments: a name, a primitive Type or a path such as `Self.Inner` | Yes |
+| An associated-Type projection, also where its path writes Type arguments, as in `D<Z>.Item` | Yes |
+| A nested Type reached through written Type arguments, such as `W<Z>.Inner` ([§9.7.3](09-names-signatures-and-access.md#973-nested-types-and-associated-projections)) | No |
+| Any other Type, such as `Option<U>` | No |
+
+**Where a clause stands:**
+
+| Constraint Clause | Place |
+| --- | --- |
+| One of the declaration's own Constraints whose subject is an ordinary Type slot of that declaration (no pair's binder or target and no length slot) | On the slot, `<T is R>`, and only there; elsewhere it is a misplaced-Constraint error, which ends no leading region ([§7.5](07-functions-and-callable-values.md#75-function-constraints)) |
+| Such a clause with an effect list ([§8.11.4](#8114-callable-effect-bounds)), or below a compile-time directive of the Constraint region ([§19.1](19-compile-time-directives.md#191-placement-and-structure)) | The Constraint region, since a header cannot hold it |
+| Any other of the declaration's own Constraints | The Constraint region |
+| A `when` condition, which is none of the declaration's own Constraints | The `when` condition list (the comma-separated ConformanceConditions `P` of [§8.8.1](#881-conditions-and-implementation-blocks)), which holds Constraint Clauses alone |
+
+**On a slot.** A slot takes one requirement: several are joined by `and`; a `not` that comes first, or an `or` that is one of them, then takes parentheses ([§8.2.2](#822-requirement-expressions)). The clause is the same Constraint as anywhere else, and may name every parameter of the list, earlier or later, and every Origin that the declaration's other Constraints see.
+
+A declaration's **Constraint region** holds its Constraint Clauses that stand on no slot and its Origin clauses: a body's leading region ([§7.5](07-functions-and-callable-values.md#75-function-constraints)), a struct or enum fragment's leading Constraint items ([§6.1.2](06-declarations-and-containers.md#612-container-fragments)), a Contract's clauses among its items and a function requirement's indented region ([§8.4.2](#842-function-requirements)).
 
 The Constraint region of a struct or enum stands before its members, an enum's Cases included; conditional conformances appear at member positions ([§8.8](#88-conditional-conformance)). In a Type declaration, `Self is C` declares conformance ([§8.6.1](#861-conformance-declarations-and-identity)); compiler-intrinsic Contracts and the one negated `Self` clause are covered by [§8.7.1](#871-compiler-intrinsic-contracts).
 
@@ -81,6 +104,19 @@ struct Labeled<T is Describe>
     Self is Describe         // Labeled<T> conforms; nothing is derived from T is Describe.
     var value: T
     public func describe(self: ref/Self) -> string => self.value.describe()
+```
+
+```kimi
+struct Shelf<T>
+    public let item: T
+    public init(item: T) => self.item = item@move
+    public func pair<U is Copy>(self, other: U) -> (U, U) => (other, other)   // U is a slot of pair.
+    public func copied(self) -> T
+        T is Copy                // Valid: T is a slot of Shelf, not of copied.
+        return self.item
+    // public func twice<U>(self, other: U) -> (U, U)
+    //     U is Copy             // Error: U is a slot of twice; write <U is Copy>.
+    //     return (other, other)
 ```
 
 ### 8.2.2. Requirement expressions
@@ -1373,7 +1409,42 @@ specialize func inspect<i32>(value: i32) -> () => ()
 
 ### 8.13.2. Inherited contract
 
-The header restates the original's substituted receiver shape ([§7.3](07-functions-and-callable-values.md#73-receivers)), parameters and result without adaptation, and its external names; internal names may change with `external as internal: Type`, also to the name of an inherited Origin; a reference `{…}` to that name is then an error ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)). Access, defaults, the `!` boundary, Constraints, Origin clauses, Attributes, Safety and effect bounds are inherited and never written. Origin binders are inherited as well. The inherited names are in scope in the header and the body, whether or not the header writes them. Like the header's parameters, they are nearer than every name of the scopes around the declaration, a local or a slot with the same name included, and none of these bars them. In its parameters and result, the header may omit an Origin only where the original's contract, read with the header's Type arguments or through the base path, has one at the same position, in its Types or in the same projection (receiver, Contract reference and associated Type, Origins apart) that it writes there too; the omission stands for that one. An Origin that a Function Type omits there, or that its header declares, is that Type's own ([§15.4.2](15-ownership-and-lifetime-analysis.md#1542-position-rules), [§15.4.3](15-ownership-and-lifetime-analysis.md#1543-result-defaults)), or, where the original has a Type parameter, the Type argument's. Every other Origin of a projection's receiver there, also in its Type arguments, is written, unless the path gives it ([§9.7.2](09-names-signatures-and-access.md#972-origins-on-paths)), as `Self` and an inherited slot have their binding: as a name of the original's contract, a value's, `static` or an intersection of them. No Origin of the original is compared with it, and the relations on it have to hold. Elsewhere a name, `static` or an intersection that the header writes is the one that the original has at the same position, or one that the premises of the original's header make equal to it; in an intersection the order of operands, a repeated operand and `static` beside another operand make no difference; any other, and a declaration with `origin` outside the header of a nested signature, are errors. Only braces that select an Origin through a value, such as `{p}` for a parameter `p`, `{w.source}` or `{p and q}`, may spell it differently, also where the original omits it: they must state the same contract ([§15.3.7](15-ownership-and-lifetime-analysis.md#1537-contract-comparison)). For an override, the original is read through the base path of the derived struct: where it names a slot of its struct or of an enclosing Type, or has a Type parameter of one, the override writes the Origins that the path gives there, `static` and intersections included. The names of these slots in the base are not in scope, and where a slot of the derived struct has the name of an inherited Origin, the override omits that slot. Callers keep the original's defaults: `find<i32>(10)` evaluates the original default, then runs the specialization. The body must work for every Origin binding that the original admits and the declarations around the header allow. The header proves each inherited Constraint at its Type arguments, for all their Origins, with the Origin conditions of the conformances that it uses ([§8.6.1](#861-conformance-declarations-and-identity)), as a call does. The premises of the header and of the body ([§15.6.1](15-ownership-and-lifetime-analysis.md#1561-origin-relations-and-well-formedness)) are the original's Origin clauses, what the original's definition assumes of the Types of its signature and of those that its Constraints name, read with these arguments before their projections are resolved (so what a projection resolves to relates no Origin there, nor does a Type with a layer whose Semantics the projection gives), and the well-formedness of the arguments. A relation that only a conformance brought by an argument needs is none of them; one that the declaration of a Type in an argument states, or publishes for its own slots ([§15.3.2](15-ownership-and-lifetime-analysis.md#1532-type-schemas-and-storage)), is one. The header's own Types add none: what they need must follow from the premises there, those of the declarations around it included. What a parameter or the result needs by a layer or an argument that the original has at the same position, as `ref{h}/T.(Source).Item`, each call proves, whatever the projection resolves to, and it is a premise for the Types of the parameters and the result and for the body, but for no conformance that an argument needs. Once normalized, a Type argument of the header holds no Origin but one that it omits or that a Function Type in it quantifies per call; any other that is left, written there or given by what the argument names, is an error, and one of a projection's receiver that the normalized argument does not show is written, as above. In a Type argument, an omitted Origin that [§15.4.2](15-ownership-and-lifetime-analysis.md#1542-position-rules) completes is the one each call supplies, in a Function Type too, where it may be per call or fixed, and a raw layer states none. A specialization cannot add Origin restrictions, narrow applicability or replace a required proof. Override headers follow the same discipline, except that they may also write Origin clauses ([§6.4.1](06-declarations-and-containers.md#641-declarations)).
+A specialization cannot add Origin restrictions, narrow applicability or replace a required proof.
+
+| Part of the original's contract | In the header |
+| --- | --- |
+| Substituted receiver shape ([§7.3](07-functions-and-callable-values.md#73-receivers)), parameters and result | Restated without adaptation |
+| External names | Restated |
+| Internal names | May change with `external as internal: Type`, also to the name of an inherited Origin; a reference `{…}` to that name is then an error ([§15.3.4](15-ownership-and-lifetime-analysis.md#1534-names-scope-and-quantification)) |
+| Access, defaults, the `!` boundary, Constraints, Origin clauses, Attributes, Safety and effect bounds | Inherited and never written |
+| Origin binders | Inherited as well |
+
+Callers keep the original's defaults: `find<i32>(10)` evaluates the original default, then runs the specialization. The body must work for every Origin binding that the original admits and the declarations around the header allow.
+
+**Inherited Origin names.** The names of the inherited Origin binders are in scope in the header and the body, whether or not the header writes them. Like the header's parameters, they are nearer than every name of the scopes around the declaration, a local or a slot with the same name included, and none of these bars them.
+
+**Origins in the parameters and the result:**
+
+- **Omitted.** The header may omit an Origin only where the original's contract, read with the header's Type arguments or through the base path, has one at the same position, in its Types or in the same projection (receiver, Contract reference and associated Type, Origins apart) that it writes there too. The omission stands for that one.
+- **Of a Function Type.** An Origin that a Function Type omits there, or that its header declares, is that Type's own ([§15.4.2](15-ownership-and-lifetime-analysis.md#1542-position-rules), [§15.4.3](15-ownership-and-lifetime-analysis.md#1543-result-defaults)), or, where the original has a Type parameter, the Type argument's.
+- **Of a projection's receiver.** Every other Origin of a projection's receiver there, also in its Type arguments, is written, unless the path gives it ([§9.7.2](09-names-signatures-and-access.md#972-origins-on-paths)), as `Self` and an inherited slot have their binding: as a name of the original's contract, a value's, `static` or an intersection of them. No Origin of the original is compared with it, and the relations on it have to hold.
+- **Elsewhere** a name, `static` or an intersection that the header writes is the one that the original has at the same position, or one that the premises of the original's header make equal to it. In an intersection the order of operands, a repeated operand and `static` beside another operand make no difference. Any other name, `static` or intersection is an error, and so is, anywhere in the header, a declaration with `origin` outside the header of a nested signature. Only braces that select an Origin through a value, such as `{p}` for a parameter `p`, `{w.source}` or `{p and q}`, may spell the original's Origin differently, also where the original omits it: they must state the same contract ([§15.3.7](15-ownership-and-lifetime-analysis.md#1537-contract-comparison)).
+
+**Origins in the Type arguments.** Once normalized, a Type argument of the header holds no Origin but one that it omits or that a Function Type in it quantifies per call. Any other that is left, written there or given by what the argument names, is an error. An Origin of a projection's receiver that the normalized argument does not show is written, as **Of a projection's receiver** states. In a Type argument, an omitted Origin that [§15.4.2](15-ownership-and-lifetime-analysis.md#1542-position-rules) completes is the one each call supplies, in a Function Type too, where it may be per call or fixed, and a raw layer states none.
+
+**Proof.** The header proves each inherited Constraint at its Type arguments, for all their Origins, with the Origin conditions of the conformances that it uses ([§8.6.1](#861-conformance-declarations-and-identity)), as a call does.
+
+**Premises.** The premises of the header and of the body ([§15.6.1](15-ownership-and-lifetime-analysis.md#1561-origin-relations-and-well-formedness)) are:
+
+- the original's Origin clauses;
+- what the original's definition assumes of the Types of its signature and of those that its Constraints name, read with the header's Type arguments before their projections are resolved (so what a projection resolves to relates no Origin there, nor does a Type with a layer whose Semantics the projection gives);
+- the well-formedness of the header's Type arguments.
+
+A relation that only a conformance brought by an argument needs is none of them; one that the declaration of a Type in an argument states, or publishes for its own slots ([§15.3.2](15-ownership-and-lifetime-analysis.md#1532-type-schemas-and-storage)), is one. The header's own Types add none: what they need must follow from the premises there, those of the declarations around the header included.
+
+**A premise that each call proves.** What a parameter or the result needs by a layer or an argument that the original has at the same position, as `ref{h}/T.(Source).Item`, each call proves, whatever the projection resolves to. It is a premise for the Types of the parameters and the result and for the body, but for no conformance that an argument needs.
+
+**Overrides.** Override headers follow the same discipline, except that they may also write Origin clauses ([§6.4.1](06-declarations-and-containers.md#641-declarations)). For an override, the original is read through the base path of the derived struct: where it names a slot of its struct or of an enclosing Type, or has a Type parameter of one, the override writes the Origins that the path gives there, `static` and intersections included. The names of these slots in the base are not in scope, and where a slot of the derived struct has the name of an inherited Origin, the override omits that slot.
 
 ```kimi
 contract Kept
@@ -1403,6 +1474,21 @@ struct Latest {origin old, origin new}
 func stop<T is Source>(s: uniq/T) -> () => ()
 specialize func stop<Latest>(s: uniq/Latest) -> () => s.done = true
                                                      // Error without that line, whatever the body does.
+```
+
+```kimi
+open struct Greeter
+    public init() => ()
+    public virtual func choose(self: objref/Self, name: ref/string) -> ref{name}/string => name
+
+struct Echo : Greeter
+    public init() : base() => ()
+    override func choose(self: objref/Self, name: ref/string) -> ref/string => name   // Valid: the omission stands for {name}, not for {self}.
+
+// View is that of the first example.
+func show<T>(x: T) -> i32 => 0
+specialize func show<View>(x: View) -> i32 => x.item@follow             // Valid: each call supplies the Origin.
+// specialize func show<View{static}>(x: View) -> i32 => x.item@follow  // Error: an Origin written in a Type argument.
 ```
 
 ### 8.13.3. Selection

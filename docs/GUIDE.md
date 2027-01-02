@@ -5,7 +5,7 @@ section 11 alone is no excerpt: it tells a person how an AI agent works with `ki
 SPEC and its chapters control language meaning; STYLE controls conventions only. This guide adds no rules.
 Examples are independent fragments. Follow the links for omitted details. Check [LIBRARY.md](LIBRARY.md) for APIs
 and [STATUS.md](STATUS.md) for compiler support. A specification rule is not a claim of implementation.
-Source revision: SPEC at `b93e11129` (2027-01-02).
+Source revision: SPEC at `407144379` (2027-01-02).
 
 ## 1. Source and programs
 
