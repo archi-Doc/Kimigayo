@@ -2857,20 +2857,44 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     p@follow = D.init(r: p.r@follow@uniq)
                 """));
 
-    // SPEC 8.15.2, 16.3.3, 15.6.6, 15.6 Holders (PLAN G1507): a Drop whose Type a case substitutes is judged in each case, also where view
-    // 0's destroys nothing (ref). The obj case destroys the object and the rc case's release may be final, U's erased destruction that may
-    // observe a Loan: the old v's at `=` is an exclusive use of *v.1 while c is live (reassignObjBad; `=` then ends that Loan, and c keeps
-    // x's, which no later operation meets), and v's at its end uses the whole holder v, which carries x's Loan (liveObjOk, rcLiveBad,
-    // optionObjLiveBad's Case payload). Under ref and uniq no case's destruction observes (reassignUniqOk). Fail-before: the obj and rc
-    // views were never run.
+    // SPEC 8.15.2, 16.3.3, 15.6.6 (PLAN G1507): a Drop whose Type a case substitutes is judged in each case, also where view 0's destroys nothing (ref). The obj
+    // case destroys the object and the rc case's release may be final, each a destruction that observes the handle's own Loans, x's: the old v's at `=`
+    // (reassignObjBad) and v's at its end (liveObjBad, rcLiveBad, optionObjLiveBad's Case payload). A borrow beside the
+    // handle is given to no `drop` (the Beside rows, PLAN G4331; U carries its own Origins alone). Under ref and uniq no case's destruction observes (reassignUniqOk).
+    // Fail-before: the obj and rc views were never run.
     [Fact]
     public void ADestructionACaseDecidesIsCheckedInEachCase()
         => Assert.Equal(
             [
-                "reassignObjBad: v = (w2@move, y@uniq)", "liveObjOk: x = 2", "rcLiveBad: x = 2", "optionObjLiveBad: x = 2",
+                "reassignObjBad: x = 2", "liveObjBad: x = 2", "rcLiveBad: x = 2", "optionObjLiveBad: x = 2",
             ],
             Problems("""
-                func reassignObjBad<s/U>(w: s/U, w2: s/U)
+                func made<s/U>(like: ref/(s/U), r: uniq/i32) -> s{r}/D{r}
+                    loop
+                        ()
+                func reassignObjBad<s/U>(w: s/U)
+                    s is ref or obj
+                    var x = 1
+                    var y = 2
+                    var v = (made(w@ref, x@uniq), 1)
+                    x = 2
+                    v = (made(w@ref, y@uniq), 2)
+                func liveObjBad<s/U>(w: s/U)
+                    s is ref or obj
+                    var x = 1
+                    let v = (made(w@ref, x@uniq), 1)
+                    x = 2
+                func rcLiveBad<s/U>(w: s/U)
+                    s is ref or rc
+                    var x = 1
+                    let v = (made(w@ref, x@uniq), 1)
+                    x = 2
+                func optionObjLiveBad<s/U>(w: s/U)
+                    s is ref or obj
+                    var x = 1
+                    let v = (Option.Some(made(w@ref, x@uniq)), 1)
+                    x = 2
+                func reassignBesideOk<s/U>(w: s/U, w2: s/U)
                     s is ref or obj
                     var x = 1
                     var y = 2
@@ -2886,17 +2910,17 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     let c = v.1@follow@ref
                     v = (w2@move, y@uniq)
                     _ = c@follow
-                func liveObjOk<s/U>(w: s/U)
+                func liveObjBesideOk<s/U>(w: s/U)
                     s is ref or obj
                     var x = 1
                     let v = (w@move, x@ref)
                     x = 2
-                func rcLiveBad<s/U>(w: s/U)
+                func rcLiveBesideOk<s/U>(w: s/U)
                     s is ref or rc
                     var x = 1
                     let v = (w@move, x@ref)
                     x = 2
-                func optionObjLiveBad<s/U>(w: Option<s/U>)
+                func optionObjLiveBesideOk<s/U>(w: Option<s/U>)
                     s is ref or obj
                     var x = 1
                     let v = (w@move, x@ref)
@@ -2964,9 +2988,8 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
     // iterator it lent is live conflicts in `hold<C>`, as in its twin over a Bin whose iterator's drop observes the source, while the twin
     // over Array<i32>, whose iterator observes nothing, is valid; and a borrow of an abstract call's temporary ends with its full
     // expression, so a later use errs, as in its twin over Array<i32>. hold<C>'s abstract iterator passes the guard (an abstract part may
-    // be an exclusive reference, the owner's Q1 (a), DECISIONS R4-M147), so its conflict is the Language problem its twin's is; its
-    // erased destruction (16.3.3, BU-47's `0 Content store 0`), composed as a uniq/Self call (R4-M150), may store past `it` into storage
-    // the body does not own what `it` carries, its own Loan after `it.next()`'s self-row (R4-M154), so `it`'s storage end errs too.
+    // be an exclusive reference, the owner's Q1 (a), DECISIONS R4-M147), so its conflict is the Language problem its twin's is, and the one
+    // record of hold<C> (until Q-1982, DECISIONS Q197, `it`'s storage end erred too).
     [Fact]
     public void AnAbstractDestructionOrTemporaryIsCheckedInItsDefinition()
     {
@@ -3013,7 +3036,7 @@ public sealed partial class MirBorrowsTest(ITestOutputHelper output)
                     inspect(r)
                 """);
         Assert.Equal(
-            ["hold: local = second@move", "hold: var it = local.iterate()", "holdBin: local = second@move", "keep: make()", "keepArray: make()"],
+            ["hold: local = second@move", "holdBin: local = second@move", "keep: make()", "keepArray: make()"],
             Problems(c, Analyze(c), [.. LoanCodes, DiagnosticCode.Unsupported_Kd]));
     }
 

@@ -26,7 +26,7 @@
 // positions, not with the paths; only layers that state no Origin are a position at each place. A list is whole or none: a Type past PositionLimit has
 // none, which PastPositionLimit says and every other member throws at. Rows are kept by the Type's dense id and formed once per positionsVersion,
 // so a warm pass allocates nothing. A Type kind without a row, and an Origin that a declaration
-// writes and its own Type does not have, throw (InternalInvariant): no position would lose a Loan. IsCalleeOrigin: which Origins of a callee's
+// writes and its own Type does not have, throw (InternalInvariant): no position would lose a Loan; a stored part without one throws where Binding is complete (Unplaced). IsCalleeOrigin: which Origins of a callee's
 // signature are no atoms of the calling body.
 // Must not: judge a relation, resolve an Origin at a use, read a body, or decide which positions a Loan is in. A hidden position is exclusive
 // whatever its Type's Owned proof says: a Type gives no scope to prove it in, and exclusive is the answer that only joins more.
@@ -132,6 +132,7 @@ public sealed partial class Binding
     private TypePositions?[] typePositions = []; // By BoundType.Id.
     private ulong[] held = []; // By BoundType.Id, of a Type without a place of its own: twice the version, and one more where it has a position.
     private int rowsFormed;
+    private string? unplaced; // The Bind's first stored part without a position (Unplaced).
 
     /// <summary>Gets the parts that the walks forming the lists have taken, a whole among its parts, and those of Grows; a list that is there already costs none.</summary>
     internal long PositionWork { get; private set; }
@@ -292,7 +293,7 @@ public sealed partial class Binding
                 // No position reads as one behind a raw layer: only a layer that states no Origin, and one that Binding left unbound, stands for none.
                 if (map.Starts[i] == map.Starts[i + 1] && this.Listed(stored).Positions[i] is { Joins: true, Origin: not { Kind: OriginKind.Unbound } } place)
                 {
-                    throw new InvalidOperationException($"`{place.Origin?.Name ?? place.Hidden!.ToString()}` of `{stored}` stands at no position of `{type}`, whose declaration stores `{written}` (InternalInvariant).");
+                    this.Unplaced($"`{place.Origin?.Name ?? place.Hidden!.ToString()}` of `{stored}` stands at no position of `{type}`, whose declaration stores `{written}` (InternalInvariant).");
                 }
             }
         }
@@ -383,6 +384,16 @@ public sealed partial class Binding
             : (slot & PositionLayers.BelowShared) != 0 ? kept | PositionLayers.BelowShared : slot;
     }
 
+    // SPEC 23.1.2, DECISIONS BU-102: a stored part without a position rests on a Binding failure, and no Loan is in it; in a complete compilation it throws, here or at the end of the Bind that read it (ComposeResult).
+    private void Unplaced(string part)
+    {
+        this.unplaced ??= part;
+        if (this.Result.IsComplete)
+        {
+            throw new InvalidOperationException(part);
+        }
+    }
+
     // The part of an instance that a Type which its declaration writes names: an own parameter, or the target of an own pair, or a projection that it keeps; -1 for none.
     private int ArgumentOf(in MappedInstance whole, BoundType? written)
     {
@@ -396,8 +407,6 @@ public sealed partial class Binding
                     return self.Components.Count + i;
                 }
             }
-
-            throw new InvalidOperationException($"`{self}` stores `{written}`, which its declaration does not keep (InternalInvariant).");
         }
 
         var index = self.Components.Count - 1;
@@ -892,6 +901,12 @@ public sealed partial class Binding
 
         this.PairingWork++;
         var argument = this.ArgumentOf(whole, written);
+        if (argument < 0 && written.Kind == BoundTypeKind.AssociatedProjection && this.keptReady && !this.Grows(whole.Type))
+        {
+            this.Unplaced($"`{whole.Self}` stores `{written}`, which its declaration does not keep (InternalInvariant).");
+            return;
+        }
+
         if ((argument < 0 || this.PartOf(whole.Type, argument).IsPairLayer) &&
             TryPairLayer(written, out var pair, out var target) && this.FilledAt(whole, pair, out var outer) is { } filled)
         {

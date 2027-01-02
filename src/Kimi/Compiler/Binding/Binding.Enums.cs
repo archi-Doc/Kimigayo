@@ -233,34 +233,31 @@ public sealed partial class Binding
     }
 
     // SPEC 9.7.2, 10.8.1, 15.4.4: the name of a construction, a structure's or a Case's enum, has the constructed Type `type`, whatever part of it the
-    // name writes: a part that it leaves out is open or the declaration's own parameter until then. A segment that encloses it has its part of that Type;
-    // one before a base clause keeps its open slot (temporary: PLAN G3752). A projection stands for a Type of its own (SPEC 8.5.2), which may be
-    // nested in another Type of the container that the segment before it names: that segment stays as it is formed.
+    // name writes: a part that it leaves out is open or the declaration's own parameter until then. A segment that encloses it has its part of that Type (EnclosingSegment).
     // Where a Type argument of it still holds an Origin with no value, the Constraints of the name are judged as it is written, before it is completed
     // (temporary: PLAN G2771, until that Origin has its value).
     private void CompleteConstructionName(Koto name, BoundType type)
     {
-        while (HirTables.TypeOf(name) is not null)
+        if (HirTables.TypeOf(name) is null)
         {
-            for (var i = 0; i < type.Components.Count; i++)
-            {
-                if (this.HoldsInferenceAtom(type.Components[i]))
-                {
-                    this.JudgeOccurrence(name, this.capabilityMode); // Its limit reads the slots that the name leaves out (InfersConditionOrigin).
-                    break;
-                }
-            }
-
-            Complete(name, type);
-            this.CompleteLevels(name, type);
-            if (ContainerPath(name) is not MemberAccessKoto { Left: { } qualifier } path || HirTables.LookupOf(path) == PathEnd.Projection || HirTables.TypeOf(qualifier) is not { } outer ||
-                type.Symbol?.Declaration is not DeclarationContainerKoto declaration || !ReferenceEquals(outer.Symbol?.Declaration, declaration.Parent))
-            {
-                return;
-            }
-
-            (name, type) = (qualifier, this.WithOrigins(outer, outer.Origin, ((BoundOrigin[])type.OriginArguments).AsSpan(declaration.OriginNames.Count)));
+            return;
         }
+
+        for (var i = 0; i < type.Components.Count; i++)
+        {
+            if (this.HoldsInferenceAtom(type.Components[i]))
+            {
+                this.JudgeOccurrence(name, this.capabilityMode); // Its limit reads the slots that the name leaves out (InfersConditionOrigin).
+                break;
+            }
+        }
+
+        if (this.EnclosingSegment(name, type) is var (segment, part))
+        {
+            this.CompleteConstructionName(segment, part);
+        }
+
+        this.CompleteLevels(name, Complete(name, type));
     }
 
     private BindingSymbol? InferredCase(SyntaxFormKoto reference, BindingScope scope, BoundType? expected)
@@ -400,7 +397,9 @@ public sealed partial class Binding
             return true;
         }
 
-        if (ExpectedConstructionOrigins(expected, enumeration.Owner) is not { } supplied || expected.Components.Count < slots)
+        // SPEC 10.8.1, 6.5.2: only an owner Type of the declaration supplies, by direct structural match (never by inverting a borrow, object creation,
+        // upcast, conversion or associated projection).
+        if (expected.Semantics != SemanticsKind.Owner || !ReferenceEquals(expected.Symbol, enumeration.Owner) || expected.Components.Count < slots)
         {
             return false;
         }
@@ -413,9 +412,9 @@ public sealed partial class Binding
             }
         }
 
-        for (var i = 0; i < Math.Min(HirTables.Symbol(declaration)!.Schema!.Origins.Count, supplied.Count); i++)
+        for (var i = 0; i < Math.Min(HirTables.Symbol(declaration)!.Schema!.Origins.Count, expected.OriginArguments.Count); i++)
         {
-            origins[i] ??= supplied[i];
+            origins[i] ??= expected.OriginArguments[i];
         }
 
         return true;
@@ -906,7 +905,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.4 step 3, 10.8 (PLAN G2242): what the enum's formation needs beside its clauses, its rows and the conditions of the conformances
-    // that it uses as evidence, shortens the construction's own Origins, as a struct's does (JoinOwnerBounds); one on a Type parameter's
+    // that it uses as evidence, shortens the construction's own Origins, as a struct's does (AddResultBounds); one on a Type parameter's
     // Origins bounds none (O-831 (B)). The construction owes the same list (FormOwnClauses).
     private void CollectFormationBounds(OriginInference inference, InvocationKoto call, in CallSubstitution pairs)
     {

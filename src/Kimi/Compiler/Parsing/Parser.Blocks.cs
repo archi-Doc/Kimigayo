@@ -88,12 +88,15 @@ public static partial class Parser
     {
         var excluding = reader.ExcludingMarker;
         var outer = reader.ListMarkers;
+        var inDirective = reader.InDirective;
         reader.ExcludingMarker = null;
         reader.ListMarkers = null;
+        reader.InDirective = false;
         var end = ParseItems(ref reader, ref list);
         markers = reader.ListMarkers;
         reader.ExcludingMarker = excluding;
         reader.ListMarkers = outer;
+        reader.InDirective = inDirective;
         return end;
     }
 
@@ -204,6 +207,8 @@ public static partial class Parser
     private static void ParseDirectiveOrItem<TList>(ref TokenReader reader, ref TList list)
         where TList : IItemList, allows ref struct
     {
+        var outer = reader.InDirective;
+        reader.InDirective = true;
         if (IsCompileTimeSwitchStart(ref reader))
         {
             var arms = CompileTimeSwitchArms.Begin(ref reader);
@@ -233,19 +238,19 @@ public static partial class Parser
             {
                 list.AddMarker(ref reader, unselected);
             }
-
-            return;
         }
-
-        if (reader.HasCompileTimeIfPrefix && reader.CurrentTokenKind == TokenKind.StartBlock)
+        else if (reader.HasCompileTimeIfPrefix && reader.CurrentTokenKind == TokenKind.StartBlock)
         {
             RejectDirectiveBlockAttributes(ref reader);
             reader.Advance(); // StartBlock
             ParseItems(ref reader, ref list);
-            return;
+        }
+        else
+        {
+            list.ParseItem(ref reader);
         }
 
-        list.ParseItem(ref reader);
+        reader.InDirective = outer;
     }
 
     /// <summary>The items of an executable body (SPEC F.10.1): excluded syntax extends its Constraint prefix and goes to its directive's marker.</summary>
@@ -310,13 +315,12 @@ public static partial class Parser
         // decided at its `is` by its shape (IsAssociatedTypeReference), so the one parse of the shared prefix serves both readings.
         var body = function is not null || state.OriginOwner is PropertyAccessorKoto;
         var rooted = body && IsRootedInGenericParameter(ref reader, function);
-        if (body && (HasSimpleConstraintSubject(ref reader) || (reader.CurrentTokenKind.IsPrimitiveType() && reader.PeekKind(1) == TokenKind.Is)) &&
-            (!state.SeenExecutableItem || rooted))
+        if (body && (!state.SeenExecutableItem || rooted) &&
+            (HasSimpleConstraintSubject(ref reader) || (reader.CurrentTokenKind.IsPrimitiveType() && reader.PeekKind(1) == TokenKind.Is) || IsOpenConstraint(ref reader)))
         {
             ReportPendingAttributes(ref reader);
             RejectAccessWord(ref reader);
-            JudgeConstraintPlace(ref reader, state, function, reader.CurrentTokenRange);
-            AddBodyConstraint(ref reader, function, ParseTypeConstraint(ref reader));
+            AddBodyConstraint(ref reader, state, reader.CurrentTokenRange, ParseTypeConstraint(ref reader));
             return;
         }
 
@@ -336,8 +340,7 @@ public static partial class Parser
             if (KindAfterOrigins(ref reader, 0) == TokenKind.Is && (!state.SeenExecutableItem || rooted) && IsAssociatedTypeReference(operand))
             {
                 var subject = ParseTypeOrigin(ref reader, operand); // AssociatedTypeReference := .. OriginBraces? (SPEC F.6.2).
-                JudgeConstraintPlace(ref reader, state, function, start);
-                AddBodyConstraint(ref reader, function, FinishConstraint(ref reader, subject, lastError, finishLine: true));
+                AddBodyConstraint(ref reader, state, start, FinishConstraint(ref reader, subject, lastError));
                 return;
             }
 
@@ -381,19 +384,18 @@ public static partial class Parser
         }
     }
 
-    // SPEC 7.5: a Constraint after the leading region, or in a destructor's or an accessor's body, which takes none, is misplaced.
-    private static void JudgeConstraintPlace(ref TokenReader reader, in ExecutableItemState state, FunctionKoto? function, SourceSpan subject)
+    // SPEC 7.5: a Constraint after the leading region, or in a destructor's or an accessor's body, which takes none, is misplaced; one that
+    // belongs on a slot has that record alone. The prefix stays a Constraint of the function, a misplaced one too: it is well formed, and its
+    // place has its record, so the body and every call read it as one that stands in front. Excluded syntax's is its directive's marker's (SPEC 19.4).
+    private static void AddBodyConstraint(ref TokenReader reader, in ExecutableItemState state, SourceSpan start, IsKoto constraint)
     {
+        var function = state.Function;
+        EndConstraint(ref reader, constraint, reader.InDirective ? null : function?.GenericArguments);
         if (state.SeenExecutableItem || function is not { IsDestructor: false })
         {
-            reader.Unexpected(SyntaxForm.ConstraintPrefix, subject);
+            reader.Unexpected(SyntaxForm.ConstraintPrefix, start);
         }
-    }
 
-    // The prefix stays a Constraint of the function (SPEC 7.5), a misplaced one too: it is well formed, and its place has its record, so the
-    // body and every call read it as one that stands in front. Excluded syntax's is its directive's marker's (SPEC 19.4).
-    private static void AddBodyConstraint(ref TokenReader reader, FunctionKoto? function, IsKoto constraint)
-    {
         if (function is not { IsDestructor: false })
         {
             return;

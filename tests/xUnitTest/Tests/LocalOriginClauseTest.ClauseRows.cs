@@ -38,7 +38,7 @@ public partial class LocalOriginClauseTest
 
         // G2014: a nested Type owes its containers' clauses (NextClause), at its construction as at a call (d5-run, as the flat Type does on
         // dev), to a Closure's body that assumes them (inner-a) and through a method's result (r7-launder); c2-let: the construction's
-        // solve takes them as bounds too (JoinOwnerBounds), accepted on dev and lost without it. The owner's O-835 (A) (SPEC 15.3.6): Ct's
+        // solve takes them as bounds too (AddResultBounds), accepted on dev and lost without it. The owner's O-835 (A) (SPEC 15.3.6): Ct's
         // clause makes the construction's slot `static`, so d5-run-i's record is the argument's fit (UnprovenOriginRelation_Kd), no longer
         // the formation proof's UnprovenConstraint_Kd at the call, and it relates the clause (CallFitRow).
         { "d5-run-i", "struct Ct {origin a}\n    a outlives static\n    public struct In\n        public let y: ref{a}/i32\n        public init(y: ref{a}/i32) => self.y = y\n        public func conv(self: ref/Self, q: ref{a}/i32) -> ref{static}/i32 => q\nfunc f(x: ref/i32) -> ref{static}/i32 => Ct.In.init(y: x).conv(x)\nfunc g() -> ref{static}/i32\n    let n: i32 = 7\n    return f(n@ref)\n", "UnprovenOriginRelation_Kd: func f(x: ref/i32) -> ref{static}/i32 => Ct.In.init(y: x).conv(x)" },
@@ -105,12 +105,12 @@ public partial class LocalOriginClauseTest
     public void AClauseOverAMeetFixesItsSlotsAlone()
         => Assert.Equal(["UnprovenOriginRelation_Kd: (D{origin r}, Option<Over{a: r and y, b: static}>)"], ClauseRecords("let d: (D{origin r}, Option<Over{a: r and y, b: static}>) = (D.init((*p)@ref), .None)\n        need(d.0)\n"));
 
-    // PLAN G2121: the fixed slot needs no candidate, so a local input with a lower bound alone is Owned by the condition, and only by it.
+    // PLAN G2121: the fixed slot needs no candidate, so an Origin that a Function Type names in an input, with a lower bound alone, is Owned by the condition, and only by it.
     [Theory]
     [InlineData("t", "")]
     [InlineData("y", "UnprovenConstraint_Kd: need(v@move)")]
     public void AClauseFixesASlotThatHasALowerBoundAlone(string end, string records)
-        => Assert.Equal(records.Length == 0 ? [] : [records], ClauseRecords($"var g: (Option<(D{{origin k}}) -> i32>, Option<Over{{a: k, b: {end}}}>) = (.None, .None)\n        var v: Option<ref{{k}}/i32> = .None\n        need(v@move)\n"));
+        => Assert.Equal(records.Length == 0 ? [] : [records], ClauseRecords($"var g: (Option<(D{{k}}) -> i32>, Option<Over{{a: origin k, b: {end}}}>) = (.None, .None)\n        var v: Option<ref{{k}}/i32> = .None\n        need(v@move)\n"));
 
     private const string CarriesTheEnd = "        let h = func [c, p] () -> ()\n            unsafe\n                let b = c.p\n                let d: (D{origin r}, Option<Over{a: r, b: c.s}>) = (D.init((*p)@ref), .None)\n                need(d@move)\n";
 

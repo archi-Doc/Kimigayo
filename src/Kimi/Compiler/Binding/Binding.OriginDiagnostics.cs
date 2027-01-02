@@ -5,7 +5,7 @@
 // - Responsibility: the records of a per-call slot (ReportPerCallSlot), a per-call Origin (ReportPerCallOrigin), an undeclared
 //   storage Origin name (ReportUndeclaredStorageOrigin over Binding.Storage's StorageType, TypeNameSpan), a result that must write its
 //   Origin (ReportUnwrittenOrigin), an absent slot (ReportAbsentSlot), a name barred to a named nested function (ReportBarredOrigin) and a
-//   Name of a callable's header (ReportHeaderName, with its repair, WithoutHeaderName), each a ReportProblem row; the omitted-result Note
+//   Name that a signature declares (ReportHeaderName, with its repair, WithoutHeaderName or IntoHeader), each a ReportProblem row; the omitted-result Note
 //   (OmittedResultNote); an Origin relation record's end displays (OriginDisplay, OriginWords, PlaceName, SlotProjection, OriginIncludes), the atom that
 //   supplied a row's record's end (RowSupplier) and the Borrow that supplies an end (BorrowSource, LocalBorrow), which the records of
 //   Binding.Diagnostics.cs and A5's through the publication's Relation row show and relate.
@@ -53,7 +53,8 @@ public sealed partial class Binding
             : origin.Occurrence is null && origin.InputIndex < InputCount(binder) && InputName(binder, origin.InputIndex) is { Length: > 0 } name ? name : null;
 
     // SPEC 15.2.1: the omitted slot `slot` of an input's Type, written directly or under one borrow layer, is the projection
-    // `p.slot`, a named function's as an anonymous one's and a Function Type's (SPEC 15.4.2); any other omitted slot has no name.
+    // `p.slot`, a named function's as an anonymous one's and a Function Type's (SPEC 15.4.2); one of a specialization's Type argument, which no
+    // input need show (SPEC 8.13.2), is shown as one of its Type; any other omitted slot has no name.
     private static string? SlotProjection(Koto occurrence, int slot)
     {
         var owner = occurrence.Parent;
@@ -75,7 +76,7 @@ public sealed partial class Binding
             }
         }
 
-        return null;
+        return SpecializedBy(occurrence) is null ? null : HirTables.TypeOf(occurrence)!.Symbol!.Name + "." + slots[slot].Name;
     }
 
     // SPEC 15.1.6, 23.1: the Subject whose in-place Borrow is a Subject Place's region (AcquireSubject, a match's, a named term's or a
@@ -143,7 +144,7 @@ public sealed partial class Binding
         // A line that ends with an opening parenthesis, as the unparser writes one around a body, says nothing alone: the next one is joined to it.
         static DiagnosticOrigin Words(string kind, Koto syntax)
         {
-            var lines = syntax.ToString()!.ReplaceLineEndings("\n").Split('\n'); // A literal keeps the source's own line ends.
+            var lines = (syntax is GenericParameterKoto slot ? slot.DisplayName : syntax.ToString()!).ReplaceLineEndings("\n").Split('\n'); // A literal keeps the source's own line ends.
             var (text, next) = (lines[0], 1);
             for (; next < lines.Length && text.EndsWith('('); next++)
             {
@@ -328,6 +329,45 @@ public sealed partial class Binding
         return name.Span.End;
     }
 
+    // SPEC 23.1.3, 15.3.4: a Name declared in the braces of an input or a result, moved into the header of its callable (SignatureAround), which may have it already: the
+    // Origin and each use of it stay. Where an input's Name or an omission says it too, the header's own record follows, with its repair. None in a Function Type outside
+    // every callable's signature, where no header keeps the meaning, and where a comment stands between `origin` and the Name.
+    private static DiagnosticRepairFact[]? IntoHeader(DiagnosticCollection store, IdentifierNameKoto name)
+    {
+        var (place, entries) = ((TypeSemanticsKoto)name.Parent!, ((TypeSemanticsKoto)name.Parent!).OriginEntries!);
+        var start = entries.Items[EntryOf(entries, name)].Span.Start;
+        if (name.CodeContext.SourceDocument is not { SourceText: var source } document || SignatureAround(place) is not { } signature || source.AsSpan(start, name.Span.Start - start).Contains('/'))
+        {
+            return null;
+        }
+
+        var (from, end, word) = (place.Span.Start, Math.Max(place.Span.End, place.BorrowOriginSpan.End), source.LastIndexOf("origin", name.Span.Start, StringComparison.Ordinal));
+        List<DiagnosticEditFact> edits = [store.Edit(SourceSpan.FromBounds(word, name.Span.Start), string.Empty, document)];
+        if (HeaderOf(signature) is not { } header)
+        {
+            if (InputsStart(signature, source) is not (> 0 and var at))
+            {
+                return null;
+            }
+
+            edits.Add(store.Edit(new(at, 0), $"{(char.IsWhiteSpace(source[at - 1]) ? string.Empty : " ")}{{origin {name.IdentifierName}}} ", document));
+        }
+        else if (HeaderName(header, name.IdentifierName) is null)
+        {
+            edits.Add(store.Edit(new(header.Items[^1].Span.End, 0), $", origin {name.IdentifierName}", document));
+        }
+
+        return [new(RepairKind.ReplaceToken, [source[from..end], source[from..word] + source[name.Span.Start..end]], [.. edits], RepairConditionSet.None)];
+    }
+
+    // Where the inputs of a callable without a header begin, or -1 where a comment may stand between them and the first Type.
+    private static int InputsStart(Koto signature, string source)
+    {
+        var first = Enumerable.Range(0, InputCount(signature)).Select(i => InputType(signature, i)).FirstOrDefault(static x => x is not null) ?? ResultType(signature)!;
+        var at = source.LastIndexOf('(', first.Span.Start - 1);
+        return at < 0 || source.AsSpan(at, first.Span.Start - at).Contains('/') ? -1 : at;
+    }
+
     // SPEC 15.3.4: a name in a named nested function whose candidate is a local's or a Closure's (FindOriginCandidate's record: role 2 or 3), with
     // the declaration it finds related, at its part where the record has a Span fact.
     private void ReportBarredOrigin(Koto use, DiagnosticCollection? store, int index, in BindingProblem problem, ProblemFact found)
@@ -342,7 +382,7 @@ public sealed partial class Binding
             relatedSpans: [("declaration", at, this.LocatedPart(index) ?? DuplicateSpan(at), null)]);
     }
 
-    // SPEC 15.3.4, 8.13.2: a Name of a callable's Origin header that its signature does not need or may not declare (HeaderFault), with the one place in
+    // SPEC 15.3.4, 8.13.2: a Name of a callable's Origin header that its signature does not need or may not declare there (HeaderFault), with the one place in
     // the inputs that says the same related. An input of a Function Type may have no Name yet (`input` is empty).
     private void ReportHeaderName(IdentifierNameKoto name, DiagnosticCollection? store, int index, in BindingProblem problem, HeaderFault fault)
     {
@@ -356,8 +396,11 @@ public sealed partial class Binding
             HeaderFault.Named => $"the Name {input} says this Origin: {{{said}}}",
             HeaderFault.Omitted => "an omitted Origin is new for each call too",
             HeaderFault.Inherited => "the original declares the Origins",
+            HeaderFault.Misplaced => "a signature declares its Origins in the header before its inputs",
             _ => throw new InvalidOperationException("A header's Name has no fault (InternalInvariant)."),
         };
+        var repairs = store is null || (fault == HeaderFault.Named && input.Length == 0) ? null
+            : fault == HeaderFault.Misplaced ? IntoHeader(store, name) : place is null ? null : this.WithoutHeaderName(store, name, place, input, said);
         name.ReportIn(
             store,
             problem.Requirement,
@@ -365,7 +408,7 @@ public sealed partial class Binding
             evidence: [reason],
             condition: problem.Condition,
             relatedSpans: place is null ? null : [("origin", place, place.BorrowOriginSpan, null)],
-            repairs: store is null || place is null || (fault == HeaderFault.Named && input.Length == 0) ? null : this.WithoutHeaderName(store, name, place, input, said));
+            repairs: repairs);
     }
 
     // SPEC 23.1.3, 15.3.4: the one text that says the same without a header's Name: the input omits the Origin at `place`, and each other use is `said`.

@@ -14,7 +14,7 @@ public class ConstraintBindingTest
     // Declarations a row adds after S: a nested generic B, and Containers with an Origin header for a qualifier with Origin braces.
     private const string BoundSubjects = "struct A\n    public struct B<U>\n        public struct C\n            Self is K\n            public init() => ()\nstruct Outer<T> {origin a}\n    public struct Cell\n        Self is K\n        public init() => ()\nstruct Plain {origin a}\n    public struct Cell\n        Self is K\n        public init() => ()\nstruct DO<T> {origin a}\n    Self is HasItem\n    associate HasItem.Item is T\n    public init() => ()\n";
 
-    private const string SlotContracts = "contract Source\n    associate Item\ncontract Other\n    associate Item\ncontract A<K>\n    associate Y\ncontract B<K>\n    associate X\ncontract Keeper<K>\nstruct Cell<K>\n    K is Copy\n    public init() => ()\n";
+    private const string SlotContracts = "contract Source\n    associate Item\ncontract Other\n    associate Item\ncontract A<K>\n    associate Y\ncontract B<K>\n    associate X\ncontract Keeper<K>\nstruct Cell<K is Copy>\n    public init() => ()\n";
 
     private const string LateClause = """
         contract Z
@@ -173,7 +173,8 @@ public class ConstraintBindingTest
     private const string PutGet = Put + "contract Get<T>\n    func get<U is T>(self: ref/Self, u: U) -> T\n";
     private const string Run = "group M\n    public func run";
 
-    // SPEC 8.2.1: a clause on its slot is the Constraint that it is in the body, record by record. `slots` is the header's list, `names` the bare one.
+    // SPEC 8.2.1: a clause in the body is misplaced, one record each, and is still the Constraint that it is on its slot, record by record. `slots` is the
+    // header's list, `names` the bare one.
     [Theory]
     [InlineData("T is Source and Keeper<T.Item>", "T", "T is Source;T is Keeper<T.Item>", "")]
     [InlineData("T is Keeper<T.Item> and Source", "T", "T is Keeper<T.Item>;T is Source", "")]
@@ -189,10 +190,12 @@ public class ConstraintBindingTest
     [InlineData("T is Source and Other and Keeper<T.Item>", "T", "T is Source;T is Other;T is Keeper<T.Item>", "AmbiguousBinding_Kd")]
     [InlineData("T is A<T.X> and B<T.Y>", "T", "T is A<T.X>;T is B<T.Y>", "UnresolvedBinding_Kd UnresolvedBinding_Kd")]
     [InlineData("T is Equatable and Copy", "T", "T is Equatable;T is Copy", "NoApplicableOverload_Kd", "func use(s: ref/string, i: ref/i32) -> i32 => f(s, i) + f(i, i)\n")]
-    public void AClauseOnItsSlotSaysWhatItSaysInTheBody(string slots, string names, string clauses, string codes, string use = "")
+    public void AClauseInTheBodyIsMisplacedAndSaysWhatItSaysOnItsSlot(string slots, string names, string clauses, string codes, string use = "")
     {
         var onSlots = Check($"func f<{slots}>(x: ref/T, o: ref/i32) -> i32 => 1\n");
-        Assert.Equal(Check($"func f<{names}>(x: ref/T, o: ref/i32) -> i32\n    {clauses.Replace(";", "\n    ")}\n    return 1\n"), onSlots);
+        var inBody = Check($"func f<{names}>(x: ref/T, o: ref/i32) -> i32\n    {clauses.Replace(";", "\n    ")}\n    return 1\n").Split(' ');
+        Assert.Equal(clauses.Split(';').Length, inBody.Count(static x => x == "MisplacedSyntax_Kd"));
+        Assert.Equal(onSlots, string.Join(' ', inBody.Where(static x => x != "MisplacedSyntax_Kd")));
         Assert.Equal(codes, onSlots);
 
         string Check(string function) => string.Join(' ', DiagnosticCorpus.Check(SlotContracts + function + use + "public func main() => Console.writeLine(\"ok\")\n").Diagnostics.Select(static x => x.Code));

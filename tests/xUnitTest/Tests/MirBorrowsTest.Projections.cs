@@ -17,6 +17,17 @@ public sealed partial class MirBorrowsTest
 
     private const string Kinds = "    self.kind = kind@move\n        ";
 
+    private const string PartTaken = "public func main()\n    let fallback = \"none \\(1)\"\n    var shown = fallback@ref\n    var lines = [fallback@ref]\n    let part = start(lines.slice(), shown@uniq).item.part@move\n" +
+        "    lines = [fallback@ref]\n    take(part@move)\n    Console.writeLine(shown)\n";
+
+    private const string PartStart = "func start {origin w} (lines: Slice<ref{w}/string>, item: uniq/ref{w}/string) -> ";
+
+    private const string PartDesk = "struct Desk<T~ is Sub~, S is Sub>\n    let other: Option<S.(Sub).Part> = .None\n    public let item: Wrap<T>\n    public init(item: Wrap<T>) => self.item = item@move\n";
+
+    private const string PartMade = PartStart + "Desk<MARK, Note> => Desk<MARK, Note>.init(Wrap<MARK>.init(item))\n";
+
+    private const string RunHandler = "Console.writeLine(\"\\(handler.run(more@ref))\")";
+
     // `Fill` shows `w` behind a Slice alone, and `Desk` stores an exclusive reference to a `ref{w}`, in a Field of its own, in a nested declaration, in an Option or
     // in a payload: `given` ends while `shown`, which is read later, may hold it (6:9). The twin reads `shown` before that.
     [Theory]
@@ -395,6 +406,158 @@ public sealed partial class MirBorrowsTest
             """;
         Assert.Equal("5:9", Cells(Main("do", "    ")));
         Assert.Equal(string.Empty, Cells(Main("()", string.Empty)));
+    }
+
+    // SPEC 23.1.2 (PLAN G4357; DECISIONS BU-102): what stands between two `~` is forgotten, in the declaration that stores the part, in one that it stores, around it or in none of them (`Box`). The part that it then has nothing for is in
+    // no Loan: the record stands, with the one that is independent of it (11:13), and no other. Fail-before: an exception beside the record, or in its place where a Closure's body reads the part, and at the second row a false conflict (6:5).
+    [Theory]
+    [InlineData(PartTaken, PartDesk + PartMade, "31:12 UC; 31:22 UC; 32:23 UC", "")]
+    [InlineData(PartTaken, "struct Desk<T~ is Sub~>\n    public let item: Wrap<T>\n    public init(item: Wrap<T>) => self.item = item@move\n" + PartStart + "Desk<MARK> => Desk<MARK>.init(Wrap<MARK>.init(item))\n", "30:12 UC; 30:22 UC; 31:23 UC", "")]
+    [InlineData(PartTaken, "open struct Tray<Q is Sub>\n    public let item: Wrap<Q>\n    public init(item: Wrap<Q>) => self.item = item@move\nstruct Desk<T~ is Sub~, S is Sub>: Tray<T>\n    let other: Option<S.(Sub).Part> = .None\n    public init(item: Wrap<T>): base(item@move) => ()\n" + PartMade, "32:27 UC; 34:33 UC", "")]
+    [InlineData(PartTaken, "struct Pack<X~ is Sub~>\n    public let part: X.(Sub).Part\n    public init(part: X.(Sub).Part) => self.part = part@move\nstruct Desk<T~ is Sub~, S is Sub>\n    let other: Option<S.(Sub).Part> = .None\n    public let item: Pack<T>\n    public init(item: Pack<T>) => self.item = item@move\n" + PartStart + "Desk<MARK, Note> => Desk<MARK, Note>.init(Pack<MARK>.init(item))\n", "30:22 UC; 31:23 UC", "")]
+    [InlineData(PartTaken, "struct Hall<T~ is Sub~, S is Sub>\n    public struct Desk\n        let other: Option<S.(Sub).Part> = .None\n        public let item: Wrap<T>\n        public init(item: Wrap<T>) => self.item = item@move\n" + PartStart + "Hall<MARK, Note>.Desk => Hall<MARK, Note>.Desk.init(Wrap<MARK>.init(item))\n", "32:16 UC; 32:26 UC; 33:27 UC", "")]
+    [InlineData(PartTaken, "contract Answers<A>\n    associate Reply\nstruct Last<Q is Answers<i32>>\n    public let part: Q.(Answers<i32>).Reply\nstruct Box<E, F>\n    Self is Answers<E>\n~    associate Answers<E>.Reply is F\n~struct Desk<T is i32, U, S is Sub>\n    let other: Option<S.(Sub).Part> = .None\n    public let item: Last<Box<T, U>>\n" + PartStart + "Desk<i32, uniq{item}/ref{w}/string, Note> => $abort(\"none\")\n", "34:5 AssociatedTypeInferenceFailed_Kd", "")]
+    [InlineData(PartTaken + "    var n = 1\n    let r = n@uniq\n    let q = n\n    r@follow = q\n", PartDesk + PartMade, "11:13; 35:12 UC; 35:22 UC; 36:23 UC", "11:13")]
+    [InlineData("public func main()\n    let desk = Desk<Stamp>.init(Wrap<Stamp>.init(.None))\n    match desk.item.part\n        .Some(let one) => Console.writeLine(one)\n        .None => ()\n", "struct Desk<T~ is Sub~>\n    public let item: Wrap<T>\n    public init(item: Wrap<T>) => self.item = item@move\n", "27:12 UC; 27:22 UC; 28:23 UC", "")]
+    [InlineData("public func main()\n    let one = \"one \\(1)\"\n    let desk = run(one@ref, one@ref)\n    Console.writeLine(desk.item.part)\n", PartDesk + "func run(p: ref/string, q: ref/string) -> Desk<PIN, Note>\n    let count = 3\n    let build: (p: ref/string, q: ref/string) -> Desk<PIN, Note> = func [count] (p: ref/string, q: ref/string) -> Desk<PIN, Note> => Desk<PIN, Note>.init(Wrap<PIN>.init(q))\n    return build(p, q)\n", "27:12 UC; 27:22 UC; 28:23 UC", "")]
+    public void APartThatAFailedDeclarationHasNothingForIsInNoLoan(string main, string declarations, string forgotten, string whole)
+    {
+        var parts = (main + $$"""
+            func take<T>(value: T) => ()
+            contract Sub
+                associate Part
+            struct Wrap<X is Sub>
+                public let part: X.(Sub).Part
+                public init(part: X.(Sub).Part) => self.part = part@move
+            struct Note
+                Self is Sub
+                associate Sub.Part is i32
+            struct Mark {origin a, origin w, origin d}
+                Self is Sub
+                associate Sub.Part is uniq{a}/ref{w}/string
+                let earlier: Slice<ref{w}/string>{d}
+            struct Pin {origin a, origin b}
+                Self is Sub
+                associate Sub.Part is ref{a}/string
+                let lines: (ref{a}/string, ref{b}/string)
+            struct Stamp
+                Self is Sub
+                associate Sub.Part is Option<ref{static}/string>
+            {{declarations}}
+            """).Replace("MARK", "Mark{a: item, w: w, d: lines.source}", StringComparison.Ordinal).Replace("PIN", "Pin{a: p and q, b: p}", StringComparison.Ordinal).Split('~');
+        Assert.Equal(forgotten, Cells(string.Concat(parts.Where(static (_, i) => i % 2 == 0))).Replace("UnprovenConstraint_Kd", "UC", StringComparison.Ordinal));
+        Assert.Equal(whole, Cells(string.Concat(parts)));
+    }
+
+    // SPEC 15.6 (PLAN G4406): a `Handler<X>` names X in the signature of its callable alone, so a button that stores one of its source's events carries no Loan by it: `word` is written while the
+    // handler is used. What the button stores beside it, an event of another source or the source, is lent (6:5); in the twin it is read before. Fail-before: an exception where the button keeps another projection.
+    [Theory]
+    [InlineData(false, "<S is Source>", "HANDLER", "", "Button<KEYS>", "GIVEN", "let handler = button.handler@move", RunHandler, "")]
+    [InlineData(false, "<S is Source, N is Source>", "HANDLER", "N.(Source).Event", "Button<KEYS, Mouse>", "GIVEN, 1", "let handler = button.handler@move", RunHandler, "")]
+    [InlineData(false, "<S is Source>", "Array<HANDLER>", "", "Button<KEYS>", "[GIVEN]", "var handlers = button.handler@move", "match handlers.pop()\n        .Some(let handler) => " + RunHandler + "\n        .None => ()", "")]
+    [InlineData(true, "<S is Source>", "HANDLER", "", "Button<KEYS>", "GIVEN", "let handler = button.handler@move", RunHandler, "")]
+    [InlineData(true, "<S is Source, N is Source>", "HANDLER", "N.(Source).Event", "Button<KEYS, Mouse>", "GIVEN, 1", "let handler = button.handler@move", RunHandler, "")]
+    [InlineData(false, "<S is Source, N is Source>", "HANDLER", "N.(Source).Event", "Button<KEYS, KEYS>", "GIVEN, w", "let handler = button.handler@move\n    let beside = button.beside", RunHandler + "\n    Console.writeLine(beside)", "6:5")]
+    [InlineData(false, "<S is Source, N is Source>", "HANDLER", "N.(Source).Event", "Button<KEYS, KEYS>", "GIVEN, w", "let handler = button.handler@move\n    Console.writeLine(button.beside)", RunHandler, "")]
+    [InlineData(false, "<S is Source>", "HANDLER", "S", "Button<KEYS>", "GIVEN, KEYS.init(w, w)", "let handler = button.handler@move\n    let beside = button.beside@move", RunHandler + "\n    Console.writeLine(beside.name)", "6:5")]
+    [InlineData(false, "<S is Source>", "HANDLER", "S", "Button<KEYS>", "GIVEN, KEYS.init(w, w)", "let handler = button.handler@move\n    let beside = button.beside@move\n    Console.writeLine(beside.name)", RunHandler, "")]
+    public void AValueCarriesNoLoanWhereOnlyASignatureNamesAPart(bool met, string slots, string handler, string beside, string whole, string made, string taken, string used, string conflict)
+    {
+        string Made(string given, string keys) => $"{whole}.init({made})".Replace("GIVEN", $"Handler<ref{{{given}}}/string>.init(func [] (x: ref{{{given}}}/string) -> i32 => 1)", StringComparison.Ordinal).Replace("KEYS", keys, StringComparison.Ordinal);
+        const string Met = "Keys{k: p and q, m: p}";
+        var built = $"(p: ref/string, q: ref/string) -> {whole.Replace("KEYS", Met, StringComparison.Ordinal)}";
+        var (field, input, set) = beside.Length == 0 ? (string.Empty, string.Empty, string.Empty) : ($"    public let beside: {beside}\n", $", beside: {beside}", "\n        self.beside = beside@move");
+        Assert.Equal(conflict, Cells($$"""
+            public func main()
+                var word = "key \(1)"
+                let button = make(word@ref)
+                {{taken}}
+                word = "other \(2)"
+                let more = "more \(3)"
+                {{used}}
+            contract Source
+                associate Event
+            struct Mouse
+                Self is Source
+                associate Source.Event is i32
+            struct Keys {origin k, origin m}
+                Self is Source
+                associate Source.Event is ref{k}/string
+                public let name: ref{k}/string
+                let more: ref{m}/string
+                public init(name: ref{k}/string, more: ref{m}/string)
+                    self.name = name
+                    self.more = more
+            struct Handler<X>
+                public let run: (X) -> i32
+                public init(run: (X) -> i32) => self.run = run@move
+            struct Button{{slots}}
+                public let handler: {{handler}}
+            {{field}}    public init(handler: {{handler}}{{input}})
+                    self.handler = handler@move{{set}}
+            func make(w: ref/string) -> {{whole}}
+                let count = 3
+                {{(met ? $"let build: {built} = func [count] {built} => {Made("p and q", Met)}\n    return build(w, w)" : $"return {Made("w", "KEYS")}")}}
+
+            """.Replace("HANDLER", "Handler<S.(Source).Event>", StringComparison.Ordinal).Replace("KEYS", "Keys{k: w, m: w}", StringComparison.Ordinal)));
+    }
+
+    // SPEC 15.6, 15.6.1 (PLAN G4406; DECISIONS R7-M634): but a call that is given a `Filter<X>` passes Loans on at X: what `last` gives back of a button's filter is lent what the button's event is (6:5), where the button names the event by its
+    // source, or by what a lender lends at the button's own Origin, as where it has a parameter for it (the first row). None where the word that is written stands at another Origin of the source, or where the event is not read again (the twin of
+    // each row). Fail-before: an exception where the button keeps another projection or asks a lender, and a false conflict at the fourth row.
+    [Theory]
+    [InlineData("<E>", "E", "", "Button<Option<ref{w}/string>>", "w", "6:5")]
+    [InlineData("<S is Source>", "S.(Source).Event", "", "Button<Keys{k: w, m: w}>", "w", "6:5")]
+    [InlineData("<S is Source, N is Source>", "S.(Source).Event", "N.(Source).Event", "Button<Keys{k: w, m: w}, Mouse>", "w", "6:5")]
+    [InlineData("<S is Source>", "S.(Source).Event", "", "Button<Keys{k: f, m: w}>", "f", "")]
+    [InlineData("<S is Source, N is Source>", "S.(Source).Event", "N.(Source).Event", "Button<Keys{k: f, m: w}, Mouse>", "f", "")]
+    [InlineData("<L is Lender> {origin b}", "L.(Lender).Lent{b}", "", "Button<Shelf>{w}", "w", "6:5")]
+    [InlineData("<L is Lender, N is Source> {origin b}", "L.(Lender).Lent{b}", "N.(Source).Event", "Button<Shelf, Mouse>{w}", "w", "6:5")]
+    public void ACallPassesLoansOnWhereOnlyASignatureNamesAPart(string slots, string named, string beside, string whole, string lent, string conflict)
+    {
+        string Program(string shown) => $$"""
+            public func main()
+                let first = "first \(0)"
+                var word = "key \(1)"
+                var button = build(word@ref, first@ref)
+                let event = last(button.part@uniq, .None)
+                word = "other \(2)"
+                show({{shown}}, first@ref)
+            func last<X>(filter: uniq/Filter<X>, old: X) -> X
+                let label = "seen \(1)"
+                var both = filter@follow.pick(label@ref, old@move)
+                return both.1@move
+            func show(event: Option<ref/string>, word: ref/string)
+                match event
+                    .Some(let text) => Console.writeLine(text)
+                    .None => Console.writeLine(word)
+            contract Source
+                associate Event
+            contract Lender
+                associate Lent{origin e}
+            struct Mouse
+                Self is Source
+                associate Source.Event is i32
+            struct Shelf
+                Self is Lender
+                associate Lender.Lent{origin e} is Option<ref{e}/string>
+            struct Keys {origin k, origin m}
+                Self is Source
+                associate Source.Event is Option<ref{k}/string>
+                let name: ref{k}/string
+                let more: ref{m}/string
+            struct Filter<X>
+                public let pick: (x: ref/string, y: X) -> (ref{x}/string, X)
+                public init(pick: (x: ref/string, y: X) -> (ref{x}/string, X)) => self.pick = pick@move
+            struct Button{{slots}}
+                public var part: Filter<{{named}}>
+            {{(beside.Length == 0 ? string.Empty : $"    public let beside: Option<{beside}> = .None\n")}}    public init(part: Filter<{{named}}>) => self.part = part@move
+            func build(w: ref/string, f: ref/string) -> {{whole}}
+                return {{whole}}.init(Filter<Option<ref{{{lent}}}/string>>.init(func [] (x: ref/string, y: Option<ref{{{lent}}}/string>) -> (ref{x}/string, Option<ref{{{lent}}}/string>) => (x, y)))
+
+            """;
+        Assert.Equal(conflict, Cells(Program("event")));
+        Assert.Equal(string.Empty, Cells(Program(".None")));
     }
 
     // What a stored projection is at the value's Type, not what its subject names, is stored: a number, a string that is owned. The Origins that `ByLine`, `Checks`

@@ -61,12 +61,9 @@ public sealed partial class Binding
             return this.RecordTypeMismatch(conversion, conversion, source, target, ComparisonFailure.Shape);
         }
 
-        switch (this.CheckAdaptationCase(conversion, scope, source, target, operation, []))
+        if (!this.CheckAdaptationCase(conversion, scope, source, target, operation, []))
         {
-            case null:
-                throw new InvalidOperationException("A pointer conversion forms no Borrow (InternalInvariant).");
-            case false:
-                return this.CompleteUntyped(conversion);
+            return this.CompleteUntyped(conversion);
         }
 
         HirTables.WriteConversion(conversion, operation);

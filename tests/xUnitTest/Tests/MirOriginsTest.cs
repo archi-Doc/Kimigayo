@@ -130,7 +130,7 @@ public sealed partial class MirOriginsTest
     private const string HolderP = "struct Holder {origin a}\n    public let p: ref{a}/i32\n";
 
     // A comparison's region row in a Field initializer (DECISIONS G492-a (iii); its judged twins are MirBorrowsTest's vfic, vficn).
-    private const string ComparisonUtil = "group Util\n    public func idf(w: ref{origin a}/i64) -> ref{a}/i64 => w\n";
+    private const string ComparisonUtil = "group Util\n    public func idf(w: ref/i64) -> ref{w}/i64 => w\n";
 
     private const string ComparisonInit = "struct Holder {origin a}\n    public let p: ref{a}/i64\n    public var n: i32 = if true\n" +
         "        let v: i64 = 1\n        var x = v@ref\n        var y = x\n";
@@ -399,10 +399,10 @@ public sealed partial class MirOriginsTest
 
     // SPEC 23.1.2 (DECISIONS R4-M118): an end a Binding failure left Unbound is a Dependent node, never a source or a judged target, so a
     // chain that starts or ends at it needs the unresolved Origin and records nothing, Binding's failure explaining the rejection: a
-    // `var`'s `{origin p}` with no initializer and a containment edge into a Dependent layer.
+    // `var`'s `{origin p}` whose initializer failed and a containment edge into a Dependent layer.
     [Theory]
     [InlineData("struct V<T> {origin source}\n    public let value: ref{source}/T\n" +
-        "func f(x: ref/i32)\n    var pending: V<i32>{origin p}\n    let b0: Option<ref{x}/ref{p}/i32> = .None\n")]
+        "func f(x: ref/i32)\n    var pending: V<i32>{origin p} = nosuch\n    let b0: Option<ref{x}/ref{p}/i32> = .None\n")]
     [InlineData(Held + FailedIn + "    public func f(a: ref/i32) -> i32\n        let h0 = C.init(a)\n        let h: C{x} = h0@move\n" +
         "        let q = h.r@follow@ref\n        return q@follow\n")]
     public void AChainThatStartsOrEndsAtADependentNodeRecordsNothing(string source)

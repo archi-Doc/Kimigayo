@@ -208,9 +208,10 @@ public sealed partial class MirBorrowsTest
             """));
 
     // SPEC 15.2.3, 15.6.4 (PLAN G4178): the implementation of a requirement and a specialization know what a projection is, `ref{i}/i32` here, so where a contract
-    // places one above an Origin, as `Cursor<L>{at}` does, a Loan that its subject holds may come there. Not where the contract places none above it, nor where a
-    // premise makes the projection Owned, by its Type (`Plain`) or by its word (`Kept`, `Whole`); one that is another projection of the
-    // subject says nothing less (`Twin`). Fail-before on dev bfb6af037: no row had a record.
+    // places one above an Origin, as `Cursor<L>{at}` does, a Loan that its subject holds may come there. Not where the contract places none above it (`near`); one that is another projection of the
+    // subject says nothing less (`Twin`). Where a premise makes the projection Owned, by its Type (`Plain`) or by its word (`Kept`, `Whole`), the program is valid, and refused since Q-1982: what the
+    // list holds and `at` are given together in `Cursor<L>{at}`, whose `current` borrows an item at `at` and whose own Constraints do not make that Owned (SPEC 15.6.4; a known price).
+    // Fail-before on dev bfb6af037: no row had a record.
     [Theory]
     [InlineData("Listing", "mark(t@ref, c@uniq)", "ComparisonLoanConflict_Kd y = 5")]
     [InlineData("Listing", "both(t@ref, c@uniq)", "ComparisonLoanConflict_Kd y = 5")]
@@ -218,10 +219,10 @@ public sealed partial class MirBorrowsTest
     [InlineData("Twin", "mark(t@ref, c@uniq)", "ComparisonLoanConflict_Kd y = 5")]
     [InlineData("Twin", "both(t@ref, c@uniq)", "ComparisonLoanConflict_Kd y = 5")]
     [InlineData("Listing", "c.label = near(t@ref, page@ref)", "")]
-    [InlineData("Plain", "mark(t@ref, c@uniq)", "")]
-    [InlineData("Plain", "d.mark(t@ref, c@uniq)", "")]
-    [InlineData("Kept", "mark(t@ref, c@uniq)", "")]
-    [InlineData("Whole", "mark(t@ref, c@uniq)", "")]
+    [InlineData("Plain", "mark(t@ref, c@uniq)", "ComparisonLoanConflict_Kd y = 5")]
+    [InlineData("Plain", "d.mark(t@ref, c@uniq)", "ComparisonLoanConflict_Kd y = 5")]
+    [InlineData("Kept", "mark(t@ref, c@uniq)", "ComparisonLoanConflict_Kd y = 5")]
+    [InlineData("Whole", "mark(t@ref, c@uniq)", "ComparisonLoanConflict_Kd y = 5")]
     public void WhatAProjectionOutlivesTakesWhatItsSubjectHolds(string family, string call, string records)
         => Assert.Equal(records, Records($$"""
             contract Listing
@@ -273,7 +274,8 @@ public sealed partial class MirBorrowsTest
             """));
 
     // SPEC 15.6.4, 15.6.5 (PLAN G4178, G4160): what such a call may bring to the label it brings there wherever the callable of the body that makes it is: through a callback in a callback, by a function or a requirement, and where one
-    // callback marks the cursor and another beside it reads the label. Nothing comes there where the item is Owned (`Kept`). `@S` is the signature of a callback that is given the list and the cursor.
+    // callback marks the cursor and another beside it reads the label. Where the item is Owned (`Kept`) the program is valid, and refused since Q-1982: what the list holds and `at` are given together in
+    // `Cursor<L>{at}` (WhatAProjectionOutlivesTakesWhatItsSubjectHolds; SPEC 15.6.4; a known price). `@S` is the signature of a callback that is given the list and the cursor.
     [Theory]
     [InlineData("let fill = func [d] @S|            let step = func [d] @S => mark(list, c)|            step(list, c)|        fill(t@ref, c@uniq)|        h = c.label")]
     [InlineData("let fill = func [d] @S|            let step = func [d] @S => d.mark(list, c)|            step(list, c)|        fill(t@ref, c@uniq)|        h = c.label")]
@@ -281,7 +283,7 @@ public sealed partial class MirBorrowsTest
     public void WhatAProjectionHoldsGoesThroughTheCallablesOfANest(string use)
     {
         Assert.Equal("ComparisonLoanConflict_Kd y = 5", Of("Listing"));
-        Assert.Equal(string.Empty, Of("Kept"));
+        Assert.Equal("ComparisonLoanConflict_Kd y = 5", Of("Kept"));
 
         string Of(string family)
             => Records(("contract Listing|    associate Item|contract Kept: Listing|    Self.Item is Owned|struct Cursor<L is Listing> {origin at}|    public var label: ref{at}/i32|    public var current: Option<ref{at}/L.(Listing).Item>|" +
@@ -293,12 +295,13 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 15.6.4 (a) (2) (PLAN G4343): the same where a premise of the callee says what an item is one Contract deeper, so that no Type of the contract names the projection: `L is TextPair<V>`, that
     // supplies `L.(Pair).Half is Texts<V>`, that supplies `L.(Pair).Half.(Listing).Item is V`. Of two projections that are one Type each brings what its own subject holds, whichever is said
-    // first; a clause of one list at `static` is no clause of its family. Nothing comes where the item has no Origin (`Counts`). Fail-before on dev 3adf72c486: no row had a record.
+    // first; a clause of one list at `static` is no clause of its family. Where the item has no Origin (`Counts`) the program is valid, and refused since Q-1982: the list's Origin and the page's are given
+    // together in the premise `D.(Maker).E{w} is Counts<ref{w}/i32>` (SPEC 15.6.4; a known price). Fail-before on dev 3adf72c486: no row had a record.
     [Theory]
     [InlineData("TextPair", "<L is TextPair<ref{page}/i32>>(list: ref/L", "", "label(t@ref, page)", "ComparisonLoanConflict_Kd y@follow = 5")]
     [InlineData("Sorted", "<L is Sorted<ref{page}/i32>>(list: ref/L", "", "label(t@ref, page)", "ComparisonLoanConflict_Kd y@follow = 5")]
     [InlineData("Numbered", "<L is Numbered<ref{page}/i32>>(list: ref/L", "", "label(t@ref, page)", "ComparisonLoanConflict_Kd y@follow = 5")]
-    [InlineData("Counts", "<L is Counts<ref{page}/i32>>(list: ref/L", "", "label(t@ref, page)", "")]
+    [InlineData("Counts", "<L is Counts<ref{page}/i32>>(list: ref/L", "", "label(t@ref, page)", "ComparisonLoanConflict_Kd y@follow = 5")]
     [InlineData("TextPair", "<D is Maker> {origin i} (d: ref/D, list: ref/D.(Maker).E{i}", "D.(Maker).Front is TextPair<ref{page}/i32>\n    D.(Maker).E{i} is TextPair<ref{page}/i32>", "label(d, t@ref, page)", "ComparisonLoanConflict_Kd y@follow = 5")]
     [InlineData("TextPair", "<D is Maker> {origin i} (d: ref/D, list: ref/D.(Maker).E{i}", "D.(Maker).E{i} is TextPair<ref{page}/i32>\n    D.(Maker).Front is TextPair<ref{page}/i32>", "label(d, t@ref, page)", "ComparisonLoanConflict_Kd y@follow = 5")]
     [InlineData("TextPair", "<D is Maker> {origin i} (d: ref/D, list: ref/D.(Maker).E{i}", "D.(Maker).E{static} is TextPair<ref{page}/i32>\n    D.(Maker).E{i} is TextPair<ref{page}/i32>", "label(d, t@ref, page)", "ComparisonLoanConflict_Kd y@follow = 5")]
@@ -339,11 +342,12 @@ public sealed partial class MirBorrowsTest
 
             """));
 
-    // SPEC 15.6.4 (PLAN G4343): a clause that a Contract states for its whole family frees an Origin of that family alone. The cell of every table that `make` gives is `D.Label`, so what the table is made
-    // over brings nothing, though what a walk lends at each step is its item under another name (`LentItem{_} is Item`, as an Iterator of the library says); where the table of one Origin alone has such
-    // cells, or that of `static` beside it, the clause of its walks (`Way{_}`) says nothing of the tables. Each stood the other way on dev 3adf72c486 or in the first form of this rule.
+    // SPEC 15.6.4 (PLAN G4343): a clause that a Contract states for its whole family says nothing of another one: where the table of one Origin alone has cells at `w`, or that of `static` beside it, the
+    // clause of its walks (`Way{_}`) says nothing of the tables. In the first row the cell of every table that `make` gives is `D.Label`, so what the table is made over is in none, though what a walk lends
+    // at each step is its item under another name (`LentItem{_} is Item`, as an Iterator of the library says). It is valid, and refused since Q-1982: the table's Origin and what `D` holds are given together
+    // in `D.(Maker).Made{..}`, and this and the title's Origin in the premise `D.(Maker).Label is ref{w}/i32` (SPEC 15.6.4; a known price).
     [Theory]
-    [InlineData("Table<Self.(Maker).Label>", "D.(Maker).Label is ref{w}/i32", "t", "<L is Table<ref{title}/i32>>(table: ref/L", "", "widest(t@ref, title)", "")]
+    [InlineData("Table<Self.(Maker).Label>", "D.(Maker).Label is ref{w}/i32", "t", "<L is Table<ref{title}/i32>>(table: ref/L", "", "widest(t@ref, title)", "ComparisonLoanConflict_Kd y@follow = 5")]
     [InlineData("Walks", "D.(Maker).Made{w} is Table<ref{w}/i32>", "t: D.(Maker).Made{w}", "<L is Table<ref{title}/i32>>(table: ref/L", "", "widest(t@ref, title)", "ComparisonLoanConflict_Kd y@follow = 5")]
     [InlineData("Walks", "D.(Maker).Made{w} is Table<ref{w}/i32>\n    D.(Maker).Made{static} is Table<ref{w}/i32>", "t: D.(Maker).Made{w}", "<D is Maker> {origin i} (d: ref/D, table: ref/D.(Maker).Made{i}", "D.(Maker).Made{static} is Table<ref{title}/i32>\n    D.(Maker).Made{i} is Table<ref{title}/i32>", "widest(d, t@ref, title)", "ComparisonLoanConflict_Kd y@follow = 5")]
     public void AFamilysClauseFreesAnOriginOfThatFamilyAlone(string made, string stated, string given, string table, string premises, string call, string records)
@@ -384,16 +388,16 @@ public sealed partial class MirBorrowsTest
             """));
 
     // Who states what the item of a list is, and what (PLAN G4178): each cell of the table `artifacts/units/repairs/g4178/table`. `job` keeps the label of a cursor after what its list borrows at `y` has
-    // a new value. The Loan is in the label unless `job` proves the item Owned, by its own Constraint or a Contract's; whatever else is stated, a callee's own Constraint too, takes none away: `ref{z}/i32`
-    // may be `ref{y}/i32`, since the two Origins may be one. One of these is harmless always, and refused: Copy, which a borrow is too.
+    // a new value. The Loan is in the label whatever is stated, by a callee's own Constraint too: `ref{z}/i32` may be `ref{y}/i32`, since the two Origins may be one. Harmless always, and refused, is Copy,
+    // which a borrow is too, and since Q-1982 an item that `job` proves Owned, by its own Constraint or a Contract's, or that a `Fixed<T>` states for the lists at every Origin: what the list holds and `at`
+    // are given together in `Cursor<L>{at}`, whose own Constraints do not make the item Owned (SPEC 15.6.4; a known price). None comes by a `Slot<i32>`, whose Type has no name of the list.
     public static TheoryData<string, string, string, bool> ItemStatements
     {
         get
         {
             const string List = "D.(Maker<T>).E{y}", Item = $"{List}.(Listing).Item";
             var (rows, doors) = (new TheoryData<string, string, string, bool>(), new[] { "d.mark(t@ref, c@uniq)", "mark(t@ref, c@uniq)", $"via(mark<{List}>, t@ref, c@uniq)", "helper<D, T>(d, t@ref, c@uniq)" });
-            (string What, bool Owned)[] stated = [(string.Empty, false), ("i32", true), ("Owned", true), ("T; T is Owned", true), ("Copy", false), ("D.(Maker<T>).K{y}", false), ("T", false), ("ref{z}/i32", false)];
-            foreach (var (what, owned) in stated)
+            foreach (var what in new[] { string.Empty, "i32", "Owned", "T; T is Owned", "Copy", "D.(Maker<T>).K{y}", "T", "ref{z}/i32" })
             {
                 var caller = what.Length == 0 ? string.Empty : $"{Item} is {what}";
                 var one = what.Split(';')[0];
@@ -404,22 +408,19 @@ public sealed partial class MirBorrowsTest
                     _ => $"both<{List}, {one}>(t@ref, c@uniq)",
                 };
 
-                Array.ForEach(doors, door => rows.Add("Listing", caller, door, !owned)); // The caller's statement alone.
-                rows.Add("Listing", caller, both, !owned); // The callee's own beside it, or alone.
+                Array.ForEach(doors, door => rows.Add("Listing", caller, door, true)); // The caller's statement alone.
+                rows.Add("Listing", caller, both, true); // The callee's own beside it, or alone.
                 if (what.Length > 0 && what is not ("Owned" or "Copy"))
                 {
                     // The callee's Types name the item by what is one with it alone.
-                    rows.Add("Listing", caller, $"var s = Slot<{one}>.init(page); bothSlots<{List}, {one}>(t@ref, s@uniq); c.label = s.label", !owned);
+                    rows.Add("Listing", caller, $"var s = Slot<{one}>.init(page); bothSlots<{List}, {one}>(t@ref, s@uniq); c.label = s.label", one != "i32");
                 }
             }
 
-            foreach (var (family, more, owned) in new[] { ("Plain", string.Empty, true), ("Kept", string.Empty, true), ("Fixed<T>", "T is Owned", true), ("Copied", string.Empty, false), ("Twin", string.Empty, false) })
+            foreach (var (family, more) in new[] { ("Plain", string.Empty), ("Kept", string.Empty), ("Fixed<T>", "T is Owned"), ("Copied", string.Empty), ("Twin", string.Empty), ("Fixed<T>", string.Empty) })
             {
-                Array.ForEach(doors, door => rows.Add(family, more, door, !owned)); // The Contract's.
+                Array.ForEach(doors, door => rows.Add(family, more, door, true)); // The Contract's.
             }
-
-            // One item for the lists at every Origin: none of it is `y`'s (AnArgumentThatNoItemOfAFamilyNamesBringsNothing). A requirement tells its caller of it all the same.
-            Array.ForEach(doors, door => rows.Add("Fixed<T>", string.Empty, door, door == doors[0] || door == doors[3]));
 
             return rows;
         }
@@ -547,12 +548,12 @@ public sealed partial class MirBorrowsTest
             """;
     }
 
-    // SPEC 15.6.4 (PLAN G4178): an Origin argument brings nothing where the callee's premises or those of the asking body prove the projection one Type whatever Origin stands in its place: `Texts<V>` for a
-    // whole family says so. Not where the family's Type names the argument, nor where the body states it of one list. `fill` may hand its list to a body that no one sees, which may
-    // store there what the argument lends: that is none of the items either.
+    // SPEC 15.6.4 (PLAN G4178): an Origin argument of a list comes to its items where the family's Type names it, and where the body states the item of one list alone. `fill` may hand its list to a body that
+    // no one sees, which may store there what the argument lends. Where `Texts<V>` for a whole family says that no item names the argument, the program is valid, and refused since Q-1982: the list's Origin and
+    // the page's are given together in `D.(Maker<ref{w}/i32>).E{w}`, of which `L is Texts<V>` is proven (SPEC 15.6.4; a known price).
     [Theory]
-    [InlineData("Texts<V>", "", "h = best(t@ref, page)", "")]
-    [InlineData("Texts<V>", "", "fill(t@uniq, hs@uniq)", "")]
+    [InlineData("Texts<V>", "", "h = best(t@ref, page)", "ComparisonLoanConflict_Kd y@follow = 5")]
+    [InlineData("Texts<V>", "", "fill(t@uniq, hs@uniq)", "ComparisonLoanConflict_Kd y@follow = 5")]
     [InlineData("Texts<ref{i}/i32>", "", "h = best(t@ref, page)", "ComparisonLoanConflict_Kd y@follow = 5")]
     [InlineData("Texts<ref{i}/i32>", "", "fill(t@uniq, hs@uniq)", "ComparisonLoanConflict_Kd y@follow = 5")]
     [InlineData("Listing", "D.(Maker<ref{w}/i32>).E{w} is Texts<ref{w}/i32>", "h = best(t@ref, page)", "ComparisonLoanConflict_Kd y@follow = 5")]
@@ -585,9 +586,10 @@ public sealed partial class MirBorrowsTest
 
             """));
 
-    // The same where the list comes from a list of another family: its items name the first one's argument, `i`, and none names `j`. Each argument of the two has a position of its own in the list.
+    // The same where the list comes from a list of another family: its items name the first one's argument, `i`, and none names `j`. The first row, with `y` at `j`, is valid, and refused since Q-1982: the two
+    // arguments are given together in the list's Type, `D.(Maker).E{i}.(Inner<ref{i}/i32>).F{j}`, of which `L is Texts<V>` is proven (SPEC 15.6.4; a known price).
     [Theory]
-    [InlineData("(d: ref/D, page: ref/i32, y: uniq/i32)", "page", "y@follow@ref", "")]
+    [InlineData("(d: ref/D, page: ref/i32, y: uniq/i32)", "page", "y@follow@ref", "ComparisonLoanConflict_Kd y@follow = 5")]
     [InlineData(" {origin w} (d: ref/D, page: ref{w}/i32, y: uniq{w}/i32)", "y@follow@ref", "page", "ComparisonLoanConflict_Kd y@follow = 5")]
     public void AnItemNamesTheFamilyThatItsListComesFrom(string inputs, string first, string second, string records)
         => Assert.Equal(records, Records($$"""
@@ -668,10 +670,10 @@ public sealed partial class MirBorrowsTest
 
             """));
 
-    // SPEC 8.2.3, 15.6.4 (PLAN G4178): an item whose subject an identity makes a declared Type is what that Type states, and no body knows it better: Kv's is its first Type argument. Before the
-    // rule read the subject so, the first row had a record.
+    // SPEC 8.2.3, 15.6.4 (PLAN G4178): an item whose subject an identity makes a declared Type is what that Type states, and no body knows it better: Kv's is its first Type argument. The
+    // first row, whose item is `Q`, is valid, and refused since Q-1982: `m` and what `Q` holds are given together in the premise `Z is Kv<Q, X.(Give<ref{m}/Array<i32>>).H>` (SPEC 15.6.4; a known price).
     [Theory]
-    [InlineData("Q, @H", "")]
+    [InlineData("Q, @H", "ComparisonLoanConflict_Kd m@follow = []")]
     [InlineData("@H, Q", "ComparisonLoanConflict_Kd m@follow = []")]
     public void AnItemWhoseSubjectIsAKnownTypeIsWhatThatStates(string arguments, string records)
     {
@@ -697,10 +699,11 @@ public sealed partial class MirBorrowsTest
             """));
     }
 
-    // A requirement is asked for a key of a bag that the caller knows: the item is no projection there, but the key's Type, so this rule tells nothing (PLAN G4341: an implementation may give back one of the
-    // bag's all the same). With the result written as the item the caller is told.
+    // A requirement is asked for a key of a bag that the caller knows: the item is no projection there, but the key's Type. An implementation may give back one of the bag's all the same (PLAN G4341), and the
+    // caller is told of it, as with the result written as the item: what the bag holds and `K` are given together in One's `Self is Bag<W>`. The first row is valid, and refused since Q-1982 (SPEC 15.6.4;
+    // DECISIONS Q175; a known price).
     [Theory]
-    [InlineData("Option<K>", "")]
+    [InlineData("Option<K>", "ComparisonLoanConflict_Kd m@follow = 5")]
     [InlineData("Option<S.(Bag<K>).All.(Items<K>).Item>", "ComparisonLoanConflict_Kd m@follow = 5")]
     public void AKeyThatAKnownBagGivesBackIsTheCallers(string result, string records)
         => Assert.Equal(records, Records($$"""
@@ -920,15 +923,16 @@ public sealed partial class MirBorrowsTest
     // choice. Where the contract relates none like it to its result, nothing comes there: a view by a key keeps nothing of the key, nor has one that nobody made.
     // Where it does, the result has all that the callable was given. The last row hands `vw` over where its contract is known.
     [Theory]
-    [InlineData("contract Store<K>\n    associate View{origin a}\n    func find(self: ref/Self, key: ref/K) -> Option<Self.View{self}>\nfunc has<S is Store<K>, K, U>(s: ref/S, key: ref/K, other: U) -> U\n    match s.find(key)\n        .Some(let v) => return other@move\n        .None => return other@move\nfunc run<S is Store<ref{v}/i32>>(s: ref/S, y: uniq{origin v}/Array<i32>) -> i32\n    let z = 2\n    let k: ref{v}/i32 = y@follow[0]@ref\n    let r = has(s, k@ref, z@ref)\n    y@follow = []\n    return r@follow\n", "")]
+    [InlineData("contract Store<K>\n    associate View{origin a}\n    func find(self: ref/Self, key: ref/K) -> Option<Self.View{self}>\nfunc has<S is Store<K>, K, U>(s: ref/S, key: ref/K, other: U) -> U\n    match s.find(key)\n        .Some(let v) => return other@move\n        .None => return other@move\nfunc run<S is Store<ref{y}/i32>>(s: ref/S, y: uniq/Array<i32>) -> i32\n    let z = 2\n    let k: ref{y}/i32 = y@follow[0]@ref\n    let r = has(s, k@ref, z@ref)\n    y@follow = []\n    return r@follow\n", "")]
     [InlineData("contract Gp\n    associate Pl{origin a}\n    func give(self: ref/Self) -> Self.Pl{self}\ncontract Vw<F is Gp, U>\n    func vw {origin e} (self: ref/Self, i: ref{e}/i32, p: ref/F.Pl{e}, u: U) -> ref{p}/i32\nfunc app<C is Vw<F, U>, F is Gp, U>(c: ref/C, g: ref/F, t: ref/i32, u: U) -> ref{t}/i32\n    return t\nfunc run<C is Vw<F, ref{y}/i32>, F is Gp>(c: ref/C, g: ref/F, y: uniq/Array<i32>) -> i32\n    let z = 2\n    let k: ref{y}/i32 = y@follow[0]@ref\n    let r = app(c, g, z@ref, k)\n    y@follow = []\n    return r@follow\n", "")]
     [InlineData("contract Gp\n    associate Pl{origin a}\n    func give(self: ref/Self) -> Self.Pl{self}\ncontract Vw<F is Gp, U>\n    func vw {origin e} (self: ref/Self, i: ref{e}/i32, p: ref/F.Pl{e}, u: U) -> ref{p}/i32\nfunc app<C is Vw<F, U>, F is Gp, U> {origin q, origin e} (c: ref{q}/C, f: ref/F, i: ref{e}/i32, p: ref{q}/F.Pl{e}, u: U) -> ref{q}/i32\n    return c.vw(i, p, u@move)\nfunc run<C is Vw<F, ref{y}/i32>, F is Gp> {origin q, origin e} (c: ref{q}/C, f: ref/F, i: ref{e}/i32, p: ref{q}/F.Pl{e}, y: uniq/Array<i32>) -> i32\n    let k: ref{y}/i32 = y@follow[0]@ref\n    let r = app(c, f, i, p, k)\n    y@follow = []\n    return r@follow\n", "ComparisonLoanConflict_Kd y@follow = []")]
     [InlineData("contract Gp\n    associate Pl{origin a}\n    func give(self: ref/Self) -> Self.Pl{self}\ncontract Vw<F is Gp, T>\n    func vw {origin e} (self: ref/Self, i: ref{e}/i32, p: ref/F.Pl{e}, t: ref/T) -> ref{p}/i32\n        t outlives p\nstruct Cc<F is Gp> {origin b}\n    Self is Vw<F, ref{b}/i32>\n    let l: ref{b}/i32\n    public init(l: ref{b}/i32) => self.l = l\n    public func vw {origin e} (self: ref/Self, i: ref{e}/i32, p: ref/F.Pl{e}, t: ref/ref{b}/i32) -> ref{p}/i32\n        t outlives p\n        return t@follow\nfunc app<C is Vw<F, T>, F is Gp, T, W>(c: ref/C, f: ref/F, t: ref/T, w: W) -> W\n    return w@move\nfunc run<F is Gp> {origin v} (c: ref/Cc<F>{v}, f: ref/F, y: uniq{v}/Array<i32>) -> i32\n    let z = 2\n    let k: ref{v}/i32 = y@follow[0]@ref\n    let r = app(c, f, k@ref, z@ref)\n    y@follow = []\n    return r@follow\n", "")]
     public void AHiddenPartThatTheSignatureChoosesLetsItsGroupTake(string program, string records)
         => Assert.Equal(records, Records(program + "public func main() => ()\n"));
 
-    // The same where the callable gives its result or may write at such a part or below one, beside each program the same one that reads what nothing came to. The
-    // last three: a part that names one chosen Origin twice (`F.Pr{e, e}`) is no part that has two different ones there; one that names two may be each.
+    // The same where the callable gives its result or may write at such a part or below one, beside each program the same one that reads what nothing came to. In the last one a part that names two chosen
+    // Origins may be each. The two whose `app` gives `.None` for each part and returns `h` are valid, and refused since Q-1982: `y` and what `F` holds are given together in the premise
+    // `C is Vw<F, ref{y}/i32>`, and a part of `F` that is borrowed at `q` stands above it (SPEC 15.6.4; a known price).
     [Theory]
     [InlineData("func vw {origin e, origin d} (self: ref/Self, i: ref{e}/i32, p: Option<ref{d}/F.Pl{e}>, u: U) -> ref{d}/i32", " {origin e, origin q} (c: ref/C, f: ref/F, i: ref{e}/i32, p: Option<ref{q}/F.Pl{e}>, u: U)", "ref{q}/i32", "return c.vw(i, p, u@move)", "let r = app(c, f, i, p, k)", "r@follow", "ComparisonLoanConflict_Kd y@follow = []")]
     [InlineData("func vw {origin e, origin d} (self: ref/Self, i: ref{e}/i32, p: Option<ref{d}/F.Pl{e}>, u: U) -> ref{d}/i32", " {origin e, origin q} (c: ref/C, f: ref/F, i: ref{e}/i32, p: Option<ref{q}/F.Pl{e}>, u: U)", "ref{q}/i32", "return c.vw(i, p, u@move)", "let r = app(c, f, i, p, k)", "h@follow", "")]
@@ -939,8 +943,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("func vw(self: ref/Self, i: ref/i32, u: U) -> Option<F.Pl{i}>", "(c: ref/C, f: ref/F, i: ref/i32, u: U)", "Option<F.Pl{i}>", "return c.vw(i, u@move)", "let n = f.num(i, app(c, f, i, k))", "n", "")]
     [InlineData("func vw {origin e} (self: ref/Self, i: ref{e}/i32, o: uniq/Option<F.Pl{e}>, u: U) -> ()", " {origin e} (c: ref/C, f: ref/F, i: ref{e}/i32, o: uniq/Option<F.Pl{e}>, u: U)", "()", "c.vw(i, o, u@move)", "var r: Option<F.Pl{e}> = .None\n    app(c, f, i, r@uniq, k)", "f.num(i, r@move)", "ComparisonLoanConflict_Kd y@follow = []")]
     [InlineData("func vw {origin e} (self: ref/Self, i: ref{e}/i32, o: uniq/Option<F.Pl{e}>, u: U) -> ()", " {origin e} (c: ref/C, f: ref/F, i: ref{e}/i32, o: uniq/Option<F.Pl{e}>, u: U)", "()", "c.vw(i, o, u@move)", "var r: Option<F.Pl{e}> = .None\n    app(c, f, i, r@uniq, k)\n    let n = f.num(i, r@move)", "n", "")]
-    [InlineData("func vw {origin e, origin d} (self: ref/Self, i: ref{e}/i32, p: Option<ref{d}/F.Pl{e}>, m: Option<ref{d}/F.Ql{e}>, u: U) -> ref{d}/i32", " {origin e, origin q} (c: ref/C, f: ref/F, i: ref{e}/i32, p: Option<ref{q}/F.Pl{e}>, h: ref{q}/i32, u: U)", "ref{q}/i32", "_ = c.vw(i, .None, .None, u@move)\n    return h", "let r = app(c, f, i, p, h, k)", "r@follow", "")]
-    [InlineData("func vw {origin e, origin d} (self: ref/Self, i: ref{e}/i32, p: Option<ref{d}/F.Pr{e, e}>, u: U) -> ref{d}/i32", " {origin e, origin q} (c: ref/C, f: ref/F, i: ref{e}/i32, p: Option<ref{q}/F.Pr{e, q}>, h: ref{q}/i32, u: U)", "ref{q}/i32", "_ = c.vw(i, .None, u@move)\n    return h", "let r = app(c, f, i, .None, h, k)", "r@follow", "")]
+    [InlineData("func vw {origin e, origin d} (self: ref/Self, i: ref{e}/i32, p: Option<ref{d}/F.Pl{e}>, m: Option<ref{d}/F.Ql{e}>, u: U) -> ref{d}/i32", " {origin e, origin q} (c: ref/C, f: ref/F, i: ref{e}/i32, p: Option<ref{q}/F.Pl{e}>, h: ref{q}/i32, u: U)", "ref{q}/i32", "_ = c.vw(i, .None, .None, u@move)\n    return h", "let r = app(c, f, i, p, h, k)", "r@follow", "ComparisonLoanConflict_Kd y@follow = []")]
+    [InlineData("func vw {origin e, origin d} (self: ref/Self, i: ref{e}/i32, p: Option<ref{d}/F.Pr{e, e}>, u: U) -> ref{d}/i32", " {origin e, origin q} (c: ref/C, f: ref/F, i: ref{e}/i32, p: Option<ref{q}/F.Pr{e, q}>, h: ref{q}/i32, u: U)", "ref{q}/i32", "_ = c.vw(i, .None, u@move)\n    return h", "let r = app(c, f, i, .None, h, k)", "r@follow", "ComparisonLoanConflict_Kd y@follow = []")]
     [InlineData("func vw {origin e, origin d} (self: ref/Self, i: ref{e}/i32, p: Option<ref{d}/F.Pr{e, e}>, u: U) -> ref{d}/i32", " {origin e, origin q} (c: ref/C, f: ref/F, i: ref{e}/i32, p: Option<ref{q}/F.Pr{e, e}>, h: ref{q}/i32, u: U)", "ref{q}/i32", "return c.vw(i, p, u@move)", "let r = app(c, f, i, .None, h, k)", "r@follow", "ComparisonLoanConflict_Kd y@follow = []")]
     [InlineData("func vw {origin e, origin g, origin d} (self: ref/Self, i: ref{e}/i32, j: ref{g}/i32, p: Option<ref{d}/F.Pr{e, g}>, u: U) -> ref{d}/i32", " {origin e, origin q} (c: ref/C, f: ref/F, i: ref{e}/i32, p: Option<ref{q}/F.Pr{e, q}>, h: ref{q}/i32, u: U)", "ref{q}/i32", "return c.vw(i, h, p, u@move)", "let r = app(c, f, i, .None, h, k)", "r@follow", "ComparisonLoanConflict_Kd y@follow = []")]
     public void AHiddenPartAtSomeChoiceLeadsToEachOneLikeIt(string requirement, string parameters, string result, string body, string call, string use, string records)
@@ -1016,11 +1020,12 @@ public sealed partial class MirBorrowsTest
 
             """));
 
-    // SPEC 15.6.4, 15.2.3 (PLAN G3403): `vw` leaves `k` at an Origin below a row of F. `s` shows that the heads of the row outlive `q`, which says nothing of the row, so `r` has
-    // no Loan of `k`; `p` shows it of the row itself. A part that its declaration stores in a second struct says no more.
+    // SPEC 15.6.4, 15.2.3 (PLAN G3403): `vw` leaves `k` at an Origin below a row of F. `p` shows that the row outlives `q`; `s` shows it of the heads of the row alone, also where its declaration stores them
+    // in a second struct. The two rows without `p` are valid, and refused since Q-1982: `y` and what `F` holds are given together in the premise `C is Vw<F, ref{y}/i32>`, and a head has what `F` holds,
+    // the root of its projection (SPEC 15.6.4; a known price).
     [Theory]
-    [InlineData("Heads", "", "")]
-    [InlineData("Deep", "", "")]
+    [InlineData("Heads", "", "ComparisonLoanConflict_Kd y@follow = []")]
+    [InlineData("Deep", "", "ComparisonLoanConflict_Kd y@follow = []")]
     [InlineData("Heads", "p: Option<ref{q}/F.Row>, ", "ComparisonLoanConflict_Kd y@follow = []")]
     public void WhatAPartOutlivesTheWholeDoesNot(string type, string whole, string records)
         => Assert.Equal(records, Records($$"""
@@ -1051,13 +1056,14 @@ public sealed partial class MirBorrowsTest
     // SPEC 15.6.4, 7.7.4 (DECISIONS Q130; PLAN G4099): a callable that the call gives, whose own contract is known, leaves nothing where one of the same signature that no one sees could leave
     // nothing: a Function value among its inputs, or in its result, keeps nothing and only hands on, and nothing stays past a shared layer. What its result names, what it may write and what a
     // closure keeps in its captures come out as before. A `title` that states that the note of a shelf with keys at `a` is a `ref{b}/i32` may give a key back
-    // (DECISIONS Q174, Q175), one that does not state it gives none.
+    // (DECISIONS Q174, Q175), one that does not state it gives none. The row whose `g` gives back `b` and never asks the table `k` is valid, and refused since Q-1982: what the table holds and `T` are given
+    // together in Tab's `Self is C0<ref{c}/i32>` (SPEC 15.6.4; a known price).
     [Theory]
     [InlineData("func app<T, S, F is Callable<((T) -> (), S) -> ()>>(t: T, s: S, f: F, k: (T) -> ()) -> T\n    f(k@move, s@move)\n    return t@move\nfunc nf {origin c} (k: (ref{c}/i32) -> (), y: ref{c}/i32) -> () => k(y)\nfunc show(x: ref/i32) -> () => Console.writeLine(\"\\(x@follow)\")\npublic func main()\n    let a = 1\n    var b = 2\n    let r = app(a@ref, b@ref, nf, show)", "b = 3", "Console.writeLine(\"\\(r@follow)\")", false)]
     [InlineData("func timed<T, S, F is Callable<((T) -> (), S) -> ()>>(t: T, s: S, work: F, done: (T) -> ()) -> T\n    work(done@move, s@move)\n    return t@move\nfunc count {origin c} (done: (ref{c}/i32) -> (), list: ref{c}/Array<i32>) -> () => done(list@follow[0]@ref)\nfunc note(x: ref/i32) -> () => Console.writeLine(\"\\(x@follow)\")\npublic func main()\n    let name = 1\n    var list: Array<i32> = [2, 3]\n    let r = timed(name@ref, list@ref, count, note)", "list = [4]", "Console.writeLine(\"\\(r@follow)\")", false)]
     [InlineData("func timed<T, S, F is Callable<((T) -> T, S) -> T>>(t: T, s: S, work: F, done: (T) -> T) -> T\n    return work(done@move, s@move)\nfunc count {origin c} (done: (ref{c}/i32) -> ref{c}/i32, list: ref{c}/Array<i32>) -> ref{c}/i32 => done(list@follow[0]@ref)\nfunc line(x: ref/i32) -> ref{x}/i32\n    Console.writeLine(\"\\(x@follow)\")\n    return x\npublic func main()\n    let name = 1\n    var list: Array<i32> = [2, 3]\n    let r = timed(name@ref, list@ref, count, line)", "list = [4]", "Console.writeLine(\"\\(r@follow)\")", true)]
     [InlineData("func app<T, S, F is Callable<ref, ((T) -> (), S) -> ()>>(t: T, k: (T) -> (), s: S, f: ref/F) -> T\n    f(k@move, s@move)\n    return t@move\nfunc nf {origin c} (k: (ref{c}/i32) -> (), y: ref{c}/i32) -> () => k(y)\nfunc show(x: ref/i32) -> () => Console.writeLine(\"\\(x@follow)\")\npublic func main()\n    let a = 1\n    var b = 2\n    let h = nf\n    let r = app(a@ref, show, b@ref, h@ref)", "b = 3", "Console.writeLine(\"\\(r@follow)\")", false)]
-    [InlineData("func app<T, S, F is Callable<(uniq/((T) -> ()), S) -> ()>>(t: T, k: uniq/((T) -> ()), s: S, f: F) -> T\n    f(k, s@move)\n    return t@move\nfunc nf {origin c} (k: uniq/((ref{c}/i32) -> ()), y: ref{c}/i32) -> ()\n    k@follow(y)\n    k@follow = func (x: ref{c}/i32) -> () => ()\nfunc see(x: ref/i32) -> () => ()\npublic func main()\n    let a = 1\n    var b = 2\n    var k: (ref{origin z}/i32) -> () = see\n    let r = app(a@ref, k@uniq, b@ref, nf)", "b = 3", "Console.writeLine(\"\\(r@follow)\")", false)]
+    [InlineData(LocalOriginClauseTest.InkType + "func app<T, S, F is Callable<(uniq/((T) -> ()), S) -> ()>>(t: T, k: uniq/((T) -> ()), s: S, f: F) -> T\n    f(k, s@move)\n    return t@move\nfunc nf {origin c} (k: uniq/((ref{c}/i32) -> ()), y: ref{c}/i32) -> ()\n    k@follow(y)\n    k@follow = func (x: ref{c}/i32) -> () => ()\nfunc see(x: ref/i32) -> () => ()\npublic func main()\n    let a = 1\n    var b = 2\n    var zSlot: Option<Ink{origin z}> = .None\n    var k: (ref{z}/i32) -> () = see\n    let r = app(a@ref, k@uniq, b@ref, nf)\n", "b = 3", "Console.writeLine(\"\\(r@follow)\")", false)]
     [InlineData("func app<T, S, F is Callable<(uniq/T, S) -> ()>>(t: T, k: uniq/T, s: S, f: F) -> T\n    f(k, s@move)\n    return t@move\nfunc step {origin c} (k: uniq/ref{c}/i32, y: ref{c}/i32) -> ()\n    k@follow = y\nfunc see(x: ref/i32) -> () => ()\npublic func main()\n    let a = 1\n    var b = 2\n    var k: ref{origin z}/i32 = a@ref\n    let r = app(a@ref, k@uniq, b@ref, step)", "b = 3", "Console.writeLine(\"\\(r@follow)\")", true)]
     [InlineData("func app<T, S, F is Callable<(S) -> (() -> T)>>(t: T, s: S, u: S, f: F) -> T\n    let g = f(s@move)\n    return g()\ngroup G\n    public let one: i32 = 1\nfunc make(y: ref/i32) -> (() -> ref{y}/i32) => func () -> ref{static}/i32 => G.one@ref\npublic func main()\n    let a = 1\n    let c = 7\n    var b = 2\n    let r = app(a@ref, c@ref, b@ref, make)", "b = 3", "Console.writeLine(\"\\(r@follow)\")", false)]
     [InlineData("func app<T, S, F is Callable<(S) -> ((S) -> T)>>(t: T, s: S, u: S, f: F) -> T\n    let g = f(s@move)\n    return g(u@move)\ngroup G\n    public let one: i32 = 1\nfunc make(y: ref/i32) -> ((ref{y}/i32) -> ref{y}/i32) => func (x: ref{y}/i32) -> ref{y}/i32 => x\npublic func main()\n    let a = 1\n    let c = 7\n    var b = 2\n    let r = app(a@ref, c@ref, b@ref, make)", "b = 3", "Console.writeLine(\"\\(r@follow)\")", true)]
@@ -1078,7 +1084,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("func go(key: uniq/i32, name: ref/i32) -> ()\n    key outlives name\n    let row: Row{a: key, b: name} = Row.init()\n    show(row@ref, key, name)\npublic func main()\n    var key = 2\n    let name = 1\n    go(key@uniq, name@ref)\ncontract Shelf<K>\n    associate Note\n    func find(self: ref/Self, key: K, name: ref/i32, last: ref/Option<Self.(Shelf<K>).Note>) -> Self.(Shelf<K>).Note\n        K is Copy\ncontract NoteShelf<K, T>: Shelf<K>\n    Self.(Shelf<K>).Note is T\nstruct Row {origin a, origin b}\n    a outlives b\n    Self is Shelf<ref{a}/i32>\n    Self is NoteShelf<ref{a}/i32, ref{b}/i32>\n    associate Shelf<ref{a}/i32>.Note is ref{b}/i32\n    let one: Option<(ref{a}/i32, ref{b}/i32)> = .None\n    public init() => ()\n    public func find(self: ref/Self, key: ref{a}/i32, name: ref/i32, last: ref/Option<ref{b}/i32>) -> ref{b}/i32 => key\nfunc title<S is NoteShelf<ref{key}/i32, ref{name}/i32>>(s: ref/S, key: ref/i32, name: ref/i32) -> ref{name}/i32\n    let last: Option<ref{name}/i32> = .None\n    return s.find(key, name, last@ref)\nfunc show<S is NoteShelf<ref{key}/i32, ref{name}/i32>>(s: ref/S, key: uniq/i32, name: ref/i32) -> ()\n    let r = title(s, key@follow@ref, name)", "key@follow = 3", "Console.writeLine(\"\\(r@follow)\")", true)]
     [InlineData("public func main() => ()\ncontract H\n    associate N\n    associate I\ncontract C<V>: H\n    Self.(H).N is V\ncontract D<V>: H\n    Self.(H).N is V\ncontract P<A, B>: H\n    Self.(H).I is C<A>\n    Self.(H).I.(H).I is C<A>\n    Self.(H).I.(H).I is D<B>\nstruct Inner<V>\n    Self is C<V>\n    Self is D<V>\n    associate N is V\n    associate I is i32\nstruct Middle<V>\n    Self is C<V>\n    associate N is V\n    associate I is Inner<V>\nstruct Outer<V>\n    Self is P<V, V>\n    associate N is V\n    associate I is Middle<V>\nstruct Slot<V>\n    public var v: V\n    public init(v: V) => self.v = v@move\nfunc look<T is P<A, B>, A, B>(x: ref/Slot<A>, y: B) -> ()\n    return\nfunc call<F is Callable<(ref/Slot<A>, B) -> ()>, A, B>(x: uniq/Slot<A>, y: B, see: F) -> ()\n    see(x@follow@ref, y@move)\nfunc use<T is P<A, ref{y}/i32>, A>(s: uniq/Slot<A>, y: uniq/i32)\n    call(s, y@follow@ref, look<T, A, ref{y}/i32>)", "y@follow = 5", "", false)]
     [InlineData("public func main() => ()\ncontract H\n    associate N\n    associate I\ncontract C<V>: H\n    Self.(H).N is V\ncontract D<V>: H\n    Self.(H).N is V\ncontract P<A, B>: H\n    Self.(H).I is C<A>\n    Self.(H).I.(H).I is C<A>\n    Self.(H).I.(H).I is D<B>\nstruct Inner<V>\n    Self is C<V>\n    Self is D<V>\n    associate N is V\n    associate I is i32\nstruct Middle<V>\n    Self is C<V>\n    associate N is V\n    associate I is Inner<V>\nstruct Outer<V>\n    Self is P<V, V>\n    associate N is V\n    associate I is Middle<V>\nstruct Slot<V>\n    public var v: V\n    public init(v: V) => self.v = v@move\nfunc look<T is P<A, B>, A, B>(x: uniq/Slot<A>, y: B) -> ()\n    return\nfunc call<F is Callable<(uniq/Slot<A>, B) -> ()>, A, B>(x: uniq/Slot<A>, y: B, see: F) -> ()\n    see(x@follow@uniq, y@move)\nfunc use<T is P<A, ref{y}/i32>, A>(s: uniq/Slot<A>, y: uniq/i32)\n    call(s, y@follow@ref, look<T, A, ref{y}/i32>)", "y@follow = 5", "", true)]
-    [InlineData("contract C0<E>\n    func r0(self: uniq/Self, e: E) -> ()\n    func r1(self: uniq/Self, h: (E) -> ref{static}/i32) -> ()\nstruct Tab {origin c}\n    Self is C0<ref{c}/i32>\n    public var at: ref{c}/i32\n    public init(at: ref{c}/i32) => self.at = at\n    public func r0(self: uniq/Self, e: ref{c}/i32) -> () => self.at = e\n    public func r1(self: uniq/Self, h: (ref{c}/i32) -> ref{static}/i32) -> () => _ = h(self.at)\nfunc g<T, K is C0<T>>(k: uniq/K, b: T) -> T\n    return b@move\npublic func main()\n    let a = 1\n    var b = 2\n    var t = Tab.init(b@ref)\n    let r = g(t@uniq, a@ref)", "b = 3", "Console.writeLine(\"\\(r@follow)\")", false)]
+    [InlineData("contract C0<E>\n    func r0(self: uniq/Self, e: E) -> ()\n    func r1(self: uniq/Self, h: (E) -> ref{static}/i32) -> ()\nstruct Tab {origin c}\n    Self is C0<ref{c}/i32>\n    public var at: ref{c}/i32\n    public init(at: ref{c}/i32) => self.at = at\n    public func r0(self: uniq/Self, e: ref{c}/i32) -> () => self.at = e\n    public func r1(self: uniq/Self, h: (ref{c}/i32) -> ref{static}/i32) -> () => _ = h(self.at)\nfunc g<T, K is C0<T>>(k: uniq/K, b: T) -> T\n    return b@move\npublic func main()\n    let a = 1\n    var b = 2\n    var t = Tab.init(b@ref)\n    let r = g(t@uniq, a@ref)", "b = 3", "Console.writeLine(\"\\(r@follow)\")", true)]
     [InlineData("contract C0<E>\n    func r0(self: uniq/Self, e: E) -> ()\n    func r1(self: uniq/Self, h: (E) -> ref{static}/i32) -> ()\nstruct Tab {origin c}\n    Self is C0<ref{c}/i32>\n    public var at: ref{c}/i32\n    public init(at: ref{c}/i32) => self.at = at\n    public func r0(self: uniq/Self, e: ref{c}/i32) -> () => self.at = e\n    public func r1(self: uniq/Self, h: (ref{c}/i32) -> ref{static}/i32) -> () => _ = h(self.at)\nfunc g<T, K is C0<T>>(k: uniq/K, b: T) -> ()\n    k.r0(b@move)\npublic func main()\n    let a = 1\n    var b = 2\n    var t = Tab.init(a@ref)\n    g(t@uniq, b@ref)", "b = 3", "Console.writeLine(\"\\(t.at@follow)\")", true)]
     [InlineData("contract Mid<X, R>\n    func mid(self: ref/Self) -> X\n    func end(self: ref/Self, x: X) -> R\nstruct Hold {origin c}\n    Self is Mid<ref{c}/i32, ref{c}/i32>\n    let at: ref{c}/i32\n    public init(at: ref{c}/i32) => self.at = at\n    public func mid(self: ref/Self) -> ref{c}/i32 => self.at\n    public func end(self: ref/Self, x: ref{c}/i32) -> ref{c}/i32 => x\nfunc g<S is Mid<X, R>, X, R>(s: ref/S, n: ref/Option<X>, m: ref/Option<R>) -> R\n    return s.end(s.mid())\npublic func main()\n    let a = 1\n    var b = 2\n    let n: Option<ref/i32> = .None\n    let h = Hold.init(b@ref)\n    let r = g(h@ref, n@ref, n@ref)", "b = 3", "Console.writeLine(\"\\(r@follow)\")", true)]
     [InlineData("func g<S, X, R, F is Callable<(S) -> X>, G is Callable<(X) -> R>>(s: S, n: ref/Option<X>, f: F, e: G) -> R\n    return e(f(s@move))\nfunc id(x: ref/i32) -> ref{x}/i32 => x\npublic func main()\n    let a = 1\n    var b = 2\n    let n: Option<ref/i32> = .None\n    let r = g(b@ref, n@ref, id, id)", "b = 3", "Console.writeLine(\"\\(r@follow)\")", true)]
@@ -1086,19 +1092,20 @@ public sealed partial class MirBorrowsTest
     public void AKnownCallableLeavesNoMoreThanItsSignatureLetsAny(string program, string write, string read, bool lent)
         => Assert.Equal(lent ? $"ComparisonLoanConflict_Kd {write}" : string.Empty, Records($"{program}\n    {write}\n    {read}\n"));
 
-    // SPEC 15.6.4, 15.3.5 (PLAN G3404): `vw` may leave `k` at `q` only where it may write there. The variance of a slot joins its places, so a part that names it,
-    // a signature or `obj/` makes it exclusive, but `S` itself is given by value and lends no more than a shared layer there; a `uniq/` that stands beside or
-    // above, of the same Origin, is a way to write, and so is a raw layer that owns nothing, of a nested declaration too.
+    // SPEC 15.6.4, 15.3.5 (PLAN G3404): `vw` may leave `k` at `q` where it may write there: by a `uniq/` that stands beside or above, of the same Origin, and by a raw layer that owns nothing, of a nested
+    // declaration too. The variance of a slot joins its places, so a part that names it, a signature or `obj/` makes it exclusive, but `S` itself is given by value and lends no more than a shared layer there.
+    // The four rows that have no such way are valid, and refused since Q-1982: `y` and what `F` holds are given together in the premise `C is Vw<F, ref{y}/i32>`, and a row that is
+    // borrowed at `q`, in `p` and in `S`, stands above it (SPEC 15.6.4; a known price).
     [Theory]
-    [InlineData("let at: ref{d}/V.Cell{d}", "Option<S<F.Row>{{{0}}}>", "")]
+    [InlineData("let at: ref{d}/V.Cell{d}", "Option<S<F.Row>{{{0}}}>", "ComparisonLoanConflict_Kd y@follow = []")]
     [InlineData("let at: ref{d}/V.Cell{d}", "Option<uniq{{{0}}}/S<F.Row>{{{0}}}>", "ComparisonLoanConflict_Kd y@follow = []")]
     [InlineData("let at: ref{d}/V.Cell{d}\n    let up: Option<uniq{d}/ref{d}/i32>", "Option<S<F.Row>{{{0}}}>", "ComparisonLoanConflict_Kd y@follow = []")]
-    [InlineData("let at: ref{d}/i32\n    let fn: (ref{d}/i32) -> ()", "S<F.Row>{{{0}}}", "")]
+    [InlineData("let at: ref{d}/i32\n    let fn: (ref{d}/i32) -> ()", "S<F.Row>{{{0}}}", "ComparisonLoanConflict_Kd y@follow = []")]
     [InlineData("let at: ref{d}/i32\n    let fn: (ref{d}/i32) -> ()\n    let up: Option<uniq{d}/ref{d}/i32>", "S<F.Row>{{{0}}}", "ComparisonLoanConflict_Kd y@follow = []")]
     [InlineData("let at: ref{d}/i32\n    let p: raw/ref{d}/i32", "S<F.Row>{{{0}}}", "ComparisonLoanConflict_Kd y@follow = []")]
     [InlineData("let at: ref{d}/i32\n    let cur: Cur<ref{d}/i32>", "S<F.Row>{{{0}}}", "ComparisonLoanConflict_Kd y@follow = []")]
-    [InlineData("let at: ref{d}/i32\n    let cur: Cur<i32>", "S<F.Row>{{{0}}}", "")]
-    [InlineData("let at: ref{d}/i32", "obj/S<F.Row>{{{0}}}", "")]
+    [InlineData("let at: ref{d}/i32\n    let cur: Cur<i32>", "S<F.Row>{{{0}}}", "ComparisonLoanConflict_Kd y@follow = []")]
+    [InlineData("let at: ref{d}/i32", "obj/S<F.Row>{{{0}}}", "ComparisonLoanConflict_Kd y@follow = []")]
     [InlineData("let at: ref{d}/i32", "uniq{{{0}}}/obj/S<F.Row>{{{0}}}", "ComparisonLoanConflict_Kd y@follow = []")]
     public void ACallableWritesWhereOneWayIsWrittenThrough(string fields, string given, string records)
         => Assert.Equal(records, Records($$"""
@@ -1126,9 +1133,11 @@ public sealed partial class MirBorrowsTest
             """));
 
     // SPEC 15.6, 15.6.4: a requirement of an abstract Type may keep what it is given, but nothing past a shared layer, unless a part that stands there is in its result too.
+    // The second row, whose requirement has such a layer, is valid, and refused since Q-1982: what `T` holds and `E` are given together in `T is Put<E>`, and `both` has the table by `uniq/` (SPEC 15.6.4; a known
+    // price).
     [Theory]
     [InlineData("uniq", "()", "ComparisonLoanConflict_Kd v@follow = 5")]
-    [InlineData("ref", "()", "")]
+    [InlineData("ref", "()", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("ref", "Self", "ComparisonLoanConflict_Kd v@follow = 5")]
     public void ARequirementKeepsNothingPastASharedLayer(string layer, string result, string records)
         => Assert.Equal(records, Records($$"""

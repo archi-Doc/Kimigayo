@@ -220,7 +220,7 @@ public static partial class Parser
                 reader.ExpectLineEnd(bodyMayFollow: true);
             }
 
-            reader.Declare(functionKoto, nameSpan, functionKoto.Span.End, context.ModifierKind, context.AttributeKoto, genericArguments);
+            reader.Declare(functionKoto, form == FunctionForm.Constructor ? TokenKind.Init : TokenKind.Func, nameSpan, functionKoto.Span.End, context.ModifierKind, context.AttributeKoto, genericArguments);
         }
 
         return functionKoto;

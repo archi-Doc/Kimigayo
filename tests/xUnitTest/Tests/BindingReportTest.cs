@@ -382,7 +382,7 @@ public sealed class BindingReportTest
     [InlineData("let x: i128 = 1\nx@f64", "Unsupported_Kd", true)] // A conversion's limit, its own pending problem (R7-E5 b2-unsup-1).
     [InlineData("struct W\n    public let n: i32\n    public init() => self.n = 1\nstruct V\n    public let G: W\n    public init() => self.G = W.init()\nstruct T\n    public group G\n        public let n: i32 = 1\nfunc f(T: V) -> i32 => T.G.n", "Unsupported_Kd", true)] // A member's (b2-unsup-2): one at `T.G`, the outer member's is derived.
     [InlineData("func f(x: i128, y: i128) -> i128 => x / y", "Unsupported_Kd", true)] // An operator's (b2-unsup-3).
-    [InlineData("func o<T is Owned>(x: ref/i32, z: T) -> i32\n    return 0\nspecialize func o<ref{x}/i32>(x: ref/i32, z: ref{x}/i32) -> i32 => 1", "Unsupported_Kd", true)] // A function's, at its signature.
+    [InlineData("func o<T is Owned>(x: ref/i32, z: T) -> i32\n    return 0\nspecialize func o<ref{x}/i32>(x: ref/i32, z: ref{x}/i32) -> i32 => 1", "UnprovenConstraint_Kd", true)] // A function's, at its signature.
     [InlineData("func g<s/T>(value: s/T, x: s/i128) -> ()\n    s is owner or uniq\n    x@move@follow /= 1\n    return", "Unsupported_Kd", true)] // A write's and its operator's: one record.
     [InlineData("let x = missing", "UnresolvedBinding_Kd", true)]
     [InlineData("func f(x: i32) -> i32\n    return (x)(1)\n", "UnresolvedBinding_Kd", true)]
@@ -390,7 +390,7 @@ public sealed class BindingReportTest
     [InlineData("let entries = [1: true, +1: false]", "DuplicateDictionaryKey_Kd", true)]
     [InlineData("let l = Loan.init(5)", "InvalidTypeFormation_Kd", true)]
     [InlineData("func f<s/T, q/U>(p: ref/i32) -> i32\n    return 0\n", "OwnershipCaseLimit_Kd", true)]
-    [InlineData("struct Holder {origin a}\n    public let item: ref{a}/i32\n\n    public init(item: ref{a}/i32) => self.item = item\n\n    public func peek(self: ref/Self) -> i32 => self.item@follow\nfunc run(h: ref/Holder{origin x}) -> i32\n    let g: ref/Holder{origin x} = h\n    return g.peek()\n", "DuplicateBinding_Kd", true)]
+    [InlineData("struct Holder {origin a}\n    public let item: ref{a}/i32\n\n    public init(item: ref{a}/i32) => self.item = item\n\n    public func peek(self: ref/Self) -> i32 => self.item@follow\nfunc run {origin x} (h: ref{x}/Holder{x}) -> i32\n    let g: ref/Holder{origin x} = h\n    return g.peek()\n", "DuplicateBinding_Kd", true)]
     [InlineData("func f(pairs: ref/[2 of i32]) -> ()\n    for (a, b) in pairs => ()\n", "TypeMismatch_Kd", true)]
     [InlineData("enum E\n    let x: i32\n", "InvalidTypeFormation_Kd", true)]
     [InlineData("struct S {origin a, origin a}\n    public init() => ()\n", "DuplicateBinding_Kd", true)]

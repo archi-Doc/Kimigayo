@@ -25,7 +25,7 @@ public sealed partial class Binding
 
     // Whether the bound reading is asked at a place, a part as the call binds it beside its declared counterpart (Other), of the callable whose
     // per-call Origins `binder` binds (null: a position of the result, the one storage that shows no old value): the callee declares a borrow there (a place open by value takes its own
-    // open part alone; what a specialization without inputs gives there, SPEC 8.13.2, only R7-M477's located limit stops) that no shown value fills.
+    // open part alone) that no shown value fills.
     private bool Unfilled(in StatedPart place, Koto? binder)
         => (place.Place & StatedPlace.Inside) == 0 && (place.Other ?? place.Part) is var asked &&
             this.BorrowReferent(this.PlaceBorrow(asked), out var origin, out _) is not null && !this.Filled(asked, NamesPerCall(origin, binder) ? null : origin);

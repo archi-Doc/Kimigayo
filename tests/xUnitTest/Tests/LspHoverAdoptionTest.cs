@@ -2,6 +2,7 @@
 
 using System.Buffers;
 using System.Text.Json;
+using Kimi;
 using Kimi.Checking;
 using Kimi.Compiler;
 using Kimi.Csp;
@@ -293,6 +294,7 @@ public sealed class LspHoverAdoptionTest
                 Key = this.keys[index],
                 Output = new(outcome, true, TestPresence.No, DiagnosticResult.Empty) { Hover = missing ? null : Facts(this.source, this.text, span, copy) },
                 Inputs = [new(InputKey.File(this.source), this.workspace.Store.Find(InputKey.File(this.source))!.Revision, null)],
+                Snapshot = Snapshot.Close(Kimigayo.CreateSilent(), this.owner, DiskReader.Read),
                 View = new PlacedResult([], []),
             };
             this.Process(new UnitDone(result));

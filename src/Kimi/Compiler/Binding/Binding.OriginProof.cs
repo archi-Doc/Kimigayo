@@ -837,7 +837,7 @@ public sealed partial class Binding
             // prove it: values that take part in region inference (ConstrainsRegions) need bounds and classes the comparison does not
             // have yet (a later use, the Closure's classification), so the judge's Proven there fails the condition too (the owner's
             // O-661 (C); PLAN G1815) until PLAN G1100 removes the gate. A row over regions with no value at the use (`var` regions,
-            // local inputs, an enclosing body's regions) alone needs no gate.
+            // an enclosing body's regions) alone needs no gate.
             if (row ? !this.ValuesProve(operand, bound, use, condition, comparison) : !this.ProvesOriginOutlives(operand, shorter, use, this.formingBody, comparison, new(condition)))
             {
                 rows.RemoveRange(start, rows.Count - start);
@@ -852,10 +852,9 @@ public sealed partial class Binding
 
         return true;
 
-        // A conjunct the body judges: its ends chain (RegionChain; the longer end alone where the shorter end reads as its value; a local input
-        // takes the row at its declaration, RecordReplacedRows), a
+        // A conjunct the body judges: its ends chain (RegionChain; the longer end alone where the shorter end reads as its value), a
         // longer end that is one Origin there (OneIn; the shorter end's class is the guard's, above), and the requirement's own premises do not prove it.
-        bool Chained(BoundOrigin end) => RegionChain(end, valued ? end : shorter, this.formingBody) || this.Anchored(end) || (!valued && this.Anchored(shorter)) || this.OpensAsLocalInput(end, use);
+        bool Chained(BoundOrigin end) => RegionChain(end, valued ? end : shorter, this.formingBody) || this.Anchored(end) || (!valued && this.Anchored(shorter));
         bool Row(BoundOrigin operand) => Chained(operand) && this.OneIn(operand, this.formingBody) && !this.ProvesOriginOutlives(operand, shorter, use, this.formingBody, requirement, new(condition));
     }
 
@@ -1114,7 +1113,7 @@ public sealed partial class Binding
         image = relation with
         {
             Longer = slot == 0 ? owned! : slots![slot - 1].Slot,
-            Shorter = this.OwnedMeet(this.Substitute(relation.Shorter, read), read, use, comparison),
+            Shorter = this.OwnedMeet(this.Substitute(relation.Shorter, read with { Shorter = true }), read, use, comparison),
             Cases = slot == 0 ? cases : cases.And(new(slots![slot - 1].Case)),
             Layer = OwnLayer(LayerArgument(relation, read)),
         };

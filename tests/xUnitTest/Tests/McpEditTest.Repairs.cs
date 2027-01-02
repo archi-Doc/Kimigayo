@@ -44,7 +44,7 @@ public sealed partial class McpEditTest
         Assert.Equal(
             """
             REJECTED: 1 error, 0 warnings.
-            Answer 1. State #1: the files on the disk now.
+            Answer 1. State #1: the files on the disk now. No editor was found.
             Project C:/work/App/App.kimiproj, target x86_64-pc-windows-msvc, Debug false. Files are named from C:/work/App.
             Product: rejected, 1 error, 0 warnings.
             Test: rejected, 1 error, 0 warnings.
@@ -87,7 +87,7 @@ public sealed partial class McpEditTest
         var (base_, _) = await client.TryAsync(new { project = "App" });
         var (json, text) = await Edit(client, Number(base_), new { repair = Assert.Single(Offered(base_)) });
         Assert.Equal(
-            """
+            Here("""
             ACCEPTED as far as it was checked, Product and Test: 0 errors, 0 warnings. What NOT CHECKED lists was not looked at.
             Answer 2. State #2: a candidate made from state #1; no file was changed.
             Project C:/work/App/App.kimiproj, target x86_64-pc-windows-msvc, Debug false. Files are named from C:/work/App.
@@ -125,9 +125,11 @@ public sealed partial class McpEditTest
 
             FILES READ (3): not listed. For their names and SHA-256 call try with {"project":"C:/work/App/App.kimiproj","base":"#2","from":"#1","start":"files:1"}
 
+            To run its tests call run with {"project":"C:/work/App/App.kimiproj","kind":"test","target":"x86_64-pc-windows-msvc","at":"#2","documents":["main.kimi"]}
+
             To write this candidate to the files call apply with {"project":"C:/work/App/App.kimiproj","from":"#1","candidate":"#2","documents":{"write":["main.kimi"],"delete":[]},"answer":2}
 
-            """.ReplaceLineEndings("\n"),
+            """.ReplaceLineEndings("\n")),
             this.Neutral(text, Number(base_)));
         var repaired = json.GetProperty("repaired");
         Assert.Equal((1, Number(base_)), (repaired.GetProperty("count").GetInt32(), repaired.GetProperty("since").GetString()));

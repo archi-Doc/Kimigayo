@@ -211,6 +211,9 @@ public enum SyntaxForm : ushort
     /// <summary>A Constraint prefix after an executable item, or in a destructor's or an accessor's body, which takes none.</summary>
     ConstraintPrefix,
 
+    /// <summary>A Constraint on an ordinary Type slot of the declaration that is written in its Constraint region (SPEC 8.2.1).</summary>
+    SlotConstraint,
+
     /// <summary>A '?' after a bare Semantics shorthand such as 'ref'.</summary>
     SemanticsShorthandSuffix,
 

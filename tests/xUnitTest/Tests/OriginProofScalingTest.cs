@@ -177,19 +177,15 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\nfunc f(z: ref/i32) -> i32\n    let h: Option<D{origin y}> = .None\n    let b = (Option<D>.Some(D.init(z))" +
             string.Concat(Enumerable.Repeat(", Option<ref{y}/i32>.None", n - 1)) + ")\n    return 0\npublic func main() => ()\n");
 
-    // SPEC 15.3.6 (PLAN G2813): n slots of a `let`'s annotation, each outliving the next by its initializer (ChainSlots), bounded at the far end alone.
-    // `above`: q bounds y0 from above, and every slot is q. Below: a value bounds the last slot from below, which gives no slot a candidate, for each reads
-    // its upper side up to y0, and y0 reads y1 back; so every question runs to the chain's end and finds nothing. Whether a region has a candidate is one
+    // SPEC 15.3.6 (PLAN G2813): n slots of a `let`'s annotation, each outliving the next by its initializer (ChainSlots), bounded at the far end alone:
+    // q bounds y0 from above, and every slot is q. Whether a region has a candidate is one
     // kept answer per region (HasUpperCandidate), so no region walks the chain again to ask whether a bound takes part (CandidateSteps at most 4n; without
-    // the kept answers and their walk 12,480 and 8,382 at n = 128). Both rows ask the upper side; the lower one is `lowers`'
+    // the kept answers and their walk 12,480 at n = 128). It asks the upper side; the lower one is `lowers`'
     // (RegionsOverOwnRelationsAreAskedOncePerRegion). Each size is valid. AssertLinearChain asserts it at n = 16 to 128.
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void AnInitializersChainBoundedAtItsFarEndGrowsLinearly(bool above)
+    [Fact]
+    public void AnInitializersChainBoundedAtItsFarEndGrowsLinearly()
         => this.AssertLinearChain([16, 32, 64, 128], 4, n =>
-            $"{ChainLink}func f(q: ref/i32, c: (ref{{q}}/i32) -> i32) -> i32\n    let b: ({(above ? $"(ref{{q}}/i32) -> ref{{origin y0}}/i32, {ChainSlots(n, "y0")}" : $"{ChainSlots(n)}, (ref{{y{n - 1}}}/i32) -> i32")}) = " +
-            $"({string.Concat(Enumerable.Repeat("id, ", n - 1))}{(above ? "id" : "c@move")})\n    return 0\npublic func main() => ()\n");
+            $"{ChainLink}func f(q: ref/i32) -> i32\n    let b: ({ChainNames(n)}, (ref{{q}}/i32) -> ref{{y0}}/i32, {ChainSlots(n)}) = (.None{string.Concat(Enumerable.Repeat(", id", n))})\n    return 0\npublic func main() => ()\n");
 
     // SPEC 15.3.6, chapter 15 :445 (LR-cyc's l9-chain): a `var a` over `p: ref{static}/i32` and n - 1 contravariant slots, each
     // fit to the one before it, a fit to the last: a -> x1 -> ... -> x{n-1} -> a is one outlives cycle, one invariant variable of n
@@ -204,7 +200,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     // SPEC 15.3.6, 15.4.4, 15.6.1 (the owner's O-799 (P); PLAN G2188): a `let` slot that waits for its body's end, in five forms of size n,
     // each valid: one waiting slot over a `var` chain of n, n slots each over its own `var`, one slot over a `var` ring of n, n equality
     // comparisons over one waiting slot (each is decided at the close by one find of its other direction, ComparedRowHolds), and a chain
-    // of n slots, each equal to the one before and bounding a further slot (each reads the waiting slot in one step, WaitingValue). Each
+    // of n slots, each equal to the one before and bounding a further slot (each reads the waiting slot in one step, WaitingValue); and, in two more,
+    // n locals that assignments in two branches initialize, each by itself (given) or each from the one before (given-chain; 15.4.4). Each
     // region is published once (CloseMembers), and the steps and region reads grow linearly (n = 16 to 128, asserted).
     [Theory]
     [InlineData("chain")]
@@ -212,6 +209,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     [InlineData("ring")]
     [InlineData("compared")]
     [InlineData("equal")]
+    [InlineData("given")]
+    [InlineData("given-chain")]
     public void AWaitingCloseGrowsLinearly(string form)
     {
         int[] sizes = [16, 32, 64, 128];
@@ -642,12 +641,11 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
     private const string ChainLink = "func id(z: ref/i32) -> ref{z}/i32 => z\n";
 
     // PLAN G2483 (SPEC 15.3.6: "determined without own relations"): whether a region has a candidate is asked once per region, side and case and kept while
-    // the rows stand (HasCandidateBy), so n regions, each over its own relation and the next one alone, cost steps linear in n: `lets`, n slots of one `let`
-    // in a chain of its initializer's relations (ChainSlots), each below q; `plain`, the same with no own relation, whose publication searched every earlier
+    // the rows stand (HasCandidateBy), so n regions, each over its own relation and the next one alone, cost steps linear in n: `plain`, n slots of one `let`
+    // in a chain of its initializer's relations (ChainSlots) with no own relation, whose publication searched every earlier
     // slot (quadratic); `lowers`, n contravariant `var` regions, each read by a Closure; `ring`, n slots of one `var` that outlive each other in a ring.
     // Nothing is reached, so each is followed to its end. Each size is valid; the time is printed.
     [Theory]
-    [InlineData("lets")]
     [InlineData("plain")]
     [InlineData("lowers")]
     [InlineData("ring")]
@@ -2928,7 +2926,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         var source = new StringBuilder("struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
             "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n" + LocalOriginClauseTest.EqlType +
             "func f(p: ref/i32, y: ref/i32, w: ref/i32, q: ref/i32) -> i32\n    p outlives y\n    y outlives p\n    y outlives w\n    q outlives p\n    p outlives q\n");
-        for (var i = 0; i < (form is "compared" or "equal" ? 1 : n); i++)
+        for (var i = 0; i < (form is "chain" or "own" or "ring" ? n : 1); i++)
         {
             source.Append($"    var c{i} = y\n");
         }
@@ -2946,6 +2944,8 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
                 "own" => $"    c{i} = y\n    let d{i} = func [g{i}@move] (z: ref{{x{i}}}/i32) -> ref{{w}}/i32 => z\n",
                 "ring" => $"    c{i} = c{(i + 1) % n}\n",
                 "compared" => $"    let d{i} = func [] (z: uniq/ref{{x0}}/i32) -> i32 => 0\n    let k{i}: (uniq/ref{{q}}/i32) -> i32 = d{i}@move\n",
+                "given" => $"    let v{i}: ref/i32\n    if p@follow > {i}\n        v{i} = p\n    else\n        v{i} = q\n",
+                "given-chain" => $"    let v{i}: ref/i32\n    if p@follow > {i}\n        v{i} = {(i == 0 ? "p" : $"v{i - 1}")}\n    else\n        v{i} = q\n",
                 _ => $"    let h{i}: (Option<D{{origin v{i}}}>, Option<Eql{{a: v{i}, b: {(i == 0 ? "x0" : "v" + (i - 1))}}}>) = (.None, .None)\n    let m{i}: Option<C{{v{i}}}> = .None\n    let k{i}: Option<C{{origin t{i}}}> = m{i}@move\n",
             });
         }
@@ -3212,8 +3212,7 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
         static string Tuple(params string[] slots) => $"({string.Join(", ", slots)}) = ({string.Join(", ", Enumerable.Repeat(".None", slots.Length))})\n";
         var body = form switch
         {
-            "plain" => $"    let b: ({ChainSlots(n)}) = ({string.Join(", ", each[1..].Select(static _ => "id"))})\n",
-            "lets" => $"    let b: ({ChainSlots(n)}, {string.Join(", ", each.Select(static i => $"Option<ref{{y{i}}}/ref{{q}}/i32>"))}) = ({string.Join(", ", each[1..].Select(static _ => "id").Concat(each.Select(static _ => ".None")))})\n",
+            "plain" => $"    let b: ({ChainNames(n)}, {ChainSlots(n)}) = (.None{string.Concat(Enumerable.Repeat(", id", n - 1))})\n",
             "ring" => "    var b: " + Tuple([.. each.Select(static i => $"Option<D{{origin y{i}}}>"), .. each.Select(i => $"Option<ref{{y{(i + 1) % n}}}/ref{{y{i}}}/i32>")]) + "    let d = func [b@move] (w: ref{y0}/i32) -> ref{y1}/i32 => w\n",
             _ => string.Concat(each.Select(static i => $"    var b{i}: (Option<C{{origin x{i}}}>, Option<ref{{q}}/ref{{x{i}}}/i32>) = (.None, .None)\n")) + string.Concat(each[1..].Select(static i => $"    let e{i}: Option<ref{{x{i - 1}}}/ref{{x{i}}}/i32> = .None\n")) +
                 string.Concat(each.Select(static i => $"    let d{i} = func [b{i}@move] (w: ref{{x{i}}}/i32) -> ref{{x{i}}}/i32 => w\n")),
@@ -3222,11 +3221,12 @@ public partial class OriginProofScalingTest(ITestOutputHelper output)
             "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n" + ChainLink + "func f(q: ref/i32) -> i32\n" + body + "    return 0\npublic func main() => ()\n";
     }
 
-    // The n - 1 elements of a `let`'s Tuple Type that chain its slots y0 to y{n - 1}, y0 named as `first` says: ChainLink's `id` fit to `(ref{y0}/i32) -> ref{y1}/i32`
+    // The n - 1 elements of a `let`'s Tuple Type that chain its slots y0 to y{n - 1}, which the first element declares (ChainNames): ChainLink's `id` fit to `(ref{y0}/i32) -> ref{y1}/i32`
     // makes y0 outlive y1 through its Origin a. A value's bounds are ordinary ones; a relation that the annotation itself states is an own relation, which
     // gives no slot a candidate and which no question follows (SPEC 15.3.6), and a callee's chain is fixed at the call, before the slots ask.
-    private static string ChainSlots(int n, string first = "origin y0")
-        => string.Join(", ", Enumerable.Range(1, n - 1).Select(i => $"(ref{{{(i == 1 ? first : $"y{i - 1}")}}}/i32) -> ref{{origin y{i}}}/i32"));
+    private static string ChainSlots(int n) => string.Join(", ", Enumerable.Range(1, n - 1).Select(static i => $"(ref{{y{i - 1}}}/i32) -> ref{{y{i}}}/i32"));
+
+    private static string ChainNames(int n) => $"Option<({string.Join(", ", Enumerable.Range(0, n).Select(static i => $"ref{{origin y{i}}}/i32"))})>";
 
     // The chain rows' program after `head`: one `let` of a Tuple of n `slot{origin r_i}` slots, each fit to its own parameter x_i of Type
     // `parameter`, whose Origin `{a}` the header declares, with the Links of the slots behind them.

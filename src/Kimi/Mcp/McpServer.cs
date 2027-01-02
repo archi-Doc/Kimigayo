@@ -8,7 +8,7 @@ using System.Threading.Channels;
 using Kimi.JsonRpc;
 using static System.FormattableString;
 
-#pragma warning disable SA1402 // A request and its error belong to the host.
+#pragma warning disable SA1402 // A request, its late answer and its error belong to the host.
 
 namespace Kimi.Mcp;
 
@@ -19,6 +19,12 @@ namespace Kimi.Mcp;
 /// <param name="Stop">Cancels the request.</param>
 /// <param name="Publication">Is held by an answer that writes files as long as it may write. The server takes it when it ends, so that what was begun is written to its end (SPEC 23.2.3).</param>
 internal sealed record McpRequest(RequestId Id, string Method, JsonElement Params, CancellationToken Stop, SemaphoreSlim Publication);
+
+/// <summary>The answer to a request that waits for something besides the requests before it. Whoever was waiting for it alone answers, and the worker never.</summary>
+/// <param name="Turn">What the worker does of it behind the requests before it, also where it was cancelled or answered meanwhile; it throws nothing. Null for nothing.</param>
+/// <param name="Due">Ends when the answer is due; it never fails.</param>
+/// <param name="Form">Gives the JSON of the result and remembers what it tells. It is called once, as the answer is sent, and not at all for a request that was cancelled.</param>
+internal sealed record LateAnswer(Action? Turn, Task Due, Func<string> Form);
 
 /// <summary>A request that is answered with a JSON-RPC error.</summary>
 /// <param name="code">The code.</param>
@@ -45,13 +51,14 @@ internal sealed class McpException(int code, string message, string? data = null
 
 /// <summary>
 /// The window of AI clients over a pair of streams (SPEC 23.4): one JSON-RPC message a line, and nothing else on the output. One loop reads all the
-/// time, so that a cancellation is seen while a check runs; another answers the requests in their order, one at a time. The gate guards the output and
-/// the requests in progress, so a request is either answered and remembered, or cancelled and nothing of it is: its token is cancelled under the gate and
-/// asked there before the answer is sent.
+/// time, so that a cancellation is seen while a check runs; another, the worker, answers the requests in their order, one at a time. A late answer has a
+/// waiter of its own beside them. The gate guards the output and the requests in progress, so a request is either answered and remembered, or cancelled
+/// and nothing of it is: its token is cancelled under the gate and asked there before the answer is sent (<see cref="Answer"/>).
 /// </summary>
 /// <param name="output">The protocol output; nothing else may write to it.</param>
 /// <param name="answer">Gives the JSON of a request's result, and what is remembered of the request once that is sent (<see cref="McpProtocol.Answer"/>).</param>
-internal sealed class McpServer(Stream output, Func<McpRequest, (string Json, Action? Sent)> answer)
+/// <param name="beside">Gives the late answer of a request as it is read, or null for one that the worker answers; null where there is none.</param>
+internal sealed class McpServer(Stream output, Func<McpRequest, (string Json, Action? Sent)> answer, Func<McpRequest, LateAnswer?>? beside = null)
 {
     /// <summary>The longest accepted line, in bytes.</summary>
     public const int MaximumLine = 64 * 1024 * 1024;
@@ -59,7 +66,8 @@ internal sealed class McpServer(Stream output, Func<McpRequest, (string Json, Ac
     private readonly Lock gate = new();
     private readonly Dictionary<RequestId, CancellationTokenSource> pending = [];
     private readonly SemaphoreSlim publication = new(1, 1);
-    private readonly Channel<McpRequest> requests = Channel.CreateUnbounded<McpRequest>(new() { SingleReader = true });
+    private readonly Channel<(McpRequest Request, LateAnswer? Late)> requests = Channel.CreateUnbounded<(McpRequest Request, LateAnswer? Late)>(new() { SingleReader = true });
+    private readonly TaskCompletionSource broken = new(TaskCreationOptions.RunContinuationsAsynchronously); // A waiter could not send.
     private bool ended;
 
     /// <summary>Serves one client until its input ends or it is gone. What is not answered then is cancelled, and no running check is waited for, but files that are being
@@ -72,7 +80,7 @@ internal sealed class McpServer(Stream output, Func<McpRequest, (string Json, Ac
         try
         {
             // A console's read ignores cancellation, so the token ends the wait and not the loops.
-            await (await Task.WhenAny(this.Receive(input), Task.Run(this.Work, CancellationToken.None)).WaitAsync(cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
+            await (await Task.WhenAny(this.Receive(input), Task.Run(this.Work, CancellationToken.None), this.broken.Task).WaitAsync(cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
             return 0;
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException)
@@ -207,37 +215,90 @@ internal sealed class McpServer(Stream output, Func<McpRequest, (string Json, Ac
             }
         }
 
-        this.requests.Writer.TryWrite(new(id, method, parameters, stop.Token, this.publication));
+        var request = new McpRequest(id, method, parameters, stop.Token, this.publication);
+        var late = default(LateAnswer);
+        try
+        {
+            late = beside?.Invoke(request);
+        }
+        catch (Exception ex)
+        {
+            this.Answer(request, () => throw ex);
+            return;
+        }
+
+        this.requests.Writer.TryWrite((request, late));
+        if (late is not null)
+        {
+            _ = this.Wait(request, late);
+        }
     }
 
     private async Task Work()
     {
-        await foreach (var request in this.requests.Reader.ReadAllAsync().ConfigureAwait(false))
+        await foreach (var (request, late) in this.requests.Reader.ReadAllAsync().ConfigureAwait(false))
         {
-            var (result, sent, error) = (default(string), default(Action), default(McpException));
+            if (late is not null)
+            {
+                late.Turn?.Invoke();
+                continue;
+            }
+
+            Func<string> form;
             try
             {
                 request.Stop.ThrowIfCancellationRequested();
-                (result, sent) = answer(request);
+                var (result, sent) = answer(request);
+                form = () =>
+                {
+                    sent?.Invoke();
+                    return result;
+                };
             }
-            catch (OperationCanceledException) when (request.Stop.IsCancellationRequested)
+            catch (Exception ex)
             {
-                continue;
+                form = () => throw ex;
+            }
+
+            this.Answer(request, form);
+        }
+    }
+
+    private async Task Wait(McpRequest request, LateAnswer late)
+    {
+        try
+        {
+            await late.Due.ConfigureAwait(false);
+            this.Answer(request, late.Form);
+        }
+        catch (Exception ex)
+        {
+            this.broken.TrySetException(ex);
+        }
+    }
+
+    // The one end of a request that was read: its answer, or nothing where it was cancelled. What its work throws is its error.
+    private void Answer(McpRequest request, Func<string> form)
+    {
+        lock (this.gate)
+        {
+            if (request.Stop.IsCancellationRequested)
+            {
+                return;
+            }
+
+            this.pending.Remove(request.Id);
+            var (result, error) = (default(string), default(McpException));
+            try
+            {
+                result = form();
             }
             catch (Exception ex)
             {
                 error = ex as McpException ?? new(-32603, $"Internal error: {ex.GetType().Name}: {ex.Message}");
             }
 
-            lock (this.gate)
-            {
-                if (!request.Stop.IsCancellationRequested)
-                {
-                    this.pending.Remove(request.Id);
-                    sent?.Invoke();
-                    this.Send(request.Id, result, error);
-                }
-            }
+            this.Send(request.Id, result, error);
         }
     }
 

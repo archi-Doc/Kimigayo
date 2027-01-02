@@ -207,8 +207,8 @@ public class LoanFieldTest
     [InlineData("func f<T is Lends, K> {origin t} (h: uniq/uniq/ref{t}/T, k: (uniq{t}/Array<i64>) -> K) -> K\n    return k(h@follow@follow.lend())\nfunc give(x: uniq/Array<i64>) -> uniq{x}/Array<i64> => x@move\n", "var i = o@ref\n    var j = i@uniq\n    let r = f(j@uniq, give)", "consume(key@move)")] // a requirement's result handed on
     [InlineData("func f<I is Iterator, K>(h: uniq/uniq/I, k: (I.Item) -> K) -> K\n    match h@follow.next()\n        .Some(let x) => return k(x@move)\n        .None => $abort(\"x\")\nfunc give(x: ref/Own) -> uniq{x}/Array<i64> => x.lend()\n", "let ws: Array<Own> = [o@move]\n    var it = ws.iterate()\n    var i = it@uniq\n    let r = f(i@uniq, give)", "consume(key@move)")] // an abstract Iterator's item
     [InlineData("func f<T, K> {origin t} (h: uniq/Option<uniq/Option<uniq{t}/T>>, k: (uniq{t}/T) -> K) -> K\n    let x = match h@follow@exchange(.None)\n        .Some(let a) => a@move\n        .None => $abort(\"x\")\n    let y = match x@follow@exchange(.None)\n        .Some(let a) => a@move\n        .None => $abort(\"y\")\n    return k(y@move)\nfunc give(x: uniq/Array<i64>) -> uniq{x}/Array<i64> => x@move\n", "var xs: Array<i64> = [5]\n    var i: Option<uniq/Array<i64>> = .Some(xs@uniq)\n    var j: Option<uniq/Option<uniq/Array<i64>>> = .Some(i@uniq)\n    let r = f(j@uniq, give)", "consume(xs@move)")] // an exclusive borrow taken out of two slots
-    [InlineData("func f<T, K> {origin t} (h: uniq/Option<uniq/Option<uniq{t}/T>>, k: (uniq{t}/T) -> K) -> K\n    let x = match h@follow@exchange(.None)\n        .Some(let a) => a@move\n        .None => $abort(\"x\")\n    let y = match x@follow@exchange(.None)\n        .Some(let a) => a@move\n        .None => $abort(\"y\")\n    return k(y@move)\nfunc give(x: uniq{origin t}/Own{origin a}) -> uniq{t}/Array<i64> => x.lend()\n", "var i: Option<uniq/Own> = .Some(o@uniq)\n    var j: Option<uniq/Option<uniq/Own>> = .Some(i@uniq)\n    let r = f(j@uniq, give)", "consume(key@move)")] // of a holder
-    [InlineData("func f<T, K> {origin t} (h: uniq/Option<uniq/Option<uniq{t}/T>>, k: (uniq{t}/T) -> K) -> K\n    let x = match h@follow@exchange(.None)\n        .Some(let a) => a@move\n        .None => $abort(\"x\")\n    let y = match x@follow@exchange(.None)\n        .Some(let a) => a@move\n        .None => $abort(\"y\")\n    return k(y@move)\nfunc give(x: uniq{origin t}/Own{origin a}) -> uniq{origin s}/Array<i64>\n    t outlives s\n    return x.lend()\n", "var i: Option<uniq/Own> = .Some(o@uniq)\n    var j: Option<uniq/Option<uniq/Own>> = .Some(i@uniq)\n    let r = f(j@uniq, give)", "consume(key@move)")] // and at a shorter Origin
+    [InlineData("func f<T, K> {origin t} (h: uniq/Option<uniq/Option<uniq{t}/T>>, k: (uniq{t}/T) -> K) -> K\n    let x = match h@follow@exchange(.None)\n        .Some(let a) => a@move\n        .None => $abort(\"x\")\n    let y = match x@follow@exchange(.None)\n        .Some(let a) => a@move\n        .None => $abort(\"y\")\n    return k(y@move)\nfunc give(x: uniq/Own) -> uniq{x}/Array<i64> => x.lend()\n", "var i: Option<uniq/Own> = .Some(o@uniq)\n    var j: Option<uniq/Option<uniq/Own>> = .Some(i@uniq)\n    let r = f(j@uniq, give)", "consume(key@move)")] // of a holder
+    [InlineData("func f<T, K> {origin t} (h: uniq/Option<uniq/Option<uniq{t}/T>>, k: (uniq{t}/T) -> K) -> K\n    let x = match h@follow@exchange(.None)\n        .Some(let a) => a@move\n        .None => $abort(\"x\")\n    let y = match x@follow@exchange(.None)\n        .Some(let a) => a@move\n        .None => $abort(\"y\")\n    return k(y@move)\nfunc give {origin s} (x: uniq/Own) -> uniq{s}/Array<i64>\n    x outlives s\n    return x.lend()\n", "var i: Option<uniq/Own> = .Some(o@uniq)\n    var j: Option<uniq/Option<uniq/Own>> = .Some(i@uniq)\n    let r = f(j@uniq, give)", "consume(key@move)")] // and at a shorter Origin
     [InlineData("func give(w: ref/Array<i64>) -> ref{w}/Array<i64> => w\nfunc item {origin t} (h: ref/ref{t}/Array<i64>, g: (ref/Array<i64>) -> ref/Array<i64>) -> ref{t}/Array<i64> => g(h@follow)\nfunc run<T, R, F is Callable<(ref/T, (ref/Array<i64>) -> ref/Array<i64>) -> R>>(f: F, t: T, g: (ref/Array<i64>) -> ref/Array<i64>) -> R\n    let l = t@move\n    return f(l@ref, g@move)\n", "var xs: Array<i64> = [5]\n    let i = xs@ref\n    let r = run(item, i, give)", "consume(xs@move)")] // a record that states Chain is itself composed: Chain covers the first read (dev refuses it)
     public void ABorrowReadOutOfSeveralLayersAndHandedOnIsKept(string adapter, string use, string later)
     {
@@ -248,13 +248,18 @@ public class LoanFieldTest
     public void AComposedValueIsKeptOnlyWhereItsWholePathLasts(string source)
         => Assert.Empty(DiagnosticCorpus.Check(source).Diagnostics);
 
-    // SPEC 8.13.2: a specialization knows the part, so a lend from it that the original's contract does not decide is refused at the specialization.
-    [Fact]
-    public void ASpecializationLendingFromAnOpaquePartIsRefusedAtItsBody()
+    // SPEC 8.13.2 ("The body must work for every Origin binding that the original admits"), 15.6.4: a specialization knows the part and may lend from
+    // it, as an ordinary function with this signature may; the caller keeps the part by that signature (DECISIONS R7-M811).
+    [Theory]
+    [InlineData("inspect(x@ref)\n    consume(o@move)", null)]
+    [InlineData("consume(o@move)\n    inspect(x@ref)", nameof(DiagnosticCode.ComparisonLoanConflict_Kd))]
+    public void ASpecializationLendsFromTheOpaquePartAndItsCallerKeepsIt(string use, string? code)
     {
         var source = Window + Own + "func f<T> {origin t} (h: ref/ref{t}/T) -> Option<uniq{t}/Array<i64>> => .None\n" +
-            "specialize func f<Own>(h: ref/ref{t}/Own) -> Option<uniq{t}/Array<i64>> => .Some(h@follow.lend())\npublic func main() => ()\n";
-        Assert.Equal(nameof(DiagnosticCode.Unsupported_Kd), Assert.Single(DiagnosticCorpus.Check(source).Diagnostics).Code);
+            "specialize func f<Own>(h: ref/ref{t}/Own) -> Option<uniq{t}/Array<i64>> => .Some(h@follow.lend())\n" +
+            $"func give(o: Own) -> ()\n    let r = o@ref\n    let x = f(r@ref)\n    {use}\npublic func main() => ()\n";
+        string[] expected = code is null ? [] : [code];
+        Assert.Equal(expected, DiagnosticCorpus.Check(source).Diagnostics.Select(static x => x.Code));
     }
 
     // SPEC 15.6.4 ("also behind a borrow or handle", PLAN G2594): a guard holds its lock's storage only behind a shared layer, a reference or a

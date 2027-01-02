@@ -112,7 +112,7 @@ public sealed partial class Binding
             evaluation,
             candidate,
             function,
-            !function.IsConstructor ? row.DeclaringType : !row.ArgumentMap.Valid ? null : evaluation.Construction ?? this.ConstructorType(evaluation, candidate, function, default));
+            !function.IsConstructor ? row.DeclaringType : !row.ArgumentMap.Valid ? null : evaluation.Construction ?? this.WrittenConstruction(evaluation.Call));
     }
 
     // SPEC 8.3.3: an Unknown premise cannot affect the selection when an applicable candidate is strictly best even with every

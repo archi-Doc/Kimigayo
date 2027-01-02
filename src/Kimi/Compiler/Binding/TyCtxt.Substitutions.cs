@@ -260,8 +260,7 @@ internal sealed partial class TyCtxt
         => this.Intern(requirement, self, reference, [], [], [], []);
 
     // SPEC 15.6.4, 8.6.4: a requirement on a Self as its Contract states it, for no call of it: each call chooses what its own Type and length parameters are, so each
-    // stands for itself. Without one no Type that names a parameter has an image, a clause's or the signature's (Retention.Calls' RequirementSignatures, which passes
-    // the reference of the requirement's Contract, a bound one or its own; TyCtxt.Open).
+    // stands for itself. Without one no Type that names a parameter has an image, a clause's or the signature's (TyCtxt.Open).
     internal Subst AsDeclared(BindingSymbol requirement, BoundType? self, BoundType? reference)
     {
         var slots = requirement.Schema?.GenericSlots ?? [];
@@ -535,6 +534,9 @@ internal sealed class Subst(BindingSymbol target, BoundType? self, BoundType? de
 
     // Binds nothing: the binder's own body.
     internal bool IsIdentity => self is null && declaring is null && types.Length + origins.Length + inputs.Length == 0;
+
+    // The Types that it binds: each Type argument, those of the Type or the Contract reference around with it.
+    internal IEnumerable<BoundType> BoundTypes => ((BoundType?[])[self, declaring, .. types]).OfType<BoundType>();
 
     // Whether a Type it binds has the property.
     internal bool Any(Predicate<BoundType> property)

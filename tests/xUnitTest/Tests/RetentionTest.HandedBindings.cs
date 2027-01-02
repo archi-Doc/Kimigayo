@@ -169,7 +169,7 @@ public sealed partial class RetentionTest
     public void AProofOfSomeCasesFillsNoPlace(string program) => InBothOrders(Behind + program, OverBox);
 
     // SPEC 15.6.4 (text of 12-29; PLAN G2484): k's own signature gives a K for a borrow whose Origin each call of it chooses, so K, which g's caller chose, holds nothing of the borrow, and r keeps
-    // none. Through a requirement or a virtual (the next test), whose signature is read as it is declared, the same is refused still.
+    // none. Through a requirement or a virtual (the next test) it is the same.
     [Fact]
     public void AHandKeepsWhatItsOwnSignatureSays()
     {
@@ -178,13 +178,17 @@ public sealed partial class RetentionTest
         Assert.Equal(string.Empty, Ordered(program, "see(r@ref)", OverBox, "    "));
     }
 
-    // One hand, one verdict (the owner's principle: same Type, same contract, same verdict): its callee a requirement or a virtual, whose implementation is erased and may keep any argument; K is
-    // the caller's.
+    // One hand, one verdict (the owner's principle: same Type, same contract, same verdict): its callee a requirement or a virtual, whose implementation is erased. K is the caller's, chosen
+    // before the call chose t, so it holds nothing of that Origin (SPEC 15.3.6). Refused until Q-1982 (DECISIONS Q197).
     [Theory]
     [InlineData("contract Runs<T, K>\n    func f {origin t} (self: ref/Self, x: ref{t}/T, k: (ref{t}/Array<i64>) -> K) -> K\nfunc g<R is Runs<U, K>, U, K is Copy>(h: ref/R, b: uniq/U, nb: U, k: (ref/Array<i64>) -> K)\n    var r = h.f(b@follow@ref, k@move)\n")]
     [InlineData("open struct Base<U, K>\n    public init() => ()\n    public virtual func f {origin t} (self: objref/Self, x: ref{t}/U, k: (ref{t}/Array<i64>) -> K) -> K => k(Fx.peek(x))\n" +
         "func g<U, K is Copy>(h: objref/Base<U, K>, b: uniq/U, nb: U, k: (ref/Array<i64>) -> K)\n    var r = h.f(b@follow@ref, k@move)\n")]
-    public void AHandHasOneVerdictWhateverItsCallee(string program) => InBothOrders(Behind + program, OverBox);
+    public void AHandHasOneVerdictWhateverItsCallee(string program)
+    {
+        Assert.Equal(string.Empty, Ordered(Behind + program, OverBox, "see(r@ref)", "    "));
+        Assert.Equal(string.Empty, Ordered(Behind + program, "see(r@ref)", OverBox, "    "));
+    }
 
     // The price of part 2, the owner's answer: the contract shows a value that fills the place, so a harmless body has the same header, and the other argument
     // at its written Origin was not counted. Rule R (SPEC 15.6.4; DECISIONS Q34) is his answer (A): "the signature and the Type arguments of the call alone say

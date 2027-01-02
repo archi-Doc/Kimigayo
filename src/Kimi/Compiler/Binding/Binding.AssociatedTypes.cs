@@ -902,6 +902,19 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 8.5.4: a declared Origin parameter that the rest of `clause` does not use is an Error at the name, unless the name is refused already.
+    private void JudgeUses(IsKoto clause, ReadOnlySpan<OriginEntry> entries)
+    {
+        foreach (ref readonly var entry in entries)
+        {
+            if (entry is { Kind: OriginEntryKind.Declaration, Value: IdentifierNameKoto name } && this.RecordedFailure(name) == BindingRequirement.None &&
+                !(this.originUseWalk ??= new()).Uses(clause, name.IdentifierName))
+            {
+                this.Record(name, BindingRequirement.InvalidOrigin, []);
+            }
+        }
+    }
+
     private BoundConstraint? BindSpecification(IsKoto clause, BindingScope scope, BindingSymbol owner)
     {
         var recovered = IsRecovery(clause, out _) || IsRecovery(clause.Left, out _);
@@ -916,15 +929,7 @@ public sealed partial class Binding
         }
         else if (AssociatedHead(clause) is OriginApplicationKoto { OriginEntries.Items: var entries })
         {
-            // SPEC 8.5.4: a named Origin parameter that the specification does not use is an Error at the name, unless the name is refused already.
-            foreach (ref readonly var entry in entries.AsSpan())
-            {
-                if (entry is { Kind: OriginEntryKind.Declaration, Value: IdentifierNameKoto name } && this.RecordedFailure(name) == BindingRequirement.None &&
-                    !(this.originUseWalk ??= new()).Uses(clause, name.IdentifierName))
-                {
-                    this.Record(name, BindingRequirement.InvalidOrigin, []);
-                }
-            }
+            this.JudgeUses(clause, entries);
         }
 
         var pending = false;

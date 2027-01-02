@@ -19,7 +19,8 @@ namespace Kimi.Compiler;
 //   rested side and failed nowhere else, RelationWalk.Held), which a caller that records the failure passes on (FailMismatch,
 //   RecordMismatch, RestedFit; OE-417); CheckTypeUse records the obligations of a fit whose structure
 //   holds, among them the region conjuncts its comparisons that held left in the row sink (FormComparisonRows).
-// - Invariants: a fit adds no Constraint, reopens no inference and publishes nothing but CheckTypeUse's obligations; nothing below the root fits by Never (a Type holding Never is an ordinary Type). CheckTypeUse walks the relation
+// - Invariants: a fit adds no Constraint, reopens no inference and publishes nothing but CheckTypeUse's obligations; nothing below the root fits by Never (a Type holding Never is an ordinary Type). A recording fit
+//   (FitsTypeAt, CheckTypeUse) whose structure fails leaves no bound and no row (FitOriginPart). CheckTypeUse walks the relation
 //   once, at its root, and forms its rows from that walk's parts and positions (RelationPart, RelationPosition) in one pass. A relation
 //   of composite parts the walk meets again is entered once (RelationPart.Same), so a fit is linear in its distinct pairs.
 // - Prohibitions: a Type-to-Type comparison calls the relation's entries (IsSubtype, IsSubtypeAt, FitsStructuralPart), not these; the
@@ -45,7 +46,7 @@ public sealed partial class Binding
         this.fitLeavesRows = false;
         var (parts, positions) = (this.relationParts, this.relationPositions);
         var (start, positionStart) = (parts.Count, positions.Count);
-        var walk = new RelationWalk(this, this, use, this.comparisonFacts, parts, positions, OriginPart.Judged); // No reader of region conjuncts: FitsValueAt's CheckTypeUse is.
+        var walk = new RelationWalk(this, this, use, this.comparisonFacts, parts, positions, this.FitOriginPart(actual, expected, use)); // No reader of region conjuncts: FitsValueAt's CheckTypeUse is.
         var fits = NeverFits(actual) || walk.Fits(actual, expected);
         failure = walk.Failure;
         parts.RemoveRange(start, parts.Count - start);
@@ -104,6 +105,13 @@ public sealed partial class Binding
     // SPEC 3.8: an expression of Type Never fits any expected value Type, at the root of a value position only.
     private static bool NeverFits(BoundType actual) => ReferenceEquals(actual, BoundType.Never);
 
+    // SPEC 15.6.1 (PLAN G1344): which Origin bindings a recording fit compares: each one where its structural part holds, and none where that
+    // fails, so that the fit then leaves no bound of an open initializer's Origin (FitOriginOutlives) and no row, whatever its walk meets
+    // before the failure. Types that differ in their Origins alone hold it without a walk.
+    private OriginPart FitOriginPart(BoundType actual, BoundType expected, Koto use)
+        => !actual.CarriesOrigin || !expected.CarriesOrigin || ReferenceEquals(this.types.Erase(actual), this.types.Erase(expected)) ||
+            this.SameStructuralPart(actual, expected, use, null, out _) ? OriginPart.Judged : OriginPart.Everywhere;
+
     // SPEC 10.2, 15.4.4, 15.6.1: a value at a value position: the fit at `value`, or else the use-site fit there, whose Origin positions
     // are rows A5 judges (R7-O1). Both read and record at `value`, so a relation that both meet is one row (PLAN G2269). A fit that holds
     // by a resting position, or with an inner node of the body's chains at an end (fitLeavesRows), leaves its positions as rows too, as
@@ -133,7 +141,8 @@ public sealed partial class Binding
         return fits;
     }
 
-    // The relation collects open initializer bounds even beside a local region; regional fits also publish their source edges. Until the
+    // The relation collects open initializer bounds even beside a local region, where its structure holds (FitOriginPart: no position is a
+    // row otherwise); regional fits also publish their source edges. Until the
     // facts are trimmed to the failing part's range, only this fit's own walks append to comparisonFacts (at its end), so a read range
     // stays. The walk's parts are read in one pass, in walk order (DECISIONS R7-M234):
     // - SPEC 15.6.1, 23.1.2 (PLAN G739), 15.6.5 (PLAN G1997): a part that failed, held with a position that leaves its row
@@ -149,7 +158,8 @@ public sealed partial class Binding
         this.comparisonRoot = default;
         this.fitLeavesRows = false;
         var (start, positionStart) = (parts.Count, positions.Count);
-        var walk = new RelationWalk(this, this, use, facts, parts, positions, OriginPart.Judged) { Rows = this.comparisonRows };
+        var origins = this.FitOriginPart(actual, expected, use);
+        var walk = new RelationWalk(this, this, use, facts, parts, positions, origins) { Rows = this.comparisonRows };
         _ = walk.Fits(actual, expected, root);
 
         var failed = -1;
@@ -162,7 +172,11 @@ public sealed partial class Binding
                 continue;
             }
 
-            this.FormPositionRows(part, use);
+            if (origins == OriginPart.Judged)
+            {
+                this.FormPositionRows(part, use);
+            }
+
             if (failed < 0 && !part.Holds && part.End == i + 1 && part.Failure.Kind != ComparisonFailureKind.Position)
             {
                 failed = i;

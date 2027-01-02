@@ -9,8 +9,12 @@ namespace Kimi.Mcp;
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(TryAnswer))]
 [JsonSerializable(typeof(ProposalsAnswer))]
+[JsonSerializable(typeof(GuideAnswer))]
+[JsonSerializable(typeof(LookAnswer))]
 [JsonSerializable(typeof(ApplyAnswer))]
+[JsonSerializable(typeof(RunAnswer))]
 [JsonSerializable(typeof(TryFailure))]
+[JsonSerializable(typeof(ToolRequest))]
 [JsonSerializable(typeof(string))]
 [JsonSerializable(typeof(JsonElement))]
 internal sealed partial class McpJsonContext : JsonSerializerContext

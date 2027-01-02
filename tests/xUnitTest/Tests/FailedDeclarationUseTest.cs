@@ -23,15 +23,16 @@ public sealed class FailedDeclarationUseTest
     [InlineData("struct V<T> {origin source}\n    public let value: ref{source}/T\n    public init(value: ref{source}/T) => self.value = value\nfunc identity {origin r} (x: V<i32>) -> V<i32>{r}\n    r outlives x.source and\n    return x@move\nfunc user(y: V<i32>) -> i32\n    let z = identity(y@move)\n    let k: i32 = z.value@follow\n    return k\nfunc pass(y: V<i32>) -> V<i32>{y.source}\n    return identity(y@move)\nfunc store(y: V<i32>, sink: uniq/Array<V<i32>>) => sink@follow.append(identity(y@move))\npublic func main() => ()\n", nameof(DiagnosticCode.MissingSyntax_Kd))]
     // PLAN G2166 (SPEC 23.1.2, 15.3.6): a local whose initializer failed gives each Origin its written Type omits the Unbound
     // image of its region, resting on the initializer, so a relation over it adds no record (xV `var` slot, vL `let`, vProj a projection,
-    // vRef a borrow layer: dev added UnprovenOriginRelation_Kd at the Closure's `=> w`); with a valid initializer (vOk, vRefOk) the relation
-    // keeps its own record. Binding's readers rest on the image's cause, for a local whose declaration was begun (owB, `C{x}`) as for one
+    // vRef a borrow layer: dev added UnprovenOriginRelation_Kd at the Closure's `=> w`); with a valid initializer (vRefOk) the relation
+    // keeps its own record, and where the initializer is a call that gives x no candidate (vOk, and by a function) it meets a limit (R7-M946). Binding's readers rest on the image's cause, for a local whose declaration was begun (owB, `C{x}`) as for one
     // whose was not (owU): the Owned judgment at the call adds no UnprovenConstraint_Kd, which owB kept while a begun declaration's image
     // had no cause (owBOk: a valid initializer keeps it).
     [InlineData("struct C {origin s}\n    public var v: Option<ref{s}/i32>\n    public init() => self.v = .None\nfunc f(r: ref/i32, v: ref/i32) -> ref{r}/i32\n    var t: C{origin x} = nosuch()\n    let g = func [t@move] (w: ref{x and r}/i32) -> ref{r}/i32 => w\n    return g(v)\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
     [InlineData("struct C {origin s}\n    public var v: Option<ref{s}/i32>\n    public init() => self.v = .None\nfunc f(r: ref/i32, v: ref/i32) -> ref{r}/i32\n    let t: C{origin x} = nosuch()\n    let g = func [t@move] (w: ref{x and r}/i32) -> ref{r}/i32 => w\n    return g(v)\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
     [InlineData("struct C {origin s}\n    public var v: Option<ref{s}/i32>\n    public init() => self.v = .None\nfunc f(r: ref/i32, v: ref/i32) -> ref{r}/i32\n    var t: C = nosuch()\n    let g = func (w: ref{t.s and r}/i32) -> ref{r}/i32 => w\n    return g(v)\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
     [InlineData("func f(r: ref/i32, v: ref/i32) -> ref{r}/i32\n    let k: ref/i32 = nosuch()\n    let g = func (w: ref{k and r}/i32) -> ref{r}/i32 => w\n    return g(v)\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
-    [InlineData("struct C {origin s}\n    public var v: Option<ref{s}/i32>\n    public init() => self.v = .None\nfunc f(r: ref/i32, v: ref/i32) -> ref{r}/i32\n    var t: C{origin x} = C.init()\n    let g = func [t@move] (w: ref{x and r}/i32) -> ref{r}/i32 => w\n    return g(v)\npublic func main() => ()\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
+    [InlineData("struct C {origin s}\n    public var v: Option<ref{s}/i32>\n    public init() => self.v = .None\nfunc f(r: ref/i32, v: ref/i32) -> ref{r}/i32\n    var t: C{origin x} = C.init()\n    let g = func [t@move] (w: ref{x and r}/i32) -> ref{r}/i32 => w\n    return g(v)\npublic func main() => ()\n", nameof(DiagnosticCode.Unsupported_Kd))]
+    [InlineData("struct C {origin s}\n    public var v: Option<ref{s}/i32>\n    public init() => self.v = .None\nfunc mk {origin s} () -> C{s} => C{s}.init()\nfunc f(r: ref/i32, v: ref/i32) -> ref{r}/i32\n    var t: C{origin x} = mk()\n    let g = func [t@move] (w: ref{x and r}/i32) -> ref{r}/i32 => w\n    return g(v)\npublic func main() => ()\n", nameof(DiagnosticCode.Unsupported_Kd))]
     [InlineData("func f(r: ref/i32, v: ref/i32) -> ref{r}/i32\n    let k: ref/i32 = r\n    let g = func (w: ref{k and r}/i32) -> ref{r}/i32 => w\n    return g(v)\npublic func main() => ()\n", nameof(DiagnosticCode.UnprovenOriginRelation_Kd))]
     [InlineData("struct C {origin s}\n    public var v: Option<ref{s}/i32>\n    public init() => self.v = .None\nfunc own<T is Owned>(x: T) -> i32\n    return 0\nfunc f() -> i32\n    var t: C{origin x} = nosuch()\n    return own(t@move)\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
     [InlineData("struct C {origin s}\n    public var v: Option<ref{s}/i32>\n    public init() => self.v = .None\nfunc own<T is Owned>(x: T) -> i32\n    return 0\nfunc f() -> i32\n    var t: C = nosuch()\n    return own(t@move)\npublic func main() => ()\n", nameof(DiagnosticCode.UnresolvedBinding_Kd))]
@@ -131,7 +132,7 @@ public sealed class FailedDeclarationUseTest
     [InlineData("func k(p: ref/i32, n: ref/i32) -> i32\n    let m: ref{m}/i32 = n\n    return m@follow\n", "MissingOriginBinding_Kd@2:16")]
     [InlineData("func id<T>(x: T) -> T => x@move\nfunc k(p: ref/i32, n: ref/i32) -> i32\n    n outlives p\n    let t = nosuch(p)\n    let r = t\n    return id<ref{r}/i32>(n)@follow\n", "UnresolvedBinding_Kd@4:13")]
     [InlineData("func k(x: Nosuch, n: ref{x.s}/i32) -> i32 => 0\n", "UnresolvedBinding_Kd@1:11")]
-    [InlineData("func f(y: ref/i32, x: Missing{origin v}) -> i32\n    v.at outlives y\n    return 0\n", "UnresolvedBinding_Kd@1:23 | InvalidOriginBinding_Kd@2:5")]
+    [InlineData("func f {origin v} (y: ref/i32, x: Missing{v}) -> i32\n    v.at outlives y\n    return 0\n", "UnresolvedBinding_Kd@1:35 | InvalidOriginBinding_Kd@2:5")]
     [InlineData("func f(p: ref/i32) -> i32\n    let c: (ref/i32) -> i32 = func [] (x) -> i32\n        let h = func [] (v: ref{x}/i32) -> i32 => v@follow\n        return h(x)\n    return c(p)\n", "")]
     [InlineData("func f(p: ref/i32) -> i32\n    let c: (ref/i32) -> i32 = func [] (x) -> i32\n        let h = func [] (v: ref/i32) -> ref{x}/i32 => v\n        return h(x)@follow\n    return c(p)\n", "UnprovenOriginRelation_Kd@3:55")]
     public void ANamedFunctionsOriginRestsOnTheFailedTypeItReads(string declarations, string sites)
@@ -247,7 +248,6 @@ public sealed class FailedDeclarationUseTest
     // Contract's child rest. Without a contradiction (alone), or where it would need what the failed Contract states (needed), the
     // declaration rests on that Contract's record.
     [Theory]
-    [InlineData("last", "func g<T>(x: ref/T) -> ()\n    T is Copy\n    T is not Copy\n    T is P1\n", " | InvalidConstraint_Kd@6:6")]
     [InlineData("first", "func g<T is P1 and Copy and not Copy>(x: ref/T) -> () => ()\n", " | InvalidConstraint_Kd@6:6")]
     [InlineData("around", "func g<T is Copy and P1 and not Copy>(x: ref/T) -> () => ()\n", " | InvalidConstraint_Kd@6:6")]
     [InlineData("child", "func g<T is Copy and not Copy and D>(x: ref/T) -> () => ()\n", " | InvalidConstraint_Kd@6:6")]

@@ -208,7 +208,6 @@ public sealed partial class Binding
             ComparisonFailureKind.Clause => member.Clause is { } clause ? $"the clause '{clause}'" : "the Origin clause",
             ComparisonFailureKind.ResultPremise => "the result's well-formedness",
             ComparisonFailureKind.WhereType => "the well-formedness of a Type its where clause names",
-            ComparisonFailureKind.Loans => "what a call passes on",
             ComparisonFailureKind.WellFormedness => (text.Length == 0 ? "the " : text + "'s ") + (member.Part < 0 ? "result" : $"{Ordinal(member.Part + 1)} parameter") + "'s well-formedness",
             _ => text,
         };
@@ -227,7 +226,7 @@ public sealed partial class Binding
     // since several requirements fail at one clause, overloads and those of two Contracts of one Name among them.
     private static string RequirementText(Koto requirement)
         => FullName(requirement) + (requirement is not FunctionKoto function ? null
-            : (function.GenericArguments.Count == 0 ? null : "<" + string.Join(", ", function.GenericArguments) + ">") +
+            : (function.GenericArguments.Count == 0 ? null : "<" + string.Join(", ", function.GenericArguments.Select(static x => x is GenericParameterKoto slot ? slot.DisplayName : x.ToString())) + ">") +
                 "(" + string.Join(", ", function.Parameters.Select(static x => HirTables.TypeOf(x.Type) is { } type ? DiagnosticTypeName(type) : x.InternalName)) + ")");
 
     // SPEC 15.6.1, 23.1: an Origin relation record at the value that supplies the longer end, with both ends as Origin
@@ -582,9 +581,9 @@ public sealed partial class Binding
     // The facts of a bare Place's acquisition record, appended to `facts` (FailAcquisition's scratch, or the selection's when a call's
     // selection records it through RecordSelection's one guard).
     // An implicit exclusive acquisition the lending rule denies (OwnedLending, ExclusiveAcquisitionDenial: AccessFailure's codes) records
-    // its written twin's form, RecordWrite's: the Place alone, as role 0, "target" (SPEC 7.3.3); a limit (BU-15's construction receiver,
-    // PLAN G762's object pair layer) is located at the Place, as RecordLocated's (SPEC 23.1.1). The denials are SharedPathAccess and
-    // InvalidAssignment; any kind but a spelling, a denial or a limit is a broken contract (InternalInvariant_Kd).
+    // its written twin's form, RecordWrite's: the Place alone, as role 0, "target" (SPEC 7.3.3); a limit (PLAN G762's object pair layer)
+    // is located at the Place, as RecordLocated's (SPEC 23.1.1). The denials are SharedPathAccess and InvalidAssignment; any kind but a
+    // spelling, a denial or a limit is a broken contract (InternalInvariant_Kd).
     private void AcquisitionFacts(List<ProblemFact> facts, Koto node, BindingRequirement failure, Koto place, bool @object)
     {
         if (failure == BindingRequirement.Unsupported)

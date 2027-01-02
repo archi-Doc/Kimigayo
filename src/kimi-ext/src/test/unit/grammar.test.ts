@@ -198,6 +198,29 @@ test('colors declarations, Types and calls', () => {
   expectScope('Self is Copy when T is Copy', 'is', 'keyword.operator.expression');
 });
 
+test('colors the requirements of a generic list', () => {
+  // A requirement stands on its slot (SPEC 8.2.1), so one line may have several; the pair beside them has none there.
+  const func = 'public func put<A is Source and Keeper<A>, s/T, B is not Copy>(first: A, second: s/T, third: B)';
+  const struct = 'struct Table<K is Equatable, s/T, V is (Copy or Owned)> {origin source}';
+  const lines = 'func each<\n    F is Callable<(ref/T) -> bool>,\n    T is Copy\n    and Owned,\n>(use: ref/F)';
+  for (const source of [func, struct, lines]) {
+    expectScope(source, 'is', 'keyword.operator.expression', 0);
+    expectScope(source, 'is', 'keyword.operator.expression', 1);
+  }
+  for (const [source, word] of [[func, 'and'], [func, 'not'], [struct, 'or'], [lines, 'and']] as const) {
+    expectScope(source, word, 'keyword.operator.expression.logical');
+  }
+  for (const [source, names] of [[func, ['A', 'Source', 'Keeper', 'T', 'B', 'Copy']], [struct, ['K', 'Equatable', 'V', 'Copy', 'Owned']], [lines, ['F', 'Callable', 'T', 'Copy', 'Owned']]] as const) {
+    for (const name of names) {
+      expectScope(source, name, 'entity.name.type');
+    }
+  }
+  expectScope(func, 'put', 'entity.name.function');
+  expectScope(struct, 'origin', 'keyword.other.origin');
+  // The binder of a pair is a plain Name, as every other Name in lower case.
+  assert.deepEqual(covering(kimi, struct, 's', 2).flatMap(token => token.scopes), ['source.kimi']);
+});
+
 test('colors enum Case references', () => {
   expectScope('    .Some(let position) => position', 'Some', 'variable.other.enummember');
   expectScope('    .Some(let position) => position', 'let', 'storage.type.binding');
@@ -259,7 +282,7 @@ test('colors contextual keywords only in their contexts', () => {
 });
 
 test('colors Origin braces', () => {
-  const header = 'func pick(a: ref{origin near}/i32, b: ref{b.at}/i32) -> Pair{left: near and a, right: static}?';
+  const header = 'func pick {origin near} (a: ref{near}/i32, b: ref{b.at}/i32) -> Pair{left: near and a, right: static}?';
   expectScope(header, 'ref', 'storage.modifier.semantics', 1);
   expectScope(header, '{', 'punctuation.section.braces.begin');
   expectScope(header, 'origin', 'keyword.other.origin');
@@ -273,6 +296,7 @@ test('colors Origin braces', () => {
     assert.deepEqual(covering(kimi, header, name, occurrence).flatMap(token => token.scopes), ['source.kimi']);
   }
   expectScope('struct Join<T> {origin left, origin right}', 'origin', 'keyword.other.origin', 1);
+  expectScope('let kept: Option<ref{origin k}/i32> = .None', 'origin', 'keyword.other.origin');
   // The header of a callable stands before its inputs.
   for (const [line, keyword, scope] of [
     ['func cheapest {origin a} (shops: ref/Array<ref{a}/Prices>) -> ref{a}/i32', 'func', 'storage.type.function'],

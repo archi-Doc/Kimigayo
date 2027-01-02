@@ -150,16 +150,16 @@ public partial class CallOriginRelationTest
         => CompilationTestHelper.AssertRecordsAtLines(
             call, Reached + $"func e(n: ref/i32, m: ref/i32) -> ref{{{origin}}}/i32\n    return {call}\npublic func main() => ()\n", record.Length == 0 ? string.Empty : $"{record}: return {call}");
 
-    // The clause that names `v` may stand before the one that gives `T.X` its meaning, in a member, in a function and in a function of a body.
+    // The requirement that names `v` may stand before the one that gives `T.X` its meaning, in a member, in a function and in a function of a body.
     [Theory]
-    [InlineData("F is Callable<(ref{v}/i32) -> U>", "T.X is i32", "T is C")]
-    [InlineData("F is Callable<(ref{v}/i32) -> U>", "T is C", "T.X is i32")]
-    [InlineData("T.X is i32", "F is Callable<(ref{v}/i32) -> U>", "T is C")]
-    public void AClauseThatNamesAnInputStandsInAnyOrder(string first, string second, string third)
+    [InlineData("F is Callable<(ref{v}/i32) -> U>, T is C, U")]
+    [InlineData("U, F is Callable<(ref{v}/i32) -> U>, T is C")]
+    [InlineData("T is C, F is Callable<(ref{v}/i32) -> U>, U")]
+    public void AClauseThatNamesAnInputStandsInAnyOrder(string slots)
     {
         foreach (var (head, indent) in ((string, string)[])[("struct S\n    public ", "    "), (string.Empty, string.Empty), ("func around()\n    ", "    ")])
         {
-            var function = $"{head}func apply<T, F, U>(t: ref/T, f: F, v: ref/T.X) -> U\n{indent}    {first}\n{indent}    {second}\n{indent}    {third}\n{indent}    return f(v)\n";
+            var function = $"{head}func apply<{slots}>(t: ref/T, f: F, v: ref/T.X) -> U\n{indent}    T.X is i32\n{indent}    return f(v)\n";
             CompilationTestHelper.AssertRecordsAtLines(head, $"contract C\n    associate X\n{function}public func main() => ()\n", string.Empty);
         }
     }

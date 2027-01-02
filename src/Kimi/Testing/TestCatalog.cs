@@ -21,6 +21,8 @@ internal sealed class TestCatalog
 {
     internal const string InvalidProjectId = "TestProjectId must be nonempty text without NUL.";
 
+    private const string CasePrefix = "c1-";
+
     private readonly Dictionary<SourceRef, int> siteIds = new();
 
     internal string ProjectId { get; private set; } = string.Empty;
@@ -51,6 +53,12 @@ internal sealed class TestCatalog
 
         return prefix + Convert.ToHexStringLower(hash.GetHashAndReset());
     }
+
+    /// <summary>Tells whether a text is written as a CaseId is.</summary>
+    /// <param name="text">The text.</param>
+    /// <returns><see langword="true"/> for the prefix with the digits of a hash.</returns>
+    internal static bool IsCaseId(string text)
+        => text.StartsWith(CasePrefix, StringComparison.Ordinal) && text.Length == CasePrefix.Length + (2 * SHA256.HashSizeInBytes) && !text.AsSpan(CasePrefix.Length).ContainsAnyExcept("0123456789abcdef");
 
     /// <summary>Gets the test project identity, a part of the test configuration that test preparation validates before the front end.</summary>
     /// <param name="project">The project.</param>
@@ -279,7 +287,7 @@ internal sealed class TestCatalog
                 var position = source!.GetPosition(function.Span.Start);
                 var file = node.CodeContext.SourceName!;
                 var testId = Hash("t1-", "kimi-test-v1", catalog.ProjectId, containerName, function.Name + "()->()", file);
-                catalog.Cases.Add(new(testId, Hash("c1-", "kimi-case-v1", testId, "default"), name, file, position.Line + 1, position.Character + 1, SourceRef.Of(function)));
+                catalog.Cases.Add(new(testId, Hash(CasePrefix, "kimi-case-v1", testId, "default"), name, file, position.Line + 1, position.Character + 1, SourceRef.Of(function)));
             }
 
             if (node is TestVerificationKoto verification && source is not null)

@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Kimi.Checking;
+using Kimi.Compiler;
 using Kimi.Csp;
 using Kimi.Mcp;
 using Xunit;
@@ -31,7 +32,7 @@ public sealed partial class McpEditTest : IDisposable
         var state = await this.Take(client);
         var (json, text) = await Edit(client, state, new { document = "main.kimi", quote = "one() -> i32 => 1", @new = "one() -> i32 => 4 - 3" }, new { document = "Util.kimi", create = Util });
         Assert.Equal(
-            """
+            Here("""
             ACCEPTED as far as it was checked, Product and Test: 0 errors, 0 warnings. What NOT CHECKED lists was not looked at.
             Answer 2. State #2: a candidate made from state #1; no file was changed.
             Project C:/work/App/App.kimiproj, target x86_64-pc-windows-msvc, Debug false. Files are named from C:/work/App.
@@ -57,9 +58,11 @@ public sealed partial class McpEditTest : IDisposable
 
             FILES READ (4): not listed. For their names and SHA-256 call try with {"project":"C:/work/App/App.kimiproj","base":"#2","from":"#1","start":"files:1"}
 
+            To run its tests call run with {"project":"C:/work/App/App.kimiproj","kind":"test","target":"x86_64-pc-windows-msvc","at":"#2","documents":["Util.kimi","main.kimi"]}
+
             To write this candidate to the files call apply with {"project":"C:/work/App/App.kimiproj","from":"#1","candidate":"#2","documents":{"write":["Util.kimi","main.kimi"],"delete":[]},"answer":2}
 
-            """.ReplaceLineEndings("\n"),
+            """.ReplaceLineEndings("\n")),
             this.Neutral(text, state));
         Assert.Equal(
             """{"count":2,"items":[{"at":{"file":"main.kimi","line":2,"character":17,"endLine":2,"endCharacter":34},"change":"Edited","taken":{"text":"    public func one() -> i32 => 1\n"},"given":{"text":"    public func one() -> i32 => 4 - 3\n"}},{"at":{"file":"Util.kimi"},"change":"Created","given":{"text":"public group U\n    public func three() -> i32 => 3\n"}}],"since":"#1"}""",
@@ -172,9 +175,9 @@ public sealed partial class McpEditTest : IDisposable
     public void EachReasonHasItsKindAndItsSentence()
     {
         var failures = Array.ConvertAll(Enum.GetValues<EditReason>(), x => FailedEdit.Create(new(1, x, SourceIdentity.FromPath(this.At("App/main.kimi")), 2) { Name = "G.one", Search = new(1, []), Parts = [] }, SourceIdentity.FromPath(this.At("App/App.kimiproj")), "0123456789ab", null));
-        Assert.Equal(["NoPlace", "SeveralPlaces", "NoDeclaration", "SeveralDeclarations", "StartShared", "EndUnsure", "PartGuessed", "PartNotThere"], failures.Where(static x => x.Failure == TryFailureKind.PlaceNotDecided).Select(static x => x.Reason.ToString()));
+        Assert.Equal(["NoPlace", "SeveralPlaces", "NoDeclaration", "SeveralDeclarations", "GivenByTheLanguage", "ModuleNotRead", "StartShared", "EndUnsure", "PartGuessed", "PartNotThere"], failures.Where(static x => x.Failure == TryFailureKind.PlaceNotDecided).Select(static x => x.Reason.ToString()));
         Assert.Equal(["AlreadyThere", "NotThere", "AnotherState", "NotRead"], failures.Where(static x => x.Failure == TryFailureKind.Conflict).Select(static x => x.Reason.ToString()));
-        Assert.All(failures.Skip(12), static x => Assert.Equal(TryFailureKind.InvalidChangeSet, x.Failure));
+        Assert.All(failures.Skip(14), static x => Assert.Equal(TryFailureKind.InvalidChangeSet, x.Failure));
         Assert.Equal(failures.Length, failures.Select(static x => x.Message).Distinct().Count());
     }
 
@@ -305,7 +308,7 @@ public sealed partial class McpEditTest : IDisposable
 
         this.Write("App/main.kimi", Main + "// more\n");
         var (json, text) = await client.TryAsync(new { project = "App" });
-        Assert.StartsWith($"ACCEPTED as far as it was checked, Product and Test: 0 errors, 0 warnings. What NOT CHECKED lists was not looked at.\nAnswer {json.GetProperty("answer")}. State {number}: the files on the disk now, the same as the candidate of this number.\n", text, StringComparison.Ordinal);
+        Assert.StartsWith($"ACCEPTED as far as it was checked, Product and Test: 0 errors, 0 warnings. What NOT CHECKED lists was not looked at.\nAnswer {json.GetProperty("answer")}. State {number}: the files on the disk now, the same as the candidate of this number. No editor was found.\n", text, StringComparison.Ordinal);
         Assert.Contains($"CHANGED (1) on the disk since you were last told of each:\nmain.kimi: changed\n", text, StringComparison.Ordinal);
         Assert.Equal((true, true), (json.GetProperty("state").GetProperty("now").GetBoolean(), json.GetProperty("state").GetProperty("candidate").GetBoolean()));
         Assert.False(json.TryGetProperty("edited", out _));
@@ -329,7 +332,7 @@ public sealed partial class McpEditTest : IDisposable
         // Written with LF into a document with CRLF.
         this.Write("App/main.kimi", Main.Replace("=> 2", "=> 3", StringComparison.Ordinal));
         var (json, text) = await client.TryAsync(new { project = "App" });
-        Assert.Contains($" State {Number(json)}: the files on the disk now; they are not candidate {number}, which was made last.\n", text, StringComparison.Ordinal);
+        Assert.Contains($" State {Number(json)}: the files on the disk now; they are not candidate {number}, which was made last. No editor was found.\n", text, StringComparison.Ordinal);
         Assert.Equal(number, NotCandidate(json));
         Assert.False((await client.TryAsync(new { project = "App", @base = Number(json) })).Json.GetProperty("state").TryGetProperty("notCandidates", out _));
 
@@ -357,16 +360,16 @@ public sealed partial class McpEditTest : IDisposable
         foreach (var asked in (string[])[earlier, last])
         {
             var (json, text) = await client.TryAsync(new { project = "App" });
-            Assert.Contains($" State {earlier}: the files on the disk now, the same as the candidate of this number; they are not candidate {last}, which was made last.\n", text, StringComparison.Ordinal);
-            Assert.Equal($$"""{"number":"{{earlier}}","now":true,"candidate":true,"notCandidates":["{{last}}"]}""", json.GetProperty("state").GetRawText());
+            Assert.Contains($" State {earlier}: the files on the disk now, the same as the candidate of this number; they are not candidate {last}, which was made last. No editor was found.\n", text, StringComparison.Ordinal);
+            Assert.Equal($$$"""{"number":"{{{earlier}}}","now":true,"candidate":true,"notCandidates":["{{{last}}}"],"editor":{"found":false}}""", json.GetProperty("state").GetRawText());
             Assert.Null(NotCandidate((await client.TryAsync(new { project = "App", @base = asked })).Json));
         }
 
         Assert.Equal(last, NotCandidate((await client.TryAsync(new { project = "App" })).Json));
         this.Write("App/Util.kimi", Util);
-        Assert.Contains($" State {last}: the files on the disk now, the same as the candidate of this number.\n", (await client.TryAsync(new { project = "App" })).Text, StringComparison.Ordinal);
+        Assert.Contains($" State {last}: the files on the disk now, the same as the candidate of this number. No editor was found.\n", (await client.TryAsync(new { project = "App" })).Text, StringComparison.Ordinal);
         File.Delete(this.At("App/Util.kimi"));
-        Assert.Contains($" State {earlier}: the files on the disk now, the same as the candidate of this number.\n", (await client.TryAsync(new { project = "App" })).Text, StringComparison.Ordinal);
+        Assert.Contains($" State {earlier}: the files on the disk now, the same as the candidate of this number. No editor was found.\n", (await client.TryAsync(new { project = "App" })).Text, StringComparison.Ordinal);
     }
 
     // An edit is taken back by "as": the candidate is a state that was on the disk before, and is named where the disk is not it again.
@@ -380,7 +383,7 @@ public sealed partial class McpEditTest : IDisposable
         Assert.Equal(first, Number((await Edit(client, second, new { document = "main.kimi", @as = first })).Json));
         this.Write("App/main.kimi", Main.ReplaceLineEndings("\r\n"));
         var (json, text) = await client.TryAsync(new { project = "App" });
-        Assert.Contains($" State {Number(json)}: the files on the disk now; they are not candidate {first}, which was made last.\n", text, StringComparison.Ordinal);
+        Assert.Contains($" State {Number(json)}: the files on the disk now; they are not candidate {first}, which was made last. No editor was found.\n", text, StringComparison.Ordinal);
         Assert.Equal(first, NotCandidate(json));
     }
 
@@ -615,6 +618,9 @@ public sealed partial class McpEditTest : IDisposable
         var (second, _) = await client.TryAsync(new { project = "lone.kimi", target = "x86_64-unknown-linux-musl", @base = Number(first), edits = new object[][] { [new { document = "other.kimi", create = string.Empty }] } });
         Assert.Equal("SecondFileOfALoneSource", second.GetProperty("edits").GetProperty("items")[0].GetProperty("reason").GetString());
     }
+
+    // An answer as this machine gives it: only where it runs the target's programs the request to run the tests is handed out.
+    private static string Here(string pinned) => TargetProfile.Host == TargetProfile.Windows ? pinned : Regex.Replace(pinned, "To run its tests[^\n]*\n\n|\"run\":\\{[^}]*\\},", string.Empty);
 
     private static string Number(JsonElement json) => json.GetProperty("state").GetProperty("number").GetString()!;
 

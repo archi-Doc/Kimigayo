@@ -206,7 +206,7 @@ public partial class SpecializationBindingTest
     // inside a Function Type argument (and their meet) restrict nothing; an Origin-free argument meets `T is Owned`; outside a
     // header's Type arguments the limits below do not apply. In a restated callback (the callback rows) an omission where the original has
     // the Type parameter is the Type argument's, at any depth of its signatures, and any other one is the signature's own. Rows are named by G863's coverage table (row and program). The body
-    // serves the call's slot (the Middle's C-331 rows, named by its labels): a result over the input (directly, through a call or a
+    // serves the call's slot (the Middle's C-331 rows, named by its labels): a result over the input (directly, nested, through a call or a
     // generic call, in a method), a write through a uniq slot, one T's two inputs, a static value or a subslice in the result, a
     // Move; a raw layer states no Origin (PLAN G888: outer, in an enum or struct instance, a Tuple, an array, a raw layer or a
     // Function Type, over an aggregate whose slot is the call's, in a method original, in a Slice, through a projection, as a
@@ -262,6 +262,7 @@ public partial class SpecializationBindingTest
     [InlineData("a1 C-331", "func r<T>(x: ref/T) -> ref/i32 => r<T>(x)\nspecialize func r<Box>(x: ref/Box) -> ref/i32 => x.value")]
     [InlineData("a3 C-331", "func r<T>(x: ref/T) -> ref/i32 => r<T>(x)\nfunc pass(y: ref/i32) -> ref/i32 => y\nspecialize func r<Box>(x: ref/Box) -> ref/i32 => pass(x.value)")]
     [InlineData("a4 C-331", "func r<T>(x: ref/T) -> ref/i32 => r<T>(x)\nfunc idg<U>(y: U) -> U => y@move\nspecialize func r<Box>(x: ref/Box) -> ref/i32 => idg(x.value)")]
+    [InlineData("e1 C-331", "func r<T>(x: ref/T) -> ref/i32 => r<T>(x)\nspecialize func r<Wrap<Box>>(x: ref/Wrap<Box>) -> ref/i32 => x.inner.value")]
     [InlineData("m1 C-331", "struct Holder\n    public let n: i32\n    public init(n: i32) => self.n = n\n    public func m<T>(self: ref/Self, x: ref/T) -> ref{x}/i32 => self.m<T>(x)\n    specialize func m<Box>(self: ref/Self, x: ref/Box) -> ref/i32 => x.value")]
     [InlineData("d1 C-331", "func w<T>(d: uniq/T) -> i32 => 0\nspecialize func w<W>(d: uniq/W) -> i32\n    d.data@follow = 7\n    return d.data@follow")]
     [InlineData("b1 C-331", "func two<T>(x: T, y: T) -> T => x@move\nspecialize func two<Box>(x: Box, y: Box) -> Box\n    var t = x@move\n    t = y@move\n    return t@move")]
@@ -362,22 +363,26 @@ public partial class SpecializationBindingTest
 
     // SPEC 8.13.2, 15.4.2 (PLAN G863): an omitted Origin of T's binding that no row completes yet is one located Unsupported_Kd per
     // occurrence, and the header rests on it: a Function Type result that no input of its own gives (a borrow, an aggregate, nested
-    // in an Option or a Function Type's input; C-331's h1, whose body would read it as `static`), and an undecided inherited
-    // Constraint over the header's universal Origins (`T is Owned`; `T is Marker` that Box does not meet, C-331's q1n, G863's
-    // remainder (b)). PLAN G888: an undecided Constraint over a header's written parameter Origins, a meet (X8) as its atom (X27),
-    // is the limit too (G863's remainder (b): the header's own restriction is not reported beside it).
+    // in an Option or a Function Type's input; C-331's h1, whose body would read it as `static`).
     [Theory]
     [InlineData("C20 r08", "func apply<T>(f: ref/T) -> i32 => 0\nspecialize func apply<() -> ref/i32>(f: ref/(() -> ref/i32)) -> i32 => 1", "ref/i32")]
     [InlineData("C20 r20", "func apply<T>(f: T) -> i32 => 0\nspecialize func apply<() -> ref/i32>(f: () -> ref/i32) -> i32 => 1", "ref/i32")]
     [InlineData("C20 s23", "func apply<T>(f: T) -> i32 => 0\nspecialize func apply<() -> Box>(f: () -> Box) -> i32 => 1", "Box")]
     [InlineData("C20 s24", "func apply<T>(f: ref/T) -> i32 => 0\nspecialize func apply<Option<() -> ref/i32>>(f: ref/Option<() -> ref/i32>) -> i32 => 1", "ref/i32")]
     [InlineData("C20 s32", "func apply<T>(f: T) -> i32 => 0\nspecialize func apply<(() -> ref/i32) -> i32>(f: (() -> ref/i32) -> i32) -> i32 => 1", "ref/i32")]
-    [InlineData("C18 r06", "func o<T is Owned>(x: ref/T) -> i32\n    return 0\nspecialize func o<Box>(x: ref/Box) -> i32 => 1", "specialize func o<Box>(x: ref/Box) -> i32 => 1")]
     [InlineData("h1 C-331", "func apply<T>(f: T) -> Option<ref/i32> => .None\nspecialize func apply<() -> ref/i32>(f: () -> ref/i32) -> Option<ref/i32> => .Some(f())", "ref/i32")]
-    [InlineData("G888 X8", "func o2<T is Owned>(x: ref/i32, y: ref/i32, z: T) -> i32\n    return 0\nspecialize func o2<ref{x and y}/i32>(x: ref/i32, y: ref/i32, z: ref{x and y}/i32) -> i32 => 1", "specialize func o2<ref{x and y}/i32>(x: ref/i32, y: ref/i32, z: ref{x and y}/i32) -> i32 => 1")]
-    [InlineData("G888 X27", "func o2<T is Owned>(x: ref/i32, y: ref/i32, z: T) -> i32\n    return 0\nspecialize func o2<ref{x}/i32>(x: ref/i32, y: ref/i32, z: ref{x}/i32) -> i32 => 1", "specialize func o2<ref{x}/i32>(x: ref/i32, y: ref/i32, z: ref{x}/i32) -> i32 => 1")]
     public void UncompletedArgumentOriginsAreALocatedLimit(string row, string specialization, string located)
         => AssertRecords(row, specialization, located.Split('|').Select(x => (x, Kimi.DiagnosticCode.Unsupported_Kd)));
+
+    // SPEC 8.13.2 (DECISIONS Q135; PLAN G863): the header proves each inherited Constraint, so one that stays Unknown over its Origins is
+    // unproven there, as at any use: over an omitted one, and over a parameter's (X27) or a meet of them (X8), which is an error of its own
+    // beside it (the header's restriction, not reported yet; PLAN G863).
+    [Theory]
+    [InlineData("C18 r06", "func o<T is Owned>(x: ref/T) -> i32\n    return 0\nspecialize func o<Box>(x: ref/Box) -> i32 => 1", "specialize func o<Box>(x: ref/Box) -> i32 => 1")]
+    [InlineData("G888 X8", "func o2<T is Owned>(x: ref/i32, y: ref/i32, z: T) -> i32\n    return 0\nspecialize func o2<ref{x and y}/i32>(x: ref/i32, y: ref/i32, z: ref{x and y}/i32) -> i32 => 1", "specialize func o2<ref{x and y}/i32>(x: ref/i32, y: ref/i32, z: ref{x and y}/i32) -> i32 => 1")]
+    [InlineData("G888 X27", "func o2<T is Owned>(x: ref/i32, y: ref/i32, z: T) -> i32\n    return 0\nspecialize func o2<ref{x}/i32>(x: ref/i32, y: ref/i32, z: ref{x}/i32) -> i32 => 1", "specialize func o2<ref{x}/i32>(x: ref/i32, y: ref/i32, z: ref{x}/i32) -> i32 => 1")]
+    public void AnInheritedConstraintThatIsUnknownIsUnproven(string row, string specialization, string located)
+        => AssertRecords(row, specialization, [(located, Kimi.DiagnosticCode.UnprovenConstraint_Kd)]);
 
     // SPEC 23.1.2 (PLAN G863): independent records of one header, each at its node, in source order: the header's restriction alone, a
     // slot written `{static}` being valid (C3 i5); no target (C19 i8); a callback's omission that is the Type argument's,
@@ -385,10 +390,7 @@ public partial class SpecializationBindingTest
     // result's limit beside the restated result's pre-existing missing Origin (C20 v18, G863's remainder (c)); a local borrow as the
     // call's Origin in the body (C10 r05; Binding records it once, the CLI's report shows it twice as for its ordinary twin: G56's row).
     // SPEC 8.13.2, 15.6 (C-331): a body that reads the call's slot as `static` (directly, through a generic call, nested, a Slice's
-    // element), as `self`'s, a parameter's or another argument's Origin gets its direct twin's record. SPEC 8.13.2 (O-947 (A)): A5's bound
-    // gives its own record beside it (SPEC 23.1.2): the located limit where the key argument has an argument of its own (e2, s2; e1, nested
-    // under a borrow, which its twin accepts, has that limit alone: O-956 (A)) or the value comes from a call (c2), and the Language error
-    // where an input is given whole to a result that the original, its slots abstract, keeps nothing of it in (b2). SPEC 5.7, 15.3.2 (G888
+    // element), as `self`'s, a parameter's or another argument's Origin gets its direct twin's record. SPEC 5.7, 15.3.2 (G888
     // R18): `self` on a raw layer of a Type argument is an error at each layer, in the argument and the restated input; the
     // header's closedness verdict rests on the failed argument (SPEC 23.1.2), as T50's.
     // SPEC 5.7 (G888 T50): a raw layer takes no braces, so a meet is invalid at each layer that writes it.
@@ -402,12 +404,11 @@ public partial class SpecializationBindingTest
     [InlineData("callback no input static", "func made<B>(f: () -> B, x: B) -> ref{static}/i32 => made(f@move, x@move)\nspecialize func made<ref/i32>(f: () -> ref/i32, x: ref/i32) -> ref{static}/i32 => f()", "UnprovenOriginRelation_Kd: f()")]
     [InlineData("a2 C-331", "func g<T>(x: T) -> ref/i32 => g(x@move)\nspecialize func g<Box>(x: Box) -> ref/i32 => x.value", "UnprovenOriginRelation_Kd: x.value")]
     [InlineData("a5 C-331", "func g<T>(x: T) -> ref/i32 => g(x@move)\nfunc idg<U>(y: U) -> U => y@move\nspecialize func g<Box>(x: Box) -> ref/i32 => idg(x.value)", "UnprovenOriginRelation_Kd: idg(x.value)")]
-    [InlineData("e1 C-331", "func r<T>(x: ref/T) -> ref/i32 => r<T>(x)\nspecialize func r<Wrap<Box>>(x: ref/Wrap<Box>) -> ref/i32 => x.inner.value", "Unsupported_Kd: x.inner.value")]
-    [InlineData("e2 C-331", "func g<T>(x: T) -> ref/i32 => g(x@move)\nspecialize func g<Wrap<Box>>(x: Wrap<Box>) -> ref/i32 => x.inner.value", "UnprovenOriginRelation_Kd: x.inner.value|Unsupported_Kd: x.inner.value")]
-    [InlineData("s2 C-331", "func g3<T>(x: T) -> Option<ref/u8> => .None\nspecialize func g3<Slice<u8>>(x: Slice<u8>) -> Option<ref/u8> => x.tryGet(0)", "UnprovenOriginRelation_Kd: x.tryGet(0)|Unsupported_Kd: x.tryGet(0)")]
+    [InlineData("e2 C-331", "func g<T>(x: T) -> ref/i32 => g(x@move)\nspecialize func g<Wrap<Box>>(x: Wrap<Box>) -> ref/i32 => x.inner.value", "UnprovenOriginRelation_Kd: x.inner.value")]
+    [InlineData("s2 C-331", "func g3<T>(x: T) -> Option<ref/u8> => .None\nspecialize func g3<Slice<u8>>(x: Slice<u8>) -> Option<ref/u8> => x.tryGet(0)", "UnprovenOriginRelation_Kd: x.tryGet(0)")]
     [InlineData("m3 C-331", "struct Holder\n    public let n: i32\n    public init(n: i32) => self.n = n\n    public func m2<T>(self: ref/Self, x: T) -> ref/i32 => self.m2(x@move)\n    specialize func m2<Box>(self: ref/Self, x: Box) -> ref/i32 => x.value", "UnprovenOriginRelation_Kd: x.value")]
-    [InlineData("c2 C-331", "func mk2<T>(x: ref/i32) -> Option<T> => .None\nspecialize func mk2<Box>(x: ref/i32) -> Option<Box> => .Some(Box.init(x))", "Unsupported_Kd: .Some(Box.init(x))|UnprovenOriginRelation_Kd: Box.init(x)")]
-    [InlineData("b2 C-331", "func two2<A, B>(x: A, y: B) -> A => x@move\nspecialize func two2<Box, Box>(x: Box, y: Box) -> Box => y@move", "UnprovenOriginRelation_Kd: y@move|IncompatibleContractImplementation_Kd: y")]
+    [InlineData("c2 C-331", "func mk2<T>(x: ref/i32) -> Option<T> => .None\nspecialize func mk2<Box>(x: ref/i32) -> Option<Box> => .Some(Box.init(x))", "UnprovenOriginRelation_Kd: Box.init(x)")]
+    [InlineData("b2 C-331", "func two2<A, B>(x: A, y: B) -> A => x@move\nspecialize func two2<Box, Box>(x: Box, y: Box) -> Box => y@move", "UnprovenOriginRelation_Kd: y@move")]
     [InlineData("G888 R18", "func h<T>(x: T) -> i32 => 0\nspecialize func h<raw{own}/i32>(x: raw{own}/i32) -> i32 => 1", "InvalidOriginBinding_Kd: raw{own}/i32|InvalidOriginBinding_Kd: raw{own}/i32")]
     [InlineData("G888 T50", "func h4<T>(y: ref/i32, z: ref/i32, x: T) -> i32 => 0\nspecialize func h4<raw{y and z}/i32>(y: ref/i32, z: ref/i32, x: raw{y and z}/i32) -> i32 => 1", "InvalidOriginBinding_Kd: raw{y and z}/i32|InvalidOriginBinding_Kd: raw{y and z}/i32")]
     public void ReportsEveryIndependentHeaderRecord(string row, string specialization, string records)

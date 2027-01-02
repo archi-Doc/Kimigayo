@@ -24,8 +24,8 @@ public class ArchitectureRulesTest
         "Binding/TyCtxt.Instances.cs=1;Binding/TyCtxt.cs=1";
 
     // The R7-R9 plan's unit M2 (ComponentIsReadOnlyByItsReaders): Build's readers, Project and the commands, the hosts that call it, and
-    // DependencyLock (ArtifactFiles.Replace only).
-    private const string BuildReaders = "SolutionAndProject/DependencyLock.cs;SolutionAndProject/Project.cs;Unit/Command/BuildCommand.cs;" +
+    // DependencyLock (ArtifactFiles.Replace only); and the host that builds for a server (Execution).
+    private const string BuildReaders = "Execution/ExecutionHost.cs;Execution/PreparedProgram.cs;SolutionAndProject/DependencyLock.cs;SolutionAndProject/Project.cs;Unit/Command/BuildCommand.cs;" +
         "Unit/Command/CommandExecution.cs;Unit/Command/RunCommand.cs;Unit/Command/TataraCommand.cs;Unit/Command/TestCommand.cs;Unit/Command/ToolchainCommand.cs";
 
     // The R7-R9 plan's unit M1 (ComponentIsReadOnlyByItsReaders): Documentation's readers, hover's projection in check and its rendering in
@@ -335,6 +335,7 @@ public class ArchitectureRulesTest
         "Binding.ContractAgreement.cs:ReadsTypeHead=1 sufficient", // O-639 (e) A1b: one object is One without the Type head
         "Binding.ContractAgreement.cs:ValidateAssociatedOverlapAgreement=1 key", // Q-1666: the receivers of two premises of one bucket, whose key erases their Origins: another application is another subject
         "Binding.ContractAgreement.cs:ReferencesRelate=1 sufficient", // O-639 (e) A1b: a pair that reads no Type head is One or Apart by its forms
+        "Binding.ContractFlow.cs:AbstractNames=1 unchanged", // Q-1982: a projection against its form in the view (InView); one that no premise answers keeps its own names
         "Binding.ContractMatching.cs:ProveSpecification=1 declared",
         "Binding.ContractRelations.cs:OweInput=1 sufficient",
         "Binding.ContractSolver.Rows.cs:IndexNormalized=1 key", // Q-1666: a leaf row whose subject the view reads as it is written is filed already
@@ -481,7 +482,7 @@ public class ArchitectureRulesTest
         "Binding.Retention.Sources.cs:CaseFits=1 key",
         "Binding.Retention.Sources.cs:Fits=1 declared",
         "Binding.Retention.Storage.cs:CalleeForm=2 unchanged",
-        "Binding.Retention.Storage.cs:CalleeFormsOf=3 sufficient", // One Type already; else each place of the two images is related. Q-1666: a Type that the contract states itself is no supplied name.
+        "Binding.Retention.Storage.cs:CalleeFormsOf=2 sufficient", // One Type already; else each place of the two images is related.
         "Binding.Retention.Storage.cs:KnownPart=1 declared", // PLAN G3394: the paths that a use leaves agree on one formed binding, as InheritedBindingSource; bindings one only in a view give none, and the contract is limited.
         "Binding.Retention.Storage.cs:StorageWalk=1 key",
         "Binding.Retention.cs:ConformanceArguments=1 sufficient", // Q-1720: an abstract part agrees as written; any other form of it is left to the judge
@@ -530,6 +531,7 @@ public class ArchitectureRulesTest
         "Binding.ValueCalls.cs:TryCallable=1 unchanged",
         "Binding.ValueContext.cs:DiscardsFunctionBody=1 kind",
         "Binding.ValueContext.cs:IsUnitType=1 kind",
+        "Binding.ValueFits.cs:FitOriginPart=1 sufficient", // Two Types one but for their Origins (Erase) hold the structural part; of any other pair the relation is asked (SameStructuralPart)
         "Binding.ValueFits.cs:NeverFits=1 kind",
         "Binding.VirtualOverrides.cs:SelectVirtualCall=2 declared",
         "Binding.WellFormedPremises.cs:FirstMet=1 key",
@@ -544,11 +546,9 @@ public class ArchitectureRulesTest
         "StructuralCompletion.cs:Evaluate=1 kind",
         "TyCtxt.Comparison.cs:OperatorCompares=1 kind",
         "TyCtxt.Comparison.cs:OperatorTableRuns=2 kind",
-        "TyCtxt.ContractFlow.cs:AddRunning=1 key", // PLAN G3008: a stated requirement is told by its symbol and its Self as written; under an identity premise by its symbol alone.
+        "TyCtxt.ContractFlow.cs:HandedBy=1 sufficient", // SPEC 15.6.4, 16.3: the declaring Type as written assumes what its own `drop` does; any other form of it hands the `drop`
         "TyCtxt.Formatting.cs:FormatBound=5 kind",
         "TyCtxt.Instances.cs:EraseParts=1 representation", // R7-P7b-2 commit 2 (design-b2a D): a held instance against Self, both erased.
-        "TyCtxt.Retention.Callables.cs:LeavesCallable=1 unchanged", // The walk marks a part that it left past its depth by the walked Type itself (StatedParts).
-        "TyCtxt.Retention.Callables.cs:Opens=1 declared", // PLAN G2475: one open part as the two signatures state it, erased; stated otherwise it is the limit.
         "TyCtxt.Retention.Calls.cs:HandedFunctions=1 unchanged", // PLAN G4179: a stored part whose form in the reader's view is the part itself is not read again.
         "TyCtxt.Retention.Calls.cs:Inputs=1 kind",
         "TyCtxt.Retention.Calls.cs:InstancePart=2 key", // PLAN G2301: the list's scan of its Signatures (T1's instantiated Handed scan, moved before the computation).
@@ -719,12 +719,12 @@ public class ArchitectureRulesTest
     [InlineData("Writes of a constraint environment's fact sets", "src/Kimi/Compiler", @"\b(?:Facts|DirectFacts|DerivedFacts)\.(?:Add|Remove\w*|Clear|UnionWith|ExceptWith|IntersectWith|SymmetricExceptWith|Insert|TrimExcess)\(", "Binding/Binding.Constraints.Model.cs=9")] // R7-C3 (F's C2 rulings 272-273): a failed premise stays in the sets (its state); Q-1666: a supplied row is DerivedFacts' and, once, Facts' (Supply), and ClearSupply leaves the written ones
     // RS-4b c3b (RegionTableKey's Steps; its review's take-in): while a body is being bound, each change of what a row of the region table
     // reads and no other part of its key moves regionSteps at its writer: a node bound (Expressions), a region fixed (PublishRegionValue,
-    // FixAtCall, HoldWaiting), that a call's solve gives it nothing (SolveCallRegions; without an entry no publication moves the key), its
+    // FixAtCall, Hold), that a call's solve gives it nothing (SolveCallRegions; without an entry no publication moves the key), its
     // positions (JoinRow), a close's start and end (ClosePending) and where a settling's round or the solve of the calls that waited gives a body's own `var`
     // regions their answers and takes them back (completedBody, SettleSignatureRows, SolveWaitedCalls; PLAN G2918). The waiting changes (a closed outlives
     // variable's visit, WaitsAt, the visit's one writer; a pending member, AddPendingMember) move waitingSteps (RegionTableKey's Waits)
     // instead, which this row does not count. A removed or a further row step fails here until its row is reviewed.
-    [InlineData("Moves of the region table's steps", "src/Kimi/Compiler/Binding", @"\bregionSteps\+\+", "Binding.Expressions.cs=1;Binding.LocalRegions.cs=7;Binding.OriginClauses.cs=2;Binding.OriginInference.Calls.cs=3")]
+    [InlineData("Moves of the region table's steps", "src/Kimi/Compiler/Binding", @"\bregionSteps\+\+", "Binding.Expressions.cs=1;Binding.LocalRegions.cs=6;Binding.OriginClauses.cs=2;Binding.OriginInference.Calls.cs=3")]
     [InlineData("Writes of a closed outlives variable's visit", "src/Kimi/Compiler/Binding", @"\bwith \{ Visit = ", "Binding.LocalRegions.cs=1")]
     [InlineData("Counts of a view's state", "src/Kimi/Compiler/Binding", @"\b(?:Version|LinkVersion)\+\+", "Binding.Constraints.Model.cs=7;BindingModel.cs=1")] // Q-1666: a supply's rows, its removal and its cut (Supply, ClearSupply, MarkCut); Q-1703: Rewrite's, a header's completion that gives its facts their Origins; R7-C3: FailPremise's change replaces Fail(Koto)'s (rulings 272-273); O-639 (e) A1a r1.5 (R7-M272): AddHeadType's, a head scope's Types (F's OE-114 item 1, OE-115 item 2)
     // R7-C3 cost (F's C2 ruling 318, C1): only the census's writers write the Failed state. ConstraintEnvironment.FailPremise is called
@@ -762,7 +762,6 @@ public class ArchitectureRulesTest
     // MemberOf, which the Contract judge, the capability judge, JudgeConstraintAtom's other arms and ContractTypeCore's (E) arm read;
     // IdentityClasses.Member's other reader is Refuted; R7-C3 C7: the capability works' key reads it once more (JudgedCapabilityKey, the
     // subject the judge judged). The well-formedness walk reads none (G2871): the instance it is given is ContractTypeCore's answer.
-    // PLAN G3093 (R7-M610): LeavesCallable reads it once, as JudgeConstraintAtom's Callable arm does, so that what a use leaves to its body and supplies is of the callable that the judge compared.
     // A further reader fails here until its row is reviewed.
     [InlineData("Readers of a class's Member", "src/Kimi/Compiler", @"\bMemberOf\(", "Binding/Binding.Capabilities.cs=2;Binding/Binding.ConformanceConditions.cs=1;Binding/Binding.Constraints.cs=1;Binding/Binding.ContractTypes.cs=1;Binding/Binding.Contracts.cs=1;Binding/Binding.TypeIdentity.Keys.cs=1")]
     // R7-C2c2 c2-4b (design R4.12b, R4.12c; ClassForm's contract in Keys.cs): an identity class's one form reaches Types only through
@@ -963,7 +962,7 @@ public class ArchitectureRulesTest
     // R9-M37 (R9 G1733 (S)-op-1, op-2; R7-M214): the argument binder reads a call's positions only through PartAt and PartCount
     // (Binding.ArgumentParts.cs), so a prepared position is a part on every binder path; ArgumentNodes is read elsewhere in Binding only
     // by a call's creators and by readers that see written calls (design-op1.md P2.2.1, group C).
-    [InlineData("Reads of a call's argument nodes outside PartAt", "src/Kimi/Compiler/Binding", @"\bArgumentNodes\b", "Binding.Abort.cs=2;Binding.ArgumentParts.cs=6;Binding.Attributes.cs=2;Binding.ConstraintValidation.cs=2;Binding.Hir.Adjust.cs=2;Binding.Indexers.cs=1;Binding.Interpolation.cs=9;Binding.Lints.cs=3;Binding.ObjectCreation.cs=1;Binding.PositionWarnings.cs=2;Binding.PropertyCalls.cs=4;Binding.Ranges.cs=4;Binding.SelectedRequirements.cs=2;Binding.Structs.cs=3;Binding.ValueCalls.cs=2;ExpansionPlan.cs=1;KimiLibrary.cs=2;TestDefinition.cs=1")]
+    [InlineData("Reads of a call's argument nodes outside PartAt", "src/Kimi/Compiler/Binding", @"\bArgumentNodes\b", "Binding.Abort.cs=2;Binding.ArgumentParts.cs=6;Binding.Attributes.cs=2;Binding.ConstraintValidation.cs=2;Binding.Hir.Adjust.cs=2;Binding.Indexers.cs=1;Binding.Interpolation.cs=9;Binding.Lints.cs=3;Binding.ObjectCreation.cs=1;Binding.PositionWarnings.cs=2;Binding.PropertyCalls.cs=4;Binding.Ranges.cs=4;Binding.SelectedRequirements.cs=2;Binding.ValueCalls.cs=2;ExpansionPlan.cs=1;KimiLibrary.cs=2;TestDefinition.cs=1")]
     // PLAN G1623 (DECISIONS R5-M169): FileFailures (Misc, which Build, the commands and Testing read) owns a file operation's output
     // failure and sharing failure, so no other file restates either. The other two-type filters are input reads that keep their own
     // kinds: a source read the front end establishes (CheckInputSource.ReadSourceOrFailure; DECISIONS R9-M12, R9-M33) and
@@ -973,13 +972,17 @@ public class ArchitectureRulesTest
     // SPEC 23.2.1: a check reads through the source that it is given, and the disk is asked for an input's state where one execution begins
     // alone: a command's ObservedInputs, one a command, and in Kimi.Csp the watch's re-validation and first reads and a Session's taking. A further
     // site is a second observation of an input; the writer's is none: it compares the file that it took away, and tells what stands after a move that failed. The second row counts the host's own reads: DiskReader's, and those of what is no input of a check, the
-    // selection (Solution), the walk for the projects below a folder (ProjectsBelow, whose project files are no input of the check it accompanies), the lock that restore writes (DependencyLock) and artifacts (Build, Testing). A further site is a read past the supplier.
-    [InlineData("The disk's observations", "src/Kimi", @"\bDiskReader\.(?:Read|Open)\b", "Checking/DiskWriter.cs=2;Csp/CheckInputs.cs=2;Csp/ProjectsBelow.cs=1;Csp/Session.cs=1;Csp/WorkspaceCheck.cs=2;Unit/Command/BuildCommand.cs=1;Unit/Command/CheckCommand.cs=1;Unit/Command/CheckJsonOutput.cs=1;Unit/Command/EmitCommand.cs=1;Unit/Command/RestoreCommand.cs=1;Unit/Command/RunCommand.cs=1;Unit/Command/TestCommand.cs=1")]
-    [InlineData("The host's reads", "src/Kimi", @"\bFile\.(?:Read|Open)\w*\(|\bnew FileStream\([^;]*\bFileAccess\.Read\b|\bDirectory(?:Info\(\w+\))?\.(?:Get|Enumerate)(?:Files|Directories|FileSystemEntries|FileSystemInfos)\(", "Build/ArtifactFiles.cs=1;Build/NativeToolchain.Build.cs=6;Build/NativeToolchain.cs=1;Checking/DiskReader.cs=3;Checking/DiskWriter.cs=1;Csp/ProjectsBelow.cs=2;SolutionAndProject/DependencyLock.cs=2;SolutionAndProject/Solution.cs=2;Testing/TestCatalog.cs=1;Testing/TestResultStore.cs=1;Unit/Command/TestCommand.cs=1")]
-    // SPEC 23.4, 23.5: a check writes nothing, and the one who writes a user's source is DiskWriter; the others write artifacts, restore's lock and a test run's own files.
-    [InlineData("The host's writes", "src/Kimi", @"\bFile\.(?:Write|Append|Create|Copy|Move|Replace|Delete|Set)\w*\(|\bFileMode\.(?!Open\b)|\bFileAccess\.(?:Read)?Write\b|\bFileSystemRights\.|\bnew StreamWriter\(|\bFileInfo\([^)]*\)\.\w+\(|\bDirectory(?:Info\(\w+\))?\.(?:Create|Move|Delete|Set)\w*\(", "Build/ArtifactFiles.cs=1;Build/EmissionArtifacts.cs=7;Build/NativeToolchain.Build.cs=7;Build/NativeToolchain.Verification.cs=1;Build/NativeToolchain.cs=5;Checking/DiskWriter.cs=15;SolutionAndProject/DependencyLock.cs=5;Testing/TestCatalog.cs=2;Testing/TestResultStore.cs=4;Testing/TestWorker.cs=4;Unit/Command/TestCommand.cs=9")]
+    // selection (Solution), the walk for the projects below a folder (ProjectsBelow, whose project files are no input of the check it accompanies), the lock that restore writes (DependencyLock), the lock of a project's pipe (Pipes), the logs of a run's cases (RanCase), whether a document stands as a candidate has it (Session) and artifacts (Build, Testing, Execution). A further site is a read past the supplier.
+    [InlineData("The disk's observations", "src/Kimi", @"\bDiskReader\.(?:Read|Open)\b", "Checking/DiskWriter.cs=2;Csp/CheckInputs.cs=2;Csp/ProjectsBelow.cs=1;Csp/Session.cs=2;Csp/WorkspaceCheck.cs=2;Unit/Command/BuildCommand.cs=1;Unit/Command/CheckCommand.cs=1;Unit/Command/CheckJsonOutput.cs=1;Unit/Command/EmitCommand.cs=1;Unit/Command/RestoreCommand.cs=1;Unit/Command/RunCommand.cs=1;Unit/Command/TestCommand.cs=1")]
+    [InlineData("The host's reads", "src/Kimi", @"\bFile\.(?:Read|Open)\w*\(|\bnew FileStream\([^;]*\bFileAccess\.Read\b|\bDirectory(?:Info\(\w+\))?\.(?:Get|Enumerate)(?:Files|Directories|FileSystemEntries|FileSystemInfos)\(", "Build/ArtifactFiles.cs=1;Build/NativeToolchain.Build.cs=6;Build/NativeToolchain.cs=1;Checking/DiskReader.cs=3;Checking/DiskWriter.cs=1;Csp/ProjectsBelow.cs=2;Csp/RanCase.cs=1;Csp/Session.cs=1;Execution/PreparedProgram.cs=3;Execution/ServerFolder.cs=3;Pipes/ProjectPipe.cs=1;SolutionAndProject/DependencyLock.cs=2;SolutionAndProject/Solution.cs=2;Testing/TestCatalog.cs=1;Testing/TestResultStore.cs=1;Unit/Command/TestCommand.cs=1")]
+    // SPEC 23.4, 23.5: a check writes nothing, and the one who writes a user's source is DiskWriter; the others write artifacts, restore's lock, the files of a test run or of a server (Execution), and the lock and the socket of a project's pipe where the system has none of its own (Pipes).
+    [InlineData("The host's writes", "src/Kimi", @"\bFile\.(?:Write|Append|Create|Copy|Move|Replace|Delete|Set)\w*\(|\bFileMode\.(?!Open\b)|\bFileAccess\.(?:Read)?Write\b|\bFileSystemRights\.|\bnew StreamWriter\(|\bFileInfo\([^)]*\)\.\w+\(|\bDirectory(?:Info\(\w+\))?\.(?:Create|Move|Delete|Set)\w*\(", "Build/ArtifactFiles.cs=2;Build/EmissionArtifacts.cs=7;Build/NativeToolchain.Build.cs=9;Build/NativeToolchain.Verification.cs=1;Build/NativeToolchain.cs=5;Checking/DiskWriter.cs=15;Execution/ServerFolder.cs=8;Pipes/ProjectPipe.cs=5;SolutionAndProject/DependencyLock.cs=5;Testing/TestCatalog.cs=2;Testing/TestResultStore.cs=4;Testing/TestWorker.cs=4;Unit/Command/TestCommand.cs=9")]
     // A source is written by an apply alone (ApplyPlan.Write), which a check never reaches, and one tool asks for it. Deciding writes nothing: the windows ask what they may offer.
-    [InlineData("The writer's one site", "src/Kimi", @"\bnew DiskWriter\(|\bApplyPlan\.Decide\(|\bSession\.Apply\(", "Csp/ApplyPlan.cs=1;Csp/Session.cs=2;Mcp/ApplyAnswer.cs=1;Mcp/ApplyTool.cs=2;Mcp/ClientStates.cs=1")]
+    [InlineData("The writer's one site", "src/Kimi", @"\bnew DiskWriter\(|\bApplyPlan\.Decide\(|\bSession\.Apply\(", "Csp/ApplyPlan.cs=1;Csp/Session.cs=2;Mcp/ApplyAnswer.cs=1;Mcp/ApplyTool.cs=2;Mcp/ClientStates.cs=2")]
+    // A server meets another one at a project's pipe alone, which one file makes and finds. The other pipe carries what a child process writes (JobProcess).
+    [InlineData("The pipe's one site", "src/Kimi", @"\bNamedPipe\w*Stream\b", "Misc/JobProcess.cs=3;Pipes/ProjectPipe.cs=4")]
+    // What a run may tell of the files rests on the count of their readings (ClientStates.Readings), so no tool has a session read or write them past it.
+    [InlineData("The client's readings", "src/Kimi/Mcp", @"(?i:session)\.(?:Take|Apply)\(", "ApplyTool.cs=1;ClientStates.cs=1")]
     // DECISIONS BU-88: the proof of a Type's Copy after Binding is the analyses' alone, one question a file; the builder, the validator and the
     // Backend read what a body's nodes Copy (TyCtxt.Copied).
     [InlineData("The analyses' door to the Copy proof", "src/Kimi", @"(?i:types)\.Copies\(", "Compiler/Binding/Binding.ContractFlow.cs=1;Compiler/Mir/Analysis/MirBorrows.Checks.cs=1;Compiler/Mir/Analysis/MirBorrows.Deliveries.cs=1;Compiler/Mir/Analysis/MirBorrows.Reaching.cs=1;Compiler/Mir/Analysis/MirEffects.Solve.cs=1;Compiler/Mir/MirContracts.Formed.cs=1;Compiler/Mir/MirTypes.Destruction.cs=1")]
@@ -1033,12 +1036,14 @@ public class ArchitectureRulesTest
     }
 
     // Q-1839: a component whose type names other components use too is ruled by its namespace. The windows, the editors' (Kimi.Lsp) and
-    // the AI clients' (Kimi.Mcp), are read by their command and its registration alone, so the core that they call (Kimi.Csp) knows no type of them. A reader is a file of
+    // the AI clients' (Kimi.Mcp), are read by their command and its registration alone, so the core that they call (Kimi.Csp) knows no type of them. Kimi.Execution, which starts programs, is read by the one that prepares them, the list of those that run and the tool that asks for them. Kimi.Pipes, at which two servers meet, is read by both their hosts and not by the core. A reader is a file of
     // src/Kimi outside the namespace's folder that imports or declares the namespace (Opens) or writes a name qualified through it, in full
     // or from Kimi on (Kimi.Lsp.X, Lsp.X). Roslyn reads the syntax, so comments and strings do not count.
     [Theory]
     [InlineData("Kimi.Lsp", "Unit/Command/CspCommand.cs;Unit/CommandUnit.cs")]
     [InlineData("Kimi.Mcp", "Unit/Command/CspCommand.cs")]
+    [InlineData("Kimi.Execution", "Csp/Executions.cs;Csp/Session.cs;Mcp/McpProtocol.cs;Mcp/RunAnswer.cs;Mcp/RunTool.cs")]
+    [InlineData("Kimi.Pipes", "Lsp/LspServer.cs;Mcp/ApplyTool.cs;Mcp/ClientStates.cs;Mcp/EditorView.cs")]
     public void ANamespaceIsReadOnlyByItsReaders(string name, string readers)
     {
         var last = name["Kimi.".Length..];
@@ -1278,7 +1283,7 @@ public class ArchitectureRulesTest
     }
 
     // G668-R c5 (DECISIONS R7-M130; the owner's O-555 (a), 2026-11-28): Mir, and since R9-X1a the folders R9 moved (Build,
-    // Documentation), keep COMPILER_ARCHITECTURE's code rules at zero findings with no baseline, a subset of the rules the analyzer CR-R1
+    // Documentation), and Execution keep COMPILER_ARCHITECTURE's code rules at zero findings with no baseline, a subset of the rules the analyzer CR-R1
     // removed checked (KR2001, KR2002, KR2004, KR2005, KR2007, KR2008, KR2010, KR3002 and KR3003), read by Roslyn from the syntax alone
     // (CodeRuleFindings), so comments and strings do not count. Each finding is `File:line rule`. Not seen, so review reads them: an
     // attribute's argument and every other area.
@@ -1286,6 +1291,7 @@ public class ArchitectureRulesTest
     [InlineData("src/Kimi/Compiler/Mir")]
     [InlineData("src/Kimi/Build")]
     [InlineData("src/Kimi/Documentation")]
+    [InlineData("src/Kimi/Execution")]
     public void FolderKeepsTheCodeRules(string folder)
     {
         var root = Path.Combine(Repository.Root, folder);

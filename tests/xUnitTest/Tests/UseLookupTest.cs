@@ -462,7 +462,7 @@ public class UseLookupTest
     [InlineData(
         "contract C<T>\n    associate Item\n    associate Elem\ncontract D<T>\nstruct P\n    public init() => ()\n" +
             "struct S\n    Self is C<i32>\n    associate C<i32>.Item is P\n    associate C<i32>.Elem is P\n" +
-            "    public struct Item\n        public init() => ()\nfunc f<U>(u: U) -> i32\n    U is D<S.Item>\n" +
+            "    public struct Item\n        public init() => ()\nfunc f<U is D<S.Item>>(u: U) -> i32\n" +
             "    return 0",
         "AmbiguousBinding_Kd S.Item")]
     [InlineData(
@@ -470,7 +470,7 @@ public class UseLookupTest
             "    public struct Inner\n        public init() => ()\nstruct S\n    Self is C<i32>\n" +
             "    associate C<i32>.Item is P\n    public struct Item\n        public init() => ()\n" +
             "        public struct Inner\n            public init() => ()\nstruct T\n    Self is D<S.Item.Inner>\n" +
-            "func f<U>(u: U) -> i32\n    U is D<S.Item.Inner>\n    return 0",
+            "func f<U is D<S.Item.Inner>>(u: U) -> i32\n    return 0",
         "AmbiguousBinding_Kd S.Item|AmbiguousBinding_Kd S.Item")]
     [InlineData(
         "contract C\n    associate Item\nopen struct P\n    public init() => ()\nstruct S\n    Self is C\n" +
@@ -490,10 +490,10 @@ public class UseLookupTest
     [InlineData(
         "contract C\n    associate Item\ncontract D\nstruct P\n    public init() => ()\nstruct S<T>\n" +
             "    public struct Item\n        public init() => ()\n    Self is C when T is D\n" +
-            "        associate C.Item is P\nfunc f<U>(x: S<U>.Item) -> i32\n    U is D\n    return 0",
+            "        associate C.Item is P\nfunc f<U is D>(x: S<U>.Item) -> i32\n    return 0",
         "AmbiguousBinding_Kd S<U>.Item")]
     [InlineData(Conditional + "struct Q\n    public init() => ()\nfunc g(x: S<Q>.Item) -> i32\n    return 0", "")]
-    [InlineData(Conditional + "func f<U>(x: S<U>.Item) -> i32\n    U is not D\n    return 0", "")]
+    [InlineData(Conditional + "func f<U is not D>(x: S<U>.Item) -> i32\n    return 0", "")]
     [InlineData("func g() -> Option<S<Q>.Item>\n    return .None\n" + Conditional + "struct Q\n    Self is D", "AmbiguousBinding_Kd S<Q>.Item")]
     [InlineData(Conditional + "struct Q\n    Self is D\nstruct H\n    public var f: Option<S<Q>.Item> = .None", "AmbiguousBinding_Kd S<Q>.Item")]
     [InlineData(Conditional + "struct Q\n    Self is D\ncontract R\n    func take(self: ref/Self, x: S<Q>.Item) -> i32", "AmbiguousBinding_Kd S<Q>.Item")]
@@ -501,7 +501,7 @@ public class UseLookupTest
     [InlineData(Conditional + "struct Q\n    public init() => ()\ncontract K<X>\nstruct H\n    Self is K<S<Q>.Item>", "")]
     [InlineData(Conditional + "struct Q\n    Self is D\nstruct W<A>\n    Self is D when A is D\nfunc g(x: S<W<Q>>.Item) -> i32\n    return 0", "AmbiguousBinding_Kd S<W<Q>>.Item")]
     [InlineData(Conditional + "struct Q\n    public init() => ()\nstruct W<A>\n    Self is D when A is D\nfunc g(x: S<W<Q>>.Item) -> i32\n    return 0", "")]
-    [InlineData(Conditional + "struct H<U>\n    U is D\n    public func take(self: ref/Self, x: S<U>.Item) -> i32 => 0", "AmbiguousBinding_Kd S<U>.Item")]
+    [InlineData(Conditional + "struct H<U is D>\n    public func take(self: ref/Self, x: S<U>.Item) -> i32 => 0", "AmbiguousBinding_Kd S<U>.Item")]
     [InlineData(Conditional + "struct Q\n    Self is D\nfunc g(x: ::S<Q>.Item) -> i32\n    return 0", "AmbiguousBinding_Kd S<Q>.Item")]
     [InlineData(Conditional + "struct Q\n    public init() => ()\nfunc g(x: ::S<Q>.Item) -> i32\n    return 0", "")]
     [InlineData(Conditional + "struct Q\n    Self is D\nfunc g() -> i32\n    let v: Option<::S<Q>.Item> = .None\n    return 0", "AmbiguousBinding_Kd S<Q>.Item")]
@@ -516,7 +516,7 @@ public class UseLookupTest
     [InlineData(Conditional + "struct Q\n    Self is D\ncontract R\n    func take(self: ref/Self) -> S<Q>.Item", "AmbiguousBinding_Kd S<Q>.Item")]
     [InlineData(Conditional + "struct Q\n    public init() => ()\ncontract R\n    func take(self: ref/Self) -> S<Q>.Item", "")]
     [InlineData(Conditional + "        public func f(self: ref/Self, x: S<T>.Item) -> i32 => 0", "AmbiguousBinding_Kd S<T>.Item")]
-    [InlineData(Conditional + "        public func f<U>(self: ref/Self, u: U) -> i32\n            U is K<S<T>.Item>\n            return 0\ncontract K<X>", "AmbiguousBinding_Kd S<T>.Item")]
+    [InlineData(Conditional + "        public func f<U is K<S<T>.Item>>(self: ref/Self, u: U) -> i32\n            return 0\ncontract K<X>", "AmbiguousBinding_Kd S<T>.Item")]
     [InlineData(
         "contract C\n    associate Elem\ncontract D\nstruct P\n    public init() => ()\nstruct S<T>\n    public struct Item\n        public init() => ()\n" +
             "    Self is C when T is D\n        associate C.Elem is P\n        public func f(self: ref/Self, x: S<T>.Item) -> i32 => 0",
@@ -541,8 +541,8 @@ public class UseLookupTest
         "")]
     [InlineData(InheritedConformance + "open struct Base\n    Self is C\n    associate C.Item is P\n    public init() => ()\n" + InheritingItem + "struct H\n    Self is K<S.Item>", "AmbiguousBinding_Kd S.Item")]
     [InlineData(InheritedConformance + "open struct Base\n    public init() => ()\n" + InheritingItem + "struct H\n    Self is K<S.Item>", "")]
-    [InlineData(InheritedConformance + "open struct Base\n    Self is C\n    associate C.Item is P\n    public init() => ()\n" + InheritingItem + "func f<U>(u: U) -> i32\n    U is K<S.Item>\n    return 0", "AmbiguousBinding_Kd S.Item")]
-    [InlineData(InheritedConformance + "open struct Base\n    public init() => ()\n" + InheritingItem + "func f<U>(u: U) -> i32\n    U is K<S.Item>\n    return 0", "")]
+    [InlineData(InheritedConformance + "open struct Base\n    Self is C\n    associate C.Item is P\n    public init() => ()\n" + InheritingItem + "func f<U is K<S.Item>>(u: U) -> i32\n    return 0", "AmbiguousBinding_Kd S.Item")]
+    [InlineData(InheritedConformance + "open struct Base\n    public init() => ()\n" + InheritingItem + "func f<U is K<S.Item>>(u: U) -> i32\n    return 0", "")]
     [InlineData(
         "contract D\nstruct Q\n    Self is D\n" + InheritedConformance + "open struct Base<T>\n    public init() => ()\n    Self is C when T is D\n        associate C.Item is P\n" +
             "struct S: Base<Q>\n    public struct Item\n        public init() => ()\n    public init(): base() => ()\nfunc g(x: S.Item) -> i32\n    return 0",
@@ -563,19 +563,19 @@ public class UseLookupTest
     [InlineData("contract K\n    associate Item\nstruct S\n    Self is K\n    associate Item is i64\n    public contract Item<V>\ncontract D: S.Item<i32>\ncontract E: ::S.Item<i32>", "")]
     // A nested Contract is ambiguous in the Requirement role alone, `Self is C` without `when` too (9.2): every other position of a Contract has the Contract Reference
     // role, for which an associated Type is not eligible.
-    [InlineData(BothContracts + "func f<T>(t: ref/T) -> i32\n    T is Am.Mark\n    return 0", "AmbiguousBinding_Kd Am.Mark")]
+    [InlineData(BothContracts + "func f<T is Am.Mark>(t: ref/T) -> i32\n    return 0", "AmbiguousBinding_Kd Am.Mark")]
     [InlineData(BothContracts + "contract N\nstruct W<T>\n    Self is N when T is Am.Mark", "AmbiguousBinding_Kd Am.Mark")]
     [InlineData(BothContracts + "struct W\n    Self is Am.Mark\n    associate X is i32", "AmbiguousBinding_Kd Am.Mark")]
     [InlineData(BothContracts + "contract D: Am.Mark", "")]
     [InlineData(BothContracts + "struct W<T>\n    Self is Am.Mark when T is Copy\n        associate X is i32", "")]
-    [InlineData(BothContracts + "contract D: Am.Mark\nfunc f<T>(t: Option<T.(Am.Mark).X>) -> i32\n    T is D\n    return 0", "")]
+    [InlineData(BothContracts + "contract D: Am.Mark\nfunc f<T is D>(t: Option<T.(Am.Mark).X>) -> i32\n    return 0", "")]
     [InlineData(BothContracts + "func f<T>(t: Option<T.(Am.Mark).X>) -> i32 => 0", "UnprovenConstraint_Kd T.(Am.Mark).X")]
     [InlineData(BothContracts + "contract D: Am.Mark\nstruct W\n    Self is D\n    associate Am.Mark.X is i32", "")]
     [InlineData(BothContracts + "contract D: Am.Mark\n    associate Am.Mark.X is Copy", "")]
     [InlineData(TwoNames + "    public contract Mark\n        func take(self: ref/Self) -> i32\ncontract D: Am.Mark\n    effect Am.Mark.take confined", "")]
     [InlineData(TwoNames + "    public contract Mark\n        associate X{origin a}\ncontract D: Am.Mark\nstruct W\n    Self is D\n    associate Am.Mark.X{origin a} is ref{a}/i32", "")]
     // An associated Type takes no Type arguments (9.7), so a Name with them is the Contract in every role.
-    [InlineData(BothContracts + "func f<T>(t: ref/T) -> i32\n    T is Am.Tag<i32>\n    return 0", "")]
+    [InlineData(BothContracts + "func f<T is Am.Tag<i32>>(t: ref/T) -> i32\n    return 0", "")]
     [InlineData(BothContracts + "contract N\nstruct W<T>\n    Self is N when T is Am.Tag<i32>", "")]
     [InlineData(BothContracts + "struct W\n    Self is Am.Tag<i32>\n    associate X is i32", "")]
     [InlineData(BothContracts + "contract D: Am.Tag<i32>", "")]

@@ -1247,7 +1247,7 @@ public sealed class CommandExecutionTest : IDisposable
                 for (var i = 0; i < 11; i++)
                 {
                     var run = Directory.CreateDirectory(Path.Combine(root, "run-" + Guid.NewGuid().ToString("N")));
-                    File.WriteAllText(Path.Combine(run.FullName, ".kimi-test-run"), "1");
+                    Store(run, DateTime.UtcNow.AddDays(i - 30));
                     if (i == 0 && step == "deletion")
                     {
                         File.WriteAllText(Path.Combine(run.FullName, name), "x");
@@ -1257,8 +1257,6 @@ public sealed class CommandExecutionTest : IDisposable
                     {
                         allow = TestFolder.Deny(run.CreateSubdirectory(name), FileSystemRights.ListDirectory);
                     }
-
-                    run.CreationTimeUtc = DateTime.UtcNow.AddDays(i - 30);
                 }
 
                 var failure = Assert.Throws<IOException>(() => TestResultStore.Prune(root));
@@ -1274,6 +1272,26 @@ public sealed class CommandExecutionTest : IDisposable
                     File.SetAttributes(entry, FileAttributes.Normal);
                 }
             }
+        }
+
+        // Retention goes by the time at which a run stored its result, the youngest stay (PLAN G4369): of eleven runs, the one that began first
+        // and stored last stays, as the long run does that ten short ones passed, and the one that stored first goes, though its folder is the
+        // youngest. Fail-before: the long run's folder, the oldest, was deleted, by that run itself, which then printed its path.
+        [Fact]
+        public void RetentionGoesByTheTimeOfStorage()
+        {
+            var root = Path.Combine(this.directory, "results");
+            var now = DateTime.UtcNow;
+            var runs = new DirectoryInfo[11];
+            for (var i = 0; i < runs.Length; i++)
+            {
+                runs[i] = Directory.CreateDirectory(Path.Combine(root, "run-" + Guid.NewGuid().ToString("N")));
+                Store(runs[i], now.AddMinutes(-i)); // The first stored last,
+                runs[i].CreationTimeUtc = now.AddMinutes(i - 60); // and began first.
+            }
+
+            TestResultStore.Prune(root);
+            Assert.Equal(runs[..^1].Select(static x => x.FullName).Order(StringComparer.Ordinal), Directory.GetDirectories(root).Order(StringComparer.Ordinal));
         }
 
         // Prune deletes the folder of a run that did not come to store its result, as it does a finished run's, and nothing else: each row is one
@@ -1301,11 +1319,12 @@ public sealed class CommandExecutionTest : IDisposable
             if (origin is not ("finished" or "no mark and no .active"))
             {
                 File.WriteAllText(active, string.Empty);
+                File.SetLastWriteTimeUtc(active, DateTime.UtcNow.AddDays(-30));
             }
 
             if (origin is "finished" or "killed, marked" or "held" or "read-only")
             {
-                File.WriteAllText(Path.Combine(folder.FullName, ".kimi-test-run"), "1");
+                Store(folder, DateTime.UtcNow.AddDays(-30));
             }
 
             if (origin == "read-only")
@@ -1313,7 +1332,6 @@ public sealed class CommandExecutionTest : IDisposable
                 File.SetAttributes(active, FileAttributes.ReadOnly);
             }
 
-            folder.CreationTimeUtc = DateTime.UtcNow.AddDays(-30);
             for (var i = 0; i < 10; i++)
             {
                 File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(root, "run-" + Guid.NewGuid().ToString("N"))).FullName, ".kimi-test-run"), "1");
@@ -1854,6 +1872,14 @@ public sealed class CommandExecutionTest : IDisposable
             File.WriteAllText(Path.Combine(Path.GetDirectoryName(project)!, "tests.kimi"), Passes);
             File.WriteAllText(project, $"Targets = {{ \"{TargetProfile.Windows.Target}\" }}\nOutputKind = \"Library\"\nTestSources = {{ \"tests.kimi\" }}\n" + settings);
             return project;
+        }
+
+        // A run's folder as one that stored its result at a time leaves it (IMPL 20.6.2).
+        private static void Store(DirectoryInfo run, DateTime at)
+        {
+            var mark = Path.Combine(run.FullName, ".kimi-test-run");
+            File.WriteAllText(mark, "1");
+            File.SetLastWriteTimeUtc(mark, at);
         }
 
         // Whether the process runs the file; one that cannot be read (another user's, or one that ended) does not.

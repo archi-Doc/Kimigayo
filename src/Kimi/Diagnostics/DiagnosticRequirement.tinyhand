@@ -282,6 +282,10 @@
     Description="the Constraint prefix leads the body and names a generic parameter"
     Phrase="Constraint prefix"
 
+  + Name="Syntax.SlotConstraint"
+    Description="a Constraint on a Type slot of the declaration stands on the slot, '<T is R>'"
+    Phrase="Constraint on a Type slot in the body; it stands on the slot, '<T is ...>'"
+
   + Name="Syntax.SemanticsShorthandSuffix"
     Description="a bare operation target takes no '?'"
     Phrase="'?' after a bare operation target"
@@ -791,9 +795,6 @@
 
   + Name="Ownership.PlatformStatic"
     Description="a platform member and every function it calls access no static storage"
-
-  + Name="Ownership.SpecializationBound"
-    Description="the specialization's body retains no argument beyond its original's contract read with its generic slots abstract"
 
   + Name="Binding.CaseLimit"
     Description="the Semantics cases of the definition stay within the implementation bound"

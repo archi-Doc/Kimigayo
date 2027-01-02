@@ -188,7 +188,7 @@ public sealed partial class MirBorrowsTest
     // handle brings a new payload (uniqTUniqRcFnBad: `set: (uniq{u}/rc/T, E)` may store a fresh rc/T holding the child, so *x,
     // storage of f's kept T, can keep it), and so past a nested handle, a Field, a Tuple element, an Array element, an object borrow's
     // payload, a raw layer stating no Origin, a generic owning handle and a requirement of a Contract premise; never past a shared layer
-    // before the handle (ownThroughSharedOk, ownContractRefRcOk), a handle the writer takes by value (ownByValueOk), a payload of another Type
+    // before the handle (ownThroughSharedOk), a handle the writer takes by value (ownByValueOk), a payload of another Type
     // (ownOtherPayloadOk). Rows: the design's 17 (G935/own/labels.txt) and the reviewer's twins (C1-C3), labelled from SPEC before any output.
     // Fail on f7e5308d3 (G935 merged with G963): every invalid row but ownObjBad and ownGenericPosBad is accepted, and
     // rvCallableArcBad2 and rvFnArcRawBad on dev too.
@@ -258,7 +258,7 @@ public sealed partial class MirBorrowsTest
     [InlineData("ownObjBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("ownGenericPosBad", "ComparisonLoanConflict_Kd v@follow = 5")]
     [InlineData("ownContractRcBad", "ComparisonLoanConflict_Kd v@follow = 5")]
-    [InlineData("ownContractRefRcOk", "")]
+    [InlineData("ownContractRefRcOk", "ComparisonLoanConflict_Kd v@follow = 5")] // refused since Q-1982: `T is PutRc<E>` gives T and E together (SPEC 15.6.4; DECISIONS Q197, a known price)
 
     [InlineData("rvRcRawBad", "")] // V from B1a (S2-h2: no result or storage holds a value through a raw layer that no Field declares)
     [InlineData("rvRcUniqOk", "ComparisonLoanConflict_Kd v@follow = 5")] // I by rule R

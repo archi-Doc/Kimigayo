@@ -21,6 +21,10 @@ internal static partial class NativeToolchain
     // build --Native's failure kind: its last line's (BuildForCaller, Relay).
     private const string Failure = "Failure";
 
+    // This compiler's own file, for a fresh process of it: Kimi.exe beside this assembly, as tatara.dll is (IMPL 20.3.2: PATH is never
+    // searched; in tests this process is the test host, so not Environment.ProcessPath).
+    internal static string CompilerPath => Path.Combine(AppContext.BaseDirectory, "Kimi.exe");
+
     // A project's native build, in a process whose Tatara is alive (IMPL 20.3.2, Fatal errors; PLAN G1411, DECISIONS T-M69): this one
     // until one of its calls returned 2 (Tatara.FirstRefusal; tatara.h: every later call returns 2), then a fresh compiler process per
     // build (InFreshProcess). The build whose call returned 2 failed as itself and is never retried. A build reads no toolchain root
@@ -249,8 +253,37 @@ internal static partial class NativeToolchain
         return facts.Sha256 == sha256 ? LinkInput.Read(Tatara.Facts(facts.Inspection)) : throw new InvalidDataException($"The compiler's {subject} facts do not describe its bytes.");
     }
 
-    // Build in a fresh process of this compiler (IMPL 20.3.2, Fatal errors): Kimi.exe beside this assembly, as tatara.dll is (IMPL
-    // 20.3.2: PATH is never searched; in tests this process is the test host, so not Environment.ProcessPath), a JobProcess (DECISIONS
+    // IMPL 20.4's reuse rule and the hold's start in one step (StagedHold; DECISIONS T-M17's structural start): the staged copy the hash
+    // names, <stem>.native/<hash><extension>, is opened for reading with read sharing only and hashed from that handle; when its bytes still have
+    // that hash it is returned open, held, so until the caller releases it no write, replacement or deletion of it, no rename of its
+    // folder and no open without read sharing succeeds. LLD opens its inputs for reading and shares read, write and delete, so the hold
+    // admits it (StagedHold's design §3). A missing copy or other bytes give null; a failed open or read propagates, the handle closed.
+    // A server's host names and holds a finished test executable by this and by StageInput, in its program's folder (Execution).
+    internal static FileStream? HoldStaged(string folder, string hash, string extension, out string staged)
+    {
+        staged = Path.Combine(folder, hash + extension);
+        if (!File.Exists(staged))
+        {
+            return null;
+        }
+
+        var file = File.OpenRead(staged);
+        var held = false;
+        try
+        {
+            held = Hash(file) == hash;
+            return held ? file : null;
+        }
+        finally
+        {
+            if (!held)
+            {
+                file.Dispose();
+            }
+        }
+    }
+
+    // Build in a fresh process of this compiler (IMPL 20.3.2, Fatal errors): CompilerPath, a JobProcess (DECISIONS
     // T-M12) running build --Native (BuildForCaller) in this process's directory under this caller's lock. It ends with this build: at
     // the cancellation (killed, its exit awaited, the cancellation rethrown) and when this process ends (kill-on-close); its hidden
     // console leaves Ctrl+C to this process. Its reports reach report in order after its exit; its failure is rethrown as the
@@ -259,7 +292,7 @@ internal static partial class NativeToolchain
     // is an InvalidOperationException (a fault).
     private static async Task InFreshProcess(Project project, ArtifactPaths paths, Action<DiagnosticSeverity, string> report, CancellationToken cancellationToken)
     {
-        using var child = new JobProcess(Path.Combine(AppContext.BaseDirectory, "Kimi.exe"), ["build", "--Native", paths.Manifest, project.Input!], Environment.CurrentDirectory, null, sharesInput: false);
+        using var child = new JobProcess(CompilerPath, ["build", "--Native", paths.Manifest, project.Input!], Environment.CurrentDirectory, null, sharesInput: false);
         using var stdout = new StreamReader(child.Stdout);
         using var stderr = new StreamReader(child.Stderr);
         var output = stdout.ReadToEndAsync(CancellationToken.None);
@@ -333,35 +366,6 @@ internal static partial class NativeToolchain
         }
 
         throw new InvalidOperationException("The native build's child process broke its output's form: " + output);
-    }
-
-    // IMPL 20.4's reuse rule and the hold's start in one step (StagedHold; DECISIONS T-M17's structural start): the staged copy the hash
-    // names, <stem>.native/<hash><extension>, is opened for reading with read sharing only and hashed from that handle; when its bytes still have
-    // that hash it is returned open, held, so until the caller releases it no write, replacement or deletion of it, no rename of its
-    // folder and no open without read sharing succeeds. LLD opens its inputs for reading and shares read, write and delete, so the hold
-    // admits it (StagedHold's design §3). A missing copy or other bytes give null; a failed open or read propagates, the handle closed.
-    private static FileStream? HoldStaged(string folder, string hash, string extension, out string staged)
-    {
-        staged = Path.Combine(folder, hash + extension);
-        if (!File.Exists(staged))
-        {
-            return null;
-        }
-
-        var file = File.OpenRead(staged);
-        var held = false;
-        try
-        {
-            held = Hash(file) == hash;
-            return held ? file : null;
-        }
-        finally
-        {
-            if (!held)
-            {
-                file.Dispose();
-            }
-        }
     }
 
     // The external functions the module declares, keyed by symbol, each with its providing library and the form the module references it
@@ -806,21 +810,41 @@ internal static partial class NativeToolchain
         // executable's extension; another format is a broken contract) to Run's private file, so neither a failed link nor any failure
         // before the commit publishes it, then the record's linked state, naming the private file's hash, which Run's commit publishes
         // before the file. LLD opens the held object and each held library by its path, for reading, which the holds admit (StagedHold,
-        // Intermediates).
+        // Intermediates). LLVM fills each '%' of an output's path with a digit when it names its temporary file, those of its folder too, so
+        // LLD cannot write into a folder such as "100% done" (PLAN G4390). The image of such a folder, and of no other, is linked in the
+        // system's temporary folder and copied, not moved, so that it has its own folder's access rights.
         private void Link(Tatara tatara, string obj, string? script, List<StagedLibrary> libraries, string undefined, string executable)
         {
-            var line = this.row.Format switch
+            if (!Path.GetDirectoryName(executable)!.Contains('%'))
             {
-                "COFF" => this.CoffLine(obj, libraries, executable),
-                "ELF" => ElfLine(LinkManifest.Text(this.manifest, "entry"), script, obj, libraries, executable),
-                _ => throw new InvalidOperationException($"No link writer for the executable format '{this.row.Format}'."),
-            };
-            tatara.Link(this.context, line);
+                tatara.Link(this.context, Line(executable));
+            }
+            else
+            {
+                var image = Path.Combine(Directory.CreateDirectory(Path.GetTempPath()).FullName, Path.GetFileName(executable));
+                try
+                {
+                    tatara.Link(this.context, Line(image));
+                    File.Copy(image, executable);
+                }
+                finally
+                {
+                    Discard(image);
+                }
+            }
+
             this.context.CancellationToken.ThrowIfCancellationRequested();
             this.record["status"] = "linked";
             this.record["executable"] = Path.GetFileName(this.paths.Executable);
             this.record["executableSha256"] = Hash(executable);
             this.record["objectUndefinedSymbols"] = undefined;
+
+            string[] Line(string output) => this.row.Format switch
+            {
+                "COFF" => this.CoffLine(obj, libraries, output),
+                "ELF" => ElfLine(LinkManifest.Text(this.manifest, "entry"), script, obj, libraries, output),
+                _ => throw new InvalidOperationException($"No link writer for the executable format '{this.row.Format}'."),
+            };
         }
 
         // COFF's line (lld-link): the object, the libraries in the manifest's order, the row's entry and subsystem, and no import

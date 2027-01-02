@@ -18,6 +18,9 @@ public class AssociatedOriginSyntaxTest
     [InlineData("struct S\n    Self is C\n    associate C.Item{origin a} is ref{a}/i32")]
     [InlineData("func f<T is C>(x: ref/T) -> T.(C).Item{x}\n    $abort(\"unused\")")]
     [InlineData("func f<T is C>(x: ref/T, y: ref/T) -> T.Item{x and y}\n    $abort(\"unused\")")]
+    [InlineData("func f<T is C>(x: ref/T)\n    T.(C).Item{_} is Copy\n    T.Item{origin a}.(D).Item{_, a} is ref{a}/i32")]
+    [InlineData("func f<T is C>(x: ref/T)\n    T.(C).Item{_}.(D).Item is ref{x}/i32")]
+    [InlineData("struct S<T is C>\n    T.(C).Item{_}.(D).Item is Copy\n    Self is D when T.(C).Item{origin a}.(D).Item is ref{a}/i32\n        func g() => ()")]
     public void ParsesAndRoundTrips(string source)
     {
         var tree = ParseTestHelper.ParseSuccess(source);
@@ -31,6 +34,12 @@ public class AssociatedOriginSyntaxTest
     [InlineData("func f(x: T.Item{}) => ()")]
     [InlineData("func f(x: T.Item{a,,}) => ()")]
     [InlineData("func f(x: T.Item{a and}) => ()")]
+    [InlineData("func f(x: T.Item{_}) => ()")]
+    [InlineData("func f<T is C>(x: ref/T)\n    T.Item{x} is D<T.Item{_}>")]
+    [InlineData("func f<T is D<U.Item{_}>>(x: ref/T)")]
+    [InlineData("func f<T is C>(x: ref/T)\n    T.(D<ref{_}/i32>).Item is Copy")]
+    [InlineData("func f<T is C>(x: T) -> bool => x is T.Item{_}")]
+    [InlineData("func f<T is C>(x: T)\n    let y = x\n    T.(C).Item{_}.make()")]
     public void RejectsInvalidLists(string source)
         => Assert.NotEmpty(TestDiagnostics.Of(ParseTestHelper.Parse(source)));
 

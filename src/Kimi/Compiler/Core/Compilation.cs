@@ -53,8 +53,7 @@ public partial class Compilation
     // (Kimi.Windows where `windows` holds), and only tests, benchmarks and the library store's TargetTriple.Invalid key make a compilation
     // without a target (every product path prepares one before any Binding, Project.CheckFrontEnd), so this never decides a user
     // program's validity; a program source keeps the compilation's own Conditions (none: its Condition Names stay unknown).
-    private static readonly IReadOnlyDictionary<string, BasicValue> TargetlessLibraryConditions = BuiltInConditions(
-        TargetTriple.Parse(TargetProfile.Windows.Target), IrTarget.Create(TargetTriple.Parse(TargetProfile.Windows.Target)), debug: false);
+    private static readonly IReadOnlyDictionary<string, BasicValue> TargetlessLibraryConditions = LibraryConditions(TargetProfile.Windows.Target)!;
 
     /// <summary>Gets the version and deterministic module identity of this compiler build.</summary>
     public static string CompilerVersion { get; } =
@@ -363,6 +362,16 @@ public partial class Compilation
     internal static IReadOnlyList<string>? ListedValues(string name)
         => Array.Find(Conditions, x => x.Name == name).Listed;
 
+    /// <summary>Gives the values of the library's Conditions for a target, as its freeze has them (<see cref="KimiLibrary.Of"/>): without <c>Debug</c> and without a setting.</summary>
+    /// <param name="target">The target.</param>
+    /// <returns>The values; null for a target that the compiler does not support.</returns>
+    internal static IReadOnlyDictionary<string, BasicValue>? LibraryConditions(string target)
+    {
+        var triple = TargetTriple.Parse(target);
+        var irTarget = IrTarget.Create(triple);
+        return irTarget.PointerWidth == 0 ? null : BuiltInConditions(triple, irTarget, debug: false);
+    }
+
     internal bool TryGetIdentifier(ReadOnlySpan<char> text, [NotNullWhen(true)] out string? identifier)
         => this.identifiers.TryGetIdentifier(text, out identifier);
 
@@ -407,10 +416,10 @@ public partial class Compilation
 
     /// <summary>Gets the values of a module's Conditions: its own settings with the target's built-in ones (SPEC 19.2).</summary>
     /// <param name="module">The module.</param>
-    /// <returns>The values; none where preparation failed before it had them.</returns>
+    /// <returns>The values; none where preparation failed before it had them. A text that is read alone has those that it is given (<see cref="Declarations"/>).</returns>
     internal IReadOnlyDictionary<string, BasicValue> ConditionsOf(Kotonoha module)
         => this.moduleVariables?.GetValueOrDefault(module) ??
-            (module.Syntax.IsLibrary && this.TargetTriple == TargetTriple.Invalid ? TargetlessLibraryConditions : this.Variables);
+            (module.Syntax.IsLibrary && this.TargetTriple == TargetTriple.Invalid && this.Declarations is null ? TargetlessLibraryConditions : this.Variables);
 
     internal bool TryResolveValue(IdentifierNameKoto koto, out BasicValue basicValue)
     {

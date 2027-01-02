@@ -162,7 +162,7 @@ public sealed partial class SnapshotTest
     }
 
     // Edits that somebody made by hand on programs with errors, and the words for each record by its line, as a computation by other means gives them
-    // (tests/diagnostics/difference.json): two texts tell the edits here.
+    // (tests/diagnostics/difference.json): two texts tell the edits here. `proj` has no Loan record since Q-1982 (DECISIONS Q197): its takers of a lending iterator are valid but for their Types.
     [Fact]
     public void TheWordsOfEditsMadeByHand()
     {

@@ -136,19 +136,8 @@ public sealed partial class Binding
                 continue;
             }
 
-            var scope = this.ConstraintScope(projection.Use);
             this.AddProjectionParts(projection, null, projection.Use, projection.Use);
-            foreach (var (_, _, use, part, proven, _, _) in this.evidenceParts.ToArray()) // An owe may state another signature, whose parts take the list (StateEvidence).
-            {
-                if (this.publishesConditions is null)
-                {
-                    this.HoldEvidence(proven, proven is null ? part : null, new(scope, use));
-                }
-                else
-                {
-                    this.OweHeld(proven, proven is null ? part : null, new(scope, use)); // Written after the publication.
-                }
-            }
+            this.OweParts();
         }
 
         this.writtenProjections.RemoveRange(waiting, this.writtenProjections.Count - waiting);

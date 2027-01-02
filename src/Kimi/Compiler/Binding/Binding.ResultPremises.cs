@@ -147,7 +147,7 @@ public sealed partial class Binding
     {
         foreach (var origin in this.SummaryOf(type).Nodes)
         {
-            if (origin.Kind == OriginKind.Parameter && IsOwnVariable(origin, inference.Binder))
+            if (origin.Kind == OriginKind.Parameter ? IsOwnVariable(origin, inference.Binder) : inference.SolvesDeclaringSlot(origin))
             {
                 inference.Discover(origin, 0);
             }
@@ -218,14 +218,13 @@ public sealed partial class Binding
 
     // The same of a relation that the callee states over `declared`, whose image at the use is `own`: an end that a Type argument gives is null there.
     private (BoundOrigin Longer, bool LongerOwn, BoundOrigin Shorter, bool ShorterOwn) CallBound(in (BoundOrigin? Longer, BoundOrigin? Shorter) declared, in (BoundOrigin Longer, BoundOrigin Shorter) own, BoundType? owner)
-        => (declared.Longer is { } longer ? this.AtCall(longer, owner) : own.Longer, declared.Longer is null, declared.Shorter is { } shorter ? this.AtCall(shorter, owner) : own.Shorter, declared.Shorter is null);
+        => (declared.Longer is { } longer ? this.AtCall(longer, owner) : own.Longer, declared.Longer is null, declared.Shorter is { } shorter ? this.AtCall(shorter, owner, shorter: true) : own.Shorter, declared.Shorter is null);
 
     // An end that a member's declaration writes, of an input's or a result's premise or of a declared relation, as its use sees it (a call
     // of the member; an inherited definition's contract, BindContractOrigin): the container's stored Origins are the images that the Type
     // `owner` gives them (OccurrenceOrigins: its arguments, a Slice's layer Origin; PLAN G3603), and a pair's `o` its Type argument's slot, as the call's clauses are (FormCallClauses).
-    private BoundOrigin AtCall(BoundOrigin end, BoundType? owner)
-        => owner?.Symbol is not { } container ? end
-            : this.SubstituteStoredOrigin(end, container.Declaration, OccurrenceOrigins(owner, [BoundOrigin.Static]), types: (BoundType[])owner.Components);
+    private BoundOrigin AtCall(BoundOrigin end, BoundType? owner, bool shorter = false)
+        => owner?.Symbol is null ? end : this.Substitute(end, OccurrenceOf(owner, [BoundOrigin.Static]) with { Shorter = shorter });
 
     // SPEC 8.2.3, 15.6.4 (PLAN G2414): whether an atom's projection names a variable of the solve, itself or as a meet's operand.
     private bool AtomNamesVariable(OriginInference inference, BoundOrigin origin)
@@ -276,7 +275,7 @@ public sealed partial class Binding
     // fixes its ends whether or not the premise bounds the solve (OriginInference.StaticClauses, AddPremiseClause; SPEC 15.3.6).
     private void AddResultBounds(FunctionKoto function, OriginInference inference, BoundType? declaringType, in CallSubstitution pairs, BoundType? frame)
     {
-        var type = HirTables.Symbol(function)!.Type!;
+        var type = this.ResultPattern(function)!;
         foreach (var premise in new WellFormedPremises(this, type, frame is null ? default : pairs, frame ?? type, null, WellFormedSubject.Bounds, CalleeDefinition(function), inference.Use, inference.Comparison))
         {
             var bound = this.CallBound(premise, declaringType);
@@ -963,7 +962,7 @@ public sealed partial class Binding
             if (start == end && actuals[i] is { } actual)
             {
                 CollectEvidence(parameters.Components[i], actual);
-                this.CollectProjections(parameters.Components[i], parameters.Components[i], actual, ref waited, scope);
+                this.CollectProjections(parameters.Components[i], parameters.Components[i], actual, solution.Rows[i].Part, ref waited, scope);
             }
             else if (solution.Rows[i].Part.Node is { } root)
             {
@@ -979,7 +978,7 @@ public sealed partial class Binding
                     this.AdaptInput(part, FixedPattern.Of(this, pattern, solution.Fixed, default), this.ArgumentType(part, typed), scope, null, null, out var adapted, out _, out _, deferAcquisition: true))
                 {
                     CollectEvidence(pattern, adapted);
-                    this.CollectProjections(pattern, pattern, adapted, ref waited, scope);
+                    this.CollectProjections(pattern, pattern, adapted, part, ref waited, scope);
                 }
                 else if (this.childRows[j] is { Pattern: { } borrowed, Part: var temporary })
                 {

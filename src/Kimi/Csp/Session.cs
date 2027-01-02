@@ -2,6 +2,8 @@
 
 using Kimi.Checking;
 using Kimi.Compiler.Helper;
+using Kimi.Execution;
+using Kimi.Testing;
 
 #pragma warning disable SA1402 // A session and its results are one vocabulary.
 
@@ -16,7 +18,8 @@ namespace Kimi.Csp;
 internal sealed record CheckedUnit(string Target, CheckMode Mode, bool Debug, CheckOutput Output, IReadOnlyDictionary<InputKey, InputState?> Inputs);
 
 /// <summary>What a check of a Snapshot did not look at: a configured target, the Product or the Test unit, the other <c>Debug</c> setting, a project that
-/// names this one as a dependency, and what only a build or a run shows.</summary>
+/// names this one as a dependency, and what only a build or a run shows. The last three a run of tests leaves out: tests that were not chosen, files besides the state, and what
+/// else a program can depend on.</summary>
 internal enum UncheckedKind : byte
 {
     Target,
@@ -24,6 +27,9 @@ internal enum UncheckedKind : byte
     Debug,
     Project,
     Execution,
+    Tests,
+    OtherFiles,
+    Surroundings,
 }
 
 /// <summary>One thing that a check did not look at.</summary>
@@ -82,7 +88,21 @@ internal sealed class Session(SourceIdentity input)
     /// <summary>Gets a value indicating whether the input is a project file, which other projects can name, and not a lone <c>.kimi</c>.</summary>
     public bool IsProjectFile => !input.Value.EndsWith(Constants.KimiExtension, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Gets the state of the files that was read last; null before the first reading.</summary>
+    public Snapshot? Current => this.current;
+
     private IEnumerable<Snapshot> Kept => this.current is null ? this.held : this.held.Append(this.current);
+
+    /// <summary>Tells whether a document stands on the disk now as a state has it. Nothing is taken in, so Current stays (settled design 3.5), and who writes the file meanwhile is not hindered.</summary>
+    /// <param name="file">The document.</param>
+    /// <param name="state">Its state; null where the state does not speak of it.</param>
+    /// <returns>Whether it surely does.</returns>
+    public static bool Stands(SourceIdentity file, InputState? state)
+    {
+        var standing = DiskReader.Open(file.Value, static x => new FileStream(x, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), out var opened);
+        opened?.Dispose();
+        return standing.SameDocument(state);
+    }
 
     /// <summary>Reads every input anew from the disk and makes that state Current.</summary>
     /// <returns>Current: the kept Snapshot with these inputs, or a new one, in which an unchanged input keeps the state of the last Current.</returns>
@@ -116,16 +136,38 @@ internal sealed class Session(SourceIdentity input)
         return (changes, this.KeptOr(Snapshot.Close(this.kimigayo, input, key => states.GetValueOrDefault(key) ?? @base.Read(key))));
     }
 
+    /// <summary>Gives what the texts of a Snapshot's own sources say, without a check.</summary>
+    /// <param name="snapshot">The Snapshot of the project.</param>
+    /// <param name="target">The target whose Conditions select, or empty where none could be selected.</param>
+    /// <param name="debug">The <c>Debug</c> setting.</param>
+    /// <param name="cancellationToken">Cancels it.</param>
+    /// <returns>The texts.</returns>
+    public WrittenProject Written(Snapshot snapshot, string target, bool debug, CancellationToken cancellationToken)
+    {
+        var (sources, reader) = (this.SourcesOf(snapshot), new UnitInputs(snapshot.Read));
+        _ = this.Load(target, reader, out var project); // Of its own, since its options are set.
+        var known = project is not null && sources.None is null;
+        return new(
+            this.kimigayo,
+            snapshot,
+            sources,
+            target,
+            known ? CheckService.Conditions(project!, target, debug, reader, cancellationToken) : null,
+            () => known ? CheckService.Dependencies(project!, target, debug, reader, cancellationToken) : []);
+    }
+
     /// <summary>Brings the documents that differ between two states from the one to the other on the disk (settled design 6.4): all of them, or none where one stands
-    /// otherwise than in the first state or than the client knew it, may not be written, or is in use. Then the disk is read again. Nothing else of this server writes a source.</summary>
+    /// otherwise than in the first state or than the client knew it, may not be written, or is in use, or where the one who is asked last
+    /// is against it. Then the disk is read again. Nothing else of this server writes a source.</summary>
     /// <param name="from">The state from which the candidate was made.</param>
     /// <param name="candidate">The state that the documents are to have.</param>
     /// <param name="known">Gives the state in which the client last knew a document; null for none.</param>
     /// <param name="writer">Makes the writer of a document, for tests; null for the disk's.</param>
     /// <param name="cancellationToken">Cancels it until the first document is written; from there on the call goes on to its end and throws nothing.</param>
+    /// <param name="last">Is asked last before the first one is written (<see cref="ApplyPlan.Write"/>).</param>
     /// <returns>What became of each document, and the state read last, which is Current.</returns>
     /// <exception cref="OperationCanceledException">It was cancelled; nothing is written.</exception>
-    public Application Apply(Snapshot from, Snapshot candidate, Func<SourceIdentity, InputState?> known, Func<string, InputState, InputState, DiskWriter>? writer, CancellationToken cancellationToken)
+    public Application Apply(Snapshot from, Snapshot candidate, Func<SourceIdentity, InputState?> known, Func<string, InputState, InputState, DiskWriter>? writer, CancellationToken cancellationToken, Action<AppliedDocument[]>? last = null)
     {
         var standing = this.Take();
         var plan = ApplyPlan.Decide(from, candidate, standing.StateOf, known);
@@ -134,7 +176,7 @@ internal sealed class Session(SourceIdentity input)
             return new(plan.Documents, false, standing);
         }
 
-        var begun = plan.Write(writer, cancellationToken);
+        var begun = plan.Write(writer, last, cancellationToken);
         try
         {
             standing = this.Take();
@@ -203,19 +245,13 @@ internal sealed class Session(SourceIdentity input)
     {
         // Where the project does not load or has no target, both modes would give one failure twice.
         _ = this.Load(target, new(snapshot.Read), out var project);
-        var tested = project?.ProjectFile.TestSources.Length > 0;
         List<CheckedUnit> units = [this.Check(snapshot, target, mode ?? CheckMode.Product, debug, cancellationToken)];
-        var presence = tested ? TestPresence.Yes : units[0].Output.Presence;
-        if (mode is null && project is not null && target.Length != 0 && CheckService.ChecksTests(tested, presence))
+        if (mode is null && project is not null && target.Length != 0 && CheckService.ChecksTests(HasTestSources(project), units[0].Output.Presence))
         {
             units.Add(this.Check(snapshot, target, CheckMode.Test, debug, cancellationToken));
         }
 
-        return new(
-            CheckDocument.Create([.. units.Select(x => CheckUnitResult.Create(x.Output, input.Value, x.Target, x.Mode, x.Debug, x.Inputs))]),
-            this.IsProjectFile && project is not null ? project.ProjectFile.Targets : [],
-            presence,
-            units.Exists(static x => x.Output.ReadsDebug == true) ? true : units.Exists(static x => x.Output.ReadsDebug is null) ? null : false);
+        return this.Told(project, [.. units]);
     }
 
     /// <summary>Checks one unit on a Snapshot as <c>kimi check</c> checks it on the disk, or gives the result that stands for it: that of a check of
@@ -228,21 +264,82 @@ internal sealed class Session(SourceIdentity input)
     /// <returns>The result.</returns>
     public CheckedUnit Check(Snapshot snapshot, string target, CheckMode mode, bool debug, CancellationToken cancellationToken = default)
     {
-        if (this.results.Find(x => x.Target == target && x.Mode == mode && x.Debug == debug && snapshot.Gives(x.Inputs)) is { } standing)
+        if (this.Standing(snapshot, target, mode, debug) is { } standing)
         {
             return standing;
         }
 
-        // A check writes into its project, so each loads its own from the Snapshot.
-        var reader = new UnitInputs(snapshot.Read);
-        var output = this.Load(target, reader, out var project) ?? CheckService.Run(project!, target, mode, debug, reader, cancellationToken);
-        var result = new CheckedUnit(target, mode, debug, output, reader.Recorded);
-        if (output.Outcome != CheckOutcome.Faulted)
+        var (unit, _) = this.Analyze(snapshot, target, mode, debug, cancellationToken);
+        this.Record(unit);
+        return unit;
+    }
+
+    /// <summary>Tells whether this machine runs the programs of a target, without a check.</summary>
+    /// <param name="snapshot">The Snapshot of the project.</param>
+    /// <param name="target">The target.</param>
+    /// <returns>Whether it does; not where the project does not load.</returns>
+    public bool Runs(Snapshot snapshot, string target) => this.Load(target, new(snapshot.Read), out var project) is null && ExecutionHost.Runs(project!, target);
+
+    /// <summary>Checks the test unit of a target on a Snapshot, as <see cref="Check"/> does, and makes a program of it, which the host runs anywhere.</summary>
+    /// <param name="snapshot">The Snapshot of the project.</param>
+    /// <param name="target">The unit's target, or empty where none could be selected.</param>
+    /// <param name="debug">The unit's <c>Debug</c> setting.</param>
+    /// <param name="choice">The cases that are wanted; where there is none, nothing is generated.</param>
+    /// <param name="host">The server's host.</param>
+    /// <param name="cancellationToken">Cancels it: a check that has ended keeps its result, and no folder stays.</param>
+    /// <returns>The program, or why there is none, and the unit's check; none where this host does not run the target, which is asked first.</returns>
+    public (Preparation Preparation, SnapshotCheck? Check) PrepareRun(Snapshot snapshot, string target, bool debug, TestChoice choice, ExecutionHost host, CancellationToken cancellationToken)
+    {
+        if (this.Load(target, new(snapshot.Read), out var project) is null && !ExecutionHost.Runs(project!, target))
         {
-            this.results.Add(result);
+            return (new(PreparationEnd.NoHost), null);
         }
 
-        return result;
+        var standing = this.Standing(snapshot, target, CheckMode.Test, debug);
+        if (standing is { Output.Accepted: false })
+        {
+            return (new(PreparationEnd.Rejected), this.Told(project, standing));
+        }
+
+        // An accepted unit whose result stands is checked once more: its compilation is gone.
+        var (unit, context) = this.Analyze(snapshot, target, CheckMode.Test, debug, cancellationToken);
+        if (standing is null)
+        {
+            this.Record(unit);
+        }
+
+        return (unit.Output.Accepted ? host.Prepare(context, choice, cancellationToken) : new(PreparationEnd.Rejected), this.Told(project, unit));
+    }
+
+    private static bool HasTestSources(Project? project) => project?.ProjectFile.TestSources.Length > 0;
+
+    // What the checks of one target give, with the facts of the project, which is null where it does not load. It holds no compilation.
+    private SnapshotCheck Told(Project? project, params CheckedUnit[] units) => new(
+        CheckDocument.Create(Array.ConvertAll(units, x => CheckUnitResult.Create(x.Output, input.Value, x.Target, x.Mode, x.Debug, x.Inputs))),
+        this.IsProjectFile && project is not null ? project.ProjectFile.Targets : [],
+        HasTestSources(project) ? TestPresence.Yes : units[0].Output.Presence,
+        Array.Exists(units, static x => x.Output.ReadsDebug == true) ? true : Array.Exists(units, static x => x.Output.ReadsDebug is null) ? null : false);
+
+    // The result of a check whose every input the Snapshot gives.
+    private CheckedUnit? Standing(Snapshot snapshot, string target, CheckMode mode, bool debug)
+        => this.results.Find(x => x.Target == target && x.Mode == mode && x.Debug == debug && snapshot.Gives(x.Inputs));
+
+    // Checks a unit in a context of its own, which holds the compilation of an accepted one. A check writes into its project, so each loads its own.
+    private (CheckedUnit Unit, CheckContext Context) Analyze(Snapshot snapshot, string target, CheckMode mode, bool debug, CancellationToken cancellationToken)
+    {
+        var reader = new UnitInputs(snapshot.Read);
+        var context = new CheckContext(reader);
+        var output = this.Load(target, reader, out var project) ?? CheckService.Run(project!, target, mode, debug, context, cancellationToken);
+        return (new(target, mode, debug, output, reader.Recorded), context);
+    }
+
+    // A Faulted result stands for no check.
+    private void Record(CheckedUnit unit)
+    {
+        if (unit.Output.Outcome != CheckOutcome.Faulted)
+        {
+            this.results.Add(unit);
+        }
     }
 
     // The kept Snapshot with the inputs of another one, or that one.

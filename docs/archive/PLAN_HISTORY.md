@@ -2112,6 +2112,7 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G4330** (realistic VALID programs refused: a started owning iterator beside a part with a `drop` of its own still held its items' Loans) by Q-1949 (W-786, DECISIONS R4-M256).
   - **G4255** (HARM: an empty target in a project ended the check in an internal error; an empty or blank target is refused by the configuration's rules (`DependencyConfiguration`), for every entry of `Targets` at the project file's load and for the `--Target` that forms an implicit project (`Project.Load`), one `ProjectLoadFailed_Kd` with the note "Targets requires nonempty, non-blank target names.") by Q-1932 (W-786, DECISIONS R9-M30).
   - **G3048**, **G3178**, **G4145** (VALID programs refused, everyday code: a later use of one part kept the Loans of the others alive, also where a Guard was taken out and put back) by Q-1811 (W-787, DECISIONS R7-M929); what is left is G4353.
+  - **G4331** (everyday VALID programs refused: a value of two parts, one with a `drop`, held what the other borrows to its end), with causes (1) and (3) of **G4353**, by Q-1966 (W-791, DECISIONS R7-M943); what is left is G4353 and G4410.
   - **G2077 (B), (D)** (VALID programs refused, everyday code: a list, Tuple or empty literal beside a lent value of its Type at `ref/T`, and a list or Tuple literal at the original `s/T` of a pair where another argument fixes `s` or `T`) by Q-1965 (W-787, DECISIONS R7-M935), but for three rests, which stay in the row.
   - **G4355** (HARM by a run, unrealistic code: a Guard 40 lists deep beside a `Log` in one Tuple was given bytes of a freed list) by Q-1811 (W-787, DECISIONS R7-M929): its programs `artifacts/units/q1949/n0/{deep40-list-beside-i,hole-freed}` are `OwnershipDepthLimit_Kd`; the price is UNSETTLED_CODE UC320.
   - **G3060** (everyday VALID programs refused: an index fixed the Origins of its receiver's Type at the receiver's own instead of solving them with the arguments) by Q-1940 (W-788, DECISIONS R7-M936). Its `nm-lend-v` was labelled wrongly: INVALID by SPEC 15.6.4 step 3, for the function gives the place as long as `s` is lent and the key lives shorter; the twin whose key outlives the lend, `artifacts/units/g3060/p/nm-lend-way-v`, is accepted.
@@ -2129,11 +2130,28 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G4386** (HARM, freed text at O0 and O2 in safe code: what was left of G4343, `artifacts/units/repairs/g4343/rv/p/fhalfs-i`) by Q-1964 (W-788, DECISIONS R7-M938).
   - **G4118** (HARM: freed text; a callback made and handed on inside another callback, whose Loans were lost there) by Q-1868 (W-788, DECISIONS R7-M934).
   - **G4160** (VALID programs refused: in a nested body one name had one node, wherever a value has it) by Q-1868 (W-788, DECISIONS R7-M934).
-  - **G4171** (HARM: freed text, since W-753; a guard inside a nested body kept nothing of what is put through it) by Q-1868 (W-788, DECISIONS R7-M934).
+  - **G4171** (HARM: freed text, since W-753; a guard inside a nested body kept nothing of what is put through it) by Q-1868 (W-788, DECISIONS R7-M934). Two more of its kind, found 2027-01-01 by the first review of Q-1966 (a closure locks the cell and has a callback of the caller put the line through the guard), are refused since too: `artifacts/units/g4331/rv-impl/p/n71-given-i`, which dev W-783 and W-785 accepted (natively on W-783 -1610804752 at O0 and -913960464 at O2, where 41 stood), and `artifacts/units/guard/rv1867/s/samecb-i`, which dev refused for the end of the closure alone; Q-1966 takes that record away, which refused the VALID twin `samecb-r` too, and lands behind Q-1868 for it.
   - **G4186** (an everyday VALID program refused: a Closure that calls a harmless function on the slot and the element that it captured, and is used up, still held the element's Loan) by Q-1868 (W-788, DECISIONS R7-M934).
   - **G3068** (an INVALID program accepted, no route to harm found: a call did not retain through a relation that a local's Type states) by Q-1868 (W-788, DECISIONS R7-M934).
   - **G4304** (compile time: what a callback's relations answer was asked with lists made anew for each member) by Q-1868 (W-788, DECISIONS R7-M934).
   - **G4306** (HARM: freed text; a relation that two nested bodies make together was told by neither) by Q-1868 (W-788, DECISIONS R7-M934).
+  - **G4316** (VALID programs refused: a Tuple over `s/T` or `s/i32`, `s` a Semantics parameter, was not compared; HARM in one shape, a wrong value: under `U is s{o}/f64`, `U is Equatable` a NaN in such a Tuple was equal to itself) by Q-1951 (W-789, DECISIONS R7-M937).
+  - **G4389** (HARM, an internal error at VALID code: a table whose key may be an `rc` handle could not be used in a generic body) by Q-1987 (W-789, DECISIONS R7-M937).
+  - **G166** (VALID code refused: a constructor's exclusive borrow of an initialized own Field) by Q-1988 (W-791, DECISIONS R7-M939).
+  - **G2976** (a local without an initializer had to write its Origins) by Q-1474 (W-790, DECISIONS R7-M941).
+  - **G4189** (a local without an initializer had to write its Origins) by Q-1474 (W-790, DECISIONS R7-M941).
+  - **G4357** (HARM, an internal error: A declaration that writes a stored part itself and forgets what the wrapper asks gets `CheckFaulted_Kd` beside its `UnprovenConstraint_Kd`) by Q-1998 (W-790, DECISIONS R7-M940).
+  - **G4406** (HARM, an internal error: A stored part whose Type only a callable's signature names faults where the same declaration keeps one more projection) by Q-1998 (W-790, DECISIONS R7-M940).
+  - **G1344** (INVALID accepted without harm, `bound-i`; everyday VALID programs refused, 17 forms, `matchlocal/design.md`; the surplus record) by Q-1996 (W-791, DECISIONS R7-M945).
+  - **G4332** (dev reads a requirement on an ordinary Type slot in two places) by Q-2003 (W-792, DECISIONS R7-M947).
+  - **G4401** (An error about a value whose Type holds an omitted Origin of a slot with a requirement prints the whole slot) by Q-2003 (W-792).
+  - **G3832** (an Origin declared in the result of a local's Function Type was not read in every place; the form is gone, and one of its three cases lives on as PLAN G2841) by Q-1881 (W-793, DECISIONS R7-M948).
+  - **G4212** (The compiler still reads `ref{origin a}` inside a signature) by Q-1881 (W-793, DECISIONS R7-M948).
+  - **G4414** (A body that knows a kind's part to be a function gives a generic function a name and calls it by that name with an ordinary function) by Q-1950 (W-793, DECISIONS R7-M949).
+  - **G4197** (39 places in 25 test classes still hold the old form,; turned by Q-1881, W-793, and none is left by the last look at both plans) by Q-1881 (W-794).
+  - **G4364** (`kimi check` accepts ill-typed values of the project file) by Q-1992 (W-794, DECISIONS T-M73).
+  - **G4369** (A long `kimi test` deletes its own result where ten younger runs have finished beside it in one folder,) by Q-1992 (W-794, DECISIONS T-M73).
+  - **G4390** (`kimi build` fails for a project in a folder whose name has a `%`) by Q-1992 (W-794, DECISIONS T-M73).
   - **G4286** (harm: a wrong value at O0 and O2; over a pair `s/T` one instance of a generic function ran another's code) by Q-1929 (W-778, DECISIONS R7-M909): row `FunctionCodegenTest.ATupleOverAPairsTargetHasItsShimInEachInstance`.
   - **G4280** (harm: an internal error on a VALID program: `n + 1` ended in `CheckFaulted_Kd`) by Q-1928 (W-778, DECISIONS R7-M910).
   - **G4252** (harm: freed text at O0 and O2; what the proof of a Constraint relates inside a nested body was never told to the outer judgement) by Q-1912 (W-778, DECISIONS R7-M898); what is left of it is G4306.
@@ -2141,6 +2159,26 @@ P26 completion on 2026-10-05 was an explicit user decision waiving PLAN §5 cond
   - **G4288** (harm: an internal error on an INVALID program, a borrowed literal at a borrow of a borrow) by Q-1921 (W-778, DECISIONS R7-M911).
   - **G4285** (no harm: an Origin header's Names were judged one by one, each by a walk over every input, and a warm rebind allocated) by Q-1933 (W-779, DECISIONS R7-M912).
   - **G4070** (a VALID program refused: what is said of a Type that a premise makes identical to a pair was not read for the pair) by Q-1862 (W-779, DECISIONS R7-M914).
+  - **G2017** (A construction's Origins are formed beside its solve, so two bounds do not reach them; G2294 and G2808, which its row names, go with it) by Q-1968 (W-796, DECISIONS R7-M946).
+  - **G3381** by Q-1617 (W-796, DECISIONS R7-M811): a specialization is not refused against its own original: there is no check of its own at the declaration. What its row asked to run with the join, `artifacts/units/repairs/g4178/form/{two,bagspec}-i`, stays refused at the header.
+  - **G2802** by Q-1617 (W-796, DECISIONS R7-M811): a specialization that gives back a borrow of an abstract Type is accepted; a call that uses it wrongly is refused at the caller. The class-1 programs that G2802 leaves to its closer: `artifacts/units/o968-q1/review-impl/p/{ihs-virt,ihs-virt2,fwdw}-i`, `artifacts/units/o968-q1/attack/p/{ihr-fwd-con,vm-mk-gen}-i`, asked in today's spelling for the first time (`artifacts/units/q1617/j753/t`), are refused at the caller, `ComparisonLoanConflict_Kd` alone.
+  - **G3204** by Q-1617 (W-796, DECISIONS R7-M811): a specialization may give back an argument that the original's own signature lets the result keep; of the three everyday programs of Q-1943 `artifacts/units/f-repairs/small2/rv/p/{h01-store,h03-relay,h05-give}-v` are accepted and `{h02-store-dead,h04-relay-dead,h06-give-dead}-i` refused at the caller.
+  - **G4115** (HARM once G3204 is mended, which its row said: freed storage is read; `artifacts/units/g4115/p/{h1-spec,h2-heap,h10-helper,c6-spec-named,c7-spec-field}-i`, run at O0 and O2) by Q-1617 (W-796, DECISIONS R7-M811 (5)): what a general caller is given at the outer Origin of a pair stands where its argument stores it, no more at `static`.
+  - **G2475** by Q-1617 (W-796, DECISIONS R7-M811): a specialization that states a callable over an associated Type or slot is judged as any body is, and the caller keeps what the original's signature lets the result keep.
+  - **G2645** by Q-1617 (W-796, DECISIONS R7-M811): the located limit is gone; each invalid witness is refused at the caller.
+  - **G2907** by Q-1617 (W-796, DECISIONS R7-M811): a specialization that lends through an open view is accepted; its invalid twins are refused at the caller.
+  - **G3383** (A borrow that a generic helper stores behind a `uniq` parameter through a guard is lost to the caller) by Q-1982 (W-797, DECISIONS R7-M952).
+  - **G3410** (G3383's guard leak with the helper as a `virtual` function, or as a requirement called at an abstract Self, whose struct's or Contract's Constraint names the guard's family) by Q-1982 (W-797, DECISIONS R7-M952).
+  - **G3499** (class 1, native in safe code) by Q-1982 (W-797, DECISIONS R7-M952).
+  - **G4040** (Two parts of one family that are one only where a caller gives one Origin twice) by Q-1982 (W-797, DECISIONS R7-M952).
+  - **G4069** (harm) by Q-1982 (W-797, DECISIONS R7-M952).
+  - **G4173** (A law of a family is read as if the abstract Type's own Origin came to the one that the law names) by Q-1982 (W-797, DECISIONS R7-M952).
+  - **G4180** (class 1, harm: freed memory in safe code) by Q-1982 (W-797, DECISIONS R7-M952).
+  - **G4215** (class 1, harm: a wrong value in safe code; dev's own) by Q-1982 (W-797, DECISIONS R7-M952).
+  - **G4342** (A list whose item is one Type for every Origin of its family takes a name, and a caller that keeps its best one is told of no Loan of it) by Q-1982 (W-797, DECISIONS R7-M952).
+  - **G4385** (HARM) by Q-1982 (W-797, DECISIONS R7-M952).
+  - **G4392** (What a callback has captured of a lent list counts as kept by the thing whose requirement runs it, where the callback (1) has a text of the caller too, (2) is made inside another callback or (3) is captured by another one) by Q-1982 (W-797, DECISIONS R7-M952).
+  - **G4409** (HARM) by Q-1982 (W-797, DECISIONS R7-M952).
 - **Run through by the Middle on 01-01 (dev W-769, W-770), closed with W-773** (`artifacts/units/harm-rows-m/{plan,table}.md`):
   - **G1700** its VALID forms are accepted and right: `x[0]`, `x[^1]` and a `for` over `x: ref/T` with `T is Array<i32>` (`artifacts/units/harm-rows-m/p/{g1700-v,g1700-for-v}`, natives 45 and 9), and `x: T` by value (`artifacts/units/f-repairs/pairnull/rows/g1700-val-v`, dev W-770).
   - **G1788** `artifacts/units/harm-rows-m/w/g1788-hiddenV`, all that was open, is accepted; `artifacts/units/harm-rows-m/w/g1788-{hiddenI,keyedStoreV,keyedStoreI}` and `artifacts/units/b-efamily/p/{uc-first,uc-locv}-i` are refused, rightly by the row's own words.

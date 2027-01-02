@@ -175,20 +175,21 @@ public sealed partial class Binding
     }
 
     // SPEC 8.13.2, 15.3.4: a declared name of a signature inside the body of a specialization or an override that repeats an inherited name is an Error,
-    // like one that repeats any name bound around it. The inherited names enter their scope after DiscoverOriginNames has asked HiddenBy, so it is
+    // like one that repeats any name bound around it. The inherited names enter their scope after DeclareHeader has asked HiddenBy, so it is
     // asked again before the signature's header is bound, in the scope without the name itself, with the same consequence: the name declares nothing,
     // and its uses rest on its record.
     private void RefuseInheritedNames(Koto signature)
     {
-        if (!this.discoveredOrigins.TryGetValue(signature, out var names))
+        if (HeaderOf(signature) is not { } header)
         {
             return;
         }
 
         var scope = this.scopes[signature];
-        foreach (var place in ((OriginNameList)names).Places)
+        foreach (var entry in header.Items)
         {
-            if (place.Name is not IdentifierNameKoto declared || !scope.Origins!.Remove(declared.IdentifierName, out var own))
+            if (entry.Value is not IdentifierNameKoto declared || !ReferenceEquals(HeaderName(header, declared.IdentifierName), declared) ||
+                scope.Origins is not { } origins || !origins.Remove(declared.IdentifierName, out var own))
             {
                 continue;
             }
@@ -287,9 +288,14 @@ public sealed partial class Binding
                     }
                 }
 
+                foreach (var (_, refused) in originalDeclaration.DeclaredNames)
+                {
+                    this.MakeKnown(refused, function); // SPEC 23.1.2: a use here of a Name that the original's signature may not declare rests on its record too.
+                }
+
                 foreach (var relation in originalDeclaration.Relations)
                 {
-                    forming.Relations.Add(relation with { Longer = BindContractOrigin(relation.Longer), Shorter = BindContractOrigin(relation.Shorter) });
+                    forming.Relations.Add(relation with { Longer = BindContractOrigin(relation.Longer), Shorter = BindContractOrigin(relation.Shorter, shorter: true) });
                 }
             }
 
@@ -368,7 +374,7 @@ public sealed partial class Binding
                     BindContractType(this.RewriteOrigins(reference, originalDeclaration!)) is { } mapped ? this.BoundContractReference(this.types.Unrested(mapped)) : null;
                 if (stated is not null && BindContractType(this.RewriteOrigins(subject, originalDeclaration!)) is { } inherited)
                 {
-                    this.writtenProjections.Add((function, inherited, stated, function)); // Stated as the header's (StatesPremise).
+                    this.writtenProjections.Add((function.IsSpecialization ? function.GenericArguments[0] : function, inherited, stated, function)); // An override's as the header's (StatesPremise), a specialization's owed (OweConditions).
                 }
             }
 
@@ -477,8 +483,12 @@ public sealed partial class Binding
             => this.SubstituteType(type, definition, arguments, lengths, binders.AsSpan(0, definitionOrigins.Count), inputs.AsSpan(0, count)) is { } substituted &&
                 this.MemberType(substituted, declaringType) is { } member ? this.ContractType(member, this.scopes[function]) : null;
 
-        BoundOrigin BindContractOrigin(BoundOrigin origin)
-            => this.SubstituteStoredOrigin(this.AtCall(origin, declaringType), definition, binders.AsSpan(0, definitionOrigins.Count), inputs.AsSpan(0, count));
+        // An owned atom of a Type parameter included, which stands for the Origins of the header's argument, as at a call (RelationAt).
+        BoundOrigin BindContractOrigin(BoundOrigin origin, bool shorter = false)
+        {
+            var read = SubstitutionOf(definition, declaringType, arguments, lengths, binders.AsSpan(0, definitionOrigins.Count), inputs.AsSpan(0, count)) with { Shorter = shorter };
+            return this.OwnedMeet(this.Substitute(origin, read), read, function, default);
+        }
 
         // SPEC 8.13.2: a projection that the header writes where the original writes the same one but for its Origins, by the same way down the two written
         // Types, repeats it: the original's receiver and Contract reference give what the repeat leaves out, an Origin that no Type shows included. The header

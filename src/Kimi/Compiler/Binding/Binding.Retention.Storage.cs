@@ -107,9 +107,6 @@ public sealed partial class Binding
     // that the contract states with its form there (StatedClasses): one farther away names Types that the contract does not state. A contract states its own Types (`stated`: its inputs, its result, what
     // the callables that it hands name), the facts' sides, each part that one of them stores (to StorageBound, and none of a Type past its
     // storage's Limit) and what a form shows, at any depth.
-    // Supplied: what the premises at any depth say besides of a Type that the contract states, `W.(Sub).Part.(Src).Item is S` (IdentityClasses.Naming): of a
-    // handed requirement they are names of its contract too (WithWays), and a caller fears what each makes of its subject (AddHeldParts); the contract itself states no such projection, and no other
-    // reader has them.
     // The call proves an identity whatever Origins its solve fixes: the caller's `W.(Fam).View{c}` is another application than the instance's
     // `W.(Fam).View{o1}`, and no premise of the caller names o1. So each side is read in the callee's scope, where it is written, and its
     // image in `premises`. The images are one Type, so they are one at each same place below a common constructor too: an abstract part is
@@ -172,7 +169,6 @@ public sealed partial class Binding
             }
         }
 
-        forms.Supplied.AddRange((classes?.Naming(asked) ?? []).Where(type => !asked.Contains(type)).Select(type => (type, Form(type))));
         return forms;
 
         BoundType Form(BoundType type) => this.ClassForm(this.ContractType(type, own), classes!);
@@ -245,24 +241,6 @@ public sealed partial class Binding
         }
 
         BoundType? Image(BoundType type) => this.Instantiated(type, types) is { } image ? this.CallableContractType(image, premises) : null;
-    }
-
-    // SPEC 8.2.3: for each Type parameter the projection that the clauses of `own` make one with it, of several one that no call chooses (OwnParameters, `declared` naming what it does, its own Types first in `parameters`); else null, as
-    // for a parameter of the Contract's, which no call chooses, beside a projection that one does. Empty where the classes are undecided, which CalleeForms.Cut says.
-    internal BoundType?[] StatedProjections(BindingScope own, BoundType?[] parameters, Subst declared)
-    {
-        return HasTypeIdentity(own) && this.StatedClasses(own, parameters.OfType<BoundType>().ToHashSet()) is { } classes ? parameters.Select(Projection).ToArray() : [];
-
-        BoundType? Projection(BoundType? parameter, int place)
-        {
-            var found = new List<BoundType>();
-            if (parameter is not null)
-            {
-                classes.ProjectionMembers(parameter, found);
-            }
-
-            return found.Find(x => this.OwnParameters(declared, this.OwnedOrigin(x)!) is null) ?? (place < declared.Types.Length ? found.FirstOrDefault() : null);
-        }
     }
 
     // Whether a view can give an abstract Type a form: a premise of its scope identifies Types, or the callee's identities left one bound.
@@ -1137,6 +1115,11 @@ public sealed partial class Binding
     private BoundType KnownPart(BoundType type, BindingScope premises, KnownRewrite parts)
     {
         var form = this.RebuildEachPart(type, OriginVariance.Covariant, ref parts);
+        if (form is { Kind: BoundTypeKind.RestedProjection, Components: [{ Kind: not BoundTypeKind.AssociatedProjection } closed] })
+        {
+            return closed; // A projection at rest whose form is known rests no more: the rested form holds a projection alone (TyCtxt.Rested).
+        }
+
         if (form is not { Kind: BoundTypeKind.AssociatedProjection, Components: [var self, _] })
         {
             return form;

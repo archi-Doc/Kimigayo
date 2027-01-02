@@ -12,10 +12,10 @@ namespace Kimi.Checking;
 /// a Completed check.
 /// </remarks>
 /// <param name="inputs">The input source of the check.</param>
-/// <param name="collectHover">Whether to collect optional editor information before releasing the compilation.</param>
+/// <param name="collectHover">Whether to collect documentation and what questions about the sources read (<see cref="KeptAnalysis"/>).</param>
 internal sealed class CheckContext(CheckInputSource inputs, bool collectHover = false)
 {
-    /// <summary>Gets a value indicating whether this check requests optional editor information.</summary>
+    /// <summary>Gets a value indicating whether the check collects what questions about the sources read.</summary>
     public bool CollectHover { get; } = collectHover;
 
     /// <summary>Gets the input source of the check.</summary>

@@ -97,8 +97,8 @@ public class IntegerRangeTest
 
     // R8-W3's coverage table (labels from SPEC 14.6.1, 14.6.2, 4.6.2-4.6.4, 15.1.5 and 15.1.6, written before any run), by table id: a
     // ResolvedRange `for` in each Subject mode, place, producer and transfer, and its Range twin (suffix r) on the same Iterable path, with
-    // the same output. Not here: v9x (the parser's), v10y and v10v (the parser's ForBinding, PLAN F1), v14 and its twins (PLAN G416,
-    // AResolvedRangeThroughAGenericIterableIsRefusedPendingG416) and r7 (resolve's abort code, PLAN F2). b4 and b4r are the Middle's
+    // the same output. Not here: v9x (the parser's), v10y and v10v (the parser's ForBinding, PLAN F1), v14 and its twins
+    // (AResolvedRangeThroughAGenericIterableRuns) and r7 (resolve's abort code, PLAN F2). b4 and b4r are the Middle's
     // consent rows (C-338): the valid neighbours of the rejected b2x.
     public static TheoryData<string, string, string> CoverageRows => new()
     {
@@ -186,20 +186,10 @@ public class IntegerRangeTest
         string Position(int start) => $"{source.AsSpan(0, start).Count('\n') + 1}:{start - source.LastIndexOf('\n', Math.Max(0, start - 1))}";
     }
 
-    // SPEC 15.6.4 (R4-M170): Resolved is valid, but since G264 (S) S2 A5 errs twice at count's `for` (the lent item's composed erased
-    // destruction stores next()'s Loan into the iterator, a self-row), and generation refuses it; the old analysis accepted and ran it to
-    // "ok\n". H5's (e) list, row "S2's self-row family" (the owner's O-9, 「(a) 加えて着地」): PLAN G416 restores the acceptance and moves
-    // the row back to Executes.
+    // SPEC 15.6.4: refused until Q-1982 (DECISIONS Q197): the destruction of the lent item stored next()'s Loan into the iterator.
     [Fact]
-    public void AResolvedRangeThroughAGenericIterableIsRefusedPendingG416()
-    {
-        var c = MinimalEmissionTest.Analyze(Resolved);
-        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        Assert.False(c.Accepts);
-        var loop = new SyntaxLocation("for _ in items\n        n += 1");
-        MirTargetSide.Check(c, (DiagnosticCode.ComparisonLoanConflict_Kd, loop), (DiagnosticCode.ComparisonLoanConflict_Kd, loop));
-        Assert.False(c.Generate(TextWriter.Null));
-    }
+    public void AResolvedRangeThroughAGenericIterableRuns()
+        => ScalarEmissionTest.EmitFixture("IntegerRangeResolved", Resolved, "ok\n");
 
     [Fact]
     public void ReversedIterationAbortsWhenItStarts()

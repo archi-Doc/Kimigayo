@@ -1176,16 +1176,21 @@ public class ConditionalConformanceBindingTest
     }
 
     // SPEC 23.1.2, 15.6.4 step 3 (PLAN G3122): the one record stands at the argument `.None`, whose Type needs `q outlives x` in the owner case; the call's result,
-    // which reads the same `x`, repeats nothing, and no result need name it. Labels: their author's.
+    // which reads the same `x`, repeats nothing, and no result need name it. Labels: their author's. So is it where the callee is a constructor, whose signature states it (PLAN G2017: a second
+    // record stood at the whole construction).
     [Theory]
-    [InlineData("", "UnprovenOriginRelation_Kd 21:19")]
-    [InlineData("    q outlives x\n", "")]
-    public void AnOwnerCasesCopyThatFailsAtItsArgumentAloneIsRecordedThere(string given, string records)
+    [InlineData("", "UnprovenOriginRelation_Kd 21:19", "UnprovenOriginRelation_Kd 25:25")]
+    [InlineData("    q outlives x\n", "", "")]
+    public void AnOwnerCasesCopyThatFailsAtItsArgumentAloneIsRecordedThere(string given, string records, string construction)
     {
         var caller = given.Length == 0 ? "(d: uniq/ref/i32, e: uniq/ref/i32, j: ref/i32)" : " {origin q, origin x} (d: uniq/ref{q}/i32, e: uniq/ref{x}/i32, j: ref/i32)";
         Assert.Equal(records, string.Join(" | ", DiagnosticCorpus.LocatedRecords(
             CopyTypes + $"func g<s/N> {{origin q, origin x, origin m}} (y: Option<Wc<s{CopyPart}>>, w: Option<s/N>, d: uniq/ref{{q}}/i32, e: uniq/ref{{x}}/i32, j: ref{{m}}/i32) -> i32\n    s is owner or ref\n    return 0\n" +
             $"func f{caller} -> i32\n{given}    return g<i32>(.None, .None, d, e, j)\npublic func main() => ()\n").Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))));
+        Assert.Equal(construction, string.Join(" | ", DiagnosticCorpus.LocatedRecords(
+            CopyTypes + $"struct S<s/T> {{origin q, origin x, origin m}}\n    s is owner or ref\n    public let w: Option<Wc<s{CopyPart}>>\n    public let n: Option<s/T>\n" +
+            $"    public init(w: Option<Wc<s{CopyPart}>>, n: Option<s/T>, r: uniq/ref{{q}}/i32, k: uniq/ref{{x}}/i32, j: ref{{m}}/i32)\n        self.w = w@move\n        self.n = n@move\n" +
+            $"func f{caller} -> i32\n{given}    let r = S<i32>.init(.None, .None, d, e, j)\n    return 0\npublic func main() => ()\n").Select(static x => string.Join(' ', x.Split(' ', 3).Take(2)))));
     }
 
     // A caller whose binder mixes too owes it in that case alone, also where the relation constrains the call's own Origins (UnprovenOriginRelation_Kd before): what

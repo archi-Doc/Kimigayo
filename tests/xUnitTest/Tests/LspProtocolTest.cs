@@ -348,7 +348,7 @@ public sealed class LspProtocolTest
     {
         using var output = new MemoryStream();
         var token = TestContext.Current.CancellationToken;
-        Assert.Equal(1, await LspServer.Run(new FailingStream(), output, static () => Environment.TickCount64, null, token).WaitAsync(LspTestClient.Patience, token));
+        Assert.Equal(1, await LspServer.Run(new FailingStream(), output, static () => Environment.TickCount64, null, null, token).WaitAsync(LspTestClient.Patience, token));
     }
 
     [Fact]

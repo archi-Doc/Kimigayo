@@ -206,22 +206,13 @@ public class AbstractCallReachTest
         Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
     }
 
-    // SPEC 15.6.4 (R4-M170): pairs is valid, but since G264 (S) S2 A5 errs twice at each `for` (the lent item's composed erased destruction
-    // stores next()'s Loan into the iterator, a self-row; ledger 7f5e32eec17f). H5's (e) list, row "S2's self-row family" (the owner's O-9,
-    // 「(a) 加えて着地」): PLAN G416 restores the acceptance and moves Pairs back to AcceptsLaterCallsThatReachNoKeptLoan.
+    // SPEC 15.6.4: pairs is valid. Refused until Q-1982 (DECISIONS Q197): the destruction of the lent item stored next()'s Loan into the iterator.
     [Fact]
-    public void PairsOverOneIterableIsRefusedPendingG416()
+    public void PairsOverOneIterableIsAccepted()
     {
         var c = MinimalEmissionTest.Analyze(Source + Pairs + Main);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
-        Assert.False(c.Accepts);
-        var (outer, inner) = (new SyntaxLocation("for a in values\n        for b in values\n            count += 1"), new SyntaxLocation("for b in values\n            count += 1"));
-        MirTargetSide.Check(
-            c,
-            (DiagnosticCode.ComparisonLoanConflict_Kd, outer),
-            (DiagnosticCode.ComparisonLoanConflict_Kd, outer),
-            (DiagnosticCode.ComparisonLoanConflict_Kd, inner),
-            (DiagnosticCode.ComparisonLoanConflict_Kd, inner));
+        Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
     }
 
     // An implementation body is an ordinary body: its abstract calls on stored values, of one requirement or of a Callable, reach their

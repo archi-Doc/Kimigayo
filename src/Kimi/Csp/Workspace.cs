@@ -26,6 +26,7 @@ internal sealed class Workspace : IDisposable
     private DiscoveryRecord? discovery;
     private bool derivationAdopted;
     private SourceIdentity[] selectedProjects = [];
+    private SourceIdentity[]? owners; // Null behind each unit that came or went.
     private int quietPeriod;
     private bool debug;
     private Func<ProjectSearch, List<WatchedProject>> choose = null!; // Watch sets both, before the first event.
@@ -56,6 +57,9 @@ internal sealed class Workspace : IDisposable
 
     /// <summary>Gets the required units, each with its latest adopted result.</summary>
     public IReadOnlyDictionary<UnitKey, UnitState> Units => this.units;
+
+    /// <summary>Gets the projects of the required units, each once: the same array as long as no unit comes or goes.</summary>
+    public SourceIdentity[] Owners => this.owners ??= [.. this.units.Keys.Select(static x => x.Owner).Distinct()];
 
     /// <summary>Gets or sets the runner that checks one unit; tests replace it.</summary>
     public Func<StoreSnapshot, CheckInputs, UnitPlan, CheckInputSource, CancellationToken, CheckOutput>? Runner { get; set; }
@@ -148,11 +152,16 @@ internal sealed class Workspace : IDisposable
     public void SourceChanged(SourceIdentity identity, long now)
         => this.OpenCloseEvent(now, true, identity);
 
-    /// <summary>Lists the units that take part in a source's Hover; no input is read and nothing is checked.</summary>
+    /// <summary>Takes every open document with its text: one version of all.</summary>
+    /// <returns>The documents; the text is null where it is not known (<see cref="OpenDocument.Desynchronized"/>).</returns>
+    public (SourceIdentity File, string? Text)[] Texts()
+        => [.. this.documents.Values.Select(static x => (x.Identity, x.Desynchronized ? null : x.Text.ToString()))];
+
+    /// <summary>Lists the units that describe a source, and tells whether they are decided; no input is read and nothing is checked.</summary>
     /// <param name="document">The open source.</param>
     /// <param name="members">Receives the units, in key order where they are decided.</param>
     /// <returns><see langword="true"/> when the search and the Product results decide them.</returns>
-    public bool TryGetHoverUnits(OpenDocument document, List<UnitState> members)
+    public bool TryGetUnitsOf(OpenDocument document, List<UnitState> members)
     {
         members.Clear();
         var determined = this.discovery is { Valid: true } && this.undeterminedOwners.Count == 0;
@@ -428,6 +437,7 @@ internal sealed class Workspace : IDisposable
             if (!this.units.ContainsKey(key))
             {
                 this.units.Add(key, new(key));
+                this.owners = null;
             }
         }
 
@@ -479,6 +489,7 @@ internal sealed class Workspace : IDisposable
         if (products.RequiresTest && !this.units.ContainsKey(products.TestKey))
         {
             this.units.Add(products.TestKey, new(products.TestKey));
+            this.owners = null;
         }
 
         this.hoverTestDecisions.Add(products.Owner);
@@ -519,6 +530,7 @@ internal sealed class Workspace : IDisposable
 
     private void Retire(UnitKey key)
     {
+        this.owners = null;
         if (key.Kind == UnitKind.Product)
         {
             this.hoverTestDecisions.Remove(key.Owner);

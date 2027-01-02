@@ -89,6 +89,9 @@ internal sealed class UnitResult : DerivedItem
     /// <summary>Gets the check output.</summary>
     public required CheckOutput Output { get; init; }
 
+    /// <summary>Gets the state of the project on which the unit was checked; its results of one run share it.</summary>
+    public required Snapshot Snapshot { get; init; }
+
     /// <summary>Gets the window's form of the result, which <see cref="CheckStart.Place"/> made; the window alone reads it.</summary>
     public required object View { get; init; }
 }

@@ -983,37 +983,37 @@ public class ParserRegressionTest
     // expression, which ends the region.
     [Theory]
     [InlineData("func f(value: i32)\n    value is Dog\n    ()", 0)]
-    [InlineData("func f<T, U>(value: U)\n    Box<U>.(C).X is Copy\n    T is Copy\n    ()", 0)]
-    [InlineData("func f<T>(value: T)\n    (T, T).(C).X is Copy\n    S.(C).X{a} is Copy\n    T is Copy\n    ()", 0)]
-    [InlineData("func f<T, U>(value: U)\n    Box<U> is Copy\n    T is Copy\n    ()", 1)]
-    [InlineData("func f<T>(value: T)\n    g(value) is Dog\n    T is Copy\n    ()", 1)]
+    [InlineData("func f<s/T, U>(value: U)\n    Box<U>.(C).X is Copy\n    T is Copy\n    ()", 0)]
+    [InlineData("func f<s/T>(value: T)\n    (T, T).(C).X is Copy\n    S.(C).X{a} is Copy\n    T is Copy\n    ()", 0)]
+    [InlineData("func f<s/T, U>(value: U)\n    Box<U> is Copy\n    T is Copy\n    ()", 1)]
+    [InlineData("func f<s/T>(value: T)\n    g(value) is Dog\n    T is Copy\n    ()", 1)]
     [InlineData("func f<T>(h: H)\n    make().inner is Dog\n    ()", 0)]
-    [InlineData("func f<T>(h: H)\n    make().inner is Dog\n    T is Copy\n    ()", 1)]
+    [InlineData("func f<s/T>(h: H)\n    make().inner is Dog\n    T is Copy\n    ()", 1)]
     [InlineData("func f<T>(hs: Array<H>)\n    hs[0].inner is Dog\n    ()", 0)]
-    [InlineData("func f<T>(hs: Array<H>)\n    hs[0].inner is Dog\n    T is Copy\n    ()", 1)]
+    [InlineData("func f<s/T>(hs: Array<H>)\n    hs[0].inner is Dog\n    T is Copy\n    ()", 1)]
     [InlineData("func f<T>(h: H)\n    (h).inner is Dog\n    ()", 0)]
-    [InlineData("func f<T>(h: H)\n    (h).inner is Dog\n    T is Copy\n    ()", 1)]
+    [InlineData("func f<s/T>(h: H)\n    (h).inner is Dog\n    T is Copy\n    ()", 1)]
     [InlineData("func f<T>(h: H)\n    h.peek(1).inner is Dog\n    ()", 0)]
-    [InlineData("func f<T>(h: H)\n    h.peek(1) is Dog\n    T is Copy\n    ()", 1)]
-    [InlineData("func f<T>(h: H)\n    h.peek{k} is Dog\n    T is Copy\n    ()", 0)]
-    [InlineData("func f<T>(h: H)\n    h.peek(k) is Dog\n    T is Copy\n    ()", 1)]
-    [InlineData("func f<T>(h: H)\n    [2 of T].(C).X is Copy\n    T.(C).LentItem{static} is Copy\n    T is Copy\n    ()", 0)]
+    [InlineData("func f<s/T>(h: H)\n    h.peek(1) is Dog\n    T is Copy\n    ()", 1)]
+    [InlineData("func f<s/T>(h: H)\n    h.peek{k} is Dog\n    T is Copy\n    ()", 0)]
+    [InlineData("func f<s/T>(h: H)\n    h.peek(k) is Dog\n    T is Copy\n    ()", 1)]
+    [InlineData("func f<s/T>(h: H)\n    [2 of T].(C).X is Copy\n    T.(C).LentItem{static} is Copy\n    T is Copy\n    ()", 0)]
     [InlineData("func f<T>(h: H)\n    h.peek((n + 1)) is Dog\n    ()", 0)]
-    [InlineData("func f<T>(h: H)\n    h.pair(n, (n * 2)) is Dog\n    T is Copy\n    ()", 1)]
-    [InlineData("func f<T>(h: H)\n    h.peek{n} is Dog\n    h.pair{n, m} is Dog\n    T is Copy\n    ()", 0)]
-    [InlineData("func f<T>(h: H)\n    h.peek((n)) is Dog\n    h.pair(n, m) is Dog\n    T is Copy\n    ()", 1)]
-    [InlineData("func f<T>(h: H)\n    h.flag{a and b} is Dog\n    ().(C).X is Copy\n    T is Copy\n    ()", 0)]
-    [InlineData("func f<T>(h: H)\n    h.flag((a and b)) is Dog\n    ().(C).X is Copy\n    T is Copy\n    ()", 1)]
-    [InlineData("func f<T>(h: H)\n    h.peek(a).inner is Dog\n    T is Copy\n    ()", 1)]
-    [InlineData("func f<T>(h: H)\n    T.(C).LentItem{a} is Copy\n    T is Copy\n    ()", 0)]
-    [InlineData("func f<T>(h: H)\n    (T, T).(C).X is Copy\n    (h).(C).X is Copy\n    T is Copy\n    ()", 1)]
+    [InlineData("func f<s/T>(h: H)\n    h.pair(n, (n * 2)) is Dog\n    T is Copy\n    ()", 1)]
+    [InlineData("func f<s/T>(h: H)\n    h.peek{n} is Dog\n    h.pair{n, m} is Dog\n    T is Copy\n    ()", 0)]
+    [InlineData("func f<s/T>(h: H)\n    h.peek((n)) is Dog\n    h.pair(n, m) is Dog\n    T is Copy\n    ()", 1)]
+    [InlineData("func f<s/T>(h: H)\n    h.flag{a and b} is Dog\n    ().(C).X is Copy\n    T is Copy\n    ()", 0)]
+    [InlineData("func f<s/T>(h: H)\n    h.flag((a and b)) is Dog\n    ().(C).X is Copy\n    T is Copy\n    ()", 1)]
+    [InlineData("func f<s/T>(h: H)\n    h.peek(a).inner is Dog\n    T is Copy\n    ()", 1)]
+    [InlineData("func f<s/T>(h: H)\n    T.(C).LentItem{a} is Copy\n    T is Copy\n    ()", 0)]
+    [InlineData("func f<s/T>(h: H)\n    (T, T).(C).X is Copy\n    (h).(C).X is Copy\n    T is Copy\n    ()", 1)]
     [InlineData("struct W<E>\n    var item: i32 = 0\n    public func m(self)\n        Holder.make().inner is Dog\n        E is Copy\n        ()\n", 1)]
     [InlineData("struct W<E>\n    var item: i32\n    public init(item: i32)\n        Holder.make().inner is Dog\n        E is Copy\n        self.item = item\n", 1)]
     [InlineData("struct W<E>\n    var item: i32 = 0\n    public computed first: i32\n        get()\n            Holder.make().inner is Dog\n            return 0\n", 0)]
     [InlineData("struct W<E>\n    var item: i32 = 0\n    drop\n        Holder.make().inner is Dog\n        ()\n", 0)]
     [InlineData("func f(value: i32)\n    (value is Dog)\n    ()", 0)]
     [InlineData("func f(value: i32)\n    require value is Dog else => return\n    ()", 0)]
-    [InlineData("func f<T>(value: T)\n    T is Copy\n    ()", 0)]
+    [InlineData("func f<s/T>(value: T)\n    T is Copy\n    ()", 0)]
     [InlineData("struct Box<T>\n    var item: T\n    public init(item: T)\n        T is Copy\n        self.item = item\n", 0)]
     [InlineData("struct Box<T>\n    var item: T\n    drop\n        T is Copy\n        ()\n", 1)]
     [InlineData("struct Box<T>\n    var item: T\n    public computed first: i32\n        get()\n            T is Copy\n            return 0\n", 1)]
@@ -1023,6 +1023,29 @@ public class ParserRegressionTest
         var (_, diagnostics) = Parse(source);
         Assert.True(unexpected == diagnostics.Length, string.Join("; ", diagnostics.Select(x => x.ToString())));
         Assert.Equal(unexpected, diagnostics.Count(x => x.Code == nameof(DiagnosticCode.MisplacedSyntax_Kd)));
+    }
+
+    // SPEC 8.2.1, 8.11.4, 19.1, 19.4: a Constraint on an ordinary slot of the declaration is misplaced in its region or body, one record each, also in
+    // excluded syntax; a pair, a slot of the declaring Type, an effect list and a directive of the region keep one there.
+    [Theory]
+    [InlineData("func f<T, U>(x: T, y: U)\n    T is Copy\n    U is Owned\n    T is Owned\n    ()", 3)]
+    [InlineData("struct S<T>\n    T is Copy\n    func g<U>(x: U)\n        T is Owned\n        U is Copy\n        ()", 2)]
+    [InlineData("enum E<T>\n    T is Copy\n    One", 1)]
+    [InlineData("contract C<T>\n    T is Copy\n    func g<U>(x: U)\n        U is Copy", 2)]
+    [InlineData("func f<T>(x: T)\n    let y = 1\n    T is Copy\n    if true\n        T is Owned\n        ()", 2)]
+    [InlineData("#if false\n    func f<T>(x: T)\n        T is Copy\n        ()", 1)]
+    [InlineData("func f<T, U>(x: T)\n    #if true\n        T is Copy\n        func g<V>(y: V)\n            V is Copy\n            ()\n    ()", 1)]
+    [InlineData("struct S<T, U>\n    #if false\n        T is Copy\n    U is Copy\n    let x: i32", 1)]
+    [InlineData("contract C\n    #if true\n        func g<U>(x: U)\n            U is Copy", 1)]
+    [InlineData("struct Box<T>\n    #if true\n        struct In<U>\n            U is Copy\n            let u: U\n        T is Owned\n    let t: T", 1)] // Behind a declaration the list is the directive's again.
+    [InlineData("func f<F, s/T>(job: F, x: s/T)\n    F is Callable<() -> i32>\n        effect confined\n    s is owner\n    T is Copy\n    F.(C).Item is Copy\n    ()", 0)]
+    [InlineData("func f<T>(x: T)\n    #switch\n        #case true\n            T is Copy\n        #case _\n            T is Owned\n    ()", 0)]
+    [InlineData("struct S<E>\n    Self is C when E is Copy\n    let x: i32\n    init()\n        E is Copy\n        self.x = 1", 0)]
+    public void AConstraintOnASlotStandsOnTheSlot(string source, int misplaced)
+    {
+        var (_, diagnostics) = Parse(source);
+        Assert.Equal(misplaced, diagnostics.Count(x => x.Code == nameof(DiagnosticCode.MisplacedSyntax_Kd) && x.Related?.Any(static y => y.Role == "slot") == true));
+        Assert.Equal(misplaced, diagnostics.Length);
     }
 
     // SPEC 8.5: a Contract-qualified projection names its Contract in parentheses, also in Constraint subjects and

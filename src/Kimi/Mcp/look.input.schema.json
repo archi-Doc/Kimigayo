@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "project": { "type": "string", "description": "The project, as kimi check takes it, from the folder in which the server was started: a .kimiproj, a .kimi, a .kimisln with one project, or a folder. Without it: what kimi check selects there." },
+    "target": { "type": "string", "description": "One of the project's targets: it decides what #if and #switch exclude. Without it: the project's only one, else this machine's." },
+    "debug": { "type": "boolean", "description": "The Debug setting, which decides so, too. Without it: false." },
+    "at": { "type": "string", "pattern": "^[0-9a-f]{12,64}$", "description": "The number of a state that an answer showed, a candidate's too. Without it: the files as they are on the disk now." },
+    "place": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What to look at, named as an edit of try names its place. Without it: the project.",
+      "properties": {
+        "document": { "type": "string", "description": "A source of the project, or of the library or a dependency, named from the project's folder, as answers name it: main.kimi." },
+        "declaration": { "type": "string", "description": "The name of a declaration, from the outermost one on: Group.Type.member. One of a dependency has the name of that first: Geometry.Point; one of the library can have it, Kimi.Array.append, where the project has the same. Where several have the name, the answer gives the name of each." },
+        "part": { "enum": ["whole", "signature", "body"], "description": "What of the declaration, whole if it is left out. signature: without its comment and its Constraints; for these ask for the outline of the declaration. body: what stands below the signature, its Constraints first, or behind =>." },
+        "quote": { "type": "string", "description": "Text that stands in the document, or in the part of the declaration, exactly once, character by character: its whole lines are shown." },
+        "module": { "type": "string", "description": "The library, Kimi, or a dependency by the name that your code has for it: what it declares and your code can use is listed. It stands alone." }
+      }
+    },
+    "want": { "enum": ["outline", "text", "guide", "tests"], "description": "outline: the declarations of the place, each with its comment, signature, Constraints and access, and the name by which it is asked for and edited; of a function or a variable its own contract alone, without its text. text: the whole lines of the place with their numbers. guide: how Kimigayo is written, of no project. tests: the tests of the whole project by their full names, each with its line, as the check of them finds them. Without it: outline for the project, a module, a document, a group, a struct, an enum and a contract; text for any other place." },
+    "name": { "type": "string", "minLength": 1, "description": "Lists the declarations whose own Name contains this text, at every level of the project or of place, and without place counts them in the library and the dependencies: a Name alone, such as total; what it stands in, such as Shop.Order, is sent as place. With tests: a part of a test's full name, such as CartTests.average, or its CaseId. Capital and small letters are different." },
+    "detail": { "enum": ["minimal", "normal", "full"], "description": "Of an outline. minimal: without comments. normal, if it is left out: with the first line of each. full: with whole comments and the declarations of every level." },
+    "section": { "type": "string", "description": "Of the guide: a section of SPEC by its number, 7.5 or F.3.1, one of GUIDE as GUIDE 4, or either by its heading. Without it: the list of the sections." },
+    "start": { "type": "string", "pattern": "^(diagnostics|outline|text|sections|tests):[1-9][0-9]*$", "description": "Where an answer goes on, as an answer named it; but for the guide it needs at." }
+  }
+}

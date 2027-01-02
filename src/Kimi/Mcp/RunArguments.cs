@@ -1,0 +1,95 @@
+// Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
+
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Kimi.Checking;
+using Kimi.Csp;
+using Kimi.Diagnostics;
+using Kimi.Testing;
+
+namespace Kimi.Mcp;
+
+/// <summary>The arguments of <c>run</c>, which are also how an answer hands a request out: one that begins a run has a kind, and one about a run that is there its number;
+/// <c>run.input.schema.json</c> describes them.</summary>
+/// <param name="Project">The project, or null for what is selected.</param>
+/// <param name="Kind">What is run.</param>
+/// <param name="Target">The target, or null for the default one.</param>
+/// <param name="Debug">The <c>Debug</c> setting; null for false.</param>
+/// <param name="At">The number of the state that is run, or null for the files as they are.</param>
+/// <param name="Documents">The documents that the state has otherwise (<see cref="RunSubject.Documents"/>), for the person who is asked to allow it (DECISIONS Q189).</param>
+/// <param name="Filter">A part of the full names of the cases that are run, or a CaseId; null for every case.</param>
+/// <param name="Again">The number of the run whose result is not enough, or null.</param>
+/// <param name="Execution">The number of the run that is asked about; null for a request that begins one.</param>
+/// <param name="Stop">Whether that run is to stop; null for no.</param>
+/// <param name="Detail">How much an answer shows; null for the normal.</param>
+/// <param name="Start">The place of the result at which an answer begins.</param>
+internal sealed record RunArguments(string? Project = null, string? Kind = null, string? Target = null, bool? Debug = null, string? At = null, string[]? Documents = null, string? Filter = null, string? Again = null, string? Execution = null, bool? Stop = null, string? Detail = null, string? Start = null)
+    : ToolRequest(RunTool.Name)
+{
+    public const string Test = "test";
+
+    /// <summary>The most UTF-16 units of a request that an answer on a candidate hands out: it stands beside the one to write it (<see cref="ReadyRequest.MaximumLength"/>), and four proposals have both.</summary>
+    public const int MaximumLength = 1_000;
+
+    /// <summary>Gets the cases that are asked for.</summary>
+    [JsonIgnore]
+    public TestChoice Choice => TestChoice.Of(this.Filter);
+
+    /// <summary>Gets how much is shown.</summary>
+    [JsonIgnore]
+    public OutlineDetail DetailOf => this.Detail is null ? OutlineDetail.Normal : (OutlineDetail)Array.IndexOf(LookArguments.Details, this.Detail);
+
+    /// <summary>Forms the request by which a question is asked.</summary>
+    /// <param name="question">The question.</param>
+    /// <param name="at">The number of its state; null for the files.</param>
+    /// <param name="documents">The documents that it has otherwise; where there are none they are left out.</param>
+    /// <returns>The request.</returns>
+    public static RunArguments Of(RunQuestion question, string? at, IEnumerable<SourceIdentity> documents)
+        => new(SourceIdentity.Spelling(question.Project.Value), Test, question.Target, question.Debug ? true : null, at, documents.Select(x => TryAnswer.Name(x.Value, Path.GetDirectoryName(question.Project.Value)!)).Order(StringComparer.Ordinal).ToArray() is { Length: > 0 } names ? names : null, question.Choice.CaseId ?? question.Choice.Filter);
+
+    /// <summary>Reads the arguments of a call.</summary>
+    /// <param name="arguments">The object, or nothing.</param>
+    /// <returns>The arguments.</returns>
+    /// <exception cref="TryException">One is unknown, has no value that it can have, is missing or does not go with another one.</exception>
+    public static RunArguments Read(JsonElement arguments)
+    {
+        var read = new RunArguments();
+        foreach (var given in arguments.ValueKind == JsonValueKind.Undefined ? default : arguments.EnumerateObject())
+        {
+            var argument = new ToolArgument(given.Name, given.Value);
+            read = argument.Name switch
+            {
+                "project" => read with { Project = argument.Text },
+                "kind" => read with { Kind = argument.Text == Test ? Test : throw argument.Bad($"\"{Test}\"") },
+                "target" => read with { Target = argument.Text },
+                "debug" => read with { Debug = argument.Flag },
+                "at" => read with { At = argument.State },
+                "documents" => read with { Documents = argument.Texts },
+                "filter" => read with { Filter = argument.Text.Length != 0 ? argument.Text : throw argument.Bad("a part of a test's full name; without it all tests run") },
+                "again" => read with { Again = argument.Execution },
+                "execution" => read with { Execution = argument.Execution },
+                "stop" => read with { Stop = argument.Flag },
+                "detail" => read with { Detail = LookArguments.Details.Contains(argument.Text) ? argument.Text : throw argument.Bad($"one of {string.Join(", ", LookArguments.Details)}") },
+                "start" => read with { Start = AnswerPlace.Read(argument.Start)!.Value.List is AnswerPlace.Diagnostics or AnswerPlace.Cases ? argument.Start : throw argument.Bad("a place that an answer of run showed, such as cases:4") },
+                var name => throw TryException.Refuse(RefusalReason.UnknownArgument, name, $"run has no argument \"{DiagnosticText.Bound(name).Text}\"; it has kind, project, target, debug, at, documents, filter, again, execution, stop, detail and start."),
+            };
+        }
+
+        return read switch
+        {
+            { Execution: not null } when read != new RunArguments(Execution: read.Execution, Stop: read.Stop, Detail: read.Detail, Start: read.Start) => throw Bad("execution", $"\"execution\" names a run with all that it rests on, so only \"stop\", \"detail\" and \"start\" go with it: call run with {{\"execution\":\"{read.Execution}\"}}. To begin a run leave it out."),
+            { Execution: not null } => read,
+            { Stop: not null } or { Start: not null } => throw Bad(read.Stop is not null ? "stop" : "start", $"\"{(read.Stop is not null ? "stop" : "start")}\" is about a run that an answer showed: send its number as \"execution\" with it."),
+            { Kind: null } => throw Bad("kind", "\"kind\" is missing: {\"kind\":\"test\"} runs the tests of the project, and {\"execution\":\"…\"} with the number of a run gives its result."),
+            { Documents: not null, At: null } => throw Bad("documents", "\"documents\" tells what a state has otherwise than the files, so it needs the state's number in \"at\". The files are run without it."),
+            _ => read,
+        };
+
+        static TryException Bad(string argument, string message) => TryException.Refuse(RefusalReason.BadArgument, argument, message);
+    }
+
+    /// <summary>Tells whether the request is short enough to be handed out.</summary>
+    /// <param name="maximum">The most UTF-16 units.</param>
+    /// <returns><see langword="true"/> when it is.</returns>
+    public bool Fits(int maximum) => JsonSerializer.Serialize(this, McpJsonContext.Plain.ToolRequest).Length <= maximum;
+}

@@ -186,7 +186,7 @@ public partial class VirtualOverrideContractTest(ITestOutputHelper output)
     [Fact]
     public void RepeatedRelationInheritanceReusesStorage()
     {
-        const string Source = "open struct Base\n    public virtual func choose(self: objref/Self, a: ref{origin first}/i32, b: ref{origin second}/i32) -> ref{second}/i32\n        first outlives second\n        return a\nstruct Derived : Base\n    override func choose(self: objref/Self, a: ref{first}/i32, b: ref{second}/i32) -> ref{second}/i32\n        first outlives second\n        return a\n()";
+        const string Source = "open struct Base\n    public virtual func choose(self: objref/Self, a: ref/i32, b: ref/i32) -> ref{b}/i32\n        a outlives b\n        return a\nstruct Derived : Base\n    override func choose(self: objref/Self, a: ref/i32, b: ref/i32) -> ref{b}/i32\n        a outlives b\n        return a\n()";
         var c = MinimalEmissionTest.Analyze(Source);
         var complete = true;
         Assert.Equal(0, AllocationMeasurement.Measure(() => complete &= c.Bind().IsComplete));

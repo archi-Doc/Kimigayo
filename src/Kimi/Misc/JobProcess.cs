@@ -9,7 +9,7 @@
 // check is the launcher's own Win32 precondition (CreateJobObjectW and the process attribute list), not a target rule: run and test
 // refuse a target whose executables this host does not run before they reach it (TargetProfile.Host; IMPL 20.3, 20.6.1).
 // Readers: Testing's TestProcess (a test case, IMPL 20.6.3), Build's NativeToolchain.RunExecutable (run's program, IMPL 20.3) and
-// NativeToolchain.InFreshProcess (a native build's fresh compiler process, IMPL 20.3.2).
+// NativeToolchain.InFreshProcess (a native build's fresh compiler process, IMPL 20.3.2), and Execution's PreparedProgram (a server's build).
 // Input: the executable, its arguments (none for TestProcess and RunExecutable), its working directory, its environment block
 // (null: this process's), whether it shares this process's
 // standard input (the reader's decision: run's, Tatara decision 15; a test case's is closed, IMPL 20.6.3) and the handles it inherits
@@ -24,9 +24,10 @@
 // PlatformNotSupportedException ("Running a program requires Windows x64.") off a Windows x64 host, else Win32Exception.
 // Invariants: the child inherits exactly its standard handles and the listed ones (PROC_THREAD_ATTRIBUTE_HANDLE_LIST), so concurrent
 // launches never hold each other's pipes; it has a hidden console (CREATE_NO_WINDOW) and its command line is its quoted path and its
-// arguments, each quoted as CommandLineToArgvW reads it; an
-// unhandled exception in the job ends its process without the error dialog (JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION); a failed
-// start ends the job, so nothing it started runs on.
+// arguments, each quoted as CommandLineToArgvW reads it; no child of it stands behind a dialog of the system: an unhandled exception in
+// the job ends its process without one (JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION), and a program of which a DLL is missing ends with
+// 0xC0000135 before its first instruction, since this process's error mode, which each child inherits, has SEM_FAILCRITICALERRORS from
+// the first start on, for all that this process does; a failed start ends the job, so nothing it started runs on.
 // Must not: decide what the child's streams carry or when its tree ends; its readers do.
 
 using System.ComponentModel;
@@ -41,10 +42,22 @@ namespace Kimi;
 /// <summary>A child process created inside its own kill-on-close job, which every descendant joins.</summary>
 internal unsafe class JobProcess : IDisposable
 {
+    /// <summary>The exit code of a program that Windows could not start, since a DLL that it needs is missing (STATUS_DLL_NOT_FOUND). A program that ends with this number by itself is
+    /// taken for one: rare and harmless.</summary>
+    internal const uint DllNotFound = 0xC0000135;
+
     private readonly SafeFileHandle job;
     private readonly ProcessHandle process;
     private readonly TaskCompletionSource exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly RegisteredWaitHandle exitWait;
+
+    static JobProcess()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            _ = SetErrorMode(GetErrorMode() | 1); // SEM_FAILCRITICALERRORS. The other flags stay as whoever started this process gave them.
+        }
+    }
 
     /// <summary>Initializes a new instance of the <see cref="JobProcess"/> class: starts the child.</summary>
     /// <param name="executable">The executable's full path.</param>
@@ -383,6 +396,12 @@ internal unsafe class JobProcess : IDisposable
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool TerminateJobObject(nint job, uint exitCode);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetErrorMode();
+
+    [DllImport("kernel32.dll")]
+    private static extern uint SetErrorMode(uint mode);
 
     [DllImport("kernel32.dll")]
     private static extern nint GetCurrentProcess();

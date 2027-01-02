@@ -55,13 +55,12 @@ public sealed partial class RecursiveContractTest
     public void ADeclarationIsRefusedForTheTypesThatItsPremisesMakeOne(string row, string source, string records)
         => CompilationTestHelper.AssertRecordsAtLines(row, source + "public func main() => ()\n", records);
 
-    // SPEC 8.2.3 ("the side, order, direction or spelling of premises"), 8.3.3: neither the order of the clauses nor that of the definitions changes a
+    // SPEC 8.2.3 ("the side, order, direction or spelling of premises"), 8.3.3: neither the order of the slots nor that of the definitions changes a
     // verdict or a record.
     [Theory]
     [InlineData("contract-first-v", Suppliers + "func put<T is Shelved<B>, A, B>(v: B) -> A\n    T.(Shelf).Part.(Holder).Item is A\n    return v@move\n", "")]
-    [InlineData("identity-first-v", Suppliers + "func put<T, A, B>(v: B) -> A\n    T.(Shelf).Part.(Holder).Item is A\n    T is Shelved<B>\n    return v@move\n", "")]
+    [InlineData("identity-first-v", Suppliers + "func put<A, B, T is Shelved<B>>(v: B) -> A\n    T.(Shelf).Part.(Holder).Item is A\n    return v@move\n", "")]
     [InlineData("contract-first-i", FarSides + "contract Marker\nfunc f<T is IntShelf>(n: i32) -> i32\n    T.(Shelf).Part.(Holder).Item is Marker\n    return n\n", "InvalidConstraint_Kd: func f<T is IntShelf>(n: i32) -> i32")]
-    [InlineData("marker-first-i", FarSides + "contract Marker\nfunc f<T>(n: i32) -> i32\n    T.(Shelf).Part.(Holder).Item is Marker\n    T is IntShelf\n    return n\n", "InvalidConstraint_Kd: func f<T>(n: i32) -> i32")]
     public void NoOrderOfClausesOrDefinitionsChangesTheVerdict(string row, string source, string records)
         => CompilationTestHelper.AssertRecordsInEveryOrder(row, source + "public func main() => ()\n", records);
 }
