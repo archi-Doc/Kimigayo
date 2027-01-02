@@ -10,11 +10,9 @@ namespace Kimi.Csp;
 /// <summary>What <c>kimi check</c> selects in a folder (IMPL 20.3.1), with one input word or none.</summary>
 /// <param name="Projects">The selected projects; none where the selection fails or is empty.</param>
 /// <param name="Reasons">The selection's own words for selecting none.</param>
-internal sealed record ProjectSelection(SourceIdentity[] Projects, IReadOnlyList<string> Reasons)
+/// <param name="IsNothing">Whether the folder has neither a solution nor a project file (<see cref="Solution.IsNothingThere"/>), not where there are several or one that fails.</param>
+internal sealed record ProjectSelection(SourceIdentity[] Projects, IReadOnlyList<string> Reasons, bool IsNothing = false)
 {
-    /// <summary>Gets a value indicating whether the folder has neither a solution nor a project file, so that none is meant; not where there are several or one that fails.</summary>
-    public bool IsNothing => this.Reasons is [var only] && only.StartsWith(Solution.NothingThere, StringComparison.Ordinal);
-
     /// <summary>Makes the selection of a command that is run in a folder.</summary>
     /// <param name="folder">The full path of the folder.</param>
     /// <param name="word">The input word, or null for none.</param>
@@ -28,7 +26,7 @@ internal sealed record ProjectSelection(SourceIdentity[] Projects, IReadOnlyList
         }
         catch (CommandInputException ex)
         {
-            return new([], ex.Messages);
+            return new([], ex.Messages, solution.IsNothingThere);
         }
 
         return solution.SolutionFile.Projects is { Count: > 0 } projects ? new([.. projects.Select(SourceIdentity.FromPath)], []) : new([], [Solution.EmptySelection]);

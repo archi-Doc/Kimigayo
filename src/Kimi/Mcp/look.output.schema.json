@@ -18,7 +18,7 @@
         "answer": { "$ref": "#/$defs/answer" },
         "state": { "$ref": "#/$defs/state" },
         "project": { "type": "string", "description": "The full path. Files below its folder are named from there, others by their full path." },
-        "noProjectIn": { "type": "string", "description": "In place of answer, state, project and debug: the folder in which no project was found. What is shown is the library's, as a project for target sees it, and of no state: nothing of it can be named as at or base, and the request for the rest needs no at." },
+        "noProjectIn": { "type": "string", "description": "In place of answer, state, project and debug: the folder, in which no project stands; those below it were not searched. What is shown is the library's, as a project for target sees it, and of no state: nothing of it can be named as at or base, and the request for the rest needs no at." },
         "target": { "type": "string", "description": "Absent where no target could be selected." },
         "debug": { "type": "boolean" },
         "released": { "$ref": "#/$defs/states", "description": "States that are not kept any more." },

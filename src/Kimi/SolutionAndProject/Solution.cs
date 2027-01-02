@@ -18,9 +18,6 @@ public class Solution
     /// <summary>What an entry says where the selection is empty and it needs a project (IMPL 20.3.1).</summary>
     internal const string EmptySelection = "The selection is empty: the solution's Projects lists no project.";
 
-    // Of a directory that has neither a solution nor a project file; its path stands behind it.
-    internal const string NothingThere = "No solution or project files found in directory: ";
-
     // The host's file-name rule, read once (IMPL 20.3.1): the characters no file name holds (Path.GetInvalidFileNameChars: NUL on every
     // host; on Windows also " < > | : * ? and U+0001-U+001F), without the separators, which divide the names.
     private static readonly SearchValues<char> NotInNames = SearchValues.Create([.. Path.GetInvalidFileNameChars().Except([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar])]);
@@ -40,6 +37,9 @@ public class Solution
     /// to load is absent from <see cref="Projects"/> after its records; an empty selection is an Input error). A command reads it for its
     /// result only and never skips a loaded unit by it.</summary>
     public bool Loaded => this.Projects.Count != 0 && this.SolutionFile.Projects.All(this.Projects.ContainsKey);
+
+    /// <summary>Gets a value indicating whether an input folder of <see cref="LoadForBuild"/> has neither a solution nor a project file, which fails it.</summary>
+    internal bool IsNothingThere { get; private set; }
 
     /// <summary>Initializes a new instance of the <see cref="Solution"/> class.</summary>
     /// <param name="kimigayo">The owning compiler service.</param>
@@ -121,6 +121,7 @@ public class Solution
         var failures = new List<string>();
         this.SolutionFile = new();
         this.Projects.Clear();
+        this.IsNothingThere = false;
         this.KimiOptions = options;
 
         // SPEC 23.1.2: each input's resolution is its own requirement; a failed input takes no further part.
@@ -178,7 +179,8 @@ public class Solution
 
                 if (projectList.Count == previousCount)
                 {
-                    failures.Add(NothingThere + x);
+                    failures.Add("No solution or project files found in directory: " + x);
+                    this.IsNothingThere = true;
                 }
             }
             catch (CommandInputException ex)

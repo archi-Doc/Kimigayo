@@ -609,7 +609,7 @@ public sealed partial class McpLookTest : IDisposable
         Directory.CreateDirectory(this.At("Empty"));
         await using var client = new McpTestClient(this.At("Empty"));
         var (json, text) = await client.LookAsync(new { place = new { module = "Kimi" } });
-        var head = $"NOT CHECKED: read from the text alone, so nothing here says that the code is valid.\nThe library of this compiler, as a project for {TargetProfile.Host!.Target} sees it; no project was found in C:/work/Empty.\n\nOUTLINE (";
+        var head = $"NOT CHECKED: read from the text alone, so nothing here says that the code is valid.\nThe library of this compiler, as a project for {TargetProfile.Host!.Target} sees it; no project stands in C:/work/Empty itself, and the folders below it were not searched.\n\nOUTLINE (";
         Assert.StartsWith(head, this.Neutral(text), StringComparison.Ordinal);
         Assert.Equal(["checked", "noProjectIn", "target", "place", "outOfReach", "outline"], json.EnumerateObject().Select(static x => x.Name));
 
@@ -687,7 +687,9 @@ public sealed partial class McpLookTest : IDisposable
     [InlineData("", """{"place":{"module":"Geometry"}}""", "NoProject")]
     [InlineData("", """{"place":{"declaration":"Shop.Order"}}""", "NoProject")]
     [InlineData("", """{"place":{"document":"main.kimi","declaration":"Array"}}""", "NoProject")]
-    [InlineData("", """{"name":"append"}""", "NoProject")]
+    [InlineData("", """{"name":"append"}""", "NoProject", """{"place":{"module":"Kimi"},"want":"outline","name":"append"}""")]
+    [InlineData("", """{"want":"tests","name":"append"}""", "NoProject")]
+    [InlineData("app/App.kimiproj", """{"place":{"module":"Kimi"}}""", null)]
     [InlineData("", """{"place":{"declaration":"Array.append"}}""", "NoProject", """{"place":{"declaration":"Kimi.Array.append"}}""")]
     [InlineData("A.kimiproj,B.kimiproj", """{"place":{"declaration":"Array.append"}}""", "SeveralProjects")]
     [InlineData("main.kimi", """{"place":{"declaration":"Array.append"}}""", "NoProject", """{"place":{"declaration":"Kimi.Array.append"}}""")]
@@ -705,7 +707,7 @@ public sealed partial class McpLookTest : IDisposable
         if (next is not null)
         {
             Assert.EndsWith($"\nInstead call look with {next}\n", text, StringComparison.Ordinal);
-            Assert.Equal("Kimi.Array.append", (await client.LookAsync(offered)).Json.GetProperty("place").GetProperty("declaration").GetString());
+            Assert.Contains("Kimi.Array.append", (await client.LookAsync(offered)).Text, StringComparison.Ordinal);
         }
 
         if (reason == "UnknownTarget")

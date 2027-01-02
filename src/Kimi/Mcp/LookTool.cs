@@ -33,7 +33,7 @@ internal sealed class LookTool(ClientStates client)
             "{\"place\":{\"module\":\"Kimi\"}} lists what the library offers your code; a dependency's name in place of Kimi lists what that does. Array.append as declaration finds the library's.\n" +
             "A declaration is shown as it is written: its lines, its comment, its signature and, deeper below, the lines of its body that belong to its contract, such as Constraints. Before that stand: " +
             "private, where it writes no access word; document-local, a function at the root, which only the root functions and statements of its own document can call; under ..., the condition without which it is not there; EXCLUDED, where #if or #switch leaves it out for this target and Debug setting.\n" +
-            "The name behind \"declaration\" means this declaration alone. Send it as place, {\"place\":{\"declaration\":\"Shop.Order.total\"}}, or, of the project's own, as the place of an edit of try. Where no name does, quote its text.\n" +
+            "The name behind \"declaration\" means this declaration alone. Send it as place, {\"place\":{\"declaration\":\"Shop.Order.total\"}}, or, of the project's own, as \"declaration\" in an edit of try. Where no name does, quote its text.\n" +
             "{\"want\":\"tests\"} lists the project's tests by their full names, each with its line, as the check of them finds them; nothing is built or run. Run takes such a name, or a part of it, as \"filter\".\n" +
             "How Kimigayo itself is written: {\"want\":\"guide\"} lists the sections of its guide and of its specification, SPEC; {\"want\":\"guide\",\"section\":\"7.5\"} gives one. The guide and the library need no project.\n" +
             "Not told yet: what a fixed array [N of T] has, what a type has from its Contracts and its base, and who uses a declaration.\n" +
@@ -57,16 +57,17 @@ internal sealed class LookTool(ClientStates client)
                 return (guide, guideJson, false, null);
             }
 
-            // The library is this compiler's and of no state, so nothing is remembered of such an answer. A name that is the library's gets the request that says so.
-            if (asked is { At: null, Place: { } place } && asked.Project is null && ProjectSelection.Select(client.Folder, null).IsNothing)
+            // The library is this compiler's and of no state, so nothing is remembered of such an answer. What may be the library's gets the request that says so.
+            if (asked is { At: null, Want: not LookArguments.Tests } and not { Place: null, Name: null } && asked.Project is null && ProjectSelection.Select(client.Folder, null).IsNothing)
             {
-                if (place.IsOfLibrary)
+                if (asked.Place is { IsOfLibrary: true } place)
                 {
                     var (library, libraryJson) = Library(asked, place, client.Folder);
                     return (library, libraryJson, false, null);
                 }
 
-                next = place is { Document: null, Declaration: { } name } && WrittenProject.LibraryAlone(string.Empty).Declares(WrittenModule.FirstOf(name)) ? asked with { Place = place with { Declaration = $"{WrittenProject.Library}.{name}" } } : null;
+                next = asked.Place is null ? asked with { Place = new(Module: WrittenProject.Library) } :
+                    asked.Place is { Document: null, Declaration: { } name } && WrittenProject.LibraryAlone(string.Empty).Declares(WrittenModule.FirstOf(name)) ? asked with { Place = asked.Place with { Declaration = $"{WrittenProject.Library}.{name}" } } : null;
             }
 
             var (project, now) = (client.Select(asked.Project, asked.At, stop), asked.At is null);

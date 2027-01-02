@@ -39,7 +39,7 @@ internal static partial class AnswerText
             (_, EditReason.ProjectNotLoaded) => "NOT CHECKED: the project does not load in this state, so which files are its sources is not known. DIAGNOSTICS says why.\n",
             _ => "NOT CHECKED: the configuration of the project is refused in this state, so its sources were not read. DIAGNOSTICS says why.\n",
         });
-        text.Append(answer.State is not { } state ? $"The library of this compiler, as a project for {answer.Target} sees it; no project was found in {answer.NoProjectIn}.\n" :
+        text.Append(answer.State is not { } state ? $"The library of this compiler, as a project for {answer.Target} sees it; no project stands in {answer.NoProjectIn} itself, and the folders below it were not searched.\n" :
             $"{Numbered(answer.Answer)}State {state.Number}: {Of(state)}.{Besides(state.Editor)}\n{Named(answer.Project!, answer.Target, answer.Debug == true)}{Of(answer.Released)}");
         text.Append(answer.ExcludedNotKnown is null ? string.Empty : "What #if and #switch exclude is not known for this target, so nothing is marked as excluded. DIAGNOSTICS says why.\n");
         if (answer.NotChecked is { } other)
