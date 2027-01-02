@@ -201,8 +201,6 @@ internal sealed class StepHost(string folder) : ExecutionHost(folder)
 
     private async Task<Step> Next() => await this.reached.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(LspTestClient.Patience);
 
-    private async Task<Step> Next() => await this.reached.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(LspTestClient.Patience);
-
     private string Folder(string kind) => Directory.CreateDirectory(Path.Combine(this.folder, kind + Interlocked.Increment(ref this.made))).FullName;
 
     private async Task Stand(string name, CancellationToken stop, PreparedProgram? program = null, Action<TestOutcome>? ended = null, TestOutcome[]? cases = null, RanProgram? ran = null)
