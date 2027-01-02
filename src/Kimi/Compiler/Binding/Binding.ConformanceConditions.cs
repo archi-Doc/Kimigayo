@@ -2277,13 +2277,28 @@ public sealed partial class Binding
 
     // SPEC 15.6.1: the comparison of the Callable condition `constraint` at a use in the body being formed: whether it holds, each relation over a region of that body that it
     // leaves to it (LeavesBodyRows) and what it supplies appended to comparisonRows. The use that owes the condition forms them (CallableRows); its proof, which forms none,
-    // asks whether the use did (LeftToBody). One that names no such region and supplies nothing is not asked: its proof stands alone.
+    // asks whether the use did (LeftToBody). An abstract callable is compared by the one signature that the premises of `scope` state of it, where its
+    // receiver serves (SPEC 8.10); none is read for a condition without an Origin. One that names no such region and supplies nothing is not asked: its proof stands alone.
     private bool LeavesCallable(BoundConstraint constraint, BindingScope scope, Koto use)
-        => constraint is { Kind: ConstraintKind.Callable, Subject: { } held, RequiredType: { } required } && this.formingBody.IsBody &&
-            this.MemberOf(held, scope, out _, out _) is { Kind: BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Closure } subject &&
-            (this.NamesRegion(subject) || this.NamesRegion(required) || this.Supplies(required, this.comparisonRows, subject)) &&
-            (subject.Kind == BoundTypeKind.Function ? new RelationWalk(this, this, use, OriginPart.Judged).Compare(new(subject), this.ContractComparison(required, use, this.comparisonRows))
+    {
+        if (constraint is not { Kind: ConstraintKind.Callable, Subject: { } held, RequiredType: { } required } || !this.formingBody.IsBody)
+        {
+            return false;
+        }
+
+        var subject = this.MemberOf(held, scope, out _, out _);
+        var receiver = MinimumReceiver(subject);
+        if (subject.IsAbstractType
+            ? !required.CarriesOrigin || !this.TryCallable(subject, scope, out subject, out receiver, out var several, out _) || several || !CallableReceiverFits(receiver, constraint.Mask)
+            : subject.Kind is not (BoundTypeKind.Function or BoundTypeKind.FunctionItem or BoundTypeKind.Closure))
+        {
+            return false;
+        }
+
+        return (this.NamesRegion(subject) || this.NamesRegion(required) || this.Supplies(required, this.comparisonRows, receiver)) &&
+            (subject.Kind == BoundTypeKind.Function ? new RelationWalk(this, this, use, OriginPart.Judged).Compare(new(subject), this.ContractComparison(required, use, this.comparisonRows, receiver))
                 : this.DefinitionContractFits(subject, required, use, this.comparisonRows).Proof == ConstraintProof.Proven);
+    }
 
     // Whether the Callable condition `constraint`, not proven from the premises of `scope`, holds in its body by the rows that a use of it left there (CallableRows): each
     // relation that its comparison leaves is one that still stands, so that A5 judges it.
