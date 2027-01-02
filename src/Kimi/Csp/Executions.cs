@@ -139,7 +139,7 @@ internal sealed class Executions(ExecutionHost host) : IAsyncDisposable
     private readonly Lock gate = new();
     private readonly List<RunExecution> all = []; // In the order of their counts.
     private int count;
-    private bool disposed;
+    private bool stopped;
 
     public ExecutionHost Host { get; } = host;
 
@@ -152,18 +152,23 @@ internal sealed class Executions(ExecutionHost host) : IAsyncDisposable
     /// <summary>Gets how long the end of the server waits for what runs: a case that is stopped ends with its process, at the latest behind its RecoveryGrace.</summary>
     public TimeSpan Patience { get; init; } = TimeSpan.FromSeconds(5);
 
+    /// <summary>Stops all, and lets none begin any more.</summary>
+    /// <returns>The end of all.</returns>
+    public Task StopAll()
+    {
+        lock (this.gate)
+        {
+            this.stopped = true;
+            Array.ForEach([.. this.all], this.Stop);
+            return Task.WhenAll(this.all.Select(static x => x.End));
+        }
+    }
+
     /// <summary>Stops all, and lets the host go behind the last. Where one does not end in time the host stays: its processes end with this one, and its folder is the next server's.</summary>
     /// <returns>The end.</returns>
     public async ValueTask DisposeAsync()
     {
-        Task ends;
-        lock (this.gate)
-        {
-            this.disposed = true;
-            Array.ForEach([.. this.all], this.Stop);
-            ends = Task.WhenAll(this.all.Select(static x => x.End));
-        }
-
+        var ends = this.StopAll();
         await ends.WaitAsync(this.Patience).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         if (ends.IsCompleted)
         {
@@ -180,7 +185,7 @@ internal sealed class Executions(ExecutionHost host) : IAsyncDisposable
         {
             var execution = new RunExecution(++this.count, $"{this.Server}-{this.count.ToString(CultureInfo.InvariantCulture)}", request);
             this.all.Add(execution);
-            if (this.disposed)
+            if (this.stopped)
             {
                 this.Stop(execution);
             }

@@ -23,7 +23,7 @@ internal sealed record McpRequest(RequestId Id, string Method, JsonElement Param
 /// <summary>The answer to a request that waits for something besides the requests before it. Whoever was waiting for it alone answers, and the worker never.</summary>
 /// <param name="Turn">What the worker does of it behind the requests before it, also where it was cancelled or answered meanwhile; it throws nothing. Null for nothing.</param>
 /// <param name="Due">Ends when the answer is due; it never fails.</param>
-/// <param name="Form">Gives the JSON of the result and remembers what it tells. It is called once, as the answer is sent, and not at all for a request that was cancelled.</param>
+/// <param name="Form">Gives the JSON of the result and remembers what it tells. It is called once, as the answer is sent, and not at all for a request that was cancelled or behind the end of the input.</param>
 internal sealed record LateAnswer(Action? Turn, Task Due, Func<string> Form);
 
 /// <summary>A request that is answered with a JSON-RPC error.</summary>
@@ -58,20 +58,27 @@ internal sealed class McpException(int code, string message, string? data = null
 /// <param name="output">The protocol output; nothing else may write to it.</param>
 /// <param name="answer">Gives the JSON of a request's result, and what is remembered of the request once that is sent (<see cref="McpProtocol.Answer"/>).</param>
 /// <param name="beside">Gives the late answer of a request as it is read, or null for one that the worker answers; null where there is none.</param>
-internal sealed class McpServer(Stream output, Func<McpRequest, (string Json, Action? Sent)> answer, Func<McpRequest, LateAnswer?>? beside = null)
+/// <param name="stopBeside">Stops what goes on beside the worker, and lets nothing of it begin any more: it is called once, as the input ends. Null where there is none.</param>
+internal sealed class McpServer(Stream output, Func<McpRequest, (string Json, Action? Sent)> answer, Func<McpRequest, LateAnswer?>? beside = null, Action? stopBeside = null)
 {
     /// <summary>The longest accepted line, in bytes.</summary>
     public const int MaximumLine = 64 * 1024 * 1024;
+
+    private static readonly TimeSpan LastLine = TimeSpan.FromSeconds(0.5); // That a line is waited for which is being sent at the end.
 
     private readonly Lock gate = new();
     private readonly Dictionary<RequestId, CancellationTokenSource> pending = [];
     private readonly SemaphoreSlim publication = new(1, 1);
     private readonly Channel<(McpRequest Request, LateAnswer? Late)> requests = Channel.CreateUnbounded<(McpRequest Request, LateAnswer? Late)>(new() { SingleReader = true });
     private readonly TaskCompletionSource broken = new(TaskCreationOptions.RunContinuationsAsynchronously); // A waiter could not send.
+    private volatile bool gone; // The input ended: no late answer is given any more.
     private bool ended;
 
-    /// <summary>Serves one client until its input ends or it is gone. What is not answered then is cancelled, and no running check is waited for, but files that are being
-    /// written are written.</summary>
+    /// <summary>Gets how long the worker goes on with what was read once the input has ended, as it does where somebody tries the server by a pipe.</summary>
+    public TimeSpan Patience { get; init; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>Serves one client until its input ends or it is gone. Behind the end of the input the worker still answers what was read, as long as <see cref="Patience"/>
+    /// lasts. What is not answered then is cancelled, and no running check is waited for, but files that are being written are written.</summary>
     /// <param name="input">The client's messages.</param>
     /// <param name="cancellationToken">Ends the server.</param>
     /// <returns>The process exit code: 0, or 130 where the token ended the server.</returns>
@@ -80,12 +87,17 @@ internal sealed class McpServer(Stream output, Func<McpRequest, (string Json, Ac
         try
         {
             // A console's read ignores cancellation, so the token ends the wait and not the loops.
-            await (await Task.WhenAny(this.Receive(input), Task.Run(this.Work, CancellationToken.None), this.broken.Task).WaitAsync(cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
+            var work = Task.Run(this.Work, CancellationToken.None);
+            await (await Task.WhenAny(this.Receive(input), work, this.broken.Task).WaitAsync(cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
+            this.gone = true; // Before the stop, by which each late answer is due.
+            stopBeside?.Invoke();
+            this.requests.Writer.Complete();
+            await work.WaitAsync(this.Patience, cancellationToken).ConfigureAwait(false);
             return 0;
         }
-        catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or TimeoutException)
         {
-            return 0; // A stream broke: the client is gone.
+            return 0; // A stream broke, so the client is gone; or it went, and what it asked takes too long.
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -93,14 +105,18 @@ internal sealed class McpServer(Stream output, Func<McpRequest, (string Json, Ac
         }
         finally
         {
-            this.requests.Writer.Complete();
-            lock (this.gate)
+            this.requests.Writer.TryComplete();
+
+            // A client that reads nothing holds up a line, and the gate with it. Then nothing is cancelled, and the publication alone keeps files from being written behind the end.
+            if (this.gate.TryEnter(LastLine))
             {
                 this.ended = true;
                 foreach (var stop in this.pending.Values)
                 {
                     stop.Cancel();
                 }
+
+                this.gate.Exit();
             }
 
             await this.publication.WaitAsync(CancellationToken.None).ConfigureAwait(false); // Never given back: nothing is written any more.
@@ -269,7 +285,10 @@ internal sealed class McpServer(Stream output, Func<McpRequest, (string Json, Ac
         try
         {
             await late.Due.ConfigureAwait(false);
-            this.Answer(request, late.Form);
+            if (!this.gone)
+            {
+                this.Answer(request, late.Form);
+            }
         }
         catch (Exception ex)
         {

@@ -92,6 +92,23 @@ public sealed class McpLateAnswerTest : IDisposable
         await Assert.ThrowsAnyAsync<Exception>(client.ReceiveAsync);
     }
 
+    // The worker goes on behind the end of the input with what was read, and a late answer that is due then is neither formed nor sent.
+    [Fact]
+    public async Task BehindTheEndOfTheInputTheWorkerAloneAnswers()
+    {
+        await using var client = new McpTestClient(this.Answer, older: true, this.Beside, LspTestClient.Patience, () => this.due["late one"].SetResult());
+        await client.SendAsync(client.Request("stand"), client.Request("late one"), client.Request("stand"));
+        await this.Entered();
+        client.EndInput();
+        await this.due["late one"].Task.WaitAsync(LspTestClient.Patience, Token); // So the end was seen.
+        this.go.Release(2);
+        Assert.Equal(1, (await client.ReceiveAsync()).GetProperty("id").GetInt32());
+        Assert.Equal(3, (await client.ReceiveAsync()).GetProperty("id").GetInt32());
+        Assert.Equal(0, await client.Server.WaitAsync(LspTestClient.Patience, Token));
+        Assert.Empty(this.formed);
+        Assert.Equal(["stand", "late one", "stand"], this.work);
+    }
+
     // What goes wrong as it is read or formed is this request's error and ends nothing; its id is free again. One whose id is in use is refused before anything is asked of it.
     [Fact]
     public async Task WhatGoesWrongIsTheErrorOfItsRequest()
