@@ -31,7 +31,6 @@ internal sealed partial class MirBorrows
     private readonly List<(int Member, int Choice, BoundOrigin? Origin)> groupEnds = []; // What the nodes of a group stand for in this body, then ~n for its entry n, whose nodes above do.
     private readonly List<(int From, int To)> groupPairs = []; // Which of them bring a Loan to which entry.
     private readonly List<(BoundOrigin From, BoundOrigin To, BoundOrigin With)> formedPairs = []; // What the nested bodies form and the body is given, once a group asks (formedRead).
-    private readonly List<(BoundOrigin From, BoundOrigin To, BoundOrigin With)> outerPairs = []; // For the naming run: each Origin that a projection names, and its content, which stands at a call for an Origin that may be that one.
     private bool formedRead;
 
     /// <summary>Forgets the graphs of the last view, before one of this view is formed; their storage stays.</summary>
@@ -379,11 +378,6 @@ internal sealed partial class MirBorrows
                 types.AddGiven(definition, this.body.Key.Body, cases.View, this.formedPairs);
             }
 
-            if (this.naming)
-            {
-                this.formedPairs.AddRange(this.outerPairs);
-            }
-
             this.origins.BeginReaches(this.body, this.view, CollectionsMarshal.AsSpan(this.formedPairs), site);
         }
     }
@@ -562,11 +556,6 @@ internal sealed partial class MirBorrows
             {
                 this.AddGiven(node, choice, given);
             }
-
-            foreach (var named in this.naming || types.IsCalleeOrigin(given, null, this.body.Key.Body) ? default : types.NamedOrigins(origin.OwnedType))
-            {
-                this.AddOuter(types.OriginBehind(named, behind) ?? named, given);
-            }
         }
 
         foreach (var named in this.naming ? types.NamedOrigins(origin.OwnedType) : default)
@@ -588,21 +577,6 @@ internal sealed partial class MirBorrows
         for (var i = 0; i < given.Operands.Count; i++)
         {
             this.AddGiven(node, choice, given.Operands[i]);
-        }
-    }
-
-    // What the naming run lets lead to the content of a projection whose atom stands at the call as an Origin: each Origin of this body that the projection names.
-    private void AddOuter(BoundOrigin from, BoundOrigin given)
-    {
-        if (from.Kind != OriginKind.Static && !types.IsCalleeOrigin(from, null, this.body.Key.Body))
-        {
-            this.outerPairs.Add((from, given, given));
-            return;
-        }
-
-        for (var i = 0; i < from.Operands.Count; i++)
-        {
-            this.AddOuter(from.Operands[i], given);
         }
     }
 
