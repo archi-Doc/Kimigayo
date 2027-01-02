@@ -948,7 +948,7 @@ Where rule 1 applies, a declaration whose body returns a borrow of an argument's
 **Semantics cases.** What an input lends is read in every admitted Semantics case. A pair layer is a view, and lends its own Origin, only in the cases where it is a borrow, also where its Type writes one (`a: s2{q}/i32`); in the others, what stands behind it lends. The Origin so written and the Origin clauses that name it still exist in those cases ([§15.3.4](#1534-names-scope-and-quantification)).
 
 - An omitted place of the result is completed in the cases where it exists, by what is lent in those cases: a layer `s/U` exists only where `s` is a borrow ([§8.1.2](08-generics-constraints-and-contracts.md#812-pair-reconstruction-and-origin-annotations)).
-- Where two lent Origins are not proven equal in one of these cases, or different ones are lent in two of them, the Origin is written for every case.
+- Where two lent Origins are not proven equal in one of the cases where the place exists, or different ones are lent in two of those, the Origin is written for every case.
 - Rule 4 asks `Owned` only in the cases where nothing is lent. Elision never adds an `Owned` Constraint.
 
 The Origin of an input `s/T` has no name ([§8.1.1](08-generics-constraints-and-contracts.md#811-type-slots-and-pair-parameters)): a signature whose result names it declares it in its header, as in `{origin q} (a: s{q}/T)`.
@@ -981,6 +981,10 @@ func second<s/T, U> {origin o} (a: s/T, b: s{o}/U) -> s{o}/U            // s/U i
 func shown<s/K, T> {origin v} (like: K, x: s/View<T>{v}) -> ref{v}/T    // ref/T is an error: x lends its own Origin where s is ref, and View's where s is owner.
     s is owner or ref
     return x.value
+
+func part<s/K, T>(like: K, x: s/View<T>, by: (s/View<T>) -> s/i32) -> s/i32    // {the Origin of x}: s/i32 exists only where s is ref, and there x lends its own alone.
+    s is owner or ref
+    return by(x@move)
 
 func alone<s2/U> {origin q} (a: s2{q}/U) -> ref/i32                     // {q} where s2 is ref; static where s2 is owner
     s2 is owner or ref
