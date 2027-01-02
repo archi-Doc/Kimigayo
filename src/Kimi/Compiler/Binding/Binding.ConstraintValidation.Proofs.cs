@@ -486,12 +486,14 @@ public sealed partial class Binding
         return CombineProof(verdict, part, true);
     }
 
-    // The rank of an Unknown part by what it rests on: a failed input whose Language record stands, 1; a reached limit, 2; and 3 for a part that fails by
-    // itself, which keeps its record beside both, as a refutation does (SPEC 8.3.3: `P and Q`, `P` on a limit and `Q` Unknown independently of it, is unproven). A limit is every other cause: a refusal
+    // The rank of an Unknown part by what it rests on: a failed input whose Language record stands, 1; what a capability work read without a cause, 2, since another work's Unknown may
+    // come from a limit and gets its cause behind the verdicts alone (SettleCauses); a reached limit, 3; and 4 for a part that fails by
+    // itself, which keeps its record beside them, as a refutation does (SPEC 8.3.3: `P and Q`, `P` on a limit and `Q` Unknown independently of it, is unproven). A limit is every other cause: a refusal
     // or a site, whose records come later (ICheckCause), and a premise failure whose use has no Language record: none yet, a limit's, or
     // one at another node (a condition on a name that binds nothing).
     private int RestRank(ICheckCause? limit)
-        => LimitAlone(limit) is null ? 3 : limit is PremiseFailure { Use: var use } && this.SlotProblem(use) >= 0 && !this.RestsOnLimit(use) ? 1 : 2;
+        => limit is null && this.capabilityConsumer is not null ? 2 : LimitAlone(limit) is null ? 4
+            : limit is PremiseFailure { Use: var use } && this.SlotProblem(use) >= 0 && !this.RestsOnLimit(use) ? 1 : 3;
 
     // SPEC 8.3.3 Limits, 23.1.2: a judgment fails on a limit outside the channel's one slot (an ancestor conformance's own, read
     // inside its refinement's scope (JoinPart), where that scope is a judgment's own verdict scope: FailAncestorLimit,
