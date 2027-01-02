@@ -189,7 +189,7 @@ public sealed partial class Binding
             var proof = mapped is null ? ConstraintProof.Unknown
                 : declared is not null && asked.Intrinsic == work.Intrinsic.Intrinsic && this.ArgumentDeclares(asked.Type, work.Type, work) ? ConstraintProof.Proven
                 : mapped.Kind is BoundTypeKind.AssociatedProjection or BoundTypeKind.Semantics or BoundTypeKind.SemanticsApplication &&
-                    this.InstanceNode(work, asked.Intrinsic, null, mapped).Growth is { } growth ? this.ReadVerdict(ConstraintProof.Unknown, growth, null)
+                    this.InstanceNode(work, asked.Intrinsic, null, mapped) is { Grows: true } node ? this.GrowingPart(work, node, container)
                 : this.SignatureCapability(
                     work, mapped, this.ProveConstraint(mapped, asked.Intrinsic == IntrinsicKind.Sealed ? this.Library.Sealed : work.Intrinsic, work.Scope, QuerySite.Nested), work.Signature || asked.Signature);
             result = CombineProof(result, proof, true);
@@ -198,6 +198,19 @@ public sealed partial class Binding
 
         return summary.Limits.Count != 0 && result is ConstraintProof.Proven or ConstraintProof.Unknown
             ? this.ReadVerdict(ConstraintProof.Unknown, summary.Limits[0], null) : result;
+    }
+
+    // A part of an instance that meets a binding that grows (MarkFamilies) reaches the height limit, which refuses it at once (RefuseHeight; SPEC 8.3.3
+    // Limits), unless a premise states it as a whole (SPEC 8.3.2, Exact assumption) or a Type on the way refutes it.
+    private ConstraintProof GrowingPart(CapabilityWork work, ComponentSummary node, Koto former)
+    {
+        var stated = this.Supply(this.NormalizeProofConstraint(this.Proposition(node.Steps!, work.Intrinsic), work.Scope, out _), work.Scope).Verdict(work.Scope);
+        if (stated == ConstraintProof.Unknown && !node.Excludes)
+        {
+            this.RefuseHeight(former);
+        }
+
+        return stated == ConstraintProof.Unknown && node.Excludes ? ConstraintProof.Refuted : stated;
     }
 
     // The node an instance is read by: its declaration's, or a mapped part's, in the scope that asks.
@@ -381,8 +394,8 @@ public sealed partial class Binding
 
     // F5 (a): a projection link on a cycle of links makes a projection family. Its target's projections are not mapped (the cut), and
     // the stored Type naming the link is the site; readers meet it through the summaries they read. Marked over one discovery's slice.
-    // A binding with such a link grows: at an instance each round shows a longer Type (SPEC 15.3.5, never by expanding instantiations). Its
-    // BindingSite is the limit of the instance's part that meets it (SummaryCapability). Marked over one closed component.
+    // A binding with such a link grows: at an instance each round shows a longer Type (SPEC 15.3.5, never by expanding instantiations), which the
+    // instance's part that meets it answers (GrowingPart). Marked over one closed component.
     private void MarkFamilies(List<ComponentSummary> nodes, int start)
     {
         for (var i = start; i < nodes.Count; i++)
@@ -390,11 +403,11 @@ public sealed partial class Binding
             var summary = nodes[i];
             foreach (var link in summary.Links)
             {
-                if (link.Longer && summary.Growth is null && this.Reaches(link.To, link.Index, summary, link.From))
+                if (link.Longer && !summary.Grows && this.Reaches(link.To, link.Index, summary, link.From))
                 {
                     if (summary.Path is not null)
                     {
-                        summary.Growth = this.OwnSite(summary, 0);
+                        summary.Grows = true;
                         this.summaryGrowth++; // Its readers are walked again.
                         break;
                     }
@@ -506,7 +519,7 @@ public sealed partial class Binding
     private void WalkSummary(ComponentSummary summary)
     {
         this.solveWalks++;
-        var before = (summary.Excludes, summary.Error, summary.Unresolved, summary.Family, summary.Growth, summary.Parts.Count, summary.Limits.Count);
+        var before = (summary.Excludes, summary.Error, summary.Unresolved, summary.Family, summary.Grows, summary.Parts.Count, summary.Limits.Count);
         var reader = this.walkingSummary;
         this.walkingSummary = summary;
         var query = this.summaryParts.Begin(this.storageVersion);
@@ -528,7 +541,7 @@ public sealed partial class Binding
         {
             this.summaryParts.End(query);
             this.walkingSummary = reader;
-            if (before != (summary.Excludes, summary.Error, summary.Unresolved, summary.Family, summary.Growth, summary.Parts.Count, summary.Limits.Count))
+            if (before != (summary.Excludes, summary.Error, summary.Unresolved, summary.Family, summary.Grows, summary.Parts.Count, summary.Limits.Count))
             {
                 this.summaryGrowth++;
             }
@@ -696,7 +709,7 @@ public sealed partial class Binding
             this.scannedParts.End(parts);
         }
 
-        summary.Growth ??= node.Declaration is null ? node.Growth : null;
+        summary.Grows |= node.Declaration is null && node.Grows;
         summary.Excludes |= node.Excludes;
         summary.Unresolved |= node.Unresolved;
         if (node.Error)
@@ -1012,8 +1025,8 @@ public sealed partial class Binding
         // A projection family member (F5 (a)) or past the bound: its parts are not mapped by its readers.
         internal bool Family { get; set; }
 
-        // The named limit of the first binding that grows (MarkFamilies) which a binding's or an instance part's node is or reads.
-        internal ComponentSite? Growth { get; set; }
+        // A binding that grows (MarkFamilies), or a binding's or an instance part's node that reads one.
+        internal bool Grows { get; set; }
 
         // The propositions `Type is Intrinsic` that its walk leaves to its reader: of the formals, pair targets, formals' targets,
         // projections based at one and binders' layers (AddPairLayer) that it reaches by value; Signature: a projection met in a callable's
@@ -1077,7 +1090,7 @@ public sealed partial class Binding
             this.Error = false;
             this.Unresolved = false;
             this.Family = false;
-            this.Growth = null;
+            this.Grows = false;
             (this.Index, this.Low, this.OnStack, this.SelfEdge) = (0, 0, false, false);
             this.Parts.Clear();
             this.Limits.Clear();
