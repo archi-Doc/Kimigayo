@@ -58,16 +58,7 @@ internal static class TestWorker
                 await wait.WaitAsync(TimeSpan.FromMilliseconds(Math.Ceiling(remaining.TotalMilliseconds)), cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             }
 
-            if (!child.Exited.IsCompleted)
-            {
-                outcome.Termination = cancellationToken.IsCancellationRequested ? "cancelled" : Stopwatch.GetElapsedTime(started) >= deadline ? "timeout" : "runnerError";
-            }
-
-            if (outcome.Termination == "notStarted")
-            {
-                outcome.Termination = child.ExitCode == 0 ? "normal" : "crash";
-            }
-
+            var ended = child.Exited.IsCompleted ? null : cancellationToken.IsCancellationRequested ? "cancelled" : Stopwatch.GetElapsedTime(started) >= deadline ? "timeout" : "runnerError";
             if (child.Exited.IsCompleted)
             {
                 outcome.NativeExitCode = child.ExitCode;
@@ -80,6 +71,12 @@ internal static class TestWorker
             while ((!child.IsRecovered || !drains.IsCompleted) && Stopwatch.GetElapsedTime(recoveryStarted) < grace)
             {
                 await Task.Delay(10, CancellationToken.None).ConfigureAwait(false);
+            }
+
+            // Behind the channel's end: an Abort that it told gives way to what ended the case, and goes before the exit code, which may be 0 (PLAN G4359).
+            if (ended is not null || outcome.Termination == "notStarted")
+            {
+                outcome.Termination = ended ?? (outcome.NativeExitCode == 0 ? "normal" : "crash");
             }
 
             if (!child.IsRecovered || !drains.IsCompleted)
@@ -275,8 +272,8 @@ internal static class TestWorker
                         throw new InvalidDataException("Invalid Abort record.");
                     }
 
-                    // Main worker chooses timeout/cancellation independently of reported Abort.
-                    if (outcome.Termination is "notStarted" or "crash")
+                    // What else ended the case is the worker's to say, behind this (Run).
+                    if (outcome.Termination == "notStarted")
                     {
                         outcome.Termination = kind == 4 ? "requireAbort" : "abort";
                     }
