@@ -82,15 +82,14 @@ public sealed partial class Binding
 
         internal List<ProblemFact> Given { get; } = [];
 
-        // An Origin that the requirement declares hides none that the Type sees (SPEC 15.3.4).
-        internal bool Writable { get; private set; } = !(requirement is PropertyKoto property ? property.Accessors.SelectMany(static x => x.Origins) : ((FunctionKoto)requirement).Origins)
-            .Any(x => binding.HiddenBy(x, requirement, conformance.Scope) is not null);
+        internal bool Writable { get; private set; } = true;
 
         public override void Visit(Koto node)
         {
             if (HirTables.Meaning(node) is BoundOrigin origin)
             {
-                this.Writable &= this.IsOwn(origin);
+                // SPEC 15.3.4: one that a header declares, its child, hides none that the Type sees.
+                this.Writable &= this.IsOwn(origin) && (HeaderOf(node.Parent!) is null || binding.HiddenBy(TypeSpelling(node)!, requirement, conformance.Scope) is null);
             }
             else if (!this.IsGiven(node))
             {
@@ -164,13 +163,12 @@ public sealed partial class Binding
                 (type.Kind is BoundTypeKind.Primitive or BoundTypeKind.AssociatedProjection || type.Symbol is not { } symbol || ReferenceEquals(symbol.Scope.Owner, requirement) ||
                     (symbol.Selected is null && (symbol.Pair is null || !this.IsSlot(symbol.Pair.Name)) && this.FindsPath(symbol)));
 
-        // The requirement's own Origin, but one that the part leaves out; or one that the Type sees, whose Name no input takes.
+        // One of the requirement's signatures by the Name that says it, but where the part is the place that binds it; one that the Type sees, where no input around the part takes its Name.
         private bool Writes(BoundOrigin origin, Koto part)
-        {
-            var inputs = (requirement as FunctionKoto)?.Parameters;
-            return origin.Kind == OriginKind.Intersection ? origin.Operands.All(x => this.Writes(x, part))
-                : this.IsOwn(origin) ? (origin.Occurrence ?? (origin.Kind == OriginKind.Input ? inputs?[origin.InputIndex].Type : null)) is not { } at || (!IsWithin(at, part) && !IsWithin(part, at))
-                : binding.HiddenBy(origin.Name, requirement, conformance.Scope) is not null && !(inputs?.Any(x => x.InternalName == origin.Name) ?? origin.Name is "self" or "value");
-        }
+            => origin.Kind == OriginKind.Static || (origin.Kind == OriginKind.Intersection ? origin.Operands.All(x => this.Writes(x, part))
+                : this.IsOwn(origin) ? NameOf(origin) is not null &&
+                    ((origin is { Kind: OriginKind.Input, InputIndex: >= 0 } ? InputType(origin.Binder!, origin.InputIndex) : origin.Occurrence) is not { } bound || (!IsWithin(bound, part) && !IsWithin(part, bound)))
+                : binding.HiddenBy(origin.Name, part, conformance.Scope) is { At: var seen } && !IsWithin(seen, requirement) &&
+                    (requirement is FunctionKoto ? InputNamed(requirement, origin.Name) < 0 : origin.Name is not ("self" or "value")));
     }
 }
