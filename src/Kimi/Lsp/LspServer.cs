@@ -107,7 +107,7 @@ public sealed class LspServer
             case CheckTimer:
                 break; // The loop looks at the deadline after every item.
             case TextsAsked asked:
-                asked.SetResult(workspace.Texts());
+                asked.SetResult(Array.ConvertAll(workspace.OpenDocuments(), static x => (x.Identity, x.Text)));
                 break;
             default:
                 workspace.Process(item);

@@ -117,19 +117,30 @@ internal sealed class ClientStates(string folder, TimeProvider? clock = null)
     /// <exception cref="TryException">The project does not have it, or several and none is this machine's.</exception>
     public static string Target(string? asked, OpenedProject project, Snapshot state)
     {
-        var targets = project.Session.TargetsOf(state);
-        var chosen = asked ?? targets.Default;
-        if (targets.Configured.Length == 0 || (chosen is not null && targets.Configured.Contains(chosen)))
+        var (configured, own) = project.Session.TargetsOf(state);
+        return Target(asked, SourceIdentity.Spelling(project.Input.Value), configured, own);
+    }
+
+    /// <summary>Gets the target that a request chooses among several.</summary>
+    /// <param name="asked">The target that the request names, or null.</param>
+    /// <param name="name">What has them, as a failure names it.</param>
+    /// <param name="targets">The targets; none where any can be chosen.</param>
+    /// <param name="own">The one that is taken where none is named, or null.</param>
+    /// <returns>The target, or empty where none could be selected.</returns>
+    /// <exception cref="TryException">It is not among them, or none is named and none is taken.</exception>
+    public static string Target(string? asked, string name, string[] targets, string? own)
+    {
+        var chosen = asked ?? own;
+        if (targets.Length == 0 || (chosen is not null && targets.Contains(chosen)))
         {
             return chosen ?? string.Empty;
         }
 
-        var name = SourceIdentity.Spelling(project.Input.Value);
         throw TryException.Refuse(
             chosen is null ? RefusalReason.TargetNeeded : RefusalReason.UnknownTarget,
             "target",
             chosen is null ? $"{name} has several targets and none is this machine's: name one." : $"{name} has no target \"{DiagnosticText.Bound(chosen).Text}\"; names are compared with their case.",
-            x => x with { Targets = targets.Configured });
+            x => x with { Targets = targets });
     }
 
     /// <summary>Says what a state is, as an answer calls it.</summary>

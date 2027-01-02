@@ -19,6 +19,9 @@ public sealed partial class GuideTest
 
     private const string Use = "func use(n: i32) => Console.writeLine(\"\\(n)\")\n\n";
 
+    // GUIDE's chapters, as many as its text has, numbered from 1 on: no test counts them, so that a new one changes none.
+    internal static IReadOnlyList<string> Chapters => [.. Enumerable.Range(1, Regex.Count(Repository.ReadText("docs", "GUIDE.md"), "^## ", RegexOptions.Multiline)).Select(static x => $"GUIDE {x}")];
+
     // Every link that the two texts have. Another form fails here, until it is seen what becomes of it in an answer.
     [GeneratedRegex(@"\[([^\[\]]+)\]\((?:(?:\.\./)*(?:spec/|impl/|appendices/|schemas/)*[\w-]+(?:\.schema)?\.(?:md|json)(?:#[\w-]+)?|#[\w-]+)\)")]
     private static partial Regex Link { get; }
@@ -47,7 +50,7 @@ public sealed partial class GuideTest
     [Fact]
     public void EverySectionIsThereByItsNumberWithItsPrograms()
     {
-        string[] numbers = ["GUIDE", .. Enumerable.Range(1, 10).Select(static x => $"GUIDE {x}"), .. DiagnosticCorpus.SpecSections.Concat(["D", "E", "F"]).Select(static x => "SPEC " + x)];
+        string[] numbers = ["GUIDE", .. Chapters, .. DiagnosticCorpus.SpecSections.Concat(["D", "E", "F"]).Select(static x => "SPEC " + x)];
         Assert.Equal(numbers.Order(StringComparer.Ordinal), Guide.Sections.Select(static x => x.Name).Order(StringComparer.Ordinal));
         Assert.All(Guide.Sections, static x => Assert.Same(x, Guide.Find(x.Name).Found));
         Assert.All(DiagnosticCorpus.SpecBlocks, static x => Assert.Contains($"```kimi\n{x.Source}\n```", string.Join('\n', Guide.Find(x.Section).Found!.Lines), StringComparison.Ordinal));
@@ -84,7 +87,7 @@ public sealed partial class GuideTest
     [InlineData("Chapter 15", "SPEC 15")]
     [InlineData("7.12", "near SPEC 7.1, SPEC 7.2, SPEC 7.3, SPEC 7.4, SPEC 7.5, SPEC 7.6, SPEC 7.7")]
     [InlineData("7.5.3.1", "near SPEC 7.5")]
-    [InlineData("GUIDE 12", "near GUIDE 1, GUIDE 2, GUIDE 3, GUIDE 4, GUIDE 5, GUIDE 6, GUIDE 7, GUIDE 8, GUIDE 9, GUIDE 10")]
+    [InlineData("GUIDE 99", "GUIDE's")]
     [InlineData("closure", "near SPEC 15.8.2, SPEC 16.4")]
     [InlineData("Number literals", "near SPEC 2.6, SPEC F.2.3")]
     [InlineData("20.2.1", "chapters")]
@@ -96,7 +99,7 @@ public sealed partial class GuideTest
         var (found, near) = Guide.Find(asked);
         var chapters = string.Join(", ", Guide.Sections.Where(static x => x.Level == 1).Select(static x => x.Name));
         Assert.StartsWith("GUIDE, SPEC 1, ", chapters, StringComparison.Ordinal);
-        Assert.Equal(expected == "chapters" ? "near " + chapters : expected, found?.Name ?? "near " + string.Join(", ", near.Select(static x => x.Name)));
+        Assert.Equal(expected switch { "chapters" => "near " + chapters, "GUIDE's" => "near " + string.Join(", ", Chapters), _ => expected }, found?.Name ?? "near " + string.Join(", ", near.Select(static x => x.Name)));
         Assert.Equal(found is null, near.Count != 0);
     }
 
@@ -108,7 +111,7 @@ public sealed partial class GuideTest
         var missing = Guide.Sections.SelectMany(static x => x.Lines).SelectMany(static x => Regex.Matches(x, @"§((?:\d+|[A-Z])(?:\.\d+)*)").Select(static y => y.Groups[1].Value)).Where(x => !names.Contains("SPEC " + x)).ToArray();
         Assert.InRange(missing.Length, 20, 200);
         Assert.All(missing, static x => Assert.Contains(x.Split('.')[0], (string[])["20", "21", "A"]));
-        Assert.Equal(["GUIDE", .. Enumerable.Range(1, 10).Select(static x => $"GUIDE {x}"), .. Guide.Sections.Where(static x => x.Level == 1).Skip(1).Select(static x => x.Name)], Guide.Contents.Select(static x => x.Name));
+        Assert.Equal(["GUIDE", .. Chapters, .. Guide.Sections.Where(static x => x.Level == 1).Skip(1).Select(static x => x.Name)], Guide.Contents.Select(static x => x.Name));
 
         string[] texts = [DiagnosticCorpus.RepositoryPath("docs", "GUIDE.md"), .. Directory.GetFiles(DiagnosticCorpus.RepositoryPath("docs", "spec"), "*.md", SearchOption.AllDirectories)];
         var others = texts.SelectMany(static x => Link.Matches(Repository.ReadText(x))).Select(static x => x.Value.Contains("/impl/", StringComparison.Ordinal) ? "IMPL" : Regex.Match(x.Value, @"([\w-]+)\.md").Groups[1].Value).Where(x => x.Length != 0 && !Array.Exists(texts, y => Path.GetFileNameWithoutExtension(y) == x));

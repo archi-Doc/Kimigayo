@@ -3,6 +3,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Kimi.Compiler;
 using Kimi.Csp;
 using Kimi.Mcp;
 using Xunit;
@@ -415,7 +416,7 @@ public sealed partial class McpLookTest : IDisposable
     [InlineData("""{"section":"7.5","want":"outline"}""", "BadArgument", "section", "\"section\" goes with \"want\":\"guide\"")]
     [InlineData("""{"section":"7.5","place":{"declaration":"Box"}}""", "BadArgument", "place", "of no project")]
     [InlineData("""{"want":"guide","start":"outline:1"}""", "StartPastTheEnd", "start", "outline")]
-    [InlineData("""{"want":"guide","start":"sections:99"}""", "StartPastTheEnd", "start", "36 entries")]
+    [InlineData("""{"want":"guide","start":"sections:99"}""", "StartPastTheEnd", "start", "§ entries")]
     [InlineData("""{"want":"tests","place":{"declaration":"Box"}}""", "BadArgument", "place", "The list of tests is of the whole project: narrow it with \"name\".")]
     [InlineData("""{"want":"tests","detail":"full"}""", "BadArgument", "detail", "of the whole project")]
     [InlineData("""{"want":"tests","section":"7.5","name":"x"}""", "BadArgument", "section", "of the whole project")]
@@ -429,7 +430,7 @@ public sealed partial class McpLookTest : IDisposable
         var number = (await client.LookAsync()).Json.GetProperty("state").GetProperty("number").GetString()!;
         var (json, text) = await client.LookAsync(JsonElement.Parse(asked.Replace("#", number, StringComparison.Ordinal)));
         Assert.Equal(("InvalidRequest", reason, argument), (json.GetProperty("failure").GetString(), json.GetProperty("reason").GetString(), json.GetProperty("argument").GetString()));
-        Assert.Contains(said, json.GetProperty("message").GetString(), StringComparison.Ordinal);
+        Assert.Contains(said.Replace("§", $"{Guide.Contents.Count}", StringComparison.Ordinal), json.GetProperty("message").GetString(), StringComparison.Ordinal);
         Assert.Contains("Nothing is shown.", text, StringComparison.Ordinal);
     }
 
@@ -601,6 +602,121 @@ public sealed partial class McpLookTest : IDisposable
         Assert.Equal(items.Length, items.Select(static x => x.GetProperty("declaration").GetString()).Distinct().Count());
     }
 
+    // Where no project is, the library is told as a project sees it, with one line in place of all that is of a state, and nothing is remembered of it (the owner's O-1461).
+    [Fact]
+    public async Task TheLibraryIsToldWhereNoProjectIs()
+    {
+        Directory.CreateDirectory(this.At("Empty"));
+        await using var client = new McpTestClient(this.At("Empty"));
+        var (json, text) = await client.LookAsync(new { place = new { module = "Kimi" } });
+        var head = $"NOT CHECKED: read from the text alone, so nothing here says that the code is valid.\nThe library of this compiler, as a project for {TargetProfile.Host!.Target} sees it; no project stands in C:/work/Empty itself, and the folders below it were not searched.\n\nOUTLINE (";
+        Assert.StartsWith(head, this.Neutral(text), StringComparison.Ordinal);
+        Assert.Equal(["checked", "noProjectIn", "target", "place", "outOfReach", "outline"], json.EnumerateObject().Select(static x => x.Name));
+
+        var (known, whole) = await client.LookAsync(new { project = "../Shop", target = TargetProfile.Host.Target, place = new { module = "Kimi" } });
+        Assert.Equal(Library(whole), Library(text));
+        Assert.Equal(known.GetProperty("outline").GetRawText(), json.GetProperty("outline").GetRawText());
+        Assert.Equal(1, known.GetProperty("answer").GetInt32());
+        Assert.False(known.TryGetProperty("changed", out _));
+    }
+
+    // Each question about the library has one answer, with a project or without.
+    [Theory]
+    [InlineData("""{"place":{"module":"Kimi"},"name":"append"}""", "4 of the ")]
+    [InlineData("""{"place":{"module":"Kimi"},"name":"nix"}""", ": none of the ")]
+    [InlineData("""{"place":{"declaration":"Kimi.Array.append"}}""", " of Kimi.Array.append in compiler://Kimi/0.0.2/Array.kimi, by lines.")]
+    [InlineData("""{"place":{"declaration":"Kimi.Array.append","part":"signature","quote":"uniq/Self"}}""", " of the lines of the quotation in the signature of Kimi.Array.append")]
+    [InlineData("""{"place":{"declaration":"Kimi.Array"},"detail":"minimal"}""", "given by the language: length: isize")]
+    [InlineData("""{"place":{"document":"compiler://Kimi/0.0.2/Windows.kimi"},"target":"x86_64-pc-windows-msvc"}""", " \"declaration\":\"Kimi.Windows\"\n")]
+    [InlineData("""{"place":{"document":"compiler://Kimi/0.0.2/Windows.kimi"},"target":"x86_64-unknown-linux-musl"}""", " \"declaration\":\"Kimi.Windows\", EXCLUDED by #if windows, line 1\n")]
+    [InlineData("""{"place":{"module":"Kimi"},"start":"outline:60"}""", "Here: OUTLINE (60 to ")]
+    [InlineData("""{"place":{"declaration":"Kimi.Array.push"}}""", "call look with {\"name\":\"push\",\"place\":{\"module\":\"Kimi\"}} to find")]
+    [InlineData("""{"place":{"declaration":"Kimi.Array.length"}}""", "the language gives it, as length: isize.")]
+    [InlineData("""{"place":{"declaration":"Kimi.Array.append","quote":"nix"}}""", "compiler://Kimi/0.0.2/Array.kimi, in the part of Kimi.Array<T>.append(uniq/Self, T) that was searched, does not have this quotation.")]
+    [InlineData("""{"place":{"document":"compiler://Kimi/0.0.1/Array.kimi"}}""", "compiler://Kimi/0.0.1/Array.kimi is not there.")]
+    [InlineData("""{"place":{"declaration":"Kimi"}}""", "Kimi is a module: call look with {\"place\":{\"module\":\"Kimi\"}}")]
+    public async Task TheLibraryHasOneAnswerWithAProjectOrWithout(string asked, string said)
+    {
+        this.Write("Shop/Shop.kimiproj", $"OutputKind=\"Library\" Targets={{\"{TargetProfile.Windows.Target}\" \"{TargetProfile.Linux.Target}\"}}");
+        Directory.CreateDirectory(this.At("Empty"));
+        await using var client = new McpTestClient(this.At("Empty"));
+        var (json, text) = await client.LookAsync(JsonElement.Parse(asked));
+        var (known, whole) = await client.LookAsync(JsonElement.Parse(asked.Insert(1, "\"project\":\"../Shop\",")));
+        Assert.Contains(said, text, StringComparison.Ordinal);
+        if (json.TryGetProperty("failure", out _))
+        {
+            var number = known.GetProperty("message").GetString()!.Split(' ')[1];
+            Assert.Equal("The library gives no single place that can be shown.", json.GetProperty("message").GetString());
+            Assert.Equal(known.GetProperty("place").GetRawText().Replace($"In state {number} ", string.Empty, StringComparison.Ordinal), json.GetProperty("place").GetRawText());
+            Assert.False(json.TryGetProperty("answer", out _));
+            return;
+        }
+
+        Assert.Equal(Library(whole), Library(text));
+        Assert.Equal(JsonElement.Parse(asked).TryGetProperty("target", out var target) ? target.GetString() : TargetProfile.Host!.Target, json.GetProperty("target").GetString());
+    }
+
+    // The request for the rest is of no state, so it is answered also where a project has come in between.
+    [Fact]
+    public async Task TheLibraryGoesOnWithoutAState()
+    {
+        Directory.CreateDirectory(this.At("Empty"));
+        await using var client = new McpTestClient(this.At("Empty"));
+        var (first, _) = await client.LookAsync(new { place = new { module = "Kimi" }, detail = "full", target = TargetProfile.Windows.Target });
+        var next = first.GetProperty("part").GetProperty("next");
+        Assert.Equal(["target", "place", "want", "detail", "start"], next.EnumerateObject().Select(static x => x.Name));
+        var parts = await Parts(client, first);
+        Assert.Equal(first.GetProperty("outline").GetProperty("count").GetInt32(), parts.Sum(static x => x.GetProperty("outline").GetProperty("items").GetArrayLength()));
+        this.Write("Empty/App.kimiproj", $"Targets={{\"{TargetProfile.Windows.Target}\"}}");
+        var (known, _) = await client.LookAsync(next);
+        Assert.Equal(1, known.GetProperty("answer").GetInt32());
+        Assert.All(Entries(known).Zip(Entries(parts[1])), static x => Assert.Equal(x.Second, x.First)); // A head of another length leaves room for another number of them.
+
+        static IEnumerable<string> Entries(JsonElement part) => part.GetProperty("outline").GetProperty("items").EnumerateArray().Select(static x => x.GetRawText());
+    }
+
+    // Only where no project is: where several are, or one that cannot be read or is not there, a project is meant; so is one where the name does not say that it is the library's, but
+    // then the failure gives the request that does. A lone source is no project before it is named.
+    [Theory]
+    [InlineData("A.kimiproj,B.kimiproj", """{"place":{"module":"Kimi"}}""", "SeveralProjects")]
+    [InlineData("A.kimisln,B.kimisln", """{"place":{"module":"Kimi"}}""", "NoProject")]
+    [InlineData("A.kimisln", """{"place":{"module":"Kimi"}}""", "NoProject")]
+    [InlineData("", """{"place":{"module":"Kimi"},"project":"App.kimiproj"}""", "NoProject")]
+    [InlineData("", """{"place":{"module":"Kimi"},"at":"0123456789ab"}""", "NoProject")]
+    [InlineData("", """{"place":{"module":"Kimi"},"target":"nix"}""", "UnknownTarget")]
+    [InlineData("", """{"place":{"module":"Geometry"}}""", "NoProject")]
+    [InlineData("", """{"place":{"declaration":"Shop.Order"}}""", "NoProject")]
+    [InlineData("", """{"place":{"document":"main.kimi","declaration":"Array"}}""", "NoProject")]
+    [InlineData("", """{"name":"append"}""", "NoProject", """{"place":{"module":"Kimi"},"want":"outline","name":"append"}""")]
+    [InlineData("", """{"want":"tests","name":"append"}""", "NoProject")]
+    [InlineData("app/App.kimiproj", """{"place":{"module":"Kimi"}}""", null)]
+    [InlineData("app/App.kimiproj", """{"name":"append"}""", "NoProject")]
+    [InlineData("", """{"place":{"declaration":"Array.append"}}""", "NoProject", """{"place":{"declaration":"Kimi.Array.append"}}""")]
+    [InlineData("A.kimiproj,B.kimiproj", """{"place":{"declaration":"Array.append"}}""", "SeveralProjects")]
+    [InlineData("main.kimi", """{"place":{"declaration":"Array.append"}}""", "NoProject", """{"place":{"declaration":"Kimi.Array.append"}}""")]
+    [InlineData("main.kimi", """{"place":{"module":"Kimi"}}""", null)]
+    [InlineData("main.kimi", """{"place":{"module":"Kimi"},"project":"main.kimi"}""", null)]
+    public async Task OnlyTheLibraryNeedsNoProject(string files, string asked, string? reason, string? next = null)
+    {
+        Directory.CreateDirectory(this.At("Empty"));
+        Array.ForEach(files.Split(',', StringSplitOptions.RemoveEmptyEntries), x => this.Write("Empty/" + x, x.EndsWith("sln", StringComparison.Ordinal) ? "Projects={" : string.Empty));
+        await using var client = new McpTestClient(this.At("Empty"));
+        var (json, text) = await client.LookAsync(JsonElement.Parse(asked));
+        Assert.Equal(reason, json.TryGetProperty("reason", out var why) ? why.GetString() : null);
+        Assert.Equal(reason is null && !asked.Contains("project", StringComparison.Ordinal), json.TryGetProperty("noProjectIn", out _));
+        Assert.Equal(next, json.TryGetProperty("next", out var offered) ? offered.GetRawText() : null);
+        if (next is not null)
+        {
+            Assert.EndsWith($"\nInstead call look with {next}\n", text, StringComparison.Ordinal);
+            Assert.Contains("Kimi.Array.append", (await client.LookAsync(offered)).Text, StringComparison.Ordinal);
+        }
+
+        if (reason == "UnknownTarget")
+        {
+            Assert.Contains($"This compiler has no target \"nix\"; names are compared with their case.\nNothing is shown.\nIts targets: {string.Join(", ", TargetProfile.Rows.Select(static x => x.Target))}.\n", text, StringComparison.Ordinal);
+        }
+    }
+
     // Where the project does not load or its configuration is refused, what try says of it is the whole answer; where only the target cannot be selected, the text is told.
     [Theory]
     [InlineData("Targets={", "ProjectNotLoaded", "the project does not load in this state")]
@@ -765,10 +881,10 @@ public sealed partial class McpLookTest : IDisposable
             $$$"""
             GUIDE AND SPEC of kimi {{{Workspace.Version}}}. GUIDE is an introduction and holds no rule; where it and SPEC differ, SPEC holds.
             For a section call look with {"want":"guide","section":"7.5"}, SPEC's by its number, or {"want":"guide","section":"GUIDE 4"}.
-            This compiler does not hold the other documents that they name: IMPL, which has chapters 20 and 21 and Appendix A, LIBRARY, STATUS and STYLE. What the library offers look shows, for a project, with {"place":{"module":"Kimi"}}.
+            This compiler does not hold the other documents that they name: IMPL, which has chapters 20 and 21 and Appendix A, LIBRARY, STATUS and STYLE. What the library offers, look shows with {"place":{"module":"Kimi"}}.
 
-            SECTIONS (36):
-            GUIDE Kimigayo Coding Guide (10 inside)
+            SECTIONS ({{{Guide.Contents.Count}}}):
+            GUIDE Kimigayo Coding Guide ({{{GuideTest.Chapters.Count}}} inside)
             GUIDE 1 Source and programs
 
             """.ReplaceLineEndings("\n"),
@@ -778,7 +894,7 @@ public sealed partial class McpLookTest : IDisposable
         (_, text) = await client.LookAsync(new { want = "guide", section = "GUIDE 4" });
         Assert.Matches($"^GUIDE 4 Functions and control flow, of kimi {Regex.Escape(Workspace.Version)}\\. Where GUIDE and SPEC differ, SPEC holds\\.\nThis compiler does not hold .*\n\n\\d+ lines:\n## 4\\. Functions and control flow\n", text);
         (json, text) = await client.LookAsync(new { section = "20.2.1" });
-        Assert.StartsWith($"\"20.2.1\" means no single section of GUIDE and SPEC, of kimi {Workspace.Version}.\nThis compiler does not hold the other documents that they name: IMPL, which has chapters 20 and 21 and Appendix A, LIBRARY, STATUS and STYLE. What the library offers look shows, for a project, with {{\"place\":{{\"module\":\"Kimi\"}}}}.\n\nSECTIONS that may be meant (", text, StringComparison.Ordinal);
+        Assert.StartsWith($"\"20.2.1\" means no single section of GUIDE and SPEC, of kimi {Workspace.Version}.\nThis compiler does not hold the other documents that they name: IMPL, which has chapters 20 and 21 and Appendix A, LIBRARY, STATUS and STYLE. What the library offers, look shows with {{\"place\":{{\"module\":\"Kimi\"}}}}.\n\nSECTIONS that may be meant (", text, StringComparison.Ordinal);
         Assert.False(json.TryGetProperty("section", out _));
         (_, text) = await client.LookAsync(new { section = "## 19.4. Excluded syntax" });
         Assert.StartsWith("SPEC 19.4 Excluded syntax, ", text, StringComparison.Ordinal);
@@ -822,6 +938,9 @@ public sealed partial class McpLookTest : IDisposable
 
         return parts;
     }
+
+    // What an answer says of the library, without the request for its rest, which names a state where there is one.
+    private static string Library(string text) => text[Regex.Match(text, "\n\n(?:OUTLINE|TEXT)").Index..];
 
     // Below the lines that every first answer begins with.
     private static string Below(string text) => text.Split(" to compare with.\n\n", 2)[1];

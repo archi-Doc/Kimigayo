@@ -66,8 +66,30 @@ internal sealed class InputEntry
     /// <summary>Gets or sets a value indicating whether a watched-file event marked the input, so retained disk data is not reused.</summary>
     public bool Watched { get; set; }
 
+    /// <summary>Gets or sets the text of an open document's file as a run last read it; null where no file is there or its bytes are not UTF-8.</summary>
+    public string? File { get; set; }
+
+    /// <summary>Gets or sets the text in which an open document and its file were last the same: one object with <see cref="File"/> until the file is found otherwise.</summary>
+    public string? Agreed { get; set; }
+
     /// <summary>Gets the items that recorded this input.</summary>
     public List<DerivedItem> Dependents { get; } = [];
+
+    /// <summary>Takes an open document's text as <see cref="Agreed"/> where it is that of the file as it is known. Where the document has the agreed text still, nobody typed in it, and a
+    /// file that is otherwise was written by somebody else. What happens between two looks of a run is not known: a text that was opened, saved or read again since the last one was
+    /// never agreed on. Until the two are the same again, one that was saved or read again stands, typed on, as if its file had been written, too, and a saved one, taken back, as if
+    /// nobody had typed; and each of the three, its file moved or written then, as if it had been typed in.</summary>
+    /// <param name="open">The document's text; null where it is not known.</param>
+    /// <returns>The agreed text, or null where the two never were the same.</returns>
+    public string? Agree(string? open)
+    {
+        if (!ReferenceEquals(this.File, this.Agreed) && SourceContent.SameLines(open, this.File))
+        {
+            this.File = this.Agreed = open;
+        }
+
+        return this.Agreed;
+    }
 }
 
 /// <summary>A committed view of the store that the worker reads (SPEC 23.4); its collections are never changed after it is taken.</summary>
@@ -178,6 +200,11 @@ internal sealed class InputStore
                     invalidated.Add(item);
                 }
             }
+        }
+
+        if (!state.Overlay)
+        {
+            entry.File = entry.Agreed = null; // No document is open there any more.
         }
 
         entry.State = state;

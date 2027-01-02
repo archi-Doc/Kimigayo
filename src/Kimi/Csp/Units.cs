@@ -25,6 +25,9 @@ internal enum UnitKind : byte
 /// <param name="Target">The target, or empty when none could be selected.</param>
 internal readonly record struct UnitKey(SourceIdentity Owner, UnitKind Kind, string Target) : IComparable<UnitKey>
 {
+    /// <summary>Gets the mode of its check.</summary>
+    public CheckMode Mode => this.Kind == UnitKind.Test ? CheckMode.Test : CheckMode.Product;
+
     /// <inheritdoc/>
     public int CompareTo(UnitKey other)
     {
@@ -86,6 +89,9 @@ internal sealed class UnitResult : DerivedItem
     /// <summary>Gets the unit key.</summary>
     public required UnitKey Key { get; init; }
 
+    /// <summary>Gets a value indicating whether the check had the <c>Debug</c> setting.</summary>
+    public required bool Debug { get; init; }
+
     /// <summary>Gets the check output.</summary>
     public required CheckOutput Output { get; init; }
 
@@ -94,4 +100,8 @@ internal sealed class UnitResult : DerivedItem
 
     /// <summary>Gets the window's form of the result, which <see cref="CheckStart.Place"/> made; the window alone reads it.</summary>
     public required object View { get; init; }
+
+    /// <summary>Gets the adopted result as a <see cref="Session"/> has results, made when it is first asked for. It leaves out the editors' index, which a client's state would keep.</summary>
+    public CheckedUnit Checked
+        => field ??= new(this.Key.Target, this.Key.Mode, this.Debug, this.Output with { Hover = null, HoverFault = null }, this.Inputs.ToDictionary(static x => x.Key, x => this.Snapshot.States.GetValueOrDefault(x.Key)));
 }

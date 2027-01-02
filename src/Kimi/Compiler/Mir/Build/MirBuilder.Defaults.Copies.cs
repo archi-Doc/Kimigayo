@@ -76,6 +76,11 @@ internal sealed partial class MirBuilder
 
                 this.compositions.Add(inner, composed);
             }
+
+            if (this.Instance(block.Terminator.Callee.Solved, subst) is var solved && solved != TyCtxt.Formation.Formed)
+            {
+                return solved;
+            }
         }
 
         foreach (ref readonly var entry in template.Statics)
@@ -270,7 +275,7 @@ internal sealed partial class MirBuilder
             };
             if (callee.Kind == MirCalleeKind.Value)
             {
-                callee = callee with { Arg = FoldOperand(MirOperand.Const(callee.Arg)).Arg }; // Its signature, a constant (C8).
+                callee = callee with { Arg = FoldOperand(MirOperand.Const(callee.Arg)).Arg, Solved = this.FoldType(callee.Solved, subst) }; // Its signature, a constant (C8).
             }
 
             var copied = terminator with
