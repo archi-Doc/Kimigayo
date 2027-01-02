@@ -233,7 +233,8 @@ public sealed partial class MirBorrowsTest
                 $"func call<T is Viewer>(t: ref/T) -> i32\n    var z: Array<i32> = [1]\n    {body}\npublic func main() => ()\n"));
 
     // SPEC 15.2.3 (PLAN G4459; `k-owner/guard/rv6/q/own-d-i`): the Origins of an Owned View are `static`, so where a premise says it of every View, a call reads those of `T.View{x}` as `static` and not by
-    // its parts, T and x: a number of the list is not told where a static one is asked, whatever is said of the Closure's body, which is refused today for want of the same premise.
+    // its parts, T and x: a number of the list is not told where a static one is asked, whatever is said of the Closure's body. A body reads
+    // them so too where a region stands in the View, a `var` that holds the number: there the caller alone refuses. At a fixed Origin it does not yet (PLAN G4474).
     [Theory]
     [InlineData("", "    T.View{_} is Owned\n", "let f = func [t] (x: ref/i32) => Ear.init(none(t.view(x)), func [] (y) => y)\n    let e = f(z[0]@ref)\n    return e.tell(z[0]@ref)@follow", "UnprovenOriginRelation_Kd y; UnsatisfiedOriginRelation_Kd e")]
     [InlineData("", "    T.View{_} is Owned\n", "let f = func [t] (x: ref/i32) => Ear.init(none(t.view(x)), func [] (y) => y)\n    return ask(z[0]@ref, f@ref)@follow", "UnprovenOriginRelation_Kd y; UnprovenConstraint_Kd f@ref")]
@@ -241,6 +242,9 @@ public sealed partial class MirBorrowsTest
     [InlineData(" is Owned", "", "let f = func [t] (x: ref/i32) => Ear.init(none(t.view(x)), func [] (y) => y)\n    return ask(z[0]@ref, f@ref)@follow", "UnprovenOriginRelation_Kd y; UnprovenConstraint_Kd f@ref")]
     [InlineData("", "    T.View{_} is Owned\n", "let e = Ear.init(none(t.view(z[0]@ref)), func [] (y) => y)\n    return e.tell(z[0]@ref)@follow", "UnsatisfiedOriginRelation_Kd e")]
     [InlineData("", "    T.View{_} is Owned\n", "let e = Ear.init(none(t.view(z[0]@ref)), func [] (y) => y)\n    return e.tell(low)@follow", "")]
+    [InlineData("", "    T.View{_} is Owned\n", "let f = func [t] (x: ref/i32)\n        var w = x\n        return Ear.init(none(t.view(w)), func [] (y) => y)\n    let e = f(z[0]@ref)\n    return e.tell(z[0]@ref)@follow", "UnsatisfiedOriginRelation_Kd e")]
+    [InlineData("", "    T.View{_} is Owned\n", "let f = func [t] (x: ref/i32)\n        var w = x\n        return Ear.init(none(t.view(w)), func [] (y) => y)\n    return ask(z[0]@ref, f@ref)@follow", "UnprovenConstraint_Kd f@ref")]
+    [InlineData("", "    T.View{_} is Owned\n", "var w = z[0]@ref\n    let r: Option<ref{static}/i32> = none(t.view(w))\n    z = [2]\n    return match r\n        .Some(let n) => n@follow\n        .None => 0", "")]
     public void AnOwnedViewsOriginsAreStaticWhereACallReadsThem(string bound, string premise, string body, string records)
         => Assert.Equal(
             records,
