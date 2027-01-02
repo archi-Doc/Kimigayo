@@ -1,6 +1,5 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-using System.Text;
 using Kimi.Compiler;
 using Kimi.Compiler.Parsing;
 
@@ -16,72 +15,53 @@ internal sealed partial class HoverBuilder
     private HoverInfo? Call(InvocationKoto syntax)
     {
         HoverInfo info;
-        List<EffectEvidence>? evidence = null;
-        StringBuilder? text = null;
+        List<EffectEvidence> evidence;
+        (string Role, string Of, bool IsConfined) asked;
         if (query.CallOf(syntax) is { } call)
         {
             var presented = query.Library.PresentedTarget(call.Target).Declaration;
             var original = presented is FunctionKoto specialized && query.SpecializationOriginal(specialized) is { } originalFunction
                 ? originalFunction : presented;
-            info = new([this.Declaration(original)], this.CallUse(call, syntax), TypeIdentity: this.CallIdentity(call));
+            info = new([this.Declaration(original)], Call: this.Selected(call, syntax), TypeIdentity: this.CallIdentity(call));
             if (call.Kind == CalleeKind.Virtual && query.TryGetObjectErasure(syntax, out var erasure))
             {
                 info = info with { TypeIdentity = new("erased receiver", [info.TypeIdentity!, this.TypeIdentity(erasure.Source), this.TypeIdentity(erasure.Target), this.BinderIdentity(erasure.Entry)]) };
             }
 
-            if (original is FunctionKoto requirement && (requirement.IsRequirement || requirement.IsVirtual))
+            if (original is not FunctionKoto requirement || (!requirement.IsRequirement && !requirement.IsVirtual))
             {
-                evidence = [];
-                text = new();
-                var available = query.AvailableEffectBounds(requirement, call.ConformingType, query.ConstraintScope(syntax), evidence, call.RequirementContract);
-                text.Append("Call: ").AppendLine(CallSpelling(syntax));
-                text.Append(requirement.IsVirtual ? "Public slot: " : "Requirement: ").Append(this.Owner(requirement)).Append('.').AppendLine(requirement.Name);
-                WriteBounds(text, available);
+                return info;
             }
+
+            var available = query.AvailableEffectBounds(requirement, call.ConformingType, query.ConstraintScope(syntax), evidence = [], call.RequirementContract);
+            asked = (requirement.IsVirtual ? "Public slot" : "Requirement", this.Owner(requirement) + "." + requirement.Name, available);
         }
         else if (query.ValueCallOf(syntax) is { } virtualItem &&
             query.CallableCore(virtualItem.CalleeType) is { Kind: BoundTypeKind.FunctionItem, Symbol.Declaration: FunctionKoto { IsVirtual: true } originalSlot } itemType)
         {
             info = new(
                 [this.Declaration(originalSlot)],
-                "Result: " + this.TypeName(virtualItem.ReturnType) + "\n" + this.VirtualItemDetails(itemType, originalSlot),
+                Call: this.VirtualItem(virtualItem.ReturnType, itemType, originalSlot),
                 TypeIdentity: new("virtual Item call", [this.TypeIdentity(itemType), this.TypeIdentity(virtualItem.Signature)]));
-            evidence = [];
-            text = new();
-            var available = query.AvailableEffectBounds(originalSlot, null, query.ConstraintScope(syntax), evidence);
-            text.Append("Call: ").AppendLine(CallSpelling(syntax));
-            text.Append("Public slot: ").AppendLine(this.Qualified(originalSlot));
-            WriteBounds(text, available);
+            asked = ("Public slot", this.Qualified(originalSlot), query.AvailableEffectBounds(originalSlot, null, query.ConstraintScope(syntax), evidence = []));
         }
         else if (query.ValueCallOf(syntax) is { } valueCall)
         {
             info = new(
                 [new("Call contract", string.Empty, this.TypeName(valueCall.DeclaredSignature), [], [])],
                 TypeIdentity: new("value call;" + valueCall.ReceiverKind, [this.TypeIdentity(valueCall.Signature), this.TypeIdentity(valueCall.CalleeType)]));
-            if (query.CallableCore(valueCall.CalleeType) is { } type && type.IsAbstract)
+            if (query.CallableCore(valueCall.CalleeType) is not { IsAbstract: true } type)
             {
-                evidence = [];
-                text = new();
-                var available = query.AvailableCallableEffects(type, valueCall.DeclaredSignature, valueCall.ReceiverKind, query.ConstraintScope(syntax), evidence);
-                text.Append("Call: ").AppendLine(CallSpelling(syntax));
-                text.Append("Callable: ").Append(this.TypeName(type)).Append(" is Callable<");
-                if (valueCall.ReceiverKind != SemanticsKind.Ref)
-                {
-                    text.Append(valueCall.ReceiverKind == SemanticsKind.Uniq ? "uniq, " : "owner, ");
-                }
-
-                text.Append(this.TypeName(valueCall.DeclaredSignature)).AppendLine(">");
-                WriteBounds(text, available == ConstraintProof.Proven);
+                return info;
             }
+
+            var available = query.AvailableCallableEffects(type, valueCall.DeclaredSignature, valueCall.ReceiverKind, query.ConstraintScope(syntax), evidence = []);
+            var receiver = valueCall.ReceiverKind switch { SemanticsKind.Ref => string.Empty, SemanticsKind.Uniq => "uniq, ", _ => "owner, " };
+            asked = ("Callable", this.TypeName(type) + " is Callable<" + receiver + this.TypeName(valueCall.DeclaredSignature) + ">", available == ConstraintProof.Proven);
         }
         else
         {
             return null;
-        }
-
-        if (text is null || evidence is null)
-        {
-            return info;
         }
 
         // Arrival and hash-table enumeration do not determine provenance order. Keep distinct premises even when their text matches.
@@ -103,6 +83,7 @@ internal sealed partial class HoverBuilder
             return order;
         });
         var keys = new List<HoverKey>(evidence.Count + 1) { info.TypeIdentity! };
+        var grounds = new List<HoverEvidence>(evidence.Count);
         EffectEvidence? previous = null;
         foreach (var item in evidence)
         {
@@ -112,47 +93,36 @@ internal sealed partial class HoverBuilder
             }
 
             previous = item;
-            var declaring = (Koto?)query.DeclaringContract(item.Bound) ?? item.Context;
-            text.Append("Declared by: ").AppendLine(this.Qualified(declaring));
-            if (item is { Premise: null, Clause: null })
-            {
-                // A virtual slot's public guarantee (AvailableEffectBounds), the one evidence without a premise or a clause: its Context
-                // is the slot. A premise's evidence names its declaration, which may be a virtual function too.
-                text.Append("Public guarantee: ").Append(this.Qualified(item.Context)).Append(" effect ").AppendLine(Constants.ConfinedKeyword);
-            }
-            else
-            {
-                text.Append("Premise: ");
-                if (item.Clause is IsKoto clause && item.Premise?.Kind == ConstraintKind.Callable)
-                {
-                    text.Append(clause.Left).Append(" is ").Append(clause.Right);
-                }
-                else if (item.Premise is { Subject: { } subject, Contract: { } contract })
-                {
-                    text.Append(this.TypeName(subject)).Append(" is ").Append(contract.Type is { } applied ? this.TypeName(applied) : this.Qualified(contract.Declaration));
-                }
-                else
-                {
-                    text.Append(this.TypeName(item.Conforming!)).Append(" is ").Append(this.Qualified(item.Contract!.Declaration));
-                }
-
-                text.Append(" effect ").Append(Constants.ConfinedKeyword).Append(" (in ").Append(this.Qualified(item.Context)).AppendLine(")");
-            }
-
+            grounds.Add(this.Ground(item));
             keys.Add(new(
                 "effect",
                 [this.BinderIdentity(item.Bound), this.BinderIdentity(item.Context), this.BinderIdentity(item.Clause),
                 this.ConstraintIdentity(item.Premise), this.TypeIdentity(item.Conforming), this.SymbolIdentity(item.Contract)]));
         }
 
-        var effects = text.ToString().TrimEnd();
-        info = info with { Effects = effects, TypeIdentity = new("effect evidence", keys.ToArray()) };
+        var bound = new HoverBound(CallSpelling(syntax), asked.Role, asked.Of, asked.IsConfined, grounds.ToArray());
+        info = info with { Bound = bound, TypeIdentity = new("effect evidence", keys.ToArray()) };
         if (syntax.CodeContext.SourceDocument is { } source && SourceIdentity.TryFromPath(source.Path, out var identity))
         {
-            this.legacyEffects.Add(new(identity, source.GetSourceRange(syntax.Span), effects));
+            this.legacyEffects.Add(new(identity, source.GetSourceRange(syntax.Span), bound.Text));
         }
 
         return info;
+    }
+
+    private HoverEvidence Ground(EffectEvidence item)
+    {
+        // A virtual slot's public guarantee (AvailableEffectBounds) is the one evidence without a premise or a clause: its Context is the
+        // slot. A premise's evidence names its declaration, which may be a virtual function too.
+        var premise = item switch
+        {
+            { Premise: null, Clause: null } => null,
+            { Clause: IsKoto clause, Premise.Kind: ConstraintKind.Callable } => $"{clause.Left} is {clause.Right}",
+            { Premise: { Subject: { } subject, Contract: { } contract } } => this.TypeName(subject) + " is " + (contract.Type is { } applied ? this.TypeName(applied) : this.Qualified(contract.Declaration)),
+            _ => this.TypeName(item.Conforming!) + " is " + this.Qualified(item.Contract!.Declaration),
+        };
+        var place = item.Bound.CodeContext.SourceDocument is { } source ? this.Origin(item.Bound.CodeContext.SourceModule, source, item.Bound.Span) : null;
+        return new(this.Qualified((Koto?)query.DeclaringContract(item.Bound) ?? item.Context), premise, this.Qualified(item.Context), place);
     }
 
     private static int CompareLocation(Koto a, Koto b)
@@ -182,9 +152,6 @@ internal sealed partial class HoverBuilder
         var name = query.SymbolOf(declaration)?.Name ?? "the enclosing declaration";
         return owner.Length == 0 ? name : owner + "." + name;
     }
-
-    private static void WriteBounds(StringBuilder text, bool confined)
-        => text.AppendLine(confined ? "Available bound: confined" : "Available bound: none");
 
     private HoverKey ConstraintIdentity(BoundConstraint? fact)
     {

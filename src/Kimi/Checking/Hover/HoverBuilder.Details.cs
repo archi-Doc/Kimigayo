@@ -49,7 +49,11 @@ internal sealed partial class HoverBuilder
             Accessor(property.Setter);
         }
 
-        this.AppendAssociatedInference(declaration, parts, null);
+        foreach (var evidence in this.Inferred(declaration))
+        {
+            parts.Add(new("inferred-associated", [this.SymbolIdentity(evidence.Identity.Symbol), this.SymbolIdentity(evidence.Identity.Contract), this.TypeIdentity(evidence.Type), this.BinderIdentity(evidence.Source)]));
+        }
+
         return new("declaration", parts.ToArray());
 
         void Accessor(BoundAccessor accessor)
@@ -60,21 +64,18 @@ internal sealed partial class HoverBuilder
         }
     }
 
-    private string? DeclarationDetails(Koto declaration)
+    private HoverDetails? Details(Koto declaration)
     {
-        var details = this.OrdinaryDeclarationDetails(declaration);
-        var inferred = new StringBuilder(details);
-        this.AppendAssociatedInference(declaration, null, inferred);
-        return inferred.Length == 0 ? null : inferred.ToString();
+        var function = declaration as FunctionKoto;
+        var note = this.Note(declaration);
+        var slot = function is { IsVirtual: true } or { IsOverride: true } ? this.Slot(function) : null;
+        var result = function is { ReturnType: null, IsConstructor: false, IsDestructor: false } && query.SymbolOf(function)?.Type is { } type ? this.TypeName(type) : null;
+        var inferred = this.Inferred(declaration).Select(x => new HoverInference(this.TypeName(x.Identity.Contract.Type!), x.Identity.Symbol.Name, this.TypeName(x.Type), x.Source.Name)).ToArray();
+        return note is null && slot is null && result is null && inferred.Length == 0 ? null : new(note, slot, result, inferred);
     }
 
-    private string? OrdinaryDeclarationDetails(Koto declaration)
+    private string? Note(Koto declaration)
     {
-        if (declaration is FunctionKoto virtualFunction && (virtualFunction.IsVirtual || virtualFunction.IsOverride))
-        {
-            return this.VirtualDeclarationDetails(virtualFunction);
-        }
-
         if (declaration is PropertyKoto property && query.SymbolOf(property)?.Property is { IsVerified: true } contract)
         {
             var text = new StringBuilder("Type: ").Append(this.TypeName(contract.Type!));
@@ -124,11 +125,6 @@ internal sealed partial class HoverBuilder
             }
         }
 
-        if (declaration is FunctionKoto { ReturnType: null, IsConstructor: false, IsDestructor: false } && query.SymbolOf(declaration)?.Type is { } type)
-        {
-            return "Implicit result: " + this.TypeName(type);
-        }
-
         if (declaration is GenericParameterKoto parameter)
         {
             var clauses = parameter.DeclarationConstraints;
@@ -147,7 +143,8 @@ internal sealed partial class HoverBuilder
         return null;
     }
 
-    private void AppendAssociatedInference(Koto declaration, List<HoverKey>? identities, StringBuilder? text)
+    // The associated Types that the inference of a struct or enum gave, each once, or those that one function's declared result gave.
+    private IReadOnlyList<BoundAssociatedTypeEvidence> Inferred(Koto declaration)
     {
         var owner = declaration;
         while (owner is not null && owner is not (StructKoto or EnumKoto))
@@ -157,10 +154,11 @@ internal sealed partial class HoverBuilder
 
         if (owner is null || query.SymbolOf(owner) is not { } symbol || query.Conformances(symbol) is not { } conformances)
         {
-            return;
+            return [];
         }
 
-        var seen = new HashSet<(BoundRequirement Identity, FunctionKoto Source)>();
+        List<BoundAssociatedTypeEvidence>? found = null;
+        HashSet<(BoundRequirement Identity, FunctionKoto Source)>? seen = null;
         for (var c = 0; c < conformances.Count; c++)
         {
             foreach (var path in conformances[c].PathStorage)
@@ -172,24 +170,14 @@ internal sealed partial class HoverBuilder
 
                 foreach (var evidence in path.InferenceStorage)
                 {
-                    if ((!ReferenceEquals(owner, declaration) && !ReferenceEquals(evidence.Source, declaration)) || !seen.Add((evidence.Identity, evidence.Source)))
+                    if ((ReferenceEquals(owner, declaration) || ReferenceEquals(evidence.Source, declaration)) && (seen ??= []).Add((evidence.Identity, evidence.Source)))
                     {
-                        continue;
-                    }
-
-                    identities?.Add(new("inferred-associated", [this.SymbolIdentity(evidence.Identity.Symbol), this.SymbolIdentity(evidence.Identity.Contract), this.TypeIdentity(evidence.Type), this.BinderIdentity(evidence.Source)]));
-                    if (text is not null)
-                    {
-                        if (text.Length != 0)
-                        {
-                            text.AppendLine();
-                        }
-
-                        text.Append("Inferred associate ").Append(this.TypeName(evidence.Identity.Contract.Type!)).Append('.').Append(evidence.Identity.Symbol.Name)
-                            .Append(" is ").Append(this.TypeName(evidence.Type)).Append("; source: ").Append(evidence.Source.Name).Append(" declared result");
+                        (found ??= []).Add(evidence);
                     }
                 }
             }
         }
+
+        return found ?? (IReadOnlyList<BoundAssociatedTypeEvidence>)[];
     }
 }

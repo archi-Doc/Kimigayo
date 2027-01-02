@@ -160,16 +160,9 @@ public static partial class Parser
 
         functionKoto.SetOriginHeader(originHeader);
         RestHeader(ref reader, originHeader, list.Lost);
-        if (form == FunctionForm.Expression)
+        if (form == FunctionForm.Expression && methodName.Length != 0)
         {
-            if (methodName.Length != 0)
-            {
-                reader.Unexpected(SyntaxForm.FunctionExpressionName, methodToken.Span);
-            }
-        }
-        else
-        {
-            reader.Hover(functionKoto, methodToken.Span);
+            reader.Unexpected(SyntaxForm.FunctionExpressionName, methodToken.Span);
         }
 
         if (form == FunctionForm.Constructor)
