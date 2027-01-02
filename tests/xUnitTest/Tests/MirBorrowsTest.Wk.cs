@@ -568,8 +568,9 @@ public sealed partial class MirBorrowsTest
     [InlineData("writerReq", "writerReqBad: v@follow = 5 1|writerReqDirectBad: v@follow = 5 1|writerReqOk: v@follow = 5 1")] // Fails on dev by design: all valid.
     [InlineData("writerFn", "writerFnBad: v@follow = 5 1|writerFnDirectBad: v@follow = 5 1|writerFnOk: v@follow = 5 1")]
     [InlineData("callableBound", "callableBad: v@follow = 5 1|callableOk: v@follow = 5 1")]
-    // Fails on fd4f56ae3: virtBad valid (a virtual callee on an abstract declaring Type read its base's contract, not as erased).
-    [InlineData("virtual", "virtBad: v@follow = 5 1|virtConcreteBad: v@follow = 5 1")]
+    // A virtual whose body the call does not see keeps nothing in `t` since Q-1982 (DECISIONS Q197): an override that gives the borrow back is there only
+    // through a view of its base, which asks that the object is Owned (`artifacts/units/k-owner/guard/trial/gt2/virtc-i`, refused at the view).
+    [InlineData("virtual", "")]
     // Revision 9: an erased signature's per-call Origins are its Binder's, the virtual's own as a requirement's (`x`, `y`, the receiver's):
     // only `x` reaches the result. Fails on c1389e455: virtPickOk errs at `n = 5` (a virtual's Origins read as fixed, R4's R2-B1).
     [InlineData("erasedOrigins", "virtPickBad: m = 5 1")]

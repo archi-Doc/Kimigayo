@@ -366,6 +366,7 @@ public partial class KimiLibraryShapeTest
             // Memos the reads after a Bind (MIR's, at Analyze) fill too (PLAN G949 S1-1, ruling 199 w1 (ii)): a row is a function of its key,
             // whose Types are interned and whose declarations are frozen, so a later step adds rows and never changes or drops one (an edit's
             // ResetViews drops only TyCtxt's view memos, which a later read forms again, equal).
+            ["Binding.typePositions"] = Rule.Memo, // A Type's positions by its id (Binding.Positions.cs), formed when they are asked for: a function of the interned Type at one positionsVersion. Q-1982 asks for those of a library Contract's parameters (Addable<S>) too.
             ["Binding.instances"] = Rule.Memo, // An ADT's storage at a Type (n9): Fields and parts a function of the Type; Version the run's currency.
             ["Binding.types.instances"] = Rule.Memo, // Whether a definition instantiates: a function of its scope chain.
             ["Binding.types.chains"] = Rule.Memo, // A definition's chain of enclosing declarations (TyCtxt.Chain, R7-M153): a function of its scope chain.

@@ -335,6 +335,7 @@ public class ArchitectureRulesTest
         "Binding.ContractAgreement.cs:ReadsTypeHead=1 sufficient", // O-639 (e) A1b: one object is One without the Type head
         "Binding.ContractAgreement.cs:ValidateAssociatedOverlapAgreement=1 key", // Q-1666: the receivers of two premises of one bucket, whose key erases their Origins: another application is another subject
         "Binding.ContractAgreement.cs:ReferencesRelate=1 sufficient", // O-639 (e) A1b: a pair that reads no Type head is One or Apart by its forms
+        "Binding.ContractFlow.cs:AbstractNames=1 unchanged", // Q-1982: a projection against its form in the view (InView); one that no premise answers keeps its own names
         "Binding.ContractMatching.cs:ProveSpecification=1 declared",
         "Binding.ContractRelations.cs:OweInput=1 sufficient",
         "Binding.ContractSolver.Rows.cs:IndexNormalized=1 key", // Q-1666: a leaf row whose subject the view reads as it is written is filed already
@@ -481,7 +482,7 @@ public class ArchitectureRulesTest
         "Binding.Retention.Sources.cs:CaseFits=1 key",
         "Binding.Retention.Sources.cs:Fits=1 declared",
         "Binding.Retention.Storage.cs:CalleeForm=2 unchanged",
-        "Binding.Retention.Storage.cs:CalleeFormsOf=3 sufficient", // One Type already; else each place of the two images is related. Q-1666: a Type that the contract states itself is no supplied name.
+        "Binding.Retention.Storage.cs:CalleeFormsOf=2 sufficient", // One Type already; else each place of the two images is related.
         "Binding.Retention.Storage.cs:KnownPart=1 declared", // PLAN G3394: the paths that a use leaves agree on one formed binding, as InheritedBindingSource; bindings one only in a view give none, and the contract is limited.
         "Binding.Retention.Storage.cs:StorageWalk=1 key",
         "Binding.Retention.cs:ConformanceArguments=1 sufficient", // Q-1720: an abstract part agrees as written; any other form of it is left to the judge
@@ -545,7 +546,7 @@ public class ArchitectureRulesTest
         "StructuralCompletion.cs:Evaluate=1 kind",
         "TyCtxt.Comparison.cs:OperatorCompares=1 kind",
         "TyCtxt.Comparison.cs:OperatorTableRuns=2 kind",
-        "TyCtxt.ContractFlow.cs:AddRunning=1 key", // PLAN G3008: a stated requirement is told by its symbol and its Self as written; under an identity premise by its symbol alone.
+        "TyCtxt.ContractFlow.cs:HandedBy=1 sufficient", // SPEC 15.6.4, 16.3: the declaring Type as written assumes what its own `drop` does; any other form of it hands the `drop`
         "TyCtxt.Formatting.cs:FormatBound=5 kind",
         "TyCtxt.Instances.cs:EraseParts=1 representation", // R7-P7b-2 commit 2 (design-b2a D): a held instance against Self, both erased.
         "TyCtxt.Retention.Calls.cs:HandedFunctions=1 unchanged", // PLAN G4179: a stored part whose form in the reader's view is the part itself is not read again.

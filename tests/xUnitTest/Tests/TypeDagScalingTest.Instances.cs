@@ -53,17 +53,18 @@ public partial class TypeDagScalingTest
 
     // SPEC 15.6.4 (PLAN G3471; Q-1672): a call's contract reads the Types that it takes with their places apart (Binding.PlacesApart), alone (`g`) or through a Contract (`f`). `Two` names its part
     // twice and stores none of it, so level 28 has 2^28 places: past TyCtxt.FlowBound the call is one limit, and nothing further is read of the Type (read once per path, a row ends at the time limit).
+    // The construction `Z.init(a28@ref)` is past it too since Q-1982 (DECISIONS Q197): the Type around a callee is numbered by name as every other (`inner`).
     // No position stands at `static`, at an Origin that a call of a callable chooses, or in a callable's signature, and these calls keep no Loan, so they are accepted.
     [Theory(Timeout = 120000)]
     [InlineData("one", "g(a28@ref)", true)]
-    [InlineData("one", "f(Z.init(a28@ref)@ref, a28@ref)", true)]
+    [InlineData("one", "f(Z.init(a28@ref)@ref, a28@ref)", true, "; Unsupported_Kd Z.init(a28@ref)")]
     [InlineData("still", "g(a28@ref)", false)]
     [InlineData("still", "f(Z.init(a28@ref)@ref, a28@ref)", false)]
     [InlineData("callee", "g(a28@ref)", false)]
     [InlineData("callee", "f(Z.init(a28@ref)@ref, a28@ref)", false)]
     [InlineData("named", "g(a28@ref)", false)]
     [InlineData("named", "f(Z.init(a28@ref)@ref, a28@ref)", false)]
-    public async Task ATypeWithManyPlacesIsReadOncePerPart(string leaf, string call, bool past)
+    public async Task ATypeWithManyPlacesIsReadOncePerPart(string leaf, string call, bool past, string inner = "")
     {
         var records = await Task.Run(
             () => MirBorrowsTest.Records(
@@ -72,7 +73,7 @@ public partial class TypeDagScalingTest
                 "func go {origin a} (one: ref{a}/i32, still: Option<ref{static}/i32>, callee: Option<ref{static}/((ref/i32) -> ref/i32)>, named: Option<() -> ref{a}/i32>)\n" +
                 $"    let a0 = two({leaf}@ref)\n{string.Concat(Enumerable.Range(1, 28).Select(static i => $"    let a{i} = two(a{i - 1}@ref)\n"))}    {call}\npublic func main() => ()\n"),
             TestContext.Current.CancellationToken);
-        Assert.Equal(past ? string.Concat(Enumerable.Range(10, 19).Select(static i => $"Unsupported_Kd two(a{i - 1}@ref); ")) + $"Unsupported_Kd {call}" : string.Empty, records);
+        Assert.Equal(past ? string.Concat(Enumerable.Range(10, 19).Select(static i => $"Unsupported_Kd two(a{i - 1}@ref); ")) + $"Unsupported_Kd {call}{inner}" : string.Empty, records);
     }
 
     // DECISIONS R7-M153: n generic functions, each declared in the previous one's body and called there, so level k's instance holds k

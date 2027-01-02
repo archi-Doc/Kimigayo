@@ -174,11 +174,12 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 8.13.2, 15.6.4 (DECISIONS Q135): no caller sees the relation that a conformance needs where it knows the Constraint by a premise, so the header proves it, whether the original states the Constraint
     // or a Type argument needs it (`q1617/rv1/p/min-i`, `q1617/b2j/p/fb-{clause,free}-i`). Each was accepted once, and the last read of c.y read freed storage natively.
+    // The caller that knows it by a premise is told too: the premise gives n and what D holds together (15.6.4, Q-1982).
     [Theory]
-    [InlineData("func mv<X is K>(d: uniq/X) -> ()\n    ()\nspecialize func mv<S>(d: uniq/S) -> () => d.y = d.x", "d.lend(n@follow[0]@ref)", "e@move", "UnprovenOriginRelation_Kd S; UnprovenOriginRelation_Kd d.x")]
-    [InlineData("func mv<X is K>(d: uniq/Bx<X>) -> ()\n    ()\nspecialize func mv<S>(d: uniq/Bx<S>) -> () => d.w.y = d.w.x", "Bx.init(d.lend(n@follow[0]@ref))", "e.w@move", "UnprovenOriginRelation_Kd S")]
-    [InlineData("func mv<T>(d: uniq/T) -> () => ()\nspecialize func mv<Bx<S>>(d: uniq/Bx<S>) -> () => d.w.y = d.w.x", "Bx.init(d.lend(n@follow[0]@ref))", "e.w@move", "UnprovenOriginRelation_Kd Bx<S>")]
-    [InlineData("func at<F, X is K>(f: F, d: uniq/Bx<X>) -> ()\n    ()\nspecialize func at<(i32) -> i32, S>(f: (i32) -> i32, d: uniq/Bx<S>) -> () => d.w.y = d.w.x\nfunc same(n: i32) -> i32 => n\nfunc mv<X is K>(d: uniq/Bx<X>) -> ()\n    let f: (i32) -> i32 = same\n    at(f@move, d)", "Bx.init(d.lend(n@follow[0]@ref))", "e.w@move", "UnprovenOriginRelation_Kd S")]
+    [InlineData("func mv<X is K>(d: uniq/X) -> ()\n    ()\nspecialize func mv<S>(d: uniq/S) -> () => d.y = d.x", "d.lend(n@follow[0]@ref)", "e@move", "UnprovenOriginRelation_Kd S; UnprovenOriginRelation_Kd d.x; ComparisonLoanConflict_Kd n@follow = [99, 99, 99]")]
+    [InlineData("func mv<X is K>(d: uniq/Bx<X>) -> ()\n    ()\nspecialize func mv<S>(d: uniq/Bx<S>) -> () => d.w.y = d.w.x", "Bx.init(d.lend(n@follow[0]@ref))", "e.w@move", "UnprovenOriginRelation_Kd S; ComparisonLoanConflict_Kd n@follow = [99, 99, 99]")]
+    [InlineData("func mv<T>(d: uniq/T) -> () => ()\nspecialize func mv<Bx<S>>(d: uniq/Bx<S>) -> () => d.w.y = d.w.x", "Bx.init(d.lend(n@follow[0]@ref))", "e.w@move", "UnprovenOriginRelation_Kd Bx<S>; ComparisonLoanConflict_Kd n@follow = [99, 99, 99]")]
+    [InlineData("func at<F, X is K>(f: F, d: uniq/Bx<X>) -> ()\n    ()\nspecialize func at<(i32) -> i32, S>(f: (i32) -> i32, d: uniq/Bx<S>) -> () => d.w.y = d.w.x\nfunc same(n: i32) -> i32 => n\nfunc mv<X is K>(d: uniq/Bx<X>) -> ()\n    let f: (i32) -> i32 = same\n    at(f@move, d)", "Bx.init(d.lend(n@follow[0]@ref))", "e.w@move", "UnprovenOriginRelation_Kd S; ComparisonLoanConflict_Kd n@follow = [99, 99, 99]")]
     public void ASpecializationStoresByNoRelationThatItsCallersDoNotSee(string mover, string item, string back, string records)
         => Assert.Equal(
             records,
