@@ -546,7 +546,13 @@ public sealed partial class Binding
             return this.MeetImage(origin, ref stored, out _);
         }
 
-        return origin.Projection is { } projection ? this.ProjectionAtom(this.SubstituteStoredOrigins(projection, binder, arguments, images)) : origin; // SPEC 8.2.3: one projection.
+        if (origin.Projection is not { } projection)
+        {
+            return origin;
+        }
+
+        var atom = this.ProjectionAtom(this.SubstituteStoredOrigins(projection, binder, arguments, images)); // SPEC 8.2.3: one projection.
+        return images.Call is { } call ? this.AtomsAtUse(atom, call) : atom;
     }
 
     private readonly ref struct StoredImage(

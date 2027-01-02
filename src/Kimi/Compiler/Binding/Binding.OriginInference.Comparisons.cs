@@ -341,12 +341,13 @@ public sealed partial class Binding
     }
 
     // The comparison's reading of an end: a variable as its value, a projection's atom with the variables it names so read, a
-    // meet operand by operand (none where an operand has none), any other Origin itself; unread where `substitute` is false.
+    // meet operand by operand (none where an operand has none), any other Origin itself; unread where `substitute` is false. Each atom of a
+    // projection is then read at the use (AtomsAtUse).
     private BoundOrigin? SolvedOrigin(OriginInference inference, BoundOrigin expression, bool substitute, Span<BoundOrigin> origins, Span<BoundOrigin> inputs)
     {
         if (!substitute)
         {
-            return expression;
+            return this.AtomsAtUse(expression, inference.Use);
         }
 
         if (inference.IsVariable(expression))
@@ -366,12 +367,12 @@ public sealed partial class Binding
             }
 
             return this.SubstituteType(projection, inference.Binder, [], default, origins, inputs) is { Kind: BoundTypeKind.AssociatedProjection } read
-                ? this.ProjectionAtom(read) : expression;
+                ? this.AtomsAtUse(this.ProjectionAtom(read), inference.Use) : expression;
         }
 
         if (expression.Kind != OriginKind.Intersection)
         {
-            return expression;
+            return this.AtomsAtUse(expression, inference.Use);
         }
 
         var image = new SolvedImage(this, inference, origins, inputs);

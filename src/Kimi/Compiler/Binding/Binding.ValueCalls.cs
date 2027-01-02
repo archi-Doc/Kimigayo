@@ -636,7 +636,10 @@ public sealed partial class Binding
                 return null;
             }
 
-            result = this.AtomsAtUse(this.ItemPartImage(ownBinder, pairs, instantiation, count, scope) ?? result, call);
+            if (this.ItemPartImage(ownBinder, pairs, instantiation, count, scope) is { } itemResult)
+            {
+                result = itemResult;
+            }
 
             // SPEC 15.3.7, 15.6.4 step 3: the callee's result premises under the Item's binding, as a named call's (RequireResultPremises'
             // CarriesResultPremises): a premise may exist only under the binding (a slot's solution, an annotated original, SPEC 15.6.1, 8.1.2).
