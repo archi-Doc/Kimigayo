@@ -303,6 +303,11 @@ public sealed partial class Binding
         => origin.Kind == OriginKind.Intersection ? origin.Operands.Any(this.NamesFamilyParameter)
             : origin is { Kind: OriginKind.Parameter, Binder: { } binder } && this.AssociatedParameters(binder).Length != 0;
 
+    // SPEC 8.5.4, 15.6.1 (PLAN G4435): whether a relation that a Type of a declaration's clause needs is over an Origin of a family: one of a clause for every Origin. That
+    // such a clause holds says that its Types are formed at these Origins, so no definition assumes the relation and no use owes it beside the clause. Each reader of what
+    // the Types of a clause need asks it: one that assumed it would relate two given Origins through one that the family need not admit (`k outlives x`, `x outlives static`).
+    private bool OverFamily(BoundOrigin longer, BoundOrigin shorter) => this.NamesFamilyParameter(longer) || this.NamesFamilyParameter(shorter);
+
     private ReadOnlySpan<BoundOrigin> AssociatedParameters(Koto declaration)
         => this.associatedOrigins.TryGetValue(declaration, out var origins) && AssociatedHead(declaration) is OriginApplicationKoto ? origins : [];
 

@@ -1132,7 +1132,7 @@ public sealed partial class Binding
     // (EvidenceOf), each end as it is read there: the rows of their owner, and into `placed`, each with the place that proves it, a container's that are not its own (FormationRow), each operand of a longer meet by itself where
     // one of them is not: of what an implementation uses, each row that names any but the Type's Origins (OfType), at its requirement; one over a
     // family's Origins at its specification, which no other reading places, or a fixed family's. A row over a projection without evidence is neither, nor is
-    // one of a nested result (PublishedTypes) that the inputs of the signatures around it give, or that names a per-call Origin of theirs.
+    // one of a nested result (PublishedTypes) that the inputs of the signatures around it give, or that names a per-call Origin of theirs, nor, of a signature, one over a family (OverFamily).
     private List<OriginRelation> PartRows(
         in EvidenceUse at, List<(BoundConformancePath? Path, Koto Owner, Koto Use, BoundType Part, BoundConstraint? Proven, BoundType? Inputs, OriginRelation? Relation)> parts, List<(Koto At, OriginRelation Row)> placed)
     {
@@ -1191,7 +1191,7 @@ public sealed partial class Binding
             }
 
             var perCall = requirement is null && (QuantifiedBy(row.Longer, null) || QuantifiedBy(row.Shorter, null));
-            bool? its = perCall ? false : owner is not DeclarationContainerKoto ? true :
+            bool? its = perCall ? false : owner is not DeclarationContainerKoto ? !this.OverFamily(row.Longer, row.Shorter) :
                 requirement is not null && !(OfType(row.Longer, owner) && OfType(row.Shorter, owner)) ? false :
                 DeclarationAtom(row.Longer) && DeclarationAtom(row.Shorter) ? FormationRow(row.Longer, row.Shorter, owner) : null;
             if (its == false && row.Longer.Kind == OriginKind.Intersection)

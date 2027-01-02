@@ -105,6 +105,18 @@ public sealed partial class Binding
         return end;
     }
 
+    // SPEC 8.3.2, 8.5.4: whether a clause of a declaration states, alone or as a conjunct, what the written Type around `node` is a part of, outside every nested
+    // signature: not behind `or` or `not`, which prove nothing of their Types, nor in a Contract, whose clause states what a specification does.
+    private static bool StatedByClause(Koto node)
+    {
+        while (node.Parent is { } parent && parent is not (FunctionTypeKoto or DeclarationKoto or IsKoto or UnaryKoto { Akind: KotoKind.Not } or BinaryKoto { Akind: KotoKind.Or }))
+        {
+            node = parent;
+        }
+
+        return node.Parent is IsKoto { IsAssociatedConstraint: false, Parent: not ContractKoto };
+    }
+
     // Whether the projection whose subject `node` is holds it: a clause keeps each projection that it names as written, so the walk of the Type
     // around it forms the subject too. One that names nothing holds none.
     private static bool HoldsSubject(Koto node)
@@ -567,7 +579,8 @@ public sealed partial class Binding
     // one verdict (owner O-875 (A)). Inside a Function Type the row is judged here: a nested signature's result, in a Field as at a parameter, is a
     // Type of the declaration that contains it, judged where it is written, for every choice of its per-call Origins (SPEC 15.3.4 "Nested
     // signatures", 15.6.1 "Published conditions"). But one in a Type for which a conformance publishes, a Contract's own included, is owed at each use of
-    // it (SPEC 8.6.1), and only a condition on a per-call Origin, which no use names, is judged where it is written.
+    // it (SPEC 8.6.1), and only a condition on a per-call Origin, which no use names, is judged where it is written. A row over a family is none where a clause states
+    // its Type (OverFamily, StatedByClause).
     private void CollectDeclarationRows()
     {
         var remaining = 0;
@@ -586,7 +599,8 @@ public sealed partial class Binding
                 }
 
                 this.obligationSet.Remove(new(obligation));
-                if (obligation.Discharge == OriginDischarge.CallBorrows || this.PublishedPremise(obligation, longer, shorter) ||
+                if (obligation.Discharge == OriginDischarge.CallBorrows || (this.OverFamily(longer, shorter) && StatedByClause(obligation.Use)) ||
+                    this.PublishedPremise(obligation, longer, shorter) ||
                     (FormationOwner(obligation.Use) is { } owner && FormationRow(longer, shorter, owner.Declaration) is null) ||
                     (HoldsOwnedAtom(longer) && !QuantifiedBy(shorter, obligation.Use) && this.StoredTypeSite(obligation.Use)))
                 {

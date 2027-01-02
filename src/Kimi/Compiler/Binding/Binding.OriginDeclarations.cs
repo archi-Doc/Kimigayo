@@ -1048,12 +1048,7 @@ public sealed partial class Binding
 
         foreach (var domain in this.domains)
         {
-            if (this.NamesFamilyParameter(domain.Longer) || this.NamesFamilyParameter(domain.Shorter))
-            {
-                continue; // SPEC 8.5.4: a clause for every Origin speaks of those that its families admit.
-            }
-
-            if (QuantifiedBy(domain.Longer, null) || QuantifiedBy(domain.Shorter, null))
+            if (this.OverFamily(domain.Longer, domain.Shorter) || QuantifiedBy(domain.Longer, null) || QuantifiedBy(domain.Shorter, null))
             {
                 continue; // A condition on a per-call Origin of a nested signature is judged there (DeclarationTypeRoot), and no call of this one could prove it.
             }

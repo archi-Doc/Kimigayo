@@ -960,7 +960,7 @@ public sealed partial class Binding
         {
             if (WhereType(fact) is { } named && this.Instantiated(clauses.Stated(named), types) is { } type)
             {
-                this.AddTypePremises(environment, type, rule);
+                this.AddStatedTypePremises(environment, type, rule);
             }
         }
     }
@@ -1355,7 +1355,7 @@ public sealed partial class Binding
         {
             if (written is { LayersProjection: false } && this.Substitute(written, Restated(header)) is { } type)
             {
-                this.AddTypePremises(environment, type, OriginPremiseRule.Input, OriginPremiseRules.Of(OriginPremiseRule.Evidence));
+                this.AddStatedTypePremises(environment, type, OriginPremiseRule.Input, OriginPremiseRules.Of(OriginPremiseRule.Evidence));
             }
         }
     }
@@ -1705,6 +1705,18 @@ public sealed partial class Binding
         foreach (var premise in new InputPremises(this, type, environment.Types, environment.Instance, ref environment.At, environment.Comparison, except))
         {
             if (premise.Longer is { } longer)
+            {
+                this.AddPremise(environment, longer, premise.Shorter, premise.Equality, PremiseRule(premise.Rule, rule), premise.Cases);
+            }
+        }
+    }
+
+    // Those of a Type that a definition's clauses name, none of them over a family (OverFamily).
+    private void AddStatedTypePremises(OriginPremiseEnvironment environment, BoundType type, OriginPremiseRule rule, OriginPremiseRules except = default)
+    {
+        foreach (var premise in new InputPremises(this, type, environment.Types, environment.Instance, ref environment.At, environment.Comparison, except))
+        {
+            if (premise.Longer is { } longer && !this.OverFamily(longer, premise.Shorter))
             {
                 this.AddPremise(environment, longer, premise.Shorter, premise.Equality, PremiseRule(premise.Rule, rule), premise.Cases);
             }
