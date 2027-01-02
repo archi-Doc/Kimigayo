@@ -69,7 +69,7 @@ consume(resource@move)       // Error: the cleanup reads a Moved value.
 
 ### 16.2.1. Cleanup order
 
-Departing scopes are cleaned up from inner to outer. Within a scope, declarations and `defer` statements are processed in reverse lexical order; later initialization or reassignment does not move a binding. Only registered blocks run, and only Initialized values whose destruction responsibility remains with the scope are destroyed. A last use does not end responsibility.
+Departing scopes are cleaned up from inner to outer. Within a scope, declarations and `defer` statements are processed in reverse lexical order; later initialization or reassignment does not move a binding. A temporary that a local keeps ([§3.6](03-types-and-values.md#36-temporaries)) stands right before that local. Only registered blocks run, and only Initialized values whose destruction responsibility remains with the scope are destroyed. A last use does not end responsibility.
 
 Bindings introduced at scope entry (parameters, `self`, iteration and Pattern bindings, the names of an `if` or `while` condition) precede the body's statements, in written order, and a `require`'s names stand at the `require`; each construct places its implicit bindings.
 

@@ -92,8 +92,10 @@ A **Place** is storage, such as a local or an element. `T` (= `owner/T`) owns a 
   `@swap`, and a cast to `objuniq`: `values.append(item)` acquires its mutable receiver implicitly. `let`-owned
   storage cannot be lent exclusively; a `uniq/T` held in a `let` or parameter still permits referent mutation.
   No implicit borrowing of a reference/handle slot.
-- Borrows cannot outlive their source or conflict with mutation, Move or destruction. Temporaries normally
-  end with the full expression: retain an owner before saving its view. Copying a view extends no lifetime.
+- Borrows cannot outlive their source or conflict with mutation, Move or destruction. Temporaries end
+  with the full expression, but for the one that owns what a local's initializer borrows: after `let r = make()@ref` or
+  `let r = list()[0]@ref` it ends with the block. Retain an owner before saving a view that a call returns
+  (`list().slice()`). Copying a view extends no lifetime.
 - Cannot Move out through a borrow or from dynamic collection indexing; use removal or consuming iteration.
   Behind a `uniq`, take a value by leaving another: `job.name@exchange(value)` returns the old value, `=` destroys it
   and `a@swap(b@uniq)` trades two. Each acts on the written Place: with `r: uniq/T` and `q: uniq/T`, write
