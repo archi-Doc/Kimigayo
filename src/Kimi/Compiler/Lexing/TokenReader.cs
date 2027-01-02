@@ -320,6 +320,7 @@ public ref partial struct TokenReader
         // In excluded syntax too, which documents nothing.
         this.Written?.Open(in this, declaration, introducer, name, modifier, attributes, generics, this.CodeContext.Documentation?.CommentOf(this.HeaderPosition, attributes, this.tokens));
         this.Document(declaration, headerEnd, attributes);
+        this.Hover(declaration, name);
     }
 
     /// <summary>Associates documentation with a declaration whose header runs from its written start (<see cref="HeaderPosition"/>) to
@@ -337,11 +338,11 @@ public ref partial struct TokenReader
         }
     }
 
-    internal readonly void Hover(Koto syntax, SourceSpan token)
+    internal readonly void Hover(Koto syntax, SourceSpan token, Compilation.HoverToken role = Compilation.HoverToken.Own)
     {
         if (this.InSelectedSyntax && this.CodeContext.SourceDocument is { } source)
         {
-            this.compilation.RecordHover(syntax, source, token);
+            this.compilation.RecordHover(syntax, source, token, role);
         }
     }
 

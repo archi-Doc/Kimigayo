@@ -53,7 +53,7 @@ namespace Kimi.Compiler;
 // region of a body and case) and the exclusion's
 // check (leftRows: (member, borrows) to whether the member's case variable there leaves out a bound recorded on the member; written by
 // LeavesOut alone, for every member of the set at its run's key; the predicate's answer over the rows, which no candidate's formation
-// writes and no candidate reads; PLAN G2420), and the existence rows (reachRows: (region, side, borrows) to whether the region has a
+// writes and no candidate reads; PLAN G2420; MarkChecked empties it), and the existence rows (reachRows: (region, side, borrows) to whether the region has a
 // candidate by that side's ordinary bounds there, HasCandidateBy, Exclusion.cs; the RS chain's one key, which c1b-1's own key and ends
 // gave way to), with the walk that answered them, kept for the next question as the Chains walk is (reachExists), and the
 // upper bounds a candidate reads by them (takenRows: region to its list, TakenBounds), and what the entries of a region's value give it

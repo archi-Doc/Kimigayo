@@ -191,8 +191,12 @@ public sealed partial class Binding
     // pair arm only, through the one pass's column (PairOuterImage; R7-M153).
     private BoundOrigin? AtomImage(BoundOrigin origin, in CallSubstitution substitution)
         => (substitution.Origins.IsEmpty && substitution.Images.IsEmpty && origin.Kind != OriginKind.Unbound ? null : this.SlotImage(origin, substitution.Binder, substitution.Origins, substitution.Images)) ??
-            this.PairOuterImage(origin, substitution) ??
+            this.PairOuterAtUse(origin, substitution) ??
             (substitution.Declaring is null ? null : this.DeclaringImage(origin, substitution.Declaring));
+
+    // SPEC 15.4.3, 15.2.3 (PLAN G4437): a pair's `o` as a call has it, read at the call, so that no Origin of the calling body stands inside the atom of a projection in a value's Type (AtomsAtUse).
+    private BoundOrigin? PairOuterAtUse(BoundOrigin origin, in CallSubstitution substitution)
+        => this.PairOuterImage(origin, substitution) is not { } outer ? null : substitution.Images.Call is { } call ? this.AtomsAtUse(outer, call) : outer;
 
     // SPEC 15.6.4 (PLAN G457, G707): an atom's image under the occurrence of the Type declaring the binder, the second binder of the one
     // pass: its Origin arguments' (OccurrenceOrigins). A pair's `o` reads the column the one pass picks, the occurrence's included

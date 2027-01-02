@@ -21,39 +21,18 @@ internal sealed partial class HoverBuilder
             }
 
             // A parameter's symbol is declared by its function at its slot (Binding.DeclareParameter).
-            SourceSpan span;
-            Koto context;
-            FunctionParameterKoto? parameter = null;
-            if (symbol is { Kind: BindingSymbolKind.Parameter, Declaration: FunctionKoto function, Slot: var slot } && (uint)slot < (uint)function.Parameters.Count)
-            {
-                parameter = function.Parameters[slot];
-                context = parameter.Type;
-                span = parameter.InternalNameSpan;
-            }
-            else
-            {
-                context = symbol.Declaration;
-                span = context switch
-                {
-                    VariableKoto variable => variable.NameKoto.Span,
-                    SyntaxFormKoto { Akind: KotoKind.BindingPattern, Operands: [IdentifierNameKoto name, ..] } => name.Span,
-                    IdentifierNameKoto name => name.Span,
-                    _ => default,
-                };
-            }
-
+            var context = symbol is { Kind: BindingSymbolKind.Parameter, Declaration: FunctionKoto function, Slot: var slot } && (uint)slot < (uint)function.Parameters.Count
+                ? function.Parameters[slot].Type : symbol.Declaration;
             this.budget.Charge();
-            if (span.Length == 0 || query.StateOf(context) != BindingState.Resolved || query.IsRecovery(context) ||
-                !source.AsSpan().Slice(span.Start, span.Length).SequenceEqual(symbol.Name))
+            if (this.written.PlacesOf(symbol) is not { Word: null, Places: { Length: > 0 } places } || query.StateOf(context) != BindingState.Resolved || query.IsRecovery(context))
             {
                 continue;
             }
 
             var info = this.Variable(symbol, type, context);
-            entries[span] = new(context, info, 2);
-            if (parameter is { ExternalNameSpan: { Length: > 0 } external } && external != span)
+            foreach (var place in places)
             {
-                entries[external] = new(context, info, 2);
+                entries[place.Name] = new(context, info, 2);
             }
         }
     }
@@ -98,7 +77,7 @@ internal sealed partial class HoverBuilder
             documentationOwner.Documentation,
             documentationOwner.DocumentationNotice,
             Parameter: parameter?.ExternalName,
-            Details: symbol.Type is { } declared && !ReferenceEquals(type, declared) ? "Declared type: " + this.TypeName(declared) : null,
+            Facts: symbol.Type is { } declared && !ReferenceEquals(type, declared) ? new("Declared type: " + this.TypeName(declared)) : null,
             Identity: this.SymbolIdentity(symbol));
         var core = type;
         string? referent = null;
@@ -146,7 +125,7 @@ internal sealed partial class HoverBuilder
 
     private HoverInfo? VariableCall(InvocationKoto syntax, HoverInfo? call)
     {
-        if (call is null || Name(syntax.Method) is not { } name || this.ReferenceSymbol(Effective(name)) is not { Kind: BindingSymbolKind.Local or BindingSymbolKind.Parameter, Type: { } type } symbol ||
+        if (call is null || WrittenNames.NameOf(syntax.Method) is not { } name || this.ReferenceSymbol(WrittenNames.Effective(name)) is not { Kind: BindingSymbolKind.Local or BindingSymbolKind.Parameter, Type: { } type } symbol ||
             this.Variable(symbol, query.TypeOf(name) ?? type, syntax) is not { } variable)
         {
             return call;
@@ -180,7 +159,7 @@ internal sealed partial class HoverBuilder
             type is { Kind: BoundTypeKind.Parameter, Symbol.Kind: BindingSymbolKind.SemanticsTarget })
         {
             var name = type.Symbol?.Pair?.Name ?? type.Symbol?.Name ?? type.Name;
-            var constraints = type.Symbol?.Declaration is GenericParameterKoto parameter ? this.DeclarationDetails(parameter) : null;
+            var constraints = type.Symbol?.Declaration is GenericParameterKoto parameter ? this.Note(parameter) : null;
             return name + " — Semantics parameter." + (constraints is null ? string.Empty : "\n" + constraints);
         }
 

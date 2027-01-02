@@ -333,6 +333,7 @@ public static partial class Parser
         var token = reader.Read();
         var end = token.Span.End;
         string? label = null;
+        var labelSpan = default(SourceSpan);
         Koto? expression = null;
         DiagnosticKey? recovery = null;
         var sameLine = reader.CanRead && reader.SameLine(end, reader.CurrentTokenRange.Start);
@@ -350,7 +351,7 @@ public static partial class Parser
             else
             {
                 var name = reader.Read();
-                end = name.Span.End;
+                (labelSpan, end) = (name.Span, name.Span.End);
                 reader.TryGetIdentifier(name, out label);
                 sameLine = reader.CanRead && reader.SameLine(end, reader.CurrentTokenRange.Start);
             }
@@ -393,6 +394,7 @@ public static partial class Parser
             TokenKind.Continue => new ContinueKoto(ref reader, range, label),
             _ => throw new InvalidOperationException(),
         };
+        reader.Hover(result, labelSpan);
         if (recovery is { } cause)
         {
             reader.CodeContext.RecordRecovery(result, cause);
@@ -551,6 +553,7 @@ public static partial class Parser
         }
 
         var result = new LabeledKoto(ref reader, SourceSpan.FromBounds(introducer.Span.Start, target.Span.End), label ?? string.Empty, target);
+        reader.Hover(result, name.Span);
         if (recovery is { } cause)
         {
             reader.CodeContext.RecordRecovery(result, cause);
