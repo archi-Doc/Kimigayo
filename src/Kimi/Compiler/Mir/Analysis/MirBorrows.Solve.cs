@@ -46,7 +46,6 @@ internal sealed partial class MirBorrows
         (this.program, this.body, this.origins) = (program, body, origins);
         (this.view, this.views) = (view, moves.ViewDependent ? 1UL << (int)view : MirCases.Every(body));
         this.naming = false;
-        this.outerPairs.Clear();
         this.RunOnce();
         this.naming = this.namingAt is not null && this.loanCount > 0;
         if (this.naming)
