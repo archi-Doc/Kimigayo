@@ -290,10 +290,10 @@ public sealed partial class Binding
                 : CombineProof(proof, this.RequestCapability(this.EnvironmentTuple([type.Components[0]], (BoundOrigin[])type.OriginArguments), intrinsic, scope, site, signature: true), false);
         }
 
-        // A proof can re-enter a declaration with ever larger arguments (Copy's conditional premise over a projection; Owned's projection through an
-        // heir whose base clause names the heir; a binding that grows by itself is read by its node, PartCapability): each re-entry forms a higher
-        // Type, so the first one past the height limit is refused where it is formed, the limit's one Resource record, which the proof rests on
-        // (SPEC 8.3.3 Limits, Binding.TypeHeight; R7-C6 a, PLAN G200). No guard of the proof's own: whether the limit is reached depends on the Type alone.
+        // A proof can re-enter a declaration with ever larger arguments (Copy's conditional premise over a projection; Owned's projection
+        // normalized at the use through a conformance binding that uses itself): each re-entry forms a higher Type, so the first one past
+        // the height limit is refused where it is formed, the limit's one Resource record, which the proof rests on (SPEC 8.3.3 Limits,
+        // Binding.TypeHeight; R7-C6 a, PLAN G200). No guard of the proof's own: whether the limit is reached depends on the Type alone.
         signature &= type.HasAbstractPart; // A Type without one holds no projection: one question at every place.
         var key = this.CapabilityKey(type, intrinsic, scope, derivation, slot, signature);
         this.scopeAnswers++;

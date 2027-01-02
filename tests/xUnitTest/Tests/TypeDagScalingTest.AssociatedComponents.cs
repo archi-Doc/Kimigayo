@@ -153,47 +153,21 @@ public partial class TypeDagScalingTest
         Assert.Equal((form, records), (form, string.Join(" | ", found)));
     }
 
-    // SPEC 15.3.5, Fixed points (PLAN G4267): a binding that is a larger instance of the Type that stores it has no last Type, so Owned and Transferable of an instance read it by its summary
-    // (no answer in 20 s before): by one part of it or two, by a second step, below a binder's layer, after a form that a premise gives, and behind an adapter whose own binding does not
-    // grow (`behind`). What is asked and the normal forms made for it grow with the height n of the argument.
+    // SPEC 15.3.5, Fixed points (PLAN G4267): a binding that is a longer instance of the Type that stores it has no last Type at an instance, so it is the named limit of the part that meets it (no answer in
+    // 20 s before): by one part or two, by a layer, below a binder's layer, whose target is abstract in `self`, behind an adapter that does not grow, and where a premise states the part as a whole (`stated`).
     [Theory(Timeout = 60000)]
-    [InlineData("one", "struct Node<T, F is Grp<T>> {origin o}\n    public let next: Array<F.(Grp<T>).Place{o}>\n", "Node<Array<T>, Fam<Array<T>>>{o}", "func f(n: ref/Node<#, Fam<#>>{static}) => both(n)\n")]
-    [InlineData("two", "struct Node<T, U, F is Grp<T>, G is Grp<U>> {origin o}\n    public let next: Array<F.(Grp<T>).Place{o}>\n    public let also: Array<G.(Grp<U>).Place{o}>\n", "Node<Array<T>, Option<T>, Fam<Array<T>>, Fam<Option<T>>>{o}", "func f(n: ref/Node<#, #, Fam<#>, Fam<#>>{static}) => both(n)\n")]
-    [InlineData("step", "contract Hop\n    associate To\nstruct Node<T, F is Grp<T>> {origin o}\n    F.(Grp<T>).Place{o} is Hop\n    public let next: Array<F.(Grp<T>).Place{o}.(Hop).To>\nstruct Step<T> {origin o}\n    Self is Hop\n    associate Hop.To is Node<T, Fam<T>>{o}\n", "Step<Array<T>>{o}", "func f(n: ref/Node<#, Fam<#>>{static}) => both(n)\n")]
-    [InlineData("layer", "struct Node<s/T, F is Grp<T>> {origin o}\n    s is arc or obj\n    T is ObjectPayload\n    F.(Grp<T>).Place{o} is ObjectPayload\n    public let next: Array<s/F.(Grp<T>).Place{o}>\n", "Node<arc/Array<T>, Fam<Array<T>>>{o}", "func f(n: ref/Node<arc/Array<#>, Fam<Array<#>>>{static}) => both(n)\n")]
-    [InlineData("premise", "struct Node<T, F is Grp<T>> {origin o}\n    public let next: Array<F.(Grp<T>).Place{o}>\n", "Node<Array<T>, Fam<Array<T>>>{o}", "func f<F is Grp<#> and Owned and Transferable>(n: ref/Node<#, F>{static}) -> ()\n    F.(Grp<#>).Place{static} is Node<Array<#>, Fam<Array<#>>>{static}\n    both(n)\n")]
-    [InlineData("behind", "struct Node<T, F is Grp<T>> {origin o}\n    public let next: Array<F.(Grp<T>).Place{o}>\nstruct Wrap<T, X is Grp<T>>\n    Self is Grp<T>\n    associate Grp<T>.Place{origin o} is Option<X.(Grp<T>).Place{o}>\n    let one: i32\n", "Node<Array<T>, Wrap<Array<T>, Fam<Array<T>>>>{o}", "func f(n: ref/Node<#, Wrap<#, Fam<#>>>{static}) => both(n)\n")]
-    public async Task AnInstanceReadsABindingByItsSummary(string form, string node, string place, string use)
+    [InlineData("one", "struct Node<T, F is Grp<T>>\n    public let next: Array<F.(Grp<T>).Place>\n", "Node<Array<T>, Fam<Array<T>>>", "func f(n: ref/Node<i32, Fam<i32>>) => both(n)\n")]
+    [InlineData("two", "struct Node<T, U, F is Grp<T>, G is Grp<U>>\n    public let next: Array<F.(Grp<T>).Place>\n    public let also: Array<G.(Grp<U>).Place>\n", "Node<Array<T>, Option<T>, Fam<Array<T>>, Fam<Option<T>>>", "func f(n: ref/Node<i32, i32, Fam<i32>, Fam<i32>>) => both(n)\n")]
+    [InlineData("borrow", "struct Node<T, F is Grp<T>>\n    public let next: Array<F.(Grp<T>).Place>\n", "Node<ref{static}/T, Fam<ref{static}/T>>", "func f(n: ref/Node<i32, Fam<i32>>) => both(n)\n")]
+    [InlineData("layer", "struct Node<s/T, F is Grp<T>>\n    s is arc or obj\n    T is ObjectPayload\n    F.(Grp<T>).Place is ObjectPayload\n    public let next: Array<s/F.(Grp<T>).Place>\n", "Node<arc/Array<T>, Fam<Array<T>>>", "func f(n: ref/Node<arc/Array<i32>, Fam<Array<i32>>>) => both(n)\n")]
+    [InlineData("self", "struct Node<T, F is Grp<T>>\n    public let next: Array<F.(Grp<T>).Place>\nstruct Desk<s/K, T>\n    s is arc or obj\n    K is ObjectPayload\n    let key: s/K\n    public let first: Option<s/Node<T, Fam<T>>>\n", "Node<Array<T>, Fam<Array<T>>>", "func f<t/K>(d: ref/Desk<t/K, i32>) -> ()\n    t is arc or obj\n    K is ObjectPayload and Sealed and Owned and Transferable\n    both(d)\n")]
+    [InlineData("behind", "struct Node<T, F is Grp<T>>\n    public let next: Array<F.(Grp<T>).Place>\nstruct Wrap<T, X is Grp<T>>\n    Self is Grp<T>\n    associate Grp<T>.Place is Option<X.(Grp<T>).Place>\n    let one: i32\n", "Node<Array<T>, Wrap<Array<T>, Fam<Array<T>>>>", "func f(n: ref/Node<i32, Wrap<i32, Fam<i32>>>) => both(n)\n")]
+    [InlineData("stated", "struct Node<T, F is Grp<T>>\n    public let next: Array<F.(Grp<T>).Place>\n", "Node<Array<T>, Fam<Array<T>>>", "group Ask\n    public func all<T is Owned and Transferable>(x: ref/T) => ()\nstruct Runner<V is Owned and Transferable>\n    Fam<V>.(Grp<V>).Place is Owned\n    Fam<V>.(Grp<V>).Place is Transferable\n    let at: V\n    public func run(self: ref/Self, n: ref/Node<V, Fam<V>>) => Ask.all(n)\n")]
+    public async Task ABindingThatGrowsIsANamedLimit(string form, string node, string place, string use)
     {
-        var cancel = TestContext.Current.CancellationToken;
-        var work = new long[3];
-        for (var i = 0; i < work.Length; i++)
-        {
-            work[i] = await Task.Run(() => Work(8 << i), cancel);
-        }
-
-        TestContext.Current.TestOutputHelper?.WriteLine($"{form}: {string.Join(", ", work)}");
-        Assert.True(MirBorrowsTest.Grows(work, 2), $"{form}: {string.Join(", ", work)}");
-
-        long Work(int n)
-        {
-            var c = CompilationTestHelper.ParseSuccess(
-                "func both<T is Owned and Transferable>(x: ref/T) => ()\ncontract Grp<T>\n    associate Place{origin o}\n" + node + $"struct Fam<T>\n    Self is Grp<T>\n    associate Grp<T>.Place{{origin o}} is {place}\n    let one: i32\n" +
-                use.Replace("#", string.Concat(Enumerable.Repeat("Array<", n)) + "i32" + new string('>', n), StringComparison.Ordinal));
-            Assert.True(c.Bind().IsComplete, string.Join('\n', c.Binding.Issues));
-            return c.Binding.CapabilityEvaluationWork + c.Binding.ContractPartWork;
-        }
-    }
-
-    // SPEC 8.3.3, 15.3.5 (PLAN G4267): a Contract that names itself is an error at its declaration, and a binding that steps to the Type it names grows through that projection, without an
-    // end either. The check ends, with the one record (no answer in 20 s before).
-    [Fact(Timeout = 60000)]
-    public async Task ABindingThatGrowsThroughAProjectionEnds()
-    {
-        const string Program = "func need<T is Owned>(x: ref/T) => ()\ncontract Has\n    associate Child is Has\ncontract Iter\n    associate Deeper\nstruct Stage<W is Iter>\n    let w: Array<W.(Iter).Deeper>\nstruct Walk<N is Has>\n    Self is Iter\n" +
-            "    associate Iter.Deeper is Stage<Walk<N.(Has).Child>>\n    let at: N\nstruct Nd\n    Self is Has\n    associate Has.Child is Nd\n    let v: i32\nfunc f(s: ref/Stage<Walk<Nd>>) => need(s)\n()";
-        var found = await Task.Run(() => CompilationTestHelper.RecordsAtLines(Program), TestContext.Current.CancellationToken);
-        Assert.Equal("CyclicBinding_Kd: contract Has", string.Join(" | ", found));
+        var program = "func both<T is Owned and Transferable>(x: ref/T) => ()\ncontract Grp<T>\n    associate Place\n" + node + $"struct Fam<T>\n    Self is Grp<T>\n    associate Grp<T>.Place is {place}\n    let one: i32\n{use}()";
+        var found = await Task.Run(() => CompilationTestHelper.RecordsAtLines(program), TestContext.Current.CancellationToken);
+        Assert.Equal((form, $"Unsupported_Kd: associate Grp<T>.Place is {place}"), (form, string.Join(" | ", found)));
     }
 
     // A condition that asks n conformances of one Type is a proof of n + 1, and ProofLimit is the most (valid by SPEC 8.8.1, the longer one past the limit).

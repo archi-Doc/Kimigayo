@@ -21,8 +21,7 @@ namespace Kimi.Compiler;
 // selected row's (SelectedBindings, R7-M245 as amended by O-639 (e) A4; R7-M216 superseded by A4); an abstract argument's owner reading
 // where its Type is declared (IsAbstractBinding, PremiseScope; R7-M224).
 // Output: Summary; SummaryCapability, K of D<A, o>, a fact of structure, which waits for no Constraint of a Type that the storage writes (SPEC
-// 8.3.3, 15.3.5): a broken one has its record where it is written; a part of D<A, o> is asked as the Type that it is there, and read by a
-// node of its own, in the scope that asks, where a binding grows (PartCapability); the sites a settled proof needed, which Binding.Check publishes
+// 8.3.3, 15.3.5): a broken one has its record where it is written; the sites a settled proof needed, which Binding.Check publishes
 // (FailNeededSites, PublishSites); SummaryWalks, the scaling rows' measure.
 // Invariants: storage and bindings are walked in their node's formals and never instantiated; a node is read by its parts mapped through
 // its instance or Subject (a declaration's instance also walks every argument); a node's summary reads its own scope's premises only (a
@@ -77,20 +76,6 @@ public sealed partial class Binding
     private static int StoredCount(ComponentSummary summary)
         => summary.Key.Intrinsic == IntrinsicKind.Transferable && KimiLibraryCatalog.ExemptsRawStorage(summary.Declaration) ? 0 : summary.Declaration!.Adt!.Types.Count;
 
-    // Whether a subject holds an argument that is built over a formal of the node that reads it, a projection of one included, and not the formal itself.
-    private static bool Enlarges(BoundType subject)
-    {
-        for (var i = 0; i < subject.Components.Count; i++)
-        {
-            if (subject.Components[i] is { HasAbstractPart: true, Kind: not (BoundTypeKind.Parameter or BoundTypeKind.TargetProjection) })
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     // SPEC 8.1.1, 8.2.3, 8.7.2, 8.7.3 (DECISIONS BU-22: R2-1's owner-known split): whether a pair argument's outer Semantics, and so its
     // target, is unknown in D's formals: SPEC 8.2.3's abstract Type (a plain formal, a pair target passed whole, a projection) that no
     // premise proves owner (IsAbstractBinding). An owner-proven one is its own target (DirectTarget) and maps exactly; D's own pair whole is
@@ -143,8 +128,8 @@ public sealed partial class Binding
             (this.RequestCapability(bound, work.Intrinsic, scope, QuerySite.Nested) == ConstraintProof.Proven || this.ArgumentDeclares(bound, argument, work));
     }
 
-    // K of D<A, o> (SPEC 15.2.3): the conjunction (CombineProof, DECISIONS R7-M286) of the summary's verdict (NodeVerdict)
-    // and its parts' (PartCapability), then a site (L) above an Unknown (LimitVerdict). An Error rests on the node that decided
+    // K of D<A, o> (SPEC 15.2.3): the conjunction (CombineProof, DECISIONS R7-M286) of the summary's verdict (Error, Refuted where
+    // it excludes K, Unknown where unresolved) and its parts', then a site (L) above an Unknown. An Error rests on the node that decided
     // it, a limit's Unknown on the limit (ReadVerdict). Each Type argument (member i), Origin argument and mapped part, in that
     // numbering, is a part (CapabilityWork.Part); what the summary decides in D's formals is no part of an instance. SPEC 10.1: in a
     // selection's view an argument has the property that D requires of its parameter: it is Proven where D's own scope proves the parameter; and a
@@ -156,8 +141,9 @@ public sealed partial class Binding
             return ConstraintProof.Unknown;
         }
 
-        var summary = this.InstanceNode(work, symbol, null);
-        var result = this.NodeVerdict(summary);
+        var summary = this.InstanceNode(work, work.Intrinsic.Intrinsic, symbol, null);
+        var result = summary.Error ? this.ReadVerdict(ConstraintProof.Error, summary, null)
+            : summary.Excludes ? ConstraintProof.Refuted : summary.Unresolved ? ConstraintProof.Unknown : ConstraintProof.Proven;
         var types = work.Type.Components;
         var origins = work.Type.OriginArguments;
         var declared = work.Row.StaticOrigins && work.Scope.ReadsNoOrigin ? this.SelfType(symbol) : null;
@@ -202,46 +188,21 @@ public sealed partial class Binding
             var mapped = this.StoredType(asked.Type, work.Type);
             var proof = mapped is null ? ConstraintProof.Unknown
                 : declared is not null && asked.Intrinsic == work.Intrinsic.Intrinsic && this.ArgumentDeclares(asked.Type, work.Type, work) ? ConstraintProof.Proven
-                : this.PartCapability(work, mapped, asked.Intrinsic, work.Signature || asked.Signature);
+                : mapped.Kind is BoundTypeKind.AssociatedProjection or BoundTypeKind.Semantics or BoundTypeKind.SemanticsApplication &&
+                    this.InstanceNode(work, asked.Intrinsic, null, mapped).Growth is { } growth ? this.ReadVerdict(ConstraintProof.Unknown, growth, null)
+                : this.SignatureCapability(
+                    work, mapped, this.ProveConstraint(mapped, asked.Intrinsic == IntrinsicKind.Sealed ? this.Library.Sealed : work.Intrinsic, work.Scope, QuerySite.Nested), work.Signature || asked.Signature);
             result = CombineProof(result, proof, true);
             this.ScopeReads.Origin = work.Part(part++, proof, this.ScopeReads.Origin, saved, mapped);
         }
 
-        return this.LimitVerdict(summary, result);
+        return summary.Limits.Count != 0 && result is ConstraintProof.Proven or ConstraintProof.Unknown
+            ? this.ReadVerdict(ConstraintProof.Unknown, summary.Limits[0], null) : result;
     }
 
-    // `part is intrinsic` for a part of an instance, in the asking scope: asked of the Type that it is there. SPEC 15.3.5, Fixed points ("never by
-    // expanding instantiations"): a part whose node reads a binding that grows (Grows) has no last Type, and is read by that node: its verdict,
-    // its limit, and its own parts, all of them based at the asking scope's formals.
-    private ConstraintProof PartCapability(CapabilityWork work, BoundType part, IntrinsicKind intrinsic, bool signature)
-    {
-        if (intrinsic != work.Intrinsic.Intrinsic || part.Kind is not (BoundTypeKind.AssociatedProjection or BoundTypeKind.Semantics or BoundTypeKind.SemanticsApplication) ||
-            this.InstanceNode(work, null, part) is not { Grows: true } node)
-        {
-            return this.SignatureCapability(work, part, this.ProveConstraint(part, intrinsic == IntrinsicKind.Sealed ? this.Library.Sealed : work.Intrinsic, work.Scope, QuerySite.Nested), signature);
-        }
-
-        var result = this.NodeVerdict(node);
-        for (var i = 0; i < node.Parts.Count; i++)
-        {
-            result = CombineProof(result, this.PartCapability(work, node.Parts[i].Type, node.Parts[i].Intrinsic, signature || node.Parts[i].Signature), true);
-        }
-
-        return this.LimitVerdict(node, result);
-    }
-
-    // The node an instance is read by: its declaration's, or that of one of its mapped parts, in the asking scope.
-    private ComponentSummary InstanceNode(CapabilityWork work, BindingSymbol? declaration, BoundType? part)
-        => this.Summary(new(work.Intrinsic.Intrinsic, declaration, null, default, part, part is null ? null : work.Scope));
-
-    // What a node decides in its own formals: Error, resting on what its walk read, Refuted where it excludes K, Unknown where unresolved.
-    private ConstraintProof NodeVerdict(ComponentSummary node)
-        => node.Error ? this.ReadVerdict(ConstraintProof.Error, node, null)
-            : node.Excludes ? ConstraintProof.Refuted : node.Unresolved ? ConstraintProof.Unknown : ConstraintProof.Proven;
-
-    // A node's first limit (L) above what no evidence refutes.
-    private ConstraintProof LimitVerdict(ComponentSummary node, ConstraintProof result)
-        => node.Limits.Count != 0 && result is ConstraintProof.Proven or ConstraintProof.Unknown ? this.ReadVerdict(ConstraintProof.Unknown, node.Limits[0], null) : result;
+    // The node an instance is read by: its declaration's, or a mapped part's, in the scope that asks.
+    private ComponentSummary InstanceNode(CapabilityWork work, IntrinsicKind intrinsic, BindingSymbol? declaration, BoundType? part)
+        => this.Summary(new(intrinsic, declaration, null, default, part, part is null ? null : work.Scope));
 
     // SPEC 23.1.1 (DECISIONS BU-76, BU-81): each site a settled proof needed fails its stored Type: in Binding.Check's Final prologue,
     // where a derived use held on it is settled, and again after the producers' loop for the sites its checks needed. The counting
@@ -369,7 +330,7 @@ public sealed partial class Binding
             }
         }
 
-        this.MarkFamilies(start);
+        this.MarkFamilies(this.summarySet, start);
     }
 
     private void Scan(ComponentSummary summary, BoundType type, int stored, uint query)
@@ -420,18 +381,52 @@ public sealed partial class Binding
 
     // F5 (a): a projection link on a cycle of links makes a projection family. Its target's projections are not mapped (the cut), and
     // the stored Type naming the link is the site; readers meet it through the summaries they read. Marked over one discovery's slice.
-    private void MarkFamilies(int start)
+    // A binding with such a link grows: at an instance each round shows a longer Type (SPEC 15.3.5, never by expanding instantiations). Its
+    // BindingSite is the limit of the instance's part that meets it (SummaryCapability). Marked over one closed component.
+    private void MarkFamilies(List<ComponentSummary> nodes, int start)
     {
-        for (var i = start; i < this.summarySet.Count; i++)
+        for (var i = start; i < nodes.Count; i++)
         {
-            var summary = this.summarySet[i];
+            var summary = nodes[i];
             foreach (var link in summary.Links)
             {
-                if (link.Projection && this.Reaches(link.To, link.Index, summary, link.From))
+                if (link.Longer && summary.Growth is null && this.Reaches(link.To, link.Index, summary, link.From))
                 {
+                    if (summary.Path is not null)
+                    {
+                        summary.Growth = this.OwnSite(summary, 0);
+                        this.summaryGrowth++; // Its readers are walked again.
+                        break;
+                    }
+
                     link.To.Family = true;
                     this.AddSite(summary, link.Stored);
                 }
+            }
+        }
+    }
+
+    // A binding node's links to another that it reads: its formal stands in argument `index` of the Subject, Longer below a layer or constructed Type. A
+    // pair's target has taken a layer off: below another it is as long as the pair was, and bare it may be shorter and links nothing, as a formal below
+    // a projection, whose Type is the instance's.
+    private void LinkFormals(ComponentSummary summary, ComponentSummary node, int index, BoundType part, bool layered, bool built, uint query)
+    {
+        if (part.Kind is BoundTypeKind.Parameter or BoundTypeKind.TargetProjection)
+        {
+            var whole = part.Kind == BoundTypeKind.Parameter; // A pair's own Type too.
+            var link = new ComponentLink(part.Symbol is { } formal ? ContainerSlot(summary.Path!.Type.Declaration, formal.Root) : -1, node, index, built || (whole && layered), 0);
+            if (link.From >= 0 && (whole || layered || built) && !summary.Links.Contains(link))
+            {
+                summary.Links.Add(link);
+            }
+        }
+        else if (part.HasAbstractPart && (!part.IsAbstract || part.Kind == BoundTypeKind.SemanticsApplication) && !this.scannedParts.TryGet(part, query, out _))
+        {
+            this.scannedParts.Set(part, query, true);
+            (layered, built) = (layered || part.Kind == BoundTypeKind.Semantics, built || part.Kind is not (BoundTypeKind.Semantics or BoundTypeKind.SemanticsApplication));
+            for (var i = 0; i < part.Components.Count; i++)
+            {
+                this.LinkFormals(summary, node, index, part.Components[i], layered, built, query);
             }
         }
     }
@@ -494,6 +489,8 @@ public sealed partial class Binding
             {
                 return;
             }
+
+            this.MarkFamilies(this.summaryComponents, start);
         }
 
         for (var i = start; i < this.summaryComponents.Count; i++)
@@ -509,7 +506,7 @@ public sealed partial class Binding
     private void WalkSummary(ComponentSummary summary)
     {
         this.solveWalks++;
-        var before = (summary.Excludes, summary.Error, summary.Unresolved, summary.Family, summary.Grows, summary.Parts.Count, summary.Limits.Count);
+        var before = (summary.Excludes, summary.Error, summary.Unresolved, summary.Family, summary.Growth, summary.Parts.Count, summary.Limits.Count);
         var reader = this.walkingSummary;
         this.walkingSummary = summary;
         var query = this.summaryParts.Begin(this.storageVersion);
@@ -531,7 +528,7 @@ public sealed partial class Binding
         {
             this.summaryParts.End(query);
             this.walkingSummary = reader;
-            if (before != (summary.Excludes, summary.Error, summary.Unresolved, summary.Family, summary.Grows, summary.Parts.Count, summary.Limits.Count))
+            if (before != (summary.Excludes, summary.Error, summary.Unresolved, summary.Family, summary.Growth, summary.Parts.Count, summary.Limits.Count))
             {
                 this.summaryGrowth++;
             }
@@ -692,7 +689,14 @@ public sealed partial class Binding
     private void ReadNode(ComponentSummary summary, ComponentNode key, BoundType subject, int stored, uint query, bool signature)
     {
         var node = this.Summary(key);
-        summary.Grows |= node.Declaration is null && (node.Grows || (node.OnStack && Enlarges(subject)));
+        for (var i = 0; summary.Path is not null && node.Path is not null && i < subject.Components.Count; i++)
+        {
+            var parts = this.scannedParts.Begin(this.storageVersion);
+            this.LinkFormals(summary, node, i, subject.Components[i], false, false, parts);
+            this.scannedParts.End(parts);
+        }
+
+        summary.Growth ??= node.Declaration is null ? node.Growth : null;
         summary.Excludes |= node.Excludes;
         summary.Unresolved |= node.Unresolved;
         if (node.Error)
@@ -784,7 +788,7 @@ public sealed partial class Binding
             return;
         }
 
-        var outcome = this.ProjectionReading(step, summary.Scope ?? summary.Path?.Scope ?? this.ConstraintScope(summary.Declaration!.Declaration), QuerySite.Nested);
+        var outcome = this.ProjectionReading(step, summary.Key.Scope ?? summary.Path?.Scope ?? this.ConstraintScope(summary.Declaration!.Declaration), QuerySite.Nested);
         if (outcome is { Failed: true, Rest: { } rest })
         {
             summary.Fail(rest);
@@ -958,8 +962,7 @@ public sealed partial class Binding
 
     private void AddSite(ComponentSummary summary, int stored) => summary.AddLimit(this.OwnSite(summary, stored));
 
-    // The site of the node's own record place, reused across passes: a declaration's stored Type, a binding node's BindingSite, or the owner
-    // of the scope that asks an instance's part.
+    // The site of the node's own record place, reused across passes: a declaration's stored Type, a binding node's BindingSite, or the owner of a part's Scope.
     private ComponentSite OwnSite(ComponentSummary summary, int stored)
     {
         var count = summary.Declaration?.Adt!.Types.Count ?? 1;
@@ -969,17 +972,18 @@ public sealed partial class Binding
         }
 
         var site = summary.OwnSites[stored] ??= new(this.neededSites);
-        site.Use = summary.Declaration is { } declaration ? declaration.Adt!.Types[stored] : summary.Path is { } path ? this.BindingSite(path, summary.Identity) : summary.Scope!.Owner;
+        site.Use = summary.Declaration is { } declaration ? declaration.Adt!.Types[stored] : summary.Path is { } path ? this.BindingSite(path, summary.Identity) : summary.Key.Scope!.Owner;
         return site;
     }
 
     // A node of the summary graph (DECISIONS R7-M233): the intrinsic it asks of a struct or enum declaration, by its symbol, or of an
     // associated binding, by its conformance path and identity with the read projection's remaining steps over it (Steps: an interned
-    // projection in the path's formals, null when none remains), or of an instance's mapped part, by its Type (Steps) in the Scope that asks.
+    // projection in the path's formals, null when none remains), or of an instance's mapped part (Steps) in the Scope that asks.
     private readonly record struct ComponentNode(IntrinsicKind Intrinsic, BindingSymbol? Declaration, BoundConformancePath? Path, BoundRequirement Identity, BoundType? Steps, BindingScope? Scope = null);
 
-    // A link of the projection-link graph: D's formal From reaches argument Index of To, through projection steps when Projection.
-    private readonly record struct ComponentLink(int From, ComponentSummary To, int Index, bool Projection, int Stored);
+    // A link of the graphs of formals: the formal From reaches argument Index of To, Longer through projection steps (a declaration's storage, Scan) or
+    // below a layer or constructed Type (a binding's read, LinkFormals).
+    private readonly record struct ComponentLink(int From, ComponentSummary To, int Index, bool Longer, int Stored);
 
     // A node's summary, the cause its Error rests on: the one node its walk read that decided it (a stored Type, its operand context, or a
     // rejected binding's node), DECISIONS R7-M233.
@@ -997,8 +1001,6 @@ public sealed partial class Binding
 
         internal BoundType? Steps => this.Key.Steps;
 
-        internal BindingScope? Scope => this.Key.Scope;
-
         internal int Epoch { get; private set; } = -1;
 
         internal bool Excludes { get; set; }
@@ -1010,9 +1012,8 @@ public sealed partial class Binding
         // A projection family member (F5 (a)) or past the bound: its parts are not mapped by its readers.
         internal bool Family { get; set; }
 
-        // It reads a binding that reads itself, directly or through other bindings, at a larger subject (Enlarges): the Type that the binding is at an
-        // instance stores a larger instance's, without an end. A circle that a declaration's storage closes is none: an instance reads that by its node.
-        internal bool Grows { get; set; }
+        // The named limit of the first binding that grows (MarkFamilies) which a binding's or an instance part's node is or reads.
+        internal ComponentSite? Growth { get; set; }
 
         // The propositions `Type is Intrinsic` that its walk leaves to its reader: of the formals, pair targets, formals' targets,
         // projections based at one and binders' layers (AddPairLayer) that it reaches by value; Signature: a projection met in a callable's
@@ -1076,7 +1077,7 @@ public sealed partial class Binding
             this.Error = false;
             this.Unresolved = false;
             this.Family = false;
-            this.Grows = false;
+            this.Growth = null;
             (this.Index, this.Low, this.OnStack, this.SelfEdge) = (0, 0, false, false);
             this.Parts.Clear();
             this.Limits.Clear();
