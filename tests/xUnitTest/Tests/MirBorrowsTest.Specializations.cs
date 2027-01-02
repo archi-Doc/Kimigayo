@@ -123,6 +123,7 @@ public sealed partial class MirBorrowsTest
 
     // SPEC 15.4.3, 15.2.3 (PLAN G4115; `g4115/p`): the result of `near` stands at the outer Origin of its pair, which a general caller's `T` or `T.Lent{z}` may have and does not show: there it is one of those that the
     // argument stores. So the caller keeps the lent value and cannot give it out as `static`; what it owes of the result's own Type it owes for an owner Type too, where the result is `static`.
+    // A borrow that one such result lends the next pair's argument is the same one (PLAN G4436; `k-owner/guard/rv4/p2/lens-heap-i` read freed memory).
     [Theory]
     [InlineData("func call<T is Lender>(t: T, u: T) -> i32\n    var z = t@move\n    let r = near(z@ref.lend(), 5)\n    z = u@move\n    return r@follow\n", "ComparisonLoanConflict_Kd z = u@move")]
     [InlineData("func call<T is Lender>(t: T, u: T) -> i32\n    var z = t@move\n    let r = near(z@ref.lend(), 5)\n    let n = r@follow\n    z = u@move\n    return n\n", "")]
@@ -130,6 +131,8 @@ public sealed partial class MirBorrowsTest
     [InlineData("func call<T>(t: T) -> ref{static}/i32 => near(t@move, 5)\n", "UnprovenOriginRelation_Kd near(t@move, 5)")]
     [InlineData("func call<T>(t: ref/T) -> ref{t}/i32 => near(t, 5)\n", "")]
     [InlineData("func both<s/W, U>(m: s/W, u: U) -> ref/U => $abort(\"none\")\nfunc call<T is Lender>(z: ref/T) -> i32\n    let r = both(z.lend(), z.lend())\n    return 1\n", "UnprovenOriginRelation_Kd both(z.lend(), z.lend())")]
+    [InlineData("contract Viewer\n    associate View{origin o}\n    func view(self: ref/Self, x: ref/i32) -> Self.View{x}\nfunc call<T is Viewer, U is Lender>(t: ref/T, u: U, v: U) -> i32\n    var z = u@move\n    let k = near(z@ref.lend(), 5)\n    let r = near(t.view(k), 5)\n    z = v@move\n    return r@follow\n", "ComparisonLoanConflict_Kd z = v@move")]
+    [InlineData("contract Viewer\n    associate View{origin o}\n    func view(self: ref/Self, x: ref/i32) -> Self.View{x}\nfunc call<T is Viewer, U is Lender>(t: ref/T, u: U, v: U) -> i32\n    var z = u@move\n    let k = near(z@ref.lend(), 5)\n    let n = near(t.view(k), 5)@follow\n    z = v@move\n    return n\n", "")]
     public void WhatASpecializationGivesOfAPairsArgumentAGeneralCallerKeeps(string caller, string records)
         => Assert.Equal(
             records,
