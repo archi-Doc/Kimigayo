@@ -1382,7 +1382,7 @@ public sealed partial class Binding
     private List<BoundType> EvidencedParts(BoundType type, Koto use)
     {
         this.evidencedParts.Clear();
-        foreach (var part in new WellFormedPremises(this, type, default, type, null, WellFormedSubject.InferredType, null, use, default).Parts)
+        foreach (var part in new WellFormedPremises(this, type, default, type, null, WellFormedSubject.Types, null, use, default).Parts)
         {
             if (part.StoresOrigin && part.Symbol?.Declaration is DeclarationContainerKoto && this.SlotsBound(part))
             {
@@ -1657,7 +1657,7 @@ public sealed partial class Binding
     {
         if (type.FormsClause && this.formingBody.IsBody)
         {
-            foreach (var part in new WellFormedPremises(this, type, default, type, null, WellFormedSubject.InferredType, null, use, default).Parts)
+            foreach (var part in new WellFormedPremises(this, type, default, type, null, WellFormedSubject.Types, null, use, default).Parts)
             {
                 this.LeaveFormation(part, use);
             }

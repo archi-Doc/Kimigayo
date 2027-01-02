@@ -62,7 +62,7 @@ public sealed partial class Binding
     // conformance's comparison assumes it (AddDeclaredPart): what each call owes for it, as an input's; the Type that a body's binding
     // takes without a written one, or a Closure carries (FormInferredType, RelateCarriedAnchors), as pattern and Type alike; or a Type in
     // its callee's own terms, whose relations bound that call's solve: in a recursive call those are the body's terms too, so a premise at
-    // the use says nothing of them (NextStored).
+    // the use says nothing of them (NextStored). Types: no relation is read, only the Types met (Parts), so the walk owes nothing at its use.
     private enum WellFormedSubject : byte
     {
         Input,
@@ -72,6 +72,7 @@ public sealed partial class Binding
         Requirement,
         InferredType,
         Bounds,
+        Types,
     }
 
     // SPEC 13.5.5 (PLAN G2134): two pair layers are shaped alike whatever their representation (TryPairLayer: the original or its
@@ -436,9 +437,9 @@ public sealed partial class Binding
                 return this.definition is null ? this.binding.GivenEvidence(type, this.use, this.comparison) : null; // A definition's are its clauses.
             }
 
-            if (this.subject == WellFormedSubject.Requirement)
+            if (this.subject is WellFormedSubject.Requirement or WellFormedSubject.Types)
             {
-                return null; // Its declaration states them, and the comparison takes them with its other clauses (AddStatedPremises).
+                return null; // Its declaration states them, and the comparison takes them with its other clauses (AddStatedPremises); a walk for its Types alone asks for none.
             }
 
             var (stated, published) = (pattern is not null && this.definition is not null, this.binding.publishesConditions is not null);
