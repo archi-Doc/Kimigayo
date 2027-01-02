@@ -166,7 +166,7 @@ internal sealed class WorkspaceCheck
             var request = new CommitRequest(this.Revalidate(), this.files, new(TaskCreationOptions.RunContinuationsAsynchronously));
             this.start.Post(request);
             var snapshot = request.Committed.Task.WaitAsync(this.start.CancellationToken).GetAwaiter().GetResult(); // Exit cancels a commit it never answers.
-            var inputs = new CheckInputs(snapshot, this.start.ChangedAfterBase);
+            var inputs = new CheckInputs(snapshot, this.start.ChangedAfterBase, [.. this.start.Units.Values.OfType<UnitResult>().Select(static x => x.Snapshot).Distinct()]);
             var plans = this.Discover(inputs);
             this.Visit(inputs, plans);
         }
