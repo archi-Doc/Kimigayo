@@ -1,7 +1,7 @@
 # Put the library's image of each target (src/Kimi/Compiler/Binding/LibraryImage.cs) into a published Kimi.exe as its resources, and check it:
 # two runs of the file freeze the library and write the same bytes, since a hash, an address or a time among them would differ; the
-# finished file reads its library from them, and that library is written as the same bytes; and the finished file emits every milestone as
-# the file without images does. -Work is an empty or missing folder, which keeps the images and the file without them.
+# finished file reads its library from them, and that library is written as the same bytes; and the finished file answers every milestone and a
+# target in other letters as the file without images does. -Work is an empty or missing folder, which keeps the images and the file without them.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [string] $Exe,
@@ -52,19 +52,33 @@ if (-not [Kimi.Resources]::EndUpdateResourceW($update, $false)) {
 $read = Write-Images $Exe 'read' 'read'
 if ($read -cne $images) { throw "Kimi.exe reads another library than it was given: $images; $read" }
 
-# The program is Hello's project with a milestone's text in the place of its own.
+# The program is Hello's project, with a milestone's text in the place of its own.
 $program = (New-Item -ItemType Directory -Path (Join-Path $Work 'program')).FullName
-Copy-Item -LiteralPath (Join-Path $repo 'docs/examples/Hello/Hello.kimiproj') -Destination $program
+Copy-Item -Path (Join-Path $repo 'docs/examples/Hello/Hello.kimi*') -Destination $program
+$project = Join-Path $program 'Hello.kimiproj'
 $module = Join-Path $program 'bin/x86_64-pc-windows-msvc/Hello.ll'
-$milestones = @(Get-ChildItem -LiteralPath (Join-Path $repo 'tests/milestones') -Filter 'Milestone*.kimi')
-if ($milestones.Count -eq 0) { throw 'No milestone to ask.' }
-foreach ($milestone in $milestones) {
-    Copy-Item -LiteralPath $milestone.FullName -Destination (Join-Path $program 'Hello.kimi')
+
+# Stops unless both files answer a command on the program alike: the exit code, every word and the module; whether a module was written.
+function Test-SameAnswer([string] $command, [string] $name) {
     $answers = foreach ($file in $without, $Exe) {
         if (Test-Path -LiteralPath $module) { Remove-Item -LiteralPath $module }
-        $said = & $file emit (Join-Path $program 'Hello.kimiproj') 2>&1 | Out-String
+        $said = & $file $command $project 2>&1 | Out-String
         "$LASTEXITCODE`n$said`n$(if (Test-Path -LiteralPath $module) { Get-Content -LiteralPath $module -Raw })"
     }
-    if ($answers[0] -cne $answers[1]) { throw "Kimi.exe with the library's image does not answer $($milestone.Name) as without it: $program" }
+    if ($answers[0] -cne $answers[1]) { throw "Kimi.exe with the library's image does not answer $command of $name as without it: $program" }
+    Test-Path -LiteralPath $module
 }
-Write-Host "Library images: $images; $($milestones.Count) milestones are emitted alike with and without them"
+
+# A target in other letters is another target, which has no image, though Windows finds a resource's name in any letters.
+$written = Get-Content -LiteralPath $project -Raw
+Set-Content -LiteralPath $project -NoNewline -Value $written.Replace('windows-msvc', 'windows-MSVC')
+[void](Test-SameAnswer 'check' 'a target in other letters')
+Set-Content -LiteralPath $project -NoNewline -Value $written
+
+$milestones = @(Get-ChildItem -LiteralPath (Join-Path $repo 'tests/milestones') -Filter 'Milestone*.kimi')
+$emitted = @($milestones | Where-Object {
+        Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $program 'Hello.kimi')
+        Test-SameAnswer 'emit' $_.Name
+    }).Count
+if ($emitted -eq 0) { throw "No milestone was emitted: $program" }
+Write-Host "Library images: $images; $($milestones.Count) milestones are answered alike with and without them, $emitted of them emitted"

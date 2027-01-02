@@ -17,9 +17,9 @@ namespace Kimi.Compiler;
 // Form: numbers, seven bits a byte. The kinds (a kind is a runtime type, as the distance of its method table from KimiLibrary's, which holds
 // within one file alone); the objects in the order in which they are reached, each its kind and its length or text; the contents, word by
 // word, a reference as the object's number; the maps, each its comparer and its entries.
-// Invariants: two processes of one file write the same bytes, which the publish asks. So no hash is written: a map is filled from its
-// entries, and the interners' levels, whose keys are hashes, are filed anew by their owners' keys; and an object that a process has once
-// and compares by reference (Shared) is written as its place in that table.
+// Invariants: two processes of one file write the same bytes, which the publish asks. So no hash is written that another process would form
+// otherwise: a map is filled from its entries, and the interners' levels, whose keys are such hashes, are filed anew by their contents' keys;
+// and an object that a process has once and compares by reference (Shared) is written as its place in that table.
 // Dependence: .NET states neither an object's layout nor its method table, which Kind reads; the publish's checks stand for both.
 internal static unsafe partial class LibraryImage
 {
@@ -327,11 +327,12 @@ internal static unsafe partial class LibraryImage
         return ref Unsafe.As<Fields>(item).First;
     }
 
-    // The resource of this file, mapped with it: named by the target, in the letters that a resource's name has.
+    // The resource of this file, mapped with it, named by the target. A row of the target table has an image, and the table compares a name
+    // exactly, as the library's store does; Windows finds a resource's name in any letters.
     private static ReadOnlySpan<byte> Find(TargetTriple target)
     {
         const nint RawData = 10;
-        var found = OperatingSystem.IsWindows() ? FindResource(0, target.Value.ToUpperInvariant(), RawData) : 0;
+        var found = OperatingSystem.IsWindows() && TargetProfile.Find(target.Value) is not null ? FindResource(0, target.Value.ToUpperInvariant(), RawData) : 0;
         return found == 0 ? default : new((void*)LockResource(LoadResource(0, found)), (int)SizeofResource(0, found));
     }
 

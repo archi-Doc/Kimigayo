@@ -23,6 +23,8 @@ public partial class KimiLibraryShapeTest
         var image = LibraryImage.Write(KimiLibrary.Of(TargetTriple.Parse(target)));
         var library = LibraryImage.Read(image);
         Assert.True(library.Frozen);
+        Assert.Empty(library.Layer.Part.EnumerateIndex); // Its keys hold a hash, and the freeze empties it (PLAN G1824).
+        Assert.Empty(library.Layer.Part.EnumerateIndexPool);
         Assert.True(image.AsSpan().SequenceEqual(LibraryImage.Write(library)));
     }
 
@@ -52,8 +54,9 @@ public partial class KimiLibraryShapeTest
 
     // What the library shares with a static of the compiler is one object in a process, compared by reference: the image names it
     // (LibraryImage.Shared), or nothing asks which object it is (a text, an empty array, the framework's own).
-    [Fact]
-    public void TheImageNamesEveryObjectThatTheLibraryShares()
+    [Theory]
+    [MemberData(nameof(Targets))]
+    public void TheImageNamesEveryObjectThatTheLibraryShares(string target)
     {
         var shared = new HashSet<object>(LibraryImage.Shared(), ReferenceEqualityComparer.Instance);
         var statics = new List<object?>();
@@ -69,7 +72,7 @@ public partial class KimiLibraryShapeTest
             }
         }
 
-        var library = Reached([KimiLibrary.Of(TargetTriple.Parse(TargetProfile.Windows.Target))], static _ => false);
+        var library = Reached([KimiLibrary.Of(TargetTriple.Parse(target))], static _ => false);
         var unnamed = Reached(statics, static x => x is not Array && x.GetType() is var type && type.Assembly != typeof(KimiLibrary).Assembly && type.Namespace?.StartsWith("System.Collections", StringComparison.Ordinal) != true && !type.IsValueType).Where(x => library.Contains(x) && !shared.Contains(x) && x is not Array { Length: 0 } && x.GetType().Namespace?.StartsWith("System", StringComparison.Ordinal) != true);
         Assert.Empty(unnamed.Select(static x => $"{x.GetType()} {x}"));
     }

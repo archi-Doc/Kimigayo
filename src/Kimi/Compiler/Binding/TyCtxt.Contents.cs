@@ -6,7 +6,7 @@ using Kimi.Compiler.Parsing;
 namespace Kimi.Compiler;
 
 // What the interners keep one instance of: a content, its key in the interner's levels and its one comparison with an instance. Every
-// part counts by its identity, so a key holds for its process alone: a library read from its image is filed anew by it (LibraryImage).
+// object in it counts by its identity, so a key holds for its process alone: a library read from its image is filed anew by it (LibraryImage).
 internal sealed partial class TyCtxt
 {
     /// <summary>Gets the key of an interned meet (Binding.MeetOf).</summary>
