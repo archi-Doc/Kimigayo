@@ -24,7 +24,7 @@ public sealed class CommandExecutionTest : IDisposable
 
     public CommandExecutionTest() => Directory.CreateDirectory(this.directory);
 
-    public void Dispose() => Directory.Delete(this.directory, true);
+    public void Dispose() => TestFolder.DeleteOnceLeft(this.directory);
 
     // The command layer (PLAN G984): a command's own Input error (SPEC 23.2.3: a failure to select its inputs; IMPL 20.3: a usage error)
     // and a failure of a toolchain call (SPEC 23.2.2: a toolchain, output or launch failure) fail the command with their message and no
@@ -600,7 +600,7 @@ public sealed class CommandExecutionTest : IDisposable
 
         public ConsoleTests() => Directory.CreateDirectory(this.directory);
 
-        public void Dispose() => Directory.Delete(this.directory, true);
+        public void Dispose() => TestFolder.DeleteOnceLeft(this.directory);
 
         // The removed options (Tatara B6b4, decision 20; design §5.2 rows 1, 2 and 4, C4, N4-2, N4-3; C-449 B1, N1): a command other than
         // test whose arguments name --ToolchainRoot or --LlvmBin, in any spelling the reader names an option by (KimiOptions.Read),

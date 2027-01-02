@@ -7,11 +7,11 @@ using System.Security.Principal;
 
 namespace XunitTest;
 
-/// <summary>A test folder's operating-system state: its one removal when it may hold executables the test started (directly, or through
+/// <summary>A test folder's operating-system state: its removal when it may hold executables the test started (directly, or through
 /// a run of Kimi's), and the one access rule a test denies itself on it. A test whose folder holds an executable it started removes the
-/// folder with <see cref="Delete"/>, one whose folder is read or stood in by what the test has ended but not awaited (a server's check, a
-/// process's own folder) with <see cref="DeleteOnceLeft"/>, every other test with <c>Directory.Delete</c>. An image of a just-run executable can stay mapped by
-/// another process after the test awaited its exit, and <c>Directory.Delete</c> then fails with <c>UnauthorizedAccessException</c> (W-321;
+/// folder with <see cref="Delete"/>, one whose folder is read by a check that an ended server left running, or was the folder of a process
+/// that has just exited, with <see cref="DeleteOnceLeft"/>, every other test with <c>Directory.Delete</c>. An image of a just-run
+/// executable can stay mapped by another process after the test awaited its exit, and <c>Directory.Delete</c> then fails with <c>UnauthorizedAccessException</c> (W-321;
 /// RunImage design §3). A rule set with <see cref="Deny"/> is removed by the action it returns before the folder's removal, since either
 /// removal lists the folder and a denied listing or deletion fails it.
 /// <para>Input: the folder, and for <see cref="Deny"/> the rights. Output: the folder removed, or the first failure; the rule set, and the
@@ -21,7 +21,7 @@ namespace XunitTest;
 /// for nothing but each executable's exclusive open and, in <see cref="DeleteOnceLeft"/>, a file's or folder's last reader.</para></summary>
 internal static class TestFolder
 {
-    /// <summary>Gets how long one removal waits for its executables, from its start, for the whole folder. A hold this long after a test's
+    /// <summary>Gets how long one removal waits for who holds something of it, from its start, for the whole folder. A hold this long after a test's
     /// end is a leak worth a failure, not a wait.</summary>
     internal static readonly TimeSpan Bound = TimeSpan.FromSeconds(10);
 
