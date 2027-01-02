@@ -110,7 +110,7 @@ public partial class LocalRegionInferenceTest
 
         // Slots without a candidate, where the annotated twin has the false record of PLAN G2002; a `let` of such a value states nothing
         // again: one failure, one record, at the call.
-        { "open", OpenSlots + GivesX + "    var t = D.init(p: .None, q: .None)\n    let u: ref{t.b}/i32 = x\n" + ReturnsTaken, OwnOrY, "UnsatisfiedOriginRelation_Kd: var t = D.init(p: .None, q: .None) | UnsatisfiedOriginRelation_Kd: let take = func [t] (z: ref{t.a}/i32) -> ref{t.b}/i32 => z | " + OwnReturned },
+        { "open", OpenSlots + GivesX + "    var t = D.init(p: .None, q: .None)\n    let u: ref{t.b}/i32 = x\n" + ReturnsTaken, OwnOrY, OwnReturned },
         { "let-of-let", HalfSlots + GivesX + "    let s = D.init(p: .None, q: x)\n    let t = s\n" + ReturnsTaken, OwnOrY, "UnsatisfiedOriginRelation_Kd: let s = D.init(p: .None, q: x)" },
 
         // The shorter end is a `var` region over a finite Borrow's Origin.

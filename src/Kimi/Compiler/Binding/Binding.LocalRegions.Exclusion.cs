@@ -581,7 +581,9 @@ public sealed partial class Binding
     }
 
     // SPEC 15.3.6 ("What is only checked"): whether one of the whole bounds recorded on `origin`, a region variable, present in the case whose borrows are
-    // `borrows`, gives its candidate there less than it is (Giving), where the variable has one (HasCandidateBy): without one each bound stays as recorded.
+    // `borrows`, gives its candidate there less than it is (Giving), where the variable has one (HasCandidateBy): without one each bound stays as recorded. What is
+    // left out, of the bound as it is named or as it is read, counts where something stands above it (BoundsOf) or above the meet that it is an operand of, which a relation bounds alone:
+    // above any other no relation leads that could fail (PLAN G4335).
     private bool LeavesOut(BoundOrigin origin, BorrowPattern borrows)
     {
         borrows &= this.PairMask(origin);
@@ -596,7 +598,19 @@ public sealed partial class Binding
         foreach (var bound in this.HasCandidateBy(origin, false, borrows) ? this.TakenBounds(origin) : [])
         {
             var read = bound.Cases.In(borrows) ? this.ReadTarget(bound.Origin, this.RegionBody(origin), borrows) : null;
-            left = left || (read is not null && (this.OnlyRead(bound.Origin, this.RegionBody(origin), borrows) || !ReferenceEquals(this.Giving(read, origin.Body, borrows), read)));
+            var named = this.ResolveReceiver(this.CompletedOrigin(bound.Origin));
+            for (var i = 0; !left && read is not null && i < AtomCount(named) + (ReferenceEquals(read, named) ? 0 : AtomCount(read)); i++)
+            {
+                var (end, atom) = i < AtomCount(named) ? (named, AtomAt(named, i)) : (read, AtomAt(read, i - AtomCount(named)));
+                if (!this.Gives(atom, origin.Body, borrows) || (i < AtomCount(named) && this.OnlyRead(atom, this.RegionBody(origin), borrows)))
+                {
+                    left = this.BoundsOf(atom).Source;
+                    foreach (var source in this.LocalRegionSources(end))
+                    {
+                        left |= !end.Operands.Contains(source.Origin);
+                    }
+                }
+            }
         }
 
         if (this.reachVisits == visits && this.TableHolds() && this.tableAt == at)
