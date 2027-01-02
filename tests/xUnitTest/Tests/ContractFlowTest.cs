@@ -670,8 +670,8 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         var origins = Judged(c, f, out var site);
         var found = Reached(c, f, origins, site, [.. Enumerable.Range(0, count + 1).Select(static i => $"r{i}")]);
         output.WriteLine($"{count}: {found.Count} pairs, {origins.ReachWalks.Count} walks, {origins.ReachWalks.Nodes} nodes met");
-        Assert.Equal(count * (count + 1), found.Count);
-        Assert.True(origins.ReachWalks.Nodes <= 4 * (count + 4) * (count + 1), $"{origins.ReachWalks.Nodes} nodes met");
+        Assert.Equal((count * (count + 1), count + 1), (found.Count, origins.ReachWalks.Count));
+        Assert.True(origins.ReachWalks.Nodes <= (count + 2) * (count + 1), $"{origins.ReachWalks.Nodes} nodes met");
     }
 
     // SPEC 15.6.5 (PLAN G3008): what stage 2 has read of a nested body holds until an edit (MirContracts.Read, TyCtxt.Edits), so what is built after one is
