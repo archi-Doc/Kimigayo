@@ -234,8 +234,14 @@ internal sealed class WrittenProject(Kimigayo kimigayo, Snapshot snapshot, Edita
     /// <summary>The library's name as a module.</summary>
     public const string Library = nameof(Kimi);
 
+    /// <summary>What stands for the project's own file where no project is.</summary>
+    public static readonly SourceIdentity NoProject = SourceIdentity.FromPath(SourceIdentity.BuiltInPrefix + Library);
+
     // The library's texts are those of this compiler, so they are of no state, and what is read of them is kept with them.
     private static readonly Dictionary<SourceIdentity, InputState> LibraryTexts = KimiLibrary.Texts.OrderBy(static x => x.Path, StringComparer.Ordinal).ToDictionary(static x => SourceIdentity.FromPath(x.Path), static x => new InputState { Content = SourceContent.FromLibrary(x.Path, x.Text) });
+
+    /// <summary>Gets the targets for which the library is told where no project is: those of this compiler, and this machine's or null.</summary>
+    public static (string[] Configured, string? Default) LibraryTargets => (Array.ConvertAll(TargetProfile.Rows, static x => x.Target), Project.ImplicitTarget(null));
 
     /// <summary>Gets why no source of the project is known; null where they are.</summary>
     public EditReason? Unknown => sources.None;
@@ -248,11 +254,16 @@ internal sealed class WrittenProject(Kimigayo kimigayo, Snapshot snapshot, Edita
 
     private DirectDependency[] Dependencies => field ??= dependencies();
 
+    /// <summary>Gives the library where no project is, as one for a target has it.</summary>
+    /// <param name="target">The target; what the library declares is the same for each.</param>
+    /// <returns>The module.</returns>
+    public static WrittenModule LibraryAlone(string target) => LibraryFor(Kimigayo.CreateSilent(), NoProject, target);
+
     /// <summary>Gives one of them.</summary>
     /// <param name="name">Its name.</param>
     /// <returns>The module; null for a dependency whose sources are not known, since the graph is not resolved.</returns>
     public WrittenModule? Module(string name)
-        => name == Library ? new(kimigayo, name, snapshot.Input, [.. LibraryTexts.Keys], static x => LibraryTexts.GetValueOrDefault(x) ?? DiskReader.Absent(x.Value), static _ => false, Compilation.LibraryConditions(target)) :
+        => name == Library ? LibraryFor(kimigayo, snapshot.Input, target) :
             Array.Find(this.Dependencies, x => x.Name == name) is { } found ? new(kimigayo, name, snapshot.Input, found.Sources, snapshot.StateOf, _ => found.ForTests, found.Conditions) : null;
 
     /// <summary>Finds a place of one of them.</summary>
@@ -303,4 +314,8 @@ internal sealed class WrittenProject(Kimigayo kimigayo, Snapshot snapshot, Edita
         return reason == EditReason.DependencyFile && Array.Find(this.Dependencies, x => x.Sources.Contains(file)) is { } other ? this.Find(other.Name, file, declaration) :
             reason is null ? this.Own.Find(file, declaration) : (new(0, reason.Value, file), null);
     }
+
+    // The library as a project for a target has it.
+    private static WrittenModule LibraryFor(Kimigayo kimigayo, SourceIdentity input, string target)
+        => new(kimigayo, Library, input, [.. LibraryTexts.Keys], static x => LibraryTexts.GetValueOrDefault(x) ?? DiskReader.Absent(x.Value), static _ => false, Compilation.LibraryConditions(target));
 }
