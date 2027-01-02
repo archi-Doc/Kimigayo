@@ -18,7 +18,7 @@ public sealed partial class McpEditTest
         var (json, text) = await Propose(client, state, [[new { document = "main.kimi", quote = "=> 1", @new = "=> 4 - 3" }, new { document = "Util.kimi", create = Util }], [new { document = "main.kimi", quote = "=> 2", @new = "=> none" }]]);
         var proposals = json.GetProperty("proposals").EnumerateArray().ToArray();
         Assert.Equal(
-            """
+            Here("""
             2 proposals, each made and checked by itself on state #1. Edits that belong together stand in one list: [[a,b]].
             Answer 2. Project C:/work/App/App.kimiproj, target x86_64-pc-windows-msvc, Debug false. Files are named from C:/work/App.
 
@@ -40,6 +40,8 @@ public sealed partial class McpEditTest
             DIAGNOSTICS: none.
 
             For the whole answer call try with {"project":"C:/work/App/App.kimiproj","base":"#3","from":"#1","start":"notChecked:1"}
+
+            To run its tests call run with {"project":"C:/work/App/App.kimiproj","kind":"test","target":"x86_64-pc-windows-msvc","at":"#3","documents":["Util.kimi","main.kimi"]}
 
             To write this candidate to the files call apply with {"project":"C:/work/App/App.kimiproj","from":"#1","candidate":"#3","documents":{"write":["Util.kimi","main.kimi"],"delete":[]},"answer":2}
 
@@ -63,11 +65,11 @@ public sealed partial class McpEditTest
 
             To write this candidate to the files call apply with {"project":"C:/work/App/App.kimiproj","from":"#1","candidate":"#2","documents":{"write":["main.kimi"],"delete":[]},"answer":2}
 
-            """.ReplaceLineEndings("\n"),
+            """.ReplaceLineEndings("\n")),
             this.Neutral(text.Replace(Number(proposals[0]), "#3", StringComparison.Ordinal), state));
         Assert.Equal("answer from project target debug notChecked lookedBelow proposals editedNotShown", string.Join(' ', json.EnumerateObject().Select(static x => x.Name)));
         Assert.Equal(
-            """{"accepted":true,"outcome":"Completed","errors":0,"warnings":0,"state":{"number":"#3","now":false,"candidate":true,"from":"#1"},"units":[{"mode":"Product","outcome":"Completed","accepted":true,"errors":0,"warnings":0},{"mode":"Test","outcome":"Completed","accepted":true,"errors":0,"warnings":0}],"difference":{"since":"#1","units":[{"mode":"Product","stayed":0,"new":0,"gone":0},{"mode":"Test","stayed":0,"new":0,"gone":0}]},"diagnostics":{"count":0,"items":[]},"next":{"project":"C:/work/App/App.kimiproj","base":"#3","from":"#1","start":"notChecked:1"},"apply":{"project":"C:/work/App/App.kimiproj","from":"#1","candidate":"#3","documents":{"write":["Util.kimi","main.kimi"],"delete":[]},"answer":2}}""",
+            Here("""{"accepted":true,"outcome":"Completed","errors":0,"warnings":0,"state":{"number":"#3","now":false,"candidate":true,"from":"#1"},"units":[{"mode":"Product","outcome":"Completed","accepted":true,"errors":0,"warnings":0},{"mode":"Test","outcome":"Completed","accepted":true,"errors":0,"warnings":0}],"difference":{"since":"#1","units":[{"mode":"Product","stayed":0,"new":0,"gone":0},{"mode":"Test","stayed":0,"new":0,"gone":0}]},"diagnostics":{"count":0,"items":[]},"next":{"project":"C:/work/App/App.kimiproj","base":"#3","from":"#1","start":"notChecked:1"},"run":{"project":"C:/work/App/App.kimiproj","kind":"test","target":"x86_64-pc-windows-msvc","at":"#3","documents":["Util.kimi","main.kimi"]},"apply":{"project":"C:/work/App/App.kimiproj","from":"#1","candidate":"#3","documents":{"write":["Util.kimi","main.kimi"],"delete":[]},"answer":2}}"""),
             this.Neutral(proposals[0].GetRawText().Replace(Number(proposals[0]), "#3", StringComparison.Ordinal), state));
 
         // Each is the candidate that it is alone, and its request shows the rest: the edited lines, too.

@@ -104,6 +104,8 @@
             "next": { "$ref": "#/$defs/request" }
           }
         },
+        "run": { "$ref": "#/$defs/run" },
+        "noRun": { "$ref": "#/$defs/noRun" },
         "apply": { "$ref": "#/$defs/apply" },
         "noApply": { "$ref": "#/$defs/noApply" }
       }
@@ -142,6 +144,8 @@
               "notChecked": { "$ref": "#/$defs/notChecked", "description": "What this one's check did not look at besides." },
               "diagnostics": { "$ref": "#/$defs/diagnostics", "description": "As many as its share of the answer holds, which may be none." },
               "next": { "$ref": "#/$defs/request", "description": "The request for its whole answer." },
+              "run": { "$ref": "#/$defs/run" },
+              "noRun": { "$ref": "#/$defs/noRun" },
               "apply": { "$ref": "#/$defs/apply" },
               "noApply": { "$ref": "#/$defs/noApply" }
             }
@@ -164,6 +168,21 @@
         "answer": { "type": "integer", "minimum": 1 }
       }
     },
+    "run": {
+      "description": "Of an accepted candidate that may have tests: the arguments by which run builds and runs them, ready to send.",
+      "type": "object",
+      "required": ["project", "kind", "target", "at"],
+      "additionalProperties": false,
+      "properties": {
+        "project": { "type": "string" },
+        "kind": { "const": "test" },
+        "target": { "type": "string" },
+        "debug": { "const": true },
+        "at": { "$ref": "#/$defs/number" },
+        "documents": { "type": "array", "items": { "type": "string" }, "description": "Those that it has otherwise than the files, now or when your edits began, for the person who allows the call. Absent where there is none." }
+      }
+    },
+    "noRun": { "type": "string", "description": "Of such a candidate: why no request to run its tests is handed out." },
     "noApply": { "type": "string", "description": "Of a candidate: why no request to write it is handed out." },
     "state": {
       "description": "The files that were checked. now: read from the disk for this answer; else as an earlier answer showed them, or a candidate, which try made in memory and wrote nowhere.",

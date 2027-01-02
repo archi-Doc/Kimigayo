@@ -3,6 +3,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using Kimi.Checking;
 using Kimi.Csp;
 using Kimi.Diagnostics;
@@ -16,6 +17,7 @@ namespace Kimi.Mcp;
 /// <param name="Tool">The name of the tool.</param>
 [JsonDerivedType(typeof(TryArguments))]
 [JsonDerivedType(typeof(LookArguments))]
+[JsonDerivedType(typeof(RunArguments))]
 internal abstract record ToolRequest([property: JsonIgnore] string Tool);
 
 /// <summary>An argument of a call, and what it can hold.</summary>
@@ -34,6 +36,14 @@ internal readonly record struct ToolArgument(string Name, JsonElement Value)
     /// <summary>Gets the number of a state.</summary>
     /// <exception cref="TryException">It can be none.</exception>
     public string State => TryArguments.IsNumber(this.Text) ? this.Text : throw this.Bad("a number that an answer showed");
+
+    /// <summary>Gets the number of a run.</summary>
+    /// <exception cref="TryException">It can be none.</exception>
+    public string Execution => Regex.IsMatch(this.Text, "^[0-9a-f]{4}-[1-9][0-9]*$") ? this.Text : throw this.Bad("the number of a run that an answer showed, such as 7c1e-2");
+
+    /// <summary>Gets texts.</summary>
+    /// <exception cref="TryException">It is no list of them.</exception>
+    public string[] Texts => this.Value.ValueKind == JsonValueKind.Array && this.Value.EnumerateArray().All(static x => x.ValueKind == JsonValueKind.String) ? [.. this.Value.EnumerateArray().Select(static x => x.GetString()!)] : throw this.Bad("a list of texts");
 
     /// <summary>Gets a place of an answer.</summary>
     /// <exception cref="TryException">It is none.</exception>

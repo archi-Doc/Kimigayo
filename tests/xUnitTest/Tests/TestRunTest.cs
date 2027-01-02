@@ -126,7 +126,7 @@ public sealed class TestRunTest : IDisposable
     {
         var c = TestExecutionAnalysisTest.Analyze($"#Test\nfunc {name}() => ()");
         c.Tests.Discover(c);
-        return Assert.Single(TestRun.Choose(c.Tests, c.Tests.Cases[0].CaseId, null));
+        return Assert.Single(TestRun.Choose(c.Tests, new(c.Tests.Cases[0].CaseId, null)));
     }
 
     // One case after the other; the settings are the first case's, the later ones have the defaults.
@@ -147,7 +147,7 @@ public sealed class TestRunTest : IDisposable
         var paths = ArtifactPaths.Create(Path.Combine(this.directory, "tests.ll"), "O0", TargetProfile.Windows);
         Assert.True(EmissionArtifacts.Publish(c, paths), MinimalEmissionTest.Describe(c));
         await NativeToolchain.Build(c.Project, paths, static (_, _) => { }, TestContext.Current.CancellationToken);
-        var outcomes = TestRun.Choose(c.Tests, null, filter).ToArray();
+        var outcomes = TestRun.Choose(c.Tests, new(null, filter)).ToArray();
         await TestRun.Run(
             [.. outcomes.Where(static x => x.Selected)],
             new Dictionary<TestCatalog, TestProgram> { [c.Tests] = new(paths.Executable, this.directory, new() { Timeout = "10m" }) }, // No case loops; a busy machine starts one late.
