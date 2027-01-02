@@ -97,8 +97,9 @@ public sealed class McpLateAnswerTest : IDisposable
     public async Task BehindTheEndOfTheInputTheWorkerAloneAnswers()
     {
         await using var client = new McpTestClient(this.Answer, older: true, this.Beside, LspTestClient.Patience, () => this.due["late one"].SetResult());
-        await client.SendAsync(client.Request("stand"), client.Request("late one"), client.Request("stand"));
+        await client.SendAsync(client.Request("stand"), client.Request("late one"), client.Request("stand"), client.Request("ping"));
         await this.Entered();
+        Assert.Equal(4, (await client.ReceiveAsync()).GetProperty("id").GetInt32()); // The ping's, so all before it were read.
         client.EndInput();
         await this.due["late one"].Task.WaitAsync(LspTestClient.Patience, Token); // So the end was seen.
         this.go.Release(2);

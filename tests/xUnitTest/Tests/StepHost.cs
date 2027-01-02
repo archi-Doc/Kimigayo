@@ -160,11 +160,12 @@ internal sealed class StepHost(string folder) : ExecutionHost(folder)
         }
 
         var go = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var heard = this.IsDeaf ? CancellationToken.None : stop; // Before the step is told, behind which a test makes the next one deaf.
         Interlocked.Increment(ref this.inside);
         this.reached.Writer.TryWrite(new(name, program, ended, cases ?? [], () => go.TrySetResult()));
         try
         {
-            await go.Task.WaitAsync(this.IsDeaf ? CancellationToken.None : stop).ConfigureAwait(false);
+            await go.Task.WaitAsync(heard).ConfigureAwait(false);
         }
         finally
         {
