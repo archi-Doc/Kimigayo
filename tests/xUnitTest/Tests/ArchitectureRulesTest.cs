@@ -833,14 +833,15 @@ public class ArchitectureRulesTest
     // - a slot property work's Consumer mark: read by SlotProperties' edge collection; compared by value from S1-1 too, since a
     //   frozen library work is never active, so no later call marks it;
     // - an inline summary's Tarjan Index and Low: read in InlineLayouts, the one file that names the summary, its stores or Summary, the
-    //   member returning one (ComponentSummaries' own Summary shares the name and is counted too); the dump prints them as # and compares
-    //   the rest of their row. All are Binding's private members, so only Binding's partial files, in its directory, reach them;
+    //   member returning one (ComponentSummaries' own Summary shares the name and is counted too: 6 -> 7, Q-2001's question of an instance's
+    //   part); the dump prints them as # and compares the rest of their row. All are Binding's private members, so only Binding's partial
+    //   files, in its directory, reach them;
     // - a component summary's Tarjan Index and Low (R7-C6 c, DECISIONS R7-M233): read only in ComponentSummaries (Summary and
     //   VisitSummary, SummarizeInlineStorage's form, not shared), the dump's # rule as the inline summary's (KimiLibraryShapeTest's Number).
     // A further reader fails here until its use is reviewed (equality only for a serial or a mark; the dump's # rule for a Tarjan number).
     [InlineData("Readers of a scope's view serial and state", "src/Kimi/Compiler", @"\bView(?:Serial|State)\b|\bSerialOf\b", "Binding/Binding.ConditionalConformances.cs=1;Binding/Binding.ContractSolver.Rows.cs=4;Binding/Binding.ContractSolver.cs=12;Binding/Binding.TypeIdentity.cs=3;Binding/BindingModel.cs=3")] // Q-1666: a head's reading is its own, so TypeIdentity reads the serial once less; PLAN G3554: ProofInRequest's key (equality only, cleared with the request); O-639 (e) A1a (vi): HeadClasses' Limited reading, ReadingOf's key (TypeIdentity's memo, equality only; OE-119 item 2, OE-122 item 2); A4-2: SettleViewSerials settles each library path's head (CompleteHeads), a settle as its other calls; Q-1562: its overlaps' settle is gone with their scopes
     [InlineData("Readers of a slot property work's Consumer mark", "src/Kimi/Compiler", @"\.Consumer\b|\bConsumer:", "Binding/Binding.SlotProperties.cs=2")]
-    [InlineData("Holders of an inline summary's Tarjan numbers", "src/Kimi/Compiler/Binding", @"\b(?:InlineSummary|inlineSummaries|inlineSummaryPool|inlineComponents|Summary)\b", "Binding.ComponentSummaries.cs=6;Binding.InlineLayouts.cs=43")]
+    [InlineData("Holders of an inline summary's Tarjan numbers", "src/Kimi/Compiler/Binding", @"\b(?:InlineSummary|inlineSummaries|inlineSummaryPool|inlineComponents|Summary)\b", "Binding.ComponentSummaries.cs=7;Binding.InlineLayouts.cs=43")]
     // PLAN G949 S1-0b r3 (the dump's epoch rule): the memos of one capability epoch are the program's because each pass begins with
     // ResetCapabilities: its one call is ResetPass's, which the pass driver's RunPass runs first in each pass of each run, the library
     // pass's and the program pass's, and ResetPasses for each pass on an edit (Invalidate; Binding.Passes.cs; G949 S1-r1a and S1-r1b, the
@@ -904,11 +905,12 @@ public class ArchitectureRulesTest
     // Q-1612 (PLAN G3389): Structs 0 -> 1, FailConstructorAbsence: a Type parameter has no constructor only where its reading is whole.
     // Q-1842 (PLAN G3461): ConditionalConformances 1 -> 2, ProveWays: the proof of one conformance has asked as many as it may.
     [InlineData("Callers of the identity limit", "src/Kimi/Compiler/Binding", @"\bthis\.(?:ReadIdentityLimit|RefuseProof)\(", "Binding.AssociatedTypes.Specification.cs=1;Binding.AssociatedTypes.cs=3;Binding.CallableEffects.cs=1;Binding.CallableSelection.cs=1;Binding.Calls.cs=2;Binding.ConditionalConformances.cs=2;Binding.Constraints.cs=3;Binding.ContractAgreement.cs=5;Binding.ContractSolver.Rows.cs=1;Binding.ContractSolver.cs=2;Binding.ContractTypes.cs=1;Binding.Diagnostics.cs=1;Binding.EffectDeclarations.cs=1;Binding.InferenceBoundaries.cs=1;Binding.Problems.cs=1;Binding.Structs.cs=1;Binding.TypeHeight.cs=1;Binding.TypeIdentity.cs=1;Binding.Types.cs=1")]
-    // IMPL A.4, 21.3.2 (Binding.TypeHeight): a Type past the height limit is refused at two calls: a substitution's, which names its binder for
-    // the run's last owner, and a refused conformance's reader, which asks only where a site runs. So every refusal has an owner, and a new step
-    // of a pass needs none of its own. The limit is read by the substitution, a node's Type (HeightChecked) and a written Type (BindType); a
-    // further caller or reader fails here until its binder or its site is read.
-    [InlineData("Callers of the height refusal", "src/Kimi/Compiler/Binding", @"\bthis\.RefuseHeight\(", "Binding.CallSubstitution.cs=1;Binding.TypeHeight.cs=1")]
+    // IMPL A.4, 21.3.2 (Binding.TypeHeight): a Type past the height limit is refused at three calls: a substitution's, which names its binder for
+    // the run's last owner; that of an instance's part that is proven to grow (Q-2001, GrowingPart), which names the instance's declaration,
+    // the binder that the part's own substitution would name; and a refused conformance's reader, which asks only where a site runs. So every
+    // refusal has an owner, and a new step of a pass needs none of its own. The limit is read by the substitution, a node's Type
+    // (HeightChecked) and a written Type (BindType); a further caller or reader fails here until its binder or its site is read.
+    [InlineData("Callers of the height refusal", "src/Kimi/Compiler/Binding", @"\bthis\.RefuseHeight\(", "Binding.CallSubstitution.cs=1;Binding.ComponentSummaries.cs=1;Binding.TypeHeight.cs=1")]
     [InlineData("Readers of the height limit", "src/Kimi/Compiler/Binding", @"(?<!bool )\bOverHeight\(", "Binding.CallSubstitution.cs=1;Binding.TypeHeight.cs=1;Binding.Types.cs=1")]
     // SPEC 8.6.1 (PLAN G2242; Binding.ConformanceConditions): who asks whether a Type has a conformance. A caller that then uses the
     // conformance as evidence owes its Origin conditions (OweEvidence); one that only asks, or whose judgment another site's use rests on,
