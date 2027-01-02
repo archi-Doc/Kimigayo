@@ -546,6 +546,9 @@ public class ArchitectureRulesTest
         "StructuralCompletion.cs:Evaluate=1 kind",
         "TyCtxt.Comparison.cs:OperatorCompares=1 kind",
         "TyCtxt.Comparison.cs:OperatorTableRuns=2 kind",
+        "TyCtxt.Contents.cs:HasArgumentsOf=1 representation", // Q-2037: the interners' comparisons, moved as they were from both Interns.
+        "TyCtxt.Contents.cs:HasShapeOf=1 representation",
+        "TyCtxt.Contents.cs:IsOf=2 representation",
         "TyCtxt.ContractFlow.cs:HandedBy=1 sufficient", // SPEC 15.6.4, 16.3: the declaring Type as written assumes what its own `drop` does; any other form of it hands the `drop`
         "TyCtxt.Formatting.cs:FormatBound=5 kind",
         "TyCtxt.Instances.cs:EraseParts=1 representation", // R7-P7b-2 commit 2 (design-b2a D): a held instance against Self, both erased.
@@ -556,11 +559,10 @@ public class ArchitectureRulesTest
         "TyCtxt.Retention.Calls.cs:RowOf=1 key", // PLAN G2484: the same test for a Function value: a part of a Type is no value that is given where another signature is asked for.
         "TyCtxt.Retention.cs:Same=3 record", // PLAN G2301, O-869 (A): TyCtxt.Record's rounds compare two records' kept Types, storage entries and Own's storage Types (OwnTypes), no verdict; stays while retention records are memoized by value.
         "TyCtxt.Substitutions.cs:HeldContext=1 representation",
-        "TyCtxt.Substitutions.cs:Intern=3 representation",
         "TyCtxt.Substitutions.cs:MapHeld=1 unchanged",
         "TyCtxt.Substitutions.cs:SameContext=1 representation", // R7-P7b-2 commit 2 (design-b2a A, B): two held instances, both erased.
         "TyCtxt.cs:CoreContent=1 kind",
-        "TyCtxt.cs:Intern=2 representation",
+        "TyCtxt.cs:Intern=1 representation",
         "TyCtxt.cs:IsStoredReference=2 kind",
         "TyCtxt.cs:StorageMatches=1 representation",
     ];

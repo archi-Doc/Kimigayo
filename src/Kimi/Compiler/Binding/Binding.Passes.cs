@@ -265,6 +265,8 @@ public sealed partial class Binding
         HirTables.In(this.Library.Kotonoha.Syntax).Families.Freeze(this);
         this.FreezeLocalRegions();
         this.FreezeSlotWorks();
+        this.Library.Layer.Part.EnumerateIndex.Clear(); // A memo of the pass that ends (PassPart.EnumerateIndex), which no later pass reads.
+        this.Library.Layer.Part.EnumerateIndexPool.Clear();
         this.Library.Layer.TypeCount = this.types.TypeCount;
         this.Library.Kotonoha.Syntax.Freeze(); // Last: also the seal of the layer's interner levels (KimiLibrary.Frozen; PLAN G949 Stage 2 U4).
         return true;

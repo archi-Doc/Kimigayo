@@ -65,6 +65,21 @@ internal sealed class LibraryLayer
     /// Binding's freeze is its one writer.</summary>
     internal Refused? Refusal { get; set; }
 
+    /// <summary>Files an interned object under its key in a level of an interner whose buckets hold what shares a key.</summary>
+    /// <typeparam name="T">The interned objects' type.</typeparam>
+    /// <param name="level">The level.</param>
+    /// <param name="key">The key.</param>
+    /// <param name="item">The object.</param>
+    internal static void File<T>(Dictionary<int, List<T>> level, int key, T item)
+    {
+        if (!level.TryGetValue(key, out var bucket))
+        {
+            level.Add(key, bucket = new(1));
+        }
+
+        bucket.Add(item);
+    }
+
     /// <summary>A refused library pass's records (PLAN G949 Stage 2 U2a, C2): the Binding-side ones as located facts, which the reading
     /// compilation publishes as InternalInvariant_Kd at their library locations, and the first record the freeze counted (the library
     /// module's syntax list's first, else the first Binding-side one), where the refusal's own InternalInvariant_Kd is published (B's

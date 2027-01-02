@@ -432,32 +432,10 @@ internal sealed partial class TyCtxt
     {
         System.Diagnostics.Debug.Assert(lengths.IsEmpty || lengths.Length == types.Length);
         lengths = lengths.IsEmpty ? Fit(ref this.noLengths, types.Length) : lengths;
-        var hash = default(HashCode);
-        hash.Add(RuntimeHelpers.GetHashCode(target));
-        hash.Add(self is null ? 0 : RuntimeHelpers.GetHashCode(self));
-        hash.Add(declaring is null ? 0 : RuntimeHelpers.GetHashCode(declaring));
-        foreach (var type in types)
-        {
-            hash.Add(type is null ? 0 : RuntimeHelpers.GetHashCode(type));
-        }
-
-        foreach (var length in lengths)
-        {
-            hash.Add(length is null ? 0 : RuntimeHelpers.GetHashCode(length));
-        }
-
-        foreach (var origin in origins)
-        {
-            hash.Add(RuntimeHelpers.GetHashCode(origin));
-        }
-
-        foreach (var input in inputs)
-        {
-            hash.Add(RuntimeHelpers.GetHashCode(input));
-        }
 
         // The one find over the two levels (Binding.PassPart.Levels; PLAN G949 Stage 2 U4).
-        var key = hash.ToHashCode();
+        var content = new SubstContent(target, self, declaring, types, lengths, origins, inputs);
+        var key = content.Key();
         var levels = Binding.PassPart.Interned(library, library.Layer.Substs, this.substs);
         foreach (var level in levels)
         {
@@ -468,23 +446,15 @@ internal sealed partial class TyCtxt
 
             for (var i = 0; i < bucket.Count; i++)
             {
-                var subst = bucket[i];
-                if (ReferenceEquals(subst.Target, target) && ReferenceEquals(subst.Self, self) && ReferenceEquals(subst.Declaring, declaring) && subst.Types.SequenceEqual(types) &&
-                    subst.Lengths.SequenceEqual(lengths) && subst.Origins.SequenceEqual(origins) && subst.Inputs.SequenceEqual(inputs))
+                if (content.IsOf(bucket[i]))
                 {
-                    return subst;
+                    return bucket[i];
                 }
             }
         }
 
-        var open = levels.Open;
-        if (!open.TryGetValue(key, out var into))
-        {
-            open.Add(key, into = new(1));
-        }
-
         var created = new Subst(target, self, declaring, types.ToArray(), lengths.ToArray(), origins.ToArray(), inputs.ToArray());
-        into.Add(created);
+        LibraryLayer.File(levels.Open, key, created);
         return created;
     }
 }

@@ -313,34 +313,10 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
             }
         }
 
-        var hash = default(HashCode);
-        hash.Add(kind);
-        hash.Add(instanceContext is null ? 0 : RuntimeHelpers.GetHashCode(instanceContext));
-        hash.Add(binder is null ? 0 : RuntimeHelpers.GetHashCode(binder));
-        hash.Add(rest is null ? 0 : RuntimeHelpers.GetHashCode(rest));
-        hash.Add(symbol is null ? 0 : RuntimeHelpers.GetHashCode(symbol));
-        hash.Add(semantics);
-        hash.Add(length);
-        hash.Add(lengthExpression is null ? 0 : RuntimeHelpers.GetHashCode(lengthExpression));
-        foreach (var argument in lengthArguments)
-        {
-            hash.Add(argument is null ? 0 : RuntimeHelpers.GetHashCode(argument));
-        }
-
-        hash.Add(origin is null ? 0 : RuntimeHelpers.GetHashCode(origin));
-        for (var i = 0; i < originArguments.Length; i++)
-        {
-            hash.Add(RuntimeHelpers.GetHashCode(originArguments[i]));
-        }
-
-        for (var i = 0; i < components.Length; i++)
-        {
-            hash.Add(RuntimeHelpers.GetHashCode(components[i]));
-        }
-
         // The one find over the two levels (Binding.PassPart.Levels; PLAN G949 Stage 2 U4): content in no level is inserted at the open
         // one, so equal content is one Type in both levels.
-        var key = hash.ToHashCode();
+        var content = new TypeContent(kind, symbol, semantics, components, length, origin, originArguments, lengthExpression, lengthArguments, instanceContext, binder, rest);
+        var key = content.Key();
         var levels = Binding.PassPart.Interned(library, library.Layer.Types, this.types);
         foreach (var level in levels)
         {
@@ -351,40 +327,17 @@ internal sealed partial class TyCtxt(Binding binding, KimiLibrary library)
 
             for (var i = 0; i < bucket.Count; i++)
             {
-                var type = bucket[i];
-                if (type.Kind != kind || type.Symbol != symbol || !ReferenceEquals(type.InstanceContext, instanceContext) || !ReferenceEquals(type.Binder, binder) || !ReferenceEquals(type.Rest, rest) || type.Semantics != semantics || type.Length != length || !ReferenceEquals(type.LengthExpression, lengthExpression) || !lengthArguments.SequenceEqual(type.LengthArguments) || type.Components.Count != components.Length || !ReferenceEquals(type.Origin, origin) || type.OriginArguments.Count != originArguments.Length)
+                if (content.IsOf(bucket[i]))
                 {
-                    continue;
-                }
-
-                var equal = true;
-                for (var j = 0; j < components.Length; j++)
-                {
-                    equal &= ReferenceEquals(type.Components[j], components[j]);
-                }
-
-                for (var j = 0; j < originArguments.Length; j++)
-                {
-                    equal &= ReferenceEquals(type.OriginArguments[j], originArguments[j]);
-                }
-
-                if (equal)
-                {
-                    return type;
+                    return bucket[i];
                 }
             }
         }
 
         // R7-P7b-3: a Closure's or Item's own frame (OwnFrame) before the open level is read, since SelfType may intern D's own Type.
         var frame = this.OwnFrame(kind, symbol, instanceContext);
-        var open = levels.Open;
-        if (!open.TryGetValue(key, out var into))
-        {
-            open.Add(key, into = new(1));
-        }
-
         var created = new BoundType(++this.typeCount, symbol?.Name ?? kind.ToString(), kind, symbol, semantics, components.ToArray(), length, origin, originArguments.ToArray(), lengthExpression, lengthArguments.ToArray(), instanceContext, binder, frame, rest);
-        into.Add(created);
+        LibraryLayer.File(levels.Open, key, created);
         return created;
     }
 

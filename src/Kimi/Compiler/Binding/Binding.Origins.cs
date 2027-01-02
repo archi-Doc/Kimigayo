@@ -269,6 +269,20 @@ public sealed partial class Binding
         return this.MeetOf([a, b]);
     }
 
+    /// <summary>Gets the key of an interned meet by its operands in their order, which holds for its process alone (TyCtxt.TypeContent).</summary>
+    /// <param name="operands">The operands.</param>
+    /// <returns>The key.</returns>
+    internal static int LevelKey(ReadOnlySpan<BoundOrigin> operands)
+    {
+        var hash = default(HashCode);
+        foreach (var operand in operands)
+        {
+            hash.Add(RuntimeHelpers.GetHashCode(operand));
+        }
+
+        return hash.ToHashCode();
+    }
+
     // The meet of `origins`, the union of their operands without `static`, interned once: `static` where nothing is left (what a signature closes,
     // where each is that), an atom alone where one is. The one union past Meet's shortcuts, for its two and for every operand's image of a meet (MeetImage).
     private BoundOrigin MeetOf(ReadOnlySpan<BoundOrigin> origins)
@@ -310,14 +324,8 @@ public sealed partial class Binding
                 scratch[j] = item;
             }
 
-            var hash = default(HashCode);
-            for (var i = 0; i < count; i++)
-            {
-                hash.Add(RuntimeHelpers.GetHashCode(scratch[i]));
-            }
-
             // The one find over the two levels (PassPart.Levels; PLAN G949 Stage 2 U4).
-            var key = hash.ToHashCode();
+            var key = LevelKey(scratch.AsSpan(0, count));
             var levels = PassPart.Interned(this.Library, this.Library.Layer.Intersections, this.originExpressions);
             foreach (var level in levels)
             {
@@ -327,14 +335,8 @@ public sealed partial class Binding
                 }
             }
 
-            var open = levels.Open;
-            if (!open.TryGetValue(key, out var into))
-            {
-                open.Add(key, into = new(1));
-            }
-
             var created = new BoundOrigin(OriginKind.Intersection, operands: scratch.AsSpan(0, count).ToArray());
-            into.Add(created);
+            LibraryLayer.File(levels.Open, key, created);
             return created;
 
             static BoundOrigin? Match(List<BoundOrigin> bucket, BoundOrigin[] scratch, int count)
