@@ -33,9 +33,9 @@ internal sealed class LookTool(ClientStates client)
             "{\"place\":{\"module\":\"Kimi\"}} lists what the library offers your code; a dependency's name in place of Kimi lists what that does. Array.append as declaration finds the library's.\n" +
             "A declaration is shown as it is written: its lines, its comment, its signature and, deeper below, the lines of its body that belong to its contract, such as Constraints. Before that stand: " +
             "private, where it writes no access word; document-local, a function at the root, which only the root functions and statements of its own document can call; under ..., the condition without which it is not there; EXCLUDED, where #if or #switch leaves it out for this target and Debug setting.\n" +
-            "The name behind \"declaration\" means this declaration alone. Send it as place, {\"place\":{\"declaration\":\"Shop.Order.total\"}}, or, of the project's own, as the place of an edit of try. Where no name does, quote its text.\n" +
+            "The name behind \"declaration\" means this declaration alone. Send it as place, {\"place\":{\"declaration\":\"Shop.Order.total\"}}, or, of the project's own, as \"declaration\" in an edit of try. Where no name does, quote its text.\n" +
             "{\"want\":\"tests\"} lists the project's tests by their full names, each with its line, as the check of them finds them; nothing is built or run. Run takes such a name, or a part of it, as \"filter\".\n" +
-            "How Kimigayo itself is written: {\"want\":\"guide\"} lists the sections of its guide and of its specification, SPEC; {\"want\":\"guide\",\"section\":\"7.5\"} gives one. That needs no project.\n" +
+            "How Kimigayo itself is written: {\"want\":\"guide\"} lists the sections of its guide and of its specification, SPEC; {\"want\":\"guide\",\"section\":\"7.5\"} gives one. The guide and the library need no project.\n" +
             "Not told yet: what a fixed array [N of T] has, what a type has from its Contracts and its base, and who uses a declaration.\n" +
             "An answer has at most 20,000 characters; one that is cut gives the request for its rest, which is of the same state whatever has changed since. look and try have the same states: each takes a number that the other showed.")}},"inputSchema":{{TryTool.Schema("input", Name)}},"outputSchema":{{TryTool.Schema("output", Name)}},"annotations":{"readOnlyHint":true,"openWorldHint":false} }
         """;
@@ -47,7 +47,7 @@ internal sealed class LookTool(ClientStates client)
     /// <exception cref="OperationCanceledException">The call was cancelled.</exception>
     public (string Text, string Json, bool Failed, Action? Sent) Call(JsonElement arguments, CancellationToken stop)
     {
-        var (number, sent, editor) = (default(int?), default(Action), default(EditorView));
+        var (number, sent, editor, next) = (default(int?), default(Action), default(EditorView), default(LookArguments));
         try
         {
             var asked = LookArguments.Read(arguments);
@@ -57,14 +57,28 @@ internal sealed class LookTool(ClientStates client)
                 return (guide, guideJson, false, null);
             }
 
+            // The library is this compiler's and of no state, so nothing is remembered of such an answer. What may be the library's gets the request that says so.
+            if (asked is { At: null, Want: not LookArguments.Tests } and not { Place: null, Name: null } && asked.Project is null && ProjectSelection.Select(client.Folder, null).IsNothing)
+            {
+                if (asked.Place is { IsOfLibrary: true } place)
+                {
+                    var (library, libraryJson) = Library(asked, place, client.Folder);
+                    return (library, libraryJson, false, null);
+                }
+
+                next = asked.Place is null ? asked with { Place = new(Module: WrittenProject.Library) } :
+                    asked.Place is { Document: null, Declaration: { } name } && WrittenProject.LibraryAlone(string.Empty).Declares(WrittenModule.FirstOf(name)) ? asked with { Place = asked.Place with { Declaration = $"{WrittenProject.Library}.{name}" } } : null;
+            }
+
             var (project, now) = (client.Select(asked.Project, asked.At, stop), asked.At is null);
             (var state, editor) = now ? client.Read(project, stop) : (client.Find(asked.At!, "at", project), null);
             var (target, debug) = (ClientStates.Target(asked.Target, project, state.Snapshot), asked.Debug == true);
             var kept = client.With([], state);
             sent = () => client.Keep(kept, state, now, [], number!.Value);
+            var described = ClientStates.Describe(state, kept.Held, editor, null);
             var answer = new LookAnswer
             {
-                State = ClientStates.Describe(state, kept.Held, editor, null),
+                State = described,
                 Project = SourceIdentity.Spelling(project.Input.Value),
                 Target = target.Length == 0 ? null : target,
                 Debug = debug,
@@ -73,7 +87,7 @@ internal sealed class LookTool(ClientStates client)
             };
 
             // The request names all that it rests on, so the one that goes on is answered alike: the whole is not kept, but formed anew from the state.
-            asked = asked with { Project = answer.Project, Target = answer.Target, Debug = debug, At = answer.State.Number };
+            asked = asked with { Project = answer.Project, Target = answer.Target, Debug = debug, At = described.Number };
             (answer, asked) = asked.Want == LookArguments.Tests ? (Tests(answer, asked, state, stop), asked) : Look(answer, asked, project.Session.Written(state.Snapshot, target, debug, stop), state, stop);
             number = client.Number();
             var (text, json) = AnswerPage.Cut(answer with { Answer = number.Value }, asked, out var named);
@@ -82,11 +96,21 @@ internal sealed class LookTool(ClientStates client)
         catch (TryException ex)
         {
             // A failure that names the state is remembered as an answer is, since the client goes on from that; it tells of no change.
-            var failure = ex.Failure with { Editor = editor };
+            var failure = ex.Failure with { Editor = editor, Next = ex.Failure.Next ?? (ex.Failure.Projects is { Count: > 0 } ? null : next) }; // Where projects lie further down, one of them is meant.
             failure = sent is null || failure is { Place: null, Next: null } ? failure : failure with { Answer = number ??= client.Number() };
             var (text, json) = AnswerPage.Cut(failure, Words);
             return (text, json, true, failure.Answer is null ? null : sent);
         }
+    }
+
+    // What the request asks for of the library, where no project is.
+    private static (string Text, string Json) Library(LookArguments asked, LookPlace place, string folder)
+    {
+        var (targets, own) = WrittenProject.LibraryTargets;
+        asked = asked with { Target = ClientStates.Target(asked.Target, "This compiler", targets, own) };
+        var found = WrittenProject.LibraryAlone(asked.Target).Find(place.Document is { } source ? SourceIdentity.FromPath(source) : null, place.Declaration);
+        var (answer, shown) = Show(new() { NoProjectIn = SourceIdentity.Spelling(folder), Target = asked.Target }, asked, found, WrittenProject.NoProject);
+        return AnswerPage.Cut(answer, shown, out _);
     }
 
     // A section of the guide, with what is inside it or the names of that; else what there is, or what may be meant.
@@ -103,14 +127,14 @@ internal sealed class LookTool(ClientStates client)
     private static LookAnswer Tests(LookAnswer answer, LookArguments asked, HeldState state, CancellationToken stop)
     {
         var (session, target) = (state.Project.Session, answer.Target ?? string.Empty);
-        var check = TryAnswer.Create(session.CheckUnits(state.Snapshot, target, CheckMode.Test, answer.Debug, stop), answer.State.Number, state.Project.Input, null, null, null);
+        var check = TryAnswer.Create(session.CheckUnits(state.Snapshot, target, CheckMode.Test, asked.Debug == true, stop), asked.At!, state.Project.Input, null, null, null);
         answer = answer with { Checked = true, Unit = check.Units[0] };
         if (!check.Accepted)
         {
             return answer with { Diagnostics = check.Diagnostics };
         }
 
-        var all = session.Check(state.Snapshot, target, CheckMode.Test, answer.Debug, stop).Output.Tests!; // The result that stands.
+        var all = session.Check(state.Snapshot, target, CheckMode.Test, asked.Debug == true, stop).Output.Tests!; // The result that stands.
         var choice = TestChoice.Of(asked.Name);
         var (taken, first, others) = (Array.FindAll(all, choice.Takes), FirstOf(asked, AnswerPlace.Tests), check.NotChecked!.Items!.Where(static x => x.What is UncheckedKind.Target or UncheckedKind.Debug).ToArray());
         return answer with
@@ -125,7 +149,7 @@ internal sealed class LookTool(ClientStates client)
     // The number of the entry at which the request begins in a list.
     private static int FirstOf(LookArguments asked, int list) => asked.Start is { } start && AnswerPlace.Read(start) is var from && from?.List == list ? from.Value.Item : 1;
 
-    // What the request asks for: the answer with it, and the request with its place and its want as they were understood.
+    // What the request asks for of a project.
     private static (LookAnswer Answer, LookArguments Asked) Look(LookAnswer answer, LookArguments asked, WrittenProject written, HeldState state, CancellationToken stop)
     {
         var (input, folder) = (state.Project.Input, Path.GetDirectoryName(state.Project.Input.Value)!);
@@ -139,15 +163,48 @@ internal sealed class LookTool(ClientStates client)
             throw TryException.Refuse(RefusalReason.BadArgument, "place", $"The project can name no module \"{DiagnosticText.Bound(module).Text}\"; it has {string.Join(", ", written.Modules.Select(static x => x.Name))}.");
         }
 
-        var (failure, place) = asked.Place?.Module is { } other ? written.Find(other, null, null) : written.Find(asked.Place?.Document is { } named ? IdentityOf(named) : null, asked.Place?.Declaration);
-        if (place is null)
+        var found = asked.Place?.Module is { } other ? written.Find(other, null, null) : written.Find(asked.Place?.Document is { } named ? IdentityOf(named) : null, asked.Place?.Declaration);
+        if (found.Place is { Module: { KnowsConditions: false } unsure })
         {
-            throw NoPlace(failure!);
+            answer = answer with { Diagnostics = Reasons(unsure.Name is null ? CheckMode.Product : null), ExcludedNotKnown = true };
         }
 
-        if (!place.Module.KnowsConditions)
+        return Show(answer with { Modules = asked.Place is null ? ModulesOf() : null }, asked, found, input);
+
+        // Such a check ends before it reads a source, by the same preparation, so its records are the reason.
+        AnswerList<DiagnosticItem> Reasons(CheckMode? mode)
+            => TryAnswer.Create(state.Project.Session.CheckUnits(state.Snapshot, answer.Target ?? string.Empty, mode, asked.Debug == true, stop), asked.At!, input, null, null, null).Diagnostics;
+
+        // The other modules by their names; where a Name is looked for, those that have it first, each with the request that shows it.
+        AnswerList<ModuleItem> ModulesOf()
         {
-            answer = answer with { Diagnostics = Reasons(place.Module.Name is null ? CheckMode.Product : null), ExcludedNotKnown = true };
+            var all = written.Modules.Select(static x => new ModuleItem(x.Name, x.ForTests ? true : null)).Select(x => asked.Name is null ? x : Searched(x)).ToArray();
+            return new(all.Length, [.. all.OrderBy(static x => x.Count == 0).Take(MostModules)]);
+        }
+
+        ModuleItem Searched(ModuleItem x)
+        {
+            if (written.Find(x.Name, null, null).Place is not { } whole)
+            {
+                return x with { Unread = true };
+            }
+
+            var (count, gaps) = (new Outline(whole, OutlineDetail.Minimal, asked.Name).Count, DeclarationPlaces.GapsOf(whole.In).Length);
+            return x with { Count = count, Gaps = gaps == 0 ? null : gaps, Next = count == 0 ? null : asked with { Place = new(Module: x.Name), Start = null } };
+        }
+
+        SourceIdentity IdentityOf(string document)
+            => SourceIdentity.TryFromPath(document.StartsWith(SourceIdentity.BuiltInPrefix, StringComparison.Ordinal) ? document : Path.Combine(folder, document), out var path) ? path :
+                throw TryException.Refuse(RefusalReason.BadArgument, "place", $"\"{DiagnosticText.Bound(document).Text}\" can be no document's name.");
+    }
+
+    // The place that was found: the answer with it, and the request with its place and its want as they were understood.
+    private static (LookAnswer Answer, LookArguments Asked) Show(LookAnswer answer, LookArguments asked, (EditFailure? Failure, WrittenPlace? Place) found, SourceIdentity input)
+    {
+        var (failure, folder) = (found.Failure, Path.GetDirectoryName(input.Value)!);
+        if (found.Place is not { } place)
+        {
+            throw NoPlace(failure!);
         }
 
         var want = asked.Want ?? (place.IsOutlined ? LookArguments.Outline : LookArguments.Text);
@@ -173,41 +230,14 @@ internal sealed class LookTool(ClientStates client)
             Searched = asked.Name is null ? null : outline.Searched,
             Sources = asked.Name is null ? null : place.In.Length,
             OutOfReach = outline.OutOfReach == 0 ? null : outline.OutOfReach,
-            Modules = asked.Place is null ? ModulesOf() : null,
             Outline = new(outline.Count, [.. entries.Select(x => x with { File = TryAnswer.Name(x.File, folder), Document = x.Document is null ? null : TryAnswer.Name(x.Document, folder) })], first == 1 ? null : first),
         };
         return (answer, asked);
 
-        // Such a check ends before it reads a source, by the same preparation, so its records are the reason.
-        AnswerList<DiagnosticItem> Reasons(CheckMode? mode)
-            => TryAnswer.Create(state.Project.Session.CheckUnits(state.Snapshot, answer.Target ?? string.Empty, mode, answer.Debug, stop), answer.State.Number, input, null, null, null).Diagnostics;
-
-        // The other modules by their names; where a Name is looked for, those that have it first, each with the request that shows it.
-        AnswerList<ModuleItem> ModulesOf()
-        {
-            var all = written.Modules.Select(static x => new ModuleItem(x.Name, x.ForTests ? true : null)).Select(x => asked.Name is null ? x : Searched(x)).ToArray();
-            return new(all.Length, [.. all.OrderBy(static x => x.Count == 0).Take(MostModules)]);
-        }
-
-        ModuleItem Searched(ModuleItem x)
-        {
-            if (written.Find(x.Name, null, null).Place is not { } whole)
-            {
-                return x with { Unread = true };
-            }
-
-            var (count, gaps) = (new Outline(whole, OutlineDetail.Minimal, asked.Name).Count, DeclarationPlaces.GapsOf(whole.In).Length);
-            return x with { Count = count, Gaps = gaps == 0 ? null : gaps, Next = count == 0 ? null : asked with { Place = new(Module: x.Name), Start = null } };
-        }
-
-        SourceIdentity IdentityOf(string document)
-            => SourceIdentity.TryFromPath(document.StartsWith(SourceIdentity.BuiltInPrefix, StringComparison.Ordinal) ? document : Path.Combine(folder, document), out var path) ? path :
-                throw TryException.Refuse(RefusalReason.BadArgument, "place", $"\"{DiagnosticText.Bound(document).Text}\" can be no document's name.");
-
         // By an edit's rules and words, but for those that speak of an edit.
         TryException NoPlace(EditFailure x)
         {
-            var item = FailedEdit.Create(x with { Parts = x.Parts is null ? null : [.. x.Parts.Where(static y => LookPlace.Parts.Contains(WrittenEdit.Parts[(int)y]))] }, input, answer.State.Number, null);
+            var item = FailedEdit.Create(x with { Parts = x.Parts is null ? null : [.. x.Parts.Where(static y => LookPlace.Parts.Contains(WrittenEdit.Parts[(int)y]))] }, input, asked.At, null);
             var message = x.Reason switch
             {
                 EditReason.NotThere => $"{item.File} is not there.",
@@ -216,7 +246,7 @@ internal sealed class LookTool(ClientStates client)
                 EditReason.ProjectOrLockFile or EditReason.OutsideTheProject or EditReason.DependencyFile => $"{item.File} is no source of the project or of a module that it can name, and only these are shown.",
                 _ => item.Message,
             };
-            return new(new(TryFailureKind.PlaceNotDecided, $"State {answer.State.Number} gives no single place that can be shown.", null, "place") { Place = item with { Failure = TryFailureKind.PlaceNotDecided, Message = message }, Released = answer.Released });
+            return new(new(TryFailureKind.PlaceNotDecided, $"{(asked.At is null ? "The library" : $"State {asked.At}")} gives no single place that can be shown.", null, "place") { Place = item with { Failure = TryFailureKind.PlaceNotDecided, Message = message }, Released = answer.Released });
         }
     }
 }
