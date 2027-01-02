@@ -12,6 +12,9 @@ namespace Kimi.Csp;
 /// <param name="Reasons">The selection's own words for selecting none.</param>
 internal sealed record ProjectSelection(SourceIdentity[] Projects, IReadOnlyList<string> Reasons)
 {
+    /// <summary>Gets a value indicating whether the folder has neither a solution nor a project file, so that none is meant; not where there are several or one that fails.</summary>
+    public bool IsNothing => this.Reasons is [var only] && only.StartsWith(Solution.NothingThere, StringComparison.Ordinal);
+
     /// <summary>Makes the selection of a command that is run in a folder.</summary>
     /// <param name="folder">The full path of the folder.</param>
     /// <param name="word">The input word, or null for none.</param>

@@ -39,14 +39,15 @@ internal static partial class AnswerText
             (_, EditReason.ProjectNotLoaded) => "NOT CHECKED: the project does not load in this state, so which files are its sources is not known. DIAGNOSTICS says why.\n",
             _ => "NOT CHECKED: the configuration of the project is refused in this state, so its sources were not read. DIAGNOSTICS says why.\n",
         });
-        text.Append($"{Numbered(answer.Answer)}State {answer.State.Number}: {Of(answer.State)}.{Besides(answer.State.Editor)}\n").Append(Named(answer.Project, answer.Target, answer.Debug)).Append(Of(answer.Released));
+        text.Append(answer.State is not { } state ? $"The library of this compiler, as a project for {answer.Target} sees it; no project was found in {answer.NoProjectIn}.\n" :
+            $"{Numbered(answer.Answer)}State {state.Number}: {Of(state)}.{Besides(state.Editor)}\n{Named(answer.Project!, answer.Target, answer.Debug == true)}{Of(answer.Released)}");
         text.Append(answer.ExcludedNotKnown is null ? string.Empty : "What #if and #switch exclude is not known for this target, so nothing is marked as excluded. DIAGNOSTICS says why.\n");
         if (answer.NotChecked is { } other)
         {
             List(text, other, Invariant($"NOT CHECKED, where other tests may stand ({other.Count}):"), string.Empty, static (x, _) => Of(x));
         }
 
-        Changes(text, answer.Changed, answer.State.Now);
+        Changes(text, answer.Changed, answer.State?.Now == true);
         if (answer.Changed is { } changed)
         {
             text.Append(changed.Count == (changed.Items?.Length ?? 0) ? string.Empty : Invariant($"CHANGED: {changed.Count - (changed.Items?.Length ?? 0)} more, which the next answer on the files names.\n"));
@@ -120,7 +121,7 @@ internal static partial class AnswerText
             ({ } section, _) => $"{section.Name} {section.Heading}{(section.Inside is null || answer.Sections is not null ? string.Empty : $", with the {Number(section.Inside.Value, "section")} inside it")}, of kimi {answer.Kimi}. Where GUIDE and SPEC differ, SPEC holds.\n",
             (_, { } asked) => $"\"{DiagnosticText.Bound(asked).Text}\" means no single section of GUIDE and SPEC, of kimi {answer.Kimi}.\n",
             _ => $"GUIDE AND SPEC of kimi {answer.Kimi}. GUIDE is an introduction and holds no rule; where it and SPEC differ, SPEC holds.\nFor a section call look with {{\"want\":\"guide\",\"section\":\"7.5\"}}, SPEC's by its number, or {{\"want\":\"guide\",\"section\":\"GUIDE 4\"}}.\n",
-        }).Append("This compiler does not hold the other documents that they name: IMPL, which has chapters 20 and 21 and Appendix A, LIBRARY, STATUS and STYLE. What the library offers look shows, for a project, with {\"place\":{\"module\":\"Kimi\"}}.\n");
+        }).Append("This compiler does not hold the other documents that they name: IMPL, which has chapters 20 and 21 and Appendix A, LIBRARY, STATUS and STYLE. What the library offers, look shows with {\"place\":{\"module\":\"Kimi\"}}.\n");
         if (answer.Text is { } lines)
         {
             List(text, lines, $"{Number(lines.Count, "line")}:", string.Empty, static (x, _) => x);

@@ -234,8 +234,14 @@ internal sealed class WrittenProject(Kimigayo kimigayo, Snapshot snapshot, Edita
     /// <summary>The library's name as a module.</summary>
     public const string Library = nameof(Kimi);
 
+    /// <summary>What stands for the project's own file where no project is.</summary>
+    public static readonly SourceIdentity NoProject = SourceIdentity.FromPath(SourceIdentity.BuiltInPrefix + Library);
+
     // The library's texts are those of this compiler, so they are of no state, and what is read of them is kept with them.
     private static readonly Dictionary<SourceIdentity, InputState> LibraryTexts = KimiLibrary.Texts.OrderBy(static x => x.Path, StringComparer.Ordinal).ToDictionary(static x => SourceIdentity.FromPath(x.Path), static x => new InputState { Content = SourceContent.FromLibrary(x.Path, x.Text) });
+
+    /// <summary>Gets the targets for which the library is told where no project is: those of this compiler, and this machine's or null.</summary>
+    public static (string[] Configured, string? Default) LibraryTargets => (Array.ConvertAll(TargetProfile.Rows, static x => x.Target), Project.ImplicitTarget(null));
 
     /// <summary>Gets why no source of the project is known; null where they are.</summary>
     public EditReason? Unknown => sources.None;
@@ -247,6 +253,11 @@ internal sealed class WrittenProject(Kimigayo kimigayo, Snapshot snapshot, Edita
     public IEnumerable<(string Name, bool ForTests)> Modules => sources.Modules;
 
     private DirectDependency[] Dependencies => field ??= dependencies();
+
+    /// <summary>Gives the library where no project is, as one for a target has it.</summary>
+    /// <param name="target">The target; what the library declares is the same for each.</param>
+    /// <returns>The module.</returns>
+    public static WrittenModule LibraryAlone(string target) => LibraryFor(Kimigayo.CreateSilent(), NoProject, target);
 
     /// <summary>Gives one of them.</summary>
     /// <param name="name">Its name.</param>

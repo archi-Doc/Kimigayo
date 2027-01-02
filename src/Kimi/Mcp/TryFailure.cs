@@ -112,10 +112,10 @@ internal sealed record FailedEdit(int? Proposal, int? Edit, TryFailureKind Failu
     /// <summary>Forms the entry of a failure.</summary>
     /// <param name="x">The failure.</param>
     /// <param name="project">The project.</param>
-    /// <param name="number">The number of the state that is edited.</param>
+    /// <param name="number">The number of the state that is edited or looked at; null for none.</param>
     /// <param name="proposal">The number of the proposal; null for the only one.</param>
     /// <returns>The entry.</returns>
-    public static FailedEdit Create(EditFailure x, SourceIdentity project, string number, int? proposal)
+    public static FailedEdit Create(EditFailure x, SourceIdentity project, string? number, int? proposal)
     {
         var folder = Path.GetDirectoryName(project.Value)!;
         var file = x.Module is { } module && x.File == project ? module : Name(x.File);
@@ -142,9 +142,9 @@ internal sealed record FailedEdit(int? Proposal, int? Edit, TryFailureKind Failu
     // What stands last in a name, without its lists, which may stand in one another.
     private static string LastName(string name) => Regex.Replace(name, @"\s*(?:<(?:->|[^<>])*>|\([^()]*\))", string.Empty) is var bare && bare.Length != name.Length ? LastName(bare) : name.Split('.')[^1];
 
-    private static string Sentence(EditFailure x, string file, string folder, string number, string name, string text, string searched) => x.Reason switch
+    private static string Sentence(EditFailure x, string file, string folder, string? number, string name, string text, string searched) => x.Reason switch
     {
-        EditReason.NoPlace => $"In state {number} {text} does not have this quotation. It must stand there character by character, blanks too; only the kinds of line ends count as one. No similar place was looked for.",
+        EditReason.NoPlace => $"{(number is null ? string.Empty : $"In state {number} ")}{text} does not have this quotation. It must stand there character by character, blanks too; only the kinds of line ends count as one. No similar place was looked for.",
         EditReason.SeveralPlaces => Invariant($"{text} has this quotation {x.Found} times, and it must stand there exactly once. Quote more of the text around the place that you mean."),
         EditReason.NoDeclaration when name == x.Module => $"{name} is a module: call look with {{\"place\":{{\"module\":{McpProtocol.Json(name)}}}}} for what it declares.",
         EditReason.NoDeclaration => $"No declaration {name} {(x.Search!.Gaps.Length == 0 ? "stands" : "could be read")} in {searched}. {(x.Search.Gaps.Length == 0 ? string.Empty : $"That does not say that there is none: {AnswerText.Number(x.Search.Gaps.Length, "source")} could not be read whole. ")}A name begins at the outermost declaration, as in Group.Type.member. Similar names were not searched: call look with {{\"name\":{McpProtocol.Json(LastName(name))}{(x.Module is null ? string.Empty : $",\"place\":{{\"module\":{McpProtocol.Json(x.Module)}}}")}}} to find Names in {x.Module ?? "the project, the library and the dependencies"}.",
