@@ -546,7 +546,13 @@ public sealed partial class Binding
             return this.MeetImage(origin, ref stored, out _);
         }
 
-        return origin;
+        if (origin.Projection is not { } projection)
+        {
+            return origin;
+        }
+
+        var atom = this.ProjectionAtom(this.SubstituteStoredOrigins(projection, binder, arguments, images)); // SPEC 8.2.3: one projection.
+        return images.Call is { } call ? this.AtomsAtUse(atom, call) : atom;
     }
 
     private readonly ref struct StoredImage(
@@ -643,7 +649,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < nodes.Length; i++)
             {
-                if (Lacked(binding, nodes[i], binder, arguments, images))
+                if (Lacked(binding, nodes[i], binder, arguments, images) || (nodes[i].Projection is { } projection && binding.LacksImage(projection, binder, arguments, images)))
                 {
                     return true;
                 }
@@ -658,6 +664,11 @@ public sealed partial class Binding
             if (origin is null || Lacked(binding, origin, binder, arguments, images))
             {
                 return origin is not null;
+            }
+
+            if (origin.Projection is { } projection)
+            {
+                return binding.LacksImage(projection, binder, arguments, images);
             }
 
             for (var i = 0; i < origin.Operands.Count; i++)

@@ -699,7 +699,8 @@ public sealed partial class Binding
     {
         foreach (var node in this.SummaryOf(type).Nodes)
         {
-            if ((node.Kind is OriginKind.Input or OriginKind.Parameter && ReferenceEquals(node.Binder, binder)) || this.EnteredPattern(node) is not null)
+            if ((node.Kind is OriginKind.Input or OriginKind.Parameter && ReferenceEquals(node.Binder, binder)) || this.EnteredPattern(node) is not null ||
+                (node.Projection is { } projection && this.HoldsQuantified(projection, binder)))
             {
                 return true;
             }
@@ -729,7 +730,7 @@ public sealed partial class Binding
             return this.MeetImage(origin, ref image, out _);
         }
 
-        return origin;
+        return origin.Projection is { } projection ? this.ProjectionAtom(this.OpenKnownOrigins(projection, binder, source, call)) : origin; // SPEC 8.2.3: one projection.
     }
 
     // Whether `origin` is one that a Function Type around it quantifies (ownQuantifiers), or a meet holding one.

@@ -701,8 +701,8 @@ public sealed partial class Binding
         return true;
     }
 
-    // SPEC 8.2.3, 15.2.3 (PLAN G2414): `origin`, an end that a call's solve forms a value of at `use`, with each projection's atom in it, itself
-    // or a meet's operand, read there: the atom of the projection read there (RegionValuesAt) where that names Origins fixed in the forming
+    // SPEC 8.2.3, 15.2.3 (PLAN G2414, G4437): `origin`, an end that a call's solve forms a value of at `use`, or one of a Type that a call gives there (a pair's `o`, an image
+    // of a Closure's own input), with each projection's atom in it, itself or a meet's operand, read there: the atom of the projection read there (RegionValuesAt) where that names Origins fixed in the forming
     // body alone, the only ones a premise states it over; else the meet of its parts (AtomParts), each read so, which it outlives in every
     // Semantics case. So no region of the body lies inside an atom of a value, whose readers would miss it. Asked while the body forms alone
     // (FixedIn): a later reader images an atom and never splits it (RegionValueAtUse). A row is split by its cases (AddAtomRow).

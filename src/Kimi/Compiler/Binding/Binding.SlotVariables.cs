@@ -274,6 +274,11 @@ public sealed partial class Binding
             return slotValues[SlotVariableIndex(origin, slotValues)] ?? origin;
         }
 
+        if (origin.Projection is { } projection)
+        {
+            return this.AtomsAtUse(this.ProjectionAtom(this.SlotValuesOf(projection, inference, slotValues)), inference.Use); // SPEC 8.2.3: one projection.
+        }
+
         var image = new SlotValueImage(this, inference, slotValues);
         return origin.Kind != OriginKind.Intersection ? origin : this.MeetImage(origin, ref image, out _);
     }
@@ -307,6 +312,8 @@ public sealed partial class Binding
         {
             inference.Partners[i] = inference.Partners[i] with { Partner = this.SlotValue(inference.Partners[i].Partner, inference, slotValues) };
         }
+
+        this.slotSubstituted.Clear(); // What a projection in an end was read through (SlotValue).
 
         var kept = 0;
         for (var i = 0; i < inference.Variables.Count; i++)
