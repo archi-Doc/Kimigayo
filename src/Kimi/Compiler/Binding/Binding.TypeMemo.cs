@@ -26,7 +26,7 @@ namespace Kimi.Compiler;
 // Must not carry an answer past its query, or serve two walks with different inputs under one stamp. A walk reads and writes under its
 // own query's stamp, with two exceptions under another live stamp: a per-use walk's read of a decided entry of the live outer per-use
 // walk (Binding.ConstraintValidation.Formation's CheckTypeConstraints), and contractParts' base read and base write, in the live
-// evidence query's frame (Binding.ContractTypes' ContractPart). A read or write under a stamp that is not live, an End of a query that
+// base query's frame, an evidence's or an outermost call's (Binding.ContractTypes' ContractPart). A read or write under a stamp that is not live, an End of a query that
 // is not the innermost live one, or an emptying Begin under a live query is a broken contract (InternalInvariant), without recovery.
 public sealed partial class Binding
 {
