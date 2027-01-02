@@ -129,78 +129,13 @@ The [UTF-8 formatting example](docs/examples/Utf8Formatting/README.md) covers ow
 
 ### Let an AI agent check and change your project
 
-`kimi csp --Mcp` serves AI agents over the Model Context Protocol (revisions 2026-07-28 and 2025-11-25) on standard input and output. It has four tools. `look` shows what a project declares and how Kimigayo is written (below); it only reads. `try` checks a project
-as `kimi check` does, with its tests, on the files as they are on the disk at that moment, or with edits that the agent sends along and has not written yet; it only reads. `apply` writes such a tried change to the files. `run` builds and runs your project's tests, which the other three never do. What the agent is told of `try` ends with some lines of Kimigayo that are often written wrongly, each beside its wrong form.
-
-Tell the agent's program to start the command in your project's folder. For Claude Code, run there once:
+An AI agent, such as Claude Code, can ask `kimi csp --Mcp` what your project declares, have a change checked before it is in any file, write it, and run your tests. For Claude Code, run this once in the folder where you start it:
 
 ```text
-claude mcp add kimi -- kimi csp --Mcp
+claude mcp add kimi "--" kimi csp --Mcp
 ```
 
-Another client needs the same command, `kimi`, with the arguments `csp` and `--Mcp`. From a source checkout, give the full path of `Kimi.dll` behind `dotnet` in place of `kimi`.
-
-`look` needs no check, so it also answers on code with errors, and it says nothing about whether the code is valid. Without more it lists the project's sources, each with its outermost declarations; with a `place` what a document, a group, a struct, an enum or a contract declares:
-
-```json
-{"project": "App", "place": {"declaration": "Box"}}
-```
-
-```text
-Box.kimi:13-14 "declaration":"Box.describe", under Self is Describe when T is Describe
-  /// What the value says of itself.
-  public func describe(self: ref/Self) -> string
-```
-
-Each entry has its lines, its comment, its signature, its Constraints and its access, says where `#if` or `#switch` leaves it out for the target, and gives the name by which an edit of `try` can point at it. `"want": "text"` shows the text of a place, `"name": "total"` finds every declaration whose Name holds these letters, and `at` asks for a state that an answer showed, a candidate too.
-`{"want": "guide"}` lists the sections of [the guide](docs/GUIDE.md) and of SPEC, and `{"want": "guide", "section": "7.5"}` gives one, both of the compiler's own version. `{"place": {"module": "Kimi"}}` lists what the library of this compiler offers, and a dependency's name in place of `Kimi` what that does, as far as your code can use it; `{"place": {"declaration": "Array.append"}}` shows one function of it. Who uses a declaration, and what a type has from its Contracts, are not told yet. `{"want": "tests"}` lists the project's tests by their full names, each with its line; `name` narrows the list as `kimi test --filter` does. For this list alone the tests are checked, and where the check does not accept them, the answer says why in place of a list.
-
-`try` answers with
-
-- the verdict, and a list of what was **not** checked: other targets, the other `--Debug` setting where the code asks for it, projects that use this one, and that nothing was built or run;
-- each diagnostic once, with its place, its source line and its repairs;
-- the files that changed since the agent was last told of them;
-- a number for the state of the files that were checked. With this number as `base` the agent can check the same files again with another `target`, `mode` or `debug`, whatever was changed since. The eight states last asked for are kept.
-
-With `base` and `edits` the agent tries a change before it writes it:
-
-```json
-{"project": "App", "base": "0570a0227154", "edits": [[{"document": "main.kimi", "quote": "=> 1", "new": "=> 2"}, {"document": "Util.kimi", "create": "public group U\n"}]]}
-```
-
-An edit replaces a quotation, which must stand in the document exactly once, by `new`, or it gives a document a whole new text (`content`), makes one (`create`), deletes one (`delete`) or gives it what it has in
-another kept state (`as`). In place of a quotation an edit can name a declaration, from the outermost one on, and then quotes nothing: `{"declaration": "Resource.init", "new": "..."}` replaces it, an empty `new` deletes it, and `part` names what of it `new` takes
-(`signature`, `body`) or where `new` is put (`before`, `after`, or at the `end` of its body). Where several declarations have the name, nothing is edited, and the answer gives each one the name that means it alone, where there is one, such as `total(ref/Array<T>)`. A repair that a diagnostic offers is an edit, too: the answer gives each one the text to send, `{"repair": "0570a0227154:x86_64-pc-windows-msvc:false:Product:17:1"}`, with the `base`, `target` and `debug` that
-the text names; what the repair requires is told again with the candidate, and only the check of the candidate says whether it is right. The edits are made in memory. The answer is the verdict on that candidate, with the lines that differ and the candidate's own number, on which the agent can go on; where one edit cannot be made, none is, and
-the answer says why for each. Each diagnostic is marked as one that stayed or is new since the base, and those that are no longer reported are listed; `from` names another kept state to compare with, also without edits.
-Up to four alternatives go in one call, each in a list of its own, `[[a],[b]]`: each is made and checked by itself, and the answer shows their verdicts side by side. Only the project's own sources in its folder can be edited. When the agent has written the change with its own editor, a call without `base` tells whether the disk is the same as the candidate, or is not.
-
-The answer on a candidate ends with the request by which `apply` writes it to the files, ready to send:
-
-```json
-{"project": "C:/Work/App/App.kimiproj", "from": "0570a0227154", "candidate": "9c1f7a22b0e4", "documents": {"write": ["main.kimi", "Util.kimi"], "delete": []}, "answer": 2}
-```
-
-If your agent's program asks you before it uses a tool, `documents` shows which files would be written and deleted; no other is. All of them are written, or none: where one is no longer as the agent knew it, since you have edited it or taken a change back, the answer is a conflict,
-which shows what stands there now, and nothing is written. Only where the system fails in the middle (a full disk, say) or another program comes between may a part be written; then the first line says PARTLY APPLIED and names what was. Save your files first: text that stands only in your editor is not seen, and your editor will ask you at its next save which version to keep. The first line of the answer says what was done and whether the files are the candidate now; a change of yours in another file does not keep it from being written, but is told. A candidate with errors is written, too, if the agent asks for it.
-
-`run` builds the tests and runs them, on the files as they are on the disk or on a tried change that is in no file yet; the answer on a candidate hands out the request for it, too:
-
-```json
-{"project": "C:/Work/App/App.kimiproj", "kind": "test", "target": "x86_64-pc-windows-msvc", "at": "9c1f7a22b0e4", "documents": ["main.kimi"]}
-```
-
-**This starts your project's code with your own rights and without a sandbox,** so choose in your agent's program whether it asks you before it uses this tool: one permission covers building and running. `documents` tells you which files the candidate has otherwise than yours, also where you took back what was written. The tests run in the project's folder, as `kimi test` runs them; what they write there is not taken back.
-The first line of the answer says whether all of them passed, and how many there are, were selected, ended by themselves and passed. Each one that did not pass follows with its place, its source line, what was compared, its message and the end of its output. `filter` takes some of them by a part of their full names.
-An answer comes after 30 seconds at the latest; tests that take longer go on, and the agent asks for their result by the run's number, or ends them with `stop`. Meanwhile it can use the other tools. The same request is not run twice: the agent is given the earlier result and told so, and `again` runs the tests anew where something besides the sources has changed, such as a data file.
-When the server ends, so do its runs.
-
-On Linux leave the files alone while an `apply` runs, and run no git command beside it: for about a millisecond a file that is replaced or deleted has no name there. An `apply` whose process is killed while it writes may leave files that end in `.old` beside your sources, with their text from before.
-
-An editor may be open beside the agent. Its unsaved text is not checked: each answer on the files as they are now names those that an editor has otherwise than the disk, and `apply` writes nothing while one of its files is among them; save it, undo it or close it, and the agent sends the same request again.
-
-A long answer is cut at 20,000 characters and names the request for the rest. The server ends when its input is closed, without waiting for a check that is still running, but not before an `apply` that has begun to write has written all; so a shell pipe such as
-`echo … | kimi csp --Mcp` shows no answer of a longer check: keep the input open until the answer has come.
+What you can ask for, what the agent may do to your files and when you are asked, and what to do when an answer looks odd: [GUIDE, section 11](docs/GUIDE.md#11-an-ai-at-work-on-your-project).
 
 ### Native library requirements
 
