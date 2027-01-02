@@ -189,7 +189,7 @@ public sealed partial class Binding
             var proof = mapped is null ? ConstraintProof.Unknown
                 : declared is not null && asked.Intrinsic == work.Intrinsic.Intrinsic && this.ArgumentDeclares(asked.Type, work.Type, work) ? ConstraintProof.Proven
                 : mapped.Kind is BoundTypeKind.AssociatedProjection or BoundTypeKind.Semantics or BoundTypeKind.SemanticsApplication &&
-                    this.InstanceNode(work, asked.Intrinsic, null, mapped) is { Grows: true } node ? this.GrowingPart(work, node, container)
+                    this.InstanceNode(work, asked.Intrinsic, null, mapped) is { Grows: true } node ? this.GrowingPart(node, container)
                 : this.SignatureCapability(
                     work, mapped, this.ProveConstraint(mapped, asked.Intrinsic == IntrinsicKind.Sealed ? this.Library.Sealed : work.Intrinsic, work.Scope, QuerySite.Nested), work.Signature || asked.Signature);
             result = CombineProof(result, proof, true);
@@ -200,17 +200,16 @@ public sealed partial class Binding
             ? this.ReadVerdict(ConstraintProof.Unknown, summary.Limits[0], null) : result;
     }
 
-    // A part of an instance that meets a binding that grows (MarkFamilies) reaches the height limit, which refuses it at once (RefuseHeight; SPEC 8.3.3
-    // Limits), unless a premise states it as a whole (SPEC 8.3.2, Exact assumption) or a Type on the way refutes it.
-    private ConstraintProof GrowingPart(CapabilityWork work, ComponentSummary node, Koto former)
+    // A part of an instance that meets a binding that grows (MarkFamilies): a Type on the way refutes it, or the height limit that it would reach refuses it at
+    // once (SPEC 8.3.3 Limits), as it refuses the Type's formation there (RefuseHeight).
+    private ConstraintProof GrowingPart(ComponentSummary node, Koto former)
     {
-        var stated = this.Supply(this.NormalizeProofConstraint(this.Proposition(node.Steps!, work.Intrinsic), work.Scope, out _), work.Scope).Verdict(work.Scope);
-        if (stated == ConstraintProof.Unknown && !node.Excludes)
+        if (!node.Excludes)
         {
             this.RefuseHeight(former);
         }
 
-        return stated == ConstraintProof.Unknown && node.Excludes ? ConstraintProof.Refuted : stated;
+        return node.Excludes ? ConstraintProof.Refuted : ConstraintProof.Unknown;
     }
 
     // The node an instance is read by: its declaration's, or a mapped part's, in the scope that asks.
