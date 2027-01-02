@@ -20,7 +20,7 @@ public sealed class LspProjectDiagnosticTest : IDisposable
 
     public LspProjectDiagnosticTest() => Directory.CreateDirectory(this.directory);
 
-    public void Dispose() => Directory.Delete(this.directory, true);
+    public void Dispose() => TestFolder.DeleteOnceLeft(this.directory);
 
     [Fact]
     public async Task ImplicitSourcePublishesErrorsAndClearsThem()

@@ -78,7 +78,7 @@ public partial record TestSettings
         return (IReadOnlyList<string>?)failures ?? [];
     }
 
-    private static bool TryDuration(string text, out TimeSpan duration)
+    internal static bool TryDuration(string text, out TimeSpan duration)
     {
         var suffix = text.EndsWith("ms", StringComparison.Ordinal) ? 2 : 1;
         var scale = text.EndsWith("ms", StringComparison.Ordinal) ? 1 : text.EndsWith('s') ? 1000 : text.EndsWith('m') ? 60000 : 0;

@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -19,21 +20,7 @@ public sealed partial class McpProcessTest : IDisposable
 
     public McpProcessTest() => Directory.CreateDirectory(this.directory);
 
-    // Under load a process's own folder is still held a moment behind its exit, by none that could be named: the next try has it.
-    public void Dispose()
-    {
-        for (var tries = 1; Directory.Exists(this.directory); tries++)
-        {
-            try
-            {
-                Directory.Delete(this.directory, true);
-            }
-            catch (IOException) when (tries < 100)
-            {
-                Thread.Sleep(10);
-            }
-        }
-    }
+    public void Dispose() => TestFolder.DeleteOnceLeft(this.directory);
 
     [Fact]
     public async Task TheProcessSaysWhatTheCommandsSay()
@@ -338,20 +325,57 @@ public sealed partial class McpProcessTest : IDisposable
         await last.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken);
         await next.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken);
         Assert.Equal(0, next.ExitCode);
+    }
 
-        // The program stands in the server's folder by its hash, which is its process's name.
-        static async Task<Process> Runs(string name)
+    // The program of a project, with the real toolchain: built alone for either target, then started by the file that the answer names; a candidate's, which aborts behind what it writes; one without an
+    // end, which its limit ends, then a stop, then the end of the server: no process of it is left.
+    [Fact]
+    public async Task TheProcessRunsTheProgram()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "The programs of this machine's target are built and run.");
+        this.WriteApp("Console.writeLine(\"りんご 120\")\n", string.Empty);
+        File.WriteAllText(Path.Combine(this.directory, "App", "App.kimiproj"), "OutputKind=\"Application\" Targets={\"x86_64-pc-windows-msvc\" \"x86_64-unknown-linux-musl\"}");
+        using var server = this.Start("csp", "--Mcp");
+        foreach (var (id, target, begins) in new[] { (1, "x86_64-unknown-linux-musl", "\u007fE"), (2, "x86_64-pc-windows-msvc", "MZ") })
         {
-            for (var until = Stopwatch.StartNew(); until.Elapsed < LspTestClient.Patience; await Task.Delay(1, TestContext.Current.CancellationToken))
+            var built = await Call(server, id, "run", $"{{\"project\":\"App\",\"kind\":\"build\",\"target\":\"{target}\"}}");
+            var (file, bytes) = (built.GetProperty("executable"), File.ReadAllBytes(built.GetProperty("executable").GetProperty("path").GetString()!));
+            Assert.Equal(("Built", bytes.Length, begins), (built.GetProperty("outcome").GetString(), file.GetProperty("bytes").GetInt32(), Encoding.Latin1.GetString(bytes[..2])));
+            Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(bytes)), built.GetProperty("evidence").GetProperty("executable").GetString());
+        }
+
+        var ran = await Call(server, 3, "run", "{\"project\":\"App\",\"kind\":\"program\"}");
+        Assert.Equal(("Ended", 0, "りんご 120\n"), (ran.GetProperty("outcome").GetString(), ran.GetProperty("exitCode").GetInt32(), ran.GetProperty("stdout").GetProperty("text").GetString()));
+        Assert.Equal(ran.GetProperty("execution").GetString()![..^1] + "2", ran.GetProperty("evidence").GetProperty("builtFor").GetString());
+        Assert.Equal(["App.kimiproj", "main.kimi", "tests.kimi"], Directory.GetFileSystemEntries(Path.Combine(this.directory, "App")).Select(static x => Path.GetFileName(x)).Order(StringComparer.Ordinal));
+
+        var edits = new[] { new[] { new { document = "main.kimi", content = "Console.writeLine(\"before\")\n$abort(\"ended\")\n" } } };
+        var tried = await Try(server, 4, JsonSerializer.Serialize(new { project = "App", @base = ran.GetProperty("state").GetProperty("number").GetString(), edits }));
+        var aborted = await Call(server, 5, "run", tried.GetProperty("run").GetRawText());
+        Assert.Equal(("Ended", 1, "before\n", "main.kimi:2:1: abort KIMI_E_ABORT: ended\n"), (aborted.GetProperty("outcome").GetString(), aborted.GetProperty("exitCode").GetInt32(), aborted.GetProperty("stdout").GetProperty("text").GetString(), aborted.GetProperty("stderr").GetProperty("text").GetString()));
+
+        File.WriteAllText(Path.Combine(this.directory, "App", "main.kimi"), "loop => ()\n");
+        var limited = await Call(server, 6, "run", "{\"project\":\"App\",\"kind\":\"program\",\"limit\":\"1s\"}");
+        var (name, next) = (limited.GetProperty("evidence").GetProperty("executable").GetString()!, limited.GetProperty("execution").GetString()![..^1] + "6");
+        Assert.Equal(("TimedOut", "1s", 0), (limited.GetProperty("outcome").GetString(), limited.GetProperty("limit").GetString(), Process.GetProcessesByName(name).Length));
+        await Send(server, 7, "run", "{\"project\":\"App\",\"kind\":\"program\",\"limit\":\"10m\"}");
+        using (var program = await Runs(name))
+        {
+            await Send(server, 8, "run", $"{{\"execution\":\"{next}\",\"stop\":true}}");
+            for (var i = 0; i < 2; i++)
             {
-                if (Process.GetProcessesByName(name) is [var one, ..])
-                {
-                    return one;
-                }
+                var line = await server.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken);
+                Assert.Equal("Stopped", McpTestClient.Read(JsonElement.Parse(line!), "run").Json.GetProperty("outcome").GetString());
             }
 
-            throw new TimeoutException(name);
+            await program.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken);
         }
+
+        await Send(server, 9, "run", $"{{\"project\":\"App\",\"kind\":\"program\",\"limit\":\"10m\",\"again\":\"{next}\"}}");
+        using var last = await Runs(name);
+        server.Kill();
+        await last.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken);
+        await server.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken);
     }
 
     // Settled design 2.5: the process finds the one of an open editor, told of nothing but the project; and behind a kill of that nobody is there, at once.
@@ -403,6 +427,29 @@ public sealed partial class McpProcessTest : IDisposable
         async Task<string> Editor(int call) => (await Try(server, call, "{\"project\":\"App\"}")).GetProperty("state").GetProperty("editor").GetRawText();
     }
 
+    // Who looks by a pipe whether the server works has written all and closed the input before the first answer: each request is answered, in its order. On a full machine a new process
+    // may need longer for both than the server's patience; then it is tried again.
+    [Fact]
+    public async Task WhatAPipeSentIsAnsweredBehindItsEnd()
+    {
+        int[] answered;
+        var tried = Stopwatch.StartNew();
+        do
+        {
+            using var server = this.Start("csp", "--Mcp");
+            var error = server.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+            await server.StandardInput.WriteAsync("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}\n");
+            server.StandardInput.Close();
+            var answers = (await server.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken)).Split('\n');
+            await server.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken);
+            Assert.Equal((0, string.Empty), (server.ExitCode, await error));
+            answered = [.. answers[..^1].Select(static x => JsonElement.Parse(x)).Where(static x => x.TryGetProperty("result", out _)).Select(static x => x.GetProperty("id").GetInt32())];
+            Assert.Equal(new[] { 1, 2 }.Take(answered.Length), answered);
+        }
+        while (answered.Length < 2 && tried.Elapsed < LspTestClient.Patience);
+        Assert.Equal(2, answered.Length);
+    }
+
     // The option takes no value and no input stands beside it: a wrong word ends the command before anything is served.
     [Theory]
     [InlineData("--Mcp", "true")]
@@ -419,6 +466,20 @@ public sealed partial class McpProcessTest : IDisposable
 
     [GeneratedRegex("^(.+ : \\w+_Kd)\\n --> (.+)$", RegexOptions.Multiline)]
     private static partial Regex Records();
+
+    // A program stands in the server's folder by its hash, which is its process's name.
+    private static async Task<Process> Runs(string name)
+    {
+        for (var until = Stopwatch.StartNew(); until.Elapsed < LspTestClient.Patience; await Task.Delay(1, TestContext.Current.CancellationToken))
+        {
+            if (Process.GetProcessesByName(name) is [var one, ..])
+            {
+                return one;
+            }
+        }
+
+        throw new TimeoutException(name);
+    }
 
     private static Task<JsonElement> Try(Process server, int id, string arguments) => Call(server, id, "try", arguments);
 

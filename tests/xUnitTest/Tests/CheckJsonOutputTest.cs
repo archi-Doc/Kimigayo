@@ -27,13 +27,7 @@ public sealed class CheckJsonOutputTest : IDisposable
 
     private readonly string directory = Path.Combine(Path.GetTempPath(), "kimi-check-json-" + Guid.NewGuid().ToString("N"));
 
-    public void Dispose()
-    {
-        if (Directory.Exists(this.directory))
-        {
-            Directory.Delete(this.directory, true);
-        }
-    }
+    public void Dispose() => TestFolder.DeleteOnceLeft(this.directory);
 
     // SPEC 23.2.2: a selected project whose sources cannot be listed does not load, a Blocked unit with the read's reason
     // (Project.TryCreate). Selection reads the disk (PLAN G1259); the supplier gives the project's inputs.

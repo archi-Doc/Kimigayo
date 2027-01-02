@@ -99,8 +99,8 @@ internal sealed record RanCase(TestOutcome Told, CaseEnd End, RanFailure[] Failu
 /// <summary>Reads the cases of one run as they end, several at a time.</summary>
 /// <param name="snapshot">The state that is run.</param>
 /// <param name="unit">The result of its unit's check, which names what it read.</param>
-/// <param name="limit">The time that a case has, as the setting is written.</param>
-internal sealed class CaseReader(Snapshot snapshot, CheckUnitResult unit, string limit)
+/// <param name="settings">The project's <c>Test</c> settings; null for a program, of which no case is read.</param>
+internal sealed class CaseReader(Snapshot snapshot, CheckUnitResult unit, TestSettings? settings)
 {
     /// <summary>The most failures of a case that are kept: more than one answer shows.</summary>
     public const int MaximumFailures = 100;
@@ -135,7 +135,7 @@ internal sealed class CaseReader(Snapshot snapshot, CheckUnitResult unit, string
             end,
             [.. x.Failures.Take(MaximumFailures).Select(y => new RanFailure(y, At(Path.Combine(this.folder, y.Site.File), y.Site.Line, y.Site.Column), y == last))],
             end == CaseEnd.Aborted && x.TerminationLocation is { } place ? Abort(place) : null,
-            end == CaseEnd.TimedOut ? limit : null,
+            end == CaseEnd.TimedOut ? settings!.Timeout : null,
             this.Output(x.Stdout, end),
             this.Output(x.Stderr, end));
 
