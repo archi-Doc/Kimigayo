@@ -423,7 +423,7 @@ for number in numbers        // numbers: Array<i32>; number: ref/i32.
 
 A **Temporary Value** (a *temporary*) is an expression result that is not a persistent Place. **Materialization** gives it a Temporary Place when storage is needed, without reevaluation, Copy, allocation or lifetime extension; it never turns a failed Consume into a Read. A newly owned temporary is exclusively writable unless restricted, such as a getter result ([§11.5](11-properties.md#115-getter-results)); this permits an explicit exclusive borrow but bypasses no Loan, Origin or read-only part.
 
-**Lifetime.** A temporary lasts until its outermost expression finishes. A Body's items are outermost expressions ([§14.2.1](14-control-flow.md#1421-body-forms)), and so is each omitted default ([§7.2.3](07-functions-and-callable-values.md#723-default-evaluation)). The end of some temporaries:
+**Lifetime.** A temporary lasts until its outermost expression finishes, unless a local keeps it (below). A Body's items are outermost expressions ([§14.2.1](14-control-flow.md#1421-body-forms)), and so is each omitted default ([§7.2.3](07-functions-and-callable-values.md#723-default-evaluation)). The end of some temporaries:
 
 | Temporary | Its end |
 | --- | --- |
