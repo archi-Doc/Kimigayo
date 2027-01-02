@@ -2221,28 +2221,6 @@ A layer is a borrow or a `Slice` with a written Origin; the nested signature is 
 - **Why it is not fixed:** no harm is shown (by reading, no premise states the relation, so no body can rest on it), and no line says what such a program does: it names a callable whose input is a projection of a borrowed host that the projection drops.
 - **Where to begin:** the condition that leaves out every such input; `TypeBindingContext.Projected` tells a subject from the rest.
 
-## UC120 A construction that keeps a borrow of its own closure's Type, beside a second callback with a written header
-
-- **Program:** (`artifacts/units/f-repairs/q1472/rvd/p2/ctor-clo-v` (`Q` below is `artifacts/units/f-repairs/q1472`); `Q/p/at-6` = the test row `ctx-pat-v`; `Q/p/at-12` = the test row `ctx-par-m`)
-
-  ```kimi
-  struct Button<F> {origin x}
-      public let label: ref{x}/string
-      public let action: F
-      public var last: Option<ref{x}/F>
-      public init(label: ref{x}/string, style: (ref{x}/string) -> i32, action: F)
-          self.label = label
-          self.action = action@move
-          self.last = .None
-  func k(label: ref/string, count: ref/string)
-      let b = Button.init(label, func [] (w: ref/string) => 1, func [count] (n: i32) => Console.writeLine("\(count@follow)"))
-  ```
-- **Right by SPEC:** valid (7.7.1, 10.8, 15.3.6; `ctx-pat-v` blind .80): x is the meet of the label's Origin and of what the closure captured.
-- **Today:** `UnprovenOriginContract_Kd` at the construction since Q-1472; accepted before it. Without the header's Type (`at-12`) it is refused before Q-1472 too, with the same record.
-- **Cause:** the Field `ref{x}/F` shortens the construction's own slot x only after the call is solved, when the header has already taken x as it stood (SPEC 7.7.1). The same call of a function is accepted (`Q/p/rw-fn-v`): there x is a variable of the solve.
-- **Way out:** the closure in a local, `let act = func [count] ..` (`Q/rvd/p2/ctor-clo-out-v`), or no such Field (`ctor-plain-v`).
-- **Why it is not fixed:** F is the Type of that one literal, so the Field `Option<ref{x}/F>` can only borrow a closure of the same literal; eight everyday constructions beside it pass. No run shows harm. To have it means to take a construction's own slots into the call's solve.
-
 ## UC113 A write through `has get, set` whose Type is a projection of a written `Slice` that needs a relation
 - **Program, invalid by SPEC 11.9 and 15.6.1 and accepted** (`artifacts/units/f-repairs/q1716/rv2/p/rq-plain-i`), in short:
   ```kimi
@@ -3927,6 +3905,15 @@ public func main()
 - **Today:** the first four are accepted, the 30 refused (`UnprovenOriginRelation_Kd`), each against its initialized form. Without this unit every one of them was refused.
 - **Cause:** the local closes at the body's end, before a call that waits for it is solved again, and with an initializer before the call is made. That order is a rule of its own (R7-M721: a close needs no value of a call that waits; the other order and rounds of both refuse VALID programs), no matter of two lines.
 - **Why it is not fixed:** two pairs `s/T` that share one Origin with each helper's body `$abort`: no line says what it is for. No harm shown. (Q-1474, 2027-01-02)
+
+## UC326 A region in a Closure's omitted result whose value differs by Semantics case, over an empty Option
+
+- **Programs:** `f-repairs/g2017/t/c3-c1`, `c3-c2` (rows 566, 567 and `ALetRegionBeyondTheCaseBoundIsReadInNoCase`).
+- **Right by SPEC:** valid.
+- **Today:** `Unsupported_Kd` at the returned construction, as at a call of a function before.
+- **Cause:** the limit of R7-M251.
+- **Why it is not fixed:** no line says what the program does; what ordinary code meets of it is PLAN G1812's.
+- **Way out:** write the Closure's result (`-> C{o}`).
 
 ## UC327 A `let`'s annotation whose n slots are chained by Function values and bounded at the far end
 
