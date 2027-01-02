@@ -31,6 +31,7 @@ public sealed partial class McpRunTest
     [InlineData("descendants", "Ended", "ENDED with exit code 0: {0} ran 0.1 s and wrote nothing, and its processes had not all ended 5s later.")]
     [InlineData("crash", "Crashed", "CRASHED with exit code 0xC00000FD: {0} had run 0.1 s and written 4 bytes to stdout, none to stderr.")]
     [InlineData("missing", "Crashed", "CRASHED with exit code 0xC0000135: Windows did not find a DLL that {0} needs, so nothing of it ran. It was started as {1} in {2}: Windows looks beside that file, in the project's folder and in PATH, not in bin/x86_64-pc-windows-msvc.")]
+    [InlineData("the code of its tool", "Crashed", "CRASHED with exit code 0xC0000135: {0} had run 0.1 s and written 4 bytes to stdout, none to stderr.")]
     [InlineData("limit", "TimedOut", "TIMED OUT: {0} was ended after 30s, its limit, and had written 4 bytes to stdout, none to stderr. Where it stood is not known. If it should have ended by then, print where it is; if it needs longer, send \"limit\":\"5m\".")]
     [InlineData("limit of 24h", "TimedOut", "TIMED OUT: {0} was ended after 1440m, its limit, and had written nothing. Where it stood is not known. If it should have ended by then, print where it is.")]
     [InlineData("full disk", "EndedByServer", "ENDED BY THIS SERVER after 0.1 s, since what it wrote could not be kept: {0} had written 4 bytes to stdout, none to stderr. How it would have ended is not known. The system says:\n| IOException: The disk is full.")]
@@ -43,7 +44,7 @@ public sealed partial class McpRunTest
         site.Host.Exits = x =>
         {
             ran = x;
-            StepHost.Write(x.Stdout, end is "ends" or "abort" or "crash" or "limit" or "full disk" ? "one\n"u8 : []);
+            StepHost.Write(x.Stdout, end is "ends" or "abort" or "crash" or "the code of its tool" or "limit" or "full disk" ? "one\n"u8 : []);
             StepHost.Write(x.Stderr, end switch { "abort" => "a.kimi:1\n"u8, "largest" => "!"u8, _ => [] });
             return end switch
             {
@@ -53,7 +54,7 @@ public sealed partial class McpRunTest
                 "minus one" => StepHost.Exit(uint.MaxValue),
                 "descendants" => StepHost.Exit(0) with { Recovered = false },
                 "crash" => StepHost.Exit(0xC00000FD),
-                "missing" => StepHost.Exit(JobProcess.DllNotFound),
+                "missing" or "the code of its tool" => StepHost.Exit(JobProcess.DllNotFound),
                 "limit" or "limit of 24h" => StepHost.Exit(0) with { End = ChildEnd.Limit, ExitCode = null },
                 "full disk" => StepHost.Exit(0) with { End = ChildEnd.ReadFailed, ExitCode = null, Failure = new IOException("The disk is full.") },
                 _ => StepHost.Exit(0),
@@ -362,6 +363,51 @@ public sealed partial class McpRunTest
         foreach (var (name, refused) in new (string, object)[] { ("arguments", new { kind = "program", arguments = new[] { new string('a', 30_000), "b" } }), ("input", new { kind = "program", input = new string('b', 1_000_001) }) })
         {
             Assert.StartsWith($"NOT RUN, invalid request (BadArgument, argument \"{name}\"): ", (await site.Ask(refused)).Text, StringComparison.Ordinal);
+        }
+    }
+
+    // Who asks the same while it goes on gets that run and is told when it began: what lies outside the state, such as a data file, may have changed between. Once it has ended that is told with
+    // the request that runs anew. Who began it reads nothing of it.
+    [Theory]
+    [InlineData("test", "running", "of the tests of the files as they were at hh:mm:ss, ", "TESTS PASSED of the files: ")]
+    [InlineData("program", "running", "the program of the files as they were at hh:mm:ss has run 0.1 s of its limit of 30s ", "ENDED with exit code 0: the program of the files ran ")]
+    [InlineData("build", "building", "the program of the files as they were at hh:mm:ss is being built.", "BUILT, not started: the program of the files.")]
+    public async Task ARequestThatMeetsARunSaysWhenThatBegan(string kind, string step, string goes, string ended)
+    {
+        Assert.SkipUnless(TargetProfile.Host == TargetProfile.Windows, NotHere);
+        await using var site = this.Program();
+        site.Host.Stands = x => x == step;
+        var clock = await site.Call(new { kind });
+        var running = await site.Host.At(step);
+        var run = site.Executions.Find(site.Number(1))!;
+        run.Subject = run.Subject! with { At = run.Subject!.At.AddMinutes(-1) }; // Given, so that it is not the second of a later request.
+        running.Ran?.End = StepHost.Exit(3); // The program has ended, and its run clears up: no exit code stands beside RUNNING.
+        var before = $"BEGUN AT {AnswerText.Time(run.Subject.At)}, before your request: ";
+        Assert.StartsWith("RUNNING, no result yet: " + goes, Timeless((await By(clock)).Text), StringComparison.Ordinal);
+
+        File.WriteAllText(Path.Combine(site.Folder, "settings.txt"), "rate=99\n");
+        clock = await site.Call(new { kind });
+        await site.Client.AskAsync("tools/list"); // So its turn is over.
+        var (json, text) = await By(clock);
+        Assert.StartsWith(before + "RUNNING, no result yet: ", text, StringComparison.Ordinal);
+        Assert.Contains(": " + goes, Timeless(text), StringComparison.Ordinal);
+        Assert.Equal((site.Number(1), false, false), (json.GetProperty("execution").GetString(), json.TryGetProperty("earlierOf", out _), json.TryGetProperty("exitCode", out _)));
+
+        await site.Call(new { kind });
+        await site.Client.AskAsync("tools/list");
+        running.Go();
+        (json, text) = McpTestClient.Read(await site.Client.ReceiveAsync(), "run");
+        Assert.StartsWith(before + ended, text, StringComparison.Ordinal);
+        Assert.Equal(run.Subject.At, json.GetProperty("earlierOf").GetDateTimeOffset());
+        Assert.Contains("\nChanges of files outside the state, such as data files, were not looked at. To run anew call run with {\"project\":", text, StringComparison.Ordinal);
+        Assert.Contains($",\"again\":\"{site.Number(1)}\"}}\n", text, StringComparison.Ordinal);
+        Assert.StartsWith(before, (await site.Ask(new { execution = site.Number(2) })).Text, StringComparison.Ordinal);
+        Assert.StartsWith(ended.Split(':')[0], (await site.Ask(new { execution = site.Number(1) })).Text, StringComparison.Ordinal);
+
+        async Task<(JsonElement Json, string Text)> By(int waiting)
+        {
+            site.Clock(waiting).SetResult();
+            return McpTestClient.Read(await site.Client.ReceiveAsync(), "run");
         }
     }
 

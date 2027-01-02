@@ -502,18 +502,18 @@ public sealed partial class McpRunTest
         text = await Runs(candidate.GetProperty("run"), 3, $"EARLIER RESULT of hh:mm:ss, nothing was run now: TESTS PASSED of candidate {number}: ");
         Assert.DoesNotContain("CHANGED", text, StringComparison.Ordinal);
 
-        // While one goes on who asks the same gets its result, which is no earlier one.
+        // While one goes on who asks the same gets its result, and is told that it began before.
         site.Host.Stands = static _ => true;
         File.WriteAllText(Path.Combine(site.Folder, "other.kimi"), "// Once more.\n");
         await site.Call(new { kind = "test" });
         await site.Host.Pass("checking");
         await site.Call(new { kind = "test" });
+        await site.Client.AskAsync("tools/list"); // So its turn is over.
         await site.Host.Pass("building", "running");
-        for (var i = 0; i < 2; i++)
-        {
-            (var json, text) = McpTestClient.Read(await site.Client.ReceiveAsync(), "run");
-            Assert.Equal((site.Number(7), true), (json.GetProperty("execution").GetString(), text.StartsWith("TESTS PASSED of the files as they were at ", StringComparison.Ordinal)));
-        }
+        var both = new[] { McpTestClient.Read(await site.Client.ReceiveAsync(), "run"), McpTestClient.Read(await site.Client.ReceiveAsync(), "run") };
+        Assert.All(both, x => Assert.Equal(site.Number(7), x.Json.GetProperty("execution").GetString()));
+        Assert.Single(both, static x => x.Text.StartsWith("TESTS PASSED of the files as they were at ", StringComparison.Ordinal));
+        Assert.Single(both, static x => Regex.IsMatch(x.Text, "^BEGUN AT [0-9: -]+, before your request: TESTS PASSED of the files: "));
 
         async Task<string> Runs(object arguments, int run, string begins)
         {

@@ -297,17 +297,14 @@ public sealed partial class ExecutionHostTest
         var session = this.Open("Console.writeLine(\"here\")\n", $"Targets={{\"{(target == "another" ? Target : target)}\"}}", kind: kind);
         using var host = new ExecutionHost(this.Root);
         var (state, call) = (session.Take(), new ProgramCall(TimeSpan.FromMinutes(1)));
-        Assert.Equal(run, Prepare(call).Preparation.End.ToString());
-        Assert.Equal(run is "Ready" or "Rejected", session.Runs(state, target, call)); // That a target is not the project's, the check says.
-        var (preparation, check) = Prepare(new BuildCall());
+        Assert.Equal(run, Prepare(session, state, target, call, host).Preparation.End.ToString()); // That a target is not the project's, the check says.
+        var (preparation, check) = Prepare(session, state, target, new BuildCall(), host);
         Assert.Equal((build, build is "Ready" or "Rejected"), (preparation.End.ToString(), check is not null));
         if (preparation.Program is { } program)
         {
             var built = await host.Run(program, new BuildCall(), static _ => { }, NoProgram, static _ => { }, TestContext.Current.CancellationToken);
             Assert.Equal((RunEnd.Built, target == Target ? "MZ" : "\u007fE"), (built.End, Encoding.Latin1.GetString(File.ReadAllBytes(built.Executable!.Value.Path)[..2])));
         }
-
-        (Preparation Preparation, SnapshotCheck? Check) Prepare(RunCall asked) => session.PrepareRun(state, target, false, asked, host, TestContext.Current.CancellationToken);
     }
 
     // The end of a stream is what was written last, in whatever pieces it came and however much went before it.
@@ -469,6 +466,10 @@ public sealed partial class ExecutionHostTest
 
         Environment.Exit(0);
     }
+
+    // As a request does it: what the host refuses is asked first.
+    private static (Preparation Preparation, SnapshotCheck? Check) Prepare(Session session, Snapshot state, string target, RunCall call, ExecutionHost host)
+        => session.Refusal(state, target, call) is { } refusal ? (new(refusal), null) : session.PrepareRun(state, target, false, call, host, TestContext.Current.CancellationToken);
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     private static extern nint CommandLineToArgvW(string line, out int count); // The list stays with the test.

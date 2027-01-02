@@ -48,7 +48,7 @@ internal sealed class RunTool(ClientStates client, Executions executions, Func<T
             "program: it starts in the project's folder, with nobody at a keyboard. The first line says how it ended and with which exit code, never whether its output is right: that is yours to judge. What it wrote follows, of long output the end; once it has ended, \"start\" reads any part of the first 4 MiB of each stream. After an Abort the exit code is 1 and stderr has its place and reason. When it ends, every process that it started is ended too. Kimi's library cannot read arguments or input yet: \"arguments\" and \"input\" serve a program that reads them through a native library.\n" +
             "build: takes any target of the project, starts nothing of it and says where the executable lies.\n" +
             "An answer comes after 30 seconds at the latest. RUNNING means that the run goes on: ask by its number in \"execution\" until it has ended, or end it with \"stop\". Cancelling a call does not stop a run that has begun.\n" +
-            Invariant($"A request that was answered before is not run again as long as its result is kept, the last {Executions.MaximumEnded} of a project: the earlier result is given and says so. Where something besides the sources has changed, such as a data file, run anew with \"again\". Runs in one project folder go one after another. A test has 30 seconds unless the project file says otherwise: Test={{Timeout=\"2m\"}}."))}},"inputSchema":{{TryTool.Schema("input", Name)}},"outputSchema":{{TryTool.Schema("output", Name)}},"annotations":{"readOnlyHint":false,"destructiveHint":true,"idempotentHint":false,"openWorldHint":true} }
+            Invariant($"A request that was answered before is not run again as long as its result is kept, the last {Executions.MaximumEnded} of a project: the earlier result is given and says so. Where something besides the sources has changed, such as a data file, run anew with \"again\". Runs in one project folder go one after another. A program has 30 seconds unless \"limit\" says otherwise. A test has 30 seconds unless the project file says otherwise: Test={{Timeout=\"2m\"}}."))}},"inputSchema":{{TryTool.Schema("input", Name)}},"outputSchema":{{TryTool.Schema("output", Name)}},"annotations":{"readOnlyHint":false,"destructiveHint":true,"idempotentHint":false,"openWorldHint":true} }
         """;
 
     private static readonly FailureWords Refused = new("Nothing was run.", "Send a state's \"project\" with its number as \"at\", or leave out \"at\" and \"documents\" to run the files as they are now.", "NOT RUN, ");
@@ -196,8 +196,8 @@ internal sealed class RunTool(ClientStates client, Executions executions, Func<T
         throw TryException.Refuse(RefusalReason.OtherDocuments, "documents", message, x => x with { Next = RunArguments.Of(subject.Question, subject.Number, subject.Documents) with { Again = asked.Again, Detail = asked.Detail } });
     }
 
-    // What this host does nothing with, and what to do instead; null where the unit was not checked for another reason.
-    private static TryFailure? Refusal(PreparationEnd end, RunSubject subject)
+    // What this host does nothing with, and what to do instead.
+    private static TryFailure Refusal(PreparationEnd end, RunSubject subject)
     {
         var (target, builds) = (subject.Question.Target, subject.Question.Call is ProgramCall);
         return end switch
@@ -208,7 +208,7 @@ internal sealed class RunTool(ClientStates client, Executions executions, Func<T
             {
                 Next = builds ? RunArguments.Of(subject.Question with { Call = new BuildCall() }, subject.Files ? null : subject.Number, subject.Documents) : null,
             },
-            _ => null,
+            _ => throw new ArgumentOutOfRangeException(nameof(end)),
         };
     }
 
@@ -257,16 +257,15 @@ internal sealed class RunTool(ClientStates client, Executions executions, Func<T
         }
 
         Require(asked, subject, Path.GetDirectoryName(project.Input.Value)!);
-
-        if (execution.Program is not { IsWhole: true } program || !project.Session.Runs(state.Snapshot, target, asked.Call))
+        if (project.Session.Refusal(state.Snapshot, target, asked.Call) is { } end)
         {
-            execution.MadeFor = null; // Somebody cleared the folder of the program that was made before, or it was built for another machine.
-            (var preparation, execution.Check) = project.Session.PrepareRun(state.Snapshot, target, debug, asked.Call, executions.Host, stop);
-            if (execution.Check is null && Refusal(preparation.End, subject) is { } refusal)
-            {
-                throw new TryException(refusal);
-            }
+            throw new TryException(Refusal(end, subject)); // Also where the program is there: it may be built for another machine.
+        }
 
+        if (execution.Program is not { IsWhole: true } program)
+        {
+            execution.MadeFor = null; // Somebody cleared the folder of the program that was made before.
+            (var preparation, execution.Check) = project.Session.PrepareRun(state.Snapshot, target, debug, asked.Call, executions.Host, stop);
             if (preparation.Program is not { } made)
             {
                 execution.Catalog = preparation.Catalog;

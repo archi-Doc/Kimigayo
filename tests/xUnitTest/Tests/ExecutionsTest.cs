@@ -116,7 +116,6 @@ public sealed class ExecutionsTest : IAsyncDisposable
     [InlineData("built", false)]
     [InlineData("faulted", false)]
     [InlineData("refused", false)]
-    [InlineData("no host", false)]
     [InlineData("no folder", false)]
     [InlineData("the host failed", false)]
     public async Task OnlyAnEndThatSaysSomethingIsFoundAgain(string end, bool found)
@@ -131,7 +130,6 @@ public sealed class ExecutionsTest : IAsyncDisposable
             "rejected" or "faulted" => new(new Preparation(PreparationEnd.Rejected)),
             "none chosen" => new(new Preparation(PreparationEnd.NoneChosen)),
             "not generated" => new(new Preparation(PreparationEnd.NotGenerated)),
-            "no host" => new(new Preparation(PreparationEnd.NoHost)),
             "no folder" => new(new Preparation(PreparationEnd.Failed)),
             "refused" => new(Fault: new InvalidOperationException()),
             "stopped as the program ran" => new(Result: new(RunEnd.Stopped, [], default, default) { Program = new("x", "y") }),

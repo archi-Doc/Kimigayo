@@ -274,28 +274,24 @@ internal sealed class Session(SourceIdentity input)
         return unit;
     }
 
-    /// <summary>Tells whether this machine runs the programs of a target, without a check.</summary>
+    /// <summary>Tells why the host does nothing with what is asked for (<see cref="ExecutionHost.Refusal"/>), without a check.</summary>
     /// <param name="snapshot">The Snapshot of the project.</param>
     /// <param name="target">The target.</param>
     /// <param name="call">What is asked for.</param>
-    /// <returns>Whether it does; not where the project does not load.</returns>
-    public bool Runs(Snapshot snapshot, string target, RunCall call) => this.Load(target, new(snapshot.Read), out var project) is null && ExecutionHost.Refusal(project!, target, call) is null;
+    /// <returns>Why; null where it does something, and where the project does not load, which the check says.</returns>
+    public PreparationEnd? Refusal(Snapshot snapshot, string target, RunCall call) => this.Load(target, new(snapshot.Read), out var project) is null ? ExecutionHost.Refusal(project!, target, call) : null;
 
     /// <summary>Checks the unit that a call needs of a target on a Snapshot, as <see cref="Check"/> does, and makes a program of it, which the host runs anywhere.</summary>
     /// <param name="snapshot">The Snapshot of the project.</param>
     /// <param name="target">The unit's target, or empty where none could be selected.</param>
     /// <param name="debug">The unit's <c>Debug</c> setting.</param>
-    /// <param name="call">What is asked for; where it takes no case, nothing is generated.</param>
+    /// <param name="call">What is asked for, which the host does not refuse (<see cref="Refusal"/>); where it takes no case, nothing is generated.</param>
     /// <param name="host">The server's host.</param>
     /// <param name="cancellationToken">Cancels it: a check that has ended keeps its result, and no folder stays.</param>
-    /// <returns>The program, or why there is none, and the unit's check; none where this host does nothing with the target (<see cref="ExecutionHost.Refusal"/>), which is asked first.</returns>
-    public (Preparation Preparation, SnapshotCheck? Check) PrepareRun(Snapshot snapshot, string target, bool debug, RunCall call, ExecutionHost host, CancellationToken cancellationToken)
+    /// <returns>The program, or why there is none, and the unit's check.</returns>
+    public (Preparation Preparation, SnapshotCheck Check) PrepareRun(Snapshot snapshot, string target, bool debug, RunCall call, ExecutionHost host, CancellationToken cancellationToken)
     {
-        if (this.Load(target, new(snapshot.Read), out var project) is null && ExecutionHost.Refusal(project!, target, call) is { } refusal)
-        {
-            return (new(refusal), null);
-        }
-
+        _ = this.Load(target, new(snapshot.Read), out var project); // For what is told of it: where it does not load, the check says so.
         var standing = this.Standing(snapshot, target, call.Mode, debug);
         if (standing is { Output.Accepted: false })
         {

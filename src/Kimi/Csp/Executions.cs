@@ -116,7 +116,7 @@ internal sealed class RunExecution(int count, string number, CancellationToken r
     /// <summary>Gets a value indicating whether it answers who asks the same: it goes on, or its end says something of the tests or the program. A stop says
     /// something where a case had ended before it, and where the program had begun, which did something then. What was built alone is looked at anew, since its file may be gone.</summary>
     public bool IsAnswer => !this.End.IsCompleted || (this.End.Result is var how && how.Fault is null && how.Result?.End is not (RunEnd.Failed or RunEnd.Built) &&
-        how.Preparation?.End is not (PreparationEnd.NoHost or PreparationEnd.Failed) && this.Check?.Document.Outcome != CheckOutcome.Faulted &&
+        how.Preparation?.End != PreparationEnd.Failed && this.Check?.Document.Outcome != CheckOutcome.Faulted &&
         !(how is { Preparation: null, Result: null or { End: RunEnd.Stopped, Program: null } } && this.Ended.All(static x => x.End is CaseEnd.Stopped or CaseEnd.NotBegun)));
 
     /// <summary>Gets or sets the one that answers in its place, asked under the gate (<see cref="Executions.ActualOf"/>).</summary>

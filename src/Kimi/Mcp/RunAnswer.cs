@@ -265,7 +265,7 @@ internal sealed record RunAnswer
 
     public bool? Stopping { get; init; }
 
-    /// <summary>Gets when the state of the earlier run that answers was taken; null where the request's own run does.</summary>
+    /// <summary>Gets when the state of the earlier run that answers was taken; null where the request's own run does, and while that one goes on.</summary>
     public DateTimeOffset? EarlierOf { get; init; }
 
     /// <summary>Gets when the files were read that the request is about; null where it names a state.</summary>
@@ -374,7 +374,7 @@ internal sealed record RunAnswer
         var outcome = end switch
         {
             null => RunOutcome.Running,
-            { Fault: not null } or { Preparation.End: PreparationEnd.NoHost or PreparationEnd.Failed } or { Result.End: RunEnd.Failed } => RunOutcome.NotRun,
+            { Fault: not null } or { Preparation.End: PreparationEnd.Failed } or { Result.End: RunEnd.Failed } => RunOutcome.NotRun,
             { Preparation.End: PreparationEnd.Rejected } => RunOutcome.NotAccepted,
             { Preparation.End: PreparationEnd.NoneChosen } or { Result.End: RunEnd.NoneChosen } => RunOutcome.NoneSelected,
             { Preparation: not null } or { Result.End: RunEnd.NotBuilt } => RunOutcome.NotBuilt,
@@ -391,9 +391,10 @@ internal sealed record RunAnswer
             _ => RunOutcome.Stopped,
         };
 
-        // Only of what something besides the state had a part in the earlier run is another one: the check says the same every time.
+        // Who meets a run that began before is told so, where something besides the state had a part in it: the check says the same every time.
         var ran = outcome is RunOutcome.Passed or RunOutcome.Failed or RunOutcome.Ended or RunOutcome.Crashed or RunOutcome.TimedOut or RunOutcome.EndedByServer or RunOutcome.Stopped;
-        var earlier = run != own && end?.At < subject!.At && (ran || outcome == RunOutcome.NotBuilt) ? run.Subject!.At : default(DateTimeOffset?);
+        var before = run != own && (ran || outcome is RunOutcome.NotBuilt or RunOutcome.Built or RunOutcome.Running) ? run.Subject!.At : default(DateTimeOffset?);
+        var earlier = end is null ? null : before;
         var folder = subject is null ? string.Empty : Path.GetDirectoryName(subject.Question.Project.Value)!;
         var choice = (call as TestCall)?.Choice ?? default;
         var counts = catalog is null ? null : new TestCounts(catalog.Cases.Count, catalog.Cases.Count(choice.Takes), cases.Count(static x => x.EndedItself), cases.Count(static x => x.End == CaseEnd.Passed), cases.Count(static x => x is { End: CaseEnd.NotBegun, Runner: null }) is > 0 and var idle && ran && detail != OutlineDetail.Full ? idle : null);
@@ -408,7 +409,7 @@ internal sealed record RunAnswer
         var anew = result?.Built is { } made && made.At >= run.Subject!.At; // Else an earlier run built it.
         var (most, ranFor) = ((call as ProgramCall)?.Limit ?? default, program is null ? 0 : Seconds(program.Ran));
         var limit = AnswerText.Limit(most);
-        var message = (earlier is { } then ? $"EARLIER RESULT of {AnswerText.Time(then)}, nothing was run now: " : string.Empty) + Message();
+        var message = (before is not { } then ? string.Empty : end?.At < subject!.At ? $"EARLIER RESULT of {AnswerText.Time(then)}, nothing was run now: " : $"BEGUN AT {AnswerText.Time(then)}, before your request: ") + Message();
         if (start is { List: >= AnswerPlace.Cases } place && (place.List != AnswerPlace.Cases || call is not TestCall))
         {
             return Written(place);
@@ -432,7 +433,7 @@ internal sealed record RunAnswer
             ReadAt = subject is { Files: true } ? subject.At.ToLocalTime() : null,
             Took = took,
             TookWith = took is not null && steps.Where(static x => x.Done).Select(static x => x.Step).ToArray() is { Length: > 0 } with ? with : null,
-            ExitCode = program?.End?.ExitCode,
+            ExitCode = end is null ? null : program?.End?.ExitCode, // Its run may still be clearing up.
             Ran = program is null ? null : ranFor,
             Arguments = program is not null && call is ProgramCall { Arguments: { Length: > 0 } given } ? First(given, detail == OutlineDetail.Full ? 3 * MaximumArguments : MaximumArguments) : null,
             InputBytes = program is not null && call is ProgramCall { Input: { } input } ? Encoding.UTF8.GetByteCount(input) : null,
@@ -544,7 +545,7 @@ internal sealed record RunAnswer
             return outcome switch
             {
                 RunOutcome.Ended => $"ENDED with exit code {code}{(code == "1" && stderr.Bytes != 0 ? ", as an Abort ends" : string.Empty)}: {it} ran {lasted} and wrote {wrote}.",
-                RunOutcome.Crashed when program!.End!.ExitCode == JobProcess.DllNotFound => $"CRASHED with exit code {code}: Windows did not find a DLL that {it} needs, so nothing of it ran. It was started as {SourceIdentity.Spelling(program.Executable)} in {SourceIdentity.Spelling(folder)}: Windows looks beside that file, in the project's folder and in PATH, not in bin/{subject!.Question.Target}.",
+                RunOutcome.Crashed when program!.End!.ExitCode == JobProcess.DllNotFound && stdout.Bytes + stderr.Bytes == 0 => $"CRASHED with exit code {code}: Windows did not find a DLL that {it} needs, so nothing of it ran. It was started as {SourceIdentity.Spelling(program.Executable)} in {SourceIdentity.Spelling(folder)}: Windows looks beside that file, in the project's folder and in PATH, not in bin/{subject!.Question.Target}.",
                 RunOutcome.Crashed => $"CRASHED with exit code {code}: {it} had run {lasted} and written {wrote}.",
                 RunOutcome.TimedOut => $"TIMED OUT: {it} was ended after {limit}, its limit, and had written {wrote}. Where it stood is not known. If it should have ended by then, print where it is{(most.TotalDays > 0.1 ? string.Empty : $"; if it needs longer, send \"limit\":\"{AnswerText.Limit(most * 10)}\"")}.",
                 RunOutcome.EndedByServer => $"ENDED BY THIS SERVER after {lasted}, since what it wrote could not be kept: {it} had written {wrote}. How it would have ended is not known.",

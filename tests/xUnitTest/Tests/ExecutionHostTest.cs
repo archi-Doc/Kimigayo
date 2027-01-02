@@ -48,7 +48,7 @@ public sealed partial class ExecutionHostTest : IDisposable
         var session = this.Open(source, settings);
         var before = this.Files();
         using var host = new ExecutionHost(this.Root);
-        var (preparation, check) = session.PrepareRun(session.Take(), target switch { "host" => Target, "other" => Other, _ => target }, false, new TestCall(new(null, filter)), host, TestContext.Current.CancellationToken);
+        var (preparation, check) = Prepare(session, session.Take(), target switch { "host" => Target, "other" => Other, _ => target }, new TestCall(new(null, filter)), host);
         Assert.Equal((row, end), (row, preparation.End.ToString()));
         Assert.Equal(end == nameof(PreparationEnd.NoHost) ? null : end != nameof(PreparationEnd.Rejected), check?.Document.Accepted);
         Assert.Equal(check?.Document.Accepted == true ? (source.Contains("#Test", StringComparison.Ordinal) ? 1 : 0) : null, preparation.Catalog?.Cases.Count);
