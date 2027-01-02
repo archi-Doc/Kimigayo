@@ -214,6 +214,8 @@ internal sealed class McpTestClient : IAsyncDisposable
                 case JsonValueKind.Number:
                     Assert.True(text.Contains(value.GetRawText(), StringComparison.Ordinal) || text.Contains(value.GetInt64().ToString("N0", CultureInfo.InvariantCulture), StringComparison.Ordinal), $"{name} {value}: {text}");
                     break;
+                case JsonValueKind.String when name == "readAt" && json.TryGetProperty("earlierOf", out _):
+                    break; // The text has the time of the earlier run alone.
                 case JsonValueKind.String when name is "readAt" or "earlierOf" or "built":
                     Contains(AnswerText.Time(value.GetDateTimeOffset()));
                     break;
