@@ -477,14 +477,6 @@ public sealed partial class Binding
             }
         }
 
-        private void ClearEvidence(int id, int count)
-        {
-            this.Clear(this.marks[id], count);
-            this.Clear(this.selectors[id], count);
-            this.Clear(this.targets[id], count);
-            this.environments[id].AsSpan(0, count).Clear(); // A judgment describes the solve the slots begin.
-        }
-
         internal InferSnapshot Snapshot() => new(this.logCount, ++this.depth, this.poolCount);
 
         // Restores every write since `snapshot` in reverse order.
@@ -503,6 +495,14 @@ public sealed partial class Binding
             {
                 this.logCount = 0;
             }
+        }
+
+        private void ClearEvidence(int id, int count)
+        {
+            this.Clear(this.marks[id], count);
+            this.Clear(this.selectors[id], count);
+            this.Clear(this.targets[id], count);
+            this.environments[id].AsSpan(0, count).Clear(); // A judgment describes the solve the slots begin.
         }
 
         private void Clear<T>(T?[] frame, int count)
