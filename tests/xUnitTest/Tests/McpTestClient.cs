@@ -17,7 +17,7 @@ internal sealed class McpTestClient : IAsyncDisposable
     /// <summary>The <c>_meta</c> of a request of the newer revision.</summary>
     public const string Meta = "\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}";
 
-    private static readonly Dictionary<string, JsonSchema> Schemas = new() { ["try"] = new(Resource("output")), ["look"] = new(TryTool.Schema("output", "look")), ["apply"] = new(Resource("output", "apply")), ["run"] = new(TryTool.Schema("output", "run")) };
+    private static readonly Dictionary<string, JsonSchema> Schemas = new() { ["try"] = new(Resource("output")), ["look"] = new(TryTool.Schema("output", "look")), ["apply"] = new(TryTool.Schema("output", "apply")), ["run"] = new(TryTool.Schema("output", "run")) };
 
     private readonly Pipe input = new();
     private readonly Pipe output = new();
@@ -237,6 +237,12 @@ internal sealed class McpTestClient : IAsyncDisposable
                 case JsonValueKind.Object when name is "next" or "apply" or "try" or "run" || (name == "documents" && value.TryGetProperty("write", out _)):
                     Contains(value.GetRawText());
                     break;
+                case JsonValueKind.Object when name == "editor":
+                    var (otherwise, never) = (value.TryGetProperty("otherwise", out var other), value.TryGetProperty("notKnown", out var notKnown));
+                    Contains(!value.GetProperty("found").GetBoolean() ? " No editor was found.\n" : otherwise || never ? "\nNOT SEEN" : " An editor has nothing otherwise.\n");
+                    Contains(otherwise ? $"\nNOT SEEN ({other.GetProperty("count")}): what an editor has otherwise than the disk, unsaved or not read again yet: {string.Join(", ", other.GetProperty("items").EnumerateArray().Select(static x => x.GetProperty("file") + (x.TryGetProperty("why", out var more) ? more.GetString() == "NoFile" ? " (no such file on the disk)" : " (its text there is not known)" : string.Empty)))}" : string.Empty);
+                    Contains(never ? $"\nNOT SEEN: {notKnown}. This answer is of the disk's text.\n" : string.Empty);
+                    break;
                 case JsonValueKind.Object when name == "unit":
                     Contains(value.GetProperty("accepted").GetBoolean() ? "the Test unit is accepted in this state" : $"the Test unit is {(value.GetProperty("outcome").GetString() is var how && how == "Completed" ? "rejected" : how)} in this state, {value.GetProperty("errors")} error");
                     Contains(value.GetProperty("warnings").GetInt32() == 0 ? string.Empty : $"{value.GetProperty("warnings")} warning");
@@ -322,6 +328,7 @@ internal sealed class McpTestClient : IAsyncDisposable
                         ("applied", var x) => x switch { "Applied" => "APPLIED: ", "AlreadyApplied" => "ALREADY APPLIED: nothing was written.", "NothingWritten" => "NOTHING WRITTEN: ", _ => string.Empty },
                         ("failure", "Conflict") when json.TryGetProperty("candidate", out _) => "CONFLICT, nothing was written: ",
                         ("failure", "UnsupportedCapability") => "unsupported capability",
+                        ("failure", "HeldByEditor") => "held by an editor: ",
                         ("failure", var x) => x switch { "InvalidRequest" => "invalid request (", "NoLongerKept" => "no longer kept", "PlaceNotDecided" => "place not decided", "Conflict" => "conflict", "InvalidChangeSet" => "invalid edits", "OutcomeUnknown" => "OUTCOME UNKNOWN", _ => "too large" },
                         ("severity", var x) => x.ToLowerInvariant(),
                         ("checked", "True") => json.GetProperty("unit").GetProperty("accepted").GetBoolean() ? "CHECKED: " : "NOT KNOWN which tests there are: ",

@@ -121,7 +121,7 @@ internal sealed record ApplyAnswer
                 _ => $"{Partly()} {Folder()}",
             },
             Answer = after?.Number,
-            State = after?.Standing is { } now ? ClientStates.Describe(now, held, true, null) : null,
+            State = after?.Standing is { } now ? ClientStates.Describe(now, held, EditorView.Of(call.Editors!, now.Snapshot, done.Documents.Where(static x => x.Written).Select(static x => x.File)), null) : null,
             Project = SourceIdentity.Spelling(project.Input.Value),
             Candidate = candidate,
             Released = after?.Released is { Length: > 0 } gone ? held.Names(gone) : null,

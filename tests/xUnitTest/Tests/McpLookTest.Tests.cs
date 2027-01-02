@@ -37,7 +37,7 @@ public sealed partial class McpLookTest
         Assert.Equal(
             """
             CHECKED: the Test unit is accepted in this state, and these are its tests. Nothing was built or run.
-            Answer 2. State #: the files on the disk now.
+            Answer 2. State #: the files on the disk now. No editor was found.
             Project C:/work/Cart/Cart.kimiproj, target x86_64-pc-windows-msvc, Debug false. Files are named from C:/work/Cart.
 
             CHANGED on the disk since you were last told: none.

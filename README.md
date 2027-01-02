@@ -197,6 +197,8 @@ When the server ends, so do its runs.
 
 On Linux leave the files alone while an `apply` runs, and run no git command beside it: for about a millisecond a file that is replaced or deleted has no name there. An `apply` whose process is killed while it writes may leave files that end in `.old` beside your sources, with their text from before.
 
+An editor may be open beside the agent. Its unsaved text is not checked: each answer on the files as they are now names those that an editor has otherwise than the disk, and `apply` writes nothing while one of its files is among them; save it, undo it or close it, and the agent sends the same request again.
+
 A long answer is cut at 20,000 characters and names the request for the rest. The server ends when its input is closed, without waiting for a check that is still running, but not before an `apply` that has begun to write has written all; so a shell pipe such as
 `echo … | kimi csp --Mcp` shows no answer of a longer check: keep the input open until the answer has come.
 

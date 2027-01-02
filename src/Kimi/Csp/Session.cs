@@ -157,15 +157,17 @@ internal sealed class Session(SourceIdentity input)
     }
 
     /// <summary>Brings the documents that differ between two states from the one to the other on the disk (settled design 6.4): all of them, or none where one stands
-    /// otherwise than in the first state or than the client knew it, may not be written, or is in use. Then the disk is read again. Nothing else of this server writes a source.</summary>
+    /// otherwise than in the first state or than the client knew it, may not be written, or is in use, or where the one who is asked last
+    /// is against it. Then the disk is read again. Nothing else of this server writes a source.</summary>
     /// <param name="from">The state from which the candidate was made.</param>
     /// <param name="candidate">The state that the documents are to have.</param>
     /// <param name="known">Gives the state in which the client last knew a document; null for none.</param>
     /// <param name="writer">Makes the writer of a document, for tests; null for the disk's.</param>
     /// <param name="cancellationToken">Cancels it until the first document is written; from there on the call goes on to its end and throws nothing.</param>
+    /// <param name="last">Is asked last before the first one is written (<see cref="ApplyPlan.Write"/>).</param>
     /// <returns>What became of each document, and the state read last, which is Current.</returns>
     /// <exception cref="OperationCanceledException">It was cancelled; nothing is written.</exception>
-    public Application Apply(Snapshot from, Snapshot candidate, Func<SourceIdentity, InputState?> known, Func<string, InputState, InputState, DiskWriter>? writer, CancellationToken cancellationToken)
+    public Application Apply(Snapshot from, Snapshot candidate, Func<SourceIdentity, InputState?> known, Func<string, InputState, InputState, DiskWriter>? writer, CancellationToken cancellationToken, Action<AppliedDocument[]>? last = null)
     {
         var standing = this.Take();
         var plan = ApplyPlan.Decide(from, candidate, standing.StateOf, known);
@@ -174,7 +176,7 @@ internal sealed class Session(SourceIdentity input)
             return new(plan.Documents, false, standing);
         }
 
-        var begun = plan.Write(writer, cancellationToken);
+        var begun = plan.Write(writer, last, cancellationToken);
         try
         {
             standing = this.Take();

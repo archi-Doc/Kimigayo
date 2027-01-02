@@ -54,13 +54,14 @@ internal sealed class TryTool(ClientStates client)
     /// <exception cref="OperationCanceledException">The call was cancelled.</exception>
     public (string Text, string Json, bool Failed, Action? Sent) Call(JsonElement arguments, CancellationToken stop)
     {
+        var editor = default(EditorView);
         try
         {
             var asked = TryArguments.Read(arguments);
             var project = client.Select(asked.Project, asked.Base, stop);
             var session = project.Session;
             var from = asked.Base is null ? null : client.Find(asked.Base, "base", project);
-            var basis = from ?? client.StateOf(client.Read(project), project);
+            (var basis, editor) = from is null ? client.Read(project, stop) : (from, null);
             var compared = asked.From is { } other ? client.Find(other, "from", project) : asked.Edits is null ? null : basis;
 
             // Edits change no project file, so a candidate has the targets of its base.
@@ -115,7 +116,7 @@ internal sealed class TryTool(ClientStates client)
             TryAnswer Answer(AskedState x, TryAnswer whole)
             {
                 var (state, number) = (x.State, after.Number(project, x.State.Id));
-                var described = ClientStates.Describe(state, after, now, x.Changes is null ? null : basis);
+                var described = ClientStates.Describe(state, after, editor, x.Changes is null ? null : basis);
                 var (edited, offered) = (x.Changes is null ? null : basis, described is { Candidate: true, Now: false });
                 var (request, none) = offered ? client.Request(state, after, answer, edited, null).For(number) : default;
                 var (run, noRun) = offered && whole.Accepted && whole.Tests != TestPresence.No && session.Runs(state.Snapshot, key.Target) ? client.RunRequest(state, after, x.Documents, key.Target, key.Debug) : default;
@@ -137,7 +138,7 @@ internal sealed class TryTool(ClientStates client)
         }
         catch (TryException ex)
         {
-            var (text, json) = AnswerPage.Cut(ex.Failure, Words);
+            var (text, json) = AnswerPage.Cut(ex.Failure with { Editor = editor }, Words);
             return (text, json, true, null);
         }
     }

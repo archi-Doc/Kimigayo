@@ -282,7 +282,7 @@ public sealed partial class McpRunTest
         {
             this.Worker();
             var project = this.client.Select("App.kimiproj", null, CancellationToken.None);
-            var state = this.client.StateOf(this.client.Read(project), project);
+            var state = this.client.Read(project, CancellationToken.None).State;
             this.moves.Read++;
             string[] now = this.texts[state.Id] = [.. this.disk];
             var (kept, number) = (this.client.With([], state), this.client.Number());
