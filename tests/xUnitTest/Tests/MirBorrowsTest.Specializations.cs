@@ -139,6 +139,23 @@ public sealed partial class MirBorrowsTest
             Records("contract Lender\n    associate Lent{origin o} for ref{o}/Self\n    func lend(self: ref/Self) -> Self.Lent{self}\n" +
                 $"func near<s/W>(m: s/W, b: i32) -> ref/i32 => $abort(\"none\")\nspecialize func near<ref/i32>(m: ref/i32, b: i32) -> ref/i32 => m\n{caller}public func main() => ()\n"));
 
+    // SPEC 15.6.1, 15.2.3 (`q1617/rv-impl/p`): `Frame<V>` declares that what V stores outlives h, its pair's outer Origin with it, which a general caller's `T.Lent{z}` may have and does not show. So the
+    // result at h keeps the lent value, in a struct, through two and in an enum, and a requirement's implementation that stores it there is right, for its callers keep it too.
+    [Theory]
+    [InlineData("Frame", "", "z = u@move\n    return r@follow", "ComparisonLoanConflict_Kd z = u@move")]
+    [InlineData("Frame", "", "let n = r@follow\n    z = u@move\n    return n", "")]
+    [InlineData("Wall", "struct Wall<X> {origin h}\n    public let frame: Option<Frame<X>{h}>\n    public init() => self.frame = .None\n", "z = u@move\n    return r@follow", "ComparisonLoanConflict_Kd z = u@move")]
+    [InlineData("Wall", "struct Wall<X> {origin h}\n    public let frame: Option<Frame<X>{h}>\n    public init() => self.frame = .None\n", "let n = r@follow\n    z = u@move\n    return n", "")]
+    [InlineData("Shelf", "enum Shelf<s/T> {origin h}\n    Empty\n    One(ref{h}/(s/T))\n", "z = u@move\n    return r@follow", "ComparisonLoanConflict_Kd z = u@move")]
+    public void WhatAGeneralCallersArgumentLendsComesToWhatAPairDeclares(string type, string declaration, string end, string records)
+        => Assert.Equal(
+            records,
+            Records("contract Lender\n    associate Lent{origin o} for ref{o}/Self\n    func lend(self: ref/Self) -> Self.Lent{self}\n" +
+                $"struct Frame<s/T> {{origin h}}\n    public let item: ref{{h}}/(s/T)\n    public init(item: ref{{h}}/(s/T)) => self.item = item\n{declaration}" +
+                $"func pick<V> {{origin h}} (v: V, frame: Option<{type}<V>{{h}}>, other: ref{{h}}/i32) -> ref{{h}}/i32 => other\n" +
+                $"specialize func pick<ref/i32>(v: ref/i32, frame: Option<{type}<ref/i32>{{h}}>, other: ref{{h}}/i32) -> ref{{h}}/i32 => if v@follow > other@follow => v else => other\n" +
+                $"func call<T is Lender>(t: T, u: T) -> i32\n    var z = t@move\n    let one = 1\n    let r = pick(z@ref.lend(), .None, one@ref)\n    {end}\npublic func main() => ()\n"));
+
     // SPEC 15.8.2, 8.2.3, 15.2.3 (PLAN G4437; `k-owner/guard/rv5/p/cb-direct-i` and `h2/p/env-i` read freed memory): a Closure's inferred result names the lent value inside the projection that it
     // looks through, so each call of the Closure, also one by a function that is given it, and what the Closure owns stand there as they do in a result that names them itself.
     // The function may ask for its callback at the Origin of its own input, and a struct may keep the callback, or what it gives at an invariant position: a `let` is equal to what stands there. One row
@@ -182,23 +199,6 @@ public sealed partial class MirBorrowsTest
                 "func times<Y, F is Callable<(Y) -> Y>>(start: Y, n: i32, f: ref/F) -> Y\n    if n == 0 => return start@move\n    return times(f(start@move), n - 1, f)\n" +
                 "struct Both<Y>\n    public let y: Y\n    let sink: Option<(Y) -> ()>\n    public init(y: Y)\n        self.y = y@move\n        self.sink = .None\n" +
                 $"func call<T is Viewer>(t: ref/T) -> i32\n    var z: Array<i32> = [1]\n    {body}\npublic func main() => ()\n"));
-
-    // SPEC 15.6.1, 15.2.3 (`q1617/rv-impl/p`): `Frame<V>` declares that what V stores outlives h, its pair's outer Origin with it, which a general caller's `T.Lent{z}` may have and does not show. So the
-    // result at h keeps the lent value, in a struct, through two and in an enum, and a requirement's implementation that stores it there is right, for its callers keep it too.
-    [Theory]
-    [InlineData("Frame", "", "z = u@move\n    return r@follow", "ComparisonLoanConflict_Kd z = u@move")]
-    [InlineData("Frame", "", "let n = r@follow\n    z = u@move\n    return n", "")]
-    [InlineData("Wall", "struct Wall<X> {origin h}\n    public let frame: Option<Frame<X>{h}>\n    public init() => self.frame = .None\n", "z = u@move\n    return r@follow", "ComparisonLoanConflict_Kd z = u@move")]
-    [InlineData("Wall", "struct Wall<X> {origin h}\n    public let frame: Option<Frame<X>{h}>\n    public init() => self.frame = .None\n", "let n = r@follow\n    z = u@move\n    return n", "")]
-    [InlineData("Shelf", "enum Shelf<s/T> {origin h}\n    Empty\n    One(ref{h}/(s/T))\n", "z = u@move\n    return r@follow", "ComparisonLoanConflict_Kd z = u@move")]
-    public void WhatAGeneralCallersArgumentLendsComesToWhatAPairDeclares(string type, string declaration, string end, string records)
-        => Assert.Equal(
-            records,
-            Records("contract Lender\n    associate Lent{origin o} for ref{o}/Self\n    func lend(self: ref/Self) -> Self.Lent{self}\n" +
-                $"struct Frame<s/T> {{origin h}}\n    public let item: ref{{h}}/(s/T)\n    public init(item: ref{{h}}/(s/T)) => self.item = item\n{declaration}" +
-                $"func pick<V> {{origin h}} (v: V, frame: Option<{type}<V>{{h}}>, other: ref{{h}}/i32) -> ref{{h}}/i32 => other\n" +
-                $"specialize func pick<ref/i32>(v: ref/i32, frame: Option<{type}<ref/i32>{{h}}>, other: ref{{h}}/i32) -> ref{{h}}/i32 => if v@follow > other@follow => v else => other\n" +
-                $"func call<T is Lender>(t: T, u: T) -> i32\n    var z = t@move\n    let one = 1\n    let r = pick(z@ref.lend(), .None, one@ref)\n    {end}\npublic func main() => ()\n"));
 
     // SPEC 5.7, 15.3.6 (the Buffer of SPEC 5): a borrow through a raw pointer, whose Origin nothing bounds, has what its Type stores at the longest, an owned atom, which is no pair's outer Origin: a callee
     // takes it at an Origin of its own.
