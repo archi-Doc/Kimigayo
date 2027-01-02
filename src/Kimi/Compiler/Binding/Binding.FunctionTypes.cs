@@ -548,10 +548,10 @@ public sealed partial class Binding
                     : this.DeclaredImage(declared!, SubstitutionOf(function, pairs.Declaring, pairs.Types, pairs.Lengths, origins.AsSpan(0, function.Origins.Count), inputs.AsSpan(0, inputCount)) with { Chain = pairs.Chain }, this.ConstraintScope(use));
             }
 
-            // The solution's images; null where an atom of the function has none (LacksImage).
+            // The solution's images, read at the use as the answer of the call is (PerCallImages.Call, AtomsAtUse: a projection's atom by its parts; PLAN G4437); null where an atom of the function has none (LacksImage).
             BoundType? Substitute(BoundType type)
                 => this.LacksImage(type, function, origins.AsSpan(0, function.Origins.Count), inputs.AsSpan(0, inputCount))
-                    ? null : this.SubstituteStoredOrigins(type, function, origins.AsSpan(0, function.Origins.Count), inputs.AsSpan(0, inputCount));
+                    ? null : this.SubstituteStoredOrigins(type, function, origins.AsSpan(0, function.Origins.Count), new(inputs.AsSpan(0, inputCount), null, null, call: use));
         }
         finally
         {

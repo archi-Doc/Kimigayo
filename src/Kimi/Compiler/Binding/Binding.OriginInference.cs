@@ -649,9 +649,9 @@ public sealed partial class Binding
     // SPEC 15.3.6: the bound that `value`, an evidence's Origin, gives the callee's `parameter` at a position of polarity `sign`, in the cases `present` (null: in none).
     private void AddOriginBound(OriginInference inference, BoundOrigin parameter, BoundOrigin value, int sign, RegionCases? present, bool result, Koto? known)
     {
-        if (known is not null && QuantifiedBy(value, known))
+        if (known is not null && (QuantifiedBy(value, known) || (inference.AtClause && !inference.NamesSlotVariable(value))))
         {
-            return; // SPEC 10.8: a known call signature's own Origin is no bound for the callee's Origins.
+            return; // SPEC 10.8: a known call signature's own Origin is no bound for the callee's Origins; at a clause, no other Origin that it names is one (AtClause).
         }
 
         if (inference.Quantifiers.Quantifies(parameter) || inference.Quantifiers.Quantifies(value))
@@ -1110,6 +1110,10 @@ public sealed partial class Binding
         // The Callable comparison whose implementation the solve instantiates (ContractFits), whose premises its proofs assume; default
         // for a call's solve. Its bounds and premises, collected alike, are read by a solve of its own (SolveComparison).
         internal CallableInstance Comparison { get; set; }
+
+        // SPEC 10.8: whether the bounds being added come from a known call signature compared at a Callable clause, which is no argument, set by their
+        // producer around its collection (InferCallableSignature).
+        internal bool AtClause { get; set; }
 
         // The source of the bounds being added, set by their producer around its collection (ContractFits, CollectDeclaredRelations, AddResultBounds,
         // CollectExpectedResult).
