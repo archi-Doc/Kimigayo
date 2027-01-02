@@ -250,9 +250,9 @@ public sealed partial class McpRunTest
         Assert.Equal(["STOPPED at your request before its turn, which is no pass: nothing was read, built or run."], new[] { Line(await Next()), Line(await Next()) }.Distinct());
         Assert.Matches("^RUNNING, no result yet: the check of the files as they were at [0-9:]{8} goes on\\.$", Line(await Over(first)));
         checking.Go();
-        var building = await site.Host.At("building");
+        var (building, second) = await site.Host.Both("building", "checking");
         Assert.Matches("^RUNNING, no result yet: the program of the tests of the files as they were at [0-9:]{8} is being built: 5 in all, 5 selected\\.$", Line(await By(1)));
-        await site.Host.Pass("checking");
+        second.Go();
         await site.Client.AskAsync("tools/list"); // So the second's turn is over.
         Assert.Matches($"^WAITING behind run {site.Number(1)}, since one at a time runs in a project folder: of the tests of the files as they were at [0-9:]{{8}}, 5 in all, 5 selected, none has begun\\.$", Line(await By(2)));
         building.Go();

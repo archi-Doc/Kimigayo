@@ -223,6 +223,23 @@
 - **Proposed fix:** Give the follow the slot `a` alone.
 - **Why not applied:** The concrete `uniq` follow meets every reaching borrow (§15.5, §15.6.3): `uniq{b}/Box<uniq{a}/i32>` cannot return `uniq{a}/i32`, because the result would outlive the exclusive borrow `b` it was reached through. A generic body is never weaker than its concrete case (§8.15).
 
+## A common Function Type that keeps a borrow
+
+- **Problem:** A closure that captures a borrow which is not `static` cannot become a value of a common Function Type, so functions of different code that read one borrowed value cannot share a list, a variable or a result (§7.7.4).
+- **Example:**
+
+  ```kimi
+  func checksOf(limits: ref/Limits) -> i32
+      var checks: Array<(i32) -> bool> = []
+      // checks.append(func [limits] (v: i32) => v >= limits.low)       // Error: the environment is not Owned.
+      var given: Array<(ref/Limits, i32) -> bool> = []
+      given.append(func (l, v) => v >= l.low)                          // Valid: the borrowed value comes as an argument.
+      return 0
+  ```
+
+- **Proposed fix:** Give every common Function Type an Origin for its environment, `((i32) -> bool){limits}`.
+- **Why not applied:** Every function Type would carry a second meaning, written or left out, for a case that an argument, a copied part, a struct with an Origin slot, `rc` or a `Callable` Constraint already serves; a handler that changes what it borrowed would stay refused, as a common Function Type is called with Shared access. See `docs/archive/Obsolete/2027-01-02 Function Types That Keep a Borrow.md`.
+
 ## A conditional implicit constructor over an Unknown base premise
 
 - **Problem:** When the omitted base call of a derived structure's implicit constructor depends on a premise that is Unknown at the derived declaration, no implicit constructor exists (§6.3.6), although one would be valid in every instantiation where the premise holds.
