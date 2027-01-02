@@ -104,11 +104,13 @@ public sealed partial class MirBorrowsTest
         Assert.Equal(early, Cells(WrittenLate("Console.writeLine(shown)", "()") + declarations));
     }
 
-    // The same where no line says that `C` is `Work`: the Field that names `C.Other` fails, and what `Desk` has from `Tray` in another Field stands.
+    // Where no line says that `T` and `C` are `Work`, `C.Item` is no Type in `Desk`, which keeps none of it: the Fields have their records, and the use has none that rests on them (DECISIONS Q13). Where both say it, the use has its own.
     [Theory]
-    [InlineData("", "21:22 UnprovenConstraint_Kd; 22:23 UnprovenConstraint_Kd")]
-    [InlineData("    var other: Option<C.(Work).Other> = .None\n", "21:22 UnprovenConstraint_Kd; 22:23 UnprovenConstraint_Kd; 24:23 UnprovenConstraint_Kd")]
-    public void AStoredProjectionStandsBesideAFieldThatFails(string field, string records)
+    [InlineData("", "", "", "21:22 UnprovenConstraint_Kd; 22:23 UnprovenConstraint_Kd", "21:22 UnprovenConstraint_Kd; 22:23 UnprovenConstraint_Kd")]
+    [InlineData("", "", "    var other: Option<C.(Work).Other> = .None\n", "21:22 UnprovenConstraint_Kd; 22:23 UnprovenConstraint_Kd; 24:23 UnprovenConstraint_Kd", "21:22 UnprovenConstraint_Kd; 22:23 UnprovenConstraint_Kd; 24:23 UnprovenConstraint_Kd")]
+    [InlineData("    T is Work\n", "    C is Work\n", "", "6:9", "")]
+    [InlineData("    T is Work\n", "    C is Work\n", "    var other: Option<C.(Work).Other> = .None\n", "6:9", "")]
+    public void AStoredProjectionIsKeptWhereItIsAType(string tray, string desk, string field, string late, string early)
     {
         var declarations = $$"""
             contract Work
@@ -121,10 +123,10 @@ public sealed partial class MirBorrowsTest
                 let earlier: Slice<ref{w}/string>{d}
                 public init(earlier: Slice<ref{w}/string>{d}) => self.earlier = earlier
             struct Tray<T>
-                public let item: T.(Work).Item
+            {{tray}}    public let item: T.(Work).Item
                 public init(item: T.(Work).Item) => self.item = item@move
             struct Desk<C>
-            {{field}}    let tray: Tray<C>
+            {{desk}}{{field}}    let tray: Tray<C>
                 public init(tray: Tray<C>) => self.tray = tray@move
                 public func close(self: Self) -> Tray<C>
                     let me = self@move
@@ -134,8 +136,195 @@ public sealed partial class MirBorrowsTest
 
             """;
         string Written(string inside, string outside) => WrittenLate(inside, outside).Replace(".open()", ".close().item@move", StringComparison.Ordinal) + declarations;
-        Assert.Equal("6:9; " + records, Cells(Written("()", "Console.writeLine(shown)")));
-        Assert.Equal(records, Cells(Written("Console.writeLine(shown)", "()")));
+        Assert.Equal(late, Cells(Written("()", "Console.writeLine(shown)")));
+        Assert.Equal(early, Cells(Written("Console.writeLine(shown)", "()")));
+    }
+
+    // SPEC 8.2.3, 8.6.1 (PLAN G4270): the same where the label of the box is a projection of another Contract, or holds one: no line of `Desk` names `U.Tag`, but what `C.Load is Named` gives stores it.
+    [Theory]
+    [InlineData("T.(Tagged).Tag", "variable", "item")]
+    [InlineData("(T.(Tagged).Tag, i32)", "variable.0", "(item, 1)")]
+    public void AStoredProjectionOfAnotherContractIsKept(string label, string place, string made)
+    {
+        var program = WrittenLate("()", "Console.writeLine(shown)").Replace("variable@follow", place + "@follow", StringComparison.Ordinal) + $$"""
+            contract Tagged
+                associate Tag
+            contract Named
+                associate Label
+            contract Carrier
+                associate Load
+            struct Box<T>
+                public let one: T
+                Self is Named when T is Tagged
+                    associate Named.Label is {{label}}
+            struct Fill {origin a, origin w, origin d}
+                Self is Tagged
+                associate Tagged.Tag is uniq{a}/ref{w}/string
+                let earlier: Slice<ref{w}/string>{d}
+                public init(earlier: Slice<ref{w}/string>{d}) => self.earlier = earlier
+            struct Cart {origin a, origin w, origin d}
+                Self is Carrier
+                associate Carrier.Load is Box<Fill{a: a, w: w, d: d}>
+                let earlier: Slice<ref{w}/string>{d}
+                public init(earlier: Slice<ref{w}/string>{d}) => self.earlier = earlier
+            struct Tray<T, U>
+                T is Carrier
+                T.(Carrier).Load is Named
+                T.(Carrier).Load is Box<U>
+                public let item: Box<U>.(Named).Label
+                public init(item: Box<U>.(Named).Label) => self.item = item@move
+            struct Desk<C, U>
+                C is Carrier
+                C.(Carrier).Load is Named
+                C.(Carrier).Load is Box<U>
+                let tray: Tray<C, U>
+                public init(item: Box<U>.(Named).Label) => self.tray = Tray<C, U>.init(item@move)
+                public func open(self: Self) -> Box<U>.(Named).Label
+                    let me = self@move
+                    return me.tray.item@move
+            func start(lines: Slice<ref{origin w}/string>{origin d}, item: uniq{origin a}/ref{w}/string) -> Desk<Cart{a: a, w: w, d: d}, Fill{a: a, w: w, d: d}>
+                return Desk<Cart{a: a, w: w, d: d}, Fill{a: a, w: w, d: d}>.init({{made}})
+
+            """;
+        Assert.Equal("6:9", Cells(program));
+        Assert.Equal(string.Empty, Cells(program.Replace("= given@ref", "= fallback@ref", StringComparison.Ordinal)));
+    }
+
+    // SPEC 8.3.3, 8.5.2 (PLAN G4338): the same where the label is a wrapper over the tag. No line of a holder names `U.Tag.Part`, which the wrapper keeps, so none that it forgets has a record
+    // for it: each keeps it, by a Field or a base clause, where the premises of the one below are proven. Where no holder says that the load is Named, each Type that asks it has its record.
+    [Theory]
+    [InlineData("Wrap<T.(Tagged).Tag>", "Wrap<MARK>.init(item)", "part", "Desk", "62:5; 62:16; 63:24; 64:37")]
+    [InlineData("Wrap<Crate<T.(Tagged).Tag>>", "Wrap<Crate<MARK>>.init((item, 1))", "part.0", "Desk", "62:5; 62:16; 63:24; 64:37")]
+    [InlineData("Peek<Numbered<T.(Tagged).Tag>>", "Peek<Numbered<MARK>>.init((1, item))", "first.1", "Desk", "62:5; 62:16; 63:24; 64:37")]
+    [InlineData("Wrap<T.(Tagged).Tag>", "Wrap<MARK>.init(item)", "part", "Desk Hall", "62:5; 62:16; 63:24; 64:37; 72:37; 74:16")]
+    [InlineData("Wrap<T.(Tagged).Tag>", "Wrap<MARK>.init(item)", "part", "Desk Hall House", "62:5; 62:16; 63:24; 64:37; 72:37; 74:16; 80:37; 82:16")]
+    [InlineData("Wrap<T.(Tagged).Tag>", "Wrap<MARK>.init(item)", "part", "", "59:20; 62:49")]
+    public void WhatAWrapperKeepsOfAStoredProjectionIsKept(string label, string made, string place, string holders, string forgotten)
+    {
+        const string Said = "    C.(Carrier).Load is Named\n";
+        const string Tray = "Tray<C.(Carrier).Load>";
+        var (declared, inner, value) = (string.Empty, Tray, $"Tray<Box<FILL>>.init({made})");
+        foreach (var name in holders.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            declared += $"struct {name}<C, U>\n    C is Carrier\n{Said}    C.(Carrier).Load is Box<U>\n    let inner: {inner}\n    public init(inner: {inner}) => self.inner = inner@move\n" +
+                $"    public func open(self: Self) -> {Tray}\n        let me = self@move\n        return me.inner@move{(inner == Tray ? string.Empty : ".open()")}\n";
+            (inner, value) = ($"{name}<C, U>", $"{name}<CART, FILL>.init({value})");
+        }
+
+        if (holders.Length == 0)
+        {
+            declared = $"struct Desk<C, U>: {Tray}\n    C is Carrier\n{Said}    C.(Carrier).Load is Box<U>\n    public init(inner: {Tray}): base(inner.item@move) => ()\n";
+            (inner, value) = ("Desk<C, U>", $"Desk<CART, FILL>.init({value})");
+        }
+
+        var program = (WrittenLate("()", "Console.writeLine(shown)").Replace(".open()", (holders.Length == 0 ? string.Empty : ".open()") + ".item@move", StringComparison.Ordinal)
+            .Replace("variable@follow", $"variable.{place}@follow", StringComparison.Ordinal) + $$"""
+            contract Sub
+                associate Part
+            contract Tagged
+                associate Tag
+            contract Named
+                associate Label
+            contract Carrier
+                associate Load
+            struct Wrap<X>
+                X is Sub
+                public let part: X.(Sub).Part
+                public init(part: X.(Sub).Part) => self.part = part@move
+            struct Crate<E>
+                public let one: Option<E>
+                Self is Sub when E is Sub
+                    associate Sub.Part is (E.(Sub).Part, i32)
+            struct Peek<X>
+                X is Iterator
+                public let first: X.(Iterator).Item
+                public init(first: X.(Iterator).Item) => self.first = first@move
+            struct Numbered<X>
+                X is Iterator
+                Self is Iterator
+                associate Iterator.Item is (i32, X.(Iterator).Item)
+                public func next(self: uniq/Self) -> Option<(i32, X.(Iterator).Item)> => .None
+            struct Box<T>
+                public let one: T
+                Self is Named when T is Tagged, T.(Tagged).Tag is Sub, T.(Tagged).Tag is Iterator
+                    associate Named.Label is {{label}}
+            struct Mark {origin a, origin w, origin d}
+                Self is Sub
+                associate Sub.Part is uniq{a}/ref{w}/string
+                Self is Iterator
+                associate Iterator.Item is uniq{a}/ref{w}/string
+                let earlier: Slice<ref{w}/string>{d}
+                public func next(self: uniq/Self) -> Option<uniq{a}/ref{w}/string> => .None
+            struct Fill {origin a, origin w, origin d}
+                Self is Tagged
+                associate Tagged.Tag is MARK
+                let earlier: Slice<ref{w}/string>{d}
+            struct Cart {origin a, origin w, origin d}
+                Self is Carrier
+                associate Carrier.Load is Box<FILL>
+                let earlier: Slice<ref{w}/string>{d}
+            open struct Tray<Q>
+                Q is Named
+                public let item: Q.(Named).Label
+                public init(item: Q.(Named).Label) => self.item = item@move
+            {{declared}}func start(lines: Slice<ref{origin w}/string>{origin d}, item: uniq{origin a}/ref{w}/string) -> {{inner.Replace("C, U", "CART, FILL", StringComparison.Ordinal)}}
+                return {{value}}
+
+            """).Replace("MARK", "Mark{a: a, w: w, d: d}", StringComparison.Ordinal).Replace("FILL", "Fill{a: a, w: w, d: d}", StringComparison.Ordinal).Replace("CART", "Cart{a: a, w: w, d: d}", StringComparison.Ordinal);
+        var ended = program.Replace("= given@ref", "= fallback@ref", StringComparison.Ordinal);
+        Assert.Equal("6:9", Cells(program));
+        Assert.Equal(string.Empty, Cells(ended));
+        Assert.Equal(forgotten, Cells(ended.Replace(Said, string.Empty, StringComparison.Ordinal)).Replace(" UnprovenConstraint_Kd", string.Empty, StringComparison.Ordinal));
+    }
+
+    // SPEC 8.2.3, 8.5.2 (DECISIONS R7-M923): `Box<E, F>` is `Answers<E>` and gives F, so what `Last<Box<T, U>>` keeps is U where the holder says `T is i32`. The holder reads it by its own premise and keeps what it is, also
+    // what a base keeps or a base of a base: nobody forgot a line, and what is written there is seen. Fail-before (Q-1929): left out as no Type, for which both programs ended in an exception; by an identity at a borrow
+    // (the last two rows) the first was accepted and read freed memory. The base of a base in the row before them (PLAN G4383) is older than that.
+    [Theory]
+    [InlineData("struct Hold<T, U>\n    T is i32\n    public let log: Last<Box<T, U>>\n    public init(log: Last<Box<T, U>>) => self.log = log@move\n", "Hold<i32, LENT>", "LOG", ".log.last")]
+    [InlineData("struct Hold<T, U, S>\n    T is i32\n    S is Sub\n    let other: Option<S.(Sub).Part> = .None\n    public let log: Last<Box<T, U>>\n    public init(log: Last<Box<T, U>>) => self.log = log@move\n", "Hold<i32, LENT, Note>", "LOG", ".log.last")]
+    [InlineData("struct Hold<T, U, V, S>\n    T is i32\n    S is Sub\n    let other: Option<S.(Sub).Part> = .None\n    let first: Option<V> = .None\n    public let log: Last<Box<T, U>>\n    public init(log: Last<Box<T, U>>) => self.log = log@move\n", "Hold<i32, LENT, uniq{a}/i32, Note>", "LOG", ".log.last")]
+    [InlineData("struct Hold<U, S>\n    S is Sub\n    let other: Option<S.(Sub).Part> = .None\n    public let log: Last<Box<i32, U>>\n    public init(log: Last<Box<i32, U>>) => self.log = log@move\n", "Hold<LENT, Note>", "LOG", ".log.last")]
+    [InlineData("struct Hold<T, U, S>\n    T is i32\n    S is Sub\n    let other: Option<S.(Sub).Part> = .None\n    public let log: Last<Box<T, U>>\n    public init(log: Last<Box<T, U>>) => self.log = log@move\nstruct Hall<T, U, S>\n    T is i32\n    S is Sub\n    public let hold: Hold<T, U, S>\n    public init(hold: Hold<T, U, S>) => self.hold = hold@move\n", "Hall<i32, LENT, Note>", "Hold<i32, LENT, Note>.init(LOG)", ".hold.log.last")]
+    [InlineData("struct Hold<T, U>\n    T is i32\n    alias Log = Last<Box<T, U>>\n    public let log: Log\n    public init(log: Log) => self.log = log@move\n", "Hold<i32, LENT>", "LOG", ".log.last")]
+    [InlineData("struct Hold<T, U>: Last<Box<T, U>>\n    T is i32\n    public init(last: U): base(last@move) => ()\n", "Hold<i32, LENT>", "item", ".last")]
+    [InlineData("struct Hold<T, U>\n    T is i32\n    public let log: Last<Crate<T, U>>\n    public init(log: Last<Crate<T, U>>) => self.log = log@move\n", "Hold<i32, LENT>", "Last<Crate<i32, LENT>>.init(item)", ".log.last")]
+    [InlineData("struct Hold<T, U>\n    T is i32\n    public let log: Deep<Box<T, Box<T, U>>>\n    public init(log: Deep<Box<T, Box<T, U>>>) => self.log = log@move\n", "Hold<i32, LENT>", "Deep<Box<i32, Box<i32, LENT>>>.init(item)", ".log.last")]
+    [InlineData("open struct Keep<K>\n    public let last: K\n    public init(last: K) => self.last = last@move\nopen struct Mid<Q>: Keep<Q.(Answers<i32>).Reply>\n    Q is Answers<i32>\n    public init(last: Q.(Answers<i32>).Reply): base(last@move) => ()\nstruct Hold<T, U>: Mid<Box<T, U>>\n    T is i32\n    public init(last: U): base(last@move) => ()\n", "Hold<i32, LENT>", "item", ".last")]
+    [InlineData("open struct Mid<T, U>: Last<Box<T, U>>\n    T is i32\n    public init(last: U): base(last@move) => ()\nstruct Hold<T, U>: Mid<T, U>\n    T is i32\n    public init(last: U): base(last@move) => ()\n", "Hold<i32, LENT>", "item", ".last")]
+    [InlineData("struct Near<Q> {origin y}\n    Q is Answers<ref{y}/i32>\n    public let last: Q.(Answers<ref{y}/i32>).Reply\n    public init(last: Q.(Answers<ref{y}/i32>).Reply) => self.last = last@move\nstruct Hold<T, U> {origin x}\n    T is ref{x}/i32\n    public let log: Near<Box<T, U>>{x}\n    public init(log: Near<Box<T, U>>{x}) => self.log = log@move\n", "Hold<ref{d}/i32, LENT>{d}", "Near<Box<ref{d}/i32, LENT>>{d}.init(item)", ".log.last")]
+    [InlineData("open struct Keep<K>\n    public let last: K\n    public init(last: K) => self.last = last@move\nopen struct Mid<Q> {origin y}: Keep<Q.(Answers<ref{y}/i32>).Reply>\n    Q is Answers<ref{y}/i32>\n    public init(last: Q.(Answers<ref{y}/i32>).Reply): base(last@move) => ()\nstruct Hold<T, U> {origin x}: Mid<Box<T, U>>{x}\n    T is ref{x}/i32\n    public init(last: U): base(last@move) => ()\n", "Hold<ref{d}/i32, LENT>{d}", "item", ".last")]
+    public void APartThatADeclaredSubjectGivesIsKept(string holder, string whole, string made, string read)
+    {
+        var program = (WrittenLate("()", "Console.writeLine(shown)").Replace(".open()", read + "@move", StringComparison.Ordinal) + $$"""
+            contract Sub
+                associate Part
+            contract Answers<A>
+                associate Reply
+            struct Note
+                Self is Sub
+                associate Sub.Part is i32
+            open struct Last<Q>
+                Q is Answers<i32>
+                public let last: Q.(Answers<i32>).Reply
+                public init(last: Q.(Answers<i32>).Reply) => self.last = last@move
+            struct Deep<Q>
+                Q is Answers<i32>
+                Q.(Answers<i32>).Reply is Answers<i32>
+                public let last: Q.(Answers<i32>).Reply.(Answers<i32>).Reply
+                public init(last: Q.(Answers<i32>).Reply.(Answers<i32>).Reply) => self.last = last@move
+            open struct Box<E, F>
+                Self is Answers<E>
+                associate Answers<E>.Reply is F
+                public init() => ()
+            struct Crate<E, F>: Box<E, F>
+                public init(): base() => ()
+            {{holder}}func start(lines: Slice<ref{origin w}/string>{origin d}, item: uniq{origin a}/ref{w}/string) -> {{whole}}
+                return {{whole}}.init({{made}})
+
+            """).Replace("LOG", "Last<Box<i32, LENT>>.init(item)", StringComparison.Ordinal).Replace("LENT", "uniq{a}/ref{w}/string", StringComparison.Ordinal);
+        Assert.Equal("6:9", Cells(program));
+        Assert.Equal(string.Empty, Cells(program.Replace("= given@ref", "= fallback@ref", StringComparison.Ordinal)));
     }
 
     // The same with the item behind a raw pointer that the desk keeps: what a stored projection has behind a raw layer counts as what a Field writes there.

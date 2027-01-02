@@ -4,6 +4,7 @@ using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using Kimi.Compiler;
 
 namespace Kimi.Testing;
 
@@ -12,8 +13,8 @@ internal static class TestWorker
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
     // A case's run (IMPL 20.6.3): it records the case's facts and classifies the case's own failures into outcome.Errors: launch,
-    // communication (the result channel and the logs' drains), recovery (the processes and the temporary directory) and the logs' cleanup.
-    // Any other exception propagates to the run step: the command's fault, which ends only this case (PLAN G1622).
+    // communication (the result channel and the logs' drains) and recovery (the processes and the temporary directory). Any other exception
+    // propagates to the run (TestRun.Run): the case's fault, which ends only this case (PLAN G1622). The logs stay, named in the outcome.
     internal static async Task Run(string executable, string directory, string temporaryRoot, string runDirectory, int index, TestSettings settings, SortedDictionary<string, string> snapshot, TestOutcome outcome, TestBudget budget, CancellationToken cancellationToken)
     {
         var temporary = Path.Combine(temporaryRoot, "kimi-test-" + Guid.NewGuid().ToString("N"));
@@ -138,25 +139,8 @@ internal static class TestWorker
             }
 
             outcome.Microseconds = (long)(Stopwatch.GetElapsedTime(started).TotalMilliseconds * 1000);
-            if (outcome.ExitCode != 0)
-            {
-                outcome.Stdout = File.Exists(output) ? output : null;
-                outcome.Stderr = File.Exists(error) ? error : null;
-            }
-            else
-            {
-                try
-                {
-                    File.Delete(output);
-                    File.Delete(error);
-                }
-                catch (Exception ex) when (FileFailures.IsOutputFailure(ex))
-                {
-                    outcome.Errors.Add("Log cleanup failed: " + ex.Message);
-                    outcome.Stdout = File.Exists(output) ? output : null;
-                    outcome.Stderr = File.Exists(error) ? error : null;
-                }
-            }
+            outcome.Stdout = File.Exists(output) ? output : null;
+            outcome.Stderr = File.Exists(error) ? error : null;
         }
     }
 
@@ -189,7 +173,7 @@ internal static class TestWorker
             var site = BinaryPrimitives.ReadInt32LittleEndian(header[16..]);
             var phase = BinaryPrimitives.ReadInt32LittleEndian(header[20..]);
             var count = BinaryPrimitives.ReadUInt64LittleEndian(header[24..]);
-            if (version != 1 || state == 3 || count < outcome.FailureCount || phase is < (int)TestRuntime.Phase.Body or > (int)TestRuntime.Phase.Shutdown)
+            if (version != 1 || state == 3 || count < outcome.FailureCount || phase is < (int)TestRuntime.Phase.Body or > (int)TestRuntime.Phase.Initialization)
             {
                 throw new InvalidDataException("Invalid test frame version, order or counter.");
             }
@@ -224,7 +208,7 @@ internal static class TestWorker
                         outcome.Failures.Add(new(issue, outcome.Catalog.Sites[site])
                         {
                             Phase = Phase(phase),
-                            MessageTruncated = outcome.Catalog.Sites[site].Node.Message is not null,
+                            MessageTruncated = outcome.Catalog.Sites[site].HasMessage,
                         });
                     }
 
@@ -282,7 +266,9 @@ internal static class TestWorker
                     break;
                 case 4:
                 case 5:
-                    if (payload.Length != 0 || (count != 0 && lastIssue == 0) ||
+                    // The location's text is ASCII: another byte becomes a character that the text never has.
+                    var location = SourceLocationTable.Read(Encoding.Latin1.GetString(payload));
+                    if ((payload.Length != 0 && (kind == 4 || location is null)) || (count != 0 && lastIssue == 0) ||
                         (kind == 4 && (count == 0 || issue > lastIssue || (uint)site >= (uint)outcome.Catalog.Sites.Count)) ||
                         (kind == 5 && (issue != 0 || site != -1)))
                     {
@@ -295,9 +281,15 @@ internal static class TestWorker
                         outcome.Termination = kind == 4 ? "requireAbort" : "abort";
                     }
 
-                    outcome.TerminationSite = site >= 0 ? site : null;
-                    outcome.TerminationPhase = Phase(phase);
+                    if (kind == 4)
+                    {
+                        var required = outcome.Catalog.Sites[site];
+                        outcome.TerminationSite = site;
+                        location = (required.File, required.Line, required.Column);
+                    }
 
+                    outcome.TerminationLocation = location;
+                    outcome.TerminationPhase = Phase(phase);
                     state = 3;
                     break;
                 case 7:
@@ -311,8 +303,8 @@ internal static class TestWorker
                     var scalarKind = BinaryPrimitives.ReadUInt16LittleEndian(payload[4..]);
                     var width = BinaryPrimitives.ReadUInt16LittleEndian(payload[6..]);
                     var bits = BinaryPrimitives.ReadUInt128LittleEndian(payload[8..]);
-                    if (side is < 0 or > 1 || scalarKind is < 1 or > 4 ||
-                        (scalarKind == 1 ? width != 1 : scalarKind == 4 ? width is not (32 or 64) : width is not (8 or 16 or 32 or 64 or 128)) ||
+                    if (side is < 0 or > 1 || scalarKind is < 1 or > 5 ||
+                        scalarKind switch { 1 => width != 1, 4 => width is not (32 or 64), 5 => width != 32, _ => width is not (8 or 16 or 32 or 64 or 128) } ||
                         (width < 128 && bits >> width != 0) || (captured is not null && captured.Values.Any(x => x.Side == side)))
                     {
                         throw new InvalidDataException("Invalid scalar snapshot type.");
@@ -373,7 +365,6 @@ internal static class TestWorker
     {
         TestRuntime.Phase.Cleanup => "cleanup",
         TestRuntime.Phase.Initialization => "initialization",
-        TestRuntime.Phase.Shutdown => "shutdown",
         _ => "body",
     };
 }

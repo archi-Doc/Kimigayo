@@ -310,6 +310,25 @@ public sealed partial class DiagnosticOwner
     internal static DiagnosticExcerptLine ExcerptLine(SourceDocument document, SourceRange place)
         => ExcerptLine(document, place.Start.Line, place.Start.Character, place.End.Line == place.Start.Line ? place.End.Character : int.MaxValue);
 
+    /// <summary>Finds the smallest range that holds a place: that of the innermost excluding directive (SPEC 19.4).</summary>
+    /// <param name="ranges">The ranges of one document.</param>
+    /// <param name="place">The place.</param>
+    /// <returns>The range, or null where none holds the place.</returns>
+    internal static ExcludedRange? Innermost(IReadOnlyList<ExcludedRange> ranges, SourceSpan place)
+    {
+        ExcludedRange? best = null;
+        for (var i = 0; i < ranges.Count; i++)
+        {
+            var (range, _) = ranges[i];
+            if (range.Start <= place.Start && place.End <= range.End && (best is null || range.Length < best.Value.Range.Length))
+            {
+                best = ranges[i];
+            }
+        }
+
+        return best;
+    }
+
     /// <summary>Records excluded syntax of a document, whose diagnostics name the excluding directive (SPEC 19.4, 23.3).</summary>
     /// <param name="document">The document.</param>
     /// <param name="range">The excluded syntax.</param>
@@ -318,9 +337,15 @@ public sealed partial class DiagnosticOwner
     {
         if (this.documentSources.TryGetValue(document, out var index))
         {
-            this.AddExcludedRange(index, new(range.Start, range.End, directive.Start, directive.Length));
+            this.AddExcludedRange(index, new(range, directive));
         }
     }
+
+    /// <summary>Gets the excluded syntax of a document.</summary>
+    /// <param name="document">The document.</param>
+    /// <returns>The ranges; none where nothing is excluded.</returns>
+    internal IReadOnlyList<ExcludedRange> ExcludedRangesOf(SourceDocument document)
+        => this.documentSources.TryGetValue(document, out var index) && this.excludedRanges?.GetValueOrDefault(index) is { } ranges ? ranges : [];
 
     internal void Record(DiagnosticPartition partition, int module, in DiagnosticFact fact, bool isError)
     {
@@ -960,25 +985,14 @@ public sealed partial class DiagnosticOwner
             return related;
         }
 
-        var best = -1;
-        var end = fact.Start + fact.Length;
-        for (var i = 0; i < ranges.Count; i++)
-        {
-            var range = ranges[i];
-            if (range.Start <= fact.Start && end <= range.End && (best < 0 || range.End - range.Start < ranges[best].End - ranges[best].Start))
-            {
-                best = i;
-            }
-        }
-
-        if (best < 0)
+        if (Innermost(ranges, new(fact.Start, fact.Length)) is not { } best)
         {
             return related;
         }
 
         var result = new DiagnosticRelatedFact[related.Length + 1];
         related.CopyTo(result, 0);
-        result[^1] = new("excludedBy", fact.Source, ranges[best].DirectiveStart, ranges[best].DirectiveLength, "excluded in this Compilation");
+        result[^1] = new("excludedBy", fact.Source, best.Directive.Start, best.Directive.Length, "excluded in this Compilation");
         return OrderRelated(result);
     }
 
@@ -1222,11 +1236,9 @@ public sealed partial class DiagnosticOwner
     }
 
     /// <summary>Excluded syntax of a document and its innermost excluding directive (SPEC 19.4).</summary>
-    /// <param name="Start">The excluded syntax's start.</param>
-    /// <param name="End">The excluded syntax's end.</param>
-    /// <param name="DirectiveStart">The directive's start.</param>
-    /// <param name="DirectiveLength">The directive's length.</param>
-    internal readonly record struct ExcludedRange(int Start, int End, int DirectiveStart, int DirectiveLength);
+    /// <param name="Range">The excluded syntax.</param>
+    /// <param name="Directive">The directive.</param>
+    internal readonly record struct ExcludedRange(SourceSpan Range, SourceSpan Directive);
 
     private sealed class FactList
     {

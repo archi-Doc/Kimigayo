@@ -33,7 +33,6 @@ internal static class HoverText
             Line("Base lookup: ", dispatch?.BaseLookup),
             Line("Implementation: ", dispatch?.Implementation),
             dispatch?.Receiver is { } receiver ? $"Receiver: {receiver.Source} -> {receiver.Target}" : null,
-            Line("Receiver compatibility: ", dispatch?.Receiver?.Compatibility),
             Line("Base-view erasure: ", dispatch?.Erasure),
         ]);
 

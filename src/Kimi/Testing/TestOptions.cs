@@ -32,7 +32,21 @@ internal sealed class TestOptions
 
     internal bool AllowEmpty => this.values.Contains("--allow-empty");
 
-    internal int Jobs => this.values.Contains("--no-parallel") ? 1 : this.Number("--jobs", Math.Max(1, Math.Min(Environment.ProcessorCount, 4)));
+    /// <summary>Gets the run's limits: the options' numbers over the defaults.</summary>
+    internal TestLimits Limits
+    {
+        get
+        {
+            var defaults = new TestLimits();
+            return new()
+            {
+                Jobs = this.values.Contains("--no-parallel") ? 1 : this.Number("--jobs", defaults.Jobs),
+                DiagnosticCount = this.Number("--run-diagnostic-count", defaults.DiagnosticCount),
+                DiagnosticBytes = this.Number("--run-diagnostic-bytes", defaults.DiagnosticBytes),
+                LogBytes = this.Number("--run-log-bytes", defaults.LogBytes),
+            };
+        }
+    }
 
     /// <summary>Reads test's arguments (<see cref="KimiOptions.Read"/>) before any check, so the result form reads its <c>--Format</c>
     /// also when an option is invalid (<see cref="Validate"/>).</summary>

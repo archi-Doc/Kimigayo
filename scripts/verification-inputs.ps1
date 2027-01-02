@@ -30,13 +30,16 @@ function Invoke-KimiVerificationGit([string] $Root, [string[]] $Arguments, [stri
 # Input policies by the name a manifest records; each pattern matches the paths it excludes. A manifest is checked under the
 # policy it records, so evidence recorded under an earlier policy stays valid.
 $KimiVerificationPolicies = @{
-    # Documents are not compiler inputs, except those tests read (the owner's plan 2026-12-07, D7; DECISIONS Q14).
+    # Documents are not inputs, except those that the compiler holds (SPEC's chapters and GUIDE) or tests read (the owner's plan
+    # 2026-12-07, D7; DECISIONS Q14).
+    'nonignored-and-tracked-except-docs-builds-and-tests-do-not-read' = '^(?:AGENTS\.md\z|docs/(?!spec/|GUIDE\.md\z|examples/|dev/DIAGNOSTICS\.md\z))'
+    # The two before it, for manifests recorded under them: without GUIDE; proposals, the archive and PLAN alone, before that plan's
+    # stage 1. Remove each once every unit branch not merged into dev contains the commit that added the next one (git merge-base
+    # --is-ancestor) or has been abandoned.
     'nonignored-and-tracked-except-docs-tests-do-not-read' = '^(?:AGENTS\.md\z|docs/(?!spec/|examples/|dev/DIAGNOSTICS\.md\z))'
-    # Proposals, the archive and PLAN, for manifests recorded before that plan's stage 1. Remove once every unit branch not merged
-    # into dev contains the commit that added this table (git merge-base --is-ancestor) or has been abandoned.
     'nonignored-and-tracked-except-draft-and-plan-bookkeeping' = '^(?:docs/proposals/|docs/archive/|docs/dev/PLAN\.md\z)'
 }
-$KimiVerificationPolicy = 'nonignored-and-tracked-except-docs-tests-do-not-read'
+$KimiVerificationPolicy = 'nonignored-and-tracked-except-docs-builds-and-tests-do-not-read'
 
 function Test-KimiVerificationInput([string] $Policy, [string] $Path) {
     return $Path -cnotmatch $KimiVerificationPolicies[$Policy]
@@ -68,15 +71,18 @@ function Get-KimiVerificationInputs([string] $Root) {
         if ($blobs.Count -ne $entries.Count) { throw 'Git did not hash every verification input.' }
         for ($i = 0; $i -lt $entries.Count; $i++) { $entries[$i].gitBlob = $blobs[$i].Trim() }
     }
-    # --no-restore consumes these ignored NuGet inputs. Record them separately from commit-owned sources.
+    # A build reads these ignored files: restored NuGet inputs, and the toolchain's tatara.dll, which it copies beside Kimi.dll. Record them
+    # separately from commit-owned sources.
     $dependencies = [Collections.Generic.List[object]]::new()
-    foreach ($path in $paths) {
+    $ignored = @(foreach ($path in $paths) {
         if (-not $path.EndsWith('.csproj', [StringComparison]::Ordinal)) { continue }
         foreach ($name in @('project.assets.json', ([IO.Path]::GetFileName($path) + '.nuget.g.props'), ([IO.Path]::GetFileName($path) + '.nuget.g.targets'))) {
-            $relative = ([IO.Path]::GetDirectoryName($path) + '/obj/' + $name).Replace('\', '/')
-            $full = Join-Path $Root $relative
-            $dependencies.Add([ordered]@{ path = $relative; sha256 = if ([IO.File]::Exists($full)) { Get-KimiVerificationFileHash $full } else { $null } })
+            ([IO.Path]::GetDirectoryName($path) + '/obj/' + $name).Replace('\', '/')
         }
+    }) + 'toolchain/tatara.dll'
+    foreach ($path in $ignored) {
+        $full = Join-Path $Root $path
+        $dependencies.Add([ordered]@{ path = $path; sha256 = if ([IO.File]::Exists($full)) { Get-KimiVerificationFileHash $full } else { $null } })
     }
     return [ordered]@{ schema = 1; policy = $KimiVerificationPolicy; files = $entries.ToArray(); dependencies = $dependencies.ToArray() }
 }
@@ -93,6 +99,38 @@ function Assert-KimiVerificationInputsStable($Before, $After) {
             }
         }
     }
+}
+
+# What a build of the configuration wrote and the tests load: the test assembly's folder and the compiler's.
+function Get-KimiBuildOutputs([string] $Root, [string] $Configuration) {
+    foreach ($directory in @('src/Kimi/bin', 'tests/xUnitTest/bin')) {
+        foreach ($file in @(Get-ChildItem -LiteralPath (Join-Path $Root "$directory/$Configuration/net11.0") -Recurse -File -Force -ErrorAction Ignore | Sort-Object FullName)) {
+            [ordered]@{ path = [IO.Path]::GetRelativePath($Root, $file.FullName).Replace('\', '/'); sha256 = Get-KimiVerificationFileHash $file.FullName }
+        }
+    }
+}
+
+# The record (build.json) of the newest strict build that a Unit run of this tree made or used, where nothing that the build read or wrote
+# has changed since; else the reason why none is used. A run records a build only when it passed; one that was stopped, or whose inputs
+# changed before its end, does not say what its build read and is passed over. $Of names the target, the configuration
+# and the SDK, which must be equal too.
+function Find-KimiBuild([string] $Root, [string] $Of, [string] $Configuration, $Inputs) {
+    foreach ($file in @(Get-ChildItem -Path (Join-Path $Root 'artifacts/verify/*/build.json') -ErrorAction Ignore | Sort-Object { $_.Directory.Name } -Descending)) {
+        try {
+            $build = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json
+            $summary = Join-Path $file.DirectoryName 'summary.json'
+            if ($build.of -cne $Of -or -not (Test-Path -LiteralPath $summary) -or (Get-Content -LiteralPath $summary -Raw | ConvertFrom-Json).inputStability -cne 'passed') { continue }
+            Assert-KimiVerificationInputsStable (Get-Content -LiteralPath (Join-Path $file.DirectoryName 'inputs-before.json') -Raw | ConvertFrom-Json) $Inputs
+            $outputs = @(Get-KimiBuildOutputs $Root $Configuration)
+            if ($outputs.Count -ne $build.outputs.Count) { throw 'the files of the build differ in number.' }
+            for ($i = 0; $i -lt $outputs.Count; $i++) {
+                if ($outputs[$i].path -cne $build.outputs[$i].path -or $outputs[$i].sha256 -cne $build.outputs[$i].sha256) { throw "a file of the build changed: $($outputs[$i].path)." }
+            }
+            return $build
+        }
+        catch { return "$($file.Directory.Name): $($_.Exception.Message)" }
+    }
+    return "no earlier build of $Of"
 }
 
 function Assert-KimiVerificationCommit([string] $Root, $Manifest, [string] $Commit = 'HEAD') {

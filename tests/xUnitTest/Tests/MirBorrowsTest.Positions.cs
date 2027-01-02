@@ -266,6 +266,45 @@ public sealed partial class MirBorrowsTest
                 "func both(x: ref{origin a}/i32, y: ref{origin b}/i32) -> (ref{a}/i32, ref{b}/i32)\n    a outlives b\n    return (x, x)\n" +
                 "func f(flag: bool) -> i32\n    let q: i32 = 3\n    var y: i32 = 7\n    " + body + "\n    y = 5\n    return " + read + "\npublic func main() => ()\n"));
 
+    // SPEC 15.1.3, 15.6 (PLAN G3048): a component, a Field or an element at a constant index is used alone, so a Loan that only another part has is not
+    // live by that use; a Tuple or a fixed array is used as its parts, and a struct carries its slots and Type arguments itself. Each form that is
+    // accepted stands beside one that reads what was written. The first five are refused before the parts were told apart too, and must stay so.
+    [Theory]
+    [InlineData("var k = Keep<ref/i32>.init(o@ref)\nk.push(x@ref)\nx = 9\nk.tag = 1\nshow(k.get())", "x = 9")] // Its slot is read through the raw Field, which shows no Loan: a struct carries its Type arguments itself.
+    [InlineData("var k = Keep<ref/i32>.init(o@ref)\ndo\n    let z = 7\n    k.push(z@ref)\nk.tag = 1\nshow(k.get())", "let z = 7")]
+    [InlineData("var k = Keep<ref/i32>.init(o@ref)\nk.push(x@ref)\nx = 9\nk.last = o@ref\nshow(k.get())", "x = 9")] // The one Field of the Type argument is replaced, and the slot is not.
+    [InlineData("var t = ([x@uniq], 5)\ndo\n    let r = t.0@uniq\n    r@follow[0]@follow += 1\nx = 9\nput(t.0[0]@follow)", "x = 9")] // The storage that r wrote through lasts as long as a part of t.
+    [InlineData("let t = (o@ref, x@ref)\npair(t)\nx = 9\nshow(t.1)", "x = 9")]
+    [InlineData("var t = ([x@uniq], 5)\ndo\n    let r = t.0@uniq\n    r@follow[0]@follow += 1\nx = 9\nput(t.1)", "")]
+    [InlineData("let t = (o@ref, x@ref)\npair(t)\nx = 9\nshow(t.0)", "")]
+    [InlineData("let t = (x@ref, 5)\nx = 9\nput(t.1)", "")]
+    [InlineData("let t = (x@ref, 5)\nx = 9\nshow(t.0)", "x = 9")]
+    [InlineData("let t = ((x@ref, o@ref), 5)\nx = 9\nshow(t.0.1)", "")]
+    [InlineData("let t = ((x@ref, o@ref), 5)\nx = 9\nlet u = t.0", "x = 9")]
+    [InlineData("let h = Hold.init(x@ref, 5)\nx = 9\nput(h.n)", "")]
+    [InlineData("let h = Hold.init(x@ref, 5)\nx = 9\nshow(h.l)", "x = 9")]
+    [InlineData("let h = Hold.init(x@ref, 5)\nx = 9\nlet u = h@move", "x = 9")] // A whole struct.
+    [InlineData("let h = Hold.init(x@ref, 5)@obj\nx = 9\nput(h.n)", "")] // SPEC 3.4.1: an object is its handle's own.
+    [InlineData("let h = Hold.init(x@ref, 5)@obj\nx = 9\nshow(h.l)", "x = 9")]
+    [InlineData("let t = [2 of (x@ref, 5)]\nx = 9\nput(t[1].1)", "")]
+    [InlineData("let t: [2 of ref/i32] = [x@ref, o@ref]\nx = 9\nshow(t[1])", "x = 9")] // The elements have one Origin, which has both Loans.
+    [InlineData("let t: [2 of ref/i32] = [x@ref, o@ref]\nx = 9\nshow(t[i])", "x = 9")] // Any other index uses the whole value.
+    [InlineData("var t: [2 of ref/i32] = [x@ref, o@ref]\nx = 9\nt[i] = o@ref", "x = 9")] // Written, too: its length is read.
+    [InlineData("let t = (x@ref, 5)\nlet r = t@ref\nx = 9\nput(r@follow.1)", "x = 9")] // A borrow uses the value that it borrows.
+    [InlineData("var t = (x@ref, 5)\nx = 9\nt.0 = o@ref\nlet u = t", "")] // The value that the write ends is used no more.
+    [InlineData("var t = (x@ref, 5)\nx = 9\nt.1 = 6\nlet u = t", "x = 9")]
+    [InlineData("var t = (x@ref, 5)\nwhile flag\n    x = 9\n    t.0 = x@ref\n    show(t.0)", "")]
+    [InlineData("var t = (x@ref, 5)\nwhile flag\n    x = 9\n    show(t.0)\n    t.0 = x@ref", "x = 9")]
+    public void APartIsUsedAlone(string body, string expected)
+        => Assert.Equal(
+            expected.Length == 0 ? [] : [$"parts: {expected}"],
+            Problems(
+                "struct Hold {origin a}\n    public let l: ref{a}/i32\n    public let n: i32\n    public init(l: ref{a}/i32, n: i32)\n        self.l = l\n        self.n = n\n" +
+                "struct Keep<T>\n    let data: raw/T\n    public var tag: i32 = 0\n    public var last: T\n    public init(last: T)\n        unsafe => self.data = Raw.allocate<T>(1)\n        self.last = last@move\n" +
+                "    public func push(self: uniq/Self, value: T)\n        unsafe => Raw.initialize(self.data, value@move)\n    public func get(self: ref/Self) -> ref/T\n        unsafe => return self.data[0]@ref\n" +
+                "func show(r: ref/i32) => ()\nfunc put(n: i32) => ()\nfunc pair(t: (ref/i32, ref/i32)) => ()\n" +
+                "func parts(flag: bool, i: isize)\n    let o = 1\n    var x = 7\n" + string.Concat(body.Split('\n').Select(static line => $"    {line}\n"))));
+
     // The storage behind a call's result ends with the last holder that leads to it, not with the temporary of a later call: k's Loan is in it while
     // the holder that has it is used later, the first one or the one that it moved to. A local's own storage ends with the local, not with the last
     // pointer that leads to it (SPEC 15.6).

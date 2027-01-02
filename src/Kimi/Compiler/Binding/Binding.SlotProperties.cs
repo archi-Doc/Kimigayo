@@ -24,7 +24,6 @@ public sealed partial class Binding
     private readonly TypeMemo<BoundType, BoundType> storedForms = new(); // StoredForm's composite parts.
     private readonly List<FunctionKoto> slotOriginals = new(); // VisitSlotTypes' virtual and override members of one struct (AddSlotMembers).
     private readonly HashSet<(SlotPropertyWork Work, BoundType Kept)> keptEdges = new(); // The kept Types whose edges to a work are there (KeptForm).
-    private Koto? slotStored; // The stored part of its declaration that the walk is in (KeptForm).
     private bool keptReady; // Whether the pass's conformances say what a stored projection is (KeepProjections).
     private bool keptAsked; // Whether a declaration of the pass stores a projection, itself or in a declared Type.
     private uint slotWorkPass;
@@ -130,7 +129,6 @@ public sealed partial class Binding
 
             this.activeSlotWorks.Clear();
             this.keptEdges.Clear();
-            this.slotStored = null;
         }
     }
 
@@ -335,13 +333,10 @@ public sealed partial class Binding
             {
                 if (HirTables.TypeOf(shape.Types[i]) is { } type)
                 {
-                    this.slotStored = shape.Types[i];
                     type = (this.keptReady && type.NamesAssociatedProjection ? this.KeptType(type, HirTables.Symbol(container)!.SelfSymbol!.Type!) : null) ?? type;
                     Visit(this.StoredForm(type, this.scopes[container]), 1, StoragePosition.Stored);
                 }
             }
-
-            this.slotStored = null; // A virtual slot's signature is no stored part.
 
             // SPEC 15.3.5, Virtual slots; 6.4.1 (the owner's O-839 (A); PLAN G2278): each virtual slot a struct declares, only an open
             // one, counts for variance as a stored Function Type of the original's signature without its receiver, at Virtual, with the
@@ -400,14 +395,17 @@ public sealed partial class Binding
         }
     }
 
-    // SPEC 15.3.5 (Fixed points), 8.2.3 (PLAN G2270): a stored Type as its declaration reads it, the one Type the slot walks read: each
+    // SPEC 15.3.5 (Fixed points), 8.2.3 (PLAN G2270): a stored Type as its declaration reads it, the one Type the slot walks and the map of positions read: each
     // associated projection that a premise of `scope`, the declaration's own, identifies with another Type (a fixed right-hand side, a
     // child Contract's `associate`, an identity Constraint; SPEC 8.5.3, 8.5.4) is that Type, its class's form there (ClassForm), and any
-    // other stays a projection; a layer over one is formed from that Type (FormedOver). So a slot's properties are the declaration's, never an instance's. A Type parameter stays as written, an
+    // other stays a projection; a layer over one is formed from that Type (FormedOver). Once the conformances say it (keptReady), one whose declared subject conforms by such a premise is
+    // what that subject binds (StatedType: `Box<T, U>.Reply` is U where `T is i32`), whoever wrote it: the declaration, one that it stores or a base. So a slot's properties are the declaration's, never an
+    // instance's. A Type parameter stays as written, an
     // occurrence of its own slot. It is formed whole, not where a walk meets it, for the readers that ask a composite: the premise scan of a
     // Function Type's input (InputPremises), and a nested slot's use by its pair binder's argument (NestedUse).
     private BoundType StoredForm(BoundType type, BindingScope scope)
     {
+        type = this.keptReady ? this.StatedType(type, scope) : type;
         if (!type.NamesAssociatedProjection)
         {
             return type;

@@ -127,10 +127,10 @@ See the [transitive source dependency example](docs/examples/SourceDependencies/
 
 The [UTF-8 formatting example](docs/examples/Utf8Formatting/README.md) covers owning interpolation, user formatters, short-circuit writes and allocation-free fixed buffers.
 
-### Let an AI agent check your project
+### Let an AI agent check and change your project
 
-`kimi csp --Mcp` serves AI agents over the Model Context Protocol (revisions 2026-07-28 and 2025-11-25) on standard input and output. It has one tool, `try`, which checks a project
-as `kimi check` does, with its tests, on the files as they are on the disk at that moment, or with edits that the agent sends along and has not written yet. It only reads: it changes, builds and runs nothing.
+`kimi csp --Mcp` serves AI agents over the Model Context Protocol (revisions 2026-07-28 and 2025-11-25) on standard input and output. It has two tools. `try` checks a project
+as `kimi check` does, with its tests, on the files as they are on the disk at that moment, or with edits that the agent sends along and has not written yet; it only reads. `apply` writes such a tried change to the files. Neither builds or runs anything. What the agent is told of `try` ends with some lines of Kimigayo that are often written wrongly, each beside its wrong form.
 
 Tell the agent's program to start the command in your project's folder. For Claude Code, run there once:
 
@@ -160,7 +160,18 @@ the text names; what the repair requires is told again with the candidate, and o
 the answer says why for each. Each diagnostic is marked as one that stayed or is new since the base, and those that are no longer reported are listed; `from` names another kept state to compare with, also without edits.
 Up to four alternatives go in one call, each in a list of its own, `[[a],[b]]`: each is made and checked by itself, and the answer shows their verdicts side by side. Only the project's own sources in its folder can be edited. When the agent has written the change with its own editor, a call without `base` tells whether the disk is the same as the candidate, or is not.
 
-A long answer is cut at 20,000 characters and names the request for the rest. The server ends when its input is closed, without waiting for a check that is still running; so a shell pipe such as
+The answer on a candidate ends with the request by which `apply` writes it to the files, ready to send:
+
+```json
+{"project": "C:/Work/App/App.kimiproj", "from": "0570a0227154", "candidate": "9c1f7a22b0e4", "documents": {"write": ["main.kimi", "Util.kimi"], "delete": []}, "answer": 2}
+```
+
+If your agent's program asks you before it uses a tool, `documents` shows which files would be written and deleted; no other is. All of them are written, or none: where one is no longer as the agent knew it, since you have edited it or taken a change back, the answer is a conflict,
+which shows what stands there now, and nothing is written. Only where the system fails in the middle (a full disk, say) or another program comes between may a part be written; then the first line says PARTLY APPLIED and names what was. Save your files first: text that stands only in your editor is not seen, and your editor will ask you at its next save which version to keep. The first line of the answer says what was done and whether the files are the candidate now; a change of yours in another file does not keep it from being written, but is told. A candidate with errors is written, too, if the agent asks for it.
+
+On Linux leave the files alone while an `apply` runs, and run no git command beside it: for about a millisecond a file that is replaced or deleted has no name there. An `apply` whose process is killed while it writes may leave files that end in `.old` beside your sources, with their text from before.
+
+A long answer is cut at 20,000 characters and names the request for the rest. The server ends when its input is closed, without waiting for a check that is still running, but not before an `apply` that has begun to write has written all; so a shell pipe such as
 `echo … | kimi csp --Mcp` shows no answer of a longer check: keep the input open until the answer has come.
 
 ### Native library requirements

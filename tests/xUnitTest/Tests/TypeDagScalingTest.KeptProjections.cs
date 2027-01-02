@@ -83,6 +83,45 @@ public partial class TypeDagScalingTest
         Assert.True(Math.Max(origins, same) < 2 * types, text);
     }
 
+    // SPEC 8.3.3 (PLAN G4338): two declarations in a ring, each of which says what the label of its load is. Where the next one is asked at ever new arguments, for which no line says it, the label
+    // stays one Type while what the next one keeps by it would grow with each round: it keeps none, and the work is that of the ring at the same arguments.
+    [Fact]
+    public void ARingKeepsNothingByAPremiseThatIsNotProven()
+    {
+        static long Work(string next, int records)
+        {
+            const string Says = "    C is Carrier\n    C.(Carrier).Load is Named\n    U is Tagged<E>\n    U.(Tagged<E>).Tag is Sub\n    C.(Carrier).Load.(Named).Label is Wrap<U.(Tagged<E>).Tag>\n";
+            var c = MirBuildTest.Compile($$"""
+                public func main() => ()
+                contract Sub
+                    associate Part
+                contract Tagged<E>
+                    associate Tag
+                contract Named
+                    associate Label
+                contract Carrier
+                    associate Load
+                struct Wrap<X>
+                    X is Sub
+                    public let part: X.(Sub).Part
+                struct Tray<Q>
+                    Q is Named
+                    public let item: Q.(Named).Label
+                struct Desk<C, U, E>
+                {{Says}}    public let tray: Tray<C.(Carrier).Load>
+                    public let next: Option<rc/Mid<C, U, E>>
+                struct Mid<C, U, E>
+                {{Says}}    public let next: Option<rc/Desk<C, U, {{next}}>>
+
+                """);
+            Assert.Equal(records, c.Binding.Issues.Count);
+            return c.Binding.SlotWork.Visits + c.Binding.PositionWork;
+        }
+
+        var (same, grown) = (Work("E", 0), Work("Option<E>", 2));
+        Assert.True(grown <= 2 * same, $"work at the same arguments {same}, at new ones {grown}");
+    }
+
     private static string StoredProjections(string shape, int n)
     {
         string Lines(Func<int, string> line) => string.Concat(Enumerable.Range(1, n).Select(line));

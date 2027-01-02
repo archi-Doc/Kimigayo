@@ -737,8 +737,7 @@ public sealed partial class HirFormsTest
     // exclusive layers at a shared receiver), and a Reborrow. A compound update's getter and setter differ by that mode alone, which the
     // plan row keeps. A use in place forms no reference: a Field's receiver, an inherited stored Field's
     // StorageProjection included (SPEC 9.6.1), states no mode, in a read or a write, and the use's capability reaches what it selects
-    // through (ExclusiveUse: the user index below, whose element keeps Binding's recorded read). An exclusive base receiver is still Unsupported_Kd
-    // (InheritedReceiverBindingTest.ProjectedCallsProveSharedReceiversAndRetainExclusiveObligations).
+    // through (ExclusiveUse: the user index below, whose element keeps Binding's recorded read).
     [Fact]
     public void AdaptationsStateTheirModes()
     {
@@ -1168,13 +1167,15 @@ public sealed partial class HirFormsTest
     // key's own take keeps its own (`u[0]` in r1, `r/U`), a compound assignment target's key included, whose update selects indexUniq in
     // every case (`a[pick(v[0])] += 1`, SPEC 13.7.2, 4.7.4). The legality stays the generic body's (SPEC 8.15): an Indexable without
     // indexUniq selects index, the uniq case's Reborrow of the Field below it the Language error (SPEC 3.5.1); `s is ref` alone is a read
-    // in its one case.
+    // in its one case. A Dictionary's key names a slot of its Type, so index's call opens the Type's Origins (SPEC 15.6.4 step 1), and the
+    // element's Type, the decider, has the region that the call fixed.
     [Theory]
     [InlineData("func f<s/T>(v: uniq/Two<s/T>)\n    s is ref or uniq\n    let x = v[0]\n    _ = x\n", "v[0] indexUniq index s/T", null)]
     [InlineData("func f<s/T>(v: uniq/Two<s/T>)\n    s is owner or uniq\n    T is Copy\n    let x = v[0]\n    _ = x\n", "v[0] indexUniq index s/T", null)]
     [InlineData("func f<s/T>(v: uniq/Two<s/T>)\n    s is ref or uniq\n    _ = v[0]\n", "v[0] indexUniq index s/T", null)]
     [InlineData("func f<s/T>(v: uniq/Two<Holder<s/T>>)\n    s is ref or uniq\n    let y = v[0].items\n    _ = y\n", "v[0] indexUniq index s/T", null)]
-    [InlineData("func f<s/T>(d: uniq/Dictionary<i32, s/T>)\n    s is ref or uniq\n    let x = d[1]\n    _ = x\n", "d[1] indexUniq index s/T", null)]
+    [InlineData("func f<s/T>(d: uniq/Dictionary<i32, s/T>)\n    s is ref or uniq\n    let x = d[1]\n    _ = x\n", "d[1] indexUniq index s{<inference origin at 29:13>}/T", null)]
+    [InlineData("func f<s/T>(d: uniq/Dictionary<i32, s/T>)\n    s is ref\n    let x = d[1]\n    _ = x\n", "d[1] index - -", null)]
     [InlineData("func f<s/T>(w: uniq/Two<Two<s/T>>)\n    s is ref or uniq\n    let x = w[0][0]\n    _ = x\n", "w[0][0] indexUniq index s/T | w[0] indexUniq index s/T", null)]
     [InlineData("func pick<T>(x: T) -> isize => 0\nfunc f<s/T, r/U>(w: uniq/Two<Two<s/T>>, u: uniq/Two<r/U>)\n    s is ref or uniq\n    r is ref or uniq\n    let x = w[0][pick(u[0])]\n    _ = x\n", "w[0][pick(u[0])] indexUniq index s/T | w[0] indexUniq index s/T | u[0] indexUniq index r/U", null)]
     [InlineData("func pick<T>(x: T) -> isize => 0\nfunc f<s/T>(w: uniq/Two<Two<s/T>>, u: uniq/Two<s/T>)\n    s is ref or uniq\n    let x = w[0][pick(u[0])]\n    _ = x\n", "w[0][pick(u[0])] indexUniq index s/T | w[0] indexUniq index s/T | u[0] indexUniq index s/T", null)]

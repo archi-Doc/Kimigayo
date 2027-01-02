@@ -133,7 +133,7 @@ public sealed class McpAnswerTest
         Assert.Contains("\"start\":\"diagnostics:2\"", AnswerPage.Cut(whole, asked, out _, 2_000).Json, StringComparison.Ordinal);
         var failure = Assert.Throws<TryException>(() => AnswerPage.Cut(whole, asked with { Start = "diagnostics:2" }, out _, 2_000)).Failure;
         Assert.Equal((TryFailureKind.TooLarge, "diagnostics:3"), (failure.Failure, failure.Next!.Start));
-        var (text, json) = AnswerPage.Cut(failure);
+        var (text, json) = AnswerPage.Cut(failure, new("Nothing was checked.", string.Empty));
         McpTestClient.AssertForms(JsonElement.Parse(json), text, AnswerPage.Maximum);
         Assert.Contains("\"code\":\"C\"", AnswerPage.Cut(whole, failure.Next, out _, 2_000).Json, StringComparison.Ordinal);
     }
@@ -194,7 +194,7 @@ public sealed class McpAnswerTest
     public void ARefusalIsBounded()
     {
         var projects = Enumerable.Range(0, 200).Select(static i => $"C:/{new string('p', 150)}/{i:000}.kimiproj").ToArray();
-        var (text, json) = AnswerPage.Cut(TryException.Refuse(RefusalReason.SeveralProjects, "project", new string('m', 100_000), x => x with { Projects = AnswerList<string>.Of(projects) }).Failure);
+        var (text, json) = AnswerPage.Cut(TryException.Refuse(RefusalReason.SeveralProjects, "project", new string('m', 100_000), x => x with { Projects = AnswerList<string>.Of(projects) }).Failure, new("Nothing was checked.", string.Empty));
         McpTestClient.AssertForms(JsonElement.Parse(json), text, AnswerPage.Maximum);
         var list = JsonElement.Parse(json).GetProperty("projects");
         var shown = list.GetProperty("items").EnumerateArray().Select(static x => x.GetString()!).ToArray();
@@ -204,7 +204,7 @@ public sealed class McpAnswerTest
         Assert.Contains($"Selected: 200 projects, of which the first {shown.Length} are listed.", text, StringComparison.Ordinal);
 
         // Where nothing but the message fits, the message stands alone.
-        (text, json) = AnswerPage.Cut(TryException.Refuse(RefusalReason.UnknownTarget, "target", "m", static x => x with { Targets = [new string('t', 30_000)] }).Failure);
+        (text, json) = AnswerPage.Cut(TryException.Refuse(RefusalReason.UnknownTarget, "target", "m", static x => x with { Targets = [new string('t', 30_000)] }).Failure, new("Nothing was checked.", string.Empty));
         McpTestClient.AssertForms(JsonElement.Parse(json), text, AnswerPage.Maximum);
         Assert.False(JsonElement.Parse(json).TryGetProperty("targets", out _));
     }
@@ -252,6 +252,9 @@ public sealed class McpAnswerTest
         Assert.Equal(["document", "declaration", "part", "quote", "new", "content", "create", "delete", "as", "repair"], schema.GetProperty("properties").GetProperty("edits").GetProperty("items").GetProperty("items").GetProperty("properties").EnumerateObject().Select(static x => x.Name));
         Assert.Equal(WrittenEdit.Parts, schema.GetProperty("properties").GetProperty("edits").GetProperty("items").GetProperty("items").GetProperty("properties").GetProperty("part").GetProperty("enum").EnumerateArray().Select(static x => x.GetString()));
         Assert.Single(Regex.Matches(TryTool.Description, $"The {HeldStates.Maximum} states last asked for are kept, over all projects\\.")); // Said once, where a client reads first.
+        var told = JsonElement.Parse(TryTool.Description).GetProperty("description").GetString()!;
+        Assert.EndsWith("\n\n" + Guide.OftenWrong, told, StringComparison.Ordinal);
+        Assert.InRange(told.Length, 1, 4000); // A client cuts there.
         foreach (var list in (string[])["notChecked", "edited", "changed", "diagnostics", "gone", "repaired", "files"])
         {
             Assert.Equal(list + ":7", AnswerPlace.Read(list + ":7").ToString());
@@ -268,7 +271,7 @@ public sealed class McpAnswerTest
 
     private static SnapshotCheck Check(params CheckUnitResult[] units) => new(CheckDocument.Create(units), ["target"], TestPresence.Yes, false);
 
-    private static TryAnswer Create(params CheckUnitResult[] units) => TryAnswer.Create(Check(units), "0123456789ab", App, null, null, null);
+    private static TryAnswer Create(params CheckUnitResult[] units) => TryAnswer.Create(Check(units), "0123456789ab", App, null, null, null) with { Answer = 1 };
 
     private static string AssertForms(TryAnswer answer)
     {

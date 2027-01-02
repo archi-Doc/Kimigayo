@@ -2,11 +2,27 @@
 
 namespace Kimi.Testing;
 
-internal sealed class TestBudget(TestOptions options)
+/// <summary>What a whole run may use, over all its cases; each value's default is Kimi's own (IMPL 20.6.2).</summary>
+internal sealed record TestLimits
 {
-    private int diagnostics = options.Number("--run-diagnostic-count", 100000);
-    private int bytes = options.Number("--run-diagnostic-bytes", 67108864);
-    private int logs = options.Number("--run-log-bytes", 268435456);
+    /// <summary>Gets how many cases run at a time.</summary>
+    internal int Jobs { get; init; } = Math.Max(1, Math.Min(Environment.ProcessorCount, 4));
+
+    /// <summary>Gets how many failures are kept.</summary>
+    internal int DiagnosticCount { get; init; } = 100000;
+
+    /// <summary>Gets how many bytes of failures are kept.</summary>
+    internal int DiagnosticBytes { get; init; } = 67108864;
+
+    /// <summary>Gets how many bytes of the cases' logs are kept.</summary>
+    internal int LogBytes { get; init; } = 268435456;
+}
+
+internal sealed class TestBudget(TestLimits limits)
+{
+    private int diagnostics = limits.DiagnosticCount;
+    private int bytes = limits.DiagnosticBytes;
+    private int logs = limits.LogBytes;
 
     internal bool Detail(int length)
     {

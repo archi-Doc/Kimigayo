@@ -8,6 +8,7 @@ using Kimi.Build;
 using Kimi.Checking;
 using Kimi.Command;
 using Kimi.Compiler;
+using Kimi.Compiler.Parsing;
 using Kimi.Diagnostics;
 
 /// <summary>
@@ -114,7 +115,7 @@ public partial class Project
     /// <summary>The one load of a selected unit (IMPL 20.3.1; SPEC 23.2.3; PLAN G1653), for every entry: a <c>.kimi</c> input forms its
     /// implicit project (its one source, <see cref="ImplicitTarget"/>'s target), any other is a project file (<c>TryCreate</c>). A unit
     /// that cannot be loaded is Blocked, one record per independent reason (SPEC 23.1.2), each with its classifier's code: a project
-    /// file's reads and configuration, and a <c>.kimi</c> the inputs do not hold (<c>ProjectLoadFailed_Kd</c>); an implicit project whose
+    /// file's reads, the configuration of either, and a <c>.kimi</c> the inputs do not hold (<c>ProjectLoadFailed_Kd</c>); an implicit project whose
     /// target cannot be established (<c>ProjectPreparationFailed_Kd</c>, the host's note). Any other exception in the load but a pending
     /// input is the unit's fault: one <c>CheckFaulted_Kd</c> at the input, a violated contract its own fault; no token is observed here,
     /// so an <see cref="OperationCanceledException"/> is a fault too (R9-M12, PLAN G1650). Every record is written through the service
@@ -138,7 +139,8 @@ public partial class Project
                 return TryCreate(kimigayo, logger, input, inputs, out project, out var failures) ? null : CheckOutput.Blocked(SourceIdentity.FromPath(input), failures);
             }
 
-            // Two independent requirements, existence first; the host rule reads no input.
+            // Independent requirements, existence first; the others read no input. The formed configuration passes the rules that a loaded one
+            // does: a blank --Target is no target.
             List<(DiagnosticCode Code, string? Note)>? reasons = null;
             if (!inputs.Exists(input))
             {
@@ -149,16 +151,25 @@ public partial class Project
             {
                 (reasons ??= []).Add((DiagnosticCode.ProjectPreparationFailed_Kd, $"An implicit project takes the host's target, and this host ({TargetProfile.HostName}) has none. Specify --Target explicitly for emission to a supported target."));
             }
-            else if (reasons is null)
+            else
             {
-                var fullPath = Path.GetFullPath(input);
-                project = new Project(kimigayo, new() { Targets = [implicitTarget], OutputKind = OutputKind.Application, Optimization = "O2" })
+                var file = new ProjectFile { Targets = [implicitTarget], OutputKind = OutputKind.Application, Optimization = "O2" };
+                foreach (var note in DependencyConfiguration.Validate(file))
                 {
-                    Directory = Path.GetDirectoryName(fullPath)!,
-                    Name = Path.GetFileNameWithoutExtension(fullPath),
-                };
-                project.AddKimiFile(fullPath);
-                return null;
+                    (reasons ??= []).Add((DiagnosticCode.ProjectLoadFailed_Kd, note));
+                }
+
+                if (reasons is null)
+                {
+                    var fullPath = Path.GetFullPath(input);
+                    project = new Project(kimigayo, file)
+                    {
+                        Directory = Path.GetDirectoryName(fullPath)!,
+                        Name = Path.GetFileNameWithoutExtension(fullPath),
+                    };
+                    project.AddKimiFile(fullPath);
+                    return null;
+                }
             }
 
             ReportLoadFailure(kimigayo, logger, input, reasons);
@@ -418,6 +429,24 @@ public partial class Project
             return false;
         });
 
+    /// <summary>Gives the values of the root module's Conditions as a check of the selected target prepares them, without one.</summary>
+    /// <param name="source">What reads the project's inputs.</param>
+    /// <param name="cancellationToken">Cancels the resolution of the graph.</param>
+    /// <returns>The values; or null where the project's own configuration, language version, target or setting is refused, so that the check, which ends before it
+    /// parses a source, says why. What the check refuses besides, such as <c>TestSources</c>, leaves them. A fault of a dependency leaves the root its values.</returns>
+    internal IReadOnlyDictionary<string, BasicValue>? Conditions(CheckInputSource source, CancellationToken cancellationToken)
+    {
+        var target = this.ProjectFile.SelectTarget(this.KimiOptions.Target).Target;
+        if (target is null)
+        {
+            return null;
+        }
+
+        var compilation = new Compilation(this.kimigayo, this);
+        _ = Prepare(compilation, target, new(this, target, CheckMode.Product, source, cancellationToken));
+        return compilation.ConditionsOf(compilation.Kotonoha) is { Count: > 0 } values ? values : null;
+    }
+
     /// <summary>Publishes the IR and manifest of an accepted compilation through the generation entry, or renders the Emission result:
     /// the generation records, the publication failure, or, for an exception publication does not classify (a broken contract code
     /// generation throws among them), the Faulted result as the front end's (DIAGNOSTICS rule 9; DECISIONS R5-M169). Emission is a later
@@ -446,6 +475,9 @@ public partial class Project
         this.Publish(compilation.Diagnostics, DiagnosticPartition.Emission, DiagnosticPartition.Emission, context, fault: fault);
         return false;
     }
+
+    private static bool Prepare(Compilation compilation, string target, ProjectInputs inputs)
+        => inputs.Graph is { } graph ? compilation.Prepare(target, graph) : compilation.Prepare(target);
 
     // Retain the Task exception/cancellation contract at the public boundary. Each target
     // is synchronous; do not build another async state machine around every compilation.
@@ -568,7 +600,7 @@ public partial class Project
 
     private bool CheckFrontEnd(Compilation compilation, string target, bool valid, ProjectInputs inputs, Action<Compilation>? prepared, CheckContext? context)
     {
-        if (!(inputs.Graph is { } graph ? compilation.Prepare(target, graph) : compilation.Prepare(target)))
+        if (!Prepare(compilation, target, inputs))
         {
             return this.PreparationFailed(compilation.Diagnostics);
         }

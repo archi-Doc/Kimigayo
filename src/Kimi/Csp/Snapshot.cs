@@ -116,7 +116,7 @@ internal sealed class Snapshot
     /// <param name="before">The earlier catalogue.</param>
     /// <returns>The files' full paths in Unicode scalar order, with what became of each: whether it was there, and whether it is.</returns>
     public (string File, bool Was, bool Is)[] ChangedSince(IReadOnlyDictionary<InputKey, InputState> before)
-        => [.. this.Since(before).Where(static x => !(x.Before.Absent && x.After.Absent)).Select(static x => (x.File.Value, !x.Before.Absent, !x.After.Absent)).OrderBy(static x => x.Value, UnicodeNameHelper.ScalarOrder)];
+        => [.. this.Since(before).Where(static x => !PathChange.Same(x.Before, x.After)).Select(static x => (x.File.Value, !x.Before.Absent, !x.After.Absent)).OrderBy(static x => x.Value, UnicodeNameHelper.ScalarOrder)];
 
     /// <summary>Tells what a catalogue says of a file (<see cref="StateOf(SourceIdentity)"/>).</summary>
     /// <param name="states">The catalogue.</param>

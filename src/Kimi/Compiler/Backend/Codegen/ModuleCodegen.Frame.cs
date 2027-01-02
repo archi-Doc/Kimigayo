@@ -14,13 +14,12 @@ namespace Kimi.Compiler.Backend;
 // declarations, the imports a definition calls (Import, DECISIONS R5-M89), the zero-sized symbol, the 128-bit overflow declarations
 // (DECISIONS R5-M143), the memory declarations, the erased writer's kept runtime (R8-W1b), the float formatting part (R8-S2c), the
 // 128-bit integer formatting part (R8-S2b2), the storage byte primitives (the nullable Alloc and the byte copy; DECISIONS R5-M92,
-// R5-M145), the static shutdown part (LlvmModuleText.StaticShutdown), each machine instruction routine (Instruction) and the object
+// R5-M145), each machine instruction routine (Instruction) and the object
 // runtime (DECISIONS R5-M110) are written only when a definition requested them (Request; package C 3.2's requests, DECISIONS R5-M87), the Dictionary helpers (ModuleCodegen.Dictionaries) before every
 // definition (PD8). The entry calls its root through FunctionCodegen's one call writer (PD3): an
 // Application's its startup root, a test build's each test root in catalog order inside the test runtime's entry (TestRuntime.WriteEntry;
 // DECISIONS R5-M136), whose runtime is the template's test variant followed by the test runtime's routines (TestRuntime.Text, with the
-// memory declarations it calls). After its root's call each entry runs shutdown (SPEC 22.4.3) where the module holds a slot it
-// concerns (Shutdown): a test build's within the case, whose body is its startup body.
+// memory declarations it calls).
 internal sealed partial class ModuleCodegen
 {
     /// <summary>The zero-sized symbol, the home of every zero-sized local: one 16-aligned address (IMPL 21.1.3: a borrow of a zero-sized
@@ -30,15 +29,15 @@ internal sealed partial class ModuleCodegen
     private const string ZeroSizedDefinition = "@" + ZeroSized + " = private unnamed_addr constant [1 x i8] zeroinitializer, align 16\n";
 
     private readonly List<FunctionAbi> cases = []; // A test build's test roots' signatures, in catalog order (Start), kept across Writes.
-    private readonly Action<TextWriter, int> caseCall; // The test entry's call of a case's root, through the one call writer, then of
-    // shutdown (in the entry, whose signature, void () without parameters, is RuntimeAbi.Start's: one function, begun once, Assemble).
+    private readonly Action<TextWriter, int> caseCall; // The test entry's call of a case's root, through the one call writer (in
+    // the entry, whose signature, void () without parameters, is RuntimeAbi.Start's: one function, begun once, Assemble).
     private readonly StringWriter helperText = new(System.Globalization.CultureInfo.InvariantCulture); // The helpers of the latest Write.
     private Needs needs; // The module parts the definitions of the latest Write requested.
     private ulong instructions; // The InstructionRows rows the definitions of the latest Write requested, one bit per row.
 
     /// <summary>The module parts a definition requests, which the frame writes only when requested.</summary>
     [Flags]
-    internal enum Needs : ushort
+    internal enum Needs : byte
     {
         /// <summary>None.</summary>
         None = 0,
@@ -64,17 +63,13 @@ internal sealed partial class ModuleCodegen
         /// word), for an ErasedReserve call (its row's Requests).</summary>
         ErasedWriter = 32,
 
-        /// <summary>The static shutdown part (LlvmModuleText.StaticShutdown), for a slot shutdown concerns (FunctionCodegen.Statics'
-        /// Registered; SPEC 22.4.3), and its call in the module's entry, if any (Shutdown).</summary>
-        Statics = 64,
-
         /// <summary>The 128-bit overflow intrinsics' declarations (LlvmModuleText.WideOverflowDeclarations), for a checked 128-bit operation
         /// (DECISIONS R5-M143).</summary>
-        WideOverflow = 128,
+        WideOverflow = 64,
 
         /// <summary>The 128-bit integer formatting part (LlvmModuleText.FormatInteger128Runtime: the FormatInteger128 routine and its
         /// division by ten), for a FormatInteger128 call (its row's Requests; R8-S2b2).</summary>
-        FormatInteger128 = 256,
+        FormatInteger128 = 128,
     }
 
     /// <summary>Gets the symbol the latest written module's start defines, its entry (IMPL 21.4.2, 21.5.2; the generation result's
@@ -146,11 +141,6 @@ internal sealed partial class ModuleCodegen
         {
             output.Write(LlvmModuleText.TryAllocate);
             output.Write(LlvmModuleText.TransferBytes);
-        }
-
-        if ((this.needs & Needs.Statics) != 0)
-        {
-            output.Write(LlvmModuleText.StaticShutdown);
         }
 
         this.WriteInstructions(output);
@@ -226,8 +216,8 @@ internal sealed partial class ModuleCodegen
     // runtime's startup calls after initializing the C library and whose 0 its exit returns, running the C library's exit handlers;
     // otherwise the row's layer's start form, its module asm defining the entry, if any, then its start routine (the entry itself,
     // exported, or the body the asm calls, internal), which exits with 0. Either calls the layer's routines before the startup body (the
-    // frame's StartCalls), then the startup body, which takes no parameter (Binding's startup check), then shutdown (Shutdown). Returns the
-    // entry the start defines (Entry).
+    // frame's StartCalls), then the startup body, which takes no parameter (Binding's startup check). Returns the entry the start defines
+    // (Entry).
     private string WriteStart(TextWriter output, LlvmModuleText.ModuleFrame frame, FunctionAbi startup)
     {
         var main = this.row.CRuntime is { } runtime && this.Requires(runtime);
@@ -243,7 +233,6 @@ internal sealed partial class ModuleCodegen
         output.Write(frame.StartCalls);
         this.bodies.BeginFrameFunction(output, routine);
         _ = this.bodies.WriteEntryCall(startup, default);
-        this.Shutdown();
         if (main)
         {
             output.Write("  ret i32 0\n}\n");
@@ -254,16 +243,6 @@ internal sealed partial class ModuleCodegen
         output.Write(RuntimeAbi.Exit.Name);
         output.Write("(i32 0)\n  unreachable\n}\n");
         return this.row.EntrySymbol;
-    }
-
-    // SPEC 22.4.3: the call of shutdown after the startup body's, or a test case's, in the entry the frame is writing, where the module
-    // holds a slot shutdown concerns.
-    private void Shutdown()
-    {
-        if ((this.needs & Needs.Statics) != 0)
-        {
-            this.bodies.WriteShutdown();
-        }
     }
 
     // The output form (IMPL 21.4.2) around the output roots: an Application's entry calls its startup root; a Library has none; a test

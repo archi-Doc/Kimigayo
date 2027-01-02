@@ -19,7 +19,7 @@ namespace Kimi.Compiler;
 //   root position; KindOf(part) != Typed implies a node; the prepared position is one per call at most, fixed by its creator with the
 //   call; a call with a prepared position has no labels; a part's operation carries its node as Source (null at the prepared position,
 //   HasFacts' exemption). A prepared part's Type is its creator's, an integer, an exclusive (`uniq/`) borrow of a value Type or Unit
-//   (no pair layer, no object form: TryPairReceiver and TryPayloadProjection answer no), never Never; a call the argument binder binds
+//   (no pair layer, no object form: TryPairReceiver answers no), never Never; a call the argument binder binds
 //   carries its prepared part's Type on its pin (CallTarget.PreparedType), written by its creator every pass; an update setter's
 //   prepared value is no part (R7-M213), and the binder never reads the setter's positions; a selected call's input judgments read its
 //   written operations, a prepared operation (Source null) being its creator's (R7-M213's setter form).
@@ -110,13 +110,13 @@ public sealed partial class Binding
         => part.Node is { } node ? this.OwnedLending(node, scope, exclusive, explicitBorrow, receiver, fixedExpectation) : exclusive ? null : BindingRequirement.None;
 
     // A temporary's one path step is its Root, which adds no containment where a layer was dereferenced (ContainedOrigin).
-    private BoundOrigin? PathReborrowOrigin(in ArgumentPart part, BoundOrigin? origin) => part.Node is { } node ? this.PathReborrowOrigin(node, origin) : origin;
+    private BoundOrigin? PathReborrowOrigin(in ArgumentPart part, BoundOrigin? origin, PlaceUse use) => part.Node is { } node ? this.PathReborrowOrigin(node, origin, use) : origin;
 
-    private BoundOrigin FollowOrigin(in ArgumentPart part, BoundType? layer, int layers = 1)
+    private BoundOrigin FollowOrigin(in ArgumentPart part, BoundType? layer, PlaceUse use, int layers = 1)
     {
         if (part.Node is { } node)
         {
-            return this.FollowOrigin(node, layer, layers);
+            return this.FollowOrigin(node, layer, use, layers);
         }
 
         // ReferentOrigin's rule over a temporary at no path (SPEC 15.6.3): a Type that is no layer keeps its own Origin; else its layers
@@ -124,17 +124,17 @@ public sealed partial class Binding
         // (MeetStep); its own atom where nothing is met (FollowOrigin's PlaceOrigin).
         if (!FollowsLayer(layer))
         {
-            return layer?.Origin ?? this.PlaceOrigin(part);
+            return layer?.Origin ?? this.PlaceOrigin(part, use);
         }
 
         var walk = default(ContainmentWalk);
         _ = this.MeetLayers(layer, layers, ref walk);
-        return this.WalkOrigin(walk) ?? this.PlaceOrigin(part);
+        return this.WalkOrigin(walk) ?? this.PlaceOrigin(part, use);
     }
 
     // A Borrow of a prepared input is its call's Projection atom at the prepared position's slot (PreparedPositionSlot).
-    private BoundOrigin PlaceOrigin(in ArgumentPart part)
-        => part.Node is { } node ? this.PlaceOrigin(node) : this.OriginAtom(part.Location, OriginKind.Projection, PreparedPositionSlot);
+    private BoundOrigin PlaceOrigin(in ArgumentPart part, PlaceUse use)
+        => part.Node is { } node ? this.PlaceOrigin(node, use) : this.OriginAtom(part.Location, OriginKind.Projection, PreparedPositionSlot);
 
     // The pair-layer and object-form facts: a prepared Type has neither (the contract), so it answers as the callees' first Type tests
     // do (the actual, no adaptation).
@@ -142,12 +142,6 @@ public sealed partial class Binding
     {
         (adapted, quality, kind) = (actual, ArgumentAdaptation.Exact, ArgumentOperationKind.Value);
         return part.Node is { } node && this.TryPairReceiver(node, fixedPattern, actual, scope, projection, out adapted, out quality, out kind, record);
-    }
-
-    private bool TryPayloadProjection(in ArgumentPart part, BoundType pattern, BoundType actual, BindingScope scope, out BoundType result)
-    {
-        result = actual;
-        return part.Node is { } node && this.TryPayloadProjection(node, pattern, actual, scope, out result);
     }
 
     // The binder's steps over a part; a prepared input arrives resolved, awaits nothing and takes no step.

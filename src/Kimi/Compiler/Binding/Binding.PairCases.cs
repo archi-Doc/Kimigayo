@@ -240,10 +240,10 @@ public sealed partial class Binding
     /// <summary>Gets the Semantics-case condition under which a pair layer's outer-Origin slot exists at a use (SPEC 8.1.2, 15.6.5):
     /// no condition when every admitted case of its binder is a borrow, the binder's number (<see cref="PairBinder.Bit"/>) when its
     /// admitted set mixes borrows with other Semantics, and null when no admitted case is a borrow, so the slot never exists. A binder that
-    /// is not in scope, or has no number (the located limit of a definition with parts, <see cref="CheckCaseBound"/>), is
-    /// <see cref="BorrowPattern.All"/>: a premise under it is never usable, and a relation required under it is judged unconditionally. No
-    /// Condition is formed while clauses are open (<c>ClausesOpen</c>; RetainLayerOutlives defers its rows): such a call is a broken
-    /// contract.</summary>
+    /// is not in scope, or has no number (the located limit of a definition with parts, <see cref="CheckCaseBound"/>), or none yet, as its
+    /// set is Unsettled, is <see cref="BorrowPattern.All"/>: a premise under it is not usable, and a relation required under it is judged
+    /// unconditionally. So a name asked in an open clause list reads its premises (SPEC 8.5.2), which only grow with the clauses, and no
+    /// relation is owed before the clauses are bound (RetainLayerOutlives defers its rows; AddRow).</summary>
     /// <param name="layer">A Type; only a pair layer has a condition.</param>
     /// <param name="use">The use whose binders give the bits outside a comparison with a scope; only a pair layer finds its scope.</param>
     /// <param name="comparison">The comparison the relation belongs to, whose scope gives the admitted set and the bits
@@ -257,20 +257,14 @@ public sealed partial class Binding
             return BorrowPattern.None;
         }
 
-        // Kept with clausesBindable (DECISIONS R7-M640, Q39): a row formed while clauses bind would lack a premise written later in the scope.
-        if (this.ClausesOpen)
-        {
-            throw new InvalidOperationException($"A Condition was formed at `{use.Use}` before clause binding ended (InternalInvariant; DECISIONS R7-M348).");
-        }
-
         // The relation's scope gives the admitted set (PairSlotCases) and the binder's number.
-        var cases = this.PairSlotCases(layer, ref use, comparison);
-        if (cases != SlotPresence.Some)
+        return this.PairSlotCases(layer, ref use, comparison) switch
         {
-            return cases == SlotPresence.Every ? BorrowPattern.None : null;
-        }
-
-        return this.Numbered(whole, ref use, comparison)?.Bit ?? BorrowPattern.All;
+            SlotPresence.Never => null,
+            SlotPresence.Every => BorrowPattern.None,
+            SlotPresence.Some => this.Numbered(whole, ref use, comparison)?.Bit ?? BorrowPattern.All,
+            _ => BorrowPattern.All,
+        };
     }
 
     /// <summary>Gets the admitted cases of its binder a pair layer's outer-Origin slot exists in at a use (SPEC 8.1.2, 15.6.5), from the
@@ -714,7 +708,9 @@ public sealed partial class Binding
     // an identity occurrence (the Type's own SelfType) and every other Origin keep the end; a meet is rebuilt operand by operand. An empty
     // owned image is no Origin, never `static` (SPEC 15.6.1, 15.3.6; o757 ruling 39.3): an operand with none is left out of the meet, and an
     // end with none is null. A written `static` is an Origin the argument stores, in a held Function Type too, so an image of only `static`
-    // is `static` (SPEC 15.2.3; DECISIONS R7-M561). The relation scope of `use` and `comparison` gives a pair slot's case (PairSlotCondition).
+    // is `static` (SPEC 15.2.3; DECISIONS R7-M561). The relation scope of `use` and `comparison` gives a pair slot's case (PairSlotCondition) and
+    // reads the argument (StatedType): what it alone knows, as `Box<T, U>.Message` is U where `T is i32`, no later reader of a row published there
+    // can tell (SPEC 8.2.3; PLAN G4270).
     private BoundOrigin? OwnedImage(BoundOrigin origin, in CallSubstitution occurrence, Koto use, in CallableInstance comparison, ref List<(BoundOrigin Slot, BorrowPattern Case)>? slots)
     {
         if (origin.Kind == OriginKind.Intersection && origin.Operands.Count != 0)
@@ -737,7 +733,7 @@ public sealed partial class Binding
             return origin; // A projection the completion leaves with no Type rests on that failure's record.
         }
 
-        return this.StoredMeet(image, use, comparison, ref slots);
+        return this.StoredMeet(this.StatedType(image, this.RelationScope(use, comparison)!), use, comparison, ref slots);
     }
 
     // SPEC 8.6.3, 15.6.5: `cases`, a row's (OriginRelation) in the comparison of a requirement, in the numbers of the conformance at

@@ -170,17 +170,10 @@ public sealed partial class MirBorrowsTest
     // Origin have, which stay. A shared capture "keeps its external Origin", and the capture's Loans with it, so `x = 5` errs while r is
     // live: with and without a capture list, in a block whose Closure is dead, in a struct, in a Closure's environment. An owned Array
     // replaced under r is the use after destruction. A Consuming call "transfers its Origin and capability": a struct holding the shared
-    // reference, an exclusive reference, and that one from a `let` binding. An Exclusive call whose body writes its `var` capture may
-    // exchange it for the parameter it returns, and its result keeps the capture's Loan (15.6.4), as the Shared call's does whose body
-    // returns the parameter: a signature's Origins alone say what a result keeps (the owner's O-1113 (A), PLAN G3008, superseding O-843
-    // (A)). In h, v's region is one with its candidate q (15.6.5), and each call passes Loans along that equality, so the result at q
-    // carries the Loan on `*v` that the capture carries. A Closure
+    // reference, an exclusive reference, and that one from a `let` binding. A result that is the parameter keeps nothing of the capture (the valid twins). A Closure
     // read through another keeps all this: called in its environment, through a borrow of it, defined in its body, held in a Field of it.
     // An annotation `{r}` names the region itself, and a call adds to it: stored in a `var` binding, and the argument the result may
-    // hold though the body returns the capture. A result over a `var` region one of whose sources is a captured `let` local's value may
-    // retain that capture, the local's region being its solved value (PLAN G492-a (ii); each accepted before): the body returning the
-    // parameter, the source added after the Closure, two bodies deep, a call's region in the capture, a meet with a parameter Origin, a
-    // Closure over the Closure.
+    // hold though the body returns the capture.
     [Theory]
     [InlineData(OverParameter + Arrow + TwoLive, "let r2 = h()", "h")]
     [InlineData(OverParameter + "    var h = func [v] ()\n        return v\n" + TwoLive, "let r2 = h()", "h")]
@@ -213,21 +206,12 @@ public sealed partial class MirBorrowsTest
     [InlineData("struct View {origin a}\n    public let r: ref{a}/i32\n    public init(r: ref{a}/i32) => self.r = r\nfunc inspect<T>(value: ref/T) => ()\nfunc f() -> ()\n    var x: i32 = 1\n    var w = View.init(x@ref)\n    var h = func [w@move] () => w@move\n    let r = h@move()\n    x = 5\n    inspect(r.r)\n" + Main, "x = 5", null)]
     [InlineData("func f() -> ()\n    var x: i32 = 1\n    var v = x@uniq\n    var h = func [v@move] () => v@move\n    let r = h@move()\n    x = 5\n    r@follow = 1\n" + Main, "x = 5", null)]
     [InlineData("func f() -> ()\n    var x: i32 = 1\n    let v = x@uniq\n    var h = func [v@move] () => v@move\n    let r = h@move()\n    x = 5\n    r@follow = 1\n" + Main, "x = 5", null)]
-    [InlineData("func f(value: uniq{origin q}/i32, other: uniq{q}/i32) -> ()\n    var v = value@move\n    var h = func [var v] (p: uniq{q}/i32) -> uniq{q}/i32\n        v@follow = 0\n        return p\n    let a = h(other)\n    v@follow = 3\n    a@follow = 1\n" + Main, "v@follow = 3", null)]
     [InlineData(See + "func t()\n    var x: i32 = 1\n    var r = x@ref\n    let inner = func [r] () => r\n    let outer = func [inner] () => inner()\n    let v = outer()\n    x = 2\n    see(v)\n" + Main, "x = 2", null)]
     [InlineData("func t()\n    var x: i32 = 1\n    var r = x@uniq\n    var inner = func [r] () => r\n    var outer = func [inner@uniq] () => inner@follow()\n    let a = outer()\n    let b = outer()\n    a@follow = 2\n    b@follow = 3\n" + Main, "let b = outer()", "outer")]
     [InlineData(See + "func t()\n    var x: i32 = 1\n    var r = x@ref\n    let outer = func [r] ()\n        let inner = func [r] () => r\n        return inner()\n    let v = outer()\n    x = 2\n    see(v)\n" + Main, "x = 2", null)]
     [InlineData("struct H<F>\n    public var f: F\n    public init(f: F)\n        self.f = f@move\n" + See + "func t()\n    var x: i32 = 1\n    var r = x@ref\n    let h = H.init(func [r] () => r)\n    let d = func [h@ref] () => h.f()\n    let v = d()\n    x = 2\n    see(v)\n" + Main, "x = 2", null)]
     [InlineData(See + "func t()\n    var a: i32 = 1\n    var b: i32 = 2\n    var r = a@ref\n    var c = func [var r] (p: ref{r}/i32) -> ref{r}/i32\n        r = p\n        return r\n    _ = c(b@ref)\n    b = 3\n    let v = c(a@ref)\n    see(v)\n" + Main, "b = 3", null)]
     [InlineData(See + "func t()\n    var a: i32 = 1\n    var b: i32 = 2\n    var r = a@ref\n    let c = func [r] (p: ref{r}/i32) -> ref{r}/i32 => r\n    let v = c(b@ref)\n    b = 3\n    see(v)\n" + Main, "b = 3", null)]
-    [InlineData(See + "func t()\n    var a: i32 = 1\n    var b: i32 = 2\n    let sa = a@ref\n    let sb = b@ref\n    var r = sa\n    r = sb\n    let c = func [sa] (p: ref{r}/i32) -> ref{r}/i32 => p\n    let v = c(r)\n    a = 3\n    see(v)\n" + Main, "a = 3", null)]
-    [InlineData(See + "func t()\n    var a: i32 = 1\n    var b: i32 = 2\n    let sa = a@ref\n    let sb = b@ref\n    var r = sa\n    let c = func [sa] (p: ref{r}/i32) -> ref{r}/i32 => p\n    r = b@ref\n    let v = c(r)\n    a = 3\n    see(v)\n" + Main, "a = 3", null)]
-    [InlineData(See + "func t()\n    var a: i32 = 1\n    var b: i32 = 2\n    let sa = a@ref\n    var r = sa\n    r = b@ref\n    let outer = func [sa] (p: ref{r}/i32) -> ref{r}/i32\n        let w = sa\n        let inner = func [w] (q: ref{r}/i32) -> ref{r}/i32 => q\n        return inner(p)\n    let v = outer(r)\n    a = 3\n    see(v)\n" + Main, "a = 3", null)]
-    [InlineData("func id(p: ref/i32) -> ref{p}/i32 => p\n" + See + "func t()\n    var a: i32 = 1\n    var b: i32 = 2\n    let sa = a@ref\n    let sb = b@ref\n    let x = id(sa)\n    var r = sa\n    r = b@ref\n    let c = func [x] (q: ref{r}/i32) -> ref{r}/i32 => q\n    let v = c(r)\n    a = 3\n    see(v)\n" + Main, "a = 3", null)]
-    [InlineData(See + "func f(q: ref/i32, k: bool)\n    var a: i32 = 1\n    let sa = a@ref\n    var r = q\n    if k => r = sa\n    let c = func [sa] (z: ref{r}/i32) -> ref{r}/i32 => z\n    let v = c(q)\n    a = 3\n    see(v)\n" + Main, "a = 3", null)]
-    [InlineData(See + "func t()\n    var a: i32 = 1\n    var b: i32 = 2\n    let sa = a@ref\n    let sb = b@ref\n    var r = sa\n    r = b@ref\n    let inner = func [sa] (z: ref{r}/i32) -> ref{r}/i32 => z\n    let outer = func [inner] (z: ref{r}/i32) -> ref{r}/i32 => inner(z)\n    let v = outer(r)\n    a = 3\n    see(v)\n" + Main, "a = 3", null)]
-    [InlineData("func f(value: uniq{origin q}/i32, other: uniq{q}/i32) -> ()\n    var v = value@move\n    var h = func [v] (p: uniq{q}/i32) -> uniq{q}/i32 => p\n    let a = h(other)\n    v@follow = 3\n    a@follow = 1\n" + Main, "v@follow = 3", null)]
-    [InlineData("func f(value: uniq{origin q}/i32, other: uniq{q}/i32) -> ()\n    let v = value\n    var h = func [v] (p: uniq{q}/i32) -> uniq{q}/i32 => p\n    let a = h(other)\n    v@follow = 3\n    a@follow = 1\n" + Main, "v@follow = 3", null)]
     public void AResultOverACapturedRegionKeepsTheReceiverAndTheCapture(string source, string context, string? subject)
         => MirTargetSide.Check(source, (DiagnosticCode.ComparisonLoanConflict_Kd, MirTargetSide.At(context, subject)));
 
@@ -235,6 +219,8 @@ public sealed partial class MirBorrowsTest
     // two results, also over a Move of the Closure, a Copy result, a Shared call's two Reborrows, `v` after the last use of the Closure's
     // results, a result that is the parameter with its capture unused, a Consuming call's result dead before the write; each result over a
     // region a captured `let` local's value is a source of, dead before the write.
+    // Nor does a result that is the parameter keep the capture, whose region the body reads as the parameter's Origin (15.6.5): that is a premise of the body alone, and
+    // it brings nothing from the one to the other (15.6.4, the owner's O-1429): by a Shared and an Exclusive call, two bodies deep, over a call's region and over a Closure.
     [Theory]
     [InlineData(OverParameter + Arrow + "    let r = h()\n    r@follow = 1\n" + Main)]
     [InlineData(OverParameter + Arrow + "    let r = h()\n    r@follow = 1\n    let r2 = h()\n    r2@follow = 2\n" + Main)]
@@ -253,6 +239,15 @@ public sealed partial class MirBorrowsTest
     [InlineData("func id(p: ref/i32) -> ref{p}/i32 => p\n" + See + "func t()\n    var a: i32 = 1\n    var b: i32 = 2\n    let sa = a@ref\n    let sb = b@ref\n    let x = id(sa)\n    var r = sa\n    r = b@ref\n    let c = func [x] (q: ref{r}/i32) -> ref{r}/i32 => q\n    let v = c(r)\n    see(v)\n    a = 3\n" + Main)]
     [InlineData(See + "func f(q: ref/i32, k: bool)\n    var a: i32 = 1\n    let sa = a@ref\n    var r = q\n    if k => r = sa\n    let c = func [sa] (z: ref{r}/i32) -> ref{r}/i32 => z\n    let v = c(q)\n    see(v)\n    a = 3\n" + Main)]
     [InlineData(See + "func t()\n    var a: i32 = 1\n    var b: i32 = 2\n    let sa = a@ref\n    let sb = b@ref\n    var r = sa\n    r = b@ref\n    let inner = func [sa] (z: ref{r}/i32) -> ref{r}/i32 => z\n    let outer = func [inner] (z: ref{r}/i32) -> ref{r}/i32 => inner(z)\n    let v = outer(r)\n    see(v)\n    a = 3\n" + Main)]
+    [InlineData("func f(value: uniq{origin q}/i32, other: uniq{q}/i32) -> ()\n    var v = value@move\n    var h = func [var v] (p: uniq{q}/i32) -> uniq{q}/i32\n        v@follow = 0\n        return p\n    let a = h(other)\n    v@follow = 3\n    a@follow = 1\n" + Main)]
+    [InlineData(See + "func t()\n    var a: i32 = 1\n    var b: i32 = 2\n    let sa = a@ref\n    let sb = b@ref\n    var r = sa\n    r = sb\n    let c = func [sa] (p: ref{r}/i32) -> ref{r}/i32 => p\n    let v = c(r)\n    a = 3\n    see(v)\n" + Main)]
+    [InlineData(See + "func t()\n    var a: i32 = 1\n    var b: i32 = 2\n    let sa = a@ref\n    let sb = b@ref\n    var r = sa\n    let c = func [sa] (p: ref{r}/i32) -> ref{r}/i32 => p\n    r = b@ref\n    let v = c(r)\n    a = 3\n    see(v)\n" + Main)]
+    [InlineData(See + "func t()\n    var a: i32 = 1\n    var b: i32 = 2\n    let sa = a@ref\n    var r = sa\n    r = b@ref\n    let outer = func [sa] (p: ref{r}/i32) -> ref{r}/i32\n        let w = sa\n        let inner = func [w] (q: ref{r}/i32) -> ref{r}/i32 => q\n        return inner(p)\n    let v = outer(r)\n    a = 3\n    see(v)\n" + Main)]
+    [InlineData("func id(p: ref/i32) -> ref{p}/i32 => p\n" + See + "func t()\n    var a: i32 = 1\n    var b: i32 = 2\n    let sa = a@ref\n    let sb = b@ref\n    let x = id(sa)\n    var r = sa\n    r = b@ref\n    let c = func [x] (q: ref{r}/i32) -> ref{r}/i32 => q\n    let v = c(r)\n    a = 3\n    see(v)\n" + Main)]
+    [InlineData(See + "func f(q: ref/i32, k: bool)\n    var a: i32 = 1\n    let sa = a@ref\n    var r = q\n    if k => r = sa\n    let c = func [sa] (z: ref{r}/i32) -> ref{r}/i32 => z\n    let v = c(q)\n    a = 3\n    see(v)\n" + Main)]
+    [InlineData(See + "func t()\n    var a: i32 = 1\n    var b: i32 = 2\n    let sa = a@ref\n    let sb = b@ref\n    var r = sa\n    r = b@ref\n    let inner = func [sa] (z: ref{r}/i32) -> ref{r}/i32 => z\n    let outer = func [inner] (z: ref{r}/i32) -> ref{r}/i32 => inner(z)\n    let v = outer(r)\n    a = 3\n    see(v)\n" + Main)]
+    [InlineData("func f(value: uniq{origin q}/i32, other: uniq{q}/i32) -> ()\n    var v = value@move\n    var h = func [v] (p: uniq{q}/i32) -> uniq{q}/i32 => p\n    let a = h(other)\n    v@follow = 3\n    a@follow = 1\n" + Main)]
+    [InlineData("func f(value: uniq{origin q}/i32, other: uniq{q}/i32) -> ()\n    let v = value\n    var h = func [v] (p: uniq{q}/i32) -> uniq{q}/i32 => p\n    let a = h(other)\n    v@follow = 3\n    a@follow = 1\n" + Main)]
     public void ACapturedRegionConflictsWithNothingLive(string source) => MirTargetSide.Check(source);
 
     // SPEC 15.3.6, 15.6.4 (the consent review's B1): a local has one region, the meet of all its sources, and a meet outlives what all its

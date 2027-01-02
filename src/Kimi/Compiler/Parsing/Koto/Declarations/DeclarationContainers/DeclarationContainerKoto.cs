@@ -773,7 +773,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
         }
 
         var container = this.GetOrAddDeclarationContainer(declaration.Name, tokenKind, state, token.Span, declaration.GenericArguments?.Count ?? 0, reader.CodeContext);
-        reader.Declare(container, declaration.NameSpan, reader.PreviousSyntaxEnd, state.AttributeKoto, declaration.GenericArguments);
+        reader.Declare(container, declaration.NameSpan, reader.PreviousSyntaxEnd, state.ModifierKind, state.AttributeKoto, declaration.GenericArguments);
         container.AddFragment(state.AttributeKoto);
         if (container.AddHeader(state.ModifierKind, declaration.GenericArguments, declaration.Origins))
         {
@@ -864,7 +864,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
         var alias = new AliasKoto(ref reader, target, text, start) { NameSpan = name, Modifier = access };
         if (named)
         {
-            reader.Declare(alias, name, reader.PreviousSyntaxEnd);
+            reader.Declare(alias, name, reader.PreviousSyntaxEnd, access);
             Parser.JudgeProtectedPlacement(alias, this);
         }
 

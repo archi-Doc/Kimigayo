@@ -28,7 +28,7 @@ internal sealed partial class HoverBuilder
             call.VirtualIsDirect,
             call.VirtualBaseLookupType is { } lookup ? this.TypeName(lookup) : null,
             call is { VirtualImplementation: { } implementation, VirtualImplementingType: { } implementing } ? this.TypeName(implementing) + "." + implementation.Name : null,
-            call.ReceiverOperation is { SourceType: { } source, ParameterType: { } target } receiver ? new(this.TypeName(source), this.TypeName(target), receiver.ObjectCompatibility.ToString()) : null,
+            call.ReceiverOperation is { SourceType: { } source, ParameterType: { } target } ? new(this.TypeName(source), this.TypeName(target)) : null,
             erased);
     }
 

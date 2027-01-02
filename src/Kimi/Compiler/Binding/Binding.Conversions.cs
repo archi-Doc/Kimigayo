@@ -431,7 +431,7 @@ public sealed partial class Binding
 
         if (pattern.SafeReferent is not null && pattern.Origin is null && this.LendsPlace(conversion.Left, scope, pattern.Semantics == SemanticsKind.Uniq))
         {
-            var storage = this.types.Reference(pattern.Semantics, actual, this.SlotOrigin(conversion.Left));
+            var storage = this.types.Reference(pattern.Semantics, actual, this.SlotOrigin(conversion.Left, LendingUse(pattern.Semantics)));
             Complete(conversion.Right, storage);
             HirTables.WriteConversion(conversion, ConversionBinding.Borrow);
             return Complete(conversion, storage);

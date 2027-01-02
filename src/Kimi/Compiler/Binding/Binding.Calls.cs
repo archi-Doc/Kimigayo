@@ -282,6 +282,8 @@ public sealed partial class Binding
         evaluation.Self = self;
         evaluation.Requirements = requirementGroup;
         BoundDefaultArgument[]? defaults = null;
+        var enclosing = this.owingCall;
+        this.owingCall = null;
         try
         {
             if (!this.BindExplicitArguments(ref evaluation, shape.Count))
@@ -379,6 +381,7 @@ public sealed partial class Binding
         }
         finally
         {
+            this.owingCall = enclosing;
             if (defaults is not null)
             {
                 this.defaultArgumentScratch.Return(defaults, clearArray: true);
@@ -569,11 +572,10 @@ public sealed partial class Binding
                 return null;
             }
 
-            receiverOperation = receiverOperation with { ObjectCompatibility = receiverOperation.BasePath is null ? ConstraintProof.Proven : ProjectedReceiverProof(symbol) };
             this.receiverOperations[call] = receiverOperation;
-            if (receiverOperation.ObjectCompatibility != ConstraintProof.Proven)
+            if (receiverOperation is { BasePath: not null, ParameterType.Semantics: SemanticsKind.ObjUniq })
             {
-                // A projected exclusive receiver is valid (SPEC 12.7) and not implemented (PLAN G2608).
+                // Valid (SPEC 9.6.1); a limit until PLAN G156: the borrow check loses the reservation at the view's upcast, so freed memory would be read.
                 return this.RecordPending(call, BindingRequirement.Unsupported, []);
             }
         }
@@ -588,6 +590,7 @@ public sealed partial class Binding
         }
 
         var completed = this.CompleteArguments(call, evaluation.Scope, selectedOperations);
+        this.owingCall = this.IsIndexerCall(call) ? call : null;
         var formed = this.JudgeSelected(call, evaluation, winner, selectedType, selectedOperations, out defaults, out var limit);
         if (!completed)
         {
@@ -617,6 +620,10 @@ public sealed partial class Binding
         if (rests is (var provider, var reference))
         {
             this.BoundOwnSlots(provider, reference, evaluation.Scope, call);
+            if (evaluation.Target.Rests is not null)
+            {
+                this.OweStatement(selectedOperations[0], reference, evaluation.Scope); // An index's call of one conformance's member (BindIndexerCall).
+            }
         }
 
         var occurrence = selected.IsConstructor ? null : evaluation.Self ?? selectedType;
