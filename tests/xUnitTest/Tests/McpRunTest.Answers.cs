@@ -165,7 +165,7 @@ public sealed partial class McpRunTest
         await using var site = new Site(this.Folder("App"));
         site.Host.Stands = static _ => false;
         var (candidate, _) = await site.Client.TryAsync(new { project = site.Project, @base = await site.State(), edits = new[] { new object[] { new { document = "B.kimi", create = "// 1\n" }, new { document = "main.kimi", content = Works + "// 1\n" } } } });
-        var (request, number) = (candidate.GetProperty("run"), candidate.GetProperty("state").GetProperty("number").GetString()!);
+        var (request, number, refused) = (candidate.GetProperty("run"), candidate.GetProperty("state").GetProperty("number").GetString()!, 0);
         foreach (var (documents, said) in new (string[]?, string)[]
         {
             (null, $"Candidate {number} has B.kimi and main.kimi otherwise than the files had them, and \"documents\" leaves them out."),
@@ -176,6 +176,7 @@ public sealed partial class McpRunTest
             var (json, text) = await site.Ask(documents is null ? new { kind = "test", project = site.Project, at = number } : new { kind = "test", project = site.Project, at = number, documents });
             Assert.Equal($"NOT RUN, invalid request (OtherDocuments, argument \"documents\"): {said}\nNothing was run.\nInstead call run with {request.GetRawText()}\n", text);
             Assert.Equal(request.GetRawText(), json.GetProperty("next").GetRawText());
+            Assert.Equal(text, (await site.Ask(new { execution = site.Number(++refused) })).Text); // It never ran, whoever asks for it by its number.
         }
 
         Assert.StartsWith($"TESTS PASSED of candidate {number}: 1 in all, 1 selected, 1 ended by itself, 1 passed.\n", (await site.Ask(request)).Text, StringComparison.Ordinal);
@@ -415,6 +416,13 @@ public sealed partial class McpRunTest
         var request = $$"""{"project":"{{site.Project.Replace('\\', '/')}}","kind":"test","target":"x86_64-pc-windows-msvc","debug":true,"at":"{{seen}}","documents":["B.kimi","main.kimi"]}""";
         Assert.Equal($"NOT RUN, invalid request (OtherDocuments, argument \"documents\"): State {seen} has B.kimi and main.kimi otherwise than the files had them when they were last read, and \"documents\" leaves them out.\nNothing was run.\nInstead call run with {request}\n", text);
         Assert.StartsWith($"TESTS PASSED of state {seen}: ", (await site.Ask(json.GetProperty("next"))).Text, StringComparison.Ordinal);
+
+        // Files that were read behind a project file that does not load speak of no source: what stands there as the state has it is not named for that.
+        File.Delete(Path.Combine(site.Folder, "B.kimi"));
+        File.WriteAllText(site.Project, Settings + " Alias={\"\"}");
+        await site.State();
+        (json, _) = await site.Ask(new { kind = "test", project = site.Project, at = seen, debug = true, again = site.Number(3) });
+        Assert.Equal("""["App.kimiproj","main.kimi"]""", json.GetProperty("next").GetProperty("documents").GetRawText());
     }
 
     // Where no program could be made, and where the server could not run one: the cause stands at once, behind its mark, and what to do then.

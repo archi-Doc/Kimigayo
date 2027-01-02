@@ -278,8 +278,9 @@ internal sealed class ClientStates(string folder)
     }
 
     /// <summary>Finds the documents that who is asked to allow a run of a state is to see (DECISIONS Q189). As edits make a candidate they are those that it has otherwise than the state
-    /// from which it is to be written, or than the files as they were last read, and of all that any list of the project has those that do not stand on the disk now as the candidate has
-    /// them, since the user may have taken back unseen what was applied. Each making adds to its list. Of an older state of the files they are those that the files have otherwise.</summary>
+    /// from which it is to be written, and of those that it has otherwise than the files as they were last read, and of all that any list of the project has, the ones that do not stand on
+    /// the disk now as the candidate has them, since the user may have taken back unseen what was applied. Each making adds to its list. Of an older state of the files they are those that
+    /// it has otherwise than the files as they were last read, and that do not stand on the disk now.</summary>
     /// <param name="candidate">The candidate, or a state that no edits made.</param>
     /// <param name="held">What is held once the answer is sent.</param>
     /// <param name="base">The state on which the edits of this request make the candidate; null for an earlier candidate.</param>
@@ -289,16 +290,19 @@ internal sealed class ClientStates(string folder)
         var (lineage, last, own) = (candidate.Project.Lineage, candidate.Project.Session.Current!, candidate.Project.Lineage.DocumentsOf(candidate.Id));
         if (@base is null)
         {
-            return [.. lineage.IsCandidate(candidate.Id) ? own : Otherwise(last)];
+            return [.. lineage.IsCandidate(candidate.Id) ? own : Gone(Otherwise(last))];
         }
 
         // Where the state from which it is to be written is not kept, or is the candidate itself, which stood before, the base is as far back as anybody can look.
         var id = lineage.From(candidate.Id, @base.Id);
         var from = Array.Find(held.States, x => x.Project == candidate.Project && x.Id == id && id != candidate.Id) ?? @base;
-        SourceIdentity[] known = [.. own.Union(Otherwise(from.Snapshot)).Union(Otherwise(last))];
-        return [.. known, .. lineage.Documents.Except(known).Where(x => !Session.Stands(x, candidate.Snapshot.StateOf(x)))];
+        SourceIdentity[] known = [.. own.Union(Otherwise(from.Snapshot))];
+        return [.. known, .. Gone(Otherwise(last).Union(lineage.Documents).Except(known))];
 
         IEnumerable<SourceIdentity> Otherwise(Snapshot state) => ApplyPlan.Decide(state, candidate.Snapshot, static _ => null, static _ => null).Documents.Select(static x => x.File);
+
+        // Files that were last read behind a project file that does not load speak of no source.
+        IEnumerable<SourceIdentity> Gone(IEnumerable<SourceIdentity> documents) => documents.Where(x => !Session.Stands(x, candidate.Snapshot.StateOf(x)));
     }
 
     /// <summary>Forms the request by which the tests of a candidate are run.</summary>
