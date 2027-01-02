@@ -462,6 +462,13 @@ public sealed partial class Binding
         return clause is IsKoto { Parent: FunctionKoto };
     }
 
+    // SPEC 15.6.4, what a call passes on: where a condition is proven by a premise of the asking body, for a Type of it is abstract, each name of the two may lead to each other one, which that body decides
+    // at the call (OriginRelation.Assumed).
+    private static List<OriginRelation> AssumedRows(List<BoundOrigin> names, Koto use)
+        => [.. names.SelectMany(x => names.FindAll(y => !ReferenceEquals(x, y)).ConvertAll(y => AssumedRow(x, y, use)))];
+
+    private static OriginRelation AssumedRow(BoundOrigin from, BoundOrigin to, Koto use) => new(from, to, false, use, RegionCases.Every, OriginPremiseRule.Evidence) { Assumed = true };
+
     // The signature whose request assumes `inputs`, a Tuple's elements, well-formed with those that `around` assumes: a signature's own inputs and
     // those of the signatures around it, a set in one order, so that equal premises are one interned Type.
     private BoundType WithInputs(BoundType inputs, BoundType? around)
@@ -2900,14 +2907,7 @@ public sealed partial class Binding
         void Pass(OriginRelation row) => _ = row is { Longer.Kind: OriginKind.Static } || ReferenceEquals(row.Longer, row.Shorter) || placed.Add(row);
     }
 
-    // SPEC 15.6.4, what a call passes on: where a condition is proven by a premise of the asking body, for a Type of it is abstract, each name of the two may lead to each other one, which that body decides
-    // at the call (OriginRelation.Assumed).
-    private static List<OriginRelation> AssumedRows(List<BoundOrigin> names, Koto use)
-        => [.. names.SelectMany(x => names.FindAll(y => !ReferenceEquals(x, y)).ConvertAll(y => AssumedRow(x, y, use)))];
-
-    private static OriginRelation AssumedRow(BoundOrigin from, BoundOrigin to, Koto use) => new(from, to, false, use, RegionCases.Every, OriginPremiseRule.Evidence) { Assumed = true };
-
-    // The same of a Callable condition, which hands a body its subject: what the signature and the subject name may come to each place where a callable that a contract hands its body may leave a Loan
+    // What AssumedRows says of the names of two Types, of a Callable condition, which hands a body its subject: what the signature and the subject name may come to each place where a callable that a contract hands its body may leave a Loan
     // (CallableNodes), and so for each Function part of the signature.
     private List<OriginRelation> AssumedRows(BoundConstraint callable, Koto use)
     {

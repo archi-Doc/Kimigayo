@@ -130,44 +130,6 @@ internal sealed partial class TyCtxt
         pairs.AddRange(known);
     }
 
-    private void FormGiven(BindingSymbol definition, FunctionKoto declaration, ExecutableBody body, Binding.RetentionView view, List<(BoundOrigin From, BoundOrigin To, BoundOrigin With)> pairs)
-    {
-        var flow = this.Premises(definition, null, definition, view.Cases);
-        for (var from = 0; from < flow.Origins.Length; from++)
-        {
-            for (var to = 0; to < flow.Origins.Length; to++)
-            {
-                if (from != to && flow.Has(flow.Rows, from, to) && Known(flow.Origins[from]) && Known(flow.Origins[to]))
-                {
-                    pairs.Add((flow.Origins[from], flow.Origins[to], flow.Origins[to]));
-                }
-            }
-        }
-
-        this.retentionBounds.Clear();
-        this.retentionSubjects.Clear();
-        if (this.Instances(definition, null, out var inputs) is null ||
-            !binding.HandedSignatures(this.StatedScope(definition), inputs, [], this.retentionBounds, this.retentionSubjects, Binding.KeptCases(declaration, null, view.Cases)))
-        {
-            return; // A signature that did not form, or is past a limit: its own record stands, or whoever calls has the limit's.
-        }
-
-        var groups = binding.AbstractNames(declaration, null, inputs, view);
-        groups.AddRange(this.HandedBy(this.InputsInView(inputs, view), BoundType.Unit, null, null, view).Where(static x => x.Row != Binding.HandedRow.Visible).Select(x => binding.NamesOf(x.Signature).Concat(x.Instance is { } value ? binding.NamesOf(value) : []).Distinct().ToList()));
-        foreach (var group in groups)
-        {
-            _ = group.RemoveAll(x => !Known(x));
-            for (var i = 0; group.Count > 1 && i < group.Count; i++)
-            {
-                var next = group[(i + 1) % group.Count];
-                pairs.Add((group[i], next, next));
-            }
-        }
-
-        // A name of the body at which a Loan may stand.
-        bool Known(BoundOrigin name) => !this.IsCalleeOrigin(name, null, body) && (name.OwnedType is not { } hidden || this.Carries(hidden, definition));
-    }
-
     /// <summary>Gets the callables that a contract hands its body whose own contract is known, each with what its declarations say of it: a
     /// Closure and an Item. The others are groups (<see cref="ContractFlow.StatedUnseen"/>).</summary>
     /// <param name="flow">The contract's graph.</param>
@@ -337,17 +299,6 @@ internal sealed partial class TyCtxt
     /// <returns>Its atom.</returns>
     internal BoundOrigin Choice(int number) => Atom(this.choices, static n => new(OriginKind.Static, slot: n, name: $"some{n}"), number);
 
-    // The atom of a number: one per compilation, so two Types numbered alike are one Type.
-    private static BoundOrigin Atom(List<BoundOrigin> atoms, Func<int, BoundOrigin> create, int number)
-    {
-        while (atoms.Count <= number)
-        {
-            atoms.Add(create(atoms.Count));
-        }
-
-        return atoms[number];
-    }
-
     // Whether an input of a member has a Function part, by which its contract may relate Origins that no premise does, as by a clause.
     internal bool HandsFunctions(Subst? member)
         => member is { Target.Declaration: FunctionKoto } && Array.Exists(this.Declared(member.Target)[..^1], type => !this.HandedCallables(type, out _).IsEmpty);
@@ -360,9 +311,58 @@ internal sealed partial class TyCtxt
             ? this.AsDeclared(member.Target, member.Self, member.Declaring) : member;
     }
 
+    // The atom of a number: one per compilation, so two Types numbered alike are one Type.
+    private static BoundOrigin Atom(List<BoundOrigin> atoms, Func<int, BoundOrigin> create, int number)
+    {
+        while (atoms.Count <= number)
+        {
+            atoms.Add(create(atoms.Count));
+        }
+
+        return atoms[number];
+    }
+
     // The scope of a declaration's own Constraints without those around it: `scope` is its ConstraintScope, that of a declaration around it where it states none.
     private static BindingScope OwnScope(BindingScope scope, Koto declaration)
         => new(scope.Owner, scope.Declaration) { Constraints = ReferenceEquals(scope.Owner, declaration) ? scope.Constraints : null };
+
+    private void FormGiven(BindingSymbol definition, FunctionKoto declaration, ExecutableBody body, Binding.RetentionView view, List<(BoundOrigin From, BoundOrigin To, BoundOrigin With)> pairs)
+    {
+        var flow = this.Premises(definition, null, definition, view.Cases);
+        for (var from = 0; from < flow.Origins.Length; from++)
+        {
+            for (var to = 0; to < flow.Origins.Length; to++)
+            {
+                if (from != to && flow.Has(flow.Rows, from, to) && Known(flow.Origins[from]) && Known(flow.Origins[to]))
+                {
+                    pairs.Add((flow.Origins[from], flow.Origins[to], flow.Origins[to]));
+                }
+            }
+        }
+
+        this.retentionBounds.Clear();
+        this.retentionSubjects.Clear();
+        if (this.Instances(definition, null, out var inputs) is null ||
+            !binding.HandedSignatures(this.StatedScope(definition), inputs, [], this.retentionBounds, this.retentionSubjects, Binding.KeptCases(declaration, null, view.Cases)))
+        {
+            return; // A signature that did not form, or is past a limit: its own record stands, or whoever calls has the limit's.
+        }
+
+        var groups = binding.AbstractNames(declaration, null, inputs, view);
+        groups.AddRange(this.HandedBy(this.InputsInView(inputs, view), BoundType.Unit, null, null, view).Where(static x => x.Row != Binding.HandedRow.Visible).Select(x => binding.NamesOf(x.Signature).Concat(x.Instance is { } value ? binding.NamesOf(value) : []).Distinct().ToList()));
+        foreach (var group in groups)
+        {
+            _ = group.RemoveAll(x => !Known(x));
+            for (var i = 0; group.Count > 1 && i < group.Count; i++)
+            {
+                var next = group[(i + 1) % group.Count];
+                pairs.Add((group[i], next, next));
+            }
+        }
+
+        // A name of the body at which a Loan may stand.
+        bool Known(BoundOrigin name) => !this.IsCalleeOrigin(name, null, body) && (name.OwnedType is not { } hidden || this.Carries(hidden, definition));
+    }
 
     // SPEC 15.6.4: a callable that a call gives, whose own contract is known, as one more call that the body makes: a Loan goes into it where the signature asked for
     // (the bound's) takes one, through it as its own contract leads, and out of it only where the signature asked for lets any

@@ -427,6 +427,60 @@ public sealed partial class Binding
         }
     }
 
+    // SPEC 15.6.4, what a call passes on (the third case): the names that may hold a borrow of one another where nothing shows what an abstract Type is: those of each one in the callee's Types as the
+    // call instantiates them (`written`: its inputs, its result and each Type argument; and what its Constraints name), with those of the form that the premises of the asking body give it; and those of each Constraint of the callee that a premise of that body proves, for its
+    // subject is abstract at the call, `Self is C<..>` of a requirement whose body the call does not see among them. Which of them lead to which the asking body decides at each call (MirOrigins.Reaches).
+    internal List<List<BoundOrigin>> AbstractNames(FunctionKoto? callee, Subst? types, ReadOnlySpan<BoundType> written, RetentionView view)
+    {
+        var groups = new List<List<BoundOrigin>>();
+        foreach (var type in written)
+        {
+            groups.AddRange(this.AbstractNames(type, view));
+        }
+
+        if (callee is { IsRequirement: true } && types is { Self: { HasAbstractPart: true } self, Declaring: { } reference })
+        {
+            Add(this.PremiseNames(self, reference, identity: false));
+        }
+
+        var nested = callee is not null && this.types.IsNested(HirTables.Symbol(callee)!);
+        for (var scope = callee is null ? null : this.ConstraintScope(callee); scope is not null && (!nested || ReferenceEquals(scope.Owner, callee)); scope = scope.Parent)
+        {
+            foreach (var fact in scope.Constraints?.Facts ?? [])
+            {
+                if (RequiredBy(fact) is not { } required || Form(scope.Constraints!.StatedSubject(fact)) is not { } subject || Form(scope.Constraints.Stated(required)) is not { } asked)
+                {
+                    continue;
+                }
+
+                groups.AddRange(this.AbstractNames(fact.Kind, subject, asked, view));
+                if (fact.Kind != ConstraintKind.Callable && (subject.IsAbstractType || (fact.Kind == ConstraintKind.TypeIdentity && asked.IsAbstractType)))
+                {
+                    Add(this.PremiseNames(subject, asked, fact.Kind == ConstraintKind.TypeIdentity));
+                }
+            }
+        }
+
+        return groups;
+
+        // A known Self's projection in the form that it has in the signature (InView).
+        BoundType? Form(BoundType type) => this.Instantiated(type, types) is { } form ? this.KnownForm(form, view.Premises!) : null;
+
+        void Add(List<BoundOrigin> names)
+        {
+            if (names.Count > 1)
+            {
+                groups.Add(names);
+            }
+        }
+    }
+
+    // SPEC 15.6.4, the names of a Type: the Origins that it writes, in the signatures of its Function parts and behind a raw layer too, and the content of each Type parameter in it; of an
+    // unresolved projection also those of its Contract reference. No name is what each use chooses, a family's parameter or `static`.
+    internal IEnumerable<BoundOrigin> NamesOf(BoundType type)
+        => this.IdentityOrigins(type).SelectMany(x => x.Projection is { } projection ? [x.Content, .. this.NamesOf(projection.Components[1])] : (BoundOrigin[])[x.Content])
+            .Where(x => x is { IsPerCall: false, Kind: not OriginKind.Static } && !this.NamesFamilyParameter(x));
+
     private static bool Chosen(BoundOrigin? origin, Koto? binder, Koto? inner) => NamesPerCall(origin, binder) || NamesPerCall(origin, inner);
 
     // The Origins that no call chooses; no hidden part and not `static`.
@@ -507,54 +561,6 @@ public sealed partial class Binding
         flow.Close();
     }
 
-    // SPEC 15.6.4, what a call passes on (the third case): the names that may hold a borrow of one another where nothing shows what an abstract Type is: those of each one in the callee's Types as the
-    // call instantiates them (`written`: its inputs, its result and each Type argument; and what its Constraints name), with those of the form that the premises of the asking body give it; and those of each Constraint of the callee that a premise of that body proves, for its
-    // subject is abstract at the call, `Self is C<..>` of a requirement whose body the call does not see among them. Which of them lead to which the asking body decides at each call (MirOrigins.Reaches).
-    internal List<List<BoundOrigin>> AbstractNames(FunctionKoto? callee, Subst? types, ReadOnlySpan<BoundType> written, RetentionView view)
-    {
-        var groups = new List<List<BoundOrigin>>();
-        foreach (var type in written)
-        {
-            groups.AddRange(this.AbstractNames(type, view));
-        }
-
-        if (callee is { IsRequirement: true } && types is { Self: { HasAbstractPart: true } self, Declaring: { } reference })
-        {
-            Add(this.PremiseNames(self, reference, identity: false));
-        }
-
-        var nested = callee is not null && this.types.IsNested(HirTables.Symbol(callee)!);
-        for (var scope = callee is null ? null : this.ConstraintScope(callee); scope is not null && (!nested || ReferenceEquals(scope.Owner, callee)); scope = scope.Parent)
-        {
-            foreach (var fact in scope.Constraints?.Facts ?? [])
-            {
-                if (RequiredBy(fact) is not { } required || Form(scope.Constraints!.StatedSubject(fact)) is not { } subject || Form(scope.Constraints.Stated(required)) is not { } asked)
-                {
-                    continue;
-                }
-
-                groups.AddRange(this.AbstractNames(fact.Kind, subject, asked, view));
-                if (fact.Kind != ConstraintKind.Callable && (subject.IsAbstractType || (fact.Kind == ConstraintKind.TypeIdentity && asked.IsAbstractType)))
-                {
-                    Add(this.PremiseNames(subject, asked, fact.Kind == ConstraintKind.TypeIdentity));
-                }
-            }
-        }
-
-        return groups;
-
-        // A known Self's projection in the form that it has in the signature (InView).
-        BoundType? Form(BoundType type) => this.Instantiated(type, types) is { } form ? this.KnownForm(form, view.Premises!) : null;
-
-        void Add(List<BoundOrigin> names)
-        {
-            if (names.Count > 1)
-            {
-                groups.Add(names);
-            }
-        }
-    }
-
     // The groups of the abstract Types that stand in a Type: the names of each, with those of the form that the premises of the asking body give it.
     private List<List<BoundOrigin>> AbstractNames(BoundType type, RetentionView view)
     {
@@ -597,12 +603,6 @@ public sealed partial class Binding
 
         return every;
     }
-
-    // SPEC 15.6.4, the names of a Type: the Origins that it writes, in the signatures of its Function parts and behind a raw layer too, and the content of each Type parameter in it; of an
-    // unresolved projection also those of its Contract reference. No name is what each use chooses, a family's parameter or `static`.
-    internal IEnumerable<BoundOrigin> NamesOf(BoundType type)
-        => this.IdentityOrigins(type).SelectMany(x => x.Projection is { } projection ? [x.Content, .. this.NamesOf(projection.Components[1])] : (BoundOrigin[])[x.Content])
-            .Where(x => x is { IsPerCall: false, Kind: not OriginKind.Static } && !this.NamesFamilyParameter(x));
 
     // SPEC 15.6.4, 15.2.3: an unresolved projection has the names of its Origin arguments and of its Contract reference beside its content: where it outlives an Origin, each of them does.
     private void AddProjectionNames(OriginPremiseEnvironment environment)

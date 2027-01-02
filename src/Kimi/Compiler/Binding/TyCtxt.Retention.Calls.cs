@@ -531,12 +531,19 @@ internal sealed partial class TyCtxt
         CallRetention Numbered(CallRetention record) => receiverless ? record.WithReceiverInput() : record;
     }
 
+    // Whether a call does not see which body runs: that of any conforming or deriving Type. A specialization keeps its original's contract at its key.
+    internal bool RunsUnseen(BindingSymbol callee, Subst? types)
+        => this.ErasedCallee(callee, types) is { } erased && (erased.Relates || callee.Declaration is FunctionKoto { IsVirtual: true } or FunctionKoto { IsOverride: true });
+
     // The Closure Type a Value callee is without its acquisition layer (Binding.CallableCore), with a bound definition; null for any other.
     private static BoundType? Closure(BoundType callee)
         => Binding.CallableCore(callee) is { } closure && ClosureDef.Of(closure) is { EnvironmentType: not null } ? closure : null;
 
     // The Binder of the Origins that a callee which hands its body an erased callable chooses for it (Binding.ErasedCallee's Host).
     private static Koto Host(BindingSymbol definition) => Binding.OriginBinder((FunctionKoto)definition.Declaration);
+
+    // Whether a declared Type has a `drop` that someone wrote: the library's destroys values of its arguments alone (SPEC 15.6.6), which are parts of their own.
+    private static bool Drops(BoundType type) => AdtDef.Destructor(type) is not null && !Mir.MirTypes.LibraryDrop(type);
 
     // Which reading a handed callable has (Binding.HandedRow). A Function value has its own signature where another one is asked for (SPEC 15.6.4).
     private Binding.HandedRow RowOf(in Binding.HandedCallable entry)
@@ -610,10 +617,6 @@ internal sealed partial class TyCtxt
             _ => null,
         };
     }
-
-    // Whether a call does not see which body runs: that of any conforming or deriving Type. A specialization keeps its original's contract at its key.
-    internal bool RunsUnseen(BindingSymbol callee, Subst? types)
-        => this.ErasedCallee(callee, types) is { } erased && (erased.Relates || callee.Declaration is FunctionKoto { IsVirtual: true } or FunctionKoto { IsOverride: true });
 
     // A Value callee's inputs in a retention view (Binding.InView).
     private BoundType[] InputsInView(BoundType[] types, Binding.RetentionView view) => Array.ConvertAll(types, type => binding.InView(type, view));
@@ -1185,9 +1188,6 @@ internal sealed partial class TyCtxt
 
         this.Handed(parent, depth + 1);
     }
-
-    // Whether a declared Type has a `drop` that someone wrote: the library's destroys values of its arguments alone (SPEC 15.6.6), which are parts of their own.
-    private static bool Drops(BoundType type) => AdtDef.Destructor(type) is not null && !Mir.MirTypes.LibraryDrop(type);
 
     // Whether a declared Type's Constraints, or those of what it is nested in, state a callable of its arguments (AddStated).
     private bool States(BindingSymbol symbol)
