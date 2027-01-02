@@ -23,8 +23,9 @@ internal sealed class HoverAgreement
             return true;
         }
 
-        if (left.Copy != right.Copy || !this.Text(left.Use, right.Use) || !this.Text(left.CopyType, right.CopyType) ||
-            !this.Text(left.Effects, right.Effects) || !this.Key(left.TypeIdentity, right.TypeIdentity) ||
+        // Each record's kept text stands for its fields, the full Type and its Semantics for a Type's.
+        if (left.Copy != right.Copy || !this.Text(left.CopyType, right.CopyType) || !this.Text(left.Semantics, right.Semantics) ||
+            !this.Text(left.Call?.Text, right.Call?.Text) || !this.Text(left.Effects, right.Effects) || !this.Key(left.TypeIdentity, right.TypeIdentity) ||
             left.Declarations.Length != right.Declarations.Length)
         {
             return false;

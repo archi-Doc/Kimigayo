@@ -38,6 +38,23 @@ public sealed partial class Binding
         Value,
     }
 
+    // SPEC 15.3.4: the Origin header that a callable signature writes, or null: the one reader of where a signature writes one.
+    internal static OriginEntries? HeaderOf(Koto owner) => owner switch { FunctionKoto f => f.OriginHeader, FunctionTypeKoto t => t.OriginHeader, PropertyAccessorKoto a => a.OriginHeader, _ => null };
+
+    // The slot of the Origin that a symbol's schema declares as `name`, or -1.
+    internal static int OriginSlotOf(BindingSymbol? symbol, string name)
+    {
+        for (var i = 0; symbol?.Schema is { } schema && i < schema.Origins.Count; i++)
+        {
+            if (schema.Origins[i].Name == name)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
     // SPEC 15.4.4 (R7-O2 O2-F): `origin` with each deferred slot's atom that Final proved read as `static`, the identity of a meet (so a
     // slot's provisional meet reads as its default), a meet operand by operand; an atom not proven, and any other Origin, as it is. The
     // one completion reading: every reader of an Origin after the slot's resolution passes through it (DeclaredAtUse, SuppliedAtUse,
@@ -65,6 +82,25 @@ public sealed partial class Binding
         return this.MeetImage(origin, ref image, out _);
     }
 
+    // For a reader after the pass (SemanticQuery): the Name that declares what a written Origin's Name finds, with the syntax whose text has it: what its own lookup finds
+    // (OriginTargetOf), and behind a dot the slot in the Type of what stands before it (ProjectedSlot). Null for a parameter's and a local's Name outside a
+    // Function Type, whose symbol the node keeps, and where the lookup finds none.
+    internal (Koto At, SourceSpan Name)? OriginNameOf(IdentifierNameKoto name)
+    {
+        var scope = this.ConstraintScope(name);
+        if (name.Parent is MemberAccessKoto { Left: IdentifierNameKoto input, Right: var right } && ReferenceEquals(right, name))
+        {
+            var type = HirTables.Symbol(input)?.Type ??
+                (this.OriginTargetOf(input.IdentifierName, input, scope) is { Kind: OriginTargetKind.Input, Signature: { } around, Input: var at } ? this.BoundInputType(around, at) : null);
+            return this.ProjectedSlot(ref type, name.IdentifierName, scope) is >= 0 and var slot ? (type!.Symbol!.Declaration, type.Symbol.Schema!.Origins[slot].Span) : null;
+        }
+
+        var target = this.OriginTargetOf(name.IdentifierName, name, scope);
+        return target.Declared is { } declared ? (declared, declared.Span)
+            : target is { Kind: OriginTargetKind.Input, Signature: FunctionTypeKoto { InputNames: { } inputs } signature } ? (signature, inputs[target.Input].Span)
+            : target.Kind == OriginTargetKind.Scalar ? this.DeclaredOriginName(target.Signature ?? target.Scope!.Owner, name.IdentifierName) : null;
+    }
+
     private readonly struct CompletedImage(Binding binding) : IOriginImage
     {
         public BoundOrigin Of(BoundOrigin atom) => binding.CompletedOrigin(atom);
@@ -78,9 +114,6 @@ public sealed partial class Binding
     private static Koto? InputType(Koto owner, int index) => owner is FunctionKoto f ? f.Parameters[index].Type : owner is PropertyAccessorKoto a ? index == 0 ? a.ReceiverType : a.ValueType : owner is FunctionTypeKoto t ? t.Parameters is TupleTypeKoto tuple ? tuple.ElementNodes[index] : t.Parameters : null;
 
     private static Koto? ResultType(Koto owner) => owner is FunctionKoto f ? f.ReturnType : (owner as FunctionTypeKoto)?.ReturnType;
-
-    // SPEC 15.3.4: the Origin header that a callable signature writes, or null: the one reader of where a signature writes one.
-    private static OriginEntries? HeaderOf(Koto owner) => owner switch { FunctionKoto f => f.OriginHeader, FunctionTypeKoto t => t.OriginHeader, PropertyAccessorKoto a => a.OriginHeader, _ => null };
 
     // The Name of a signature's input; empty for one of a Function Type without a Name.
     private static string InputName(Koto owner, int index) => owner switch
@@ -223,15 +256,7 @@ public sealed partial class Binding
             type = type.Components[0];
         }
 
-        for (var i = 0; type?.Symbol?.Schema is { } schema && i < schema.Origins.Count; i++)
-        {
-            if (schema.Origins[i].Name == name)
-            {
-                return i;
-            }
-        }
-
-        return -1;
+        return OriginSlotOf(type?.Symbol, name);
     }
 
     // SPEC 15.3.1: the Origin a written name selects in its candidate's Type: a projection's (`use` a member access) declared slot past
@@ -875,6 +900,24 @@ public sealed partial class Binding
         // SPEC 15.3.4, 9.3: whether the use sees what the annotation of `local` declares: in its Type and the following scope, not in its
         // initializer. Every other owner's names are visible throughout it.
         bool Sees(Koto local) => !ReferenceEquals(local, owner) ? local.Span.End <= use.Span.Start : local is not VariableKoto { InitializerKoto: { } initializer } || !IsWithin(use, initializer);
+    }
+
+    // The Name of an Origin that `owner` declares as `name`: a slot of its schema, a header's of a nested signature, an associated Type's parameter; what a
+    // specialization or an override inherits is the original's (SPEC 8.13.2).
+    private (Koto At, SourceSpan Name)? DeclaredOriginName(Koto owner, string name)
+    {
+        if ((HeaderOf(owner) ?? (AssociatedHead(owner) as OriginApplicationKoto)?.OriginEntries) is { } entries && HeaderName(entries, name) is { } declared)
+        {
+            return (declared, declared.Span);
+        }
+
+        if (owner is FunctionKoto { InheritsContract: true } header)
+        {
+            return (header.IsOverride ? this.TryGetVirtualOverride(header, out var inherited) ? inherited.Slot.Original : null : this.GetSpecializationOriginal(header)) is { } original
+                ? this.DeclaredOriginName(original, name) : null;
+        }
+
+        return HirTables.Symbol(owner) is var symbol && OriginSlotOf(symbol, name) is >= 0 and var slot ? (owner, symbol!.Schema!.Origins[slot].Span) : null;
     }
 
     // What the inputs of a signature lend to a layer or slot that its result omits (InputLoan): Origin, null for none; Every, whether an input lends in

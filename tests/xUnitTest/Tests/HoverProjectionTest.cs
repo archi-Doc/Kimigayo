@@ -388,6 +388,18 @@ public sealed partial class HoverProjectionTest
             HoverRenderer.Render(info, false, HoverPlacement.Canonical).Body);
     }
 
+    // SPEC 6.3.6, 23.4.11: the base call that a constructor omits is written by no token, so the constructor's Name shows the constructor, and its first parameter
+    // itself (fail-before: nothing at the one or the other, since the omitted call's entry covered the signature).
+    [Fact]
+    public void AConstructorThatOmitsItsBaseCallShowsItself()
+    {
+        const string text = "open struct Root\n    public init() => ()\nstruct Twig : Root\n    public init(size: i32) => ()\nstruct Leaf : Root\n    public init() => ()\n";
+        var hover = Project(text);
+        var declaration = Assert.Single(At(hover, text.LastIndexOf("init", StringComparison.Ordinal)).Declarations);
+        Assert.Equal(("Leaf", "public init()"), (declaration.Owner, declaration.Header));
+        Assert.Equal("size: i32", At(hover, text.IndexOf("size", StringComparison.Ordinal)).Variable!.Declaration.Header);
+    }
+
     // SPEC 14.10.1, 13.6.5: the name of a condition's term is described as a `let` is, at the `as` that declares it and at its uses.
     [Theory]
     [InlineData("dog: ", "dog.age >", "dog: objref{pet}/Dog")]

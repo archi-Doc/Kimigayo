@@ -141,6 +141,161 @@ public partial class TypeIdentityTest
         ScalarEmissionTest.EmitFixture("TypeIdentityHandedRule_" + rule, program, "34\n");
     }
 
+    private const string HeldKind =
+        """
+        enum Either<T, U>
+            Left(T)
+            Right(U)
+        struct Box<T, U>
+            public let item: T
+            public let rest: Option<U>
+            public init(item: T)
+                self.item = item@move
+                self.rest = .None
+        func left<T, U>(x: T) -> Either<T, U> => .Left(x@move)
+        func lend<U>(x: ref/i32) -> Either<ref{x}/i32, U> => .Left(x)
+        func hand<T>(x: T, n: i32) -> T => x@move
+        func hand<T>(x: T, n: i64) -> Option<T> => .Some(x@move)
+        contract Kind
+            associate Part{origin s}
+            func count {origin s} (part: Self.Part{s}) -> i32
+        func size<P is Kind> {origin s} (part: P.(Kind).Part{s}, y: ref{s}/i32) -> i32 => P.count(part@move) + y@follow
+        func back<P is Kind> {origin s} (part: P.(Kind).Part{s}, y: ref{s}/i32) -> ref{s}/i32 => y
+
+        """;
+
+    // SPEC 15.3.6 Applications, 10.5.1 (PLAN G4268): an argument without a Type of its own stands for the part that the header states by what it holds: a literal, a Case, a pair, a list and each source of
+    // an `if` by their parts, a call that waits by what its own resolution gives there. Each VALID row was refused before, in the named call and in the function value; a number that dies before the part is
+    // the INVALID twin of each, and its record stands at the relation that fails.
+    [Theory]
+    [InlineData("i32", "5")]
+    [InlineData("i32", "2 + 3")]
+    [InlineData("Option<ref{r}/i32>", ".Some(r)")]
+    [InlineData("Option<ref{r}/i32>", ".None")]
+    [InlineData("Option<ref{r}/i32>", "if r@follow == 7 => .Some(r) else => .None")]
+    [InlineData("Option<ref{r}/i32>", ".Some(hand(r, 5))")]
+    [InlineData("(ref{r}/i32, i32)", "(r, 5)")]
+    [InlineData("(Option<ref{r}/i32>, i32)", "(.Some(r), 5)")]
+    [InlineData("Array<ref{r}/i32>", "[r, r]")]
+    [InlineData("(i32) -> i32", "func [] (n: i32) -> i32 => n + 5")]
+    [InlineData("Either<ref{r}/i32, i32>", "Either.Left(r)")]
+    [InlineData("Either<ref{r}/i32, i32>", "left(r)")]
+    [InlineData("Either<ref{r}/i32, i32>", "lend(r)")]
+    [InlineData("Box<ref{r}/i32, i32>", "Box.init(r)")]
+    [InlineData("ref{r}/i32", "hand(r, 5)")]
+    public void AnArgumentWithoutATypeStandsForAPartByWhatItHolds(string part, string argument)
+    {
+        foreach (var (form, call) in HeldCalls(argument))
+        {
+            var program = HeldKind + $"func open<P is Kind>(r: ref/i32, y: ref/i32) -> i32\n    P.(Kind).Part{{r}} is {part}\n";
+            CompilationTestHelper.AssertRecordsAtLines($"{form}: {part}, {argument}", program + "    y outlives r\n" + call + "public func main() => ()\n", string.Empty);
+            CompilationTestHelper.AssertRecordsAtLines($"{form}, dies first: {part}, {argument}", program + call + "public func main() => ()\n", "UnprovenOriginRelation_Kd: " + call.Split('\n')[^2].Trim());
+        }
+    }
+
+    // A number that lives longer than the stated part fits it; one of a life of which nothing is said does not, so nothing says what the callee's Origin is.
+    [Theory]
+    [InlineData("Option<ref{r}/i32>", ".Some(w)")]
+    [InlineData("Option<ref{r}/i32>", ".Some(hand(w, 5))")]
+    [InlineData("(ref{r}/i32, i32)", "(w, 5)")]
+    [InlineData("Array<ref{r}/i32>", "[r, w]")]
+    [InlineData("Either<ref{r}/i32, i32>", "Either.Left(w)")]
+    [InlineData("Either<ref{r}/i32, i32>", "left(w)")]
+    [InlineData("Either<ref{r}/i32, i32>", "lend(w)")]
+    [InlineData("Box<ref{r}/i32, i32>", "Box.init(w)")]
+    [InlineData("ref{r}/i32", "hand(w, 5)")]
+    public void WhatItHoldsFitsTheStatedPartOrSaysNothing(string part, string argument)
+    {
+        var program = HeldKind + $"func open<P is Kind>(r: ref/i32, w: ref/i32, y: ref/i32) -> i32\n    P.(Kind).Part{{r}} is {part}\n    y outlives r\n";
+        foreach (var (form, call) in HeldCalls(argument))
+        {
+            CompilationTestHelper.AssertRecordsAtLines($"{form}: {part}, {argument}", program + "    w outlives r\n" + call + "public func main() => ()\n", string.Empty);
+        }
+
+        CompilationTestHelper.AssertRecordsAtLines($"another life: {part}, {argument}", program + $"    return size<P>({argument}, y)\npublic func main() => ()\n", $"NoApplicableOverload_Kd: return size<P>({argument}, y)");
+    }
+
+    // Guard: a call that waits for its number may give back a part itself, at a life of which the header says nothing. The stated part is another one, and the number beside gives the Origin.
+    [Theory]
+    [InlineData("y", true)]
+    [InlineData("r", false)]
+    public void AWaitingCallMayBeAnotherPart(string number, bool holds)
+    {
+        foreach (var (form, call) in HeldCalls("hand(v@move, 5)", number))
+        {
+            CompilationTestHelper.AssertRecordsAtLines(
+                $"{form}: {number}",
+                HeldKind + $"func open<P is Kind>(r: ref/i32, y: ref/i32, v: P.(Kind).Part{{y}}) -> i32\n    P.(Kind).Part{{r}} is ref{{r}}/i32\n{call}public func main() => ()\n",
+                holds ? string.Empty : "UnprovenOriginRelation_Kd: " + call.Split('\n')[^2].Trim());
+        }
+    }
+
+    // SPEC 15.3.6 Applications: the stated parts are asked with what the argument holds as it stands first, as for one with a Type. The number fits the second part so and the first only by its value, so the
+    // callee's Origin is z (refused before); the same call does not give a number for x.
+    [Theory]
+    [InlineData("#", "hand(x, 5)")]
+    [InlineData("Option<#>", ".Some(x)")]
+    [InlineData("(#, i32)", "(x, 5)")]
+    public void WhatAnArgumentHoldsIsAskedAsItStandsFirst(string part, string argument)
+    {
+        foreach (var (life, record) in new[] { ("z", string.Empty), ("x", $"NoApplicableOverload_Kd: return back<P>({argument}, x)") })
+        {
+            var premises = $"    x outlives z\n    P.(Kind).Part{{x}} is {part.Replace("#", "i32")}\n    P.(Kind).Part{{z}} is {part.Replace("#", "ref{z}/i32")}\n";
+            CompilationTestHelper.AssertRecordsAtLines(
+                $"{life}: {part}, {argument}",
+                HeldKind + $"func open<P is Kind>(x: ref/i32, z: ref/i32) -> ref{{{life}}}/i32\n{premises}    return back<P>({argument}, x)\npublic func main() => ()\n",
+                record);
+        }
+    }
+
+    // SPEC 15.3.6 Applications (DECISIONS Q203): two stated parts that both take what the argument holds give the callee's Origin nothing, and nothing else decides it here. Guard: refused before too.
+    [Theory]
+    [InlineData("i32", "5")]
+    [InlineData("Option<ref{#}/i32>", ".Some(y)")]
+    public void TwoStatedPartsThatTakeWhatItHoldsSayNothing(string part, string argument)
+        => CompilationTestHelper.AssertRecordsAtLines(
+            argument,
+            HeldKind + $"func open<P is Kind>(r: ref/i32, y: ref/i32) -> i32\n    y outlives r\n    P.(Kind).Part{{r}} is {part.Replace("#", "r")}\n    P.(Kind).Part{{y}} is {part.Replace("#", "y")}\n    return P.count({argument})\npublic func main() => ()\n",
+            $"NoApplicableOverload_Kd: return P.count({argument})");
+
+    [Fact]
+    public void WhatAnArgumentHoldsIsReadAtRun()
+    {
+        var program = HeldKind +
+            """
+            struct Maybe
+                Self is Kind
+                associate Part{origin s} is Option<ref{s}/i32>
+                public func count(part: Option<ref/i32>) -> i32
+                    return match part
+                        .Some(let x) => x@follow
+                        .None => 1
+            struct Pick
+                Self is Kind
+                associate Part{origin s} is Either<ref{s}/i32, i32>
+                public func count(part: Either<ref/i32, i32>) -> i32
+                    return match part
+                        .Left(let x) => x@follow
+                        .Right(let n) => n
+            func some<P is Kind>(r: ref/i32, y: ref/i32) -> i32
+                P.(Kind).Part{r} is Option<ref{r}/i32>
+                y outlives r
+                let f = size<P>
+                return size<P>(.Some(r), y) + f(if y@follow == 30 => .Some(hand(r, 5)) else => .None, y) + f(.None, y)
+            func pick<P is Kind>(r: ref/i32, y: ref/i32) -> i32
+                P.(Kind).Part{r} is Either<ref{r}/i32, i32>
+                y outlives r
+                let f = size<P>
+                return size<P>(left(r), y) + f(lend(r), y) + f(Either.Left(r), y)
+            public func main()
+                let n = 7
+                let m = 30
+                Console.writeLine("\(some<Maybe>(n@ref, m@ref)) \(pick<Pick>(n@ref, m@ref))")
+
+            """;
+        ScalarEmissionTest.EmitFixture("TypeIdentityHeldParts", program, "105 111\n");
+    }
+
     private const string AtU = "    P.(Kind).Part{u} is ref{u}/i32\n";
 
     // SPEC 15.3.6, 15.6.4, 8.2.3 (PLAN G4439): a function value whose input is a part is called at the part that the header states, as a named function is: the call solves the callee's Origin, and the part has
@@ -352,4 +507,8 @@ public partial class TypeIdentityTest
             "public func main()\n    let n = 7\n    let m = 30\n    Console.writeLine(\"\\(open<Word>(Case<Word>.init(n@ref), m@ref, 2))\")\n";
         ScalarEmissionTest.EmitFixture("TypeIdentityStatedParts", program, "58\n");
     }
+
+    // The named call and the function value, which asks by a solve of its own.
+    private static (string Form, string Call)[] HeldCalls(string argument, string number = "y")
+        => [("named", $"    return size<P>({argument}, {number})\n"), ("value", $"    let f = size<P>\n    return f({argument}, {number})\n")];
 }

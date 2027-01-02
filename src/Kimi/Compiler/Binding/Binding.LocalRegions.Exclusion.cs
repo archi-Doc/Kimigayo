@@ -582,6 +582,7 @@ public sealed partial class Binding
 
     // SPEC 15.3.6 ("What is only checked"): whether one of the whole bounds recorded on `origin`, a region variable, present in the case whose borrows are
     // `borrows`, gives its candidate there less than it is (Giving), where the variable has one (HasCandidateBy): without one each bound stays as recorded.
+    // One that is a single vacant region, as it is named and as it is read, does not count (IsVacant; PLAN G4335). A meet always does: its row does not have what stands above a shorter one.
     private bool LeavesOut(BoundOrigin origin, BorrowPattern borrows)
     {
         borrows &= this.PairMask(origin);
@@ -596,7 +597,8 @@ public sealed partial class Binding
         foreach (var bound in this.HasCandidateBy(origin, false, borrows) ? this.TakenBounds(origin) : [])
         {
             var read = bound.Cases.In(borrows) ? this.ReadTarget(bound.Origin, this.RegionBody(origin), borrows) : null;
-            left = left || (read is not null && (this.OnlyRead(bound.Origin, this.RegionBody(origin), borrows) || !ReferenceEquals(this.Giving(read, origin.Body, borrows), read)));
+            left = left || (read is not null && (this.OnlyRead(bound.Origin, this.RegionBody(origin), borrows) || !ReferenceEquals(this.Giving(read, origin.Body, borrows), read)) &&
+                !(this.IsVacant(this.ResolveReceiver(this.CompletedOrigin(bound.Origin))) && this.IsVacant(read)));
         }
 
         if (this.reachVisits == visits && this.TableHolds() && this.tableAt == at)
@@ -606,6 +608,11 @@ public sealed partial class Binding
 
         return left;
     }
+
+    // SPEC 15.6.5: whether `origin` is one region whose own row has nothing above it, in whatever case: no bound (Parents, MeetParents), none that only checks it, and nothing that a body puts at it or at a
+    // meet that names it (Supplied: also for an operand that its call fixed, which RecordOperands passes over; what a Type only states of such a meet is not there, and no value comes by that).
+    private bool IsVacant(BoundOrigin origin)
+        => IsLocalRegion(origin) && this.Region(origin) is null or { Parents.Count: 0, MeetParents: null or { Count: 0 }, Supplied: null or { Count: 0 }, OnlyChecked: false };
 
     // SPEC 15.3.6, 15.4.4, 15.6.4: the entries that the value of `region` is the meet of, as what each gives it (KeepGiving), the one list for every value
     // reader: a published value's (LocalRegion.Published; RegionValueIn, PublishedValue, EveryCaseValue, PublishedEntries), else a call's region's sources

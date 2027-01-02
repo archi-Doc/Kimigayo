@@ -13,9 +13,12 @@ they do not change language guarantees or mark pending work as supported.
 - `HoverBuilder` (`src/Kimi/Checking/Hover`) builds detached own-source token indexes and reads Binding only through
   `SemanticQuery`. Headers, comment inputs and complete Type identities are shared within a projection. Structural
   identities form a DAG, avoiding expansion of repeated Type/Origin subgraphs.
+- `WrittenNames` owns which declaration a written Name means, for Hover and for the Compiler Server Protocol: a list of the bound text's
+  Names with their declarations' places, or why there is none. Hover's index shows what a Name's own syntax says and is silent at `base`,
+  groups, Cases, lengths, Origins, labels, captured variables and `storage`; `HoverBuilder.Ask` answers there too.
 - Copy reuses the existing judgment in the target's scope. Effect descriptions obtain provenance through existing
   availability checks; ordinary checks pass no collector and allocate no provenance list.
-- `HoverBuilder.Variables` indexes established local and ordinary parameter bindings, sharing descriptions by binding,
+- `HoverBuilder.Variables` indexes established local and ordinary parameter bindings at the places that `WrittenNames` gives, sharing descriptions by binding,
   complete Type and contextual Copy result. Callable uses add variable facts to the existing call contract/effect facts.
   Complete generic Types and Semantics/target pairs retain their declarations and constraints without a guessed owner/Core.
   `HoverExplanations` owns common Semantics and operation wording; operation descriptions are shared by parsed form.
@@ -25,6 +28,8 @@ they do not change language guarantees or mark pending work as supported.
   projection whose condition fails), it is shown as a Field's is.
 - Parser anchors distinguish the `@` token, operation name and explicit Type arguments, even when an operand fails Binding.
   Only established syntax selects a general operation description; it is independent of use-site legality.
+  A declaration's Name is anchored by `TokenReader.Declare`. An anchor says what its token is to its syntax (`HoverToken`); the index takes
+  the syntax's own.
 - Virtual declarations retain their original public contract; overrides additionally display their own header and comments.
   Calls distinguish a dynamic slot from the selected direct base implementation. Detached identities retain the bound
   declaring Type, base lookup and implementation, including virtual Function Items. Receiver and erasure details read

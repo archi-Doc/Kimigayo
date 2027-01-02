@@ -180,7 +180,7 @@ public sealed class HoverStateTest
         Assert.Equal(1, state.CachedCount);
         Assert.Null(state.Find(text, new(0, 0)).Body);
         Assert.Equal(2, state.CachedCount);
-        var limited = State(left with { Info = left.Info with { Effects = new string('x', HoverLimits.Output) } });
+        var limited = State(left with { Info = left.Info with { Bound = new(new string('x', HoverLimits.Output), "Requirement", "Reader.read", true, []) } });
         Assert.NotNull(limited.Find(text, new(0, 8)).Reason);
         Assert.Null(limited.Find(text, new(0, 8)).Reason);
         Assert.Equal(1, limited.CachedCount);

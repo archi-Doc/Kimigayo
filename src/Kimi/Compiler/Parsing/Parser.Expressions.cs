@@ -682,9 +682,11 @@ Nest:
                tokenKind != TokenKind.CloseParenthesis)
         {
             Koto last;
+            var labelSpan = default(SourceSpan);
             if (tokenKind.IsIdentifierOrContextualKeyword() &&
                 reader.PeekKind(1) == TokenKind.Colon)
             {
+                labelSpan = reader.CurrentTokenRange;
                 var label = reader.GetIdentifier(reader.CurrentToken);
                 reader.Advance(2);
 
@@ -713,6 +715,7 @@ Nest:
 
             last = ParseRequiredExpression(ref reader);
             arguments.Add(last);
+            reader.Hover(last, labelSpan, Compilation.HoverToken.Label);
 
 Separator:
 

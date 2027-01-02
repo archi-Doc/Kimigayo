@@ -77,7 +77,7 @@ public sealed partial class Binding
         {
             return HirTables.TypeOf(part) is { } type ? !this.IsBarePlace(part) && OwnerResult(type)
                 : IsAggregateArgument(part) || IsUnfittedLiteral(part) || this.IsWaitingCallable(part) ||
-                    (this.KindOf(part) is var kind and (PartKind.Call or PartKind.Case) && this.CheckedAt(part, kind, position, this.ConstraintScope(part)).OwnsResult == true);
+                    (this.KindOf(part) is var kind and (PartKind.Call or PartKind.Case) && this.CheckedAt(part, kind, position, this.ConstraintScope(part).SelectionView).OwnsResult == true);
         }
 
         var holds = false;
