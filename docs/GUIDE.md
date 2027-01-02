@@ -323,7 +323,7 @@ func averagesNumbers()
   Omitted captures are Copy-only; `[]` forbids captures. An explicit entry `x`, `x@move`, `x@ref` or `x@uniq`,
   optionally with `var`, initializes the environment binding as `let x = x` or `let x = x@op` would, so `x@ref`
   borrows the outer slot. Captures execute at creation. Named nested functions cannot capture.
-- Prefer generic callbacks: `callback: ref/F` with `F is Callable<(T) -> U>`; use `uniq/F` and
+- Prefer generic callbacks: `callback: ref/F` with `<F is Callable<(T) -> U>>`; use `uniq/F` and
   `Callable<uniq, (T) -> U>` for mutation, `F` and `Callable<owner, (T) -> U>` for consumption.
   Non-Copy consuming closures need `callback@move()`. Erased `(T) -> U` values are Non-Copy, Shared-callable,
   and require an Owned environment. See [§7.7](spec/07-functions-and-callable-values.md#77-function-expressions).

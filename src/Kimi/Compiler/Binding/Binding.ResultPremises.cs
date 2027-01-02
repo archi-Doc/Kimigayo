@@ -962,7 +962,7 @@ public sealed partial class Binding
             if (start == end && actuals[i] is { } actual)
             {
                 CollectEvidence(parameters.Components[i], actual);
-                this.CollectProjections(parameters.Components[i], parameters.Components[i], actual, ref waited, scope);
+                this.CollectProjections(parameters.Components[i], parameters.Components[i], actual, solution.Rows[i].Part, ref waited, scope);
             }
             else if (solution.Rows[i].Part.Node is { } root)
             {
@@ -978,7 +978,7 @@ public sealed partial class Binding
                     this.AdaptInput(part, FixedPattern.Of(this, pattern, solution.Fixed, default), this.ArgumentType(part, typed), scope, null, null, out var adapted, out _, out _, deferAcquisition: true))
                 {
                     CollectEvidence(pattern, adapted);
-                    this.CollectProjections(pattern, pattern, adapted, ref waited, scope);
+                    this.CollectProjections(pattern, pattern, adapted, part, ref waited, scope);
                 }
                 else if (this.childRows[j] is { Pattern: { } borrowed, Part: var temporary })
                 {

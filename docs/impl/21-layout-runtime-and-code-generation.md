@@ -363,8 +363,8 @@ The processor enters an interrupt through a gate of the interrupt descriptor tab
 
 | Function | Handler Contract | Vectors |
 | --- | --- | --- |
-| `entry<H>() -> usize`, `H is InterruptHandler` | `InterruptHandler` | those that push no error code |
-| `errorCodeEntry<H>() -> usize`, `H is ErrorCodeHandler` | `ErrorCodeHandler` | those that push one: 8, 10 to 14, 17, 21, 29 and 30 |
+| `entry<H is InterruptHandler>() -> usize` | `InterruptHandler` | those that push no error code |
+| `errorCodeEntry<H is ErrorCodeHandler>() -> usize` | `ErrorCodeHandler` | those that push one: 8, 10 to 14, 17, 21, 29 and 30 |
 
 A call returns the code address of the interrupt entry of `H` for that function: a function the compiler generates, one for each handler Type and variant, which the program writes into a gate ([`loadInterruptTable`](#2168-machine-instructions)). The entry calls `H.handle` with the frame the processor pushed and, for `errorCodeEntry`, the error code, and returns to the interrupted code with `iretq`. It preserves the interrupted code's general-purpose registers, saves no XMM register (soft float, [§21.6.1](#2161-target)), and realigns the stack to 16 bytes before any call. `H.handle` may be a function body or a `#LibraryImport` function ([§22.6](../spec/22-core-execution-and-foreign-functions.md#226-foreign-function-imports)): the entry calls either, and the rules below bind an import's code as they bind a body.
 

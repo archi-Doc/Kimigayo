@@ -418,13 +418,13 @@ Slice members take the handle by value; a result that states `{source}` has the 
 | Operation | Contract |
 | --- | --- |
 | `toArray(self: Self) -> Array<T>`, `T is Copy` | Copies each element once, in order, into new storage |
-| `tryGet<P>(self: Self, index: P) -> Option<ref{source}/T>`, `P is Position` | `None` unless `index` is an element position |
-| `trySlice<R>(self: Self, range: R) -> Option<Slice<T>{source}>`, `R is PositionRange` | `None` when `range` does not resolve |
-| `splitAt<P>(self: Self, index: P) -> (Slice<T>{source}, Slice<T>{source})`, `P is Position` | Resolves `index` once to `p`; `(s[..p], s[p..])` |
-| `trySplitAt<P>(self: Self, index: P) -> Option<(Slice<T>{source}, Slice<T>{source})>` | The same, or `None` |
+| `tryGet<P is Position>(self: Self, index: P) -> Option<ref{source}/T>` | `None` unless `index` is an element position |
+| `trySlice<R is PositionRange>(self: Self, range: R) -> Option<Slice<T>{source}>` | `None` when `range` does not resolve |
+| `splitAt<P is Position>(self: Self, index: P) -> (Slice<T>{source}, Slice<T>{source})` | Resolves `index` once to `p`; `(s[..p], s[p..])` |
+| `trySplitAt<P is Position>(self: Self, index: P) -> Option<(Slice<T>{source}, Slice<T>{source})>` | The same, or `None` |
 | `contains(self: Self, value: ref/T) -> bool`, `T is Equatable` | Whether an element equals `value` |
 | `firstIndex(self: Self, of: ref/T) -> Option<isize>`, `T is Equatable` | The first index whose element equals `of` |
-| `firstIndexWhere<F>(self: Self, predicate: F) -> Option<isize>`, `F is Callable<(ref/T) -> bool>` | The first index for which `predicate` returns `true` |
+| `firstIndexWhere<F is Callable<(ref/T) -> bool>>(self: Self, predicate: F) -> Option<isize>` | The first index for which `predicate` returns `true` |
 
 Searches visit elements in index order, stop at the first match and pass shared references. `tryGet` always returns a reference. Fixed arrays and Array provide `tryGet`, `trySlice`, `splitAt` and `trySplitAt` as on `x[..]`, with results `{self}`. Slice element Places are shared-only. `toArray` reads every element ([§4.3.4](#434-noinit)), allocates at most once and not when empty, and keeps the dependencies inside `T` but not the outer borrow.
 
@@ -478,7 +478,7 @@ values[0..3][0] = 40  // Error: range subscripting forms a shared view.
 
 ### 4.8.5. Disjoint exclusive element pairs
 
-`Array<E>` and `[N of E]` provide `tryGetPairUniq<P, Q>(self: uniq/Self ! first: P, second: Q) -> Option<(uniq{self}/E, uniq{self}/E)>` with `P is Position` and `Q is Position`. It returns `None` if either position is not an element position or both select the same logical element; otherwise exclusive references to the two elements in argument order, which never overlap. It is O(1), changes and allocates nothing, and calls no user code. Separately formed exclusive element borrows still need static non-overlap ([§15.6.2](15-ownership-and-lifetime-analysis.md#1562-place-overlap-and-conflicts)).
+`Array<E>` and `[N of E]` provide `tryGetPairUniq<P is Position, Q is Position>(self: uniq/Self ! first: P, second: Q) -> Option<(uniq{self}/E, uniq{self}/E)>`. It returns `None` if either position is not an element position or both select the same logical element; otherwise exclusive references to the two elements in argument order, which never overlap. It is O(1), changes and allocates nothing, and calls no user code. Separately formed exclusive element borrows still need static non-overlap ([§15.6.2](15-ownership-and-lifetime-analysis.md#1562-place-overlap-and-conflicts)).
 
 ```kimi
 var values: Array<i32> = [1, 2, 3]
@@ -539,9 +539,9 @@ Positions are passed by value and resolved once against the entry length ([§4.6
 | `truncate(length: isize)` / `clear()` | Destroy the elements from `length` on / all, in the order of [§4.9.7](#497-failure-and-destruction-order); a larger length changes nothing, a negative one Aborts |
 | `appendAll(other: Array<T>)` | Move all elements of `other` to the end |
 | `appendCopies(values: Slice<T>)`, `T is Copy` | Copy all elements to the end |
-| `removeAll<F>(matching: F)`, `F is Callable<(ref/T) -> bool>` | Call `matching` once per element in index order; remove matches, keep the others' order; destroys them in the order of [§4.9.7](#497-failure-and-destruction-order) |
+| `removeAll<F is Callable<(ref/T) -> bool>>(matching: F)` | Call `matching` once per element in index order; remove matches, keep the others' order; destroys them in the order of [§4.9.7](#497-failure-and-destruction-order) |
 | `reverse()` | Reverse the order |
-| `sort()`, `T is Comparable` / `sort<F>(by: F)`, `F is Callable<(ref/T, ref/T) -> i32>` | Nondecreasing order by `compare` / `by`; not stable; `by` returns a negative, zero or positive value for less, equal or greater |
+| `sort()`, `T is Comparable` / `sort<F is Callable<(ref/T, ref/T) -> i32>>(by: F)` | Nondecreasing order by `compare` / `by`; not stable; `by` returns a negative, zero or positive value for less, equal or greater |
 | `first`, `last: Option<ref{self}/T>` (shared receiver) | `None` when empty |
 | `tryGetUniq<P>(index: P) -> Option<uniq{self}/T>` | `None` unless an element position |
 
