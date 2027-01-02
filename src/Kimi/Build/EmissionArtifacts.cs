@@ -48,7 +48,6 @@ public static class EmissionArtifacts
                 destination = paths.Ir;
                 manifest = paths.Manifest;
                 outputDirectory = Path.GetDirectoryName(destination)!;
-                CheckLibraryInputs(settings, row);
                 Directory.CreateDirectory(outputDirectory);
                 var unique = Guid.NewGuid().ToString("N");
                 tempIr = destination + "." + unique + ".tmp";
@@ -154,24 +153,6 @@ public static class EmissionArtifacts
         return false;
     }
 
-    // Checks every configured library's input under the row's key, even when unused (SPEC 20.4), of the configuration preparation
-    // validated (no supply names a reserved library: NativeConfiguration).
-    private static void CheckLibraryInputs(ProjectFile settings, TargetProfile row)
-    {
-        if (settings.NativeLibraries.TryGetValue(row.Target, out var libraries))
-        {
-            foreach (var (_, library) in libraries)
-            {
-                CheckLibraryPath(library.Input, row);
-            }
-
-            foreach (var library in libraries.Packaged)
-            {
-                CheckLibraryPath(library.Input, row);
-            }
-        }
-    }
-
     // IMPL 20.4: the supplies of the module's required libraries (the generation result's, one per library) but the compiler's (a reserved
     // supply of the target profile, which needs no supply), sorted by Ordinal name. Only the root module's own self-targeted supplies connect yet: a logical name alone cannot identify another
     // module's requirement, and combined-module native records are not generated, so Binding makes a dependency module's import, but
@@ -200,15 +181,6 @@ public static class EmissionArtifacts
 
         result?.Sort(static (a, b) => string.CompareOrdinal(a.Name, b.Name));
         return result;
-    }
-
-    private static void CheckLibraryPath(string input, TargetProfile row)
-    {
-        CheckPath(input);
-        if (!Path.GetExtension(input).Equals(row.InputExtension, StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidDataException($"NativeLibraries inputs for {row.Target} must be {row.InputExtension} files.");
-        }
     }
 
     // The pair's input, when it has one, which its build's record names (IMPL 20.3.1), relative to the output directory as the manifest's

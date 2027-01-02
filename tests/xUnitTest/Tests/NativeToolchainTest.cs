@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -646,6 +647,83 @@ public sealed class NativeToolchainTest : IDisposable
         }
     }
 
+    // PLAN G4390: a project in a folder whose name holds a '%'. LLVM names the temporary file of an output by a model in which it fills each
+    // '%' with a digit, those of the folder's name too, so LLD looked for a folder that is not there and every row failed at its link. COFF
+    // from a source build and from build --Manifest, and ELF. The executable, alone beside its record, has the access rights that it
+    // inherits from its folder and no other, and nothing of the link stays in the system's temporary folder.
+    [Theory]
+    [InlineData("build")]
+    [InlineData("manifest")]
+    [InlineData("ELF")]
+    [SupportedOSPlatform("windows")]
+    public async Task AFolderNamedWithAPercentSignIsBuiltIn(string how)
+    {
+        Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
+        var folder = Directory.CreateDirectory(Path.Combine(this.directory, "100% done")).FullName;
+        ArtifactPaths paths;
+        if (how == "ELF")
+        {
+            paths = LinuxPair.Publish(TargetProfile.Linux, folder, "::Kimi.Console.writeLine(\"Hello\")", "O2");
+            await LinuxPair.Build(paths);
+        }
+        else
+        {
+            var name = "A" + Guid.NewGuid().ToString("N");
+            File.WriteAllText(Path.Combine(folder, name + ".kimi"), "::Kimi.Console.writeLine(\"Hello\")");
+            var project = this.Load(Path.Combine(folder, name + ".kimi"));
+            paths = ArtifactPaths.Create(project, TargetProfile.Windows);
+            if (how == "manifest")
+            {
+                Assert.True(await project.Generate(TestContext.Current.CancellationToken), this.console.Text);
+                await NativeToolchain.BuildManifest(paths.Manifest, (_, _) => { }, TestContext.Current.CancellationToken);
+            }
+            else
+            {
+                Assert.True(await project.Build(TestContext.Current.CancellationToken), this.console.Text);
+            }
+
+            Assert.Equal(0, await project.Run(TestContext.Current.CancellationToken));
+            Assert.Empty(Directory.GetFiles(Path.GetTempPath(), name + "*"));
+        }
+
+        using var record = JsonDocument.Parse(File.ReadAllText(paths.Record));
+        Assert.Equal("linked", record.RootElement.GetProperty("status").GetString());
+        Assert.Equal(ArtifactFiles.Hash(paths.Executable), record.RootElement.GetProperty("executableSha256").GetString());
+        Assert.Empty(new FileInfo(paths.Executable).GetAccessControl().GetAccessRules(includeExplicit: true, includeInherited: false, typeof(SecurityIdentifier)));
+    }
+
+    // PLAN G4390: such a folder alone asks for the system's temporary folder, which a build makes where it is missing; a build into another
+    // folder, also of a file with a '%' in its name, neither writes there nor needs it. The variable that names that folder is the
+    // process's, so the child BuildsWithoutATemporaryFolder builds under it.
+    [Fact]
+    public async Task OnlyAFolderNamedWithAPercentSignAsksForTheTemporaryFolder()
+    {
+        Assert.SkipUnless(Repository.NativeBuilds, Repository.NoNativeBuilds);
+        await FreshProcess.RunExplicit(typeof(NativeToolchainTest), nameof(NativeToolchainTest.BuildsWithoutATemporaryFolder));
+    }
+
+    // OnlyAFolderNamedWithAPercentSignAsksForTheTemporaryFolder's child.
+    [Fact(Explicit = true)]
+    public async Task BuildsWithoutATemporaryFolder()
+    {
+        var temporary = Path.Combine(this.directory, "temporary");
+        Environment.SetEnvironmentVariable("TMP", temporary);
+        Assert.Equal(temporary, Path.TrimEndingDirectorySeparator(Path.GetTempPath()));
+        await Build(Path.Combine("plain", "Hello.kimi"));
+        await Build(Path.Combine("plain", "100%.kimi"));
+        Assert.False(Directory.Exists(temporary));
+        await Build(Path.Combine("100% done", "Hello.kimi"));
+        Assert.Empty(Directory.GetFileSystemEntries(temporary));
+
+        async Task Build(string file)
+        {
+            var path = Path.Combine(this.directory, file);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, "::Kimi.Console.writeLine(\"Hello\")");
+            Assert.True(await this.Load(file).Build(TestContext.Current.CancellationToken), this.console.Text);
+        }
+    }
+
     // PLAN G983 (form J): a build record that is not the JSON its reader expects (a field missing or of another kind, or not an object)
     // records no successful build of this executable, so the run is refused with that reason (IMPL 20.3.2), never a JSON accessor's
     // failure printed as the toolchain's.
@@ -677,6 +755,34 @@ public sealed class NativeToolchainTest : IDisposable
         var error = await Assert.ThrowsAsync<Win32Exception>(() => NativeToolchain.RunExecutable(executable, this.directory, TestContext.Current.CancellationToken));
         Assert.StartsWith("Cannot start x.exe: CreateProcessW failed: ", error.Message);
         Assert.DoesNotContain(Path.GetFileName(this.directory), error.Message);
+    }
+
+    // A program of which a DLL is missing ends at once with 0xC0000135, whatever error mode Kimi was given: with the mode 0 the system showed a dialog first, behind which a test stood until its
+    // limit. The mode is a process's, so Kimi is the apphost's "run" probe (TestProcessRecoveryTest.ProcessProbe), which takes its own away; the program is a copy of it that asks for another DLL.
+    [Fact]
+    public async Task AProgramOfWhichADllIsMissingEndsAtOnce()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "JobProcess runs on Windows.");
+        var apphost = Path.ChangeExtension(typeof(NativeToolchainTest).Assembly.Location, ".exe");
+        var image = File.ReadAllBytes(apphost);
+        "SHELLno.dll"u8.CopyTo(image.AsSpan(image.AsSpan().IndexOf("SHELL32.dll"u8)));
+        var program = Path.Combine(this.directory, "x.exe");
+        File.WriteAllBytes(program, image);
+        var start = new ProcessStartInfo(apphost) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = this.directory, RedirectStandardError = true };
+        start.Environment["KIMI_TEST_PROCESS_PROBE"] = "run";
+        start.Environment["KIMI_TEST_PROCESS_ACTION"] = "no error mode";
+        start.Environment["KIMI_TEST_PROCESS_EXECUTABLE"] = program;
+        using var kimi = Process.Start(start)!;
+        try
+        {
+            await kimi.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(LspTestClient.Patience, TestContext.Current.CancellationToken);
+            Assert.Equal(unchecked((int)0xC0000135), kimi.ExitCode);
+            Assert.Equal($"The program did not start: Windows did not find a DLL that it needs (0xC0000135). Windows looks beside the executable, in the working directory {this.directory} and in PATH.{Environment.NewLine}", await kimi.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken));
+        }
+        finally
+        {
+            kimi.Kill(); // Its program ends with its job, and the dialog with the program.
+        }
     }
 
     // PLAN G1188: run's program and every descendant end with the run. Kimi is a child process, the test apphost's "run" probe
@@ -876,9 +982,9 @@ public sealed class NativeToolchainTest : IDisposable
         Action release = action == "release" ? held.Dispose : cancellation.Cancel;
         this.console.LineAction = ("Waiting for another build: " + lockPath, release);
         project.ProjectFile.Optimization = build == "O0" ? "O0" : "O2";
-        var built = build == "manifest"
+        var built = (build == "manifest"
             ? NativeToolchain.BuildManifest(paths.Manifest, (_, message) => this.console.WriteLine(message), cancellation.Token)
-            : project.Build(cancellation.Token);
+            : project.Build(cancellation.Token)).WaitAsync(TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken); // Without its waiting line no one ends the wait.
         if (action == "cancel")
         {
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => built);

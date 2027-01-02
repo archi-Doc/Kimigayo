@@ -3963,6 +3963,14 @@ public func main()
 - **Cause:** Binding, `CollectProjections` asks the stated applications with the argument as it stands first and as 10.2 hands it over only where none takes that; the order keeps dev's answer, SPEC has no such order.
 - **Why it is not fixed:** the Types of one associated Type differ in their Origins alone, so hardly a Type meets both premises and no line says what the function does. The chosen application is only an equality, and the fit is judged again after it; the reviewer's 100 programs and ours found no harm. To ask the handed argument alone refuses `q1950/s/p/never-first2-v`, `q1950/rv2/p/pairsem-v` and `q1852/p2w/differcountr-v`, which dev accepts.
 
+## UC330 A temporary folder with a `%` in its path, and the project's folder with one too
+
+- **Program:** any Application, built in `100% done` with `TMP=C:\t%mp`.
+- **Right by SPEC:** valid; `kimi build` should write the executable.
+- **Today:** LLD's error, which names the path in the temporary folder; no executable (Q-1992; before it, every build into a folder with a `%` failed).
+- **Cause:** LLVM fills each `%` of an output's path with a digit when it names its temporary file; `NativeToolchain.Build.Link` goes round that through the temporary folder, which has the same fault here.
+- **Why it is not fixed:** nobody can say in a line why both folders have a `%`: a temporary folder gets one from a variable that was never expanded. With a `%` in one of the two alone the build is right. No harm: the build fails and says where.
+
 ## UC331 A Type slot whose requirement has a hundred parts, each naming what the one before supplies
 
 - **Program:** one step is `contract C<i><K>` with `associate I<i>` and the part `C<i><T.I<i-1>>`; the first part is `C0<i32>`:

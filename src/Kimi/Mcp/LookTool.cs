@@ -4,11 +4,12 @@ using System.Text.Json;
 using Kimi.Checking;
 using Kimi.Csp;
 using Kimi.Diagnostics;
+using Kimi.Testing;
 
 namespace Kimi.Mcp;
 
-/// <summary>The tool <c>look</c>: shows what a project, a source or a declaration has, and its text, as it is written on one state of the files. It checks nothing and decides
-/// nothing about the language: the core reads and finds.</summary>
+/// <summary>The tool <c>look</c>: shows what a project, a source or a declaration has, and its text, as it is written on one state of the files, and which tests the check of it
+/// found. It decides nothing about the language: the core reads, finds and checks.</summary>
 /// <param name="client">What the client's tools remember.</param>
 internal sealed class LookTool(ClientStates client)
 {
@@ -16,7 +17,7 @@ internal sealed class LookTool(ClientStates client)
 
     private const int LongestWhole = 18_000; // Of a section with those inside it, which then fits one answer with what stands around it.
 
-    private const int MostEntries = AnswerPage.Maximum / 30; // Of an outline in one answer: no entry is shorter in the data.
+    private const int MostEntries = AnswerPage.Maximum / 30; // Of an outline or of the tests in one answer: no entry is shorter in the data.
 
     private const int MostGaps = 10; // That an outline names.
 
@@ -27,12 +28,13 @@ internal sealed class LookTool(ClientStates client)
     /// <summary>Gets the JSON that describes the tool.</summary>
     public static string Description { get; } = $$"""
         {"name":"{{Name}}","title":"See what a Kimigayo project declares, and its text","description":{{McpProtocol.Json(
-            "Shows what the sources of a Kimigayo project declare, and their text, in code with errors too: on the files as they are on the disk now, or with \"at\" in a state that an answer of look or try showed. Reads only and checks nothing: whether the code is valid, try says.\n" +
+            "Shows what the sources of a Kimigayo project declare, and their text, in code with errors too: on the files as they are on the disk now, or with \"at\" in a state that an answer of look or try showed. Reads only and, but for the list of tests, checks nothing: whether the code is valid, try says.\n" +
             "Without \"place\" it lists the sources, each with its outermost declarations. With one it lists what a document, a group, a struct, an enum or a contract declares, and shows the text of any other declaration. \"want\":\"outline\" gives the comment, the signature and the Constraints of that one alone, and \"want\":\"text\" the text of any place. \"name\" finds the declarations whose Name contains a text, at every level, and counts those of the library and the dependencies: so ask where something is.\n" +
             "{\"place\":{\"module\":\"Kimi\"}} lists what the library offers your code; a dependency's name in place of Kimi lists what that does. Array.append as declaration finds the library's.\n" +
             "A declaration is shown as it is written: its lines, its comment, its signature and, deeper below, the lines of its body that belong to its contract, such as Constraints. Before that stand: " +
             "private, where it writes no access word; document-local, a function at the root, which only the root functions and statements of its own document can call; under ..., the condition without which it is not there; EXCLUDED, where #if or #switch leaves it out for this target and Debug setting.\n" +
             "The name behind \"declaration\" means this declaration alone. Send it as place, {\"place\":{\"declaration\":\"Shop.Order.total\"}}, or, of the project's own, as the place of an edit of try. Where no name does, quote its text.\n" +
+            "{\"want\":\"tests\"} lists the project's tests by their full names, each with its line, as the check of them finds them; nothing is built or run. Run takes such a name, or a part of it, as \"filter\".\n" +
             "How Kimigayo itself is written: {\"want\":\"guide\"} lists the sections of its guide and of its specification, SPEC; {\"want\":\"guide\",\"section\":\"7.5\"} gives one. That needs no project.\n" +
             "Not told yet: what a fixed array [N of T] has, what a type has from its Contracts and its base, and who uses a declaration.\n" +
             "An answer has at most 20,000 characters; one that is cut gives the request for its rest, which is of the same state whatever has changed since. look and try have the same states: each takes a number that the other showed.")}},"inputSchema":{{TryTool.Schema("input", Name)}},"outputSchema":{{TryTool.Schema("output", Name)}},"annotations":{"readOnlyHint":true,"openWorldHint":false} }
@@ -45,7 +47,7 @@ internal sealed class LookTool(ClientStates client)
     /// <exception cref="OperationCanceledException">The call was cancelled.</exception>
     public (string Text, string Json, bool Failed, Action? Sent) Call(JsonElement arguments, CancellationToken stop)
     {
-        var (number, sent) = (default(int?), default(Action));
+        var (number, sent, editor) = (default(int?), default(Action), default(EditorView));
         try
         {
             var asked = LookArguments.Read(arguments);
@@ -56,13 +58,13 @@ internal sealed class LookTool(ClientStates client)
             }
 
             var (project, now) = (client.Select(asked.Project, asked.At, stop), asked.At is null);
-            var state = now ? client.StateOf(client.Read(project), project) : client.Find(asked.At!, "at", project);
+            (var state, editor) = now ? client.Read(project, stop) : (client.Find(asked.At!, "at", project), null);
             var (target, debug) = (ClientStates.Target(asked.Target, project, state.Snapshot), asked.Debug == true);
             var kept = client.With([], state);
             sent = () => client.Keep(kept, state, now, [], number!.Value);
             var answer = new LookAnswer
             {
-                State = ClientStates.Describe(state, kept.Held, now, null),
+                State = ClientStates.Describe(state, kept.Held, editor, null),
                 Project = SourceIdentity.Spelling(project.Input.Value),
                 Target = target.Length == 0 ? null : target,
                 Debug = debug,
@@ -72,7 +74,7 @@ internal sealed class LookTool(ClientStates client)
 
             // The request names all that it rests on, so the one that goes on is answered alike: the whole is not kept, but formed anew from the state.
             asked = asked with { Project = answer.Project, Target = answer.Target, Debug = debug, At = answer.State.Number };
-            (answer, asked) = Look(answer, asked, project.Session.Written(state.Snapshot, target, debug, stop), state, stop);
+            (answer, asked) = asked.Want == LookArguments.Tests ? (Tests(answer, asked, state, stop), asked) : Look(answer, asked, project.Session.Written(state.Snapshot, target, debug, stop), state, stop);
             number = client.Number();
             var (text, json) = AnswerPage.Cut(answer with { Answer = number.Value }, asked, out var named);
             return (text, json, false, () => client.Keep(kept, state, now, named.Select(static x => x.File), number.Value));
@@ -80,7 +82,8 @@ internal sealed class LookTool(ClientStates client)
         catch (TryException ex)
         {
             // A failure that names the state is remembered as an answer is, since the client goes on from that; it tells of no change.
-            var failure = sent is null || ex.Failure is { Place: null, Next: null } ? ex.Failure : ex.Failure with { Answer = number ??= client.Number() };
+            var failure = ex.Failure with { Editor = editor };
+            failure = sent is null || failure is { Place: null, Next: null } ? failure : failure with { Answer = number ??= client.Number() };
             var (text, json) = AnswerPage.Cut(failure, Words);
             return (text, json, true, failure.Answer is null ? null : sent);
         }
@@ -95,6 +98,32 @@ internal sealed class LookTool(ClientStates client)
 
         static SectionItem Item(GuideSection x) => new(x.Name, x.Heading, x.Inside.Count == 0 ? null : x.Inside.Count);
     }
+
+    // The tests that the check of the Test unit found, as many from the first one on as can have room; or what that check says, which then knows none.
+    private static LookAnswer Tests(LookAnswer answer, LookArguments asked, HeldState state, CancellationToken stop)
+    {
+        var (session, target) = (state.Project.Session, answer.Target ?? string.Empty);
+        var check = TryAnswer.Create(session.CheckUnits(state.Snapshot, target, CheckMode.Test, answer.Debug, stop), answer.State.Number, state.Project.Input, null, null, null);
+        answer = answer with { Checked = true, Unit = check.Units[0] };
+        if (!check.Accepted)
+        {
+            return answer with { Diagnostics = check.Diagnostics };
+        }
+
+        var all = session.Check(state.Snapshot, target, CheckMode.Test, answer.Debug, stop).Output.Tests!; // The result that stands.
+        var choice = TestChoice.Of(asked.Name);
+        var (taken, first, others) = (Array.FindAll(all, choice.Takes), FirstOf(asked, AnswerPlace.Tests), check.NotChecked!.Items!.Where(static x => x.What is UncheckedKind.Target or UncheckedKind.Debug).ToArray());
+        return answer with
+        {
+            NotChecked = others is [] ? null : AnswerList<NotCheckedItem>.Of(others),
+            Name = asked.Name,
+            Searched = asked.Name is null ? null : all.Length,
+            Tests = new(taken.Length, [.. taken.Skip(first - 1).Take(MostEntries).Select(x => new TestItem(x.Name, x.File, x.Line, all.Count(new TestChoice(null, x.Name).Takes) == 1 ? null : x.CaseId))], first == 1 ? null : first),
+        };
+    }
+
+    // The number of the entry at which the request begins in a list.
+    private static int FirstOf(LookArguments asked, int list) => asked.Start is { } start && AnswerPlace.Read(start) is var from && from?.List == list ? from.Value.Item : 1;
 
     // What the request asks for: the answer with it, and the request with its place and its want as they were understood.
     private static (LookAnswer Answer, LookArguments Asked) Look(LookAnswer answer, LookArguments asked, WrittenProject written, HeldState state, CancellationToken stop)
@@ -134,7 +163,7 @@ internal sealed class LookTool(ClientStates client)
         // As many entries from the first one on as can have room.
         var outline = new Outline(place, asked.DetailOf, asked.Name);
         var gaps = place.Document is null && asked.Name is null && place.Module.Name is null ? [] : DeclarationPlaces.GapsOf(place.In); // In the outline of the project each source says it.
-        var first = asked.Start is { } start && AnswerPlace.Read(start) is { List: AnswerPlace.Outline } from ? from.Item : 1;
+        var first = FirstOf(asked, AnswerPlace.Outline);
         var entries = Enumerable.Range(first - 1, Math.Clamp(outline.Count - first + 1, 0, MostEntries)).Select(x => outline[x]);
         answer = answer with
         {

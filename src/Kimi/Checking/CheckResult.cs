@@ -1,6 +1,7 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
 using Kimi.Diagnostics;
+using Kimi.Testing;
 
 namespace Kimi.Checking;
 
@@ -71,6 +72,9 @@ public sealed record CheckOutput(CheckOutcome Outcome, bool Accepted, TestPresen
     /// <summary>Gets a value indicating whether a Condition named the unit's Debug setting (<see cref="Compiler.Compilation.ReadsDebug"/>), so that the
     /// unit with the other setting may select other source; null where the check parsed nothing or is not Completed.</summary>
     internal bool? ReadsDebug { get; init; }
+
+    /// <summary>Gets the tests of an accepted Test unit, in the order of a listing; null for any other unit. They are plain data and hold no compilation.</summary>
+    internal TestCase[]? Tests { get; init; }
 
     /// <summary>Creates the output of a check that an input or its configuration blocked before the check entry ran (SPEC 23.2.2).</summary>
     /// <param name="location">The input it concerns, such as the project file, or the default value for none.</param>

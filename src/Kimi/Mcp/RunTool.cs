@@ -1,22 +1,15 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
+using System.Text.Json;
+using Kimi.Checking;
 using Kimi.Csp;
+using Kimi.Diagnostics;
 using Kimi.Execution;
+using static System.FormattableString;
 
-#pragma warning disable SA1402 // The tool, what it is asked and what its answer is made of are one unit.
+#pragma warning disable SA1402 // The tool and what its answer is made of are one unit.
 
 namespace Kimi.Mcp;
-
-/// <summary>What a request asks of the runs.</summary>
-/// <param name="Project">The project, or null for what is selected.</param>
-/// <param name="At">The number of the state that is run, or null for the files as they are.</param>
-/// <param name="Target">The target, or null for the default one.</param>
-/// <param name="Debug">The <c>Debug</c> setting.</param>
-/// <param name="Choice">The cases.</param>
-/// <param name="Again">The number of the run whose result is not enough, or null.</param>
-/// <param name="Number">The number of the run that is asked about; null for a request that begins one.</param>
-/// <param name="Stop">Whether that run is to stop.</param>
-internal sealed record RunArguments(string? Project = null, string? At = null, string? Target = null, bool Debug = false, TestChoice Choice = default, string? Again = null, string? Number = null, bool Stop = false);
 
 /// <summary>What a turn found of the state that its request is about. It is the request's own, also where an earlier run answers.</summary>
 /// <param name="State">The state.</param>
@@ -25,12 +18,13 @@ internal sealed record RunArguments(string? Project = null, string? At = null, s
 /// <param name="Released">What is held no longer.</param>
 internal sealed record RunHead(CheckedState State, DateTimeOffset At, (string File, bool Was, bool Is)[]? Changed, StateName[] Released);
 
-/// <summary>What an answer on a run is made of. It shows no number of its own: an answer that came out before it may be still on its way, and who has read this one has not
+/// <summary>How a run stands as an answer on it is formed. That shows no number of its own: an answer that came out before it may be still on its way, and who has read this one has not
 /// read that.</summary>
 /// <param name="Run">The run that answers, which may have been there before; null where this server does not know the number that the request names.</param>
+/// <param name="Own">The request's own, or the one that it names.</param>
 /// <param name="Head">The request's own part; null where it names a run, and as long as nothing was read for it.</param>
-/// <param name="TellsChanges">Whether the answer says what changed on the disk, also where that is nothing. Else the next answer on the files does.</param>
-internal sealed record RunAnswer(RunExecution? Run, RunHead? Head, bool TellsChanges);
+/// <param name="TellsChanges">Whether the answer says what changed on the disk, also where that is nothing. Else the one that read the files behind it does.</param>
+internal sealed record RunStanding(RunExecution? Run, RunExecution? Own, RunHead? Head, bool TellsChanges);
 
 /// <summary>Runs a project's tests beside the requests (settled design 2.4). The worker takes a run as far as its IR, in its turn; the host goes on with it; and each request has
 /// a waiter, which answers at the run's end or after half a minute, with what there is then. A request that names a run needs nothing of the worker.</summary>
@@ -39,29 +33,94 @@ internal sealed record RunAnswer(RunExecution? Run, RunHead? Head, bool TellsCha
 /// <param name="clock">Begins the time that a request waits, for tests; null for half a minute.</param>
 internal sealed class RunTool(ClientStates client, Executions executions, Func<Task>? clock = null)
 {
+    public const string Name = "run";
+
     private static readonly TimeSpan Longest = TimeSpan.FromSeconds(30);
+
+    /// <summary>Gets the JSON that describes the tool.</summary>
+    public static string Description { get; } = $$"""
+        {"name":"{{Name}}","title":"Build and run the tests of a Kimigayo project","description":{{McpProtocol.Json(
+            "Builds and runs the tests of a Kimigayo project, on the files as they are on the disk now or, with \"at\", on a candidate of try that is in no file yet. " +
+            "This starts the project's code with the user's own rights and without a sandbox; one permission covers building and running, and files that the code writes are not managed.\n" +
+            "For a candidate send the request that the answer of try on it hands out, with a \"filter\" if you like: \"documents\" tells the person who allows it what the candidate changes. \"filter\" takes the tests whose full name contains a text; look with {\"want\":\"tests\"} lists them.\n" +
+            "The first line gives the verdict and four counts: tests in all, selected, ended by themselves, passed. Each one that did not pass follows with its place, source line, message, the end of its output and, where two numbers, bool or char are compared, both values. Other values are not shown: write them into the message, as in message: \"\\(name)\".\n" +
+            "An answer comes after 30 seconds at the latest. RUNNING means that the run goes on: ask by its number in \"execution\" until it has ended, or end it with \"stop\". Cancelling a call does not stop a run that has begun.\n" +
+            Invariant($"A request that was answered before is not run again as long as its result is kept, the last {Executions.MaximumEnded} of a project: the earlier result is given and says so. Where something besides the sources has changed, such as a data file, run anew with \"again\". Runs in one project folder go one after another. A test has 30 seconds unless the project file says otherwise: Test={{Timeout=\"2m\"}}."))}},"inputSchema":{{TryTool.Schema("input", Name)}},"outputSchema":{{TryTool.Schema("output", Name)}},"annotations":{"readOnlyHint":false,"destructiveHint":true,"idempotentHint":false,"openWorldHint":true} }
+        """;
+
+    private static readonly FailureWords Refused = new("Nothing was run.", "Send a state's \"project\" with its number as \"at\", or leave out \"at\" and \"documents\" to run the files as they are now.", "NOT RUN, ");
+
+    private static readonly FailureWords NotShown = new("The run stands as it is.", string.Empty, "NOT SHOWN, "); // Of a request about a run, which may have stopped it.
+
+    /// <summary>Takes a call as it is read. Arguments that are wrong, and a number that is not known, are answered at once.</summary>
+    /// <param name="arguments">The arguments, an object or nothing.</param>
+    /// <param name="request">Is cancelled with the call (<see cref="Read"/>).</param>
+    /// <param name="envelope">Gives the JSON of a result, from both forms of the answer and whether it is a failure.</param>
+    /// <param name="admit">Is asked at the beginning of the turn, and throws the protocol's refusal; null for none.</param>
+    /// <returns>The late answer.</returns>
+    public LateAnswer Call(JsonElement arguments, CancellationToken request, Func<string, string, bool, string> envelope, Action? admit = null)
+    {
+        try
+        {
+            var asked = RunArguments.Read(arguments);
+            return this.Read(asked, request, x => Words(x, asked), admit);
+        }
+        catch (TryException ex)
+        {
+            return new(null, Task.CompletedTask, () => Failed(ex.Failure, null));
+        }
+
+        // A failure tells of no file that changed.
+        (string Json, IEnumerable<string>? Named) Words(RunStanding answer, RunArguments asked)
+        {
+            if (answer.Run is { End: { IsCompleted: true, Result.Fault: McpException refusal } })
+            {
+                throw refusal;
+            }
+
+            try
+            {
+                var whole = RunAnswer.Of(answer.Run is null ? throw this.Unknown(asked) : answer, asked);
+                var (text, json) = AnswerPage.Cut(whole, asked, out var named);
+                return (envelope(text, json, false), named.Select(static x => x.File));
+            }
+            catch (TryException ex)
+            {
+                return (Failed(ex.Failure with { Released = answer.Head?.Released is { Length: > 0 } gone ? gone : null }, answer.Run), null);
+            }
+        }
+
+        // A run that was refused never ran, whoever asks for it by its number.
+        string Failed(TryFailure failure, RunExecution? run)
+        {
+            var about = failure.Failure != TryFailureKind.OutcomeUnknown && run is not { End: { IsCompleted: true, Result.Fault: TryException } } && arguments.ValueKind == JsonValueKind.Object && arguments.TryGetProperty("execution", out _);
+            var (text, json) = AnswerPage.Cut(failure, about || failure.Failure == TryFailureKind.TooLarge ? NotShown : Refused);
+            return envelope(text, json, true);
+        }
+    }
 
     /// <summary>Takes a request as it is read.</summary>
     /// <param name="asked">What it asks.</param>
     /// <param name="request">Is cancelled with it: a run that has not had its turn then never begins, and any other goes on.</param>
-    /// <param name="words">Gives the JSON of an answer and the changed files that it names, as it names them.</param>
+    /// <param name="words">Gives the JSON of an answer and the changed files that it names, as it names them; null where it says nothing of them.</param>
+    /// <param name="admit">Is asked at the beginning of the turn: what it throws ends the run; null for none.</param>
     /// <returns>The late answer.</returns>
-    public LateAnswer Read(RunArguments asked, CancellationToken request, Func<RunAnswer, (string Json, IEnumerable<string> Named)> words)
+    public LateAnswer Read(RunArguments asked, CancellationToken request, Func<RunStanding, (string Json, IEnumerable<string>? Named)> words, Action? admit = null)
     {
         var again = asked.Again is null ? null : executions.CountOf(asked.Again);
-        var execution = asked.Number is not null ? executions.Find(asked.Number) : asked.Again is null || again is not null ? executions.Open(request) : null;
+        var execution = asked.Execution is not null ? executions.Find(asked.Execution) : asked.Again is null || again is not null ? executions.Open(request) : null;
         if (execution is null)
         {
-            return new(null, Task.CompletedTask, () => words(new(null, null, false)).Json);
+            return new(null, Task.CompletedTask, () => words(new(null, null, null, false)).Json);
         }
 
-        if (asked.Stop)
+        if (asked.Stop == true)
         {
             executions.Stop(execution);
         }
 
         var found = default(Found); // By its turn, which its own waiter reads alone.
-        return new(asked.Number is null ? Turn : null, Task.WhenAny(execution.End, clock?.Invoke() ?? Task.Delay(Longest, CancellationToken.None)), Form);
+        return new(asked.Execution is null ? Turn : null, Task.WhenAny(execution.End, clock?.Invoke() ?? Task.Delay(Longest, CancellationToken.None)), Form);
 
         // Whatever it meets ends the run: who waits for that has nothing else but the clock.
         void Turn()
@@ -73,6 +132,7 @@ internal sealed class RunTool(ClientStates client, Executions executions, Func<T
 
             try
             {
+                admit?.Invoke();
                 this.Begin(asked, again, execution, x => Volatile.Write(ref found, x));
             }
             catch (OperationCanceledException) when (execution.Stop.IsCancellationRequested)
@@ -92,8 +152,8 @@ internal sealed class RunTool(ClientStates client, Executions executions, Func<T
             {
                 var turn = Volatile.Read(ref found);
                 var tells = turn is not null && turn.Reading == client.Readings;
-                var (json, named) = words(new(executions.ActualOf(execution), turn?.Head, tells));
-                if (tells)
+                var (json, named) = words(new(executions.ActualOf(execution), execution, turn?.Head, tells));
+                if (tells && named is not null)
                 {
                     client.Tell(turn!.State, true, named, client.Number());
                 }
@@ -103,30 +163,83 @@ internal sealed class RunTool(ClientStates client, Executions executions, Func<T
         }
     }
 
-    // The turn: the state is held and told of before it is asked who answers, for an earlier result ends the wait at once; behind that nothing of the client is touched, since the
-    // waiter may tell.
-    private void Begin(RunArguments asked, int? again, RunExecution execution, Action<Found> tell)
+    // Who is asked to allow the call sees each document that the program has otherwise (DECISIONS Q189): only the files as they are now need no list.
+    private static void Require(RunArguments asked, RunSubject subject, string folder)
     {
-        client.Settle();
-        var (stop, at, now) = (execution.Stop.Token, DateTimeOffset.UtcNow, asked.At is null); // The time is before the reading: what was changed before it is in the state.
-        var project = client.Select(asked.Project, asked.At, stop);
-        var state = now ? client.StateOf(client.Read(project), project) : client.Find(asked.At!, "at", project);
-        var target = ClientStates.Target(asked.Target, project, state.Snapshot);
-        Array.ForEach([.. client.Behind(state)], x => x.Runs.Add(execution));
-        var kept = client.With([], state);
-        var head = new RunHead(ClientStates.Describe(state, kept.Held, now, null), at, now ? client.Known.ChangedIn(state.Snapshot) : null, kept.Held.Names(kept.Released));
-        client.Hold(kept, state, now);
-        tell(new(head, state, now ? client.Readings : null));
-        if (!executions.Ask(execution, new(new(project.Input, state.Id, target, asked.Debug, asked.Choice), now, at), again))
+        var candidate = subject.Candidate;
+        var (left, wrong) = ApplyDocuments.Compare(asked.Documents ?? [], Array.ConvertAll(subject.Documents, x => TryAnswer.Name(x.Value, folder)), folder);
+        if (left is [] && wrong is [])
         {
             return;
         }
 
+        var it = left.Length == 1 ? "it" : "them";
+        var message = string.Join(' ', new[]
+        {
+            left is [] ? null : $"{(candidate ? "Candidate" : "State")} {subject.Number} has {AnswerText.Few(left)} otherwise than the files had {it}{(candidate ? string.Empty : " when they were last read")}, and \"documents\" leaves {it} out.",
+            wrong is [] ? null : $"\"documents\" names {AnswerText.Few(Array.ConvertAll(wrong, static x => DiagnosticText.Bound(x).Text))}, which {(candidate ? "candidate" : "state")} {subject.Number} does not have otherwise.",
+        }.OfType<string>());
+        throw TryException.Refuse(RefusalReason.OtherDocuments, "documents", message, x => x with { Next = RunArguments.Of(subject.Question, subject.Number, subject.Documents) with { Again = asked.Again, Detail = asked.Detail } });
+    }
+
+    private TryException Unknown(RunArguments asked)
+    {
+        var (number, argument) = asked.Execution is { } one ? (one, "execution") : (asked.Again!, "again");
+        return new(new(
+            TryFailureKind.OutcomeUnknown,
+            $"{(executions.CountOf(number) is null ? $"{number} is no run of this server, whose runs begin with {executions.Server}" : $"{number} was let go: of each project the {Executions.MaximumEnded} runs that ended last are kept")}. What became of it is not known here. To run the tests anew send {{\"kind\":\"test\"}} with the project or the state that you mean.",
+            null,
+            argument));
+    }
+
+    private void Begin(RunArguments asked, int? again, RunExecution execution, Action<Found> tell)
+    {
+        client.Settle();
+        var (stop, at) = (execution.Stop.Token, DateTimeOffset.UtcNow); // The time is before the reading: what was changed before it is in the state.
+        var project = client.Select(asked.Project, asked.At, stop);
+        var (state, editor) = asked.At is null ? client.Read(project, stop) : (client.Find(asked.At, "at", project), null);
+        try
+        {
+            this.Begin(asked, again, execution, tell, project, state, editor, at);
+        }
+        catch (TryException ex) when (editor is not null)
+        {
+            throw new TryException(ex.Failure with { Editor = editor }); // What is missed may stand in an editor.
+        }
+    }
+
+    // The turn: the state is held and told of before it is asked who answers, for an earlier result ends the wait at once; behind that nothing of the client is touched, since the
+    // waiter may tell.
+    private void Begin(RunArguments asked, int? again, RunExecution execution, Action<Found> tell, OpenedProject project, HeldState state, EditorView? editor, DateTimeOffset at)
+    {
+        var (stop, now) = (execution.Stop.Token, asked.At is null);
+        var (target, debug) = (ClientStates.Target(asked.Target, project, state.Snapshot), asked.Debug == true);
+        Array.ForEach([.. client.Behind(state)], x => x.Runs.Add(execution));
+        var kept = client.With([], state);
+        var head = new RunHead(ClientStates.Describe(state, kept.Held, editor, null), at, now ? client.Known.ChangedIn(state.Snapshot) : null, kept.Held.Names(kept.Released));
+        client.Hold(kept, state, now);
+        tell(new(head, state, now ? client.Readings : null));
+        var documents = now ? [] : client.DocumentsOf(state, kept.Held, null);
+        var subject = new RunSubject(new(project.Input, state.Id, target, debug, asked.Choice), now, project.Lineage.IsCandidate(state.Id), at, head.State.Number, documents);
+        if (!executions.Ask(execution, subject, again))
+        {
+            return;
+        }
+
+        Require(asked, subject, Path.GetDirectoryName(project.Input.Value)!);
+
         if (execution.Program is not { IsWhole: true } program)
         {
-            (var preparation, execution.Check) = project.Session.PrepareRun(state.Snapshot, target, asked.Debug, asked.Choice, executions.Host, stop);
+            execution.MadeFor = null; // Somebody cleared the folder of the program that was made before.
+            (var preparation, execution.Check) = project.Session.PrepareRun(state.Snapshot, target, debug, asked.Choice, executions.Host, stop);
+            if (preparation.End == PreparationEnd.NoHost)
+            {
+                throw new TryException(new(TryFailureKind.UnsupportedCapability, $"This machine does not run the programs of the target {target}{(ExecutionHost.Target is { } own ? $"; it runs those of {own}" : string.Empty)}.", null, "target"));
+            }
+
             if (preparation.Program is not { } made)
             {
+                execution.Catalog = preparation.Catalog;
                 executions.Close(execution, new(preparation));
                 return;
             }
@@ -134,7 +247,7 @@ internal sealed class RunTool(ClientStates client, Executions executions, Func<T
             program = made;
         }
 
-        executions.Begin(execution, program);
+        executions.Begin(execution, program, new CaseReader(state.Snapshot, execution.Check!.Document.Units[0], program.Settings.Timeout).Read);
     }
 
     // Reading: the client's count behind this turn's reading of the disk; null where it read nothing.

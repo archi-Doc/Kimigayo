@@ -16,7 +16,8 @@ namespace Kimi.Mcp;
 /// <param name="State">The state.</param>
 /// <param name="Changes">The changes that made it, where this request did.</param>
 /// <param name="Repaired">The repairs among its edits.</param>
-internal sealed record AskedState(HeldState State, ChangeSet? Changes, List<RepairItem> Repaired);
+/// <param name="Documents">Its documents (<see cref="ClientStates.DocumentsOf"/>).</param>
+internal sealed record AskedState(HeldState State, ChangeSet? Changes, List<RepairItem> Repaired, SourceIdentity[] Documents);
 
 /// <summary>
 /// The tool <c>try</c>: checks a project on the files as they are now, or as an earlier answer showed them, and says what it found, what it did not
@@ -37,7 +38,7 @@ internal sealed class TryTool(ClientStates client)
             "The answer gives the verdict, what was not checked, each diagnostic with its place and source line, and a state number. " +
             "Send that number as \"base\" to check the same files again with another target, mode or debug setting, whatever changed since. " +
             "With \"base\" and \"edits\" it checks edits before they are written: they are made in memory, no file is changed, and the answer shows the edited lines and the number of the candidate, which you can edit further. " +
-            "The answer on a candidate ends with the request by which `apply` writes it to the files. " +
+            "The answer on a candidate ends with the requests by which `run` runs its tests, where it is accepted, and `apply` writes it to the files. " +
             "An edit takes the place of a text that you quote or, without a quotation, of a declaration that you name, such as Type.init, or of a part of it. " +
             "A repair that a diagnostic offers is such an edit: send the text that the answer gives with it. " +
             "Alternatives can be sent in one call: each proposal is checked by itself. " +
@@ -53,22 +54,24 @@ internal sealed class TryTool(ClientStates client)
     /// <exception cref="OperationCanceledException">The call was cancelled.</exception>
     public (string Text, string Json, bool Failed, Action? Sent) Call(JsonElement arguments, CancellationToken stop)
     {
+        var editor = default(EditorView);
         try
         {
             var asked = TryArguments.Read(arguments);
             var project = client.Select(asked.Project, asked.Base, stop);
             var session = project.Session;
             var from = asked.Base is null ? null : client.Find(asked.Base, "base", project);
-            var basis = from ?? client.StateOf(client.Read(project), project);
+            (var basis, editor) = from is null ? client.Read(project, stop) : (from, null);
             var compared = asked.From is { } other ? client.Find(other, "from", project) : asked.Edits is null ? null : basis;
 
             // Edits change no project file, so a candidate has the targets of its base.
             var key = (Target: ClientStates.Target(asked.Target, project, basis.Snapshot), asked.Mode, Debug: asked.Debug == true, From: compared?.Id);
-            var (states, now) = (asked.Edits is { } edits ? this.Prepare(edits, basis, key.Target, key.Debug, stop) : [new(basis, null, [])], from is null);
+            var (states, now) = (asked.Edits is { } edits ? this.Prepare(edits, basis, key.Target, key.Debug, stop) : [new(basis, null, [], [])], from is null);
 
             // A state that the request names is asked for, too: a candidate does not release its own base.
             HeldState[] made = asked.Edits is null ? [] : [.. states.Select(static x => x.State)];
             var (after, released) = client.With(made, basis, [.. compared is null ? Array.Empty<HeldState>() : [compared], .. (asked.Edits ?? []).SelectMany(static x => x).Where(static x => x.As is not null).Select(x => client.Find(x.As!, "as", project))]);
+            states = states.ConvertAll(x => x with { Documents = client.DocumentsOf(x.State, after, x.Changes is null ? null : basis) }); // Once, since it looks at the disk: what is handed out is what is remembered.
 
             var (below, earlier) = ((ProjectsBelow?)null, (CheckUnitResult[]?)null);
             var wholes = states.ConvertAll(Whole);
@@ -79,7 +82,7 @@ internal sealed class TryTool(ClientStates client)
             var (text, json) = answers is [var one] ? AnswerPage.Cut(one, asked with { Base = one.State.Number }, out named) : AnswerPage.Cut(ProposalsAnswer.Of([.. answers], asked));
             return (text, json, false, () =>
             {
-                client.Keep((after, released), basis, now, named.Select(static x => x.File), answer, made);
+                client.Keep((after, released), basis, now, named.Select(static x => x.File), answer, [.. states.Where(static x => x.Changes is not null).Select(static x => (x.State, x.Documents))]);
                 foreach (var (state, whole) in states.Zip(answers))
                 {
                     state.State.Begun[key] = whole;
@@ -113,12 +116,16 @@ internal sealed class TryTool(ClientStates client)
             TryAnswer Answer(AskedState x, TryAnswer whole)
             {
                 var (state, number) = (x.State, after.Number(project, x.State.Id));
-                var described = ClientStates.Describe(state, after, now, x.Changes is null ? null : basis);
-                var (request, none) = described is { Candidate: true, Now: false } ? client.Request(state, after, answer, x.Changes is null ? null : basis, null).For(number) : default;
+                var described = ClientStates.Describe(state, after, editor, x.Changes is null ? null : basis);
+                var (edited, offered) = (x.Changes is null ? null : basis, described is { Candidate: true, Now: false });
+                var (request, none) = offered ? client.Request(state, after, answer, edited, null).For(number) : default;
+                var (run, noRun) = offered && whole.Accepted && whole.Tests != TestPresence.No && session.Runs(state.Snapshot, key.Target) ? client.RunRequest(state, after, x.Documents, key.Target, key.Debug) : default;
                 return whole with
                 {
                     Answer = answer,
                     State = described,
+                    Run = run,
+                    NoRun = noRun,
                     Apply = request,
                     NoApply = none,
                     Released = released.Length == 0 ? null : after.Names(released),
@@ -131,7 +138,7 @@ internal sealed class TryTool(ClientStates client)
         }
         catch (TryException ex)
         {
-            var (text, json) = AnswerPage.Cut(ex.Failure, Words);
+            var (text, json) = AnswerPage.Cut(ex.Failure with { Editor = editor }, Words);
             return (text, json, true, null);
         }
     }
@@ -173,7 +180,7 @@ internal sealed class TryTool(ClientStates client)
             if (candidate is not null)
             {
                 var state = client.StateOf(candidate, from.Project);
-                made.Add(new(made.Find(x => x.State.Id == state.Id)?.State ?? state, changes, repaired));
+                made.Add(new(made.Find(x => x.State.Id == state.Id)?.State ?? state, changes, repaired, []));
             }
         }
 

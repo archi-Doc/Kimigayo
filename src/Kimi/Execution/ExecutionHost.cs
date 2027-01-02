@@ -19,11 +19,6 @@ using Kimi.Testing;
 
 namespace Kimi.Execution;
 
-/// <summary>Which cases run (IMPL 20.6.2); the default chooses every one.</summary>
-/// <param name="CaseId">The one CaseId to choose, or null.</param>
-/// <param name="Filter">A part of the full name, where no CaseId is given, or null.</param>
-internal readonly record struct TestChoice(string? CaseId, string? Filter);
-
 /// <summary>How a preparation ended: this host does not run the target's executables, and nothing was checked; the check did not accept the unit; the choice
 /// names no case, and nothing was generated; the accepted unit has no IR; the server has no folder; or the program can be run.</summary>
 internal enum PreparationEnd : byte
@@ -104,6 +99,9 @@ internal class ExecutionHost(string root) : IDisposable
         : this(Path.Combine(Path.GetTempPath(), "kimi-csp"))
     {
     }
+
+    /// <summary>Gets the target whose executables this host runs; null for none.</summary>
+    internal static string? Target => TargetProfile.Host?.Target;
 
     /// <summary>Deletes the server's folder. Every run has ended.</summary>
     public virtual void Dispose() => Interlocked.Exchange(ref this.folder, null)?.Dispose();
@@ -221,5 +219,5 @@ internal class ExecutionHost(string root) : IDisposable
     }
 
     private static TestOutcome[] Chosen(TestCatalog catalog, TestChoice choice)
-        => [.. TestRun.Choose(catalog, choice.CaseId, choice.Filter).Where(static x => x.Selected)];
+        => [.. TestRun.Choose(catalog, choice).Where(static x => x.Selected)];
 }

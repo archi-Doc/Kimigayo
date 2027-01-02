@@ -3,6 +3,7 @@
 using Kimi.Checking;
 using Kimi.Compiler.Helper;
 using Kimi.Execution;
+using Kimi.Testing;
 
 #pragma warning disable SA1402 // A session and its results are one vocabulary.
 
@@ -17,7 +18,8 @@ namespace Kimi.Csp;
 internal sealed record CheckedUnit(string Target, CheckMode Mode, bool Debug, CheckOutput Output, IReadOnlyDictionary<InputKey, InputState?> Inputs);
 
 /// <summary>What a check of a Snapshot did not look at: a configured target, the Product or the Test unit, the other <c>Debug</c> setting, a project that
-/// names this one as a dependency, and what only a build or a run shows.</summary>
+/// names this one as a dependency, and what only a build or a run shows. The last three a run of tests leaves out: tests that were not chosen, files besides the state, and what
+/// else a program can depend on.</summary>
 internal enum UncheckedKind : byte
 {
     Target,
@@ -25,6 +27,9 @@ internal enum UncheckedKind : byte
     Debug,
     Project,
     Execution,
+    Tests,
+    OtherFiles,
+    Surroundings,
 }
 
 /// <summary>One thing that a check did not look at.</summary>
@@ -83,7 +88,21 @@ internal sealed class Session(SourceIdentity input)
     /// <summary>Gets a value indicating whether the input is a project file, which other projects can name, and not a lone <c>.kimi</c>.</summary>
     public bool IsProjectFile => !input.Value.EndsWith(Constants.KimiExtension, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Gets the state of the files that was read last; null before the first reading.</summary>
+    public Snapshot? Current => this.current;
+
     private IEnumerable<Snapshot> Kept => this.current is null ? this.held : this.held.Append(this.current);
+
+    /// <summary>Tells whether a document stands on the disk now as a state has it. Nothing is taken in, so Current stays (settled design 3.5), and who writes the file meanwhile is not hindered.</summary>
+    /// <param name="file">The document.</param>
+    /// <param name="state">Its state; null where the state does not speak of it.</param>
+    /// <returns>Whether it surely does.</returns>
+    public static bool Stands(SourceIdentity file, InputState? state)
+    {
+        var standing = DiskReader.Open(file.Value, static x => new FileStream(x, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), out var opened);
+        opened?.Dispose();
+        return standing.SameDocument(state);
+    }
 
     /// <summary>Reads every input anew from the disk and makes that state Current.</summary>
     /// <returns>Current: the kept Snapshot with these inputs, or a new one, in which an unchanged input keeps the state of the last Current.</returns>
@@ -138,15 +157,17 @@ internal sealed class Session(SourceIdentity input)
     }
 
     /// <summary>Brings the documents that differ between two states from the one to the other on the disk (settled design 6.4): all of them, or none where one stands
-    /// otherwise than in the first state or than the client knew it, may not be written, or is in use. Then the disk is read again. Nothing else of this server writes a source.</summary>
+    /// otherwise than in the first state or than the client knew it, may not be written, or is in use, or where the one who is asked last
+    /// is against it. Then the disk is read again. Nothing else of this server writes a source.</summary>
     /// <param name="from">The state from which the candidate was made.</param>
     /// <param name="candidate">The state that the documents are to have.</param>
     /// <param name="known">Gives the state in which the client last knew a document; null for none.</param>
     /// <param name="writer">Makes the writer of a document, for tests; null for the disk's.</param>
     /// <param name="cancellationToken">Cancels it until the first document is written; from there on the call goes on to its end and throws nothing.</param>
+    /// <param name="last">Is asked last before the first one is written (<see cref="ApplyPlan.Write"/>).</param>
     /// <returns>What became of each document, and the state read last, which is Current.</returns>
     /// <exception cref="OperationCanceledException">It was cancelled; nothing is written.</exception>
-    public Application Apply(Snapshot from, Snapshot candidate, Func<SourceIdentity, InputState?> known, Func<string, InputState, InputState, DiskWriter>? writer, CancellationToken cancellationToken)
+    public Application Apply(Snapshot from, Snapshot candidate, Func<SourceIdentity, InputState?> known, Func<string, InputState, InputState, DiskWriter>? writer, CancellationToken cancellationToken, Action<AppliedDocument[]>? last = null)
     {
         var standing = this.Take();
         var plan = ApplyPlan.Decide(from, candidate, standing.StateOf, known);
@@ -155,7 +176,7 @@ internal sealed class Session(SourceIdentity input)
             return new(plan.Documents, false, standing);
         }
 
-        var begun = plan.Write(writer, cancellationToken);
+        var begun = plan.Write(writer, last, cancellationToken);
         try
         {
             standing = this.Take();
@@ -252,6 +273,12 @@ internal sealed class Session(SourceIdentity input)
         this.Record(unit);
         return unit;
     }
+
+    /// <summary>Tells whether this machine runs the programs of a target, without a check.</summary>
+    /// <param name="snapshot">The Snapshot of the project.</param>
+    /// <param name="target">The target.</param>
+    /// <returns>Whether it does; not where the project does not load.</returns>
+    public bool Runs(Snapshot snapshot, string target) => this.Load(target, new(snapshot.Read), out var project) is null && ExecutionHost.Runs(project!, target);
 
     /// <summary>Checks the test unit of a target on a Snapshot, as <see cref="Check"/> does, and makes a program of it, which the host runs anywhere.</summary>
     /// <param name="snapshot">The Snapshot of the project.</param>
