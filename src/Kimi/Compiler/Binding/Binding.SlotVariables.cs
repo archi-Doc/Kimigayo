@@ -269,7 +269,7 @@ public sealed partial class Binding
     // stays the call's region (15.3.6).
     private BoundOrigin SlotValue(BoundOrigin origin, OriginInference inference, ReadOnlySpan<BoundOrigin> slotValues)
     {
-        if (inference.SolvesSlotVariable(origin))
+        if (inference.SolvesSlotVariable(origin) || inference.SolvesDeclaringSlot(origin))
         {
             return slotValues[SlotVariableIndex(origin, slotValues)] ?? origin;
         }

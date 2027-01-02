@@ -665,13 +665,13 @@ public sealed partial class Binding
     // rests on its cause (RestSelection), and it never reselects.
     private bool CheckDefaulted(ref CallEvaluation evaluation, int winner, SlotSolution solution, Span<BoundArgumentOperation> operations)
     {
-        var trial = evaluation.Evaluated[winner]; // A local copy: the row takes back only State and Unsolved.
+        var trial = evaluation.Evaluated[winner]; // A local copy: the row takes back only State, Unsolved and DeclaringType.
         this.failedCause = null; // The channel is clear before the re-run's proof, so a cause it holds after it is that proof's (ICheckCause).
         this.TryCandidate(solution, evaluation.Expected, operations, ref trial);
         var state = AsSelected(trial.State, trial.ConstraintFailure, evaluation.Evaluated[winner].State);
         if (state is CandidateApplicability.Applicable or CandidateApplicability.Waiting)
         {
-            (evaluation.Evaluated[winner].State, evaluation.Evaluated[winner].Unsolved) = (state, trial.Unsolved);
+            (evaluation.Evaluated[winner].State, evaluation.Evaluated[winner].Unsolved, evaluation.Evaluated[winner].DeclaringType) = (state, trial.Unsolved, trial.DeclaringType);
             return true;
         }
 

@@ -99,8 +99,6 @@ public sealed class MirAnalysisTest
             let r = x@ref
             x = 2
             inspect(r)
-        func widen<T> {origin q} (e: ref{q}/i32, o: ref{q}/T) -> ref{q}/T => o
-        specialize func widen<i32>(e: ref{q}/i32, o: ref{q}/i32) -> ref{q}/i32 => e
         struct Tally
             public var n: i32 = 0
             public init() => ()
@@ -793,7 +791,6 @@ public sealed class MirAnalysisTest
                 "Ownership.PossiblyMovedUse MovedPlace_Kd r moved",
                 "Ownership.PossiblyMovedUse MovedPlace_Kd var box = Box.init(make()) layer",
                 "Ownership.ReassignedLet ReassignedLet_Kd resource = make() twice",
-                "Ownership.SpecializationBound IncompatibleContractImplementation_Kd e widen",
                 "Ownership.StaticMovePathRequired StaticMovePathRequired_Kd values[i] runtime", "Ownership.UninitializedUse UninitializedPlace_Kd n unset",
                 "Ownership.VirtualEffectBound UnsatisfiedEffectBound_Kd override func read(self: objref/Self) -> i32 -",
             ],

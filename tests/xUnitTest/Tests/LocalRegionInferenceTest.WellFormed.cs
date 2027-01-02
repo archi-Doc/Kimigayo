@@ -267,10 +267,9 @@ public partial class LocalRegionInferenceTest
         { "owned-let-of-raw", "struct Node<K>\n    public var key: i32\n    public var value: K\nunsafe func key<K> {origin o} (p: raw/Node<K>) -> ref{o}/i32\n    unsafe\n        let n = (*p)@ref\n        return n.key@ref\n", string.Empty },
 
         // holder-of-raw, valid (o757 ruling 8, S; O-757 (A), SPEC 15.3.2, 15.3.3): W's Field condition is W's formation, assumed of get's written
-        // result `W<s/T>{o}` in its body; the A2 formation twins (a2-let-i, a2-arg-i, a2-fld-i) stay rejected. Refused as on dev until
-        // a construction's slot has a value per Semantics case (JoinOwnerBounds joins the pair's o, stored only in s's borrow cases, into the
-        // one value every case reads; M's design-j item 4, open for F): the record is dev's.
-        { "holder-of-raw", "public struct W<T> {origin a}\n    public let v: ref{a}/T\n    public init(v: ref{a}/T) => self.v = v@move\nunsafe func get<s/T> {origin o} (p: raw/(s/T)) -> W<s/T>{o}\n    unsafe\n        let w = W.init((*p)@ref)\n        return w@move\n", "UnprovenOriginRelation_Kd: return w@move" },
+        // result `W<s/T>{o}` in its body; the A2 formation twins (a2-let-i, a2-arg-i, a2-fld-i) stay rejected. The pair's o, stored only in s's borrow
+        // cases, bounds the construction's slot in those alone.
+        { "holder-of-raw", "public struct W<T> {origin a}\n    public let v: ref{a}/T\n    public init(v: ref{a}/T) => self.v = v@move\nunsafe func get<s/T> {origin o} (p: raw/(s/T)) -> W<s/T>{o}\n    unsafe\n        let w = W.init((*p)@ref)\n        return w@move\n", string.Empty },
     };
 
     [Theory]

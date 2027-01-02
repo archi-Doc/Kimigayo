@@ -196,9 +196,10 @@ public sealed partial class Binding
 
     // Whether ExtractOriginPremises reads `node`, reached from its child `previous`: an associated requirement or application (R4), a
     // conformance or an associated specification (AddConformancePremises), a signature (R2, R3; a computed or requirement Property's header
-    // reads its getter's) or a declaration whose clauses it reads (R1).
+    // reads its getter's) or a declaration whose clauses it reads (R1). A walk that starts at a specialization's Type argument starts outside the signature that this one writes (JudgedAt).
     private static bool PremiseFrame(Koto node, Koto? previous)
-        => node is FunctionKoto or FunctionTypeKoto or PropertyAccessorKoto or DeclarationContainerKoto || AssociatedHead(node) is OriginApplicationKoto ||
+        => node is FunctionKoto or PropertyAccessorKoto or DeclarationContainerKoto || AssociatedHead(node) is OriginApplicationKoto ||
+            (node is FunctionTypeKoto && (previous is not null || !ReferenceEquals(SpecializationArgument(node), node))) ||
             (node is IsKoto clause && ConformingDeclaration(clause) is not null) || HeaderGetter(node, previous) is not null;
 
     // The signature whose premises a request at `node` has: the innermost function (an anonymous one included), Function Type or
@@ -215,8 +216,13 @@ public sealed partial class Binding
 
     // Where a relation at `use` is judged: there, but for one at a written Function Type or a literal, which is its inputs' (ClauseObligationPart)
     // or its creation's (RelateCarriedAnchors): where that one stands, outside the premises that its own inputs and bindings give (SPEC 15.6.1);
-    // and one in a nested signature's input (OutsideInputs).
-    private static Koto JudgedAt(Koto use) => use is FunctionTypeKoto or FunctionKoto { IsAnonymous: true } ? use.Parent! : OutsideInputs(use);
+    // and one in a nested signature's input (OutsideInputs). Where that is a specialization, the relation is its header's, at the Type argument: what starts at the function asks for the
+    // body or for a parameter, which have premises that the header has not (SPEC 8.13.2; ExtractOriginPremises).
+    private static Koto JudgedAt(Koto use)
+    {
+        var at = use is FunctionTypeKoto or FunctionKoto { IsAnonymous: true } ? use.Parent! : OutsideInputs(use);
+        return at is FunctionKoto { IsSpecialization: true } ? SpecializationArgument(use) ?? at : at;
+    }
 
     // Where `row` is judged: its use so read, but for a condition on a per-call Origin of a nested signature around the use, which must follow from the inputs
     // of the signature that quantifies the Origin (SPEC 15.3.4, 15.6.1): at the input that omits it or its Name in the header, the innermost such one.
@@ -231,7 +237,7 @@ public sealed partial class Binding
         {
             for (var i = 0; i < AtomCount(end); i++)
             {
-                if (AtomAt(end, i) is { Kind: OriginKind.Input, Binder: { } signature } atom && IsWithin(use, signature) && !IsWithin(at, signature))
+                if (AtomAt(end, i) is { Kind: OriginKind.Input, Binder: { } signature } atom && IsWithin(use, signature) && (ReferenceEquals(at, signature) || !IsWithin(at, signature)))
                 {
                     at = atom.InputIndex < 0 ? atom.Occurrence! : InputType(signature, atom.InputIndex)!;
                 }
@@ -1252,7 +1258,9 @@ public sealed partial class Binding
             this.AddConformancePremises(environment, node);
             this.AddAssociatedRequirementPremises(environment, node);
             var signature = node is FunctionKoto or FunctionTypeKoto or PropertyAccessorKoto ? node : HeaderGetter(node, previous);
-            if (signature is not null)
+            var header = signature is FunctionKoto specialized && this.specializations.TryGetValue(specialized, out var entry) ? entry : null;
+            // What the header of a specialization owes is judged at a Type argument (JudgedAt), to which its own Types give nothing (SPEC 8.13.2).
+            if (signature is not null && (header is null || previous is null || !IsSpecializationArgument((FunctionKoto)signature, previous)))
             {
                 // A Function Type quantifies well-formed inputs just as a declaration does. Their intrinsic
                 // relations are assumptions only while checking that signature, never in the enclosing body.
@@ -1278,6 +1286,11 @@ public sealed partial class Binding
                 {
                     this.AddDefinitionResultPremises(environment, result);
                 }
+            }
+
+            if (header is not null)
+            {
+                this.AddHeaderPremises(environment, header); // Last: a Type is entered once, and what the header has proven of its own Types stands in the body.
             }
 
             // Only declaration contracts are assumptions: the use's own struct or enum D adds its formation once published, in every frame of
@@ -1308,6 +1321,41 @@ public sealed partial class Binding
         environment.Premised = environment.Instance is null && from is not null ? environment.Comparison.Scope ?? this.ConstraintScope(from) : null;
         this.Assume(environment, environment.Comparison);
         this.AddProjectionPremises(environment);
+    }
+
+    // SPEC 8.13.2 (DECISIONS Q135): the premises of a specialization, at its Type arguments, where its header proves what the conformances need that it uses (OweConditions), and in its body: beside the
+    // clauses that it inherits, the well-formedness of its arguments and what the definition of its original assumes of its own signature and of the Types that its Constraints name (WhereType), read with
+    // these arguments before their projections are resolved (Restated), but for what a conformance that such a Type is formed by needs. Each call of the original proves these and counts them (AddClausePremises).
+    private void AddHeaderPremises(OriginPremiseEnvironment environment, Specialization header)
+    {
+        var original = header.Original.Declaration;
+        foreach (var argument in header.Arguments)
+        {
+            Add(argument); // Closed: no slot of the original stands in it.
+        }
+
+        for (var i = 0; i < InputCount(original); i++)
+        {
+            Add(this.BoundInputType(original, i));
+        }
+
+        Add(AssumedResult(original));
+        if (this.scopes.GetValueOrDefault(original)?.Constraints is { } clauses)
+        {
+            foreach (var fact in clauses.DirectFacts)
+            {
+                Add(WhereType(fact) is { } named ? clauses.Stated(named) : null);
+            }
+        }
+
+        // A layer over a projection takes its Semantics from what that one resolves to (SelectorBinding), so a Type that has one is left out.
+        void Add(BoundType? written)
+        {
+            if (written is { LayersProjection: false } && this.Substitute(written, Restated(header)) is { } type)
+            {
+                this.AddTypePremises(environment, type, OriginPremiseRule.Input, OriginPremiseRules.Of(OriginPremiseRule.Evidence));
+            }
+        }
     }
 
     // R5, SPEC 15.6.1, 15.6.5, a request's alone (BeginRequest): the well-formedness of a borrow of a complete local Place, the body's
@@ -1638,9 +1686,9 @@ public sealed partial class Binding
     // `rule`, each Type entered once per environment and instance; a Type slot's item names no Origin the graph holds. A nested Function
     // Type adds none: its inputs' well-formedness is that signature's premise, proven at each call (RequireInputPremises; DECISIONS
     // R4-M137), and its result is judged where it is written (SPEC 15.3.4, 15.6.1; DECISIONS R4-M162).
-    private void AddTypePremises(OriginPremiseEnvironment environment, BoundType type, OriginPremiseRule rule)
+    private void AddTypePremises(OriginPremiseEnvironment environment, BoundType type, OriginPremiseRule rule, OriginPremiseRules except = default)
     {
-        foreach (var premise in new InputPremises(this, type, environment.Types, environment.Instance, ref environment.At, environment.Comparison))
+        foreach (var premise in new InputPremises(this, type, environment.Types, environment.Instance, ref environment.At, environment.Comparison, except))
         {
             if (premise.Longer is { } longer)
             {

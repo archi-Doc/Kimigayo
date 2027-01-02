@@ -131,13 +131,16 @@ public sealed partial class Binding
     }
 
     // The `specialize func` in whose header's Type arguments a node lies (the nearest enclosing function), or null.
-    private static FunctionKoto? SpecializedBy(Koto node)
+    private static FunctionKoto? SpecializedBy(Koto node) => SpecializationArgument(node)?.Parent as FunctionKoto;
+
+    // That Type argument.
+    private static Koto? SpecializationArgument(Koto node)
     {
         for (var current = node; current.Parent is { } parent; current = parent)
         {
             if (parent is FunctionKoto function)
             {
-                return IsSpecializationArgument(function, current) ? function : null;
+                return IsSpecializationArgument(function, current) ? current : null;
             }
         }
 

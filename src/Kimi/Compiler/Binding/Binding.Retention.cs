@@ -2209,8 +2209,7 @@ public sealed partial class Binding
 
     // Whose abstract Types a retention view shows (RetentionView; SPEC 8.15.1). Instance: those of an instance, a caller's or an erased callee's,
     // each standing for one admitted binding that the code behind the call may know. Own: the reading declaration's own, whose body is checked
-    // once for every binding (a specialization's bound). Kept: the same as the callee's declared Types state them (the kept
-    // reading, beside its instance's).
+    // once for every binding. Kept: the same as the callee's declared Types state them (the kept reading, beside its instance's).
     internal enum ShownTypes : byte
     {
         Instance,

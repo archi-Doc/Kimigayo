@@ -397,7 +397,9 @@ public sealed partial class Binding
             return true;
         }
 
-        if (ExpectedConstructionOrigins(expected, enumeration.Owner) is not { } supplied || expected.Components.Count < slots)
+        // SPEC 10.8.1, 6.5.2: only an owner Type of the declaration supplies, by direct structural match (never by inverting a borrow, object creation,
+        // upcast, conversion or associated projection).
+        if (expected.Semantics != SemanticsKind.Owner || !ReferenceEquals(expected.Symbol, enumeration.Owner) || expected.Components.Count < slots)
         {
             return false;
         }
@@ -410,9 +412,9 @@ public sealed partial class Binding
             }
         }
 
-        for (var i = 0; i < Math.Min(HirTables.Symbol(declaration)!.Schema!.Origins.Count, supplied.Count); i++)
+        for (var i = 0; i < Math.Min(HirTables.Symbol(declaration)!.Schema!.Origins.Count, expected.OriginArguments.Count); i++)
         {
-            origins[i] ??= supplied[i];
+            origins[i] ??= expected.OriginArguments[i];
         }
 
         return true;
@@ -903,7 +905,7 @@ public sealed partial class Binding
     }
 
     // SPEC 15.6.4 step 3, 10.8 (PLAN G2242): what the enum's formation needs beside its clauses, its rows and the conditions of the conformances
-    // that it uses as evidence, shortens the construction's own Origins, as a struct's does (JoinOwnerBounds); one on a Type parameter's
+    // that it uses as evidence, shortens the construction's own Origins, as a struct's does (AddResultBounds); one on a Type parameter's
     // Origins bounds none (O-831 (B)). The construction owes the same list (FormOwnClauses).
     private void CollectFormationBounds(OriginInference inference, InvocationKoto call, in CallSubstitution pairs)
     {

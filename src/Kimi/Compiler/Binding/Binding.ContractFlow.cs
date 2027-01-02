@@ -1057,6 +1057,17 @@ public sealed partial class Binding
             }
         }
 
+        for (var input = ContractFlow.Result; input < flow.Inputs; input++)
+        {
+            foreach (ref readonly var place in this.Positions(flow.Type(input)))
+            {
+                if (place.Origin?.Projection is { } borrow)
+                {
+                    due.Push((borrow, borrow, this.PremiseNode(environment, place.Origin), OriginPremiseRule.Held, BorrowPattern.None)); // The outer Origin of a projection that may be a borrow itself (PairOuterImage).
+                }
+            }
+        }
+
         var view = this.retentionViews.Instantiated;
         foreach (var (type, form) in view.Callee?.Supplied ?? [])
         {

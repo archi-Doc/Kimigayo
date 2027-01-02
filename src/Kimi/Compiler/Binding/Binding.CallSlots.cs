@@ -13,8 +13,7 @@ namespace Kimi.Compiler;
 //   beside them (SlotFrame.OpenMarks); a requirement's Self column after its slots (FrameSlot, FrameWidth; PLAN G2798), seeded fixed with
 //   the conforming Type, else Self's own parameter, and carried by FixedSlots.Self; a constructor's declaring Type, ConstructionSlots's span,
 //   its enclosing slots always and its own unless an inferred construction leaves them open) and by a Case construction's seeding
-//   (its qualifier's and expected Type's bindings, Binding.Enums.cs); ConstructionSlots for a construction Type (also read by
-//   ConstructorType, which has no frame); the own slots an inferred
+//   (its qualifier's and expected Type's bindings, Binding.Enums.cs); ConstructionSlots for a construction Type; the own slots an inferred
 //   construction, a structure's or a Case's (SPEC 9.7), leaves open (OpenConstructionSlot); the adaptation entry's only input, a
 //   pattern under those bindings (FixedPattern); a constructor's constructed Type (ConstructionType); the structural matching of a
 //   pattern over the owner's slots against an actual Type, binding each slot it reaches (Infer), and an s/U whose s is bound, matched as
@@ -104,9 +103,8 @@ public sealed partial class Binding
     private static int CallOriginCount(Koto binder) => binder is FunctionTypeKoto ? 0 : binder is FunctionKoto function ? function.Origins.Count : HirTables.Symbol(binder)!.Schema!.Origins.Count;
 
     // SPEC 10.8.1, 9.7.1: the slots a declaring Type fixes: its components, an open own slot as its own parameter. The one producer of a
-    // declaring occurrence's fixed span, with two uses: the framed seeding copies it into the candidate's frame after the callee's own
-    // slots (FixCallSlots, SeedFixedSlots: a constructor's at 0, a method's or a requirement's at its own count), and the frameless
-    // ConstructorType reads it directly, before any candidate's frame is seeded.
+    // declaring occurrence's fixed span, which the seeding copies into the candidate's frame after the callee's own
+    // slots (FixCallSlots, SeedFixedSlots: a constructor's at 0, a method's or a requirement's at its own count).
     private static FixedSlots ConstructionSlots(FunctionKoto function, BoundType declaringType)
         => new(CallSlotOwner(function), (BoundType[])declaringType.Components, default) { Declaring = declaringType };
 
@@ -1076,7 +1074,7 @@ public sealed partial class Binding
     // value), and the lengths, null where none is fixed; no Types when no slot is fixed. The adaptation reads it through FixedPattern;
     // whether a pattern is complete under it is read from the frame before any evidence instead (the contract above). A seeding's
     // FixedSlots views its frame's fixed columns and open marks (SlotFrame.FixedTypes, FixedLengths, OpenMarks), so its spans live until
-    // the frame is seeded again or returned; ConstructorType's, which has no frame, views the declaring Type's components.
+    // the frame is seeded again or returned.
     private readonly ref struct FixedSlots(Koto owner, ReadOnlySpan<BoundType?> types, ReadOnlySpan<BoundLength?> lengths)
     {
         internal Koto? Owner { get; } = owner;

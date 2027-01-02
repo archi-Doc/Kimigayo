@@ -7260,7 +7260,7 @@ public sealed partial class Binding
         internal BoundOrigin? Solved { get; set; }
 
         // SPEC 15.3.6, 23.1 (the owner's O-835 (A)): for a call's region whose variable a clause made `static` (CloseStatics), that clause,
-        // published with the call's openings (RecordOpenings) or by its construction (JoinOwnerBounds); a fit to it relates it (CallFitRow).
+        // published with the call's openings (RecordOpenings); a fit to it relates it (CallFitRow).
         // Reset with Solved.
         internal Koto? StaticClause { get; set; }
 

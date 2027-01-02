@@ -4,8 +4,8 @@ using System.Runtime.InteropServices;
 
 namespace Kimi.Compiler.Mir;
 
-// A5's door to what a callee's contract allows (SPEC 15.6.4, 8.13.2; PLAN G3008): the graph of each call and `drop` body that the view reaches
-// (CallFlow), formed once in the pre-pass, and what a declared contract keeps for the implementation bound's markers (MirBorrows.Inputs).
+// A5's door to what a callee's contract allows (SPEC 15.6.4; PLAN G3008): the graph of each call and `drop` body that the view reaches
+// (CallFlow), formed once in the pre-pass.
 // Input: the contract's row (MirContracts), the Types of the call's operands and result in the view, and, for a callee that the call does not
 // see, this body's relations (MirOrigins.Reaches) with what its nested bodies form (MirContracts.AddFormed).
 // Output: per graph its number for Flow; its spans are read until the next one is formed.
@@ -33,14 +33,6 @@ internal sealed partial class MirBorrows
     private readonly List<(int From, int To)> groupPairs = []; // Which of them bring a Loan to which entry.
     private readonly List<(BoundOrigin From, BoundOrigin To, BoundOrigin With)> formedPairs = []; // What the nested bodies form, once a group asks (formedRead).
     private bool formedRead;
-
-    // What the original's contract is worth to the implementation bound: past the depth limit it decides nothing (DECISIONS R7-M306).
-    private FlowState BoundState => this.bound!.Abstract switch
-    {
-        { IsUnsupported: false, IsLimit: true } or { IsDeep: true } => FlowState.Deep,
-        { IsLimit: true } => FlowState.Limited,
-        _ => FlowState.Whole,
-    };
 
     /// <summary>Forgets the graphs of the last view, before one of this view is formed; their storage stays.</summary>
     internal void BeginGraphs()
@@ -723,21 +715,6 @@ internal sealed partial class MirBorrows
                 this.Lead(from, this.graphEdges[i].To, closed);
             }
         }
-    }
-
-    // How a function's declared contract, its slots abstract, keeps an input at an output (SPEC 8.13.2): Permitted as a value, Refused nowhere; both
-    // where it depends on a pair or a limit, or is what a read through the input carries, which the record does not tell from an Origin alone.
-    private byte Kept(BindingSymbol function, int slot, int output)
-    {
-        var record = types.OwnRetains(function);
-        var (kinds, paired) = record.IsLimit || record.IsDeep ? (RetentionKind.None, true) : record.At(slot, output);
-        var read = (kinds & RetentionKind.Content) != 0 && !(types.StatedSignature(function, slot) is { Kind: BoundTypeKind.Semantics, Components: [var to, ..] } && Binding.HoldsNoLoan(to));
-        if ((kinds & (RetentionKind.Value | RetentionKind.Chain)) != 0)
-        {
-            return Permitted;
-        }
-
-        return paired || read ? Undecided : Refused;
     }
 
     // What a graph is worth, and where its parts end.
