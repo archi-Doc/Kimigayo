@@ -3997,6 +3997,36 @@ public func main()
 - **Cause:** `JudgedAt` of a relation (`Binding.OriginPremises.cs`) sends the row to the Type argument because `t.m` is an Origin of the argument, and there the parameters are no premise. By the review one condition would mend it, `(ReferenceEquals(at, signature) ? signature is FunctionTypeKoto : !IsWithin(at, signature))`; not built, not run.
 - **Why it is not fixed:** nobody writes a projection with all its Origins where the original has a plain Type, and no line says what it is for; a refusal, no harm. (Q-1617, 2027-01-02)
 
+## UC334 A premise that states a part of a Type which holds a longer instance of itself, sixteen levels and more a round
+
+- **Program:** `artifacts/units/q2001/x/u-premise-1-16-v`. One level is written here; the program has sixteen, `Option<Option<..<T>..>>`:
+
+  ```kimi
+  contract Grp
+      associate Place
+  struct Node<F is Grp>
+      public let next: Array<F.(Grp).Place>
+  struct Fam<T>
+      Self is Grp
+      associate Grp.Place is Node<Fam<Option<T>>>
+      let one: i32
+
+  group Ask
+      public func owned<T is Owned>(x: ref/T) => ()
+  struct Runner<V is Owned>
+      Fam<V>.(Grp).Place is Owned
+      let at: i32
+      public func run(self: ref/Self, n: ref/Node<Fam<V>>) => Ask.owned(n)
+
+  public func main() => ()
+  ```
+
+- **Right by SPEC:** valid (8.3.2: the premise states what the call asks).
+- **Today** (with Q-2001): `TypeHeightLimit_Kd` at the call, with any number of levels, and also where the premise states the part of a later round (`q2001/g8/premise-1` to `-3`, 128 levels; `q2001/x/k-place-v`, 64). Dev before it accepted these after its climb; with eight levels a round and with one it did not end.
+  The twin whose premise says `is not Owned` (`g8/premise-not`, INVALID) has this record in place of `NoApplicableOverload_Kd`.
+- **Cause:** `Binding.SummaryCapability` refuses a part that grows (`GrowingPart`) before any premise is asked. `Binding.Supply` could answer the premise that states the very part (`u-premise-1-*`, `k-place-v`), by reading, not the one of a later round (`g8/premise-2`, `-3`).
+- **Why it is not fixed:** no line says what such a program does: a Type that holds a Type sixteen levels deeper, and that one a deeper one again, without an end. A refusal, no harm.
+
 ## UC335 An override keeps under its base's view a borrow that only the override's Type relates
 
 - **Program:** `artifacts/units/k-owner/guard/p/gt-virt-i`, the stored `virtBad`: an override keeps under its base's view a borrow that only the override's Type relates.
@@ -4004,3 +4034,11 @@ public func main()
 - **Today:** accepted, as the seven ways to such a view are all refused (`UnprovenConstraint_Kd`, SPEC 15.8.1; `artifacts/units/k-owner/guard/trial/p7`, `op-*`). Dev refused it.
 - **Cause:** an open Type's names are given together with nothing (R7-M952).
 - **Why it is not fixed:** no harm, for no caller can make the view.
+
+## UC336 A meet with the Origin of a clause for every Origin is owed by a conformance
+
+- **Program:** `artifacts/units/k-owner/guard/g4435/rv/b06-v`: a clause for every x names a view that is formed by a conformance over `a and x`, `C.(Vw).H{origin x} is Need<Gj{g: a and x, j: static}>`; the view needs the shorter of two borrows to be `static`.
+- **Right by SPEC:** sound either way. By the letter of 8.5.4 what the Type needs of other Origins alone is owed by the call; here `a outlives static` is owed although the meet with x may hold it.
+- **Today:** refused. The same meet under the struct's own relation, `K3{k: a and x, j: static}`, is accepted (`rv/b07-v`).
+- **Cause:** `PartRows` takes the meet of a conformance's row apart; a struct's own relation is read whole.
+- **Why it is not fixed:** unrealistic, a refusal, no harm: no body assumes what is not owed (`b01-i`, `b02-i` are refused). (G4435, first review, 2027-01-02)

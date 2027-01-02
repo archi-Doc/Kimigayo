@@ -153,6 +153,27 @@ public partial class TypeDagScalingTest
         Assert.Equal((form, records), (form, string.Join(" | ", found)));
     }
 
+    // SPEC 8.3.3 Limits (PLAN G4267): a binding that is a longer instance of the Type that stores it has no last Type at an instance, so a capability whose proof meets it is refused at the height limit that
+    // it would reach, at once and at the line that asks (no answer in 20 s before): by one part or two, by a layer, below a binder's layer, whose target is abstract in `self`, behind an adapter that does not
+    // grow, and where a premise states the part as a whole (`stated`). A Type on the way still refutes it (`refuted-in`), and a declaration that stores the binding itself answers by its summary, which ends (`kept`).
+    [Theory(Timeout = 60000)]
+    [InlineData("one", "struct Node<T, F is Grp<T>>\n    public let next: Array<F.(Grp<T>).Place>\n", "Node<Array<T>, Fam<Array<T>>>", "func f(n: ref/Node<i32, Fam<i32>>) => both(n)\n", "TypeHeightLimit_Kd")]
+    [InlineData("two", "struct Node<T, U, F is Grp<T>, G is Grp<U>>\n    public let next: Array<F.(Grp<T>).Place>\n    public let also: Array<G.(Grp<U>).Place>\n", "Node<Array<T>, Option<T>, Fam<Array<T>>, Fam<Option<T>>>", "func f(n: ref/Node<i32, i32, Fam<i32>, Fam<i32>>) => both(n)\n", "TypeHeightLimit_Kd")]
+    [InlineData("borrow", "struct Node<T, F is Grp<T>>\n    public let next: Array<F.(Grp<T>).Place>\n", "Node<ref{static}/T, Fam<ref{static}/T>>", "func f(n: ref/Node<i32, Fam<i32>>) => both(n)\n", "TypeHeightLimit_Kd")]
+    [InlineData("layer", "struct Node<s/T, F is Grp<T>>\n    s is arc or obj\n    T is ObjectPayload\n    F.(Grp<T>).Place is ObjectPayload\n    public let next: Array<s/F.(Grp<T>).Place>\n", "Node<arc/Array<T>, Fam<Array<T>>>", "func f(n: ref/Node<arc/Array<i32>, Fam<Array<i32>>>) => both(n)\n", "TypeHeightLimit_Kd")]
+    [InlineData("self", "struct Node<T, F is Grp<T>>\n    public let next: Array<F.(Grp<T>).Place>\nstruct Desk<s/K, T>\n    s is arc or obj\n    K is ObjectPayload\n    let key: s/K\n    public let first: Option<s/Node<T, Fam<T>>>\n", "Node<Array<T>, Fam<Array<T>>>", "func f<t/K>(d: ref/Desk<t/K, i32>) -> ()\n    t is arc or obj\n    K is ObjectPayload and Sealed and Owned and Transferable\n    both(d)\n", "TypeHeightLimit_Kd")]
+    [InlineData("behind", "struct Node<T, F is Grp<T>>\n    public let next: Array<F.(Grp<T>).Place>\nstruct Wrap<T, X is Grp<T>>\n    Self is Grp<T>\n    associate Grp<T>.Place is Option<X.(Grp<T>).Place>\n    let one: i32\n", "Node<Array<T>, Wrap<Array<T>, Fam<Array<T>>>>", "func f(n: ref/Node<i32, Wrap<i32, Fam<i32>>>) => both(n)\n", "TypeHeightLimit_Kd")]
+    [InlineData("stated", "struct Node<T, F is Grp<T>>\n    public let next: Array<F.(Grp<T>).Place>\n", "Node<Array<T>, Fam<Array<T>>>", "group Ask\n    public func all<T is Owned and Transferable>(x: ref/T) => ()\nstruct Runner<V is Owned and Transferable>\n    Fam<V>.(Grp<V>).Place is Owned\n    Fam<V>.(Grp<V>).Place is Transferable\n    let at: V\n    public func run(self: ref/Self, n: ref/Node<V, Fam<V>>) => Ask.all(n)\n", "TypeHeightLimit_Kd")]
+    [InlineData("refuted-in", "struct Node<T, F is Grp<T>>\n    public let next: Array<F.(Grp<T>).Place>\nstruct Mark\n    let id: i32\n", "(rc/Mark, Node<Array<T>, Fam<Array<T>>>)", "func send<T is Transferable>(x: ref/T) => ()\nfunc f(n: ref/Node<i32, Fam<i32>>) => send(n)\n", "NoApplicableOverload_Kd")]
+    [InlineData("kept-v", "struct Node<T, F is Grp<T>>\n    public let next: Array<F.(Grp<T>).Place>\n", "Node<Array<T>, Fam<Array<T>>>", "struct Keep<T>\n    public let at: Array<Fam<T>.(Grp<T>).Place>\nfunc f(n: ref/Keep<i32>) => both(n)\n", "")]
+    [InlineData("kept-i", "struct Node<T, F is Grp<T>>\n    public let next: Array<F.(Grp<T>).Place>\n", "Node<Array<T>, Fam<Array<T>>>", "struct Keep<T>\n    let leaf: Array<T>\n    public let at: Array<Fam<T>.(Grp<T>).Place>\nfunc f<T>(n: ref/Keep<T>) => both(n)\n", "UnprovenConstraint_Kd")]
+    public async Task ABindingThatGrowsIsRefusedAtTheHeightLimit(string form, string node, string place, string use, string code)
+    {
+        var program = "func both<T is Owned and Transferable>(x: ref/T) => ()\ncontract Grp<T>\n    associate Place\n" + node + $"struct Fam<T>\n    Self is Grp<T>\n    associate Grp<T>.Place is {place}\n    let one: i32\n{use}()";
+        var found = await Task.Run(() => CompilationTestHelper.RecordsAtLines(program), TestContext.Current.CancellationToken);
+        Assert.Equal((form, code.Length == 0 ? code : $"{code}: {use.TrimEnd().Split('\n')[^1].Trim()}"), (form, string.Join(" | ", found)));
+    }
+
     // A condition that asks n conformances of one Type is a proof of n + 1, and ProofLimit is the most (valid by SPEC 8.8.1, the longer one past the limit).
     [Theory]
     [InlineData(Kimi.Compiler.Binding.ProofLimit - 1, "")]
