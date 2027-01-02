@@ -200,7 +200,7 @@ public sealed partial class WrittenNamesTest
                 _ = ⟨6|9 show⟩(1, ⟨! of⟩: 1)
             """));
 
-    // SPEC 15.3.1, 15.3.2, 15.3.4: the Origins that a Type's header, a signature's and an annotation declare; a parameter's Name as one; a slot by its Name.
+    // SPEC 15.3.1, 15.3.2, 15.3.4: the Origins that a Type's header and a signature's declare; a parameter's Name as one; a slot by its Name.
     [Fact]
     public void AWrittenOriginNamesTheNameThatDeclaresIt()
         => Assert.Empty(Differences(
@@ -217,11 +217,40 @@ public sealed partial class WrittenNamesTest
                 return ⟨1 Two⟩.⟨6 init⟩(⟨10 a⟩, ⟨11 b⟩)
             func ⟦12 first⟧(⟦13 t⟧: ref/⟨1 Two⟩) -> ref{⟨13 t⟩.⟨2 left⟩}/i32 => ⟨13 t⟩.⟨4 a⟩
             func ⟦14 pick⟧<⟦15 T⟧> {origin ⟦16 a⟧}(⟦17 x⟧: ref{⟨16 a⟩}/⟨15 T⟩, ⟦18 y⟧: ref{⟨16 a⟩}/⟨15 T⟩) -> ref{⟨16 a⟩}/⟨15 T⟩ => ⟨18 y⟩
-            func ⟦19 pair⟧(⟦20 x⟧: ref{origin ⟦21 p⟧}/i32, ⟦22 y⟧: ref/i32) -> ref{⟨21 p⟩}/i32 => ⟨20 x⟩
-            func ⟦28 both⟧(⟦29 t⟧: ref/⟨1 Two⟩{⟨2 left⟩: origin ⟦30 l⟧, ⟨3 right⟩: origin ⟦31 r⟧}, ⟦32 x⟧: ref{⟨30 l⟩}/i32) -> ref{⟨30 l⟩}/i32
-                ⟨31 r⟩ outlives ⟨30 l⟩
+            func ⟦28 both⟧ {origin ⟦30 l⟧}(⟦29 t⟧: ref/⟨1 Two⟩{⟨2 left⟩: ⟨30 l⟩}, ⟦32 x⟧: ref{⟨30 l⟩}/i32) -> ref{⟨30 l⟩}/i32
+                ⟨29 t⟩.⟨3 right⟩ outlives ⟨30 l⟩
                 return ⟨29 t⟩.⟨4 a⟩
             func ⟦23 visit⟧(⟦24 f⟧: ref/((⟦25 owner⟧: ref/i32, ⟦26 other⟧: i32) -> ref{⟨25 owner⟩}/i32), ⟦27 x⟧: ref/i32) -> ref{⟨27 x⟩}/i32 => ⟨24 f⟩(⟨27 x⟩, 1)
+            """));
+
+    // SPEC 8.5.4, 15.3.4: the Origins that a conformance clause, an application for every Origin on a Constraint's subject, a nested signature and a local's annotation
+    // declare, each visible where the language says; `_` is no Name.
+    [Fact]
+    public void AnOriginIsDeclaredInAClauseANestedSignatureAndAnAnnotationToo()
+        => Assert.Empty(Differences(
+            """
+            contract ⟦1 Sink⟧<⟦2 T⟧>
+                func ⟦3 put⟧(⟦4 self⟧: uniq/⟨1 Self⟩, ⟦5 x⟧: ⟨2 T⟩)
+            struct ⟦6 Cell⟧ {origin ⟦7 a⟧}
+                public let ⟦8 n⟧: ref{⟨7 a⟩}/i32
+                public ⟦9 init⟧(⟦10 n⟧: ref{⟨7 a⟩}/i32) => ⟨9.self self⟩.⟨8 n⟩ = ⟨10 n⟩
+            struct ⟦11 Store⟧
+                ⟨11 Self⟩ is ⟨1 Sink⟩<⟨6 Cell⟩{origin ⟦12 k⟧}>
+                public func ⟦13 put⟧(⟦14 self⟧: uniq/⟨11 Self⟩, ⟦15 x⟧: ⟨6 Cell⟩{⟨12 k⟩}) => ()
+            contract ⟦16 Lending⟧
+                associate ⟦17 Lent⟧ {origin ⟦18 r⟧}
+                func ⟦19 lend⟧(⟦20 self⟧: uniq/⟨16 Self⟩) -> ⟨17 Lent⟩{⟨20 self⟩}
+            func ⟦21 every⟧<⟦22 M⟧ is ⟨16 Lending⟩>(⟦23 m⟧: uniq/⟨22 M⟩) -> ref{⟨23 m⟩}/i32
+                ⟨22 M⟩.(⟨16 Lending⟩).⟨17 Lent⟩{origin ⟦24 x⟧} is ref{⟨24 x⟩}/i32
+                return ⟨23 m⟩.⟨19 lend⟩()
+            func ⟦25 copied⟧<⟦26 M⟧ is ⟨16 Lending⟩>(⟦27 m⟧: uniq/⟨26 M⟩) -> i32
+                ⟨26 M⟩.(⟨16 Lending⟩).⟨17 Lent⟩{_} is i32
+                return ⟨27 m⟩.⟨19 lend⟩()
+            func ⟦28 nested⟧(⟦29 f⟧: ref/({origin ⟦30 q⟧} (ref{⟨30 q⟩}/i32, ref{⟨30 q⟩}/i32) -> ref{⟨30 q⟩}/i32), ⟦31 n⟧: ref/i32) -> ref{⟨31 n⟩}/i32
+                let ⟦32 r⟧: ref{origin ⟦33 z⟧}/i32 = ⟨29 f⟩(⟨31 n⟩, ⟨31 n⟩)
+                let ⟦34 same⟧: ref{⟨33 z⟩}/i32 = ⟨32 r⟩
+                let ⟦35 g⟧ = func {origin ⟦36 p⟧} (⟦37 a⟧: ref{⟨36 p⟩}/i32, ⟦38 b⟧: ref{⟨36 p⟩}/i32) -> ref{⟨36 p⟩}/i32 => ⟨38 b⟩
+                return ⟨35 g⟩(⟨34 same⟩, ⟨31 n⟩)
             """));
 
     // SPEC 8.5.4, 8.13.2, 15.3.4: an associated Type's Origin parameter, in its requirement and in each specification its own; what an override and a specialization
@@ -247,7 +276,8 @@ public sealed partial class WrittenNamesTest
             specialize func ⟦28>23 same⟧<i32>(⟦29 x⟧: ref{⟨25 b⟩}/i32, ⟦30 y⟧: ref{⟨25 b⟩}/i32) -> ref{⟨25 b⟩}/i32 => ⟨30 y⟩
             """));
 
-    // SPEC 6.1.1, 6.1.2, 15.3.2: `A.B` declares a group in another; a later part's header repeats the first one's Names, each a further place of it.
+    // SPEC 6.1.1, 6.1.2, 15.3.2: `A.B` declares a group in another; a later part's header repeats the first one's Names, each a further place of it,
+    // also where that part is the one that has the requirements.
     [Fact]
     public void APathAndALaterHeaderDeclareTheSameAgain()
         => Assert.Empty(Differences(
@@ -259,7 +289,7 @@ public sealed partial class WrittenNamesTest
             struct ⟦6 Box⟧<⟦7 T⟧, ⟦8 s⟧/⟦9 U⟧> {origin ⟦11 a⟧}
                 public let ⟦12 view⟧: ref{⟨11 a⟩}/⟨7 T⟩
                 public ⟦13 init⟧(⟦14 view⟧: ref{⟨11 a⟩}/⟨7 T⟩) => ⟨13.self self⟩.⟨12 view⟩ = ⟨14 view⟩
-            struct ⟦6 Box⟧<⟦7 T⟧, ⟦8 s⟧/⟦9 U⟧> {origin ⟦11 a⟧}
+            struct ⟦6 Box⟧<⟦7 T⟧ is ⟨* Copy⟩, ⟦8 s⟧/⟦9 U⟧> {origin ⟦11 a⟧}
                 public func ⟦15 peek⟧(⟦16 self⟧: ref/⟨6 Self⟩) -> ref{⟨11 a⟩}/⟨7 T⟩ => ⟨16 self⟩.⟨12 view⟩
                 public func ⟦17 size⟧(⟦18 self⟧: ref/⟨6 Self⟩, ⟦19 x⟧: ref/⟨8 s⟩/⟨9 U⟩) -> i32 => 1
             """));
@@ -338,9 +368,9 @@ public sealed partial class WrittenNamesTest
                 associate ⟨2 Item⟩ is i32
                 associate ⟨19 Quiet⟩.⟨20 Kept⟩ is i32
                 public var ⟦6 at⟧: i32 = 0
-                public func ⟦7 take⟧(⟦8 self⟧: uniq/⟨5 Self⟩) -> i32 => ⟨8 self⟩.⟨6 at⟩
-            func ⟦9 first⟧<⟦10 S⟧>(⟦11 s⟧: uniq/⟨10 S⟩) -> ⟨10 S⟩.(⟨1 Source⟩).⟨2 Item⟩
-                ⟨10 S⟩ is ⟨1 Source⟩
+                public func ⟦7 take⟧(⟦8 self⟧: uniq/⟨5 Self⟩) -> ⟨5 Self⟩.⟨2 Item⟩ => ⟨8 self⟩.⟨6 at⟩
+            func ⟦9 first⟧<⟦10 S⟧ is ⟨1 Source⟩>(⟦11 s⟧: uniq/⟨10 S⟩) -> ⟨10 S⟩.(⟨1 Source⟩).⟨2 Item⟩
+                ⟨10 S⟩.(⟨1 Source⟩).⟨2 Item⟩ is ⟨* Copy⟩
                 return ⟨11 s⟩.⟨3 take⟩()
             func ⟦12 sum⟧<length ⟦13 N⟧>(⟦14 xs⟧: ref/[⟨13 N⟩ of i32]) -> isize => ⟨13 N⟩
             func ⟦21 hold⟧<⟦22 T⟧ is ⟨* Copy⟩>(⟦23 x⟧: ⟨22 T⟩) -> ⟨22 T⟩ => ⟨23 x⟩
@@ -435,8 +465,7 @@ public sealed partial class WrittenNamesTest
             func judge(o: Option<i32>) -> i32 => match o
                 .Some(let v) if v > 0 => v
                 _ => App.Tools.half(n: 2)
-            func run<F>(f: ref/F) -> i32
-                F is Callable<() -> i32>
+            func run<F is Callable<() -> i32>>(f: ref/F) -> i32
                 return f()
             func lines(k: i32) -> i32
                 label rows: for i in 0..3 => exit to rows
@@ -459,7 +488,7 @@ public sealed partial class WrittenNamesTest
             [
                 "App: Group group App", "Callable: Contract public contract Callable", "Dot: Case Dot", "Line: Case Line(i32, string)", "N: Length parameter length N",
                 "Some: Case Some(T)", "Tools: Group public group Tools", "a: Origin origin a", "base: Variable self: objref{self}/Dog", "capacity: Parameter capacity", "held: Variable held: Gauge",
-                "held: Variable held: ref{<projection origin at 32:5>}/Gauge", "k: Variable k: i32", "n: Variable n: i32", "rows: Label label rows", "s: Semantics parameter s/T",
+                "held: Variable held: ref{<projection origin at 31:5>}/Gauge", "k: Variable k: i32", "n: Variable n: i32", "rows: Label label rows", "s: Semantics parameter s/T",
                 "self: Parameter self: Gauge", "self: Parameter self: uniq{self}/Gauge", "storage: Property public var level: i32", "v: Variable v: ref{<projection origin at 24:15>}/i32",
                 "value: Parameter value: i32",
             ],
@@ -480,6 +509,28 @@ public sealed partial class WrittenNamesTest
         Assert.Equal(["Source None", "size Requirement", "take Requirement", "legs Virtual", "legs Override", "own None"], roles);
         var place = builder.Written.DeclarationOf(c.Semantics.SymbolOf(c.Semantics.BoundNodes.OfType<PropertyAccessorKoto>().Single(static x => x.Parent is PropertyKoto { NameKoto.IdentifierName: "wide" }))!);
         Assert.Equal((text.IndexOf("get()", StringComparison.Ordinal), 3, "get"), (place.Places[0].Name.Start, place.Places[0].Name.Length, place.Word));
+    }
+
+    // SPEC 7.2, 10.1: whether a Name is the callee of a call: of a function, a member, a constructor and a Case, in a group too; a function as a value is none. And a
+    // declaration is asked by its number: the `init` of a struct that writes none has no Name to ask at.
+    [Fact]
+    public void AnEntryTellsACalleeAndARowItsMeaning()
+    {
+        const string text = "struct Plain\n    public let n: i32 = 1\n    public func get(self: ref/Self) -> i32 => self.n\nfunc twice<T is Copy>(x: T) -> T => x\n" +
+            "func main() -> i32\n    let p = Plain.init()\n    let f: (i32) -> i32 = twice\n    let o = Option<i32>.Some(f(p.get()))\n    return twice<i32>((twice)(x: 2)) + (f)(p.n)\n";
+        var c = Create(false, text);
+        Assert.Empty(c.Binding.Issues);
+        var builder = HoverBuilder.Open(c);
+        Assert.Equal(
+            ["init", "Some", "f", "get", "twice", "twice", "f"],
+            builder.Written.Names.Where(static x => x.IsCallee).Select(x => text.Substring(x.Place.Name.Start, x.Place.Name.Length)));
+        var rows = builder.Written.Declarations;
+        var (state, info) = builder.Ask(Enumerable.Range(0, rows.Count).Single(x => rows[x].Word == "init"));
+        Assert.Equal((NameState.Declares, "Function", "public init()"), (state, info!.Declarations[0].Kind, info.Declarations[0].Header));
+        for (var i = 0; i < rows.Count; i++)
+        {
+            Assert.True(builder.Ask(i).Info is not null, rows[i].ToString());
+        }
     }
 
     // SPEC 23.4: a Type past the depth that the facts show takes the answer at its own place alone; Hover's index is not formed then.

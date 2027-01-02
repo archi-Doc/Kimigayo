@@ -815,7 +815,7 @@ public abstract class DeclarationContainerKoto : DeclarationKoto, IOriginClauseO
             reader.Hover(first, new(parameter.Span.End - parameter.Identifier.Length, parameter.Identifier.Length), Compilation.HoverToken.Later);
         }
 
-        foreach (var (span, _) in origins?.Places ?? [])
+        foreach (var span in origins?.Places ?? [])
         {
             reader.Hover(container, span, Compilation.HoverToken.Later);
         }

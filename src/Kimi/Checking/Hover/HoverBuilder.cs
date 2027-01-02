@@ -47,18 +47,10 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
     });
 
     // What a written Name means, with Hover's facts, or null and why. Each question has its own limits, so that one that passes them takes no other answer away.
-    internal (NameState State, HoverInfo? Info) Ask(WrittenName name)
-    {
-        this.budget = new(maximumWork: 4 * HoverLimits.Work);
-        try
-        {
-            return (name.State, AtSite(query.Compilation, () => this.Meaning(name)));
-        }
-        catch (Exception ex) when (HoverLimits.OptionalHoverFailure(ex))
-        {
-            return (NameState.Limit, null);
-        }
-    }
+    internal (NameState State, HoverInfo? Info) Ask(WrittenName name) => this.Answer(name.State, () => this.Meaning(name));
+
+    // The same of a declaration by its number, also of one that no Name declares, such as the `init` of a struct that writes none.
+    internal (NameState State, HoverInfo? Info) Ask(int declaration) => this.Answer(NameState.Declares, () => this.Declared(declaration, null));
 
     private static HoverBuilder Open(SemanticQuery query)
     {
@@ -72,9 +64,9 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
         return builder;
     }
 
-    // A written callee shows its call, any other Name the path that it ends.
+    // A written callee shows its call, but one in a group itself; any other Name the path that it ends.
     private static Koto SyntaxOf(Koto name)
-        => WrittenNames.Effective(name) is var path && path.Parent is InvocationKoto call && ReferenceEquals(call.Method, path) ? call : path;
+        => WrittenNames.Effective(name) is var path && WrittenNames.CallOf(path) is { } call && ReferenceEquals(call.Method, path) ? call : path;
 
     private static T AtSite<T>(Compilation compilation, Func<T> read)
     {
@@ -88,6 +80,19 @@ internal sealed partial class HoverBuilder(SemanticQuery query)
         finally
         {
             _ = compilation.Types.CloseBodySite(site);
+        }
+    }
+
+    private (NameState State, HoverInfo? Info) Answer(NameState state, Func<HoverInfo?> read)
+    {
+        this.budget = new(maximumWork: 4 * HoverLimits.Work);
+        try
+        {
+            return (state, AtSite(query.Compilation, read));
+        }
+        catch (Exception ex) when (HoverLimits.OptionalHoverFailure(ex))
+        {
+            return (NameState.Limit, null);
         }
     }
 

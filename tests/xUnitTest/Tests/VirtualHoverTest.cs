@@ -52,7 +52,7 @@ public sealed class VirtualHoverTest
         Assert.Equal("i32", call.Call!.Result);
         Assert.Empty(call.Call.StaticArguments);
         var dispatch = call.Call.Dispatch!;
-        Assert.Equal(("A.read", true, "B", "B.read", "Proven"), (dispatch.Slot, dispatch.IsDirect, dispatch.BaseLookup, dispatch.Implementation, dispatch.Receiver?.Compatibility));
+        Assert.Equal(("A.read", true, "B", "B.read", new HoverReceiver("objref{self}/C", "objref{self}/A")), (dispatch.Slot, dispatch.IsDirect, dispatch.BaseLookup, dispatch.Implementation, dispatch.Receiver));
         var bound = call.Bound!;
         Assert.Equal(("base.read()", "Public slot", "A.read", true), (bound.Call, bound.Role, bound.Of, bound.IsConfined));
         var ground = Assert.Single(bound.Evidence);

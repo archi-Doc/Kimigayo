@@ -38,7 +38,11 @@ internal sealed record NameDeclaration(string Module, NamePlace[] Places, string
 
 // Names: the declaration, by its number in WrittenNames.Declarations, or -1. Through: what an alias stands for, or a specialization's
 // original. Node: the Name's own, or null where it has none.
-internal readonly record struct WrittenName(NamePlace Place, NameState State, int Names = -1, int Through = -1, Koto? Node = null);
+internal readonly record struct WrittenName(NamePlace Place, NameState State, int Names = -1, int Through = -1, Koto? Node = null)
+{
+    // Whether it is the callee of a call, `f(..)`, `v.m(..)` or `(f)(..)`.
+    internal bool IsCallee => this.Node is { } node && WrittenNames.CallOf(WrittenNames.Effective(node)) is not null;
+}
 
 /// <summary>Owns the rule of a written use: every Name that the bound text of a program writes, with the declaration it names, each document's in
 /// the order of the text. It reads Binding through <see cref="SemanticQuery"/> alone and the parser's anchors.</summary>
@@ -102,6 +106,17 @@ internal sealed class WrittenNames
         }
 
         return syntax;
+    }
+
+    // The call of which a path is the callee, also in a group.
+    internal static InvocationKoto? CallOf(Koto path)
+    {
+        while (path.Parent is ParenthesizedKoto)
+        {
+            path = path.Parent;
+        }
+
+        return path.Parent is InvocationKoto call && ReferenceEquals(call.Method, path) ? call : null;
     }
 
     // The Name at the end of a path.
@@ -390,13 +405,7 @@ internal sealed class WrittenNames
     // the use of a function as a value; else those of its group, of which `head` is one.
     private IReadOnlyList<BindingSymbol> Functions(Koto path, BindingSymbol head)
     {
-        var callee = path;
-        while (callee.Parent is ParenthesizedKoto)
-        {
-            callee = callee.Parent;
-        }
-
-        var call = callee.Parent is InvocationKoto invocation && ReferenceEquals(invocation.Method, callee) ? invocation : null;
+        var call = CallOf(path);
         return call is not null && this.query.CallOf(call) is null && this.query.SelectedBy(call) is { } selected ? [selected]
             : this.query.StateOf(call ?? path) != BindingState.Resolved && this.query.FunctionsAt(path) is { Count: > 0 } group ? group : [head];
     }
