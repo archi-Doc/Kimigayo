@@ -483,8 +483,13 @@ public sealed partial class Binding
     // SPEC 15.6.4, the names of a Type: the Origins that it writes, in the signatures of its Function parts and behind a raw layer too, and the content of each Type parameter in it; of an
     // unresolved projection also those of its Contract reference. No name is what each use chooses, a family's parameter or `static`.
     internal IEnumerable<BoundOrigin> NamesOf(BoundType type)
-        => this.IdentityOrigins(type).SelectMany(x => x.Projection is { } projection ? [x.Content, .. this.NamesOf(projection.Components[1])] : (BoundOrigin[])[x.Content])
+        => this.StatedNames(type).SelectMany(x => x.Projection is { } projection ? this.NamesOf(projection) : [x.Content])
             .Where(x => x is { IsPerCall: false, Kind: not OriginKind.Static } && !this.NamesFamilyParameter(x));
+
+    // The same as the Type states them: another projection in it, also as the atom that stands at an Origin of it (PairOuterImage), is one of them and has its own. And with what is no name to whoever
+    // uses the Type: in the body of a Closure what a call of it chooses stands for one Origin.
+    internal IEnumerable<BoundOrigin> StatedNames(BoundType type)
+        => this.IdentityOrigins(type).SelectMany(x => !ReferenceEquals(x.OwnedType, type) ? [x] : x.Projection is { } projection ? [x.Content, .. this.StatedNames(projection.Components[1])] : (BoundOrigin[])[x.Content]);
 
     private static bool Chosen(BoundOrigin? origin, Koto? binder, Koto? inner) => NamesPerCall(origin, binder) || NamesPerCall(origin, inner);
 

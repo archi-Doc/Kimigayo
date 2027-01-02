@@ -658,6 +658,22 @@ public sealed class ContractFlowTest(ITestOutputHelper output)
         Assert.True(origins.ReachWalks.Nodes <= (count + 4) * count, $"{origins.ReachWalks.Nodes} nodes met");
     }
 
+    // SPEC 15.6.4 (PLAN G4445): n projections, each of what the one before gives. The atom of each has two names, the content of T and the one before, so a walk meets each node once, however deep the last one is.
+    [Theory]
+    [InlineData(8)]
+    [InlineData(16)]
+    [InlineData(32)]
+    public void AProjectionOfAProjectionHasItsOwnNamesAlone(int count)
+    {
+        var (c, f) = Built("contract Viewer\n    associate View{origin o}\n    func view(self: ref/Self, x: ref/i32) -> Self.View{x}\nfunc near<s/W>(m: s/W, b: i32) -> ref/i32 => $abort(\"none\")\n" +
+            $"func f<T is Viewer and Owned>(t: ref/T, r0: ref/i32)\n{string.Concat(Enumerable.Range(1, count).Select(static i => $"    let r{i} = near(t.view(r{i - 1}), 5)\n"))}");
+        var origins = Judged(c, f, out var site);
+        var found = Reached(c, f, origins, site, [.. Enumerable.Range(0, count + 1).Select(static i => $"r{i}")]);
+        output.WriteLine($"{count}: {found.Count} pairs, {origins.ReachWalks.Count} walks, {origins.ReachWalks.Nodes} nodes met");
+        Assert.Equal(count * (count + 1), found.Count);
+        Assert.True(origins.ReachWalks.Nodes <= 4 * (count + 4) * (count + 1), $"{origins.ReachWalks.Nodes} nodes met");
+    }
+
     // SPEC 15.6.5 (PLAN G3008): what stage 2 has read of a nested body holds until an edit (MirContracts.Read, TyCtxt.Edits), so what is built after one is
     // what the edited program forms, however often it was built before: after an edit of the body, of a contract that it calls, and of a clause around it,
     // after which its own judgment alone changes, whether `b` may go out at `c` (MirProgram.Failed).

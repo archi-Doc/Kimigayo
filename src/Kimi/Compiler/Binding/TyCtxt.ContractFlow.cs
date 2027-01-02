@@ -201,6 +201,13 @@ internal sealed partial class TyCtxt
     /// <returns>The Origins, each once, a meet and its operands among them.</returns>
     internal ReadOnlySpan<BoundOrigin> NamedOrigins(BoundType? type) => binding.NamedOrigins(type);
 
+    /// <summary>Gets the names of a Type as a body has them (<see cref="Binding.StatedNames"/>): those at which a Loan may stand there.</summary>
+    /// <param name="type">The Type.</param>
+    /// <param name="definition">The definition whose body asks; null for a module's top-level statements.</param>
+    /// <param name="body">Its body.</param>
+    /// <returns>The Origins that it writes, a projection's atom among them, and the content of each Type parameter in it.</returns>
+    internal IEnumerable<BoundOrigin> NamesIn(BoundType type, BindingSymbol? definition, ExecutableBody body) => binding.StatedNames(type).Where(x => this.IsNameIn(x, definition, body));
+
     /// <summary>Adds the meets at which a Type and what it holds store a part (<see cref="Binding.AddStoredMeets"/>).</summary>
     /// <param name="type">The Type.</param>
     /// <param name="node">The node of an Origin, or -1.</param>
@@ -311,6 +318,10 @@ internal sealed partial class TyCtxt
             ? this.AsDeclared(member.Target, member.Self, member.Declaring) : member;
     }
 
+    // Whether an Origin is a name of a body at which a Loan may stand.
+    private bool IsNameIn(BoundOrigin name, BindingSymbol? definition, ExecutableBody body)
+        => name.Kind != OriginKind.Static && !this.IsCalleeOrigin(name, null, body) && (name.OwnedType is not { } hidden || this.Carries(hidden, definition));
+
     // The atom of a number: one per compilation, so two Types numbered alike are one Type.
     private static BoundOrigin Atom(List<BoundOrigin> atoms, Func<int, BoundOrigin> create, int number)
     {
@@ -360,8 +371,7 @@ internal sealed partial class TyCtxt
             }
         }
 
-        // A name of the body at which a Loan may stand.
-        bool Known(BoundOrigin name) => !this.IsCalleeOrigin(name, null, body) && (name.OwnedType is not { } hidden || this.Carries(hidden, definition));
+        bool Known(BoundOrigin name) => this.IsNameIn(name, definition, body);
     }
 
     // SPEC 15.6.4: a callable that a call gives, whose own contract is known, as one more call that the body makes: a Loan goes into it where the signature asked for
