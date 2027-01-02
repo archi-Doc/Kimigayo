@@ -95,6 +95,19 @@ public sealed partial class Binding
         _ => TypeKoto.TransparentInner(node),
     };
 
+    // The depth of the parameters of `family`, which has `count`, that none of `named` stands at nor above.
+    private static int FamilyDepth(ReadOnlySpan<BoundOrigin> named, Koto family, int count)
+    {
+        var depth = 0;
+        foreach (var origin in named)
+        {
+            depth = Math.Max(depth, origin.Kind == OriginKind.Intersection ? FamilyDepth((BoundOrigin[])origin.Operands, family, count)
+                : origin.Kind == OriginKind.Parameter && ReferenceEquals(origin.Binder, family) ? (origin.Slot / count) + 1 : 0);
+        }
+
+        return depth;
+    }
+
     // SPEC 8.5.3, 8.5.4: whether a projection's outermost link is its family at Origin parameters of the family alone, in order and at one depth of them
     // (ClauseOver), which its subject and its Contract's arguments name none of: what states it holds at every Origin; what states one that names them does
     // at those given there.
@@ -232,22 +245,32 @@ public sealed partial class Binding
     // SPEC 8.5.3, 8.3.2: a Contract's clause as the premise `self is C` supplies it. Where `self` names Origin parameters of a family that the clause
     // states, they are given Origins there, or a link's of the pattern that `self` is: the clause holds at every Origin beside them, so its family stands at
     // the next depth of its parameters.
-    private BoundConstraint ClauseOver(BoundConstraint clause, BoundType self)
+    private BoundConstraint ClauseOver(BoundConstraint clause, BoundType self) => self.CarriesOrigin ? this.ClauseOver(clause, this.SummaryOf(self).Nodes) : clause;
+
+    // SPEC 8.5.4: so does a declaration's clause for every Origin, as `substitution` gives its slots Types and Origins that may name these parameters.
+    private BoundConstraint ClauseOver(BoundConstraint clause, in CallSubstitution substitution)
     {
-        if (!self.CarriesOrigin)
+        foreach (var type in substitution.Types)
         {
-            return clause;
+            clause = type is null ? clause : this.ClauseOver(clause, type);
         }
 
+        clause = substitution.Declaring is { } declaring ? this.ClauseOver(clause, declaring) : clause;
+        clause = substitution.Self is { } self ? this.ClauseOver(clause, self) : clause;
+        return this.ClauseOver(clause, substitution.Origins);
+    }
+
+    private BoundConstraint ClauseOver(BoundConstraint clause, ReadOnlySpan<BoundOrigin> named)
+    {
         var (start, forming) = (this.familyParameters.Count, this.formingBody);
         this.formingBody = default; // a declaration's parameters, whichever body asks for them first
-        Shift(clause);
+        Shift(clause, named);
         this.formingBody = forming;
-        var fresh = this.familyParameters.Count == start ? clause : this.ConstraintAt(clause, self.Symbol!.Declaration, [], this.FamilyImages(start));
+        var fresh = this.familyParameters.Count == start ? clause : this.ConstraintAt(clause, this.familyParameters[start].Binder!, [], this.FamilyImages(start));
         this.LeaveFamily(start);
         return fresh;
 
-        void Shift(BoundConstraint? part)
+        void Shift(BoundConstraint? part, ReadOnlySpan<BoundOrigin> named)
         {
             for (var link = part?.Subject; link is { Kind: BoundTypeKind.AssociatedProjection }; link = link.Components[0])
             {
@@ -257,7 +280,7 @@ public sealed partial class Binding
                 }
 
                 var (family, count) = (link.Symbol!.Declaration, link.OriginArguments.Count);
-                var depth = this.FamilyDepth(self, family, count);
+                var depth = FamilyDepth(named, family, count);
                 for (var i = 0; depth != 0 && i < count; i++)
                 {
                     var origin = link.OriginArguments[i];
@@ -268,22 +291,10 @@ public sealed partial class Binding
 
             if (part is not null)
             {
-                Shift(part.Left);
-                Shift(part.Right);
+                Shift(part.Left, named);
+                Shift(part.Right, named);
             }
         }
-    }
-
-    // The depth of the parameters of `family`, which has `count`, that `type` names none at nor above.
-    private int FamilyDepth(BoundType type, Koto family, int count)
-    {
-        var depth = 0;
-        foreach (var origin in this.SummaryOf(type).Nodes)
-        {
-            depth = origin.Kind == OriginKind.Parameter && ReferenceEquals(origin.Binder, family) ? Math.Max(depth, (origin.Slot / count) + 1) : depth;
-        }
-
-        return depth;
     }
 
     // Whether `origin` is an Origin parameter of a family or a meet with one: it stands for every Origin and is none itself (SPEC 8.5.4).
@@ -459,7 +470,7 @@ public sealed partial class Binding
 
         var (count, forming) = (parameters.Length, this.formingBody);
         this.formingBody = default; // As ClauseOver.
-        var parameter = this.OriginAtom(family, OriginKind.Parameter, at + (this.FamilyDepth(projection, family, count) * count), parameters[at].Name);
+        var parameter = this.OriginAtom(family, OriginKind.Parameter, at + (FamilyDepth(this.SummaryOf(projection).Nodes, family, count) * count), parameters[at].Name);
         this.formingBody = forming;
         Complete(entry.Value, BoundType.Unit);
         HirTables.WriteMeaning(entry.Value, parameter);

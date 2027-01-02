@@ -92,6 +92,14 @@ public partial class AssociatedOriginBindingTest
         => Assert.Equal(codes, string.Join(' ', DiagnosticCorpus.LocatedRecords(Cell + Slot + declarations +
             $"public func main()\n    let n: i32 = 41\n    var z: Option<ref{{origin k}}/i32> = .None\n    let r = {call}\n").Select(static x => x.Split(' ')[0])));
 
+    // The clause of a declaration keeps its Origins apart from those that its Type argument brings: `W` asks a lock at every Origin of what each lock gives.
+    [Theory]
+    [InlineData("T.(Cell).G{_}.(Cell).G{_} is Slot<i32>", "")]
+    [InlineData("T.(Cell).G{origin y}.(Cell).G{y} is Slot<i32>", "UnprovenConstraint_Kd W<T.(Cell).G{y}>")]
+    public void AnArgumentKeepsItsOwnOrigins(string premise, string records)
+        => Assert.Equal(records, Unplaced(Cell + Slot + "struct W<M is Cell>\n    M.(Cell).G{_} is Slot<i32>\n" +
+            $"func f<T is Cell>(t: uniq/T)\n    T.(Cell).G{{_}} is Cell\n    {premise}\n    T.(Cell).G{{origin y}} is Slot<W<T.(Cell).G{{y}}>>\n    t.wipe()\n"));
+
     [Fact]
     public void AClauseForEveryOriginRuns()
     {
