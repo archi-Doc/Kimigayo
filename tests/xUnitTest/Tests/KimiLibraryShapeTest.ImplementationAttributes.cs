@@ -69,9 +69,9 @@ public partial class KimiLibraryShapeTest
 
         var once = named.Where(static x => !IntrinsicDisposition.TakesMember(x)).ToArray();
         Assert.Equal(once.Distinct(), once);
-        // Fail six times (the Time unit's Storage.clockFailure is the sixth), Instruction three times (X86's pause and readTimestamp, OSF1a;
+        // Fail seven times (Time's Storage.clockFailure is the sixth, Text.join's Storage.formattingFailed the seventh), Instruction three times (X86's pause and readTimestamp, OSF1a;
         // cpuid, OSF1b).
-        Assert.Equal((count, 9), (once.Length, named.Count - once.Length));
+        Assert.Equal((count, 10), (once.Length, named.Count - once.Length));
         Assert.Equal(
             [
                 IntrinsicId.None, IntrinsicId.Abort, IntrinsicId.TypeTest, IntrinsicId.TestObserve, IntrinsicId.TestMessage, IntrinsicId.TestRequireAbort,
@@ -126,8 +126,8 @@ public partial class KimiLibraryShapeTest
         // PLAN G71: 23 declarations (its commits' messages list them); the Time unit: Time.readCounterFrequency; O-412 (1):
         // Array.sort(by:), which destroys `by`, a Kimi destructor's owner, inside the operation (SPEC 22.5.1); R8-X1:
         // Storage.growthTarget, the growth target growArray and DictionaryStorage.grow share (PLAN G970); Slice.index and the
-        // fixed array's index and indexUniq (PLAN G715).
-        Assert.Equal((110, 110), (declared.Count, flagged.Length));
+        // fixed array's index and indexUniq (PLAN G715); Utf8Slice.split and Text.join, which Abort at the caller (SPEC 22.9.5, 22.9.2).
+        Assert.Equal((112, 112), (declared.Count, flagged.Length));
     }
 
     // A bound library's Attributes of one kind, each with the declaration it is written on, in source order.

@@ -81,6 +81,7 @@ public class Utf8ReserveEffectTest
     [InlineData("group Constants\n    public let value: i32 = 1\n", "_ = Constants.value")]
     [InlineData("", "_ = Text.toString(42)")]
     [InlineData("", "_ = \"value: \\(42)\"")]
+    [InlineData("", "let sizes = [minimum, self.local@isize]\n        let note = Text.join(sizes[..], with: \"+\")\n        _ = Text.utf8(note).split(at: \"+\")[0].trimmed().tryParse<isize>()")]
     [InlineData(Formatter + "return writer.write(42)\n", "_ = \"value: \\(Value.init())\"")]
     [InlineData("group Helpers\n    public func text<T is Utf8Format>(value: ref/T) -> string\n        return Text.toString(value)\n", "_ = Helpers.text(42)")]
     [InlineData("group Helpers\n    public func pure<T is Copy>(value: T) -> T\n        return value\n", "_ = Helpers.pure(42)")]
@@ -101,6 +102,7 @@ public class Utf8ReserveEffectTest
     [InlineData("", "Console.writeLine(\"external\")")]
     [InlineData(State + Formatter + "_ = State.value\n        return .Ok(())\n", "_ = \"value: \\(Value.init())\"")]
     [InlineData(State + Formatter + "_ = State.value\n        return .Ok(())\n", "_ = Text.toString(Value.init())")]
+    [InlineData(State + Formatter + "_ = State.value\n        return .Ok(())\n", "let values = [Value.init()]\n        _ = Text.join(values[..], with: \"+\")")]
     public void AmbientOrUnknownEffectsInvalidateTheConformance(string prefix, string operation)
     {
         var c = Analyze(prefix, operation);
