@@ -14,6 +14,11 @@ namespace Kimi.Compiler;
 
 public sealed partial class Binding
 {
+    // The path before a declaration's Name; null where it has none, or a container on it has slots.
+    private static string? ContainerPath(BindingSymbol symbol)
+        => DeclaringOwner(symbol) is not { Declaration: DeclarationContainerKoto { GenericParameterNodes.Count: 0, OriginNames.Count: 0 } } owner ? null
+            : DeclaringOwner(owner) is null ? owner.Name + "." : ContainerPath(owner) is { } path ? path + owner.Name + "." : null;
+
     // The requirement (Related, role 1) and, where its declaration can be written, the conforming Type (Instance, at the requirement), each Name to write behind its containers' path
     // (Related, role 2) and each part that the conformance gives, as its Type (Instance, at the part). A Type whose base has the Name can declare none (SPEC 6.2.2).
     private ProblemFact[] RequiredFacts(Koto requirement, BoundConformancePath conformance)
@@ -25,27 +30,41 @@ public sealed partial class Binding
         return parts.Writable && !found.Ambiguous && (found.Member is null || found.Layers == 0) ? [related, new(ProblemFactKind.Instance, related.Site, this.report.Keep(parts.Self)), .. parts.Given] : [related];
     }
 
-    // The declaration of those facts, whole, its clauses and accessors on lines below it, without an effect clause, which no implementation states (SPEC 8.11.1); null where a Type passes
-    // the limits of a display.
+    // The declaration of those facts, whole, its clauses and accessors on lines below it, without an effect clause, which no implementation states (SPEC 8.11.1): the Contract's text, a path
+    // before a Name, a Type in the place of a part, a Function Type that is part of another one in parentheses. Null where a Type passes the limits of a display.
     private string? RequiredText(Koto requirement, ReadOnlySpan<ProblemFact> given)
     {
         var (function, property) = (requirement as FunctionKoto, requirement as PropertyKoto);
-        (string Before, SourceSpan Span, string? After)[] pieces = function is not null
-            ? [Below((function.Modifier & ModifierKind.Unsafe) == 0 ? "func " : "unsafe func ", function.SignatureSpan),
-                .. Clauses.Of(function).Where(static x => x is not EffectBoundKoto).Select(static x => Below("\n    ", x.Span))]
-            : [Below("computed ", SourceSpan.FromBounds(property!.NameKoto.Span.Start, property.TypeKoto!.Span.End)),
-                .. property.Accessors.SelectMany(x => OriginClauses.Get(x).Select(static y => Below("\n        ", y.Span)).Prepend(x.HasExplicitSignature ? Below("\n    ", x.Span)
-                    : x.AccessorKind == PropertyAccessorKind.Get ? Below("\n    get()", default) : ("\n    set(value: ", property.TypeKoto.Span, ")")))];
+        (string Before, SourceSpan Span)[] pieces = function is not null
+            ? [((function.Modifier & ModifierKind.Unsafe) == 0 ? "func " : "unsafe func ", function.SignatureSpan),
+                .. Clauses.Of(function).Where(static x => x is not EffectBoundKoto).Select(static x => ("\n    ", x.Span))]
+            : [("computed ", SourceSpan.FromBounds(property!.NameKoto.Span.Start, property.TypeKoto!.Span.End)),
+                .. property.Accessors.SelectMany(x => OriginClauses.Get(x).Select(static y => ("\n        ", y.Span)).Prepend((x.HasExplicitSignature || x.AccessorKind == PropertyAccessorKind.Get ? string.Empty : ")", default))
+                    .Prepend(x.HasExplicitSignature ? ("\n    ", x.Span) : x.AccessorKind == PropertyAccessorKind.Get ? ("\n    get()", default) : ("\n    set(value: ", property.TypeKoto.Span)))];
         var source = requirement.CodeContext.SourceDocument!.SourceText;
         var line = source.AsSpan(source.LastIndexOf('\n', requirement.Span.Start) + 1);
         var newLine = "\n" + new string(' ', line.Length - line.TrimStart(' ').Length); // The Contract's indentation, until the end.
         var text = new StringBuilder(new AccessUnions(EnclosingAccessDeclaration(HirTables.Symbol(requirement)!)!, null).MoveNext() ? "internal " : "public "); // SPEC 9.4.4, 9.4.6.
         try
         {
-            foreach (var (before, span, after) in pieces)
+            foreach (var (before, span) in pieces)
             {
-                this.AppendGiven(text.Append(before.Replace("\n", newLine, StringComparison.Ordinal)), span, source, given);
-                text.Append(after);
+                text.Append(before.Replace("\n", newLine, StringComparison.Ordinal));
+                var at = span.Start;
+                foreach (var fact in given[1..])
+                {
+                    var part = this.compilation.SyntaxOf(fact.Site);
+                    if (part.Span.Start >= at && part.Span.End <= span.End)
+                    {
+                        text.Append(source, at, part.Span.Start - at);
+                        var type = fact.Kind == ProblemFactKind.Instance ? this.report.Value(fact) : null;
+                        text.Append(type is { Kind: BoundTypeKind.Function } && part.Parent is TypeKoto ? $"({this.HoverTypeName(type)})" : type is not null ? this.HoverTypeName(type)
+                            : HirTables.Symbol(part) is { Kind: not BindingSymbolKind.AssociatedType } symbol ? ContainerPath(symbol) : "Self.");
+                        at = type is null ? part.Span.Start : part.Span.End;
+                    }
+                }
+
+                text.Append(source, at, span.End - at);
             }
         }
         catch (HoverLimitException)
@@ -54,33 +73,6 @@ public sealed partial class Binding
         }
 
         return text.Replace("\r\n", "\n").Replace(newLine, "\n").ToString();
-
-        static (string Before, SourceSpan Span, string? After) Below(string before, SourceSpan span) => (before, span, null);
-    }
-
-    // The path before a declaration's Name; null where it has none, or a container on it has slots.
-    private static string? ContainerPath(BindingSymbol symbol)
-        => DeclaringOwner(symbol) is not { Declaration: DeclarationContainerKoto { GenericParameterNodes.Count: 0, OriginNames.Count: 0 } } owner ? null
-            : DeclaringOwner(owner) is null ? owner.Name + "." : ContainerPath(owner) is { } path ? path + owner.Name + "." : null;
-
-    // A piece of the Contract's text with its facts: a path before a Name, a part's Type in its place, a Function Type that is part of another Type in parentheses.
-    private void AppendGiven(StringBuilder text, SourceSpan span, string source, ReadOnlySpan<ProblemFact> given)
-    {
-        var at = span.Start;
-        foreach (var fact in given[1..])
-        {
-            var part = this.compilation.SyntaxOf(fact.Site);
-            if (part.Span.Start >= at && part.Span.End <= span.End)
-            {
-                text.Append(source, at, part.Span.Start - at);
-                var type = fact.Kind == ProblemFactKind.Instance ? this.report.Value(fact) : null;
-                text.Append(type is { Kind: BoundTypeKind.Function } && part.Parent is TypeKoto ? $"({this.HoverTypeName(type)})" : type is not null ? this.HoverTypeName(type)
-                    : HirTables.Symbol(part) is { Kind: not BindingSymbolKind.AssociatedType } symbol ? ContainerPath(symbol) : "Self.");
-                at = type is null ? part.Span.Start : part.Span.End;
-            }
-        }
-
-        text.Append(source, at, span.End - at);
     }
 
     // The walk of a requirement's syntax that finds those facts, in the order of the source within the header and within each clause.
@@ -151,8 +143,10 @@ public sealed partial class Binding
 
         // SPEC 9.5: whether the conforming Type finds a declaration by a Name, or by the first Name of its whole path, which no slot of the requirement takes.
         private bool Finds(BindingSymbol symbol, string name)
-            => ReferenceEquals(symbol.Declaration, binding.ProbePath(
-                name, conformance.Scope, conformance.Use, symbol.Kind == BindingSymbolKind.SemanticsParameter ? LookupRole.TypeSemantics : LookupRole.Qualifier, symbol.GenericArity)?.Declaration);
+        {
+            var role = symbol.Kind == BindingSymbolKind.SemanticsParameter ? LookupRole.TypeSemantics : LookupRole.Qualifier;
+            return ReferenceEquals(binding.ProbePath(name, conformance.Scope, conformance.Use, role, symbol.GenericArity)?.Declaration, symbol.Declaration);
+        }
 
         private bool FindsPath(BindingSymbol symbol)
             => !symbol.IsGenericInput && DeclaringOwner(symbol) is { } owner ? this.FindsPath(owner) : !this.IsSlot(symbol.Name) && this.Finds(symbol, symbol.Name);
