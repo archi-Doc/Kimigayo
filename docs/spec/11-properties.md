@@ -185,14 +185,14 @@ inspect(holder.view)                     // OK: a let binding is readable.
 
 A custom, computed or Contract `get` produces a function result. Its owned Temporary Place and inline descendants cannot be assigned, compound-updated or exclusively borrowed. Parentheses, projections, exclusive receiver acquisition ([§7.3](07-functions-and-callable-values.md#73-receivers)) and use as a `match` or `for` Subject ([§15.1.6](15-ownership-and-lifetime-analysis.md#1516-match-and-for-subjects)) keep the restriction, so a `uniq/Self` method cannot be called on the result. A further getter on the result is allowed. A returned reference keeps its referent's own capabilities. Updating the Property through `set` stays allowed.
 
-The restriction belongs to that Temporary Place only: a value acquired from it into a local or an argument follows the destination's rules ([§3.6](03-types-and-values.md#36-temporaries)). Borrowing never extends the temporary's lifetime ([§3.6](03-types-and-values.md#36-temporaries)). For a standard `get`, `@ref` borrows the storage instead.
+The restriction belongs to that Temporary Place only: a value acquired from it into a local or an argument follows the destination's rules ([§3.6](03-types-and-values.md#36-temporaries)). A local that borrows it keeps it as any temporary ([§3.6](03-types-and-values.md#36-temporaries)), with the restriction. For a standard `get`, `@ref` borrows the storage instead.
 
 ```kimi
 // position: Point is Copy, with custom get and standard set.
 // object.position.x = 10        // Error: updates only the getter temporary.
 inspect(object.position@ref)     // OK: the temporary lasts through the call.
 let view = object.position@ref
-// inspect(view)                 // Error: the initializer temporary has ended.
+inspect(view)                    // OK: view keeps the getter's result.
 ```
 
 ## 11.6. Property Types and Origins

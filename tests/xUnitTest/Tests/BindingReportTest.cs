@@ -447,14 +447,15 @@ public sealed class BindingReportTest
     }
 
     // SPEC 10.2 row 2, 14.9.2, 23.1.2 (R7-E5 c4-node): a literal, or a join of literals, at `ref/U` with a failed part has its Type U, so the
-    // borrow of its temporary is judged as its valid twin's is, beside the part's record. The join was an internal error before.
+    // borrow of its temporary, which ends with the assignment (3.6), is judged as its valid twin's is, beside the part's record. The join was an
+    // internal error before.
     [Theory]
     [InlineData("(1, 2)", "1*ComparisonLoanConflict_Kd")]
     [InlineData("(1, missing)", "1*ComparisonLoanConflict_Kd 1*UnresolvedBinding_Kd")]
     [InlineData("if b => (1, 2) else => (3, 4)", "1*ComparisonLoanConflict_Kd")]
     [InlineData("if b => (1, 2) else => (3, missing)", "1*ComparisonLoanConflict_Kd 1*UnresolvedBinding_Kd")]
     public void ALiteralAtAReferenceIsJudgedBesideItsFailedPart(string value, string records)
-        => Assert.Equal(records, DiagnosticCorpus.RecordProfile($"func f(b: bool) -> i32\n    let r: ref/(i32, i32) = {value}\n    return r.0\n"));
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile($"func f(b: bool, q: ref/(i32, i32)) -> i32\n    var r: ref/(i32, i32) = q\n    r = {value}\n    return r.0\n"));
 
     // SPEC 23.1.2 rule W (R7-E5 c4-node): a node that ends without a Type names the first failed input of its check, and no other: an
     // operator, a call, a Tuple, array and Dictionary literal, a range and an interpolated string over two missing Names.

@@ -292,7 +292,7 @@ internal static partial class NativeToolchain
     // is an InvalidOperationException (a fault).
     private static async Task InFreshProcess(Project project, ArtifactPaths paths, Action<DiagnosticSeverity, string> report, CancellationToken cancellationToken)
     {
-        using var child = new JobProcess(CompilerPath, ["build", "--Native", paths.Manifest, project.Input!], Environment.CurrentDirectory, null, sharesInput: false);
+        using var child = new JobProcess(CompilerPath, ["build", "--Native", paths.Manifest, project.Input!], Environment.CurrentDirectory, null, null);
         using var stdout = new StreamReader(child.Stdout);
         using var stderr = new StreamReader(child.Stderr);
         var output = stdout.ReadToEndAsync(CancellationToken.None);

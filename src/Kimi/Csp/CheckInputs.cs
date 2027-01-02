@@ -22,7 +22,9 @@ internal sealed class CheckInputs
     /// <summary>Initializes a new instance of the <see cref="CheckInputs"/> class.</summary>
     /// <param name="snapshot">The committed snapshot.</param>
     /// <param name="changedAfterBase">Reads the published set of inputs changed after the base.</param>
-    public CheckInputs(StoreSnapshot snapshot, Func<ImmutableHashSet<InputKey>> changedAfterBase)
+    /// <param name="former">The states of the last results, each once: a file that the store does not have is as in one of them while its stamp and its length are the same (settled
+    /// design 3.5). A change that neither tells is seen where an event tells of it in the pause before a check.</param>
+    public CheckInputs(StoreSnapshot snapshot, Func<ImmutableHashSet<InputKey>> changedAfterBase, Snapshot[] former)
     {
         this.Snapshot = snapshot;
         this.changedAfterBase = changedAfterBase;
@@ -36,7 +38,8 @@ internal sealed class CheckInputs
         }
 
         this.openByDirectory = GroupOpenPaths(open);
-        this.firstReads = new(key => key.Kind == InputKind.File ? DiskReader.Read(key) : this.ReadListing(key, null));
+        this.firstReads = new(key => key.Kind != InputKind.File ? this.ReadListing(key, null) : former.Select(x => x.States.GetValueOrDefault(key))
+            .FirstOrDefault(x => x is { Content: not null, Overlay: false } && (x.Stamp, x.Length) == DiskReader.Stat(key.Identity.Value)) ?? DiskReader.Read(key));
     }
 
     /// <summary>Gets the committed snapshot.</summary>

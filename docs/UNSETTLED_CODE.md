@@ -4071,3 +4071,17 @@ public func main()
 - **Today** (since Q-1985): accepted; dev W-797 refused it. The native prints the right value.
 - **Cause:** a Type that only states a relation at a meet that names the region is not on the region's row (`RecordSupply`, "is no source"), so `Binding.IsVacant` calls the region vacant.
 - **Why it is not fixed:** no value comes by such a statement (a value of y's gets in at the meet alone, which counts always: `v11-stated-cap-i` is refused), and nobody writes the Type of a local that stays empty so. No harm.
+
+## UC341 The declaration to write has a header Origin that the Type's own associated Type makes superfluous
+- **Program:** `artifacts/units/f-repairs/csp6/b/rv1/p/org-superfluous`: a Contract's `func look {origin a} (self: ref/Self, x: ref/Array<ref{a}/i32>) -> Self.View{a}`, and a Type with `associate Reader.View{_} is i32`.
+- **Right by SPEC:** the member has no header, for `a` stands once in it (15.3.4).
+- **Today:** the record gives `.. {origin a} .. -> i32`; written so, the member is `InvalidOriginBinding_Kd`, which names `a`.
+- **Cause:** the line has the Contract's header as it is (Q-1974).
+- **Why it is not fixed:** nobody binds a family of borrows to a Type without one, and the next record says what to take away; no harm. (Q-1974, 2027-01-02)
+
+## UC342 The declaration to write gives a Property's setter the receiver's Origin where the Contract omits one
+- **Program:** `artifacts/units/f-repairs/csp6/b/p/property-of-a-pair-layer-with-set`: `contract Looker<s/T>` with `property item: s/i64 has get, set`, and `Self is Looker<ref{static}/string>`.
+- **Right by SPEC:** in the getter's result the omitted Origin is `self`'s (15.4.3), in `set(value: T)` it is the value's own (11.9), so no one Type of a header says both.
+- **Today:** the record gives `computed item: ref{self}/i64` with `get()` and `set(value: ref{self}/i64)`; written so, the member is refused and the record stays.
+- **Cause:** the setter's `T` is the text of the header's part, whose Origins are those of the getter (Q-1974).
+- **Why it is not fixed:** a Contract that lets the pair of its argument choose the borrow of another Type, for a Property with a setter, is no form that a program needs; no harm. (Q-1974, 2027-01-02)

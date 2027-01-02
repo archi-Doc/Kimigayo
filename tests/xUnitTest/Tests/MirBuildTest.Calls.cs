@@ -48,6 +48,28 @@ public sealed partial class MirBuildTest
 
         """;
 
+    // Owners of a part, which a borrow in place of T makes a guard of something else, and an author's index.
+    private const string Owners = """
+        struct Owner<T>
+            public let item: T
+            public init(item: T) => self.item = item@move
+            drop => ()
+        struct Row
+            Self is Indexable<i32>
+            associate Element is Noisy
+            let only: Noisy
+            public init() => self.only = Noisy.init(1)
+            public func index(self: ref/Self, key: ref/i32) -> ref{self}/Noisy => self.only@ref
+        open struct Calm
+            public init() => ()
+            drop => ()
+        struct Loud: Calm
+            public init() => ()
+        func same(a: ref/Noisy) -> ref{a}/Noisy => a
+        func at(a: ref/Noisy) -> isize => 0
+
+        """;
+
     // SPEC 13.7.1 (R7-P11d-3a, the Middle's C-2): a call's prepared operand (CallPlan.Prepared) is given by its expansion exactly where
     // Binding published its position, within the call's arguments, so a plan whose published position disagrees with its expansion's giver
     // (an update's setter given its value at -1 or out of range, its getter given none at 0) is a broken contract, recorded once as
@@ -585,7 +607,8 @@ public sealed partial class MirBuildTest
     // expression's, a pending slot before its argument's), on the normal end and on an exit that interrupts the statement: a cleanup chain
     // after a Drop of the first drops the second, and none after a Drop of the second drops the first. A binding is destroyed by
     // declaration, after its initializer's temporaries, and before an earlier binding initialized after it (fail-before: each temp's Drop
-    // registered where its storage began, so the second was destroyed first, but for the bindings).
+    // registered where its storage began, so the second was destroyed first, but for the bindings). The temporary that a local keeps stands
+    // right before the local: behind the other temporaries of its statement and every later binding, before every earlier one.
     [Theory]
     [InlineData("show(pass(Noisy.init(1)))", "pass(Noisy.init(1))", "Noisy.init(1)")]
     [InlineData("show(Noisy.init(1).make(2))", "Noisy.init(1).make(2)", "Noisy.init(1)")]
@@ -604,12 +627,77 @@ public sealed partial class MirBuildTest
     [InlineData("both(pass(Noisy.init(1)), try n)", "pass(Noisy.init(1))", "Noisy.init(1)")]
     [InlineData("let kept = pass(Noisy.init(1))", "Noisy.init(1)", "kept")]
     [InlineData("let a: Noisy\n    let b = Noisy.init(2)\n    a = Noisy.init(1)", "b", "a")]
+    [InlineData("let r = pass(Noisy.init(1))@ref", "Noisy.init(1)", "pass(Noisy.init(1))")]
+    [InlineData("let r = Noisy.init(1)@ref\n    let q = Noisy.init(2)@ref", "Noisy.init(2)", "Noisy.init(1)")]
+    [InlineData("let r = Noisy.init(1)@ref\n    let b = Noisy.init(2)", "b", "Noisy.init(1)")]
+    [InlineData("let a = Noisy.init(1)\n    let r = Noisy.init(2)@ref", "Noisy.init(2)", "a")]
     public void ATemporaryIsDestroyedBeforeTheTemporariesOfItsEvaluation(string statement, string first, string then)
     {
         var (c, body) = Temporaried(statement);
         var (a, b) = (Dropped(c, body, first), Dropped(c, body, then));
         Assert.True(Precedes(body, a, b));
         Assert.False(Precedes(body, b, a));
+    }
+
+    // SPEC 3.6: a local keeps the temporary that owns the Place its initializer borrows, and no other temporary of it: the temporaries, by their
+    // syntax, that end after the local r. In each group the rows that keep none differ in what stands between the borrow and the temporary.
+    [Theory]
+
+    // The borrow is the initializer, as written or as the local's Type takes an owner value or a Place; a call's, an element's and a payload's is not.
+    [InlineData("let r = Noisy.init(1)@ref", "Noisy.init(1)")]
+    [InlineData("var r = (Noisy.init(1)@uniq)", "Noisy.init(1)")]
+    [InlineData("let r: ref/Noisy = Noisy.init(1)", "Noisy.init(1)")]
+    [InlineData("let r: ref/Noisy = (Noisy.init(1), 2).0", "(Noisy.init(1), 2)")]
+    [InlineData("let r: ref/Noisy = if true => Noisy.init(1) else => Noisy.init(2)", "if true => Noisy.init(1)\nelse => Noisy.init(2)")]
+    [InlineData("let noisy = Noisy.init(1)\n    let r = noisy.twin@ref", "noisy.twin")]
+    [InlineData("let r = same(Noisy.init(1)@ref)", "")]
+    [InlineData("let r = noisies(Noisy.init(1)).slice()", "")]
+    [InlineData("let r = (Noisy.init(1)@ref, 2)", "")]
+    [InlineData("let r: Option<ref/Noisy> = .Some(Noisy.init(1))", "")]
+    [InlineData("let r = do => Noisy.init(1)@ref", "")]
+    [InlineData("let r = Noisy.init(1)@raw", "")]
+    [InlineData("let r: ref/Noisy\n    r = Noisy.init(1)@ref", "")]
+
+    // A part, also behind an owning handle, and not behind a borrow or an object view; the slot that holds a borrow is a part.
+    [InlineData("let r = Owner.init(Noisy.init(1)).item@ref", "Owner.init(Noisy.init(1))")]
+    [InlineData("let r = Owner.init(Noisy.init(1)@obj)@rc.item.name@ref", "Owner.init(Noisy.init(1)@obj)@rc")]
+    [InlineData("let r = Noisy.init(1)@arc@follow@ref", "Noisy.init(1)@arc")]
+    [InlineData("let noisy = Noisy.init(1)\n    let r = Owner.init(noisy@ref).item@ref", "Owner.init(noisy@ref)")]
+    [InlineData("let noisy = Noisy.init(1)\n    let r = Owner.init(noisy@ref).item@follow@ref", "")]
+    [InlineData("let noisy = Noisy.init(1)\n    let r = Owner.init(noisy@ref).item.name@ref", "")]
+    [InlineData("let noisy = Noisy.init(1)@obj\n    let r = Owner.init(noisy@objref).item.name@ref", "")]
+    [InlineData("let noisy = Noisy.init(1)\n    unsafe\n        let r = (*Owner.init(noisy@raw).item)@ref", "")]
+
+    // An element that an index selects, with the key's temporary or without, and not one of a borrowed or viewed sequence.
+    [InlineData("let r = [Noisy.init(1), Noisy.init(2)][at(Noisy.init(3))]@ref", "[Noisy.init(1), Noisy.init(2)]")]
+    [InlineData("let r = noisies(Noisy.init(1))[at(Noisy.init(3))]@ref", "noisies(Noisy.init(1))")]
+    [InlineData("let r = [1: Noisy.init(1)][1]@ref", "[1: Noisy.init(1)]")]
+    [InlineData("let r = Owner.init(Row.init()).item[1]@ref", "Owner.init(Row.init())")]
+    [InlineData("let row = Row.init()\n    let r = Owner.init(row@ref).item[1]@ref", "")]
+    [InlineData("let all = noisies(Noisy.init(1))\n    let r = Owner.init(all@ref).item[0]@ref", "")]
+    [InlineData("let all = noisies(Noisy.init(1))\n    let r = Owner.init(all.slice()).item[0]@ref", "")]
+    [InlineData("var all = noisies(Noisy.init(1))\n    let r = Owner.init(all.sliceUniq()).item[0]@ref", "")]
+
+    // The object of a handle, lent by an object borrow, as written, by the local's Type or as a base (13.6.1), and not the object of a view.
+    [InlineData("let r = Noisy.init(1)@obj@objref", "Noisy.init(1)@obj")]
+    [InlineData("let r: objref/Noisy = Owner.init(Noisy.init(1)@obj).item", "Owner.init(Noisy.init(1)@obj)")]
+    [InlineData("let r = Owner.init(Loud.init()@obj).item@objref/Calm", "Owner.init(Loud.init()@obj)")]
+    [InlineData("let noisy = Noisy.init(1)@obj\n    let r = Owner.init(noisy@objref).item@objref", "")]
+    [InlineData("let noisy = Noisy.init(1)@obj\n    let r: objref/Noisy = Owner.init(noisy@objref).item", "")]
+    [InlineData("var loud = Loud.init()@obj\n    let r = Owner.init(loud@objuniq).item@objref/Calm", "")]
+
+    // A pair layer may be a borrow's, so nothing below one is kept, in no case (8.14, 13.5.5).
+    [InlineData("let r = pair@move@follow@ref", "")]
+    [InlineData("let r = pair@move.name@ref", "")]
+    public void ALocalKeepsTheTemporaryThatOwnsWhatItBorrows(string statement, string kept)
+    {
+        var c = Compile(Temporaries + Owners + "func f<s/T>(pair: s/Noisy, other: s/T) -> ()\n    s is owner or ref\n    " + statement + "\n");
+        Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
+        var program = c.BuildMir();
+        Assert.Empty(program.Findings);
+        var body = program.Bodies.ToArray().Single(static x => x.Key is { Kind: MirBodyKind.Fn } && x.Key.Decl?.Name == "f");
+        var ended = EndedAfter(body, "r").Where(static x => x.Kind == MirLocalKind.Temp && !ReferenceEquals(x.Type, BoundType.Unit)); // No statement's own Unit.
+        Assert.Equal(kept, string.Join(" ", ended.Select(x => c.SyntaxOf(x.Source.Syntax))));
     }
 
     // SPEC 14.2.1, 16.2.2 step 3 (DECISIONS R4-M129): an if clause's body is its own Body, as a match arm's is, so the temporaries of its
@@ -1020,6 +1108,21 @@ public sealed partial class MirBuildTest
         }
 
         return false;
+    }
+
+    // The locals whose storage ends after a named one's, in the cleanup chain (along Drops and Gotos) that first ends it.
+    private static IEnumerable<MirLocal> EndedAfter(MirBody body, string name)
+    {
+        var (blocks, statements, ended) = (body.Blocks.ToArray(), body.Statements.ToArray(), new List<MirLocal>());
+        IEnumerable<MirLocal> Ends(MirBlock block) => statements.Skip(block.Start).Take(block.Count)
+            .Where(static x => x.Kind == MirStatementKind.StorageDead).Select(x => body.Locals[x.Place.Root]);
+        for (var at = Array.FindIndex(blocks, x => Ends(x).Any(x => x.Name == name)); at >= 0;
+            at = blocks[at].Terminator is { Kind: MirTerminatorKind.Drop or MirTerminatorKind.Goto } next ? next.Target : -1)
+        {
+            ended.AddRange(Ends(blocks[at]));
+        }
+
+        return ended.SkipWhile(x => x.Name != name).Skip(1);
     }
 
     // Whether a body's runtime edges lead from one block to another.

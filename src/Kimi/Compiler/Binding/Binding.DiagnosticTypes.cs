@@ -420,12 +420,12 @@ public sealed partial class Binding
 
             text.Append(symbol.Name);
         }
-
-        // Equal call signatures and short names do not identify equal Item Types. Keep the declaring containers.
-        static BindingSymbol? DeclaringOwner(BindingSymbol symbol)
-            => HirTables.Symbol(symbol.Scope.Owner) is { Name.Length: > 0, Kind: BindingSymbolKind.Container or BindingSymbolKind.Type or BindingSymbolKind.Function } owner &&
-                !ReferenceEquals(owner, symbol) ? owner : null;
     }
+
+    // Equal call signatures and short names do not identify equal Item Types. Keep the declaring containers.
+    private static BindingSymbol? DeclaringOwner(BindingSymbol symbol)
+        => HirTables.Symbol(symbol.Scope.Owner) is { Name.Length: > 0, Kind: BindingSymbolKind.Container or BindingSymbolKind.Type or BindingSymbolKind.Function } owner &&
+            !ReferenceEquals(owner, symbol) ? owner : null;
 
     // An Origin's text in braces (SPEC 15.3.1, F.8): an expression, a meet by its operands and without the grouping that a relation's operand
     // has; for one that is no expression, a sign that no program can write.

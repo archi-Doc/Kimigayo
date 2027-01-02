@@ -13,13 +13,7 @@ public sealed class LspEffectHoverTest : IDisposable
     private const string Source = "func apply<F>(f: ref/F) -> i32\n" + Clauses + "    return f()\npublic func main() => ()\n";
     private readonly string directory = Path.Combine(Path.GetTempPath(), "kimi-effect-hover-" + Guid.NewGuid().ToString("N"));
 
-    public void Dispose()
-    {
-        if (Directory.Exists(this.directory))
-        {
-            Directory.Delete(this.directory, true);
-        }
-    }
+    public void Dispose() => TestFolder.DeleteOnceLeft(this.directory);
 
     [Fact]
     public void SnapshotDescribesOnlyValidContributingPremises()
