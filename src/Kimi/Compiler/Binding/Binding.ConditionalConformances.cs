@@ -256,9 +256,9 @@ public sealed partial class Binding
 
             var (mark, cause, forming) = (this.BeginAnswer(), this.failedCause, this.formingRead);
             this.formingRead = int.MaxValue;
-            var (unready, unkeyed, given, provisional) = (this.unreadyReads, this.unkeyedReads, this.givenReads, this.ProvisionalReads + this.unsettledReads);
+            var (unready, unkeyed, reach, given, provisional) = (this.unreadyReads, this.unkeyedReads, this.BeginReach(), this.givenReads, this.ProvisionalReads + this.unsettledReads);
             var proof = this.ProveWays(type, contract, selected, candidates, scope, QuerySite.Nested, out evidence);
-            known = new(proof, evidence, this.ScopeReads, this.readsBodyBinding, this.readsUnboundedRegion, this.unreadyReads != unready, this.unkeyedReads != unkeyed, this.givenReads != given, this.inferenceWaits ? this.InferenceEvaluations : null);
+            known = new(proof, evidence, this.ScopeReads, this.readsBodyBinding, this.readsUnboundedRegion, this.unreadyReads != unready, !this.EndReach(reach) || this.unkeyedReads != unkeyed, this.givenReads != given, this.inferenceWaits ? this.InferenceEvaluations : null);
             var open = (proof == ConstraintProof.Unknown && this.dependence < mark.Depth) || this.formingRead <= mark.Depth;
             this.formingRead = Math.Min(forming, this.formingRead);
             _ = this.EndAnswer(mark, proof);

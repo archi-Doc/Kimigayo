@@ -10,7 +10,8 @@ public sealed partial class Binding
     // How far each inherited binding is judged (InheritsItself): Running while it is held, Error where it is made of itself, Done with whether the inferred bindings were ready then.
     private readonly Dictionary<(BoundConformancePath Path, BoundRequirement Identity), (DeclState State, bool Ready)> inheritedBindings = new();
 
-    private readonly HashSet<(BoundType Type, BindingScope Scope)> normalizingAssociated = new();
+    // ContractTypeCore's guard: the stack of what it is normalizing (a projection, a Parameter), each with its height there. What one reads of itself meanwhile it takes as written (guardReach).
+    private readonly Dictionary<(BoundType Type, BindingScope Scope), int> normalizingAssociated = new();
 
     // An associated search's candidates (SPEC 8.5.1; O-639 (e) A1b, DECISIONS R7-M271): every associated requirement whose name the search
     // matched, distinct, in the search's order, appended at the list's end; each caller takes the count before the call and removes that
@@ -1664,7 +1665,7 @@ public sealed partial class Binding
                     return Answer(binding.Inferred, pending, false);
                 }
 
-                // R7-C2e2 e2-5b 3b3a-2 (CC-77 P1, CC-78; PLAN G1497): the answer is kept for every evidence where its computation raised neither
+                // R7-C2e2 e2-5b 3b3a-2 (CC-77 P1, CC-78; PLAN G1497): the answer is kept, where no cycle of the guard runs through it (EndReach), for every evidence where its computation raised neither
                 // counter, for this evidence's query where it raised only evidenceReads, else not at all, and only within the capability epoch it
                 // was formed in (SourceStates: no answer computed from a Pending read outlives its round). A computation that raised no
                 // unkeyedReads made no hit on an open obligation, so the kept answer depends on none and EndAnswer misses nothing: by induction on
@@ -1680,9 +1681,9 @@ public sealed partial class Binding
                     return Answer(kept.Image, kept.Image is null, kept.Image is null); // The computed answer's outcome (no image: undecided).
                 }
 
-                var (unkeyed, scoped) = (this.unkeyedReads, this.evidenceReads);
+                var (unkeyed, scoped, reach) = (this.unkeyedReads, this.evidenceReads, this.BeginReach());
                 var evidence = this.InferredEvidence(binding, batch, out var noImage);
-                if (unkeyed == this.unkeyedReads)
+                if (this.EndReach(reach) && unkeyed == this.unkeyedReads)
                 {
                     // Kept for other scopes and views, so published with no rested projection (TyCtxt.Unrested; the owner's O-690 (a)).
                     binding.Evidence = (evidence is null ? null : this.types.Unrested(evidence), scoped == this.evidenceReads ? 0 : this.evidenceQuery, this.capabilityEpoch);

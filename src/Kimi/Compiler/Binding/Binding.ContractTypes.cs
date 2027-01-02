@@ -29,9 +29,9 @@ public sealed partial class Binding
     // and what runs under the push enters ContractType afresh: a nested query (the inner entry) in its own frame. Keyed without the guard
     // set (R7-C2e2 e2-5b), so an entry is kept in the base (ContractQuery.Kept) only where its formation read nothing that can differ between the queries that read the base, and any other in
     // its query's own frame; a read looks in the base first, then in the own frame (TypeMemo's base read). The base is the frame of the evidence in progress (BeginEvidence: evidenceQuery),
-    // whose every call reads it and which asks unkeyedReads. Where none is open, each nested query directly under the outermost call begins one and ends it, for itself and the queries
+    // whose every call reads it and which asks unkeyedReads and guardReach. Where none is open, each nested query directly under the outermost call begins one and ends it, for itself and the queries
     // under it (PLAN G4422): what one has formed the next reads, or n bindings that each name the one before twice are formed 2^n times. Those queries have one scope, Self and flag, and
-    // ContractTypeCore alone begins them, so no state that a caller sets differs between them, and this base asks guardHits alone. This rests on the table's contract (DECISIONS BU-285), not on
+    // ContractTypeCore alone begins them, so no state that a caller sets differs between them, and this base asks guardReach alone. This rests on the table's contract (DECISIONS BU-285), not on
     // equality with a recomputation: the base's entry answers every query that reads it, and an entry kept for its query answers that
     // query. A hit on an entry kept for its query beside a base counts as its formation's read did, so an image formed over it is
     // kept for its query too (CC-53 B1). A hit on one an evidence kept for itself is that evidence's read (evidenceReads). A run of the associated
@@ -52,17 +52,20 @@ public sealed partial class Binding
     // read (BeginFormation) included. Written only by ConditionalConformances' brackets.
     private uint evidenceQuery;
 
-    // The reads a formation made that contractParts' key does not carry and that can differ between the calls of one evidence (design R3.1.1, R3.1.4): a guard hit (ContractTypeCore's
-    // normalizingAssociated arm), every hit on an open obligation, held or not (OpenObligation, ReadOpen: HeldPending tests the
+    // The reads a formation made that contractParts' key does not carry and that can differ between the calls of one evidence (design R3.1.1, R3.1.4), but for the
+    // guard's stack (guardReach): every hit on an open obligation, held or not (OpenObligation, ReadOpen: HeldPending tests the
     // innermost evidence, which can begin inside the formation; CC-77 P1), the body's binding (ReadBodyBinding) and a projection not yet
-    // inferred (ProjectionSpecification). An entry whose formation raised none is the same under every guard set and in every call of
+    // inferred (ProjectionSpecification). An entry whose formation raised none and lies on no cycle of the guard is the same in every call of
     // its evidence; any other keeps its own query. Only ever raised: a store compares it before and after a formation.
     private int unkeyedReads;
 
-    // The guard's hits among them, and the hits on an entry that one of them kept for its query outside every evidence (ContractPart). The guard's set is the only one of those states that
+    // The lowest height of the guard's stack (normalizingAssociated) that the formation in progress has hit; int.MaxValue: none. What a formation that begins at height h pushes stands at h and
+    // above. So a hit below h reads what stands around it, and one at h is on what it entered first: it lies on a cycle, whose projections have another form where another of them is entered
+    // first (`T is Pack<i32, U.Item>, U is Pack<(T.Item, bool), i32>`). It is kept for its query. Where each hit is above h, the cycle lies within it: nothing that it read leads back to it, so
+    // no reader stands within what it read, and each would form the same (PLAN G4461). The guard's stack is the only one of these states that
     // differs between the nested queries of one outermost call (PLAN G4422): an obligation, an evaluation of the inference, a binding being formed or the body's binding that one of them
-    // meets open stands open around the call, and what a query's own question opens is closed when it is answered. Only ever raised, as unkeyedReads is.
-    private int guardHits;
+    // meets open stands open around the call, and what a query's own question opens is closed when it is answered. BeginReach starts it anew and EndReach hands the lower one on.
+    private int guardReach = int.MaxValue;
 
     // The reads a formation made that are the same throughout the evidence in progress but can differ in another (R7-C2e2 e2-5b 3b3a-2,
     // CC-77 P1): an obligation it opened (OpenObligation's open arm) and an entry that evidence kept (a contractParts entry stamped with
@@ -300,6 +303,22 @@ public sealed partial class Binding
         => !HasArguments(written) ? written
             : this.StoredType(written.Type!, occurrence, IsContractSelf(self) ? null : self) is { } reference ? this.BoundContractReference(reference) : null;
 
+    // The start and the end of a formation whose answer may outlive its query (an image, a proof, an inferred binding's evidence): guardReach of its own, and whether no cycle of the guard runs
+    // through it, so that each later reader would form the same. Returned and handed back: what the formation around it has hit.
+    private int BeginReach()
+    {
+        var outer = this.guardReach;
+        this.guardReach = int.MaxValue;
+        return outer;
+    }
+
+    private bool EndReach(int outer)
+    {
+        var reach = this.guardReach;
+        this.guardReach = Math.Min(outer, reach);
+        return reach > this.normalizingAssociated.Count;
+    }
+
     // A component of a query: one with components is recorded, a leaf being cheaper to rewrite again than to record and a query's root met
     // once (DECISIONS BU-55).
     private (BoundType Image, Completion Completion) ContractPart(BoundType type, in ContractQuery q)
@@ -315,16 +334,16 @@ public sealed partial class Binding
         }
 
         var key = (type, q.Scope, q.Self, q.Normalize);
-        ref var moved = ref (this.evidenceQuery != 0 ? ref this.unkeyedReads : ref this.guardHits); // what can differ between the queries that read the base
         if (!this.contractParts.TryGet(key, q.Parts, q.Kept, out var answer, out var stamp))
         {
-            var reads = moved;
+            var (unkeyed, reach) = (this.unkeyedReads, this.BeginReach());
             answer = this.ContractTypeCore(type, in q);
-            this.contractParts.Set(key, q.Kept != 0 && reads == moved ? q.Kept : q.Parts, answer);
+            var kept = this.EndReach(reach) && (this.evidenceQuery == 0 || unkeyed == this.unkeyedReads); // it read nothing that can differ between the queries that read the base
+            this.contractParts.Set(key, kept && q.Kept != 0 ? q.Kept : q.Parts, answer);
         }
         else if (q.Kept != 0 && stamp == q.Parts)
         {
-            moved++; // An entry kept for its query alone: what its formation read.
+            this.guardReach = Math.Min(this.guardReach, this.normalizingAssociated.Count); // An entry kept for its query alone: what is formed over it there is kept for it too.
         }
         else if (stamp == this.evidenceQuery)
         {
@@ -397,10 +416,9 @@ public sealed partial class Binding
                 return (result, completion);
             }
 
-            if (!this.normalizingAssociated.Add((result, q.Scope)))
+            if (!this.normalizingAssociated.TryAdd((result, q.Scope), this.normalizingAssociated.Count))
             {
-                this.unkeyedReads++; // The guard's hit: the image reads the set, which no key carries.
-                this.guardHits++;
+                this.guardReach = Math.Min(this.guardReach, this.normalizingAssociated[(result, q.Scope)]); // The guard's hit: the image reads the stack, which no key carries.
                 return (result, completion);
             }
 

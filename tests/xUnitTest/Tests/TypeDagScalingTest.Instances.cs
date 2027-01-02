@@ -14,6 +14,10 @@ namespace XunitTest;
 /// distinct parts. The MIR builder is not run: its own walks over these shapes are open (PLAN).</summary>
 public partial class TypeDagScalingTest
 {
+    // A leaf of AChainOfAdaptersFormsEachBindingOnce whose Type a premise gives, by its source's argument (PLAN G4461).
+    private const string MutualLeaf = "contract Src\n    associate Item\nstruct Pack<A, B>\n    Self is Src\n    associate Src.Item is A\n" +
+        "struct Of<T is Src>\n    Self is Two\n    associate Two.A is T.(Src).Item\n    associate Two.B is T.(Src).Item\n    let t: T\n";
+
     // The chain through Tuples, fixed arrays and enum payloads, and with raw leaves: the declarations' inline layouts (their summaries,
     // DECISIONS BU-65, and CompleteProjections); a member path to the last instance and a generic callee at it (CheckTypeConstraints, ProveTypeLengths, the
     // callee's atom walk); a comparison of the Tuple tree (ComparisonProof), a Copy requirement on it (DependentType), a called closure
@@ -190,10 +194,16 @@ public partial class TypeDagScalingTest
     // capability asks for; and where a specification writes the chain over a leaf that is not decided while it is formed, so that each binding on the way rests on a pending projection (there
     // the proofs of `X is Two`, one at each level over all below it, each form X anew: n^2 of them, of n parts). The chain of 64 is checked too; the sizes rise by steps, so that a walk of
     // the paths fails at 16 and never meets 64.
+    // PLAN G4461: so it is over a leaf that two premises give by each other (`T.(Src).Item` is i32, `U.(Src).Item` is (i32, bool)), each read while the other is formed: that cycle lies within
+    // each image of the chain, so the outermost call's base keeps them (premises), and a requirement's evidence does (evidence). No verdict tells an image that a cycle runs through, which its
+    // query alone keeps, from the whole one: the two are one Type in the scope (ContractTypes' guardReach). The work has a term in n^2
+    // (1.5 n^2 + 32.5 n for the premises, as the parameter's 0.5 n^2 + 25.5 n), a factor of 2.8 at 64.
     [Theory]
     [InlineData("parameter", 2.5, "func f(x: ref/{0}Leaf<i32>{1}.(Two).A) => ()\n")]
     [InlineData("Field", 2.5, "struct Hold<S is Two>\n    let a: S.(Two).A\nfunc need<T is Owned>(x: ref/T) => ()\nfunc f(b: ref/Hold<{0}Leaf<i32>{1}>) => need(b)\n")]
     [InlineData("specification", 8, "struct Deep<S is Two>\n    Self is Two\n    associate Two.A is {0}S{1}.(Two).A\n    associate Two.B is i32\n")]
+    [InlineData("premises", 3, MutualLeaf + "func f<T is Pack<i32, U.(Src).Item>, U is Pack<(T.(Src).Item, bool), i32>>(x: ref/{0}Of<U>{1}.(Two).A) => ()\n")]
+    [InlineData("evidence", 3, MutualLeaf + "contract Take<X>\n    func take(self: ref/Self, x: ref/X) -> i32\nstruct S<T is Pack<i32, U.(Src).Item>, U is Pack<(T.(Src).Item, bool), i32>>\n    Self is Take<{0}Of<U>{1}.(Two).A>\n    public func take(self: ref/Self, x: ref/{0}Of<U>{1}.(Two).A) -> i32 => 1\n")]
     public void AChainOfAdaptersFormsEachBindingOnce(string form, double growth, string use)
     {
         int[] sizes = [8, 16, 32, 64];
