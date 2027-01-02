@@ -324,7 +324,7 @@ internal static unsafe partial class LibraryImage
         }
 
         size = kind.Size;
-        return ref Unsafe.As<Fields>(item).First;
+        return ref Fields.First(item);
     }
 
     // The resource of this file, mapped with it, named by the target. A row of the target table has an image, and the table compares a name
@@ -395,12 +395,12 @@ internal static unsafe partial class LibraryImage
         }
     }
 
-    // Any object as its fields' first byte.
+    // Any object as its fields' first byte. A static member reads it: none of this class is ever made, so NativeAOT leaves an instance's out.
     private sealed class Fields
     {
         private byte first;
 
-        internal ref byte First => ref this.first;
+        internal static ref byte First(object item) => ref Unsafe.As<Fields>(item).first;
     }
 
     // A runtime type with its layout, read from its method table: the size of its fields or of one element, and which words of them are references.
