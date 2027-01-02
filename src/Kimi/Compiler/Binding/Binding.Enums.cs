@@ -547,7 +547,7 @@ public sealed partial class Binding
         var originCount = CallOriginCount(declaration);
         var frame = this.infer.Rent(slots, use, scope);
         var origins = this.originScratch.Rent(2 * originCount); // The construction's, then those fixed before any evidence (SlotSolution.Given).
-        var operations = this.argumentOperationScratch.Rent(count);
+        var operations = this.argumentOperationScratch.Rent(count + 1); // The last for a slot that no payload holds (SlotSolution.HolderOf).
         var settled = this.RentSlotSet(count);
         var adapted = this.typeScratch.Rent(count);
         var rows = this.rowScratch.Rent(count);
@@ -601,7 +601,10 @@ public sealed partial class Binding
                 }
             }
 
-            var solution = this.Solution(use, call, enumeration, scope, frame, origins);
+            var row = default(EvaluatedCandidate);
+            scoped var solution = this.Solution(use, call, enumeration, scope, frame, origins);
+            solution.Row = ref row;
+            solution.Operations = operations.AsSpan(0, count + 1);
             solution.Fixed = new(declaration, anyFixed ? frame.FixedTypes[..slots] : default, frame.FixedLengths[..slots]) { Open = frame.OpenMarks[..slots] };
             solution.Rows = rows.AsSpan(0, count);
             solution.Mapping = mapping.AsSpan(0, count);
@@ -905,27 +908,6 @@ public sealed partial class Binding
         // keyed by the construction: the call that RecordOpenings and FixCallRegions read, or a payload-free Case's member or leading-dot
         // node. A stored Property's initializer and a default value are executable bodies for their own regions (O-1066 (B)).
         this.OpenUnsolvedOrigins(use, solution.Origins[..solution.OriginCount], []);
-    }
-
-    // SPEC 15.6.4 step 3, 10.8 (PLAN G2242): what the enum's formation needs beside its clauses, its rows and the conditions of the conformances
-    // that it uses as evidence, shortens the construction's own Origins, as a struct's does (AddResultBounds); one on a Type parameter's
-    // Origins bounds none (O-831 (B)). The construction owes the same list (FormOwnClauses).
-    private void CollectFormationBounds(OriginInference inference, InvocationKoto call, in CallSubstitution pairs)
-    {
-        var self = pairs.Declaring ?? this.SelfType(HirTables.Symbol(inference.Binder)!);
-        for (var (i, rows) = (0, this.BoundingEvidence(self, inference.Binder, pairs, call, default)); i < rows?.Count; i++)
-        {
-            this.BoundOrigins(inference, (rows[i].Longer, false, rows[i].Shorter, false), rows[i].Equality, result: false, rows[i].Cases);
-        }
-
-        var cursor = ClausesOf(self);
-        while (this.NextClause(self, ref cursor, call, default, out var clause))
-        {
-            if (this.FormationOf(cursor) is not null && !BoundsNone(clause.Longer, clause.Shorter))
-            {
-                this.BoundOrigins(inference, (clause.Longer, false, clause.Shorter, false), clause.Equality, result: false, clause.Cases);
-            }
-        }
     }
 
     // SPEC 10.8: each payload but a settled one is evidence by its kind, in the early or the late pass, beside the payloads still open

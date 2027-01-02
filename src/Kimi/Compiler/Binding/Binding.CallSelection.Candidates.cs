@@ -170,9 +170,10 @@ public sealed partial class Binding
     }
 
     // SPEC 10.8, 10.8.1: the declared result a call's expected result is matched with: a construction's is its owner Type over the owner's
-    // slots, the same for every constructor. Read by the trial's fill (InferExpectedResult), the call contract (SPEC 7.4.4) and ResultAt.
-    private BoundType? ResultPattern(FunctionKoto function)
-        => function.IsConstructor ? this.SelfType(HirTables.Symbol(CallSlotOwner(function))!) : HirTables.Symbol(function)?.Type;
+    // slots, the same for every constructor, and a Case construction's its enum's (SPEC 6.5.2). Read by the trial's fill (InferExpectedResult), the call
+    // contract (SPEC 7.4.4), ResultAt and the solve of the Origins (SolveCallOrigins).
+    private BoundType? ResultPattern(Koto binder)
+        => binder is FunctionKoto { IsConstructor: false } ? HirTables.Symbol(binder)?.Type : this.SelfType(HirTables.Symbol(CallSlotOwner(binder))!);
 
     // SPEC 10.2.2 item 2, 10.8.1, 12.3.1 (PLAN G924; PLAN G1862): the Type a call's expected result is read as, the one reading of both
     // call forms (InferExpectedResult, SolveValueCallOrigins) and of the call contract (SameArgumentEvidence): at an expected `ref/U` a
@@ -310,11 +311,6 @@ public sealed partial class Binding
 
             (row.CallableRead, row.RequiredRead) = (null, null);
             solution.OpenArguments(ref sources, 0);
-            for (var g = 0; g < CallSlotCount(function); g++)
-            {
-                sources.Add(g); // Its Type's known call signature.
-            }
-
             this.SettleTrial(ref solution, ref sources, ref refused);
 
             // Supplied inputs have an independent mapping even when a required input is absent.
