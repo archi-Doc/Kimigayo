@@ -513,7 +513,7 @@ public sealed partial class McpRunTest
         var both = new[] { McpTestClient.Read(await site.Client.ReceiveAsync(), "run"), McpTestClient.Read(await site.Client.ReceiveAsync(), "run") };
         Assert.All(both, x => Assert.Equal(site.Number(7), x.Json.GetProperty("execution").GetString()));
         Assert.Single(both, static x => x.Text.StartsWith("TESTS PASSED of the files as they were at ", StringComparison.Ordinal));
-        Assert.Single(both, static x => Regex.IsMatch(x.Text, "^BEGUN AT [0-9: -]+, before your request: TESTS PASSED of the files: "));
+        Assert.Single(both, static x => Regex.IsMatch(x.Text, "^ASKED FOR AT [0-9: -]+, before your request: TESTS PASSED of the files: "));
 
         async Task<string> Runs(object arguments, int run, string begins)
         {

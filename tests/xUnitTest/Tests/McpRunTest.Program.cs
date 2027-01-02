@@ -382,7 +382,7 @@ public sealed partial class McpRunTest
         var run = site.Executions.Find(site.Number(1))!;
         run.Subject = run.Subject! with { At = run.Subject!.At.AddMinutes(-1) }; // Given, so that it is not the second of a later request.
         running.Ran?.End = StepHost.Exit(3); // The program has ended, and its run clears up: no exit code stands beside RUNNING.
-        var before = $"BEGUN AT {AnswerText.Time(run.Subject.At)}, before your request: ";
+        var before = $"ASKED FOR AT {AnswerText.Time(run.Subject.At)}, before your request: ";
         Assert.StartsWith("RUNNING, no result yet: " + goes, Timeless((await By(clock)).Text), StringComparison.Ordinal);
 
         File.WriteAllText(Path.Combine(site.Folder, "settings.txt"), "rate=99\n");

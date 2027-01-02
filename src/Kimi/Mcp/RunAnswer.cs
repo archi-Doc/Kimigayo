@@ -409,7 +409,7 @@ internal sealed record RunAnswer
         var anew = result?.Built is { } made && made.At >= run.Subject!.At; // Else an earlier run built it.
         var (most, ranFor) = ((call as ProgramCall)?.Limit ?? default, program is null ? 0 : Seconds(program.Ran));
         var limit = AnswerText.Limit(most);
-        var message = (before is not { } then ? string.Empty : end?.At < subject!.At ? $"EARLIER RESULT of {AnswerText.Time(then)}, nothing was run now: " : $"BEGUN AT {AnswerText.Time(then)}, before your request: ") + Message();
+        var message = (before is not { } then ? string.Empty : end?.At < subject!.At ? $"EARLIER RESULT of {AnswerText.Time(then)}, nothing was run now: " : $"ASKED FOR AT {AnswerText.Time(then)}, before your request: ") + Message();
         if (start is { List: >= AnswerPlace.Cases } place && (place.List != AnswerPlace.Cases || call is not TestCall))
         {
             return Written(place);

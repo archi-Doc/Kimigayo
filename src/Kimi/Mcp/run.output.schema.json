@@ -22,7 +22,7 @@
         "exitCode": { "$ref": "#/$defs/count", "description": "Of a program that ended by itself. The text writes one from 0x80000000 on in hexadecimal." },
         "ran": { "$ref": "#/$defs/seconds", "description": "How long the program has run." },
         "arguments": {
-          "description": "What the program was started with: the first ones, where all of them are long.",
+          "description": "What the program was started with: the first ones, where all of them are long; a long one is cut in its middle.",
           "type": "object",
           "required": ["count", "items"],
           "additionalProperties": false,
