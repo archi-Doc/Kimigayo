@@ -182,14 +182,13 @@ public sealed partial class OriginRowsTest
         Assert.All(rows, x => Assert.Equal(expected, Describe(x.Body)));
     }
 
-    // The library's `for` in Slice.contains forms its row at a parentless Use; it is contains' own.
+    // The library's `for` in Slice.contains and in Utf8Slice.tryParse forms its row at a parentless Use; each row is its function's own.
     [Fact]
     public void TheLibrarysForRowIsItsFunctions()
     {
         var c = SemanticSnapshotTest.Bind("library").Compilation;
         var rows = Rows(c, true).Where(static x => First(x.Use) == "$for.iterator").ToList();
-        Assert.NotEmpty(rows);
-        Assert.All(rows, x => Assert.Equal("Fn:contains", Describe(x.Body)));
+        Assert.Equal(["Fn:contains", "Fn:tryParse"], rows.Select(static x => Describe(x.Body)).Distinct().Order(StringComparer.Ordinal));
     }
 
     // DECISIONS R4-M101 E4 (Q1 (a)): a constructor's slice is its own rows, then its layer's, the same in each constructor; the layer's rows

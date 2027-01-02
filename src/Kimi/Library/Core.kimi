@@ -584,8 +584,8 @@ internal group StringWitness
     func format(self: ref/string, writer: uniq/Utf8Writer) -> Result<(), BufferFull>
         return writer.writeUtf8(Text.utf8(self))
 
-// The byte comparisons of two strings' storage. A string's bytes have no alignment, so whole words are read as byte
-// copies into a local, which O2 folds into one load; no u64 or u32 Place is read at a string's address.
+// The byte comparisons of two texts, strings or views. A text's bytes have no alignment, so whole words are read as byte
+// copies into a local, which O2 folds into one load; no u64 or u32 Place is read at a text's address.
 internal group StringBytes
     /// Returns whether the `leftLength` bytes at `left` equal the `rightLength` bytes at `right`.
     ///

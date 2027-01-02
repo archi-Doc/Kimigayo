@@ -5,3 +5,9 @@ public contract Equatable
 #Lang("Comparable")
 public contract Comparable: Equatable
     func compare(self: ref/Self, other: ref/Self) -> i32
+
+/// The order of two values, for a `compare` or a `sort(by:)` of one's own (SPEC 13.4.1).
+public group Comparison
+    /// Returns what `Comparable.compare` gives: negative, zero or positive for less, equal or greater.
+    #Lang("ComparisonCompare")
+    public func compare<T is Comparable>(left: ref/T, right: ref/T) -> i32 => left.compare(right)

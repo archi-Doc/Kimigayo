@@ -867,6 +867,8 @@ public sealed partial class TyCtxtTest
     // `first` and `last` call `tryGet` (G1135: Body 209 -> 211, `index.tryResolve` in the instances `tryGet<i32>` and
     // `tryGet<FromEnd<i32>>`). The 3 left are a tuple's Comparable (Milestone25), f64's Equatable in Milestone25's contractEqual
     // (G776-a: its specialization no longer calls `equals` as a member, Builtin 2 -> 3) and Wrapping<u8>'s Equatable (Milestone31).
+    // Dictionary's exclusive indexer finds its key through `tryGetUniq` (Q-2006), so the one of Milestone31's `seen[counter] = 3`, with that Wrapping<u8>, and the one of
+    // Milestone32's `entries[Key.init(1, 0)] = Item.init(12)` ask no requirement themselves: Body 211 -> 210, Builtin 3 -> 2.
     [Fact]
     public void WitnessResolvesEveryRequirementCallOfTheCorpus()
     {
@@ -884,7 +886,7 @@ public sealed partial class TyCtxtTest
         WitnessProblems(direct, direct.Kotonoha, "direct", kinds, problems);
         var counts = $"corpus {Counts(corpus)}; direct {Counts(kinds)}";
         Assert.True(
-            problems.Count == 0 && counts == "corpus Body 211, Builtin 3, Storage 1, bound 3; direct Body 11, Builtin 2, Storage 3, bound 3",
+            problems.Count == 0 && counts == "corpus Body 210, Builtin 2, Storage 1, bound 3; direct Body 11, Builtin 2, Storage 3, bound 3",
             $"{counts}; {problems.Count} differ:\n{string.Join('\n', problems.Take(40))}");
 
         static string Counts(SortedDictionary<string, int> kinds) => string.Join(", ", kinds.Select(static x => $"{x.Key} {x.Value}"));

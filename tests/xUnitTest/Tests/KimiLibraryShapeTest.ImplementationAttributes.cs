@@ -40,7 +40,7 @@ public partial class KimiLibraryShapeTest
 
         Assert.Equal(sourced.Order(), declared.Keys.Order());
         Assert.Equal(declared.Count, declared.Values.Distinct().Count());
-        Assert.Equal((136, 153), (declared.Keys.Count(x => library.GetSymbol(x) is not null), declared.Count)); // R8-G1 G1-6: the members a C# reader names; G1-3b-2: Weak's; Platform's (SPEC 22.4.5); X86's frame and handler Contracts (OSF3b); Array.sort(by:)'s row (P3); Transferable and six iterators (G124); the three Weak operations of the `@` forms (Q-1751).
+        Assert.Equal((138, 155), (declared.Keys.Count(x => library.GetSymbol(x) is not null), declared.Count)); // R8-G1 G1-6: the members a C# reader names; G1-3b-2: Weak's; Platform's (SPEC 22.4.5); X86's frame and handler Contracts (OSF3b); Array.sort(by:)'s row (P3); Transferable and six iterators (G124); the three Weak operations of the `@` forms (Q-1751); Comparison.compare; Dictionary.tryGetUniq.
     }
 
     // Row L3: `#Intrinsic("Name")` names an IntrinsicId member, the Definition the registration gives the declaration's symbol;
@@ -69,9 +69,9 @@ public partial class KimiLibraryShapeTest
 
         var once = named.Where(static x => !IntrinsicDisposition.TakesMember(x)).ToArray();
         Assert.Equal(once.Distinct(), once);
-        // Fail six times (the Time unit's Storage.clockFailure is the sixth), Instruction three times (X86's pause and readTimestamp, OSF1a;
+        // Fail seven times (Time's Storage.clockFailure is the sixth, Text.join's Storage.formattingFailed the seventh), Instruction three times (X86's pause and readTimestamp, OSF1a;
         // cpuid, OSF1b).
-        Assert.Equal((count, 9), (once.Length, named.Count - once.Length));
+        Assert.Equal((count, 10), (once.Length, named.Count - once.Length));
         Assert.Equal(
             [
                 IntrinsicId.None, IntrinsicId.Abort, IntrinsicId.TypeTest, IntrinsicId.TestObserve, IntrinsicId.TestMessage, IntrinsicId.TestRequireAbort,
@@ -102,7 +102,7 @@ public partial class KimiLibraryShapeTest
             }
         }
 
-        Assert.Equal(34, rows); // Array.sort(by:)'s at P3.
+        Assert.Equal(36, rows); // Array.sort(by:)'s at P3; Comparison.compare's and Dictionary.tryGetUniq's.
     }
 
     // Row L5: the functions carrying `#CallerLocation` (SPEC 22.5.1) are exactly the registered symbols, named or not (R8-G1 G1-6), whose
@@ -126,8 +126,8 @@ public partial class KimiLibraryShapeTest
         // PLAN G71: 23 declarations (its commits' messages list them); the Time unit: Time.readCounterFrequency; O-412 (1):
         // Array.sort(by:), which destroys `by`, a Kimi destructor's owner, inside the operation (SPEC 22.5.1); R8-X1:
         // Storage.growthTarget, the growth target growArray and DictionaryStorage.grow share (PLAN G970); Slice.index and the
-        // fixed array's index and indexUniq (PLAN G715).
-        Assert.Equal((110, 110), (declared.Count, flagged.Length));
+        // fixed array's index and indexUniq (PLAN G715); Utf8Slice.split and Text.join, which Abort at the caller (SPEC 22.9.5, 22.9.2).
+        Assert.Equal((112, 112), (declared.Count, flagged.Length));
     }
 
     // A bound library's Attributes of one kind, each with the declaration it is written on, in source order.

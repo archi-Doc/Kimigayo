@@ -142,4 +142,50 @@ public class DictionaryIndexableTest
             """;
         ScalarEmissionTest.EmitFixture("DictionaryIndexableGeneric", Source, "before\nafter\n");
     }
+
+    // SPEC 4.9.4: tryGetUniq lends the value of an equal key exclusively, a value that is not Copy too, gives None for an absent key and an
+    // empty Dictionary, moves no entry and allocates nothing.
+    [Trait("Purpose", "Allocation")]
+    [Fact]
+    public void TryGetUniqLendsTheStoredValue()
+    {
+        const string Source = """
+            var counts = ["a": 1, "b": 2]
+            if counts.tryGetUniq("a") as count => count@follow += 1
+            if counts.tryGetUniq("b") as count => count@follow = 10
+            if counts.tryGetUniq("c") as count => count@follow = 99
+            match counts.tryGetUniq("a")
+                .Some(let count) => count@follow += 5
+                .None => $abort("a")
+            require counts["a"] == 7 and counts["b"] == 10 and counts.length == 2 else => $abort("counts")
+            for (key, _) in counts => Console.writeLine(key)
+            var empty: Dictionary<i32, i32> = [:]
+            if empty.tryGetUniq(1) as other => $abort("empty")
+            var lines = [1: "first", 2: "second"]
+            require lines.tryGetUniq(2) as line else => $abort("line")
+            let old = line@follow@exchange("changed")
+            Console.writeLine(old)
+            Console.writeLine(lines[2])
+            """;
+        NativeAllocationAudit.WriteFixture("DictionaryIndexableTryGetUniq", Source, 2, 2, NativeAllocationAudit.Bound.Any, "a\nb\nsecond\nchanged\n");
+    }
+
+    // SPEC 4.9.4, 15.4.2, 15.6.2, 15.3.5: the value lends the whole Dictionary and not the key: while it is used nothing else reads, changes
+    // or ends the Dictionary, a shorter borrow does not go into it, and a `let` has no value to lend exclusively.
+    [Theory]
+    [InlineData("keyOk", "func found(map: uniq/Dictionary<string, i32>) -> Option<uniq{map}/i32>\n    let key = Text.toString(\"a\")\n    return map.tryGetUniq(key)\n" + Counts + "if found(counts@uniq) as count => count@follow += 1\n_ = counts[\"a\"]\n", "")]
+    [InlineData("againOk", Counts + First + "first@follow += 1\nrequire counts.tryGetUniq(\"b\") as second else => $abort(\"b\")\nsecond@follow += 1\n_ = counts[\"a\"]\n", "")]
+    [InlineData("absentOk", Counts + "if counts.tryGetUniq(\"c\") as count => count@follow += 1\nelse => _ = counts.tryInsert(\"c\", 1)\n", "")]
+    [InlineData("genericOk", "func put<K is Equatable, V is Copy>(map: uniq/Dictionary<K, V>, key: K, value: V)\n    if map.tryGetUniq(key) as old => old@follow = value\n    else => _ = map.tryInsert(key@move, value)\n" + Counts + "put(counts@uniq, \"a\", 2)\n", "")]
+    [InlineData("twoBad", Counts + First + "require counts.tryGetUniq(\"b\") as second else => $abort(\"b\")\nfirst@follow = second@follow\n", "ComparisonLoanConflict_Kd: require counts.tryGetUniq(\"b\") as second else => $abort(\"b\")")]
+    [InlineData("insertBad", Counts + First + "_ = counts.tryInsert(\"c\", 2)\nfirst@follow += 1\n", "ComparisonLoanConflict_Kd: _ = counts.tryInsert(\"c\", 2)")]
+    [InlineData("readBad", Counts + First + "let now = counts[\"b\"]\nfirst@follow = now\n", "ComparisonLoanConflict_Kd: let now = counts[\"b\"]")]
+    [InlineData("endedBad", "var spare: i32 = 0\nvar held: uniq/i32 = spare@uniq\ndo\n    var counts = [\"a\": 1]\n    if counts.tryGetUniq(\"a\") as first => held = first@move\nheld@follow += 1\n", "ComparisonLoanConflict_Kd: var counts = [\"a\": 1]")]
+    [InlineData("shorterBad", "let long = Text.toString(\"long\")\nvar names: Dictionary<i32, ref/string> = [1: long@ref]\ndo\n    let short = Text.toString(\"short\")\n    if names.tryGetUniq(1) as name => name@follow = short@ref\nConsole.writeLine(names[1])\n", "ComparisonLoanConflict_Kd: let short = Text.toString(\"short\")")]
+    [InlineData("letBad", "let counts = [\"a\": 1]\nif counts.tryGetUniq(\"a\") as first => first@follow += 1\n", "InvalidAssignment_Kd: if counts.tryGetUniq(\"a\") as first => first@follow += 1")]
+    public void AValueOfTryGetUniqLendsTheWholeDictionary(string form, string program, string records)
+        => CompilationTestHelper.AssertRecordsAtLines(form, program, records);
+
+    private const string Counts = "var counts = [\"a\": 1, \"b\": 2]\n";
+    private const string First = "require counts.tryGetUniq(\"a\") as first else => $abort(\"a\")\n";
 }

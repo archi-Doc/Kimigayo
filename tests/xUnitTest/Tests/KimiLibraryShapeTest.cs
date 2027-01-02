@@ -89,6 +89,7 @@ public partial class KimiLibraryShapeTest
         ("Storage.countOverflow", "internal func countOverflow() -> Never", null),
         ("Storage.allocationSizeExceeded", "internal func allocationSizeExceeded() -> Never", null),
         ("Storage.clockFailure", "internal func clockFailure() -> Never", null),
+        ("Storage.formattingFailed", "internal func formattingFailed() -> Never", null),
         ("Storage.tryAllocateBytes", "internal func tryAllocateBytes(bytes: isize) -> raw/u8", null),
         ("Storage.stride", "internal func stride<T>() -> isize", null),
         ("Storage.destroyValues", "internal unsafe func destroyValues<T>(storage: raw/u8, count: isize)", null),
@@ -177,9 +178,9 @@ public partial class KimiLibraryShapeTest
     }
 
     [Theory]
-    [InlineData("", 89)]
-    [InlineData("x86_64-unknown-linux-musl", 90)]
-    [InlineData("x86_64-unknown-none", 115)]
+    [InlineData("", 92)]
+    [InlineData("x86_64-unknown-linux-musl", 93)]
+    [InlineData("x86_64-unknown-none", 118)]
     public void LibraryBindsCompletely(string target, int unnamed)
     {
         var c = LibraryOf(target);
@@ -188,11 +189,11 @@ public partial class KimiLibraryShapeTest
         // Text.fixed and FixedBuffer.text, a direct line's (R8-W2 a2); Never (G704); bool, char, Unit format (R8-S2a); f32, f64 format,
         // formatFloat (R8-S2c); string, view and Wrapping<T> format (R8-S2d1); the integers' format (R8-S2b1); formatInteger128 (R8-S2b2);
         // Utf8Writer.deferLiteral, an owning interpolation's literal before a value (R8-W2 c1); Utf8Writer.finish, its end (R8-W2 c3a).
-        // R8-G1 G1-6 (the owner's O-307 (a)): only the lang items a C# reader identifies are cataloged; 89 other declarations carry
+        // R8-G1 G1-6 (the owner's O-307 (a)): only the lang items a C# reader identifies are cataloged; 92 other declarations carry
         // `#Intrinsic` or `#CallerLocation` and are registered unnamed (Storage.reserveDispatch, R8-W2 b2-1, among them; PLAN G71's
         // three `splitAt`, four position and range `format` bodies, Array and fixed array `index` and `indexUniq`, Slice `index`, and seven Time functions; the Time unit's
         // `Storage.clockFailure` and `Time.readCounterFrequency`; R8-X1's Storage.growthTarget, the growth target growArray and DictionaryStorage.grow share, PLAN G970; OSF2's Raw.writeVolatile,
-        // whose pair Raw.readVolatile is cataloged for its NoStore row); the library where `windows` does not hold (linux-x64's,
+        // whose pair Raw.readVolatile is cataloged for its NoStore row; SPEC 22.9's Utf8Slice.split, Text.join and its Storage.formattingFailed); the library where `windows` does not hold (linux-x64's,
         // none-x64's) adds Time.monotonicNanoseconds (B7b6); OSF1a's Kimi.X86 adds pause and readTimestamp on every x86-64 row and its
         // nine other members where `os == "none"` (none-x64's); OSF1b's adds cpuid on every x86-64 row and 14 members where `os == "none"`.
         // OSF3b's two interrupt entries are unnamed where `os == "none"` (none-x64's). G1-3b-2: every entry is sourced, the Weak family
@@ -200,8 +201,8 @@ public partial class KimiLibraryShapeTest
         // `Kimi.X86` entries (EntryFlags.X86, T's ruling 197), present on each row here (all x86-64) and absent elsewhere
         // (TheLibraryPassCompletesEveryQuery). O-412 (1)'s Array.sort(by:), which destroys `by` inside the operation, is cataloged for its
         // row (P3). Transferable, and the six iterators whose raw storage it passes over (SPEC 15.2.4), are G124's. CloneWeak, Downgrade and
-        // Upgrade are the functions of `@clone`, `@downgrade` and `@upgrade` (Q-1751).
-        Assert.Equal(136, KimiLibraryCatalog.Entries.Length);
+        // Upgrade are the functions of `@clone`, `@downgrade` and `@upgrade` (Q-1751). Comparison.compare and Dictionary.tryGetUniq are cataloged for their rows (SPEC 13.4.1, 4.9.6).
+        Assert.Equal(138, KimiLibraryCatalog.Entries.Length);
         foreach (var entry in KimiLibraryCatalog.Entries)
         {
             Assert.NotNull(c.Library.GetSymbol(entry.Id));
@@ -214,7 +215,7 @@ public partial class KimiLibraryShapeTest
             Assert.Equal(BindingState.Resolved, symbol.Declaration.StateOf(c));
         }
 
-        Assert.Equal((136, unnamed), (registered.Count(static x => x.LibraryDeclaration is not null), registered.Count(static x => x.LibraryDeclaration is null)));
+        Assert.Equal((138, unnamed), (registered.Count(static x => x.LibraryDeclaration is not null), registered.Count(static x => x.LibraryDeclaration is null)));
     }
 
     // DECISIONS BU-112: the library's trees are compiler-owned source, fixed at build time, so they are checked here and not walked at
@@ -292,7 +293,7 @@ public partial class KimiLibraryShapeTest
     {
         var c = Library.Value;
         var unnamed = c.Library.RegisteredSymbols.ToArray().Where(static x => x.LibraryDeclaration is null).ToArray();
-        Assert.Equal(89, unnamed.Length); // O-412 (1)'s Array.sort(by:) is cataloged for its row (P3). Slice.index and the fixed array's two are G715's.
+        Assert.Equal(92, unnamed.Length); // O-412 (1)'s Array.sort(by:) is cataloged for its row (P3). Slice.index and the fixed array's two are G715's.
         foreach (var symbol in unnamed)
         {
             var function = Assert.IsType<FunctionKoto>(symbol.Declaration);
@@ -367,9 +368,9 @@ public partial class KimiLibraryShapeTest
     }
 
     [Theory]
-    [InlineData("", 32)]
-    [InlineData("x86_64-unknown-linux-musl", 33)]
-    [InlineData("x86_64-unknown-none", 58)]
+    [InlineData("", 33)]
+    [InlineData("x86_64-unknown-linux-musl", 34)]
+    [InlineData("x86_64-unknown-none", 59)]
     public void EveryCompilerFunctionHasAShape(string target, int count)
     {
         // Every registered intrinsic, Form function (L2) or linked constructor, named or not (R8-G1 G1-6), and no other declaration, has
@@ -490,7 +491,7 @@ public partial class KimiLibraryShapeTest
                 "DictionaryStorageFindEntry equals 1 0 -1", "ArrayAppendCopies  -1 0 -1",
                 "ArrayTruncate  -1 1 -1", "ArrayRemoveAll  -1 3 1", "ArrayInsertPosition  -1 0 -1", "ArrayAppendAll  -1 0 -1",
                 "ArrayRemovePosition  -1 0 -1", "ArraySwapPositions  -1 0 -1", "ArraySwapRemove  -1 0 -1", "ArrayReverse  -1 0 -1",
-                "ArraySortBy  -1 2 1",
+                "ArraySortBy  -1 2 1", "ComparisonCompare compare 0 0 -1", "DictionaryTryGetUniq equals 1 0 -1",
             ],
             rows);
     }
@@ -606,6 +607,8 @@ public partial class KimiLibraryShapeTest
     [InlineData(KimiDeclarationId.TextTryFormat, "public func tryFormat<T is Utf8Format, length N>(\nvalue: ref/T, destination: uniq/[N of u8]\n) -> Result<Utf8Slice{destination}, BufferFull>")]
     [InlineData(KimiDeclarationId.WriteLineUtf8, "public func writeLine(text: Text.Utf8Slice)")]
     [InlineData(KimiDeclarationId.WriteLine, "public func writeLine(text: ref/string) => Console.writeLine(Text.utf8(text))")]
+    [InlineData(KimiDeclarationId.ComparisonCompare, "public func compare<T is Comparable>(left: ref/T, right: ref/T) -> i32 => left.compare(right)")]
+    [InlineData(KimiDeclarationId.DictionaryTryGetUniq, "public func tryGetUniq(self: uniq/Self, key: ref/K) -> Option<uniq{self}/V>")]
     public void OperationBodiesKeepTheirHeaders(KimiDeclarationId id, string header)
         => Assert.Equal(header, HeaderLines(Library.Value.Library.GetSymbol(id)!.Declaration, header));
 
@@ -635,6 +638,10 @@ public partial class KimiLibraryShapeTest
     [InlineData("Text", "fixed", "public func fixed<length N>(destination: uniq/[N of u8]) -> FixedBuffer")]
     [InlineData("Text", "utf8", "public func utf8(text: ref/string) -> Utf8Slice")]
     [InlineData("Text", "validateUtf8", "public func validateUtf8(bytes: Slice<u8>) -> Result<Utf8Slice{bytes.source}, InvalidUtf8>")]
+    [InlineData("Text", "join", "public func join<s/T>(parts: Slice<s/T> ! with as separator: ref/string) -> string\ns is value or valueborrow\nT is Utf8Format")]
+    [InlineData("Text.Utf8Slice", "split", "public func split(self: Self ! at as separator: ref/string) -> Array<Utf8Slice{self.source}>")]
+    [InlineData("Text.Utf8Slice", "trimmed", "public func trimmed(self: Self) -> Utf8Slice{self.source}")]
+    [InlineData("Text.Utf8Slice", "tryParse", "public func tryParse<T is PrimitiveInteger>(self: Self) -> Option<T>")]
     public void BufferOperationsKeepTheirHeaders(string container, string name, string header)
         => Assert.Equal(header, HeaderLines(Assert.Single(Record(container).Members.OfType<FunctionKoto>(), x => x.Name == name), header));
 
