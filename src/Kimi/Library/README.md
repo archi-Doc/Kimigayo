@@ -28,8 +28,9 @@ embedded and implemented.
   lookup. Keep the native API-equivalence, receiver-once and Partial Move checks when changing this
   choice, and measure any claimed benefit before replacing the wrappers.
 - `Comparison.kimi` declares Equatable and Comparable as ordinary Contracts with
-  recognized identities. Primitive witnesses use compiler lowering;
-  user witnesses use ordinary calls with the same ownership and effect checks.
+  recognized identities, and the group `Comparison`, whose `compare` calls the Contract's.
+  Primitive witnesses use compiler lowering; user witnesses use ordinary calls with the
+  same ownership and effect checks.
 - Array's two sorting overloads use the same heapsort traversal in Kimigayo. The
   default overload calls Comparable directly: a generic anonymous Callable adapter
   is not supported yet. The child-index calculation is bounded by the internal-node
