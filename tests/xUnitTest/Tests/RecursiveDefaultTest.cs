@@ -7,12 +7,12 @@ namespace XunitTest;
 
 public class RecursiveDefaultTest
 {
-    private const string Generic = "func f<T>(n: i32, x: T, value: T = if n == 0 => x else => f(n - 1, x)) -> T\n    T is Copy\n    return value\n";
+    private const string Generic = "func f<T is Copy>(n: i32, x: T, value: T = if n == 0 => x else => f(n - 1, x)) -> T\n    return value\n";
 
     [Theory]
     [InlineData("Scalar", "func f(n: i32, value: i32 = if n == 0 => 1 else => f(n - 1)) -> i32 => value\nrequire f(8) == 1 and f(8, 7) == 7 else => $abort(\"recursive default\")")]
     [InlineData("Mutual", "func f(n: i32, value: i32 = if n == 0 => 1 else => g(n - 1)) -> i32 => value\nfunc g(n: i32, value: i32 = if n == 0 => 2 else => f(n - 1)) -> i32 => value\nrequire f(2) == 1 and f(3) == 2 else => $abort(\"mutual defaults\")")]
-    [InlineData("Generic", "func f<T>(n: i32, x: T, value: T = if n == 0 => x else => f(n - 1, x)) -> T\n    T is Copy\n    return value\nrequire f(4, 7) == 7 and f(5, true) else => $abort(\"generic defaults\")")]
+    [InlineData("Generic", "func f<T is Copy>(n: i32, x: T, value: T = if n == 0 => x else => f(n - 1, x)) -> T\n    return value\nrequire f(4, 7) == 7 and f(5, true) else => $abort(\"generic defaults\")")]
     [InlineData("Owned", "func f(n: i32, value: obj/i32 = if n == 0 => 3@obj else => f(n - 1)) -> obj/i32 => value@move\nlet result = f(5)\nrequire result@follow == 3 else => $abort(\"owned default\")")]
     [InlineData("String", "func f(n: i32, text: string, value: string = if n == 0 => Text.toString(text) else => f(n - 1, Text.toString(text))) -> string => value@move\nlet result = f(3, \"text\")\nrequire result == \"text\" else => $abort(\"string default\")")]
     [InlineData("Reference", Generic + "var n = 3\nlet r = f(3, n@ref)\nrequire r@follow == 3 else => $abort(\"reference\")\nn = 4\nrequire n == 4 else => $abort(\"last use\")")]

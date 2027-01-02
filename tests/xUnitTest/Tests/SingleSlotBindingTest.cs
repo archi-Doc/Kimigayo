@@ -16,15 +16,15 @@ public class SingleSlotBindingTest
     private const string Pair = "struct P {origin left, origin right}\n    public let first: ref{left}/i32\n    public let second: ref{right}/i32\n";
 
     [Theory]
-    [InlineData("func identity(x: V<i32>{origin a}) -> V<i32>{a} => x@move")]
+    [InlineData("func identity {origin a} (x: V<i32>{a}, y: V<i32>{a}) -> V<i32>{a} => x@move")]
     [InlineData("func identity(x: V<i32>) -> V<i32>{x.source} => x@move")]
-    [InlineData("func wrap(x: ref{origin a}/i32) -> V<i32>{a} => V<i32>.init(x)")]
+    [InlineData("func wrap(x: ref/i32) -> V<i32>{x} => V<i32>.init(x)")]
     [InlineData("func maybe(x: V<i32>) -> V<i32>{x.source}? => .Some(x@move)")]
-    [InlineData("func tail(values: Slice<i32>{origin source}) -> Slice<i32>{source} => values[1..]")]
+    [InlineData("func tail(values: Slice<i32>) -> Slice<i32>{values.source} => values[1..]")]
     [InlineData("struct W {origin s}\n    let value: V<i32>{s}")]
     [InlineData("struct Outer {origin s}\n    struct Inner\n        let value: V<i32>{s}")]
     [InlineData("func f(x: ref/i32)\n    let v: V<i32>{x} = V<i32>.init(x)")]
-    [InlineData("func nested(x: ref{origin a}/V<i32>{origin b}) -> ref{a}/V<i32> => x@follow@ref")]
+    [InlineData("func nested(x: ref/V<i32>) -> ref{x}/V<i32> => x@follow@ref")]
     [InlineData("func f(x: ref/i32) -> i32\n    let g = func [] (v: Slice<i32>{x}) -> Slice<i32>{x} => v@move\n    return 0")]
     [InlineData(Cursor + "func f(x: ref/i32) -> i32\n    let g = func [] (c: Cursor{x}) -> Cursor{x} => c@move\n    return 0")]
     [InlineData("struct Holder<s/T> {origin a}\n    s is owner or uniq\n    let item: s{a}/T\nfunc cached(h: Holder<i32>{static}) => ()")]
@@ -38,7 +38,7 @@ public class SingleSlotBindingTest
     [Fact]
     public void TheBoundSlotIsTheWrittenOrigin()
     {
-        var c = MinimalEmissionTest.Analyze(View + "func identity(x: V<i32>{origin a}) -> V<i32>{a} => x@move");
+        var c = MinimalEmissionTest.Analyze(View + "func identity {origin a} (x: V<i32>{a}, y: V<i32>{a}) -> V<i32>{a} => x@move");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         var function = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(x => x.Name == "identity");
         var input = function.Parameters[0].Type.TypeOf()!;
@@ -48,10 +48,10 @@ public class SingleSlotBindingTest
     }
 
     [Theory]
-    [InlineData(Pair + "func f(x: P{origin a}) => ()")]
-    [InlineData("struct Plain\nfunc f(x: Plain{origin a}) => ()")]
-    [InlineData("func f<T>(x: T{origin a}) => ()")]
-    [InlineData("func f<T>(x: Option<ref{origin b}/T>{origin a}) => ()")]
+    [InlineData(Pair + "func f(x: P{static}) => ()")]
+    [InlineData("struct Plain\nfunc f(x: Plain{static}) => ()")]
+    [InlineData("func f<T>(x: T{static}) => ()")]
+    [InlineData("func f<T>(x: Option<ref/T>{static}) => ()")]
     [InlineData(Projection + "func f(x: ref/i32) -> Pack.Item{static} => $abort(\"u\")")]
     [InlineData(Projection + "func f(x: ref/i32) -> Option<Pack.Item{static}> => .None")]
     [InlineData(Cursor + "func g(y: ref/i32) -> Cursor{y}.Item{y} => $abort(\"u\")")]
@@ -84,23 +84,23 @@ public class SingleSlotBindingTest
 
     // SPEC 3.3.2, 8.5.1 (R7-E4 E4c, TypeOrigins' written Origin over a Type that carries its own): an associated-Type projection keeps
     // its Origin and declares no slot, so written Origin braces have no target: one InvalidOriginBinding_Kd at the use, a fact-less record.
-    // An unbound `q` in the signature introduces a universally quantified Origin, also when it appears only in the result (15.3.4), so
+    // The header may declare a `q` that the result alone names (15.3.4), so
     // `{q}` has the same one failure. The projection written alone is valid.
     [Theory]
     [InlineData("-> Pack.Item{x}", "Pack.Item{x}")]
-    [InlineData("-> Pack.Item{origin q}", "Pack.Item{origin q}")]
+    [InlineData("-> Pack.Item{q}", "Pack.Item{q}")]
     [InlineData("-> Pack.Item", null)]
     public void AProjectionThatCarriesItsOwnOriginGivesWrittenBracesNoTarget(string result, string? use)
     {
-        var source = Projection + "func f(x: ref/i32) " + result + " => $abort(\"u\")\npublic func main() => ()\n";
+        var source = Projection + "func f" + (use == "Pack.Item{q}" ? " {origin q} " : string.Empty) + "(x: ref/i32) " + result + " => $abort(\"u\")\npublic func main() => ()\n";
         var records = DiagnosticCorpus.Check(source).Diagnostics.Select(x => $"{x.Code}: {(x.Span is { } span ? source.Substring(span.Start, span.Length) : string.Empty)}");
         Assert.Equal(use is null ? [] : [$"{nameof(DiagnosticCode.InvalidOriginBinding_Kd)}: {use}"], records);
     }
 
     private const string ExecutionSource =
         "struct View {origin source}\n    public let value: ref{source}/i32\n    public init(value: ref{source}/i32) => self.value = value\n" +
-        "func make(value: ref{origin a}/i32) -> View{a} => View.init(value)\n" +
-        "func tail(values: Slice<i32>{origin source}) -> Slice<i32>{source} => values[1..]\n" +
+        "func make(value: ref/i32) -> View{value} => View.init(value)\n" +
+        "func tail(values: Slice<i32>) -> Slice<i32>{values.source} => values[1..]\n" +
         "let n: i32 = 5\nlet v = make(n@ref)\nlet numbers: Array<i32> = [1, 2, 3]\nlet rest = tail(numbers[..])\n" +
         "require v.value == 5 and rest.length == 2 and rest[0] == 2 else => $abort(\"slot\")\nConsole.writeLine(\"ok\")";
 

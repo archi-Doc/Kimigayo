@@ -100,10 +100,10 @@ public sealed class CompilationEntryTest
             var console = new DiagnosticContractTest.DiagnosticConsole();
             var project = new Project(new Kimigayo(console)) { Name = "wide", Directory = directory };
             project.ProjectFile.Targets = [TargetProfile.Windows.Target];
-            const string Half = "func half<T>(value: T) -> T\n    T is PrimitiveInteger\n    return value / 2\n";
+            const string Half = "func half<T is PrimitiveInteger>(value: T) -> T\n    return value / 2\n";
             project.AddSource("main.kimi", Half + "#Test\nfunc wide()\n    let result = half(10@i128)\n");
             Assert.Null(project.PrepareTests(TestContext.Current.CancellationToken));
-            Assert.Contains("Unsupported_Kd\n --> main.kimi:3:12", console.Text, StringComparison.Ordinal);
+            Assert.Contains("Unsupported_Kd\n --> main.kimi:2:12", console.Text, StringComparison.Ordinal);
             Assert.DoesNotContain("InternalInvariant_Kd", console.Text, StringComparison.Ordinal);
             Assert.Empty(Directory.EnumerateFiles(directory, "*.ll", SearchOption.AllDirectories));
         }

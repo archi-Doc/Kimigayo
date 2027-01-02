@@ -242,6 +242,9 @@ public ref partial struct TokenReader
     /// (Parser.ParseItemList).</summary>
     internal List<Koto>? ListMarkers { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether the current item is a directive's of its list, selected or not (Parser.ParseItemList).</summary>
+    internal bool InDirective { get; set; }
+
     /// <summary>Gets a value indicating whether the current position lies inside excluded syntax.</summary>
     internal readonly bool InExcludedSyntax => this.ExclusionDepth > 0;
 
@@ -306,15 +309,16 @@ public ref partial struct TokenReader
     /// <summary>Declares the item of the innermost item prefix: the one hook of every written declaration but a local binding, which
     /// only documents. It is called where the body follows or none does, so what stands before the reader is the whole signature.</summary>
     /// <param name="declaration">The declaration.</param>
+    /// <param name="introducer">The word that introduces it; <see cref="TokenKind.Invalid"/> where its production has none, as a Case.</param>
     /// <param name="name">Its Name as written; an item without one is no declaration and is skipped (<see cref="WrittenDeclarations.Omit"/>).</param>
     /// <param name="headerEnd">The end of the header that documentation is associated with (<see cref="Document"/>).</param>
     /// <param name="modifier">The modifiers that the item took with its prefix (<see cref="TakeContext"/>).</param>
     /// <param name="attributes">The declaration's attributes.</param>
     /// <param name="generics">The generic list that this header writes.</param>
-    internal readonly void Declare(Koto declaration, SourceSpan name, int headerEnd, ModifierKind modifier = ModifierKind.NoModifier, AttributeKoto? attributes = null, List<TypeKoto>? generics = null)
+    internal readonly void Declare(Koto declaration, TokenKind introducer, SourceSpan name, int headerEnd, ModifierKind modifier = ModifierKind.NoModifier, AttributeKoto? attributes = null, List<TypeKoto>? generics = null)
     {
         // In excluded syntax too, which documents nothing.
-        this.Written?.Open(in this, declaration, name, modifier, attributes, generics, this.CodeContext.Documentation?.CommentOf(this.HeaderPosition, attributes, this.tokens));
+        this.Written?.Open(in this, declaration, introducer, name, modifier, attributes, generics, this.CodeContext.Documentation?.CommentOf(this.HeaderPosition, attributes, this.tokens));
         this.Document(declaration, headerEnd, attributes);
     }
 

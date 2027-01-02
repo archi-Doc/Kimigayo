@@ -1,0 +1,206 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What the sources of a project say, or a section of the guide to Kimigayo, or a part of it that is cut at 20,000 UTF-16 units; or a failure, with isError. The text beside it says the same. Nothing was checked: that something stands here does not say that it is valid.",
+  "type": "object",
+  "if": { "required": ["failure"] },
+  "then": { "$ref": "#/$defs/failure" },
+  "else": { "if": { "required": ["kimi"] }, "then": { "$ref": "#/$defs/guide" }, "else": { "$ref": "#/$defs/look" } },
+  "$defs": {
+    "look": {
+      "required": ["checked", "answer", "state", "project", "debug"],
+      "additionalProperties": false,
+      "properties": {
+        "part": { "$ref": "#/$defs/part" },
+        "checked": { "const": false },
+        "answer": { "$ref": "#/$defs/answer" },
+        "state": { "$ref": "#/$defs/state" },
+        "project": { "type": "string", "description": "The full path. Files below its folder are named from there, others by their full path." },
+        "target": { "type": "string", "description": "Absent where no target could be selected." },
+        "debug": { "type": "boolean" },
+        "released": { "$ref": "#/$defs/states", "description": "States that are not kept any more." },
+        "sourcesNotKnown": { "enum": ["ProjectNotLoaded", "ConfigurationRefused"], "description": "The project does not load, or its configuration is refused, so its sources are not known, and diagnostics is the whole answer." },
+        "excludedNotKnown": { "const": true, "description": "What directives exclude is not known for this target, so nothing is marked as excluded; diagnostics says why." },
+        "changed": { "$ref": "#/$defs/changed", "description": "The files that stand otherwise on the disk than you were last told, each since the answer that told it: one that no answer named yet stays in the list. What this answer leaves out of it the next answer on the files names. Absent where there is nothing to compare with, and where at was named." },
+        "diagnostics": { "$ref": "#/$defs/diagnostics", "description": "Present where sourcesNotKnown or excludedNotKnown is: what a check says that ends for the same reason before it reads a source." },
+        "place": { "$ref": "#/$defs/asked", "description": "What is shown, with its document. Absent for the project." },
+        "asked": { "type": "string", "description": "The name that was asked for, where the project has no such declaration that could be read: place is the library's then." },
+        "unusable": { "const": true, "description": "Only the code of its module can use the declaration that place is." },
+        "forTests": { "$ref": "#/$defs/forTests" },
+        "gaps": { "$ref": "#/$defs/gaps", "description": "The document of the place, those of a module, or with name those of the searched ones, that could not be read whole, so a declaration may be missing: how many, and the first ones. In the outline of the project each source says it." },
+        "name": { "type": "string", "description": "The text that each declaration listed has in its Name." },
+        "detail": { "$ref": "#/$defs/detail" },
+        "searched": { "$ref": "#/$defs/count", "description": "With name: how many declarations could be read, excluded ones included, without local variables and parameters." },
+        "sources": { "$ref": "#/$defs/count", "description": "With name: how many sources were searched. Of the library and the dependencies modules tells." },
+        "outOfReach": { "$ref": "#/$defs/count", "description": "Of a module or in one: how many declarations, with name those that have it, are not listed, since only the code of that module can use them." },
+        "outline": {
+          "description": "What is declared, in the order of the text; in that of the project each source is an entry, too, and counted. Of the library and a dependency it has what your code can use. What a declaration has from Contracts and a base is not listed. Statements and variables at the root, and aliases without a Name, have no entry: they stand in the text.",
+          "type": "object",
+          "required": ["count"],
+          "additionalProperties": false,
+          "properties": { "count": { "$ref": "#/$defs/count" }, "first": { "$ref": "#/$defs/first" }, "items": { "type": "array", "items": { "$ref": "#/$defs/entry" } } }
+        },
+        "modules": {
+          "description": "Without place: the modules that your sources can name beside their own, the library first; with name those that have such declarations first.",
+          "type": "object",
+          "required": ["count"],
+          "additionalProperties": false,
+          "properties": { "count": { "$ref": "#/$defs/count" }, "first": { "$ref": "#/$defs/first" }, "items": { "type": "array", "items": { "$ref": "#/$defs/module" } } }
+        },
+        "text": {
+          "description": "The whole lines of the place, without their ends.",
+          "type": "object",
+          "required": ["count"],
+          "additionalProperties": false,
+          "properties": { "count": { "$ref": "#/$defs/count" }, "first": { "$ref": "#/$defs/first" }, "items": { "type": "array", "items": { "type": "string" } } }
+        },
+        "line": { "$ref": "#/$defs/line", "description": "The line of the document that the first of text's items is." },
+        "excluded": {
+          "description": "The lines around and in these that directives exclude: no check of this target looks at what they mean.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "object", "required": ["line", "endLine", "by"], "additionalProperties": false, "properties": { "line": { "$ref": "#/$defs/line" }, "endLine": { "$ref": "#/$defs/line" }, "by": { "$ref": "#/$defs/exclusion" } } }
+        }
+      }
+    },
+    "part": {
+      "description": "Present in a part of an answer: where it begins, and the request for the next part, absent in the last one.",
+      "type": "object",
+      "required": ["from"],
+      "additionalProperties": false,
+      "properties": { "from": { "type": "string" }, "next": { "$ref": "#/$defs/request" } }
+    },
+    "guide": {
+      "required": ["kimi"],
+      "additionalProperties": false,
+      "properties": {
+        "part": { "$ref": "#/$defs/part" },
+        "kimi": { "type": "string", "description": "The version of the compiler, whose own guide and specification (SPEC) these are. Where GUIDE and SPEC differ, SPEC holds." },
+        "asked": { "type": "string", "description": "What was asked for, where it means no single section; sections are those that may be meant. IMPL, which has chapters 20 and 21 and Appendix A, LIBRARY, STATUS and STYLE are not in the compiler; what the library offers look shows, for a project, with {\"place\":{\"module\":\"Kimi\"}}." },
+        "section": { "$ref": "#/$defs/section" },
+        "text": {
+          "description": "The lines of the section, Markdown, its heading first; those of the sections inside it, too, where all of it fits one answer.",
+          "type": "object",
+          "required": ["count"],
+          "additionalProperties": false,
+          "properties": { "count": { "$ref": "#/$defs/count" }, "first": { "$ref": "#/$defs/first" }, "items": { "type": "array", "items": { "type": "string" } } }
+        },
+        "sections": {
+          "description": "Without section: GUIDE's sections and SPEC's chapters, or those that may be meant. With it: those inside it, whose lines are not here.",
+          "type": "object",
+          "required": ["count"],
+          "additionalProperties": false,
+          "properties": { "count": { "$ref": "#/$defs/count" }, "first": { "$ref": "#/$defs/first" }, "items": { "type": "array", "items": { "$ref": "#/$defs/section" } } }
+        }
+      }
+    },
+    "section": {
+      "type": "object",
+      "required": ["name", "heading"],
+      "additionalProperties": false,
+      "properties": { "name": { "type": "string", "description": "What it is asked for by, as section." }, "heading": { "type": "string" }, "inside": { "type": "integer", "minimum": 1, "description": "How many sections are inside it." } }
+    },
+    "entry": {
+      "description": "A source, without line; or a declaration, with line.",
+      "type": "object",
+      "required": ["file"],
+      "additionalProperties": false,
+      "properties": {
+        "file": { "type": "string" },
+        "declarations": { "$ref": "#/$defs/count", "description": "Of a source: how many outermost declarations it has." },
+        "unread": { "enum": ["NotUtf8", "NotRead"], "description": "Of a source: why nothing of it is known." },
+        "syntaxErrors": { "const": true, "description": "Of a source: a declaration may be missing." },
+        "forTests": { "$ref": "#/$defs/forTests" },
+        "line": { "$ref": "#/$defs/line", "description": "The first line of the declaration, its comment, attributes and directives included." },
+        "endLine": { "$ref": "#/$defs/line" },
+        "document": { "type": "string", "description": "To be sent with declaration, which does not mean this one alone without it." },
+        "declaration": { "type": "string", "description": "The name that means this declaration alone, as place of look and in an edit of try." },
+        "path": { "type": "string", "description": "In place of declaration where no name means it alone: quote its text then." },
+        "access": { "type": "string", "description": "Its access where the signature does not show it: private, where no word is written; document-local, a function at the root, which the root functions and statements of its own document alone can call. Absent: the signature has the word, or it has the access of what it stands in, or it is a rootgroup, which has one only by a word." },
+        "premise": { "type": "string", "description": "The head of the block in which it stands: it is there only where this holds." },
+        "inside": { "type": "integer", "minimum": 1, "description": "How many declarations stand inside it that are not listed here." },
+        "noInit": { "const": true, "description": "A struct that writes no init here: it may have an implicit one without parameters." },
+        "excluded": { "$ref": "#/$defs/exclusion" },
+        "guessed": { "const": true, "description": "Its header has a syntax error, so its parts are a guess." },
+        "comment": { "type": "string", "description": "Its documentation comment without the marks: the words of who wrote it, and nothing that was checked." },
+        "commentLinesLeftOut": { "type": "integer", "minimum": 1 },
+        "attributes": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+        "signature": { "type": "string", "description": "As it is written. Of a Case it begins with its Name; of a variable, and where guessed is, its first line alone: the rest stands in the text." },
+        "signatureLinesLeftOut": { "type": "integer", "minimum": 1 },
+        "clauses": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "The lines of its body that belong to its contract: Constraints, Origin clauses, effect bounds, conditional conformances, and the headers of its accessors." },
+        "given": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "Members that the language gives this type, each with its type: no text declares them, so they have no entry and no place." }
+      }
+    },
+    "module": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "description": "What place names it by, as module, and with which the names of its declarations begin." },
+        "forTests": { "$ref": "#/$defs/forTests" },
+        "count": { "$ref": "#/$defs/count", "description": "With name: how many of its declarations have such a Name and can be used by your code." },
+        "gaps": { "type": "integer", "minimum": 1, "description": "How many of its sources could not be read whole, so there may be more." },
+        "unread": { "const": true, "description": "Nothing of it is known, since a check does not get as far as its sources: try says why." },
+        "next": { "$ref": "#/$defs/request", "description": "Shows these declarations." }
+      }
+    },
+    "exclusion": {
+      "description": "The innermost directive that excludes it for this target and Debug setting: it is no part of the program there.",
+      "type": "object",
+      "required": ["directive", "line"],
+      "additionalProperties": false,
+      "properties": { "directive": { "type": "string" }, "line": { "$ref": "#/$defs/line" }, "inError": { "const": true, "description": "An error keeps it from selecting, in its own condition or in its #switch: try shows it." } }
+    },
+    "failure": {
+      "required": ["failure", "message"],
+      "additionalProperties": false,
+      "properties": {
+        "failure": { "enum": ["InvalidRequest", "NoLongerKept", "TooLarge", "PlaceNotDecided"] },
+        "reason": { "enum": ["UnknownArgument", "BadArgument", "NoProject", "SeveralProjects", "UnknownTarget", "TargetNeeded", "AmbiguousBase", "StartPastTheEnd"] },
+        "argument": { "type": "string" },
+        "message": { "type": "string" },
+        "answer": { "$ref": "#/$defs/answer", "description": "Present where a state was looked at, so what it says of the disk is remembered." },
+        "targets": { "type": "array", "items": { "type": "string" } },
+        "states": { "$ref": "#/$defs/states", "description": "Kept states that may be meant, the one last asked for first." },
+        "released": { "$ref": "#/$defs/states", "description": "States that are not kept any more." },
+        "projects": {
+          "type": "object",
+          "required": ["count"],
+          "additionalProperties": false,
+          "properties": { "count": { "$ref": "#/$defs/count" }, "items": { "type": "array", "items": { "type": "string" } } }
+        },
+        "lookedBelow": { "$ref": "#/$defs/lookedBelow" },
+        "place": {
+          "description": "Why the place is none, as try says it of an edit.",
+          "type": "object",
+          "required": ["failure", "reason", "file", "message"],
+          "additionalProperties": false,
+          "properties": {
+            "failure": { "const": "PlaceNotDecided" },
+            "reason": { "enum": ["NoPlace", "SeveralPlaces", "NoDeclaration", "SeveralDeclarations", "GivenByTheLanguage", "ModuleNotRead", "StartShared", "EndUnsure", "PartGuessed", "PartNotThere", "NotThere", "NotRead", "ProjectOrLockFile", "DependencyFile", "OutsideTheProject", "NoSource", "SecondFileOfALoneSource", "NotUtf8"] },
+            "file": { "type": "string", "description": "The document; where a declaration was looked for in every source, the project's own file or the name of the module." },
+            "message": { "type": "string" },
+            "searched": { "$ref": "#/$defs/place", "description": "Where the quotation was looked for." },
+            "places": { "$ref": "#/$defs/places" },
+            "parts": { "type": "array", "items": { "enum": ["whole", "signature", "body"] }, "description": "The parts of the declaration that can be asked for." },
+            "gaps": { "$ref": "#/$defs/gaps", "description": "Of NoDeclaration: the searched documents that could not be read whole, so it may stand there all the same." }
+          }
+        },
+        "next": { "$ref": "#/$defs/request" }
+      }
+    },
+    "asked": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "document": { "type": "string" }, "declaration": { "type": "string" }, "part": { "enum": ["whole", "signature", "body"] }, "quote": { "type": "string" }, "module": { "type": "string" } }
+    },
+    "detail": { "enum": ["minimal", "normal", "full"] },
+    "forTests": { "const": true, "description": "The source is one of TestSources, or of a dependency of the tests alone: the product does not have it." },
+    "line": { "type": "integer", "minimum": 1 },
+    "request": {
+      "description": "The arguments of a call of look that goes on here.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "project": { "type": "string" }, "target": { "type": "string" }, "debug": { "type": "boolean" }, "at": { "$ref": "#/$defs/number" }, "place": { "$ref": "#/$defs/asked" }, "want": { "enum": ["outline", "text", "guide"] }, "name": { "type": "string" }, "detail": { "$ref": "#/$defs/detail" }, "section": { "type": "string" }, "start": { "type": "string" } }
+    }
+  }
+}

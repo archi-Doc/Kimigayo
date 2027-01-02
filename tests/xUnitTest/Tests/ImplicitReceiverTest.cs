@@ -106,7 +106,7 @@ public class ImplicitReceiverTest
     [Fact]
     public void ConstraintGatheredGroupsWithDifferentShapesAreRejectedAtTheUse()
     {
-        var c = MinimalEmissionTest.Analyze("contract Reader\n    func read(self) -> i32\ncontract Consumer\n    func read(self: uniq/Self) -> i32\nfunc use<T>(value: uniq/T) -> i32\n    T is Reader\n    T is Consumer\n    return value.read()");
+        var c = MinimalEmissionTest.Analyze("contract Reader\n    func read(self) -> i32\ncontract Consumer\n    func read(self: uniq/Self) -> i32\nfunc use<T is Reader and Consumer>(value: uniq/T) -> i32\n    return value.read()");
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Contains(c.Binding.Issues, x => x.Code == DiagnosticCode.ReceiverShapeMismatch_Kd);
     }

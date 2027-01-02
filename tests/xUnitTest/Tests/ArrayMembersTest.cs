@@ -13,10 +13,10 @@ public class ArrayMembersTest
 {
     private const string Repeating =
         "struct Point\n    Self is Copy\n    public var x: i32 = 1\n    public var y: i32 = 2\n" +
-        "func make<U>(value: U, count: isize) -> Array<U>\n    U is Copy\n    return Array<U>.init(repeating: value, count: count)\n" +
-        "func twice<U>(value: U) -> isize\n    U is Copy\n    let a = Array<U>.init(repeating: value, count: 2)\n    let b = Array<U>.init(repeating: value, count: 3)\n    return a.length + b.length\n" +
-        "func touch<V>(value: V) -> isize\n    V is Copy\n    return 1\n" +
-        "func thenGeneric<U>(value: U) -> isize\n    U is Copy\n    let a = Array<U>.init(repeating: value, count: 2)\n    return a.length + touch(value)\n" +
+        "func make<U is Copy>(value: U, count: isize) -> Array<U>\n    return Array<U>.init(repeating: value, count: count)\n" +
+        "func twice<U is Copy>(value: U) -> isize\n    let a = Array<U>.init(repeating: value, count: 2)\n    let b = Array<U>.init(repeating: value, count: 3)\n    return a.length + b.length\n" +
+        "func touch<V is Copy>(value: V) -> isize\n    return 1\n" +
+        "func thenGeneric<U is Copy>(value: U) -> isize\n    let a = Array<U>.init(repeating: value, count: 2)\n    return a.length + touch(value)\n" +
         "public func main()\n" +
         "    let explicit = Array<i64>.init(repeating: 7, count: 3)\n" +
         "    let inferred = Array.init(repeating: 8, count: 2)\n" +
@@ -249,13 +249,38 @@ public class ArrayMembersTest
     [InlineData("func f<T>(p: ref/Array<T>) -> Option<ref/T> => p.last")]
     [InlineData("func f(p: objref/Array<i32>) -> Option<ref/i32> => p.first")]
     [InlineData(
-        "func some<T>(x: Option<ref{origin a}/T>) -> bool\n    match x\n        .Some(_) => return true\n        .None => return false\n\n" +
+        "func some<T>(x: Option<ref/T>) -> bool\n    match x\n        .Some(_) => return true\n        .None => return false\n\n" +
             "func f(h: obj/Array<i32>) -> bool\n    let t = h.first\n    return some(t)")]
     public void EndsLendAnElementDuringTheArray(string source)
     {
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete && c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
     }
+
+    // SPEC 4.7.3, 4.9.5: a sequence has the metadata that the published list names, with its Type, and no other.
+    [Theory]
+    [InlineData("Array<i32>", 4)]
+    [InlineData("Slice<i32>", 3)]
+    [InlineData("Dictionary<i32, i32>", 2)]
+    [InlineData("string", 0)]
+    public void TheListedMetadataIsWhatIsSelected(string type, int count)
+    {
+        var listed = Binding.MetadataOf(type.Split('<')[0]).ToArray();
+        Assert.Equal(count, listed.Length);
+        foreach (var (name, result) in new[] { ("length", "isize"), ("isEmpty", "bool"), ("indices", "ResolvedRange"), ("capacity", "isize") })
+        {
+            Assert.Equal(listed.Contains((name, result)), MinimalEmissionTest.Analyze($"func f(p: ref/{type}) -> {result} => p.{name}").Binding.Result.IsComplete);
+        }
+    }
+
+    // SPEC 4.7: a fixed array, which no declaration stands for, has its length and its indices, and neither of the other two.
+    [Theory]
+    [InlineData("length", "isize", true)]
+    [InlineData("indices", "ResolvedRange", true)]
+    [InlineData("isEmpty", "bool", false)]
+    [InlineData("capacity", "isize", false)]
+    public void AFixedArrayHasItsLengthAndItsIndicesAlone(string name, string result, bool has)
+        => Assert.Equal(has, MinimalEmissionTest.Analyze($"func f(p: ref/[2 of i32]) -> {result} => p.{name}").Binding.Result.IsComplete);
 
     // SPEC 15, 15.6: the element first or last lends keeps its loan on the Array while the result lives, so an exclusive call, an
     // element write or a Move of the Array meanwhile conflicts with it, and so does a Move of an owned object handle whose payload
@@ -265,7 +290,7 @@ public class ArrayMembersTest
     [InlineData("var values: Array<i32> = [1]\nlet head = values.first\nvalues[0] = 2\nlet n = head", "ComparisonLoanConflict_Kd")]
     [InlineData("var values: Array<i32> = [1]\nlet tail = values.last\nlet moved = values@move\nlet n = tail", "ComparisonLoanConflict_Kd")]
     [InlineData(
-        "func some<T>(x: Option<ref{origin a}/T>) -> bool\n    match x\n        .Some(_) => return true\n        .None => return false\n\n" +
+        "func some<T>(x: Option<ref/T>) -> bool\n    match x\n        .Some(_) => return true\n        .None => return false\n\n" +
             "func f(h: obj/Array<i32>) -> bool\n    let t = h.first\n    let g = h@move\n    return some(t)\nlet done = 0",
         "ComparisonLoanConflict_Kd")]
     public void EndsHeldAcrossAWriteReportTheLoanConflict(string source, string code)

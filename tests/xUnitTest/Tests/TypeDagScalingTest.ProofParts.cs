@@ -27,7 +27,7 @@ public partial class TypeDagScalingTest
 
         static string HeldDiamond(int n)
             => "contract M\ncontract K\n    associate X\ncontract D\n    associate Y\ncontract C\n    associate Item is M\nstruct R\n    Self is M\n" +
-                "struct P<A, B>\n    Self is M\nstruct Box<T>\n    T is C\n    Self is K\n    associate K.X is R\n" +
+                "struct P<A, B>\n    Self is M\nstruct Box<T is C>\n    Self is K\n    associate K.X is R\n" +
                 "struct L0\n    Self is D\n    associate D.Y is P<Box<S>.(K).X, Box<S>.(K).X>\n" +
                 string.Concat(Enumerable.Range(1, n).Select(static k => $"struct L{k}\n    Self is D\n    associate D.Y is P<L{k - 1}.(D).Y, L{k - 1}.(D).Y>\n")) +
                 $"struct S\n    Self is C\n    associate C.Item is L{n}.(D).Y\n";

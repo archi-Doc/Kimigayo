@@ -32,7 +32,7 @@ internal sealed record TryAnswer
 
     public required int Warnings { get; init; }
 
-    /// <summary>Gets the number of the answer among those that are sent and remembered (<see cref="ClientStates.Answers"/>).</summary>
+    /// <summary>Gets the number of the answer (<see cref="ClientStates.Number"/>).</summary>
     public int? Answer { get; init; }
 
     public CheckedState State { get; init; }
@@ -105,7 +105,7 @@ internal sealed record TryAnswer
             Tests = check.Tests == TestPresence.Yes ? null : check.Tests,
             NotChecked = AnswerList<NotCheckedItem>.Of(check.NotChecked(below?.UsersOf(project) ?? []).Select(static x => new NotCheckedItem(x.Kind, x.Kind == UncheckedKind.Project ? SourceIdentity.Spelling(x.Name!) : x.Name, x.Known ? null : false))),
             LookedBelow = LookedBelow.Of(below),
-            Changed = changed is null ? null : AnswerList<ChangedItem>.Of(ChangedItem.Of(changed, folder)),
+            Changed = changed is null ? null : ChangedItem.Of(changed, folder),
             Diagnostics = AnswerList<DiagnosticItem>.Of(diagnostics),
             Gone = gone is [] ? null : new(gone.Count, [.. gone], Since: compared?.Number),
             Files = AnswerList<FileItem>.Of(units.SelectMany(static x => x.Inputs.Select(y => (File: y, x.Unit.Mode))).GroupBy(static x => x.File.Path, SourceIdentity.PathComparer)
@@ -186,7 +186,7 @@ internal sealed record ProposalsAnswer(int Answer, string From, string Project, 
     }
 }
 
-internal sealed record AnswerPart(string From, TryArguments? Next);
+internal sealed record AnswerPart(string From, ToolRequest? Next);
 
 /// <summary>The state that was checked: what the request makes of it, and what is known of it besides.</summary>
 /// <param name="Number">The state's number.</param>
@@ -290,8 +290,8 @@ internal readonly record struct NotCheckedItem(UncheckedKind What, string? Name,
 
 internal readonly record struct ChangedItem(string File, FileChange Change)
 {
-    public static IEnumerable<ChangedItem> Of((string File, bool Was, bool Is)[] changed, string folder)
-        => changed.Select(x => new ChangedItem(TryAnswer.Name(x.File, folder), !x.Was ? FileChange.Added : x.Is ? FileChange.Changed : FileChange.Removed));
+    public static AnswerList<ChangedItem> Of((string File, bool Was, bool Is)[] changed, string folder)
+        => AnswerList<ChangedItem>.Of(changed.Select(x => new ChangedItem(TryAnswer.Name(x.File, folder), !x.Was ? FileChange.Added : x.Is ? FileChange.Changed : FileChange.Removed)));
 }
 
 internal readonly record struct FileItem(string File, string Sha256, CheckMode[] Units);

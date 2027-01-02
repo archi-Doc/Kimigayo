@@ -62,7 +62,7 @@ public sealed partial class McpEditTest
             """
             FAILED, place not decided (argument "edits"): 1 of 1 edits cannot be made on state #1, so none was.
             Nothing was checked.
-            Edit 1, place not decided (SeveralDeclarations): 4 declarations in the 3 sources of App.kimiproj have the name total. Send the one that you mean as it is written behind its place.
+            Edit 1, place not decided (SeveralDeclarations): 4 declarations in the 3 sources of App.kimiproj have the name total. Send the name behind the place that you mean; where there is none, quote its text.
             Util.kimi:1:6 to 1:11, no name means it alone: quote its text
             1 | func total(x: i32) -> i32 => 3
               |      ^^^^^
@@ -99,7 +99,7 @@ public sealed partial class McpEditTest
     [Fact]
     public async Task ANameThatNoneHasIsToldByWhatWasRead()
     {
-        const string rule = " A name begins at the outermost declaration, as in Group.Type.member; no similar name was looked for.";
+        const string rule = " A name begins at the outermost declaration, as in Group.Type.member. Similar names were not searched: call look with {\"name\":\"three\"} to find Names in the project, the library and the dependencies.";
         await using var client = this.Client();
         var state = await this.Take(client);
         var (json, text) = await Edit(client, state, new { declaration = "G.three", @new = string.Empty }, new { document = "main.kimi", declaration = "three", part = "end", @new = string.Empty });

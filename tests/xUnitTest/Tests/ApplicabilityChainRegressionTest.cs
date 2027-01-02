@@ -21,8 +21,8 @@ public partial class ApplicabilityChainRegressionTest
         "func both<T>(value: (T, T)) -> () => ()\nfunc first<T>(value: (T, i64)) -> () => ()\nfunc tuples(value: (i32, i32)) -> () => ()\n" +
         "func tuples(value: (i64, i64)) -> () => ()\nfunc takeArray(value: Array<i64>) -> () => ()\nfunc takeDict(value: Dictionary<string, (i64, i64)>) -> () => ()\n" +
         "func takeDictI(value: Dictionary<string, i64>) -> () => ()\nfunc takeFill(value: [2 of i64]) -> () => ()\n" +
-        "func applyArg<F>(value: (F, i64)) -> ()\n    F is Callable<(i64) -> i64>\n    return ()\n" +
-        "func applyOne<F>(value: F) -> ()\n    F is Callable<(i64) -> i64>\n    return ()\n" +
+        "func applyArg<F is Callable<(i64) -> i64>>(value: (F, i64)) -> ()\n    return ()\n" +
+        "func applyOne<F is Callable<(i64) -> i64>>(value: F) -> ()\n    return ()\n" +
         "func takeF(value: (i64) -> i64) -> () => ()\nfunc takeFn(value: (() -> i64, i64)) -> () => ()\nfunc takeT(value: (i64, i64)) -> () => ()\n" +
         "func process<length N>(values: [N of i64]) -> () => ()\nlet r = x@ref\n" +
         "func takeD<T>(value: Dictionary<string, T>) -> () => ()\nfunc takeA<T>(value: Array<T>) -> () => ()\nfunc takeCI(value: (char, i64)) -> () => ()\n";
@@ -38,10 +38,10 @@ public partial class ApplicabilityChainRegressionTest
     private const string OnePlace =
         "struct Cell<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\nfunc cell<T>(v: T) -> obj/Cell<T> => Cell<T>.init(v@move)@obj\n" +
         "func none<T>(v: Option<T>) -> obj/Cell<T> => $abort(\"none\")\nfunc stop() -> Never => $abort(\"stop\")\nfunc identity<T>(v: T) -> T => v@move\n" +
-        "func same<T>(v: T) -> T => v@move\nfunc wrap<T>(v: T) -> Wrapping<T>\n    T is PrimitiveInteger\n    return $abort(\"wrap\")\n" +
+        "func same<T>(v: T) -> T => v@move\nfunc wrap<T is PrimitiveInteger>(v: T) -> Wrapping<T>\n    return $abort(\"wrap\")\n" +
         "func lent<T>(v: T) -> ref{static}/T => $abort(\"lent\")\nfunc lend<T>(v: T, q: ref/i64) -> ref{q}/T => $abort(\"lend\")\n" +
         "func pair<T>(v: T, q: ref/i64) -> (T, ref{q}/i64) => $abort(\"pair\")\nfunc first<T>(a: T, b: T) -> T => a@move\n" +
-        "func under<s/T, X>(a: s/T, b: s{origin c}/(ref{c}/X)) -> i32\n    s is owner or ref\n    return 0\n" +
+        "func under<s/T, X> {origin c} (a: s/T, b: s{c}/(ref{c}/X)) -> i32\n    s is owner or ref\n    return 0\n" +
         "func seeAny<T>(x: objref/Cell<T>) -> i32 => 1\nfunc seeNever(x: objref/Cell<Never>) -> i32 => 1\nfunc t(c: bool, d: bool, q: ref/i64) -> i32\n";
 
     private const string WrapOpt = "func wrapOpt<T>(o: Option<T>) -> Option<T> => o@move\n";
@@ -60,11 +60,11 @@ public partial class ApplicabilityChainRegressionTest
         var parameters = callable ? "f: ref/F" : "f: () -> T";
         parameters = reversed ? "other: T, " + parameters : parameters + ", other: T";
         var declaration = callable
-            ? $"func make<T, F>({parameters}) -> T\n    F is Callable<() -> T>\n    return other@move\n"
+            ? $"func make<T, F is Callable<() -> T>>({parameters}) -> T\n    return other@move\n"
             : $"func make<T>({parameters}) -> T => other@move\n";
         var item = stored ? "c" : "constant";
         var arguments = reversed ? $"local@ref, {item}" : $"{item}, local@ref";
-        var source = "func constant() -> ref{origin s}/i32 => $abort(\"never\")\n" + declaration +
+        var source = "func constant {origin s} () -> ref{s}/i32 => $abort(\"never\")\n" + declaration +
             "let local: i32 = 7\n" + (stored ? "let c = constant\n" : string.Empty) +
             $"let r = make({arguments})\nrequire r@follow == 7 else => $abort(\"fixed result\")";
         ScalarEmissionTest.EmitFixture($"ApplicabilityChainResult{callable}{reversed}{stored}", source, string.Empty);
@@ -76,7 +76,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("Enclosing", "func make<T>(f: () -> T, other: T) -> T => other@move\nfunc g(p: ref/i32) -> i32 => make(constant, p)@follow\n")]
     [InlineData("Static", "func callIt(f: () -> ref{static}/i32) -> i32 => 2\nfunc g(p: ref/i32) -> i32 => callIt(constant)\n")]
     public void ResultOnlyOriginsFitPublishedParameters(string name, string declarations)
-        => ScalarEmissionTest.EmitFixture("ApplicabilityChainPublished" + name, "func constant() -> ref{origin s}/i32 => $abort(\"never\")\n" + declarations + "let local: i32 = 2\nrequire g(local@ref) == 2 else => $abort(\"published result\")", string.Empty);
+        => ScalarEmissionTest.EmitFixture("ApplicabilityChainPublished" + name, "func constant {origin s} () -> ref{s}/i32 => $abort(\"never\")\n" + declarations + "let local: i32 = 2\nrequire g(local@ref) == 2 else => $abort(\"published result\")", string.Empty);
 
     [Theory]
     [InlineData("Direct", "func keep(o: Option<i32>) -> i32 => 1\nrequire keep(make()) == 1 else => $abort(\"nested\")")]
@@ -134,7 +134,7 @@ public partial class ApplicabilityChainRegressionTest
     {
         const string Make = "func make<T>(action: (ref/i32) -> T) -> i32 => 1\n";
         const string Call = "func pick(n: ref/i32) -> ref{n}/i32 => n\npublic func main() -> ()\n    let r = make(pick)\n";
-        const string Source = Make + "func make<U>(action: (ref/i32) -> ref/U) -> i32\n    U is Owned\n    return 2\n" + Call;
+        const string Source = Make + "func make<U is Owned>(action: (ref/i32) -> ref/U) -> i32\n    return 2\n" + Call;
         var error = Assert.Single(DiagnosticCorpus.Check(Source).Diagnostics);
         Assert.Equal(nameof(DiagnosticCode.AmbiguousBinding_Kd), error.Code);
         Assert.Equal("make(pick)", Source.Substring(error.Span!.Value.Start, error.Span.Value.Length));
@@ -151,7 +151,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("func make<T>() -> Option<T> => .None\nlet value = make()", nameof(DiagnosticCode.UnboundTypeArgument_Kd), "make()")]
     [InlineData("func make<T>() -> Option<T> => .None\nfunc keep<T>(o: Option<T>) => ()\nkeep(make())", nameof(DiagnosticCode.UnboundTypeArgument_Kd), "make()")]
     [InlineData("func make<T>() -> Option<T> => .None\nfunc keep(o: Option<i32>) => ()\nfunc keep(o: Option<i64>) => ()\nkeep(make())", nameof(DiagnosticCode.AmbiguousBinding_Kd), "keep(make())")]
-    [InlineData("func make<T>() -> Option<T>\n    T is PrimitiveInteger\n    return .None\nfunc keep(o: Option<string>, tag: i32) => ()\nfunc keep(o: Option<i32>, tag: i64) => ()\nkeep(make(), 1@i32)", nameof(DiagnosticCode.NoApplicableOverload_Kd), "keep(make(), 1@i32)")]
+    [InlineData("func make<T is PrimitiveInteger>() -> Option<T>\n    return .None\nfunc keep(o: Option<string>, tag: i32) => ()\nfunc keep(o: Option<i32>, tag: i64) => ()\nkeep(make(), 1@i32)", nameof(DiagnosticCode.NoApplicableOverload_Kd), "keep(make(), 1@i32)")]
     [InlineData("func make<T>(value: i32) -> Option<T> => .None\nfunc keep(o: Option<i32>) => ()\nkeep(make(missing))", nameof(DiagnosticCode.UnresolvedBinding_Kd), "missing")]
 
     // SPEC 10.5.1, 4.3.1, 10.8 (PLAN G924, the owner's O-408 (a) and O-679 (B); K's G924 SPEC revision 11): the invalid twins of
@@ -254,7 +254,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData(OwnTypeDeclarations + "func same<T>(first: T, second: T) -> T => first@move\nfunc over(value: i32) -> i32 => value\nfunc over(value: i64) -> i64 => value\nlet k: i32 = same(identity(1), over(1))")]
 
     // A call takes a Type alone only where it checks there: `Array<i32>` is no Copy, so the other argument types `cp([1])` (SPEC 10.5.1).
-    [InlineData(OwnTypeDeclarations + "func same<T>(first: T, second: T) -> T => first@move\nfunc cp<T>(value: T) -> T\n    T is Copy\n    return value\nlet k: [1 of i32] = same(identity(identity(cp([1]))), identity([1 of 5]))")]
+    [InlineData(OwnTypeDeclarations + "func same<T>(first: T, second: T) -> T => first@move\nfunc cp<T is Copy>(value: T) -> T\n    return value\nlet k: [1 of i32] = same(identity(identity(cp([1]))), identity([1 of 5]))")]
     public void LiteralDefaultsBindBeforeANestedCallTakesItsOwnType(string source)
         => Assert.True(DiagnosticCorpus.Check(source).Accepted);
 
@@ -563,7 +563,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("origin-original-written", "var v = 1\n    let z = both(held, (v@ref, 2))\n    v = 2\n    _ = read(z@ref)", "ComparisonLoanConflict_Kd: v = 2")]
     public void ALiteralBesideALentValueOfItsTypeIsLentAtTheTypeThatItBinds(string form, string statements, string records)
     {
-        const string Declarations = "func rows<T>(x: Array<ref/T>) -> i32 => 1\nfunc last<T>(x: [2 of ref{origin a}/T]) -> ref{a}/T => x[1]\nfunc named<T>(x: Dictionary<string, ref/T>) -> i32 => 1\n" +
+        const string Declarations = "func rows<T>(x: Array<ref/T>) -> i32 => 1\nfunc last<T> {origin a} (x: [2 of ref{a}/T]) -> ref{a}/T => x[1]\nfunc named<T>(x: Dictionary<string, ref/T>) -> i32 => 1\n" +
             "func part<T>(x: [2 of ref/T]) -> Option<T> => .None\nfunc both<s/T>(a: s/T, b: s/T) -> Option<T>\n    s is owner or ref\n    return .None\nfunc read<T>(x: ref/T) -> i32 => 1\n";
         CompilationTestHelper.AssertRecordsAtLines(form, Declarations + $"func t(c: bool, m: i32, n: i64, lent: ref/Array<i32>, pair: ref/(i32, i32), held: ref/(ref/i32, i32)) -> i32\n    {statements}\n    return 0\n()", records);
     }
@@ -578,7 +578,7 @@ public partial class ApplicabilityChainRegressionTest
     public void TheTemporaryOfALiteralAtAnOriginalEndsWithItsStatement(string form, string statement, bool ended)
     {
         const string Declarations = "func keep<s/T, V>(a: s/T, b: T, c: s/V) -> s/T\n    s is owner or ref\n    return a@move\n" +
-            "func give<s/T, V>(a: s/T, b: s{origin o}/V) -> s{o}/V\n    s is owner or ref\n    return b@move\nfunc look<W>(v: ref/W) -> i32 => 1\n";
+            "func give<s/T, V> {origin o} (a: s/T, b: s{o}/V) -> s{o}/V\n    s is owner or ref\n    return b@move\nfunc look<W>(v: ref/W) -> i32 => 1\n";
         var typed = OnePlace.Replace("d: bool,", "d: bool, k: i32, r: ref/i32, j: ref/u8, t: (i32, i32),");
         CompilationTestHelper.AssertRecordsAtLines(form, Declarations + typed + $"    {statement}\n    return look(z)\n()", ended ? $"ComparisonLoanConflict_Kd: {statement}" : string.Empty);
     }
@@ -963,7 +963,7 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("func take(v: i32, w: i32) -> () => ()\nfunc take(v: i64, w: i64, x: i64) -> () => ()\nfunc f() -> ()\n    take(undefinedName)\n", "NoApplicableOverload_Kd take(undefinedName); UnresolvedBinding_Kd undefinedName")]
     [InlineData("func other(v: i32) -> i32 => v\nfunc take(v: i32, w: i32) -> () => ()\nfunc f() -> ()\n    take(other(true))\n", "NoApplicableOverload_Kd take(other(true)); NoApplicableOverload_Kd other(true)")]
     [InlineData("func take(v: (i32, i32), w: i32) -> () => ()\nfunc f() -> ()\n    take((undefinedName, 1))\n", "NoApplicableOverload_Kd take((undefinedName, 1)); UnresolvedBinding_Kd undefinedName")]
-    [InlineData("func both<F>(action: ref/F) -> i32\n    F is Callable<(i32, i32) -> i32>\n    F is Callable<(i64, i64) -> i32>\n    return action(undefinedName)\n", "NoApplicableOverload_Kd action(undefinedName); UnresolvedBinding_Kd undefinedName")]
+    [InlineData("func both<F is Callable<(i32, i32) -> i32> and Callable<(i64, i64) -> i32>>(action: ref/F) -> i32\n    return action(undefinedName)\n", "NoApplicableOverload_Kd action(undefinedName); UnresolvedBinding_Kd undefinedName")]
     [InlineData("struct P\n    public var a: i32\n    public var b: i32\n    public init(a: i32, b: i32)\n        self.a = a\n        self.b = b\nfunc k() -> P\n    return P.init(undefinedName)\n", "NoApplicableOverload_Kd P.init(undefinedName); UnresolvedBinding_Kd undefinedName")]
     [InlineData("struct C<T>\n    public init(value: (T, i32), code: i32) => ()\n    public init(value: ref/(i64, T), name: string) => ()\nfunc k() -> ()\n    let c = C.init(undefinedName, 0)\n", "UnprovenAcquisitionCorrelation_Kd C.init(undefinedName, 0); UnresolvedBinding_Kd undefinedName")]
     [InlineData("struct C<T>\n    public init(value: (T, i32), code: i32) => ()\n    public init(value: ref/(i64, T), name: string) => ()\nfunc k() -> ()\n    let c = C.init(undefinedName)\n", "UnprovenAcquisitionCorrelation_Kd C.init(undefinedName); UnresolvedBinding_Kd undefinedName")]
@@ -975,11 +975,11 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("func pair<T, U>(v: T) -> () => ()\nfunc f() -> ()\n    pair<3, Undefined>(5)\n", "NoApplicableOverload_Kd pair<3, Undefined>(5); UnresolvedBinding_Kd Undefined")]
     [InlineData("func takeD2(v: i32, w: i32 = 0) -> () => ()\nfunc f() -> ()\n    takeD2(undefinedName)\n", "UnresolvedBinding_Kd undefinedName")]
     [InlineData("func take(v: i32, w: i32) -> () => ()\nfunc take(v: bool) -> () => ()\nfunc f() -> ()\n    take(undefinedName)\n", "UnresolvedBinding_Kd undefinedName")]
-    [InlineData("func both<F>(action: ref/F) -> i32\n    F is Callable<(i32) -> i32>\n    F is Callable<(bool, bool) -> i32>\n    return action(undefinedName)\n", "UnresolvedBinding_Kd undefinedName")]
+    [InlineData("func both<F is Callable<(i32) -> i32> and Callable<(bool, bool) -> i32>>(action: ref/F) -> i32\n    return action(undefinedName)\n", "UnresolvedBinding_Kd undefinedName")]
     [InlineData("func take(v: i32) -> () => ()\nfunc take(v: i64) -> () => ()\nfunc f() -> ()\n    take(undefinedName)\n", "UnresolvedBinding_Kd undefinedName")]
     [InlineData("func identity<T>(v: T) -> T => v@move\nfunc f() -> ()\n    _ = identity(undefinedName)\n", "UnresolvedBinding_Kd undefinedName")]
-    [InlineData("func both<F>(action: ref/F) -> i32\n    F is Callable<(i32, i32) -> i32>\n    F is Callable<(i64, i64) -> i32>\n    return action(true, undefinedName)\n", "UnresolvedBinding_Kd undefinedName")]
-    [InlineData("func both<F>(action: ref/F) -> i32\n    F is Callable<(i32, i32) -> i32>\n    F is Callable<(i64, i64) -> i32>\n    return action(undefinedName, true)\n", "UnresolvedBinding_Kd undefinedName")]
+    [InlineData("func both<F is Callable<(i32, i32) -> i32> and Callable<(i64, i64) -> i32>>(action: ref/F) -> i32\n    return action(true, undefinedName)\n", "UnresolvedBinding_Kd undefinedName")]
+    [InlineData("func both<F is Callable<(i32, i32) -> i32> and Callable<(i64, i64) -> i32>>(action: ref/F) -> i32\n    return action(undefinedName, true)\n", "UnresolvedBinding_Kd undefinedName")]
     [InlineData("func take(v: i32, w: i32) -> () => ()\nfunc f() -> ()\n    take(true, undefinedName)\n", "UnresolvedBinding_Kd undefinedName")]
     [InlineData("func f(g: (i32, i32) -> ()) -> ()\n    g(undefinedName, v: 1)\n", "NoApplicableOverload_Kd g(undefinedName, v: 1); UnresolvedBinding_Kd undefinedName")]
     public void ACallBesideAFailedPartReportsWhatReadsNoArgumentType(string source, string errors)
@@ -1018,7 +1018,7 @@ public partial class ApplicabilityChainRegressionTest
     [Fact]
     public void AResultOnlyOriginKeepsItsInvariantOccurrencesCorrelated()
     {
-        const string Source = "func constant() -> (uniq{origin a}/ref{origin s}/i32, uniq{origin b}/ref{s}/i32) => $abort(\"never\")\n" +
+        const string Source = "func constant {origin a, origin s, origin b} () -> (uniq{a}/ref{s}/i32, uniq{b}/ref{s}/i32) => $abort(\"never\")\n" +
             "func reject(x: ref/i32, y: ref/i32) -> ()\n    let c = constant\n    let f: () -> (uniq{x}/ref{x}/i32, uniq{y}/ref{y}/i32) = c\npublic func main() -> () => ()";
         var rejected = DiagnosticCorpus.Check(Source);
         Assert.False(rejected.Accepted);
@@ -1039,9 +1039,9 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData(true)]
     public void ANamedUniversalIsInstantiatedAtTheRequiredInput(bool callable)
     {
-        var declaration = callable ? "func run<T, F>(value: T, f: ref/F) -> T\n    F is Callable<(T) -> T>\n    return f(value@move)\n"
+        var declaration = callable ? "func run<T, F is Callable<(T) -> T>>(value: T, f: ref/F) -> T\n    return f(value@move)\n"
             : "func run<T>(value: T, f: (T) -> T) -> T => f(value@move)\n";
-        ScalarEmissionTest.EmitFixture("ApplicabilityChainNamed" + callable, "func pick(n: ref{origin a}/i32) -> ref{a}/i32 => n\n" + declaration + "let local: i32 = 7\nrequire run(local@ref, pick)@follow == 7 else => $abort(\"named\")", string.Empty);
+        ScalarEmissionTest.EmitFixture("ApplicabilityChainNamed" + callable, "func pick(n: ref/i32) -> ref{n}/i32 => n\n" + declaration + "let local: i32 = 7\nrequire run(local@ref, pick)@follow == 7 else => $abort(\"named\")", string.Empty);
     }
 
     [Fact]
@@ -1098,10 +1098,10 @@ public partial class ApplicabilityChainRegressionTest
     [InlineData("func f(x: i32) -> i32 => x\nfunc f(x: i64) -> i64 => x\npublic func main() -> ()\n    let g: (bool) -> i32 = f\n", "NoApplicableOverload_Kd")]
     [InlineData("func f(a: i32, b: i32) -> i32 => a\npublic func main()\n    var y = f(1,, 2)\n", null)]
     // R7-E3 E3b-1 (the Front's R4), PLAN G1386: a refuted clause over a retained implementation reads the conformance its proof selected (SPEC 8.6.2).
-    [InlineData("contract C\n    func same(self: ref/Self, other: ref/Self) -> bool\nopen struct Base\n    Self is C\n    public init() => ()\n    public func same(self: ref/Self, other: ref/Self) -> bool => true\nstruct Derived: Base\n    public init() : base() => ()\nfunc use<T>(value: ref/T)\n    T is C\n    ()\nlet value = Derived.init()\nuse(value)", "NoApplicableOverload_Kd")]
+    [InlineData("contract C\n    func same(self: ref/Self, other: ref/Self) -> bool\nopen struct Base\n    Self is C\n    public init() => ()\n    public func same(self: ref/Self, other: ref/Self) -> bool => true\nstruct Derived: Base\n    public init() : base() => ()\nfunc use<T is C>(value: ref/T)\n    ()\nlet value = Derived.init()\nuse(value)", "NoApplicableOverload_Kd")]
     // PLAN G763 (R7-E3 E3b-1, D-1161): a rejected closure call with an omitted result (UnboundCallSlotTest's OmittedResult) records its
     // unbound slot as facts, no Note text formed at the check (G499 X1), so its warm rebind allocates nothing (SPEC 10.5, 10.8).
-    [InlineData("func run<R, F>(action: ref/F) -> R\n    F is Callable<(i32) -> R>\n    return action(1)\npublic func main() -> ()\n    let r = run(func (n) => n + 1)\n", "UnboundTypeArgument_Kd")]
+    [InlineData("func run<R, F is Callable<(i32) -> R>>(action: ref/F) -> R\n    return action(1)\npublic func main() -> ()\n    let r = run(func (n) => n + 1)\n", "UnboundTypeArgument_Kd")]
     // R7-C3 C3b-3 (TypeIdentityTest's x2): an ambiguous index key records the members its selection weighed through the same scratch (SPEC 4.7.1).
     [InlineData("struct M<S>\n    Self is Indexable<S>\n    Self is Indexable<i32>\n    associate Indexable<S>.Element is i32\n    associate Indexable<i32>.Element is i64\n    var small: i32\n    var large: i64\n    public init(small: i32, large: i64)\n        self.small = small\n        self.large = large\n    public func index(self, key: ref/S) -> ref{self}/i32 => self.small@ref\n    public func index(self, key: ref/i32) -> ref{self}/i64 => self.large@ref\nlet m = M<i32>.init(3, 4)\nlet k: i32 = 1\nlet b = m[k]\n()", "DuplicateBinding_Kd | AmbiguousBinding_Kd")]
     public void WarmRejectedSelectionsReuseTheirCandidateFacts(string source, string? codes)

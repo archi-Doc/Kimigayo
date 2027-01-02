@@ -42,12 +42,13 @@ public func main()
   uninitialized, never zero-filled. An omitted Type needs an initializer. Parameters are immutable bindings.
 - Integers: `i8/i16/i32/i64/i128/isize`, `u8/u16/u32/u64/u128/usize`; floats: `f32/f64`; also `bool`, `char`,
   UTF-8 `string`, Unit `()`. Unconstrained integer/float literals default to `i32`/`f64`.
+- A `string` has `==`, `<` and interpolation, but no members and no index. Read it as bytes:
+  `Text.utf8(text).bytes()` is a `Slice<u8>`, `bytes.firstIndex(of: 44)` finds a comma, and
+  `Text.validateUtf8(bytes[..3])` makes text of a part. No function splits, trims or parses text.
 - Established numeric Types never mix implicitly. Convert with `x@i64`; integer range checks and invalid
   float-to-integer conversions Abort. Integer arithmetic is checked; division truncates toward zero.
-- `Wrapping<u32>` is a distinct Type whose arithmetic wraps modulo 2ᴺ instead of Aborting (division by zero still
-  Aborts); it is no index, range boundary or shift count. With `x: u32`, enter and leave it with `x@Wrapping<u32>`
-  and `w@u32`. `x@wrap<u8>` wraps any integer to another width or signedness, and `f@bits<u32>` reinterprets a
-  float's bits; neither fails.
+- `Wrapping<u32>` is a distinct Type whose arithmetic wraps modulo 2ᴺ; enter and leave it with `x@Wrapping<u32>`
+  and `w@u32` ([§3.1.1](spec/03-types-and-values.md#311-wrapping-integer-types)).
 - Boolean operators are short-circuit `and`, `or`, and unary `not`; conditions require `bool` or a named
   term (section 4). Write `not (a == b)` and `a < b and b < c`. Bitwise operators: `& | ^ << >>`.
 - Tuples: `(a, b)`, `(a,)`, fields `.0`, `.1`; Types `(A, B)`, `(A,)`. `(x)` is grouping.
@@ -278,6 +279,7 @@ struct View<T> {origin source}
 - `values[range]` / `values[..]` returns a shared `Slice<T>` retaining the backing Loan. A `var` Slice or
   `uniq/Slice<T>` does not make elements mutable; for that take `var part = values.sliceUniq(range)`, a
   Non-Copy `UniqSlice<T>`. Even an empty array-derived Slice can block source mutation.
+  Searches stand on a Slice: `values[..].contains(x)`, `values[..].firstIndex(of: x)`.
 - Array/fixed-array iteration yields `ref/T`, `uniq/T`, or `T` for shared, exclusive, or consuming access.
   Slice iteration always yields shared elements. `for var x` changes the local binding, not referent access.
   An iterator value is itself no `for` source: write `for x in Kimi.Iteration.owning(iterator@move)`.
@@ -308,13 +310,20 @@ struct View<T> {origin source}
 - Tests use `#Test` on eligible parameterless Unit functions; `$expect(condition)` records a failure and
   continues; `$require(condition)` Aborts the test case without unwinding. Both statements are test-only.
 
+```kimi
+#Test
+func averagesNumbers()
+    require average([2, 4, 6]) as value else => $abort("A value was expected")
+    $expect(value == 4)
+```
+
 ## 9. Callbacks and less common features
 
 - Closure: `func [captures] (x: T) -> U => expression`. Without a fixed expected call signature, annotate inputs.
   Omitted captures are Copy-only; `[]` forbids captures. An explicit entry `x`, `x@move`, `x@ref` or `x@uniq`,
   optionally with `var`, initializes the environment binding as `let x = x` or `let x = x@op` would, so `x@ref`
   borrows the outer slot. Captures execute at creation. Named nested functions cannot capture.
-- Prefer generic callbacks: `callback: ref/F` with `F is Callable<(T) -> U>`; use `uniq/F` and
+- Prefer generic callbacks: `callback: ref/F` with `<F is Callable<(T) -> U>>`; use `uniq/F` and
   `Callable<uniq, (T) -> U>` for mutation, `F` and `Callable<owner, (T) -> U>` for consumption.
   Non-Copy consuming closures need `callback@move()`. Erased `(T) -> U` values are Non-Copy, Shared-callable,
   and require an Owned environment. See [§7.7](spec/07-functions-and-callable-values.md#77-function-expressions).

@@ -125,7 +125,7 @@ public class VirtualConditionalDispatchTest(ITestOutputHelper output)
     [Fact]
     public void EditingAPremiseRevokesAndRebuildsTheTable()
     {
-        const string Source = "open struct Base<T>\n    T is Owned\n    public init() => ()\n    public virtual func read(self: objref/Self) -> i32\n        T is Copy\n        return 1\nstruct Leaf<T> : Base<T>\n    T is Owned\n    public init() => ()\n    override func read(self: objref/Self) -> i32 => 2\nlet a = Leaf<string>.init()@obj";
+        const string Source = "open struct Base<T is Owned>\n    public init() => ()\n    public virtual func read(self: objref/Self) -> i32\n        T is Copy\n        return 1\nstruct Leaf<T is Owned> : Base<T>\n    public init() => ()\n    override func read(self: objref/Self) -> i32 => 2\nlet a = Leaf<string>.init()@obj";
         const string Table = @"@__kimi_object_virtuals\d+ = private constant \[1 x ptr\] \[ptr ";
         var c = MinimalEmissionTest.Analyze(Source);
         Assert.Matches(Table + "null\\]", CompilationTestHelper.WriteIr(c));
@@ -172,6 +172,6 @@ public class VirtualConditionalDispatchTest(ITestOutputHelper output)
         var conditional = block
             ? "    Self is Marker when T is Copy\n        public virtual func copy(self: objref/Self, value: ref/T) -> T => value@follow\n"
             : "    public virtual func copy(self: objref/Self, value: ref/T) -> T\n        T is Copy\n        return value@follow\n";
-        return "contract Marker\nstruct NonCopy\n    public init() => ()\n    drop => ()\nopen struct Base<T>\n    T is Owned\n    public init() => ()\n    public virtual func first(self: objref/Self) -> i32 => 1\n" + conditional + "    public virtual func last(self: objref/Self) -> i32 => 3\nstruct Leaf<T> : Base<T>\n    T is Owned\n    public init() => ()\n    override func copy(self: objref/Self, value: ref/T) -> T => value@follow\n    override func last(self: objref/Self) -> i32 => 30\nlet a = Leaf<i32>.init()@obj\nlet b = Leaf<NonCopy>.init()@obj\nrequire a.copy(7) == 7 and a.last() == 30 and b.last() == 30 and b.first() == 1 else => $abort(\"conditional\")";
+        return "contract Marker\nstruct NonCopy\n    public init() => ()\n    drop => ()\nopen struct Base<T is Owned>\n    public init() => ()\n    public virtual func first(self: objref/Self) -> i32 => 1\n" + conditional + "    public virtual func last(self: objref/Self) -> i32 => 3\nstruct Leaf<T is Owned> : Base<T>\n    public init() => ()\n    override func copy(self: objref/Self, value: ref/T) -> T => value@follow\n    override func last(self: objref/Self) -> i32 => 30\nlet a = Leaf<i32>.init()@obj\nlet b = Leaf<NonCopy>.init()@obj\nrequire a.copy(7) == 7 and a.last() == 30 and b.last() == 30 and b.first() == 1 else => $abort(\"conditional\")";
     }
 }

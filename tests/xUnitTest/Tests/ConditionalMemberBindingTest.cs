@@ -79,7 +79,7 @@ public class ConditionalMemberBindingTest
     [InlineData(true)]
     public void OnlyBlockBodiesReceiveTheCondition(bool outside)
     {
-        var c = Parse("contract C\nstruct S<T>\n    func copy<U>(x: U) -> U\n        U is Copy\n        return x\n    Self is C when T is Copy\n        public func inside(x: T) -> T => copy(x)\n" + (outside ? "    func outside(x: T) -> T => copy(x)" : string.Empty));
+        var c = Parse("contract C\nstruct S<T>\n    func copy<U is Copy>(x: U) -> U\n        return x\n    Self is C when T is Copy\n        public func inside(x: T) -> T => copy(x)\n" + (outside ? "    func outside(x: T) -> T => copy(x)" : string.Empty));
         Assert.True(c.Bind().IsComplete == !outside, Describe(c));
     }
 
@@ -125,7 +125,7 @@ public class ConditionalMemberBindingTest
     [Fact]
     public void ComputedAccessorAndWitnessUseTheBlockEnvironment()
     {
-        var c = Parse("contract C\n    property item: i32 has get\nstruct S<T>\n    func check<U>() -> i32\n        U is Copy\n        return 1\n    Self is C when T is Copy\n        public computed item: i32\n            get(self: ref/Self) => check<T>()");
+        var c = Parse("contract C\n    property item: i32 has get\nstruct S<T>\n    func check<U is Copy>() -> i32\n        return 1\n    Self is C when T is Copy\n        public computed item: i32\n            get(self: ref/Self) => check<T>()");
         Assert.True(c.Bind().IsComplete, Describe(c));
     }
 
@@ -170,7 +170,7 @@ public class ConditionalMemberBindingTest
     public void ConditionalSignaturesUseOnlyTheirDeclarationEnvironment(bool outside)
     {
         var members = "    Self is C when T is A\n        public func f(x: Box<T>) => ()\n";
-        var c = Parse("contract A\ncontract C\nstruct Box<T>\n    T is A\nstruct S<T>\n" + members + (outside ? "    func outside(x: Box<T>) => ()" : string.Empty));
+        var c = Parse("contract A\ncontract C\nstruct Box<T is A>\nstruct S<T>\n" + members + (outside ? "    func outside(x: Box<T>) => ()" : string.Empty));
         Assert.True(c.Bind().IsComplete == !outside, Describe(c));
     }
 
@@ -179,7 +179,7 @@ public class ConditionalMemberBindingTest
     [InlineData("T.(A).E is Copy, T is A")]
     public void AssociatedPremisesPrecedeDependentBlockSignatures(string conditions)
     {
-        var c = Parse($"contract A\n    associate E\ncontract C\nstruct Box<T>\n    T is Copy\nstruct S<T>\n    Self is C when {conditions}\n        public func f(x: Box<T.(A).E>) => ()");
+        var c = Parse($"contract A\n    associate E\ncontract C\nstruct Box<T is Copy>\nstruct S<T>\n    Self is C when {conditions}\n        public func f(x: Box<T.(A).E>) => ()");
         Assert.True(c.Bind().IsComplete, Describe(c));
     }
 
@@ -233,7 +233,7 @@ public class ConditionalMemberBindingTest
     [Fact]
     public void ConstraintErrorsCannotBeHiddenByAnotherApplicableCandidate()
     {
-        var c = Parse("contract C\nstruct Bad\n    Self is C\nstruct S<T>\n    Self is C when T is Copy\n        public func f<U>(x: U) -> i32\n            U is Missing\n            return 1\n    public func f(x: i32) -> i32 => 2\nfunc use() -> i32 => S<i32>.f(1)");
+        var c = Parse("contract C\nstruct Bad\n    Self is C\nstruct S<T>\n    Self is C when T is Copy\n        public func f<U is Missing>(x: U) -> i32\n            return 1\n    public func f(x: i32) -> i32 => 2\nfunc use() -> i32 => S<i32>.f(1)");
         Assert.False(c.Bind().IsComplete);
         var call = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>());
         Assert.Null(call.CallOf());
@@ -248,7 +248,7 @@ public class ConditionalMemberBindingTest
     [InlineData(true)]
     public void UnknownConditionCannotCommitAnAlternative(bool proven)
     {
-        var c = Parse("contract C\nstruct S<T>\n    Self is C when T is Copy\n        public func f(x: i32) -> i32 => 1\n    public func f<U>(x: U) -> i32 => 2\nfunc use<T>(x: S<T>) -> i32\n" + (proven ? "    T is Copy\n" : string.Empty) + "    return S<T>.f(1@i32)");
+        var c = Parse("contract C\nstruct S<T>\n    Self is C when T is Copy\n        public func f(x: i32) -> i32 => 1\n    public func f<U>(x: U) -> i32 => 2\nfunc use<" + (proven ? "T is Copy" : "T") + ">(x: S<T>) -> i32\n    return S<T>.f(1@i32)");
         Assert.True(c.Bind().IsComplete == proven, Describe(c));
         var call = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>());
         if (proven)
@@ -375,8 +375,8 @@ public class ConditionalMemberBindingTest
     [InlineData(true)]
     public void OuterAssociatedPremisesAreCollectedBeforeBlockConditions(bool reversed)
     {
-        const string Contracts = "contract A\n    associate E\n    E is Copy\ncontract C\nstruct Box<T>\n    T is Copy\n";
-        const string Type = "struct S<T>\n    T is A\n    Self is C when T.(A).E is Copy\n        public func f(x: Box<T.(A).E>) => ()\n";
+        const string Contracts = "contract A\n    associate E\n    E is Copy\ncontract C\nstruct Box<T is Copy>\n";
+        const string Type = "struct S<T is A>\n    Self is C when T.(A).E is Copy\n        public func f(x: Box<T.(A).E>) => ()\n";
         var c = Parse(reversed ? Type + Contracts : Contracts + Type);
         Assert.True(c.Bind().IsComplete, Describe(c));
     }
@@ -408,7 +408,7 @@ public class ConditionalMemberBindingTest
     public void AConditionalPropertyIsJudgedByItsAccessorsCall(string form, string body, string condition, string records)
     {
         var types = $"contract Mark\nstruct S<T>\n    public let v: T\n    public init(v: T) => self.v = v@move\n    Self is Mark when T is {condition}\n        public computed prop: i32\n            get() => 3\n        public func take(self: ref/Self) -> i32 => 3\n" +
-            "func some(x: Option<ref{origin q}/i32>) -> ref{q}/i32\n    return match x\n        .Some(let v) => v\n        .None => $abort(\"none\")\n";
+            "func some {origin q} (x: Option<ref{q}/i32>) -> ref{q}/i32\n    return match x\n        .Some(let v) => v\n        .None => $abort(\"none\")\n";
         CompilationTestHelper.AssertRecordsAtLines(form, types + body.Replace("CALL", "s.prop", StringComparison.Ordinal) + "public func main() => ()\n", records.Replace("CALL", "s.prop", StringComparison.Ordinal));
         records = records.Replace("UnsatisfiedConstraint_Kd", "NoApplicableOverload_Kd", StringComparison.Ordinal);
         CompilationTestHelper.AssertRecordsAtLines($"{form}: function", types + body.Replace("CALL", "s.take()", StringComparison.Ordinal) + "public func main() => ()\n", records.Replace("CALL", "s.take()", StringComparison.Ordinal));
@@ -417,7 +417,7 @@ public class ConditionalMemberBindingTest
     [Fact]
     public void RegisteringTheBlockDoesNotAssumeItsConformance()
     {
-        var c = Parse("contract A\n    func f()\nstruct S<T>\n    func demand<U>()\n        U is A\n        ()\n    Self is A when T is Copy\n        public func unrelated() => demand<Self>()");
+        var c = Parse("contract A\n    func f()\nstruct S<T>\n    func demand<U is A>()\n        ()\n    Self is A when T is Copy\n        public func unrelated() => demand<Self>()");
         Assert.False(c.Bind().IsComplete);
         Assert.Null(Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>()).CallOf());
     }

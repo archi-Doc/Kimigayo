@@ -13,11 +13,11 @@ public sealed class VTableDefTest
 {
     // A three-layer generic family whose middle slot is conditional (a Block in its place) and overridden in the middle layer, and a
     // struct split into two fragments whose own order is not its names' order, with a derived struct.
-    private const string Source = "contract Marker\nstruct NonCopy\n    public init() => ()\n    drop => ()\nopen struct Base<T>\n    T is Owned\n" +
+    private const string Source = "contract Marker\nstruct NonCopy\n    public init() => ()\n    drop => ()\nopen struct Base<T is Owned>\n" +
         "    public init() => ()\n    public virtual func first(self: objref/Self) -> i32 => 1\n    Self is Marker when T is Copy\n" +
         "        public virtual func pick(self: objref/Self, value: ref/T) -> i32 => 2\n    public virtual func last(self: objref/Self) -> i32 => 3\n" +
-        "open struct Mid<T> : Base<T>\n    T is Owned\n    public init() => ()\n    override func last(self: objref/Self) -> i32 => 30\n" +
-        "    public virtual func extra(self: objref/Self) -> i32 => 4\nstruct Leaf<T> : Mid<T>\n    T is Owned\n    public init() => ()\n" +
+        "open struct Mid<T is Owned> : Base<T>\n    public init() => ()\n    override func last(self: objref/Self) -> i32 => 30\n" +
+        "    public virtual func extra(self: objref/Self) -> i32 => 4\nstruct Leaf<T is Owned> : Mid<T>\n    public init() => ()\n" +
         "    override func first(self: objref/Self) -> i32 => 10\nopen struct Split\n    public init() => ()\n" +
         "    public virtual func second(self: objref/Self) -> i32 => 2\nopen struct Split\n    public virtual func again(self: objref/Self) -> i32 => 1\n" +
         "struct Part : Split\n    public init() => ()\n    override func again(self: objref/Self) -> i32 => 11\n" +

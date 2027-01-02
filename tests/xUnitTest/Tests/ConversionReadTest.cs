@@ -41,8 +41,8 @@ public class ConversionReadTest
     [Fact]
     public void GenericReferenceOperandsAreReadUnderTheirConstraint()
     {
-        const string source = "func total<T>(values: Slice<T>) -> T\n    T is PrimitiveInteger\n    var sum: Wrapping<T> = 0\n    for value in values\n        sum += value@Wrapping<T>\n    return sum@T\n" +
-            "func widen<T>(value: ref/T) -> i64\n    T is PrimitiveInteger\n    return value@i64\n" +
+        const string source = "func total<T is PrimitiveInteger>(values: Slice<T>) -> T\n    var sum: Wrapping<T> = 0\n    for value in values\n        sum += value@Wrapping<T>\n    return sum@T\n" +
+            "func widen<T is PrimitiveInteger>(value: ref/T) -> i64\n    return value@i64\n" +
             "let bytes: [3 of u8] = [250, 10, 1]\nlet n: u8 = 7\nif total(bytes[..]) == 5 and widen(n) == 7 => Console.writeLine(\"ok\")";
         var ir = ScalarEmissionTest.EmitFixture("ConversionReadGeneric", source, "ok\n");
         Assert.Contains("load i8, ptr", ir);

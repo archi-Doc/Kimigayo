@@ -15,14 +15,14 @@ public class BorrowedSlotReferenceTest
     private const string Clobber = "func clobber(n: i64, m: i64) -> i64\n    let x = (n + 7, m + 9, n * m, 77@i64)\n    let y = x.0 * 3 + x.1 + x.2 + x.3\n    return y\n";
 
     [Theory]
-    [InlineData("Shared", "func pick(p: ref/(ref{origin a}/i32, i32)) -> ref{p}/ref{a}/i32 => p.0@ref\nvar value = 1\nlet t = (value@ref, 2)\nlet r = pick(t@ref)\nlet z = clobber(1234567, 7654321)\nrequire z > 0 and r == 1 else => $abort(\"slot\")")]
-    [InlineData("Exclusive", "func slot(p: uniq/(uniq{origin a}/i32, i32)) -> uniq{p}/uniq{a}/i32 => p.0@uniq\nvar value = 1\nvar t = (value@uniq, 2)\nlet s = slot(t@uniq)\nlet z = clobber(1234567, 7654321)\ns@follow@follow = 5\nrequire z > 0 and value == 5 else => $abort(\"slot\")")]
+    [InlineData("Shared", "func pick {origin a} (p: ref/(ref{a}/i32, i32)) -> ref{p}/ref{a}/i32 => p.0@ref\nvar value = 1\nlet t = (value@ref, 2)\nlet r = pick(t@ref)\nlet z = clobber(1234567, 7654321)\nrequire z > 0 and r == 1 else => $abort(\"slot\")")]
+    [InlineData("Exclusive", "func slot {origin a} (p: uniq/(uniq{a}/i32, i32)) -> uniq{p}/uniq{a}/i32 => p.0@uniq\nvar value = 1\nvar t = (value@uniq, 2)\nlet s = slot(t@uniq)\nlet z = clobber(1234567, 7654321)\ns@follow@follow = 5\nrequire z > 0 and value == 5 else => $abort(\"slot\")")]
     [InlineData("GenericShared", "func pick<A, B>(p: ref/(A, B)) -> ref{p}/A => p.0@ref\nvar value = 1\nlet t = (value@ref, 2)\nlet r = pick(t@ref)\nlet z = clobber(1234567, 7654321)\nrequire z > 0 and r == 1 else => $abort(\"slot\")")]
     [InlineData("GenericExclusive", "func pick<A, B>(p: ref/(A, B)) -> ref{p}/A => p.0@ref\nvar value = 1\nlet t = (value@uniq, 2)\nlet r = pick(t@ref)\nlet z = clobber(1234567, 7654321)\nrequire z > 0 and r@follow@follow == 1 else => $abort(\"slot\")")]
     // SPEC 15.3.5: the result's omitted inner Origin is `p`; the stored `a` outlives `p`, so the slot fits by covariance. Control
     // flow once judged the result without the scope's premises, and lowering required the exact Type.
     [InlineData("StructShortened", "struct H {origin a}\n    public let item: ref{a}/i32\n    public let extra: i32\n    public init(item: ref{a}/i32, extra: i32)\n        self.item = item\n        self.extra = extra\nfunc pick(p: ref/H) -> ref{p}/(ref/i32) => p.item@ref\nvar value = 1\nlet h = H.init(value@ref, 2)\nlet r = pick(h@ref)\nlet z = clobber(1234567, 7654321)\nrequire z > 0 and r == 1 else => $abort(\"slot\")")]
-    [InlineData("TupleShortened", "func pick(p: ref/(ref{origin a}/i32, i32)) -> ref{p}/(ref/i32) => p.0@ref\nvar value = 1\nlet t = (value@ref, 2)\nlet r = pick(t@ref)\nlet z = clobber(1234567, 7654321)\nrequire z > 0 and r == 1 else => $abort(\"slot\")")]
+    [InlineData("TupleShortened", "func pick(p: ref/(ref/i32, i32)) -> ref{p}/(ref/i32) => p.0@ref\nvar value = 1\nlet t = (value@ref, 2)\nlet r = pick(t@ref)\nlet z = clobber(1234567, 7654321)\nrequire z > 0 and r == 1 else => $abort(\"slot\")")]
     [InlineData("GenericValue", "func pick<A, B>(p: ref/(A, B)) -> ref{p}/A => p.0@ref\nlet t = ((1, 3), 2)\nlet r = pick(t@ref)\nrequire r.0 == 1 and r.1 == 3 else => $abort(\"slot\")")]
     public void AReferenceElementIsBorrowedInItsSlot(string name, string source)
         => ScalarEmissionTest.EmitFixture("BorrowedSlotReference" + name, Clobber + source, string.Empty);
@@ -31,7 +31,7 @@ public class BorrowedSlotReferenceTest
     [Fact]
     public void TheSlotIsBorrowedInPlace()
     {
-        var c = MinimalEmissionTest.Analyze("func pick(p: ref/(ref{origin a}/i32, i32)) -> ref{p}/ref{a}/i32 => p.0@ref\nvar value = 1\nlet t = (value@ref, 2)\nlet r = pick(t@ref)\nrequire r == 1 else => $abort(\"slot\")");
+        var c = MinimalEmissionTest.Analyze("func pick {origin a} (p: ref/(ref{a}/i32, i32)) -> ref{p}/ref{a}/i32 => p.0@ref\nvar value = 1\nlet t = (value@ref, 2)\nlet r = pick(t@ref)\nrequire r == 1 else => $abort(\"slot\")");
         Assert.True(c.Analysis.IsVerified, MinimalEmissionTest.Describe(c));
     }
 
@@ -51,7 +51,7 @@ public class BorrowedSlotReferenceTest
     [InlineData("var t = (value@ref, 2)\nlet r = pick(t@ref)\nt.1 = 9\nrequire r == 1 else => $abort(\"slot\")", "t.1 = 9")]
     public void TheCallerKeepsTheRootLoan(string body, string conflict)
     {
-        var c = MinimalEmissionTest.Analyze("func pick(p: ref/(ref{origin a}/i32, i32)) -> ref{p}/ref{a}/i32 => p.0@ref\nvar value = 1\n" + body);
+        var c = MinimalEmissionTest.Analyze("func pick {origin a} (p: ref/(ref{a}/i32, i32)) -> ref{p}/ref{a}/i32 => p.0@ref\nvar value = 1\n" + body);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.DoesNotContain(c.Problems, static x => x.Code == DiagnosticCode.Unsupported_Kd);
         Assert.Contains(c.Problems, x => x.Code.IsLoanConflict() && c.SyntaxOf(x.Subject).ToString() == conflict);

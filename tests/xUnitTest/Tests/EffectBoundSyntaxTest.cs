@@ -55,7 +55,7 @@ public class EffectBoundSyntaxTest
     [Fact]
     public void EffectIsAnOrdinaryNameElsewhere()
     {
-        var generic = ParseSingleFunction("func f<effect>(value: effect) -> ()\n    effect is Copy\n    let x = value");
+        var generic = ParseSingleFunction("func f<s/effect>(value: s/effect) -> ()\n    effect is Copy\n    let x = value");
         Assert.Single(generic.TypeConstraints);
         Assert.Empty(generic.EffectBounds);
 

@@ -44,7 +44,7 @@ public class ClosedProjectionConstraintBindingTest
     public void QualifierInputConstraintsCannotBeErasedByProjectionNormalization(bool valid)
     {
         var source = Source("struct", "Source<" + (valid ? "i32" : "string") + ">.(Origin).Item is i32")
-            .Replace("struct Source\n", "struct Source<T>\n    T is Copy\n", StringComparison.Ordinal);
+            .Replace("struct Source\n", "struct Source<T is Copy>\n", StringComparison.Ordinal);
         var c = MinimalEmissionTest.Analyze(source);
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.Equal(valid, c.Binding.Result.IsComplete);

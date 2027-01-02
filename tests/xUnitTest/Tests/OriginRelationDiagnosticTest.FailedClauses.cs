@@ -22,7 +22,7 @@ public partial class OriginRelationDiagnosticTest
     private const string GenericV = "struct V<T> {origin source}\n    public let value: ref{source}/T\n" +
         "    public init(value: ref{source}/T) => self.value = value\n";
 
-    private const string PickResting = "func pick(x: V) -> V{origin r}\n    r outlives zz\n    return x@move\n";
+    private const string PickResting = "func pick {origin r} (x: V) -> V{r}\n    r outlives zz\n    return x@move\n";
 
     // SPEC 23.1.2, 15.6.5 (R7-O2 A4-L, the Middle's Q-C): the whole located record list, beside OriginRecords' filter, of a local
     // whose own Tuple puts its omitted slot below a (bu68_r6c: I), of the same program without the annotation (bu68_un: I) and as a `var`
@@ -41,7 +41,7 @@ public partial class OriginRelationDiagnosticTest
     {
         // A result slot: callers that return the result through an equality and borrow out of it.
         {
-            SlotV + "func pick(x: V) -> V{origin r}\n    r outlives zz\n    return x@move\n" +
+            SlotV + "func pick {origin r} (x: V) -> V{r}\n    r outlives zz\n    return x@move\n" +
             "func pass(y: V) -> V{y.source}\n    return pick(y@move)\n" +
             "func borrowIt(y: V) -> ref{y.source}/i32\n    let z = pick(y@move)\n    return z.value\n",
             "r outlives zz", "r outlives x.source\n    x.source outlives r"
@@ -56,15 +56,15 @@ public partial class OriginRelationDiagnosticTest
 
         // A parameter slot between two bound clauses.
         {
-            SlotV + "func ch(x: ref/i32, y: ref/i32, v: V{origin p}) -> ref{x}/i32\n    p outlives zz\n" +
-            "    y outlives p\n    p outlives x\n    return y\n" +
+            SlotV + "func ch(x: ref/i32, y: ref/i32, v: V) -> ref{x}/i32\n    v.source outlives zz\n" +
+            "    y outlives v.source\n    v.source outlives x\n    return y\n" +
             "func chUse(a: ref/i32) -> ref{a}/i32 => ch(a, a, V.init(a))\n",
-            "    p outlives zz\n", string.Empty
+            "    v.source outlives zz\n", string.Empty
         },
 
         // One slot of a Tuple result, a clause that ends in `and`.
         {
-            SlotV + "func dup(x: ref/i32) -> (V{origin r}, V{origin s})\n    r outlives s and\n    s outlives x\n    x outlives s\n" +
+            SlotV + "func dup {origin r, origin s} (x: ref/i32) -> (V{r}, V{s})\n    r outlives s and\n    s outlives x\n    x outlives s\n" +
             "    return (V.init(x), V.init(x))\n" +
             "func useDup(a: ref/i32) -> ref{a}/i32\n    let t = dup(a)\n    return t.0.value\n",
             "r outlives s and", "r outlives s\n    s outlives r"
@@ -72,10 +72,10 @@ public partial class OriginRelationDiagnosticTest
 
         // A contract requirement's clause: a generic caller over the requirement.
         {
-            SlotV + "contract Pick\n    func pick(self: ref/Self, x: V) -> V{origin r}\n        r outlives x.source and\n" +
+            SlotV + "contract Pick\n    func pick {origin r} (self: ref/Self, x: V) -> V{r}\n        r outlives x.source and\n" +
             "struct S\n    Self is Pick\n    public init() => ()\n    public func pick(self: ref/Self, x: V) -> V{x.source}\n" +
             "        return x@move\n" +
-            "func viaG<T>(t: ref/T, y: V{origin p}) -> V{p}\n    T is Pick\n    return t.pick(y@move)\n",
+            "func viaG<T is Pick>(t: ref/T, y: V) -> V{y.source}\n    return t.pick(y@move)\n",
             "r outlives x.source and", "r outlives x.source\n        x.source outlives r"
         },
 
@@ -98,7 +98,7 @@ public partial class OriginRelationDiagnosticTest
 
         // A virtual method's result slot: the override's body, whose contract is the original's.
         {
-            GenericV + "open struct Base\n    public init() => ()\n    public virtual func get(self: objref/Self, x: V<i32>) -> V<i32>{origin r}\n" +
+            GenericV + "open struct Base\n    public init() => ()\n    public virtual func get {origin r} (self: objref/Self, x: V<i32>) -> V<i32>{r}\n" +
             "        r outlives x.source and\n        return x@move\n" +
             "struct Leaf : Base\n    public init() : base() => ()\n    override func get(self: objref/Self, x: V<i32>) -> V<i32>{r}\n" +
             "        return x@move\n" +
@@ -128,7 +128,7 @@ public partial class OriginRelationDiagnosticTest
     {
         // An override's claim over the original's resting slot (the claim, ClaimHolds).
         {
-            SlotV + "open struct Base\n    public init() => ()\n    public virtual func pick(self: objref/Self, x: V) -> V{origin r}\n" +
+            SlotV + "open struct Base\n    public init() => ()\n    public virtual func pick {origin r} (self: objref/Self, x: V) -> V{r}\n" +
             "        r outlives x.source and\n        return x@move\n" +
             "struct Leaf: Base\n    public init() : base() => ()\n    override func pick(self: objref/Self, x: V) -> V{r}\n" +
             "        r outlives x.source\n        x.source outlives r\n        return x@move\n" +
@@ -145,9 +145,9 @@ public partial class OriginRelationDiagnosticTest
         // A generic implementation's failed clause, called generically and directly.
         {
             GenericV + "contract Get\n    func get(self: ref/Self, x: V<i32>) -> V<i32>{x.source}\n" +
-            "struct Impl\n    Self is Get\n    public func get(self: ref/Self, x: V<i32>) -> V<i32>{origin r}\n        r outlives x.source and\n" +
+            "struct Impl\n    Self is Get\n    public func get {origin r} (self: ref/Self, x: V<i32>) -> V<i32>{r}\n        r outlives x.source and\n" +
             "        return x@move\n" +
-            "func generic<T>(t: ref/T, x: V<i32>) -> i32\n    T is Get\n    let v = t.get(x@move)\n    return v.value@follow\n" +
+            "func generic<T is Get>(t: ref/T, x: V<i32>) -> i32\n    let v = t.get(x@move)\n    return v.value@follow\n" +
             "func direct(t: ref/Impl, x: V<i32>) -> i32\n    let v = t.get(x@move)\n    return v.value@follow\n",
             "r outlives x.source and", "r outlives x.source\n        x.source outlives r", nameof(DiagnosticCode.MissingSyntax_Kd)
         },
@@ -160,16 +160,16 @@ public partial class OriginRelationDiagnosticTest
         "func esc(y: V) -> ref{static}/i32\n    let z = pick(y@move)\n    let local = 1\n    return local@ref\n",
 
         // Another position of the same fit.
-        "func mix(y: V, a: ref{origin p}/i32, b: ref{origin q}/i32) -> (V{y.source}, ref{q}/i32)\n" +
+        "func mix(y: V, a: ref/i32, b: ref/i32) -> (V{y.source}, ref{b}/i32)\n" +
         "    return (pick(y@move), a)\n",
 
         // A meet's other operand at the longer end (SPEC 15.3.6).
         "func meet2(x: ref/i32, y: ref/i32) -> ref{x and y}/i32\n    return x\n" +
-        "func useM(y: V, a: ref{origin p}/i32, b: ref{origin q}/i32) -> ref{q}/i32\n    y.source outlives q\n" +
+        "func useM(y: V, a: ref/i32, b: ref/i32) -> ref{b}/i32\n    y.source outlives b\n" +
         "    let z = pick(y@move)\n    return meet2(z.value, a)\n",
 
         // Another relation of the same function, failing for another reason.
-        "func other(y: V, b: ref{origin q}/i32) -> ref{y.source}/i32\n    let z = pick(y@move)\n    let k = z.value\n    return b\n",
+        "func other(y: V, b: ref/i32) -> ref{y.source}/i32\n    let z = pick(y@move)\n    let k = z.value\n    return b\n",
     };
 
     // SPEC 15.3.7, 23.1.2 (PLAN G739; DECISIONS Q13 rule W): a contract comparison whose relation meets such a slot reads the failed
@@ -197,9 +197,9 @@ public partial class OriginRelationDiagnosticTest
     }
 
     private static string PickContract(string required, string implemented)
-        => SlotV + "contract Pick\n    func pick(self: ref/Self, x: V) -> V{origin r}\n        " + required + "\n" +
-            "struct S\n    Self is Pick\n    public init() => ()\n    public func pick(self: ref/Self, x: V) -> V{origin r}\n        " + implemented +
+        => SlotV + "contract Pick\n    func pick {origin r} (self: ref/Self, x: V) -> V{r}\n        " + required + "\n" +
+            "struct S\n    Self is Pick\n    public init() => ()\n    public func pick {origin r} (self: ref/Self, x: V) -> V{r}\n        " + implemented +
             "\n        return x@move\n" +
             "func viaS(s: ref/S, y: V) -> i32\n    let z = s.pick(y@move)\n    return z.value@follow\n" +
-            "func viaG<T>(t: ref/T, y: V{origin p}) -> V{p}\n    T is Pick\n    return t.pick(y@move)\n";
+            "func viaG<T is Pick>(t: ref/T, y: V) -> V{y.source}\n    return t.pick(y@move)\n";
 }

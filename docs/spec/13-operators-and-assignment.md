@@ -465,7 +465,7 @@ For `s` in `obj`, `rc` and `arc`, the forms `@s` and `@s/T`, aliases and generic
 
 **`arc` ordering.** For one `arc` object: initialization of the payload happens before any payload use through a strong handle; every strong release happens before the final strong release, and the final release happens before payload destruction. A successful `@upgrade` happens before the final strong release; after the final release `@upgrade` fails permanently. Returning a new handle to its creating thread creates no cross-thread synchronization. These guarantees cover reference counting and lifetime only, not payload mutation. The atomic orderings that implement them are implementation-defined.
 
-**Cyclic construction.** `Weak<s/T>.cyclic<F>(build: F) -> s/T` creates an object whose payload may hold a Weak to it. It requires `T is ObjectPayload`, `T is Owned` and `F is Callable<owner, (Weak<s/T>) -> T>`; `F` is acquired normally and called once.
+**Cyclic construction.** `Weak<s/T>.cyclic<F is Callable<owner, (Weak<s/T>) -> T>>(build: F) -> s/T` creates an object whose payload may hold a Weak to it. It requires `T is ObjectPayload` and `T is Owned`; `F` is acquired normally and called once.
 
 1. Allocate unpublished storage and one builder Weak.
 2. Pass the Weak by value to the builder. It may be Moved or cloned; `@upgrade` returns `None` while Building.

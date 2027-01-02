@@ -235,12 +235,12 @@ public sealed partial class MirBorrowsTest
     // The key may be open in lengths alone, also beside a Type, or closed where the callee's is open (fail-before: the first row no record,
     // the fifth a false one, as one node stood for every length).
     [Theory]
-    [InlineData("[N of i32]", "f([M of 0], [N of 0], t, true)", "22:13")]
+    [InlineData("[N of i32]", "f([M of 0], [N of 0], t, true)", "21:13")]
     [InlineData("[N of i32]", "f([N of 0], [M of 0], t, true)", "")]
-    [InlineData("([N of i32], T)", "f([M of 0], [N of 0], t, true)", "22:13")]
+    [InlineData("([N of i32], T)", "f([M of 0], [N of 0], t, true)", "21:13")]
     [InlineData("([N of i32], T)", "f([N of 0], [M of 0], t, true)", "")]
     [InlineData("[4 of i32]", "read([4 of 0])", "")]
-    [InlineData("[4 of i32]", "read([5 of 0])", "22:13")]
+    [InlineData("[4 of i32]", "read([5 of 0])", "21:13")]
     public void ABorrowProvesTheSlotOfItsLength(string key, string call, string expected)
         => Assert.Equal(expected, string.Join("; ", Cells($$"""
             func use<T>(value: ref/T) => ()
@@ -254,8 +254,7 @@ public sealed partial class MirBorrowsTest
                         return .Some(1)
             func read<length N>(a: [N of i32])
                 let w = Cache<[N of i32]>.S.x
-            func f<length N, length M, T>(a: [N of i32], b: [M of i32], t: Option<T>, k: bool)
-                T is Copy
+            func f<length N, length M, T is Copy>(a: [N of i32], b: [M of i32], t: Option<T>, k: bool)
                 if k
                     let w = Cache<{{key}}>.S.x
                     return

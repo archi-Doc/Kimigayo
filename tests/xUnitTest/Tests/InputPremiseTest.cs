@@ -64,12 +64,12 @@ public class InputPremiseTest
 
     // A Constraint, a requirement, an original and a virtual function: what stands in for them states no premise that they do not.
     [Theory]
-    [InlineData("return use(pick, k, v)\nfunc use<F>(f: ref/F, {K}) -> ref{k}/i32\n    F is Callable<{F}>\n    return f(k, v)", "UnprovenConstraint_Kd pick")]
-    [InlineData("return outer(pick, k, v)\nfunc use<F>(f: ref/F, {K}) -> ref{k}/i32\n    F is Callable<{F}>\n    return f(k, v)\nfunc outer<F>(f: ref/F, {K}) -> ref{k}/i32\n    F is Callable<" + With + ">\n    return use(f, k, v)", "UnprovenConstraint_Kd use(f, k, v)")]
-    [InlineData("return outer(pick, k, v)\nfunc use<F>(f: ref/F, {K}) -> ref{k}/i32\n    F is Callable<{F}>\n    return f(k, v)\nfunc outer<F>(f: ref/F, {K}) -> ref{k}/i32\n    F is Callable<" + Headed + ">\n    return use(f, k, v)", "UnprovenConstraint_Kd use(f, k, v)")]
-    [InlineData("return outer(pick, k, v)\nfunc use<F>(f: ref/F, {K}) -> ref{k}/i32\n    F is Callable<{F}>\n    return f(k, v)\nfunc outer(f: " + With + ", {K}) -> ref{k}/i32 => use(f, k, v)", "UnprovenConstraint_Kd f")]
-    [InlineData("return k@follow\nfunc use<G>(g: ref/G)\n    G is Callable<((" + With + ") -> ())>\n    g(pick)\nfunc outer<G>(g: ref/G)\n    G is Callable<(({F}) -> ())>\n    use(g)", "UnprovenConstraint_Kd use(g)")]
-    [InlineData("let m = Mk.init()\n    return ask(m, k, v)\nstruct Mk\n    Self is Maker\n    associate Maker.Fn is " + With + "\n    public init() => ()\n    public func make(self: ref/Self) -> (" + With + ") => func [] (x: ref/ref{y}/i32, y: ref/i32) -> ref{x}/i32 => y\nfunc ask<M>(m: ref/M, {K}) -> ref{k}/i32\n    M is Maker\n    M.Fn is Callable<{F}>\n    return m.make()(k, v)", "UnprovenConstraint_Kd ask(m, k, v)")]
+    [InlineData("return use(pick, k, v)\nfunc use<F is Callable<{F}>>(f: ref/F, {K}) -> ref{k}/i32\n    return f(k, v)", "UnprovenConstraint_Kd pick")]
+    [InlineData("return outer(pick, k, v)\nfunc use<F is Callable<{F}>>(f: ref/F, {K}) -> ref{k}/i32\n    return f(k, v)\nfunc outer<F is Callable<" + With + ">>(f: ref/F, {K}) -> ref{k}/i32\n    return use(f, k, v)", "UnprovenConstraint_Kd use(f, k, v)")]
+    [InlineData("return outer(pick, k, v)\nfunc use<F is Callable<{F}>>(f: ref/F, {K}) -> ref{k}/i32\n    return f(k, v)\nfunc outer<F is Callable<" + Headed + ">>(f: ref/F, {K}) -> ref{k}/i32\n    return use(f, k, v)", "UnprovenConstraint_Kd use(f, k, v)")]
+    [InlineData("return outer(pick, k, v)\nfunc use<F is Callable<{F}>>(f: ref/F, {K}) -> ref{k}/i32\n    return f(k, v)\nfunc outer(f: " + With + ", {K}) -> ref{k}/i32 => use(f, k, v)", "UnprovenConstraint_Kd f")]
+    [InlineData("return k@follow\nfunc use<G is Callable<((" + With + ") -> ())>>(g: ref/G)\n    g(pick)\nfunc outer<G is Callable<(({F}) -> ())>>(g: ref/G)\n    use(g)", "UnprovenConstraint_Kd use(g)")]
+    [InlineData("let m = Mk.init()\n    return ask(m, k, v)\nstruct Mk\n    Self is Maker\n    associate Maker.Fn is " + With + "\n    public init() => ()\n    public func make(self: ref/Self) -> (" + With + ") => func [] (x: ref/ref{y}/i32, y: ref/i32) -> ref{x}/i32 => y\nfunc ask<M is Maker>(m: ref/M, {K}) -> ref{k}/i32\n    M.Fn is Callable<{F}>\n    return m.make()(k, v)", "UnprovenConstraint_Kd ask(m, k, v)")]
     [InlineData("return k@follow\ncontract Get\n    func get(self: ref/Self, {X}, y: ref/i32) -> ref{x}/i32\nstruct G\n    Self is Get\n    public init() => ()\n    public func get(self: ref/Self, x: ref/ref{y}/i32, y: ref/i32) -> ref{x}/i32 => y", "IncompatibleContractImplementation_Kd Self is Get")]
     [InlineData("return k@follow\nopen struct A\n    public init() => ()\n    public virtual func get(self: objref/Self, {X}, y: ref/i32) -> ref{x}/i32 => x@follow\nstruct B: A\n    public init() => ()\n    override func get(self: objref/Self, x: ref/ref{y}/i32, y: ref/i32) -> ref{x}/i32 => y", "UnprovenOriginContract_Kd ref/ref{y}/i32")]
     [InlineData("return k@follow\nfunc one<T>({T}, y: ref/T) -> ref{x}/T => x@follow\nspecialize func one<i32>(x: ref/ref{y}/i32, y: ref/i32) -> ref{x}/i32 => y", "UnprovenOriginContract_Kd ref/ref{y}/i32")]
@@ -80,15 +80,15 @@ public class InputPremiseTest
     [Theory]
     [InlineData("let f: " + With + " = pick\n    return f(k, v)", "f(k, v)")]
     [InlineData("let f: " + Headed + " = pick\n    return f(k, v)", "f(k, v)")]
-    [InlineData("return use(pick, k, v)\nfunc use<F>(f: ref/F, {K}) -> ref{k}/i32\n    F is Callable<" + With + ">\n    return f(k, v)", "f(k, v)")]
-    [InlineData("return use(pick, k, v)\nfunc use<F>(f: ref/F, {K}) -> ref{k}/i32\n    F is Callable<" + Headed + ">\n    return f(k, v)", "f(k, v)")]
+    [InlineData("return use(pick, k, v)\nfunc use<F is Callable<" + With + ">>(f: ref/F, {K}) -> ref{k}/i32\n    return f(k, v)", "f(k, v)")]
+    [InlineData("return use(pick, k, v)\nfunc use<F is Callable<" + Headed + ">>(f: ref/F, {K}) -> ref{k}/i32\n    return f(k, v)", "f(k, v)")]
     [InlineData("return use(k, v)\nfunc use({K}, f: " + With + " = pick) -> ref{k}/i32 => f(k, v)", "f(k, v)")]
     [InlineData("let w = func [] (x: ref/ref{y}/i32, y: ref/i32) -> ref{x}/i32 => y\n    return w(k, v)", "w(k, v)")]
     [InlineData("let b = Box.init(pick)\n    return b.f(k, v)\nstruct Box\n    public let f: " + With + "\n    public init(f: " + With + ") => self.f = f@move", "b.f(k, v)")]
     [InlineData("let n: " + With + " = pick\n    let w: " + Without + " = keep\n    let f = if v@follow > 0 => n@move else => w@move\n    return f(k, v)", "f(k, v)")]
     [InlineData("let n: " + With + " = pick\n    let w: " + Without + " = keep\n    let f = if v@follow > 0 => w@move else => n@move\n    return f(k, v)", "f(k, v)")]
-    [InlineData("return ask(k, v)\ncontract Get\n    func get(self: ref/Self, x: ref/ref{y}/i32, y: ref/i32) -> ref{x}/i32\nstruct G\n    Self is Get\n    public init() => ()\n    public func get(self: ref/Self, x: ref/ref{y}/i32, y: ref/i32) -> ref{x}/i32 => y\nfunc ask({K}) -> ref{k}/i32 => by(G.init(), k, v)\nfunc by<T>(g: T, {K}) -> ref{k}/i32\n    T is Get\n    return g.get(k, v)", "g.get(k, v)")]
-    [InlineData("return use(k, v)\nfunc use({K}) -> ref{k}/i32 => by(Mk.init(), k, v)\nstruct Mk\n    Self is Maker\n    associate Maker.Fn is " + With + "\n    public init() => ()\n    public func make(self: ref/Self) -> (" + With + ") => func [] (x: ref/ref{y}/i32, y: ref/i32) -> ref{x}/i32 => y\nfunc by<M>(m: M, {K}) -> ref{k}/i32\n    M is Maker\n    M.Fn is Callable<" + With + ">\n    let f = m.make()\n    return f(k, v)", "f(k, v)")]
+    [InlineData("return ask(k, v)\ncontract Get\n    func get(self: ref/Self, x: ref/ref{y}/i32, y: ref/i32) -> ref{x}/i32\nstruct G\n    Self is Get\n    public init() => ()\n    public func get(self: ref/Self, x: ref/ref{y}/i32, y: ref/i32) -> ref{x}/i32 => y\nfunc ask({K}) -> ref{k}/i32 => by(G.init(), k, v)\nfunc by<T is Get>(g: T, {K}) -> ref{k}/i32\n    return g.get(k, v)", "g.get(k, v)")]
+    [InlineData("return use(k, v)\nfunc use({K}) -> ref{k}/i32 => by(Mk.init(), k, v)\nstruct Mk\n    Self is Maker\n    associate Maker.Fn is " + With + "\n    public init() => ()\n    public func make(self: ref/Self) -> (" + With + ") => func [] (x: ref/ref{y}/i32, y: ref/i32) -> ref{x}/i32 => y\nfunc by<M is Maker>(m: M, {K}) -> ref{k}/i32\n    M.Fn is Callable<" + With + ">\n    let f = m.make()\n    return f(k, v)", "f(k, v)")]
     public void ACallerHasThePremiseOfWhatItCalls(string body, string call)
         => Check(body, "UnprovenOriginRelation_Kd " + call, With);
 

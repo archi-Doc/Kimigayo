@@ -102,7 +102,8 @@ public partial class BorrowOriginSuffixTest
     [InlineData("T is Outer{r}.K")]
     public void SegmentsSurviveWriting(string item)
     {
-        var written = ParseTestHelper.Unparse(ParseTestHelper.ParseSuccess("func f<T>(r: ref/i32)\n    " + item + "\n    return"));
+        var (slot, line) = item.StartsWith("T is ", StringComparison.Ordinal) ? (item, string.Empty) : ("T", "    " + item + "\n");
+        var written = ParseTestHelper.Unparse(ParseTestHelper.ParseSuccess("func f<" + slot + ">(r: ref/i32)\n" + line + "    return"));
         Assert.Contains(item, written, StringComparison.Ordinal);
         Assert.Equal(written, ParseTestHelper.Unparse(ParseTestHelper.ParseSuccess(written)));
     }

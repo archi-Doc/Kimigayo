@@ -271,10 +271,8 @@ public static partial class Parser
             }
 
             var constraint = ParseTypeConstraint(ref reader);
-            if (constraint is not null)
-            {
-                function.AddTypeConstraint(constraint);
-            }
+            EndConstraint(ref reader, constraint, function.GenericArguments);
+            function.AddTypeConstraint(constraint);
         }
     }
 
@@ -707,7 +705,7 @@ public static partial class Parser
 
         var tuple = new SyntaxFormKoto(ref reader, SourceSpan.FromBounds(name.Span.Start, end), KotoKind.EnumCase, payload ? "(" : string.Empty, fields.ToArray(), suffix: payload ? ")" : string.Empty);
         var declaration = new SyntaxFormKoto(ref reader, tuple.Span, KotoKind.EnumCase, string.Empty, [name, tuple], separator: string.Empty);
-        reader.Declare(declaration, name.Span, tuple.Span.End);
+        reader.Declare(declaration, TokenKind.Invalid, name.Span, tuple.Span.End);
         RejectAttachedBlock(ref reader);
         return declaration;
     }

@@ -20,13 +20,13 @@ public partial class LocalRegionInferenceTest
     private const string TakenSlot = TakenEnd + "    t = z\n";
 
     private const string TakenTypes = "struct Dt {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n" +
-        "func put(slot: uniq/ref{a and b}/i32, v: ref{a and b}/i32, at: Option<(ref{origin a}/i32, ref{origin b}/i32)> = .None) -> ()\n    slot@follow = v\nfunc same(p: uniq/ref{origin a}/i32, q: uniq/ref{a}/i32) -> () => ()\nfunc owned<X>(value: X) -> i32\n    X is Owned\n    return 0\n" +
-        "func pick<X>(value: X, n: bool) -> i32\n    X is Owned\n    return 0\nfunc pick<X>(value: X, n: i32) -> i32 => 1\n";
+        "func put {origin a, origin b} (slot: uniq/ref{a and b}/i32, v: ref{a and b}/i32, at: Option<(ref{a}/i32, ref{b}/i32)> = .None) -> ()\n    slot@follow = v\nfunc same {origin a} (p: uniq/ref{a}/i32, q: uniq/ref{a}/i32) -> () => ()\nfunc owned<X is Owned>(value: X) -> i32\n    return 0\n" +
+        "func pick<X is Owned>(value: X, n: bool) -> i32\n    return 0\nfunc pick<X>(value: X, n: i32) -> i32 => 1\n";
 
     private const string ToldTypes = "struct Hook {origin input}\n    public let call: Option<(ref{input}/i32) -> i32>\n    public init() => self.call = .None\n" +
         "struct Conv {origin i, origin o}\n    public let call: (ref{i}/i32) -> ref{o}/i32\n    public init(call: (ref{i}/i32) -> ref{o}/i32) => self.call = call@move\n" +
         "struct Box {origin b}\n    public var v: ref{b}/i32\n    public init(v: ref{b}/i32) => self.v = v\n" +
-        "func idc() -> Conv{i: origin kI, o: origin kO}\n    kI outlives kO\n    return Conv.init(func [] (y: ref/i32) -> ref{y}/i32 => y)\n";
+        "func idc {origin kI, origin kO} () -> Conv{i: kI, o: kO}\n    kI outlives kO\n    return Conv.init(func [] (y: ref/i32) -> ref{y}/i32 => y)\n";
 
     // Without a premise the program has `records`; with `y outlives x` it has none. free-*: no reader takes t's candidate. leaves: t is given out at r, which y
     // does not outlive. The takers: a Closure, also one made before the store (15.6.5: "Statements after the nested body count"), and a
@@ -56,17 +56,17 @@ public partial class LocalRegionInferenceTest
     // outlives a in the one case alone (a native leak: 91 for 7 at O0 and O2), and with a borrow in every case in all (-v). What a0 has beside a, of which nothing
     // is known: the region of a maker's result, in a local and in the call itself, and of a `.None` local.
     [Theory]
-    [InlineData("maker", "wb: Conv{o: origin h}", "h", "    let e = idc()\n", "e@move", "    let c = func [h@move] (w: ref{y}/i32) -> ref{a}/i32 => w\n    return c(p)\n")]
-    [InlineData("inline", "wb: Conv{o: origin h}", "h", "", "idc()", "    let c = func [h@move] (w: ref{y}/i32) -> ref{a}/i32 => w\n    return c(p)\n")]
-    [InlineData("none", "wb: Option<ref{origin e0}/i32>", "e0", "    let b: Option<Box{origin y0}> = .None\n    let e: Option<ref{y0}/i32> = .None\n", "e", "    let u: ref{y}/i32 = p\n    let c = func [u, h@move] () -> ref{a}/i32 => u\n    return c()\n")]
-    public void ANestedBodyIsToldACallsValueOnlyWhereItHasOne(string form, string parameter, string end, string locals, string argument, string use)
+    [InlineData("maker", "", "wb: Conv", "wb.o", "    let e = idc()\n", "e@move", "    let c = func [h@move] (w: ref{y}/i32) -> ref{a}/i32 => w\n    return c(p)\n")]
+    [InlineData("inline", "", "wb: Conv", "wb.o", "", "idc()", "    let c = func [h@move] (w: ref{y}/i32) -> ref{a}/i32 => w\n    return c(p)\n")]
+    [InlineData("none", "origin e0, ", "wb: Option<ref{e0}/i32>", "e0", "    let b: Option<Box{origin y0}> = .None\n    let e: Option<ref{y0}/i32> = .None\n", "e", "    let u: ref{y}/i32 = p\n    let c = func [u, h@move] () -> ref{a}/i32 => u\n    return c()\n")]
+    public void ANestedBodyIsToldACallsValueOnlyWhereItHasOne(string form, string declared, string parameter, string end, string locals, string argument, string use)
     {
-        CompilationTestHelper.AssertRecordsAtLines($"{form}-i", Program("s/", "s", "    s is owner or ref\n"), $"UnprovenOriginRelation_Kd: {use.Split('\n')[^3].Trim()}");
-        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program(string.Empty, "ref", string.Empty), string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-i", Program("s/", "s", "origin a0, ", "s{a0}", "a0", "    s is owner or ref\n"), $"UnprovenOriginRelation_Kd: {use.Split('\n')[^3].Trim()}");
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program(string.Empty, "ref", string.Empty, "ref", "wa", string.Empty), string.Empty);
 
-        string Program(string layer, string spelled, string clause)
-            => $"{ToldTypes}func mkh<{layer}U>(wa: {spelled}{{origin a0}}/U, {parameter}) -> Hook{{origin k}}\n{clause}    {end} outlives a0\n    k outlives a0\n    return Hook.init()\n" +
-                $"func f<{layer}T>(p: ref/i32, wm: Option<{spelled}{{origin a}}/ref{{p}}/i32>, wa: {spelled}{{a}}/i32) -> ref{{a}}/i32\n{clause}{locals}" +
+        string Program(string layer, string spelled, string first, string given, string bound, string clause)
+            => $"{ToldTypes}func mkh<{layer}U> {{{first}{declared}origin k}} (wa: {given}/U, {parameter}) -> Hook{{k}}\n{clause}    {end} outlives {bound}\n    k outlives {bound}\n    return Hook.init()\n" +
+                $"func f<{layer}T> {{origin a}} (p: ref/i32, wm: Option<{spelled}{{a}}/ref{{p}}/i32>, wa: {spelled}{{a}}/i32) -> ref{{a}}/i32\n{clause}{locals}" +
                 $"    var h: Hook{{origin y}} = mkh(wa@move, {argument})\n{use}public func main() => ()\n";
     }
 
@@ -81,38 +81,38 @@ public partial class LocalRegionInferenceTest
         CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    p outlives r\n"), string.Empty);
 
         string Program(string more)
-            => $"{ToldTypes}func join<s2/U>(w: ref{{origin p0}}/i32, wa: s2{{origin a0}}/U, wb: Conv{{i: origin h, o: a0}}, z: ref{{origin z0}}/i32) -> ref{{origin q}}/i32\n    s2 is owner or ref\n" +
-                "    p0 outlives h\n    a0 outlives q\n    z0 outlives q\n    let c = wb.call@move\n    return c(w)\n" +
-                $"func f<s/T>(p: ref/i32, wm: Option<s{{origin a}}/ref{{p}}/i32>, wa: s{{a}}/i32, r: ref/i32) -> ref{{r}}/i32\n    s is owner or ref\n    a outlives r\n{more}" +
+            => $"{ToldTypes}func join<s2/U> {{origin a0, origin q}} (w: ref/i32, wa: s2{{a0}}/U, wb: Conv{{o: a0}}, z: ref/i32) -> ref{{q}}/i32\n    s2 is owner or ref\n" +
+                "    w outlives wb.i\n    a0 outlives q\n    z outlives q\n    let c = wb.call@move\n    return c(w)\n" +
+                $"func f<s/T> {{origin a}} (p: ref/i32, wm: Option<s{{a}}/ref{{p}}/i32>, wa: s{{a}}/i32, r: ref/i32) -> ref{{r}}/i32\n    s is owner or ref\n    a outlives r\n{more}" +
                 $"    let g = idc()\n    let t = join(p, wa@move, g@move, r)\n{use}public func main() => ()\n";
     }
 
     // As above with nothing that says of p what the limit asks: wb's o gives a0 nothing, so where s is a borrow a0 is the limit, which wb's o, and so p, owes to
     // outlive (the owner's O-1126 (A)), as with `ref` written; with two limits in the case it is their meet, so either premise is enough.
     [Theory]
-    [InlineData("a", "", "", "")]
-    [InlineData("static", "", "", "")]
-    [InlineData("a", ", wc: s2{a0}/U", ", wc: s{origin c}/i32", ", wc@move")]
-    [InlineData("c", ", wc: s2{a0}/U", ", wc: s{origin a}/i32", ", wc@move")]
-    public void ABoundOfEveryCaseThatGivesNothingOutlivesTheLimitOfOneCase(string limit, string parameter, string second, string argument)
+    [InlineData("a", " {origin a} ", "", ", v: ref{a}/i32", "")]
+    [InlineData("static", "", "", "", "")]
+    [InlineData("a", " {origin a, origin c} ", ", wc: s2{a0}/U", ", wc: s{c}/i32, v: (ref{a}/i32, ref{c}/i32)", ", wc@move")]
+    [InlineData("c", " {origin c, origin a} ", ", wc: s2{a0}/U", ", wc: s{a}/i32, v: (ref{c}/i32, ref{a}/i32)", ", wc@move")]
+    public void ABoundOfEveryCaseThatGivesNothingOutlivesTheLimitOfOneCase(string limit, string origins, string parameter, string second, string argument)
     {
         CompilationTestHelper.AssertRecordsAtLines($"{limit}{second}-i", Program(string.Empty), $"UnprovenOriginRelation_Kd: return sink(p, wa@move{argument}, g@move)");
         CompilationTestHelper.AssertRecordsAtLines($"{limit}{second}-v", Program($"    p outlives {limit}\n"), string.Empty);
 
         string Program(string more)
-            => $"{ToldTypes}func sink<s2/U>(w: ref{{origin p0}}/i32, wa: s2{{origin a0}}/U{parameter}, wb: Conv{{i: origin h, o: a0}}) -> i32\n    s2 is owner or ref\n    p0 outlives h\n    return 7\n" +
-                $"func f<s/T>(p: ref/i32, wa: s{{{(limit == "static" ? limit : "origin " + limit)}}}/i32{second}) -> i32\n    s is owner or ref\n{more}    let g = idc()\n    return sink(p, wa@move{argument}, g@move)\npublic func main() => ()\n";
+            => $"{ToldTypes}func sink<s2/U> {{origin a0}} (w: ref/i32, wa: s2{{a0}}/U{parameter}, wb: Conv{{o: a0}}) -> i32\n    s2 is owner or ref\n    w outlives wb.i\n    return 7\n" +
+                $"func f<s/T>{origins}(p: ref/i32, wa: s{{{limit}}}/i32{second}) -> i32\n    s is owner or ref\n{more}    let g = idc()\n    return sink(p, wa@move{argument}, g@move)\npublic func main() => ()\n";
     }
 
     // SPEC 8.15.2, 15.3.6, 15.6.4 step 3: such a relation is asked of the one value a0 has for every case. Asking it of each Origin that bounds a0, in the cases where
     // it does, loses a debt: `y outlives a` leaves y, or a chain up to it, out of that value, and where s is an owner y owes to outlive the callee's m, or z, the
     // whole of a0 there (wf, value, equal, result: native leaks, 91). a0 may be held by the result too (result). The twins that state it are valid and refused too (PLAN G834-b).
     [Theory]
-    [InlineData("wf", "wy: ref{w0}/i32", "ref{m}/i32", "", "return sink(z, y, wa@move, g@move, wd@move)")]
-    [InlineData("value", "wy: ref{w0}/i32", "ref{m}/i32", "", "let k = sink<s/i32>\n    return k(z, y, wa@move, g@move, wd@move)")]
-    [InlineData("equal", "wp: ref{origin p0}/i32", "ref{m}/i32", "    p0 outlives h\n", "return sink(z, y, wa@move, g@move, wd@move)")]
-    [InlineData("turn", "wl: u2{origin x0}/X, wq: v2{x0}/W", "u2{m}/X", "    a0 outlives x0\n    x0 outlives m\n", "return sink(z, wl@move, wq@move, wa@move, g@move, wd@move)")]
-    [InlineData("result", "wq: ref/i32", "Conv{i: a0, o: m}", "", "let k = sink(z, z@follow, wa@move, g@move, wd@move)\n    let c = k.call@ref\n    return c@follow(y)", "return c@follow(y)")] // SPEC 15.3.6: the result's i is a0, wa's a where s is a borrow, and z's own bound where not, so the call holds and y fails where it is given to c (blind .88, 1225dz)
+    [InlineData("wf", "wy: ref/i32", "ref{wd.input}/i32", "", "return sink(z, y, wa@move, g@move, wd@move)")]
+    [InlineData("value", "wy: ref/i32", "ref{wd.input}/i32", "", "let k = sink<s/i32>\n    return k(z, y, wa@move, g@move, wd@move)")]
+    [InlineData("equal", "wp: ref/i32", "ref{wd.input}/i32", "    wp outlives wb.i\n", "return sink(z, y, wa@move, g@move, wd@move)")]
+    [InlineData("turn", "wl: u2{x0}/X, wq: v2{x0}/W", "u2{wd.input}/X", "    a0 outlives x0\n    x0 outlives wd.input\n", "return sink(z, wl@move, wq@move, wa@move, g@move, wd@move)")]
+    [InlineData("result", "wq: ref/i32", "Conv{i: a0, o: wd.input}", "", "let k = sink(z, z@follow, wa@move, g@move, wd@move)\n    let c = k.call@ref\n    return c@follow(y)", "return c@follow(y)")] // SPEC 15.3.6: the result's i is a0, wa's a where s is a borrow, and z's own bound where not, so the call holds and y fails where it is given to c (blind .88, 1225dz)
     public void ARelationIsAskedOfAFoldedVariablesWholeValue(string name, string input, string result, string relations, string body, string at = "(z, ")
         => CompilationTestHelper.AssertRecordsAtLines(name, FoldedVariable(name == "turn", input, result, relations, string.Empty, body), $"UnprovenOriginRelation_Kd: {body.Split('\n').First(x => x.Contains(at, StringComparison.Ordinal)).Trim()}");
 
@@ -121,8 +121,8 @@ public partial class LocalRegionInferenceTest
     // premise that y outlives c proves it (-v); without the premise the read through d is not proven where s is an owner (-i). Labels, blind (b1225eg): late VALID .85,
     // uniq VALID .86, the twins INVALID .93.
     [Theory]
-    [InlineData("late", "wk: uniq/Cell{origin t}", "    t outlives a0\n", "var e = Cell.init()\n    let n = sink(z, e@uniq, wa@move, g@move, wd@move)\n    let n0 = tie(d@uniq, e@uniq)\n    let c = d.call@ref\n    return c@follow(y)")]
-    [InlineData("uniq", "wk: uniq/Conv{i: origin j}", "    j outlives a0\n", "let n = sink(z, d@uniq, wa@move, g@move, wd@move)\n    let c = d.call@ref\n    return c@follow(y)")]
+    [InlineData("late", "wk: uniq/Cell", "    wk.r outlives a0\n", "var e = Cell.init()\n    let n = sink(z, e@uniq, wa@move, g@move, wd@move)\n    let n0 = tie(d@uniq, e@uniq)\n    let c = d.call@ref\n    return c@follow(y)")]
+    [InlineData("uniq", "wk: uniq/Conv", "    wk.i outlives a0\n", "let n = sink(z, d@uniq, wa@move, g@move, wd@move)\n    let c = d.call@ref\n    return c@follow(y)")]
     public void AFoldedVariablesValueReadsAVarRegionsCandidateInTurn(string name, string input, string relations, string body)
     {
         CompilationTestHelper.AssertRecordsAtLines($"{name}-v", FoldedVariable(false, input, "i32", relations, "    y outlives c\n", body), string.Empty);
@@ -133,24 +133,24 @@ public partial class LocalRegionInferenceTest
     // which has no candidate, so what a later relation bounds xx by bounds d's region too, and the Closure may not read a value of xx as p. -i: n does not outlive e (native leak, 91).
     // Every program's twin that says so is valid. Labels: blind INVALID .78 to .93.
     [Theory]
-    [InlineData("nv-np", Meet, "", "let c = func [y] (z: ref{xx}/i32) -> ref{e}/i32 => z", "    let y: Option<ref{xx}/i32> = .Some(n)\n", MatchY)]
-    [InlineData("na-own", OwnerMeet, "    let y: Option<ref{xx}/i32> = .Some(n)\n", "let c = func [y] (z: ref{xx}/i32) -> ref{e}/i32 => z", "", MatchY)]
-    [InlineData("u-arg2", Meet, "", "let k = func [x6] (z: ref{xx}/i32) -> ref{e}/i32 => z", "", "    return k(n)\n")]
-    [InlineData("u-ctor2", Meet, "    let b: D{xx} = D.init(n)\n", "let c = func [x6] (z: D{xx}) -> ref{e}/i32 => z.v", "", "    return c(b)\n")]
-    [InlineData("u-if2", Meet, "    let y: ref{xx}/i32 = if e0@follow == 1 => n else => n\n", "let c = func [x6] (z: ref{xx}/i32) -> ref{e}/i32 => z", "", "    return c(y)\n")]
-    [InlineData("u-match", Meet, "    let y: Option<ref{xx}/i32> = match w\n        .Some(_) => .None\n        .None => .Some(n)\n", "let c = func [y] (z: ref{xx}/i32) -> ref{e}/i32 => z", "", MatchY)]
-    [InlineData("u-chain2", ChainedMeet, "", "let k = func [x6] (z: ref{xx}/i32) -> ref{e}/i32 => z", "", "    return k(n)\n")]
-    [InlineData("u-three", MeetOfThree, "    let y: Option<ref{xx}/i32> = .Some(n)\n", "let c = func [y] (z: ref{xx}/i32) -> ref{e}/i32 => z", "", MatchY)]
+    [InlineData("nv-np", Meet, "", "let c = func [y] (z: ref{xx}/i32) -> ref{e0}/i32 => z", "    let y: Option<ref{xx}/i32> = .Some(n)\n", MatchY)]
+    [InlineData("na-own", OwnerMeet, "    let y: Option<ref{xx}/i32> = .Some(n)\n", "let c = func [y] (z: ref{xx}/i32) -> ref{e0}/i32 => z", "", MatchY)]
+    [InlineData("u-arg2", Meet, "", "let k = func [x6] (z: ref{xx}/i32) -> ref{e0}/i32 => z", "", "    return k(n)\n")]
+    [InlineData("u-ctor2", Meet, "    let b: D{xx} = D.init(n)\n", "let c = func [x6] (z: D{xx}) -> ref{e0}/i32 => z.v", "", "    return c(b)\n")]
+    [InlineData("u-if2", Meet, "    let y: ref{xx}/i32 = if e0@follow == 1 => n else => n\n", "let c = func [x6] (z: ref{xx}/i32) -> ref{e0}/i32 => z", "", "    return c(y)\n")]
+    [InlineData("u-match", Meet, "    let y: Option<ref{xx}/i32> = match w\n        .Some(_) => .None\n        .None => .Some(n)\n", "let c = func [y] (z: ref{xx}/i32) -> ref{e0}/i32 => z", "", MatchY)]
+    [InlineData("u-chain2", ChainedMeet, "", "let k = func [x6] (z: ref{xx}/i32) -> ref{e0}/i32 => z", "", "    return k(n)\n")]
+    [InlineData("u-three", MeetOfThree, "    let y: Option<ref{xx}/i32> = .Some(n)\n", "let c = func [y] (z: ref{xx}/i32) -> ref{e0}/i32 => z", "", MatchY)]
     public void ABoundOfAMeetIsTheOneOperandsThatGives(string form, string meet, string use, string closure, string early, string end)
     {
         CompilationTestHelper.AssertRecordsAtLines($"{form}-i", Program(string.Empty), $"UnprovenOriginRelation_Kd: {closure}");
-        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    n outlives e\n"), string.Empty);
+        CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    n outlives e0\n"), string.Empty);
 
         string Program(string premise)
         {
             var generic = meet == OwnerMeet;
-            return $"{CopyD}func leak{(generic ? "<s/T>" : string.Empty)}(p: ref/i32, {(generic ? "m0: s/T, " : string.Empty)}n: ref/i32, e0: ref{{origin e}}/i32) -> ref{{e}}/i32\n{(generic ? "    s is owner or ref\n" : string.Empty)}" +
-                $"    p outlives e\n{premise}    var d = p\n{meet}{early}{use}    {closure}\n{end}public func main() => ()\n";
+            return $"{CopyD}func leak{(generic ? "<s/T>" : string.Empty)}(p: ref/i32, {(generic ? "m0: s/T, " : string.Empty)}n: ref/i32, e0: ref/i32) -> ref{{e0}}/i32\n{(generic ? "    s is owner or ref\n" : string.Empty)}" +
+                $"    p outlives e0\n{premise}    var d = p\n{meet}{early}{use}    {closure}\n{end}public func main() => ()\n";
         }
     }
 
@@ -169,8 +169,8 @@ public partial class LocalRegionInferenceTest
         CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    n outlives e\n"), string.Empty);
 
         string Program(string premise)
-            => "func g<s2/U>(x: Option<ref{origin q}/i32>, y: s2{q}/U) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\n" +
-                $"func k<s/T>(p: ref/i32, z: s{{origin m}}/i32, n: ref/i32) -> ref{{origin e}}/i32\n    s is {cases}\n    p outlives e\n    n outlives m\n{premise}    var b = p\n    var x = n\n" +
+            => "func g<s2/U> {origin q} (x: Option<ref{q}/i32>, y: s2{q}/U) -> ref{q}/i32\n    s2 is owner or ref\n    return $abort(\"no\")\nfunc use1(y: ref/i32) -> i32 => 0\n" +
+                $"func k<s/T> {{origin m, origin e}} (p: ref/i32, z: s{{m}}/i32, n: ref/i32) -> ref{{e}}/i32\n    s is {cases}\n    p outlives e\n    n outlives m\n{premise}    var b = p\n    var x = n\n" +
                 $"{(late ? $"    {Closure}\n" : string.Empty)}    let t = g<s/i32>(.Some(b), z@move)\n    let u = t\n    let h: (ref{{{meet}}}/i32) -> i32 = use1\n    let r = h({argument})\n" +
                 $"{(late ? string.Empty : $"    {Closure}\n")}    return c()\npublic func main() => ()\n";
     }
@@ -178,13 +178,13 @@ public partial class LocalRegionInferenceTest
     // Where the other operand has a candidate too, "a meet on the right is never split": neither takes the bound, whether a later statement gives it (late, late2) or it is given in the same
     // case (only-v); and where none has one, the meet is read as recorded (none).
     [Theory]
-    [InlineData("only-i", "    let c = func () -> ref{e}/i32 => d\n    return c()\n", "UnprovenOriginRelation_Kd: let c = func () -> ref{e}/i32 => d")]
-    [InlineData("only-v", "    w = .Some(D.init(q))\n    let c = func () -> ref{e}/i32 => d\n    return c()\n", "")]
+    [InlineData("only-i", "    let c = func () -> ref{e0}/i32 => d\n    return c()\n", "UnprovenOriginRelation_Kd: let c = func () -> ref{e0}/i32 => d")]
+    [InlineData("only-v", "    w = .Some(D.init(q))\n    let c = func () -> ref{e0}/i32 => d\n    return c()\n", "")]
     [InlineData("late-v", "    w = .Some(D.init(n))\n    return e0\n", "")]
     [InlineData("late2-v", "    w = .Some(D.init(q))\n    return e0\n", "")]
     public void ABoundOfAMeetOfWhichTwoOperandsGiveIsNoneOfEither(string form, string use, string records)
     {
-        var program = $"{CopyD}func leak(p: ref/i32, n: ref/i32, q: ref/i32, e0: ref{{origin e}}/i32) -> ref{{e}}/i32\n    p outlives e\n    n outlives q\n    var d = p\n{Meet}" +
+        var program = $"{CopyD}func leak(p: ref/i32, n: ref/i32, q: ref/i32, e0: ref/i32) -> ref{{e0}}/i32\n    p outlives e0\n    n outlives q\n    var d = p\n{Meet}" +
             $"    let y: Option<ref{{xx}}/i32> = .Some(n)\n{use}public func main() => ()\n";
         CompilationTestHelper.AssertRecordsAtLines(form, program, records);
     }
@@ -192,17 +192,17 @@ public partial class LocalRegionInferenceTest
     // 15.4.4: a `let` slot bounds such an operand only once its declaration has published it: x2, which reads y's meet as its lower bound, is x1 in the case owner and a where s is a borrow.
     // -i: a outlives b, so b, which x2 is where s is an owner, does not outlive a; the written cases o and r are judged alike (8.15.2).
     [Theory]
-    [InlineData("s", "s{a}/i32", "s{x0}/i32", "(s{a}/i32) -> s{a}/i32", "(s{x2}/i32) -> s{x2}/i32", "UnprovenOriginRelation_Kd: let e0: Option<ref{a}/ref{x2}/i32> = .None")]
-    [InlineData("o", "i32", "i32", "(i32) -> i32", "(i32) -> i32", "UnprovenOriginRelation_Kd: let e0: Option<ref{a}/ref{x2}/i32> = .None")]
-    [InlineData("r", "ref{a}/i32", "ref{x0}/i32", "(ref{a}/i32) -> ref{a}/i32", "(ref{x2}/i32) -> ref{x2}/i32", "")]
+    [InlineData("s", "s{na}/i32", "s{x0}/i32", "(s{na}/i32) -> s{na}/i32", "(s{x2}/i32) -> s{x2}/i32", "UnprovenOriginRelation_Kd: let e0: Option<ref{na}/ref{x2}/i32> = .None")]
+    [InlineData("o", "i32", "i32", "(i32) -> i32", "(i32) -> i32", "UnprovenOriginRelation_Kd: let e0: Option<ref{na}/ref{x2}/i32> = .None")]
+    [InlineData("r", "ref{na}/i32", "ref{x0}/i32", "(ref{na}/i32) -> ref{na}/i32", "(ref{x2}/i32) -> ref{x2}/i32", "")]
     public void ASlotStillDeclaredIsNoBoundOfTheMeetItReads(string form, string first, string firstSlot, string both, string bothSlot, string records)
     {
         var program = "struct C {origin s}\n    public let f: (ref{s}/i32) -> i32\n    public init(f: (ref{s}/i32) -> i32) => self.f = f@move\nstruct S {origin s}\n    Self is Copy\n    public let f: ref{s}/i32\n" +
             "    public init(f: ref{s}/i32) => self.f = f\nstruct D {origin s}\n    public let f: (ref{s}/i32) -> ref{s}/i32\n    public init(f: (ref{s}/i32) -> ref{s}/i32) => self.f = f@move\n" +
-            $"func leak{(form == "s" ? "<s/T>(m0: s/T, " : "(")}na: ref{{origin a}}/i32, nb: ref{{origin b}}/i32, nc: ref{{origin c}}/i32, nm: ref{{origin m}}/i32) -> i32\n{(form == "s" ? "    s is owner or ref\n" : string.Empty)}" +
-            $"    a outlives m\n    m outlives b\n    c outlives b\n    let j0: Option<{first}> = .None\n    let t0: (Option<S{{origin x0}}>, Option<{firstSlot}>) = (.None, j0@move)\n    let i1: Option<S{{c}}> = .None\n" +
-            "    let j1: Option<D{b}> = .None\n    var t1: (Option<S{origin x1}>, Option<D{x1}>) = (i1@move, j1@move)\n    let i: Option<S{x0 and x1}> = .None\n    let v: Option<S{origin y}> = i\n" +
-            $"    let i2: Option<C{{y}}> = .None\n    let j2: Option<{both}> = .None\n    let t2: (Option<C{{origin x2}}>, Option<{bothSlot}>) = (i2@move, j2@move)\n    let e0: Option<ref{{a}}/ref{{x2}}/i32> = .None\n    return 1\npublic func main() => ()\n";
+            $"func leak{(form == "s" ? "<s/T>(m0: s/T, " : "(")}na: ref/i32, nb: ref/i32, nc: ref/i32, nm: ref/i32) -> i32\n{(form == "s" ? "    s is owner or ref\n" : string.Empty)}" +
+            $"    na outlives nm\n    nm outlives nb\n    nc outlives nb\n    let j0: Option<{first}> = .None\n    let t0: (Option<S{{origin x0}}>, Option<{firstSlot}>) = (.None, j0@move)\n    let i1: Option<S{{nc}}> = .None\n" +
+            "    let j1: Option<D{nb}> = .None\n    var t1: (Option<S{origin x1}>, Option<D{x1}>) = (i1@move, j1@move)\n    let i: Option<S{x0 and x1}> = .None\n    let v: Option<S{origin y}> = i\n" +
+            $"    let i2: Option<C{{y}}> = .None\n    let j2: Option<{both}> = .None\n    let t2: (Option<C{{origin x2}}>, Option<{bothSlot}>) = (i2@move, j2@move)\n    let e0: Option<ref{{na}}/ref{{x2}}/i32> = .None\n    return 1\npublic func main() => ()\n";
         CompilationTestHelper.AssertRecordsAtLines(form, program, records);
     }
 
@@ -258,7 +258,7 @@ public partial class LocalRegionInferenceTest
         CompilationTestHelper.AssertRecordsAtLines(form, Program(string.Empty), "UnprovenOriginRelation_Kd: var r = pk(o, .Some(q))");
         CompilationTestHelper.AssertRecordsAtLines($"{form}-v", Program("    b outlives o\n"), string.Empty);
 
-        string Program(string premise) => FromBelow($"func idc(c: Option<C{{origin x}}>) -> Option<C{{x}}> => c@move\nfunc k(b: ref/i32, o: ref/i32) -> ref{{o}}/i32\n{premise}", body);
+        string Program(string premise) => FromBelow($"func idc {{origin x}} (c: Option<C{{x}}>) -> Option<C{{x}}> => c@move\nfunc k(b: ref/i32, o: ref/i32) -> ref{{o}}/i32\n{premise}", body);
     }
 
     // Two such regions in a row: d has p and o, c has b and p. Labels: blind INVALID .95, set 1225-m-tt; the twin on the author's.
@@ -330,15 +330,15 @@ public partial class LocalRegionInferenceTest
     private static string FromBelow(string head, string body, string regions = "    var hh: Option<C{origin h}> = .None\n    var cc: Option<C{origin c}> = .None\n")
         => "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
             "struct D {origin s}\n    public let v: ref{s}/i32\n    public init(v: ref{s}/i32) => self.v = v\n" +
-            "func pk(own: ref{origin a}/i32, other: Option<ref{origin c}/i32>) -> ref{a and c}/i32\n    match other\n        .Some(let x) => return x\n        .None => return own\n" +
+            "func pk {origin c} (own: ref/i32, other: Option<ref{c}/i32>) -> ref{own and c}/i32\n    match other\n        .Some(let x) => return x\n        .None => return own\n" +
             $"{head}{regions}{body}public func main() => ()\n";
 
     // A generic f that calls sink, whose a0 bounds its w0 and is outlived by its m, with y's borrow, which outlives a alone.
     private static string FoldedVariable(bool turn, string input, string result, string relations, string premise, string body)
-        => $"{ToldTypes}struct Cell {{origin r}}\n    public var v: Option<ref{{r}}/i32>\n    public init() => self.v = .None\nfunc tie(wk: uniq/Conv{{i: origin j}}, wt: uniq/Cell{{origin t}}) -> i32\n    j outlives t\n    return 1\n" +
-            $"func sink<s2/U{(turn ? ", u2/X, v2/W" : string.Empty)}>(wz: ref{{origin a0}}/ref{{origin w0}}/i32, {input}, wa: s2{{a0}}/U, wb: Conv{{i: origin h, o: a0}}, wd: Hook{{origin m}}) -> {result}\n    s2 is owner or ref\n{(turn ? "    u2 is owner or ref\n    v2 is owner or ref\n" : string.Empty)}" +
-            $"    a0 outlives m\n{relations}    return $abort(\"no\")\n" +
-            $"func f<s/T{(turn ? ", u/X, v/W" : string.Empty)}>(z: ref/ref{{origin w}}/i32, y: ref/i32, wa: s{{origin a}}/i32, wm: Option<s{{c}}/ref{{a}}/i32>, wd: Hook{{origin c}}{(turn ? ", wl: u{origin l}/i32, wq: v{static}/i32" : string.Empty)}) -> " +
+        => $"{ToldTypes}struct Cell {{origin r}}\n    public var v: Option<ref{{r}}/i32>\n    public init() => self.v = .None\nfunc tie(wk: uniq/Conv, wt: uniq/Cell) -> i32\n    wk.i outlives wt.r\n    return 1\n" +
+            $"func sink<s2/U{(turn ? ", u2/X, v2/W" : string.Empty)}> {{origin a0{(turn ? ", origin x0" : string.Empty)}}} (wz: ref{{a0}}/ref{(input.StartsWith("wy:", StringComparison.Ordinal) ? "{wy}" : string.Empty)}/i32, {input}, wa: s2{{a0}}/U, wb: Conv{{o: a0}}, wd: Hook) -> {result}\n    s2 is owner or ref\n{(turn ? "    u2 is owner or ref\n    v2 is owner or ref\n" : string.Empty)}" +
+            $"    a0 outlives wd.input\n{relations}    return $abort(\"no\")\n" +
+            $"func f<s/T{(turn ? ", u/X, v/W" : string.Empty)}> {{origin a, origin c{(turn ? ", origin l" : string.Empty)}}} (z: ref/ref/i32, y: ref/i32, wa: s{{a}}/i32, wm: Option<s{{c}}/ref{{a}}/i32>, wd: Hook{{c}}{(turn ? ", wl: u{l}/i32, wq: v{static}/i32" : string.Empty)}) -> " +
             $"{(turn ? "u{c}/i32" : "ref{c}/i32")}\n    s is owner or ref\n{(turn ? "    u is owner or ref\n    v is owner or ref\n    l outlives a\n" : string.Empty)}    z outlives c\n    y outlives a\n{premise}" +
             $"    let g = idc()\n    var d = idc()\n    {body}\npublic func main() => ()\n";
 }

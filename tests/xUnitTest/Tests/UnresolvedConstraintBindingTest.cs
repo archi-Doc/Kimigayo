@@ -42,13 +42,10 @@ public class UnresolvedConstraintBindingTest
                 public let value: i32
                 public let other: MissingField
                 public func wrong() -> i32 => true
-            func take<T>(value: ref/T) -> i32
-                T is Marker
+            func take<T is Marker>(value: ref/T) -> i32
                 return 1
             func use(value: ref/Reading) -> i32 => take(value)
-            struct Contradiction<T>
-                T is i32
-                T is not i32
+            struct Contradiction<T is i32 and not i32>
             """);
         Assert.False(c.Bind().IsComplete);
         var reading = Container(c, "Reading");
@@ -119,14 +116,10 @@ public class UnresolvedConstraintBindingTest
         }));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void MissingConformanceDoesNotHideContradictoryInputsOfTheSameType(bool missingFirst)
+    [Fact]
+    public void MissingConformanceDoesNotHideContradictoryInputsOfTheSameType()
     {
-        const string Missing = "    Self is Missing\n";
-        const string Inputs = "    T is i32\n    T is not i32\n";
-        var c = Parse("public struct Reading<T>\n" + (missingFirst ? Missing + Inputs : Inputs + Missing));
+        var c = Parse("public struct Reading<T is i32 and not i32>\n    Self is Missing\n");
         Assert.False(c.Bind().IsComplete);
         c.Binding.ReportDiagnostics();
         var diagnostics = TestDiagnostics.Of(c, "Hello.kimi");
@@ -140,15 +133,15 @@ public class UnresolvedConstraintBindingTest
     // one there). A contradiction beside the failed part is the owner's record in either order (mix-i, mixr-i; at the method, encmix-i,
     // whose `Self` record at the same line is a use's).
     [Theory]
-    [InlineData("two-i", "func g<F, T>(f: F, t: T) -> i32\n    F is Callable<owner, (Nope) -> i32>\n    T is Copy\n    return 0", "UnresolvedBinding_Kd: F is Callable<owner, (Nope) -> i32>")]
-    [InlineData("both-i", "func g<F, G>(f: F, h: G) -> i32\n    F is Callable<owner, (Nope) -> i32>\n    G is Callable<owner, (Nada) -> i32>\n    return 0", "UnresolvedBinding_Kd: F is Callable<owner, (Nope) -> i32> | UnresolvedBinding_Kd: G is Callable<owner, (Nada) -> i32>")]
-    [InlineData("box2-i", "struct Box<T>\n    Self is Nope\n    T is Copy\n    let value: T", "UnresolvedBinding_Kd: Self is Nope")]
-    [InlineData("box2c-i", "struct Box<T>\n    Self is Nope\n    T is Copy\n    Self is Copy\n    let value: T", "UnresolvedBinding_Kd: Self is Nope")]
-    [InlineData("enc-i", "struct Box<T>\n    T is Copy\n    let value: T\n    func m<F, G>(self: ref/Self, f: F, h: G) -> i32\n        F is Callable<owner, (Nope) -> i32>\n        G is Copy\n        return 0", "UnresolvedBinding_Kd: F is Callable<owner, (Nope) -> i32>")]
-    [InlineData("mix-i", "func g<T, F>(t: T, f: F) -> i32\n    F is Callable<owner, (Nope) -> i32>\n    T is Copy\n    T is not Copy\n    return 0", "InvalidConstraint_Kd: func g<T, F>(t: T, f: F) -> i32 | UnresolvedBinding_Kd: F is Callable<owner, (Nope) -> i32>")]
-    [InlineData("mixr-i", "func g<T, F>(t: T, f: F) -> i32\n    T is Copy\n    T is not Copy\n    F is Callable<owner, (Nope) -> i32>\n    return 0", "InvalidConstraint_Kd: func g<T, F>(t: T, f: F) -> i32 | UnresolvedBinding_Kd: F is Callable<owner, (Nope) -> i32>")]
-    [InlineData("encmix-i", "struct Box<T>\n    T is Copy\n    let value: T\n    func m<F>(self: ref/Self, f: F) -> i32\n        F is Callable<owner, (Nope) -> i32>\n        T is not Copy\n        return 0", "InvalidConstraint_Kd: func m<F>(self: ref/Self, f: F) -> i32 <- F is Callable<owner, (Nope) -> i32>; T is not Copy | UnresolvedBinding_Kd: F is Callable<owner, (Nope) -> i32>")]
-    [InlineData("two-v", "func g<F, T>(f: F, t: T) -> i32\n    F is Callable<owner, (i32) -> i32>\n    T is Copy\n    return 0", "")]
+    [InlineData("two-i", "func g<F is Callable<owner, (Nope) -> i32>, T is Copy>(f: F, t: T) -> i32\n    return 0", "UnresolvedBinding_Kd: func g<F is Callable<owner, (Nope) -> i32>, T is Copy>(f: F, t: T) -> i32")]
+    [InlineData("both-i", "func g<\n    F is Callable<owner, (Nope) -> i32>,\n    G is Callable<owner, (Nada) -> i32>\n>(f: F, h: G) -> i32\n    return 0", "UnresolvedBinding_Kd: F is Callable<owner, (Nope) -> i32>, | UnresolvedBinding_Kd: G is Callable<owner, (Nada) -> i32>")]
+    [InlineData("box2-i", "struct Box<T is Copy>\n    Self is Nope\n    let value: T", "UnresolvedBinding_Kd: Self is Nope")]
+    [InlineData("box2c-i", "struct Box<T is Copy>\n    Self is Nope\n    Self is Copy\n    let value: T", "UnresolvedBinding_Kd: Self is Nope")]
+    [InlineData("enc-i", "struct Box<T is Copy>\n    let value: T\n    func m<F is Callable<owner, (Nope) -> i32>, G is Copy>(self: ref/Self, f: F, h: G) -> i32\n        return 0", "UnresolvedBinding_Kd: func m<F is Callable<owner, (Nope) -> i32>, G is Copy>(self: ref/Self, f: F, h: G) -> i32")]
+    [InlineData("mix-i", "func g<F is Callable<owner, (Nope) -> i32>, T is Copy and not Copy>(t: T, f: F) -> i32\n    return 0", "InvalidConstraint_Kd: func g<F is Callable<owner, (Nope) -> i32>, T is Copy and not Copy>(t: T, f: F) -> i32 | UnresolvedBinding_Kd: func g<F is Callable<owner, (Nope) -> i32>, T is Copy and not Copy>(t: T, f: F) -> i32")]
+    [InlineData("mixr-i", "func g<T is Copy and not Copy, F is Callable<owner, (Nope) -> i32>>(t: T, f: F) -> i32\n    return 0", "InvalidConstraint_Kd: func g<T is Copy and not Copy, F is Callable<owner, (Nope) -> i32>>(t: T, f: F) -> i32 | UnresolvedBinding_Kd: func g<T is Copy and not Copy, F is Callable<owner, (Nope) -> i32>>(t: T, f: F) -> i32")]
+    [InlineData("encmix-i", "struct Box<T is Copy>\n    let value: T\n    func m<F is Callable<owner, (Nope) -> i32>>(self: ref/Self, f: F) -> i32\n        T is not Copy\n        return 0", "InvalidConstraint_Kd: func m<F is Callable<owner, (Nope) -> i32>>(self: ref/Self, f: F) -> i32 <- func m<F is Callable<owner, (Nope) -> i32>>(self: ref/Self, f: F) -> i32; T is not Copy | UnresolvedBinding_Kd: func m<F is Callable<owner, (Nope) -> i32>>(self: ref/Self, f: F) -> i32")]
+    [InlineData("two-v", "func g<F is Callable<owner, (i32) -> i32>, T is Copy>(f: F, t: T) -> i32\n    return 0", "")]
     public void AnEnvironmentsRecordRestsOnlyWhenEveryFailingPremiseRests(string form, string program, string records)
         => CompilationTestHelper.AssertBindingRecordsAtLines(form, program + "\npublic func main() => ()", records);
 
@@ -160,13 +153,13 @@ public class UnresolvedConstraintBindingTest
     // premise meeting Box's (meet, beside Box's failed `T is Gone`, on which Box rests; meet-v without it, whose `Self` reads m's own failure) keep their
     // records.
     [Theory]
-    [InlineData("encc", "struct Box<T>\n    T is Copy\n    T is not Copy\n    let value: T\n    func m<F>(self: ref/Self, f: F) -> i32\n        F is Copy\n        return 0\n", "InvalidConstraint_Kd@1:1")]
-    [InlineData("enccr", "struct Box<T>\n    T is not Copy\n    T is Copy\n    let value: T\n    func m<F>(self: ref/Self, f: F) -> i32\n        F is Copy\n        return 0\n", "InvalidConstraint_Kd@1:1")]
-    [InlineData("encoutc", "struct Box<T>\n    T is Copy\n    T is not Copy\n    let value: T\n    func m<F>(self: ref/Self, f: F) -> i32\n        F is Callable<owner, (i32) -> i32>\n        return 0\n", "InvalidConstraint_Kd@1:1")]
-    [InlineData("enccond", "contract Marker\nstruct Box<T>\n    T is Copy\n    T is not Copy\n    let value: T\n    Self is Marker when T is Marker\n", "InvalidConstraint_Kd@2:1")]
-    [InlineData("encown", "struct Box<T>\n    T is Copy\n    T is not Copy\n    let value: T\n    func m<F>(self: ref/Self, f: F) -> i32\n        F is Copy\n        F is not Copy\n        return 0\n", "InvalidConstraint_Kd@1:1 | InvalidConstraint_Kd@5:10")]
-    [InlineData("meet", "contract Marker\nstruct Box<T>\n    T is Gone\n    T is Marker\n    let value: T\n    func m(self: ref/Self) -> i32\n        T is i32\n        return 0\n", "UnresolvedBinding_Kd@3:10 | InvalidConstraint_Kd@6:10")]
-    [InlineData("meet-v", "contract Marker\nstruct Box<T>\n    T is Marker\n    let value: T\n    func m(self: ref/Self) -> i32\n        T is i32\n        return 0\n", "InvalidConstraint_Kd@5:10 | InvalidConstraint_Kd@5:22")]
+    [InlineData("encc", "struct Box<T is Copy and not Copy>\n    let value: T\n    func m<F is Copy>(self: ref/Self, f: F) -> i32\n        return 0\n", "InvalidConstraint_Kd@1:1")]
+    [InlineData("enccr", "struct Box<T is (not Copy) and Copy>\n    let value: T\n    func m<F is Copy>(self: ref/Self, f: F) -> i32\n        return 0\n", "InvalidConstraint_Kd@1:1")]
+    [InlineData("encoutc", "struct Box<T is Copy and not Copy>\n    let value: T\n    func m<F is Callable<owner, (i32) -> i32>>(self: ref/Self, f: F) -> i32\n        return 0\n", "InvalidConstraint_Kd@1:1")]
+    [InlineData("enccond", "contract Marker\nstruct Box<T is Copy and not Copy>\n    let value: T\n    Self is Marker when T is Marker\n", "InvalidConstraint_Kd@2:1")]
+    [InlineData("encown", "struct Box<T is Copy and not Copy>\n    let value: T\n    func m<F is Copy and not Copy>(self: ref/Self, f: F) -> i32\n        return 0\n", "InvalidConstraint_Kd@1:1 | InvalidConstraint_Kd@3:10")]
+    [InlineData("meet", "contract Marker\nstruct Box<T is Gone and Marker>\n    let value: T\n    func m(self: ref/Self) -> i32\n        T is i32\n        return 0\n", "UnresolvedBinding_Kd@2:17 | InvalidConstraint_Kd@4:10")]
+    [InlineData("meet-v", "contract Marker\nstruct Box<T is Marker>\n    let value: T\n    func m(self: ref/Self) -> i32\n        T is i32\n        return 0\n", "InvalidConstraint_Kd@4:10 | InvalidConstraint_Kd@4:22")]
     public void AnEnclosingPremiseErrorIsReportedOnceWhereItsPremisesMeet(string form, string declarations, string sites)
         => Assert.Equal((form, sites), (form, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(declarations + "public func main() => ()\n"), declarations)));
 
@@ -175,11 +168,11 @@ public class UnresolvedConstraintBindingTest
     [InlineData("public contract Target\n    Future is Copy", "public struct Future\n    Self is Copy", true)]
     [InlineData("public enum Target\n    Future is Copy\n    A", "public struct Future\n    Self is Copy", true)]
     [InlineData("public struct Target\n    i32 is Future", "public struct Future", false)]
-    [InlineData("public struct Target<T>\n    T is Future", "public contract Future", true)]
-    [InlineData("group G\n    func take<T>()\n        T is Future\n        ()", "public contract Future", true)]
-    [InlineData("public struct Target<T>\n    T is [2 of Future]", "public struct Future", true)]
+    [InlineData("public struct Target<T is Future>", "public contract Future", true)]
+    [InlineData("group G\n    func take<T is Future>()\n        ()", "public contract Future", true)]
+    [InlineData("public struct Target<T is [2 of Future]>", "public struct Future", true)]
     [InlineData("public struct Target\n    Self is Future", "public contract Future", true)]
-    [InlineData("public struct Target<T>\n    T is not Future", "public contract Future", true)]
+    [InlineData("public struct Target<T is not Future>", "public contract Future", true)]
     // A conditional conformance's Contract and its conditions are pending like an unconditional one's (SPEC 8.8.1, 9.2, 9.5): a nearer
     // struct or group the Contract Reference role excludes decides nothing.
     [InlineData("public struct Target<T>\n    Self is Future when T is Copy", "public contract Future", true)]
@@ -191,16 +184,16 @@ public class UnresolvedConstraintBindingTest
     // A subject rooted in an enclosing parameter whose projection qualifier is missing can still complete (SPEC 7.5, 8.5.2, 8.8.1), in
     // a `when` list, a function's region and a member's region rooted in the declaring Type's parameter.
     [InlineData("public contract C\npublic struct Target<T>\n    Self is C when T is Future, T.(Future).Item is Copy", "public contract Future\n    associate Item", true)]
-    [InlineData("group G\n    func take<T>()\n        T is Future\n        T.(Future).Item is Copy\n        ()", "public contract Future\n    associate Item", true)]
+    [InlineData("group G\n    func take<T is Future>()\n        T.(Future).Item is Copy\n        ()", "public contract Future\n    associate Item", true)]
     [InlineData("public struct Target<T>\n    public func m(self: ref/Self)\n        T is Future\n        T.(Future).Item is Copy\n        ()", "public contract Future\n    associate Item", true)]
     [InlineData("public contract C\npublic struct Target<T>\n    Self is C when T is Future, T.(Future).Item is Copy", "public contract Future", false)]
     // The unqualified projection (SPEC 8.5.2) finds its associated Type under the pending Constraint, in a function and a `when` list.
-    [InlineData("func take<T>()\n    T is Future\n    T.Item is Copy\n    ()", "public contract Future\n    associate Item", true)]
+    [InlineData("func take<T is Future>()\n    T.Item is Copy\n    ()", "public contract Future\n    associate Item", true)]
     [InlineData("public contract C\npublic struct Target<T>\n    Self is C when T is Future, T.Item is Copy", "public contract Future\n    associate Item", true)]
     // A bound Contract reference whose Type argument or Contract is missing (SPEC 8.4.3, 8.6.1, 9.7.1), in every form.
     [InlineData("public contract C<U>\npublic struct Target<T>\n    Self is C<Future> when T is Copy", "public struct Future", true)]
     [InlineData("public contract C<U>\npublic struct Target\n    Self is C<Future>", "public struct Future", true)]
-    [InlineData("public contract C<U>\ngroup G\n    func take<T>()\n        T is C<Future>\n        ()", "public struct Future", true)]
+    [InlineData("public contract C<U>\ngroup G\n    func take<T is C<Future>>()\n        ()", "public struct Future", true)]
     [InlineData("public contract C<U>\npublic contract Target: C<Future>", "public struct Future", true)]
     [InlineData("public contract Target: Future<i32>", "public contract Future<U>", true)]
     [InlineData("public contract C<U>\npublic struct Target\n    Self is C<Future>", "public group Future\n    func z() -> i32 => 0", false)]
@@ -226,15 +219,15 @@ public class UnresolvedConstraintBindingTest
     [InlineData("public struct Target\n    Future is Copy")]
     [InlineData("public contract Target\n    Future is Copy")]
     [InlineData("public enum Target\n    Future is Copy\n    A")]
-    [InlineData("public struct Target<T>\n    T is Future")]
-    [InlineData("group G\n    func take<T>()\n        T is Future\n        ()")]
+    [InlineData("public struct Target<T is Future>")]
+    [InlineData("group G\n    func take<T is Future>()\n        ()")]
     // A group of the name is no candidate of a subject or a requirement (SPEC 9.2, 9.5), so it decides nothing: the name is missing.
     [InlineData("public group Future\npublic struct Target\n    i32 is Future")]
     [InlineData("public group Invalid\npublic struct Target\n    Invalid is Copy")]
-    [InlineData("public group Invalid\npublic struct Target<T>\n    T is Future or Invalid")]
+    [InlineData("public group Invalid\npublic struct Target<T is Future or Invalid>")]
     [InlineData("public struct Future\npublic struct Target<T>\n    Self is Future when T is Copy")]
     [InlineData("public contract C\npublic struct Target<T>\n    Self is C when T is Future, T.(Future).Item is Copy")]
-    [InlineData("group G\n    func take<T>()\n        T is Future\n        T.(Future).Item is Copy\n        ()")]
+    [InlineData("group G\n    func take<T is Future>()\n        T.(Future).Item is Copy\n        ()")]
     [InlineData("public contract C<U>\npublic struct Target\n    Self is C<Future>")]
     [InlineData("public contract Target: Future<i32>")]
     [InlineData("public struct Target\n    Self is Future\n    associate Future.Item is i32")]
@@ -261,8 +254,8 @@ public class UnresolvedConstraintBindingTest
     [InlineData("public contract C<U>\npublic contract Target: C<Future, Other>")]
     // SPEC 7.5: a local function's subject is never rooted in its enclosing function's parameter; 9.7.1: a Contract without Type
     // parameters takes no argument list.
-    [InlineData("func outer<T>()\n    T is Future\n    func inner()\n        T.(Future).Item is Copy\n        ()\n    ()")]
-    [InlineData("public contract C\nfunc take<T>()\n    T is C<Future>\n    ()")]
+    [InlineData("func outer<T is Future>()\n    func inner()\n        T.(Future).Item is Copy\n        ()\n    ()")]
+    [InlineData("public contract C\nfunc take<T is C<Future>>()\n    ()")]
     // A selector naming an available Contract that is no conformance of the owner (8.5.1) is decided by what is written.
     [InlineData("public contract C\n    associate Item\npublic contract D\n    associate Item\npublic struct Target\n    Self is C\n    associate D.Item is i32")]
     public void AvailableViolationsRemainInvalidInProvisionalBinding(string source)
@@ -307,7 +300,7 @@ public class UnresolvedConstraintBindingTest
     [InlineData("Future or Copy", true)]
     public void MissingFunctionRequirementsCannotPublishCompletedCalls(string requirement, bool valid)
     {
-        var c = Parse("group G\n    func take<T>()\n        T is " + requirement + "\n        ()\n    func call() => take<i32>()");
+        var c = Parse("group G\n    func take<T is " + requirement + ">()\n        ()\n    func call() => take<i32>()");
         Assert.Equal(0, c.Binding.Bind(BindingMode.Provisional).InvalidCount);
         var function = Container(c, "G").Members.OfType<FunctionKoto>().Single(x => x.Name == "take");
         Assert.Equal(BindingState.Unresolved, function.StateOf());
@@ -327,7 +320,7 @@ public class UnresolvedConstraintBindingTest
     [InlineData("public struct S<T>\n    Self is D when T is i32\n    Self is C", "plain", false)]
     public void PendingConformancesLeaveTheirTypePending(string type, string callee, bool valid)
     {
-        var c = Parse("public contract D\n" + type + "\nfunc take<X>(x: X)\n    X is D\n    ()\nfunc plain<X>(x: X)\n    X is not D\n    ()\nfunc use(x: S<i64>) => " + callee + "(x@move)");
+        var c = Parse("public contract D\n" + type + "\nfunc take<X is D>(x: X)\n    ()\nfunc plain<X is not D>(x: X)\n    ()\nfunc use(x: S<i64>) => " + callee + "(x@move)");
         Assert.Equal(0, c.Binding.Bind(BindingMode.Provisional).InvalidCount);
         Assert.Equal(BindingState.Unresolved, Container(c, "S").StateOf());
         var call = Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>());
@@ -341,7 +334,7 @@ public class UnresolvedConstraintBindingTest
     // A pending target is proven in its Type's scope and hides no independent failure (SPEC 23.1.2): a condition's malformed Type fails
     // the conformance, never the Type; another conformance's missing implementation stays its own failure.
     [Theory]
-    [InlineData("public struct Box<U>\n    U is i64\npublic struct S<T>\n    Self is C when T is Box<i32>", "Box<i32>")]
+    [InlineData("public struct Box<U is i64>\npublic struct S<T>\n    Self is C when T is Box<i32>", "Box<i32>")]
     [InlineData("public contract D\n    func m(self: ref/Self) -> i32\npublic struct S<T>\n    Self is D\n    Self is C when T is Copy", "Self is D")]
     public void PendingConformancesKeepIndependentFailures(string source, string independent)
     {
@@ -359,7 +352,7 @@ public class UnresolvedConstraintBindingTest
     [InlineData("plain", true)]
     public void PendingConditionsLeaveTheirUsesPending(string callee, bool valid)
     {
-        var c = Parse("public contract D\npublic contract C: D\npublic struct S<T>\n    Self is C when T is E\nfunc take<X>(x: X)\n    X is D\n    ()\nfunc plain<X>(x: X)\n    X is not D\n    ()\nfunc use(x: S<i64>) => " + callee + "(x@move)");
+        var c = Parse("public contract D\npublic contract C: D\npublic struct S<T>\n    Self is C when T is E\nfunc take<X is D>(x: X)\n    ()\nfunc plain<X is not D>(x: X)\n    ()\nfunc use(x: S<i64>) => " + callee + "(x@move)");
         Assert.Equal(0, c.Binding.Bind(BindingMode.Provisional).InvalidCount);
         Assert.Equal(BindingState.Resolved, Container(c, "S").StateOf());
         Assert.Equal(BindingState.Unresolved, Assert.Single(KotoTree.Walk(c.Kotonoha.RootKoto).OfType<InvocationKoto>()).StateOf());
@@ -370,7 +363,7 @@ public class UnresolvedConstraintBindingTest
     [Fact]
     public void MissingPropositionsAreNotAddedAsAssumptions()
     {
-        var c = Parse("public struct Target<T>\n    T is Future\n    T is not Other");
+        var c = Parse("public struct Target<T is Future and not Other>");
         Assert.Equal(0, c.Binding.Bind(BindingMode.Provisional).InvalidCount);
         var target = Container(c, "Target");
         foreach (var clause in target.ConstraintNodes)

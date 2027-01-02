@@ -60,32 +60,24 @@ public partial class TypeIdentityTest
             public init(value: i32, children: Array<Node>)
                 self.value = value
                 self.children = children@move
-        func walk<V>(words: ref{origin w}/Array<string>, visitor: uniq/V)
-            V is Visitor<ref{w}/string>
+        func walk<V is Visitor<ref{words}/string>>(words: ref/Array<string>, visitor: uniq/V)
             for word in words => visitor.visit(word)
-        func copyAll<I, V>(items: I, into: uniq/V)
-            I is Iterator
-            V is Visitor<I.(Iterator).Item>
+        func copyAll<I is Iterator, V is Visitor<I.(Iterator).Item>>(items: I, into: uniq/V)
             var rest = items@move
             loop
                 match rest.next()
                     .Some(let item) => into.visit(item@move)
                     .None => return
-        func show<V, T>(visitor: uniq/V, item: T)
-            V is Visitor<T>
+        func show<V is Visitor<T>, T>(visitor: uniq/V, item: T)
             visitor.visit(item@move)
-        func warn<V>(visitor: uniq/V, text: ref{origin t}/string)
-            V is Visitor<ref{t}/string>
+        func warn<V is Visitor<ref{text}/string>>(visitor: uniq/V, text: ref/string)
             visitor.visit(text)
-        func seenBefore<S>(store: uniq/S, word: ref{origin w}/string) -> bool
-            S is Visitor<ref{w}/string>
-            S is Knows<ref{w}/string>
+        func seenBefore<S is Visitor<ref{word}/string> and Knows<ref{word}/string>>(store: uniq/S, word: ref/string) -> bool
             let seen = store.knows(word)
             store.visit(word)
             return seen
-        func longest<I>(words: I, start: ref{origin a}/string) -> ref{a}/string
-            I is Iterator
-            I.(Iterator).Item is ref{a}/string
+        func longest<I is Iterator>(words: I, start: ref/string) -> ref{start}/string
+            I.(Iterator).Item is ref{start}/string
             var rest = words@move
             var best = start
             loop
@@ -93,11 +85,9 @@ public partial class TypeIdentityTest
                     .Some(let word)
                         if Words.size(word) > Words.size(best) => best = word
                     .None => return best
-        func pick<T, U>(old: T, new: U, better: bool) -> T
-            T is U
+        func pick<T is U, U>(old: T, new: U, better: bool) -> T
             return if better => new@move else => old@move
-        func total<S>(root: ref{origin t}/Node, stack: uniq/S) -> i32
-            S is Stack<ref{t}/Node>
+        func total<S is Stack<ref{root}/Node>>(root: ref/Node, stack: uniq/S) -> i32
             var sum: i32 = 0
             stack.push(root)
             loop
@@ -139,9 +129,7 @@ public partial class TypeIdentityTest
 
     // The Types of the rows below: their clause makes two Types one, and gives out the value that came in by the second.
     private const string Formed = """
-        struct Same<T, U>
-            T is U
-            T is Copy
+        struct Same<T is U and Copy, U>
             public let seed: T
             public let item: U
             public init(seed: T, item: U)
@@ -149,34 +137,23 @@ public partial class TypeIdentityTest
                 self.item = item
             public func give(self: ref/Self) -> T => self.item
             public func again(self: ref/Self) -> Same<T, U> => Same.init(self.seed, self.item)
-        func make<T, U>(seed: T, item: U) -> Same<T, U>
-            T is U
-            T is Copy
+        func make<T is U and Copy, U>(seed: T, item: U) -> Same<T, U>
             return Same.init(seed, item)
-        func cast<T, U>(seed: T, item: U) -> T
-            T is U
-            T is Copy
+        func cast<T is U and Copy, U>(seed: T, item: U) -> T
             return item
-        func put<T, U>(slot: uniq/T, item: U)
-            T is U
+        func put<T is U, U>(slot: uniq/T, item: U)
             slot@follow = item@move
-        func twin<K>(x: K, y: K) -> Same<K, K>
-            K is Copy
+        func twin<K is Copy>(x: K, y: K) -> Same<K, K>
             return Same.init(x, y)
         struct Keep<S>
             public var slot: S
             public init(slot: S) => self.slot = slot@move
-        enum Pick<T, U>
-            T is U
-            T is Copy
+        enum Pick<T is U and Copy, U>
             Two(T, U)
             public func give(self: ref/Self) -> T
                 match self
                     .Two(_, let item) => return item@follow
-        struct Two<T, U>
-            T is U
-            T is Copy
-            U is Copy
+        struct Two<T is U and Copy, U is Copy>
             let a: T
             let b: U
             public init(a: T, b: U)
@@ -191,8 +168,7 @@ public partial class TypeIdentityTest
             public var last: Option<ref{w}/i32>
             public init() => self.last = .None
             public func keep(self: uniq/Self, item: ref{w}/i32) => self.last = .Some(item)
-        struct Drawer<S, E> {origin u}
-            S is Keeps<E>
+        struct Drawer<S is Keeps<E>, E> {origin u}
             public let inner: uniq{u}/S
             public init(inner: uniq{u}/S, sample: E) => self.inner = inner
             public func put(self: uniq/Self, item: E) => self.inner.keep(item@move)
@@ -214,8 +190,8 @@ public partial class TypeIdentityTest
     [InlineData("a Field of an outer value", "var c = far[1]@ref\nvar keep = Keep.init(Same.init(c, c))", "keep.slot = Same.init(a, b)", "out = .Some(keep.slot.give())")]
     [InlineData("an element of an outer list", "var c = far[1]@ref\nvar list = [Same.init(c, c)]", "list.append(Same.init(a, b))", "for s in list => out = .Some(s.give())")]
     [InlineData("a Contract's argument, the keeper outside", "var kept = Kept.init()", "var d = Drawer.init(kept@uniq, b)\nd.put(b)", "out = kept.last")]
-    [InlineData("a function as a value", "", "let m: (ref{origin t}/i32, ref{origin u}/i32) -> ref{t}/i32 = cast\nout = .Some(m(a, b))", "")]
-    [InlineData("a function as a value, which writes", "var best = far[1]@ref", "let m: (uniq/ref{origin t}/i32, ref{origin u}/i32) -> () = put\nm(best@uniq, b)", "out = .Some(best)")]
+    [InlineData("a function as a value", "", "var slots: Option<(ref{origin t}/i32, ref{origin u}/i32)> = .None\nlet m: (ref{t}/i32, ref{u}/i32) -> ref{t}/i32 = cast\nout = .Some(m(a, b))", "")]
+    [InlineData("a function as a value, which writes", "var best = far[1]@ref", "var slots: Option<(ref{origin t}/i32, ref{origin u}/i32)> = .None\nlet m: (uniq/ref{t}/i32, ref{u}/i32) -> () = put\nm(best@uniq, b)", "out = .Some(best)")]
     [InlineData("one branch makes the pair, the other casts", "", "b = far[1]@ref\nif far[0] == 1\n    let s = Same.init(a, b)\n    out = .Some(s.give())\nelse\n    b = near[0]@ref\n    out = .Some(cast(a, b))", "")]
     [InlineData("one var twice, in a Closure", "", "let mk = func [b] ()\n    var b2 = b\n    return Same.init(b2, b2)\nout = .Some(mk().give())", "")]
     [InlineData("one name for both", "", "out = .Some(twin(a, b).give())", "")]
@@ -252,9 +228,9 @@ public partial class TypeIdentityTest
         var program =
             "group Words\n    public func size(text: ref/string) -> isize => Text.utf8(text).length\ncontract Collector<T>\n    func add(self: uniq/Self, item: T)\n" +
             "struct Page {origin p}\n    Self is Collector<ref{p}/string>\n    public var lines: Array<ref{p}/string>\n    public init() => self.lines = []\n    public func add(self: uniq/Self, item: ref{p}/string)\n        if Words.size(item) > 3 => self.lines.append(item)\n" +
-            "struct Reader<I, C>\n    I is Iterator\n    C is Collector<I.(Iterator).Item>\n    var items: I\n    public var page: C\n    public init(items: I, page: C)\n        self.items = items@move\n        self.page = page@move\n" +
+            "struct Reader<I is Iterator, C is Collector<I.(Iterator).Item>>\n    var items: I\n    public var page: C\n    public init(items: I, page: C)\n        self.items = items@move\n        self.page = page@move\n" +
             "    public func run(self: uniq/Self)\n        loop\n            match self.items.next()\n                .Some(let item) => self.page.add(item@move)\n                .None => return\n" +
-            "func put<C, T>(page: uniq/C, item: T)\n    C is Collector<T>\n    page.add(item@move)\nfunc fold<I, S, F>(items: I, state: uniq/S, step: F)\n    I is Iterator\n    F is Callable<(uniq/S, I.(Iterator).Item) -> ()>\n" +
+            "func put<C is Collector<T>, T>(page: uniq/C, item: T)\n    page.add(item@move)\nfunc fold<I is Iterator, S, F is Callable<(uniq/S, I.(Iterator).Item) -> ()>>(items: I, state: uniq/S, step: F)\n" +
             "    var rest = items@move\n    loop\n        match rest.next()\n            .Some(let item) => step(state, item@move)\n            .None => return\n" +
             $"public func main()\n    let words: Array<string> = [\"pear\", \"strawberry\", \"fig\"]\n    {body}\n";
         ScalarEmissionTest.EmitFixture("TypeIdentityFormed" + name, program, "pear\nstrawberry\n");
@@ -265,35 +241,35 @@ public partial class TypeIdentityTest
     [Fact]
     public void TheWordsOfTwoListsAreCounted()
     {
-        const string Clauses = "    A is Iterator\n    B is Iterator\n    A.(Iterator).Item is B.(Iterator).Item\n";
-        const string Program = $"struct Chain<A, B>\n{Clauses}    Self is Iterator\n    associate Iterator.Item is A.(Iterator).Item\n    var first: A\n    var second: B\n" +
+        const string Clauses = "    A.(Iterator).Item is B.(Iterator).Item\n";
+        const string Program = $"struct Chain<A is Iterator, B is Iterator>\n{Clauses}    Self is Iterator\n    associate Iterator.Item is A.(Iterator).Item\n    var first: A\n    var second: B\n" +
             "    public init(first: A, second: B)\n        self.first = first@move\n        self.second = second@move\n    public func next(self: uniq/Self) -> Option<A.(Iterator).Item>\n" +
             "        match self.first.next()\n            .Some(let item) => return .Some(item@move)\n            .None => return self.second.next()\n" +
-            $"func chain<A, B>(first: A, second: B) -> Chain<A, B>\n{Clauses}    return Chain.init(first@move, second@move)\n" +
-            "func count<I>(items: uniq/I) -> i32\n    I is Iterator\n    var n: i32 = 0\n    loop\n        match items.next()\n            .Some(_) => n += 1\n            .None => return n\n" +
+            $"func chain<A is Iterator, B is Iterator>(first: A, second: B) -> Chain<A, B>\n{Clauses}    return Chain.init(first@move, second@move)\n" +
+            "func count<I is Iterator>(items: uniq/I) -> i32\n    var n: i32 = 0\n    loop\n        match items.next()\n            .Some(_) => n += 1\n            .None => return n\n" +
             "public func main()\n    let fruit: Array<string> = [\"pear\", \"fig\"]\n    let trees: Array<string> = [\"oak\"]\n    var left = fruit.iterate()\n    var right = trees.iterate()\n" +
             "    var all = chain(left@move, right@move)\n    Console.writeLine(\"\\(count(all@uniq))\")\n";
         ScalarEmissionTest.EmitFixture("TypeIdentityFormedChain", Program, "3\n");
     }
 
-    private const string Boxes = "contract Hold<E>\n    func put(self: uniq/Self, e: E)\nstruct Box {origin c}\n    Self is Hold<ref{c}/i32>\n    public var v: ref{c}/i32\n    public init(v: ref{c}/i32) => self.v = v\n    public func put(self: uniq/Self, e: ref{c}/i32) => self.v = e\nfunc store<B, E>(b: uniq/B, e: E)\n    B is Hold<E>\n    b.put(e@move)\ncontract Sink<E>\n    func take(self: uniq/Self, e: E) -> ()\nstruct Last {origin a, origin o}\n    a outlives o\n    Self is Sink<ref{a}/i32>\n    let s: uniq{o}/ref{a}/i32\n    public init(s: uniq{o}/ref{a}/i32) => self.s = s\n    public func take(self: uniq/Self, e: ref{a}/i32) -> () => self.s@follow = e\nfunc each<F>(x: ref{origin p}/i32, cb: uniq/F) -> ()\n    F is Sink<ref{p}/i32>\n    cb.take(x)\nfunc latest<T, U>(old: T, new: U) -> U\n    T is U\n    return old@move\nstruct Cell<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\n    public func put<U>(self: uniq/Self, u: U)\n        U is T\n        self.v = u@move\ncontract Same<E>\n    func same(self: ref/Self, e: E) -> bool\nstruct Key {origin c}\n    Self is Same<ref{c}/i32>\n    public let v: ref{c}/i32\n    public init(v: ref{c}/i32) => self.v = v\n    public func same(self: ref/Self, e: ref{c}/i32) -> bool => self.v@follow == e@follow\nfunc ask<B, E>(b: ref/B, e: E) -> bool\n    B is Same<E>\n    return b.same(e@move)\n";
+    private const string Boxes = "contract Hold<E>\n    func put(self: uniq/Self, e: E)\nstruct Box {origin c}\n    Self is Hold<ref{c}/i32>\n    public var v: ref{c}/i32\n    public init(v: ref{c}/i32) => self.v = v\n    public func put(self: uniq/Self, e: ref{c}/i32) => self.v = e\nfunc store<B is Hold<E>, E>(b: uniq/B, e: E)\n    b.put(e@move)\ncontract Sink<E>\n    func take(self: uniq/Self, e: E) -> ()\nstruct Last {origin a, origin o}\n    a outlives o\n    Self is Sink<ref{a}/i32>\n    let s: uniq{o}/ref{a}/i32\n    public init(s: uniq{o}/ref{a}/i32) => self.s = s\n    public func take(self: uniq/Self, e: ref{a}/i32) -> () => self.s@follow = e\nfunc each<F is Sink<ref{x}/i32>>(x: ref/i32, cb: uniq/F) -> ()\n    cb.take(x)\nfunc latest<T is U, U>(old: T, new: U) -> U\n    return old@move\nstruct Cell<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\n    public func put<U is T>(self: uniq/Self, u: U)\n        self.v = u@move\ncontract Same<E>\n    func same(self: ref/Self, e: E) -> bool\nstruct Key {origin c}\n    Self is Same<ref{c}/i32>\n    public let v: ref{c}/i32\n    public init(v: ref{c}/i32) => self.v = v\n    public func same(self: ref/Self, e: ref{c}/i32) -> bool => self.v@follow == e@follow\nfunc ask<B is Same<E>, E>(b: ref/B, e: E) -> bool\n    return b.same(e@move)\n";
 
-    private const string Opts = "group Fixed\n    public let ten: i32 = 10\ncontract Has\n    associate Item\nstruct Opt {origin d}\n    Self is Has\n    associate Item is Option<ref{d}/i32>\n    public init() => ()\nfunc put<J>(h: ref/J, cell: uniq/J.(Has).Item, y: Option<ref{origin b}/i32>) -> ()\n    J is Has\n    J.(Has).Item is Option<ref{b}/i32>\n    cell@follow = y\nfunc st<T>(v: T) -> Option<ref{static}/i32>\n    T is Option<ref{static}/i32>\n    return v@move\ncontract Conv<X>\n    func conv(self: ref/Self, x: X) -> Option<ref{static}/i32>\nstruct Cs\n    Self is Conv<Option<ref{static}/i32>>\n    public init() => ()\n    public func conv(self: ref/Self, x: Option<ref{static}/i32>) -> Option<ref{static}/i32> => x\nfunc sc<K, T>(k: K, v: T) -> Option<ref{static}/i32>\n    K is Conv<T>\n    return k.conv(v@move)\nfunc pair<T, U>(v: T, w: U) -> i32\n    T is Option<ref{static}/i32>\n    T is U\n    return 1\nfunc fill(c: uniq/Option<ref{origin a}/i32>, x: ref{a}/i32) -> () => c@follow = .Some(x)\nstruct S\n    public var x: i32\n    public init() => self.x = 7\n";
+    private const string Opts = "group Fixed\n    public let ten: i32 = 10\ncontract Has\n    associate Item\nstruct Opt {origin d}\n    Self is Has\n    associate Item is Option<ref{d}/i32>\n    public init() => ()\nfunc put<J is Has> {origin b} (h: ref/J, cell: uniq/J.(Has).Item, y: Option<ref{b}/i32>) -> ()\n    J.(Has).Item is Option<ref{b}/i32>\n    cell@follow = y\nfunc st<T is Option<ref{static}/i32>>(v: T) -> Option<ref{static}/i32>\n    return v@move\ncontract Conv<X>\n    func conv(self: ref/Self, x: X) -> Option<ref{static}/i32>\nstruct Cs\n    Self is Conv<Option<ref{static}/i32>>\n    public init() => ()\n    public func conv(self: ref/Self, x: Option<ref{static}/i32>) -> Option<ref{static}/i32> => x\nfunc sc<K is Conv<T>, T>(k: K, v: T) -> Option<ref{static}/i32>\n    return k.conv(v@move)\nfunc pair<T is Option<ref{static}/i32> and U, U>(v: T, w: U) -> i32\n    return 1\nfunc fill {origin a} (c: uniq/Option<ref{a}/i32>, x: ref{a}/i32) -> () => c@follow = .Some(x)\nstruct S\n    public var x: i32\n    public init() => self.x = 7\n";
 
-    private const string Meets = "alias First\nalias Second\ncontract Has\n    associate Item\nstruct One {origin d}\n    Self is Has\n    associate Item is ref{d}/i32\n    public init() => ()\nfunc one<J>(h: ref/J, y: ref{origin b}/i32) -> ref{b}/i32\n    J is Has\n    J.(Has).Item is ref{b}/i32\n    return y\nfunc or2<J>(h: ref/J, y: ref{origin b}/i32, z: ref{origin c}/i32) -> i32\n    J is Has\n    J.(Has).Item is ref{b}/i32 or ref{c}/i32\n    return y@follow\nfunc apart<J, K>(h: ref/J, g: ref/K, y: ref{origin b}/i32) -> i32\n    J is Has\n    K is Has\n    J.(Has).Item is ref{b}/i32\n    K.(Has).Item is not ref{b}/i32\n    return 1\ninternal group First\n    internal func pick<J>(h: ref/J, y: ref{origin b}/i32) -> i32\n        J is Has\n        J.(Has).Item is ref{b}/i32\n        return 1\ninternal group Second\n    internal func pick<J>(h: ref/J, y: ref{origin b}/i32, z: i32 = 0) -> i32\n        J is Has\n        return 2\nstruct Cw<T> {origin d}\n    public let g: Option<ref{d}/i32>\n    public init() => self.g = .None\n    Self is Has when T is ref{d}/i32\n        associate Item is ref{d}/i32\n";
+    private const string Meets = "alias First\nalias Second\ncontract Has\n    associate Item\nstruct One {origin d}\n    Self is Has\n    associate Item is ref{d}/i32\n    public init() => ()\nfunc one<J is Has>(h: ref/J, y: ref/i32) -> ref{y}/i32\n    J.(Has).Item is ref{y}/i32\n    return y\nfunc or2<J is Has>(h: ref/J, y: ref/i32, z: ref/i32) -> i32\n    J.(Has).Item is ref{y}/i32 or ref{z}/i32\n    return y@follow\nfunc apart<J is Has, K is Has>(h: ref/J, g: ref/K, y: ref/i32) -> i32\n    J.(Has).Item is ref{y}/i32\n    K.(Has).Item is not ref{y}/i32\n    return 1\ninternal group First\n    internal func pick<J is Has>(h: ref/J, y: ref/i32) -> i32\n        J.(Has).Item is ref{y}/i32\n        return 1\ninternal group Second\n    internal func pick<J is Has>(h: ref/J, y: ref/i32, z: i32 = 0) -> i32\n        return 2\nstruct Cw<T> {origin d}\n    public let g: Option<ref{d}/i32>\n    public init() => self.g = .None\n    Self is Has when T is ref{d}/i32\n        associate Item is ref{d}/i32\n";
 
     [Theory]
     // Valid: the holder is a `var`, whose Origin the body infers.
     [InlineData("box-v", "func at() -> i32\n    let one: i32 = 1\n    let two: i32 = 2\n    var b = Box.init(one@ref)\n    store(b@uniq, two@ref)\n    return b.v@follow\n", "")]
-    [InlineData("his-v", "func at(r: ref{origin w}/i32, s: uniq/ref{w}/i32) -> ()\n    var f = Last.init(s)\n    each(r, f@uniq)\n", "")]
-    [InlineData("two-v", "func at(a: ref{origin e}/i32, b: ref{e}/i32) -> ref{e}/i32\n    var x = a\n    x = b\n    let y: ref{e}/i32 = b\n    return latest(x, y)\n", "")]
+    [InlineData("his-v", "func at {origin w} (r: ref{w}/i32, s: uniq/ref{w}/i32) -> ()\n    var f = Last.init(s)\n    each(r, f@uniq)\n", "")]
+    [InlineData("two-v", "func at {origin e} (a: ref{e}/i32, b: ref{e}/i32) -> ref{e}/i32\n    var x = a\n    x = b\n    let y: ref{e}/i32 = b\n    return latest(x, y)\n", "")]
     [InlineData("mth-v", "func at() -> i32\n    let one: i32 = 1\n    let two: i32 = 2\n    var c = Cell.init(one@ref)\n    c.put(two@ref)\n    return c.v@follow\n", "")]
-    [InlineData("rsv-v", "func at(p: raw/i32, q: raw/i32, x: ref{origin k}/i32) -> ref{k}/i32\n    unsafe\n        var u = (*p)@ref\n        u = (*q)@ref\n        return latest(u, x)\n", "")]
+    [InlineData("rsv-v", "func at(p: raw/i32, q: raw/i32, x: ref/i32) -> ref{x}/i32\n    unsafe\n        var u = (*p)@ref\n        u = (*q)@ref\n        return latest(u, x)\n", "")]
     // Invalid: what comes in through the holder ends too early, is written, or belongs to another Origin of the caller.
     [InlineData("box-i", "func at() -> i32\n    let one: i32 = 1\n    var two: i32 = 2\n    var b = Box.init(one@ref)\n    store(b@uniq, two@ref)\n    two = 5\n    return b.v@follow\n", "ComparisonLoanConflict_Kd: two = 5")]
     [InlineData("box2-i", "func at() -> i32\n    let one: i32 = 1\n    var b = Box.init(one@ref)\n    if one == 1\n        let two: i32 = 2\n        store(b@uniq, two@ref)\n    return b.v@follow\n", "ComparisonLoanConflict_Kd: let two: i32 = 2")]
-    [InlineData("his-i", "func at(r: ref{origin q}/i32, s: uniq/ref{origin w}/i32) -> ()\n    var f = Last.init(s)\n    each(r, f@uniq)\n", "UnprovenOriginRelation_Kd: var f = Last.init(s) | UnprovenOriginRelation_Kd: each(r, f@uniq)")]
-    [InlineData("rsv-i", "func at(p: raw/i32, x: ref{origin k}/i32) -> ref{k}/i32\n    let l: i32 = 7\n    unsafe\n        var u = (*p)@ref\n        u = l@ref\n        return latest(u, x)\n", "UnsatisfiedOriginRelation_Kd: return latest(u, x)")]
+    [InlineData("his-i", "func at(r: ref/i32, s: uniq/ref/i32) -> ()\n    var f = Last.init(s)\n    each(r, f@uniq)\n", "UnprovenOriginRelation_Kd: var f = Last.init(s) | UnprovenOriginRelation_Kd: each(r, f@uniq)")]
+    [InlineData("rsv-i", "func at(p: raw/i32, x: ref/i32) -> ref{x}/i32\n    let l: i32 = 7\n    unsafe\n        var u = (*p)@ref\n        u = l@ref\n        return latest(u, x)\n", "UnsatisfiedOriginRelation_Kd: return latest(u, x)")]
     [InlineData("env-var-v", "func at() -> i32\n    let one: i32 = 1\n    let two: i32 = 2\n    let g = func [one, two] () -> i32\n        var v = one@ref\n        return latest(v, two@ref)@follow\n    return g()\n", "")]
     // The inferred result of a Closure names what came in by the clause (SPEC 15.8.2).
     [InlineData("clo-out-v", "func at() -> i32\n    var two: i32 = 2\n    let g = func [] (y: ref/i32)\n        var n: Option<ref/i32> = .None\n        var s: Option<ref/i32> = .Some(y)\n        return latest(s, n)\n    let r = g(two@ref)\n    return match r\n        .Some(let x) => x@follow\n        .None => 0\n", "")]
@@ -307,41 +283,41 @@ public partial class TypeIdentityTest
 
     [Theory]
     // One region of the body, and every relation on it: a chain through it from k to static, wherever its two halves stand.
-    [InlineData("two-ids-i", "func at(x: ref{origin k}/i32) -> Option<ref{static}/i32>\n    var c: Option<ref/i32> = .None\n    put(Opt.init()@ref, c@uniq, .Some(x))\n    return st(c)\n", "UnprovenOriginRelation_Kd: return st(c)")]
-    [InlineData("two-lop-i", "func at(x: ref{origin k}/i32) -> Option<ref{static}/i32>\n    var c: Option<ref/i32> = .None\n    var r: Option<ref{static}/i32> = .None\n    var i: i32 = 0\n    while i < 2\n        r = st(c)\n        put(Opt.init()@ref, c@uniq, .Some(x))\n        i = i + 1\n    return r\n", "UnprovenOriginRelation_Kd: r = st(c)")]
-    [InlineData("con-arg-i", "func at(x: ref{origin k}/i32) -> Option<ref{static}/i32>\n    var c: Option<ref/i32> = .None\n    put(Opt.init()@ref, c@uniq, .Some(x))\n    return sc(Cs.init(), c)\n", "UnprovenOriginRelation_Kd: return sc(Cs.init(), c)")]
+    [InlineData("two-ids-i", "func at(x: ref/i32) -> Option<ref{static}/i32>\n    var c: Option<ref/i32> = .None\n    put(Opt.init()@ref, c@uniq, .Some(x))\n    return st(c)\n", "UnprovenOriginRelation_Kd: return st(c)")]
+    [InlineData("two-lop-i", "func at(x: ref/i32) -> Option<ref{static}/i32>\n    var c: Option<ref/i32> = .None\n    var r: Option<ref{static}/i32> = .None\n    var i: i32 = 0\n    while i < 2\n        r = st(c)\n        put(Opt.init()@ref, c@uniq, .Some(x))\n        i = i + 1\n    return r\n", "UnprovenOriginRelation_Kd: r = st(c)")]
+    [InlineData("con-arg-i", "func at(x: ref/i32) -> Option<ref{static}/i32>\n    var c: Option<ref/i32> = .None\n    put(Opt.init()@ref, c@uniq, .Some(x))\n    return sc(Cs.init(), c)\n", "UnprovenOriginRelation_Kd: return sc(Cs.init(), c)")]
     // INVALID, reported as a limit of a region that a nested body reads by its value.
-    [InlineData("nst-get-i", "func at(x: ref{origin k}/i32) -> Option<ref{static}/i32>\n    var c: Option<ref/i32> = .None\n    put(Opt.init()@ref, c@uniq, .Some(x))\n    let g = func [c] () => st(c)\n    return g()\n", "Unsupported_Kd: let g = func [c] () => st(c)")]
-    [InlineData("nst-put-i", "func at(x: ref{origin k}/i32) -> Option<ref{static}/i32>\n    var c: Option<ref/i32> = .None\n    var w = func [c@uniq, x] () => put(Opt.init()@ref, c, .Some(x))\n    w()\n    return st(c)\n", "UnprovenOriginRelation_Kd: var w = func [c@uniq, x] () => put(Opt.init()@ref, c, .Some(x))")]
-    [InlineData("chn-k-v", "func at(x: ref{origin k}/i32) -> Option<ref{k}/i32>\n    var c: Option<ref/i32> = .None\n    put(Opt.init()@ref, c@uniq, .Some(x))\n    return c\n", "")]
+    [InlineData("nst-get-i", "func at(x: ref/i32) -> Option<ref{static}/i32>\n    var c: Option<ref/i32> = .None\n    put(Opt.init()@ref, c@uniq, .Some(x))\n    let g = func [c] () => st(c)\n    return g()\n", "Unsupported_Kd: let g = func [c] () => st(c)")]
+    [InlineData("nst-put-i", "func at(x: ref/i32) -> Option<ref{static}/i32>\n    var c: Option<ref/i32> = .None\n    var w = func [c@uniq, x] () => put(Opt.init()@ref, c, .Some(x))\n    w()\n    return st(c)\n", "UnprovenOriginRelation_Kd: var w = func [c@uniq, x] () => put(Opt.init()@ref, c, .Some(x))")]
+    [InlineData("chn-k-v", "func at(x: ref/i32) -> Option<ref{x}/i32>\n    var c: Option<ref/i32> = .None\n    put(Opt.init()@ref, c@uniq, .Some(x))\n    return c\n", "")]
     [InlineData("lon-arr-i", "func at() -> i32\n    var n: Array<i32> = [343, 0, 0]\n    var c: Option<ref/i32> = .None\n    put(Opt.init()@ref, c@uniq, .Some(n[0]@ref))\n    n = [1, 2, 3]\n    return match c\n        .Some(let x) => x@follow\n        .None => 0\n", "ComparisonLoanConflict_Kd: n = [1, 2, 3]")]
     [InlineData("rbv-id-i", "func at(q: uniq/S) -> Option<ref{static}/i32>\n    var v: Option<ref/i32> = .Some(Fixed.ten@ref)\n    v = .Some(q.x@ref)\n    return st(v)\n", "UnprovenOriginRelation_Kd: return st(v)")]
     [InlineData("rbr-id-i", "func at(q: uniq/S) -> Option<ref{static}/i32>\n    let u: Option<ref/i32> = .Some(q.x@ref)\n    return st(u)\n", "UnprovenConstraint_Kd: return st(u)")]
     // Statements after the use count as those before it.
-    [InlineData("nc1-i", "func at(x: ref{origin k}/i32) -> Option<ref{static}/i32>\n    var v: Option<ref/i32> = .None\n    let s = st(v)\n    v = .Some(x)\n    return s\n", "UnprovenOriginRelation_Kd: let s = st(v)")]
-    [InlineData("nc3-v", "func at(x: ref{origin k}/i32) -> Option<ref{static}/i32>\n    var v: Option<ref/i32> = .None\n    let s = st(v)\n    v = .Some(Fixed.ten@ref)\n    return s\n", "")]
+    [InlineData("nc1-i", "func at(x: ref/i32) -> Option<ref{static}/i32>\n    var v: Option<ref/i32> = .None\n    let s = st(v)\n    v = .Some(x)\n    return s\n", "UnprovenOriginRelation_Kd: let s = st(v)")]
+    [InlineData("nc3-v", "func at(x: ref/i32) -> Option<ref{static}/i32>\n    var v: Option<ref/i32> = .None\n    let s = st(v)\n    v = .Some(Fixed.ten@ref)\n    return s\n", "")]
     [InlineData("nc5-i", "func at() -> i32\n    let l: i32 = 7\n    var v: Option<ref/i32> = .None\n    var w: Option<ref/i32> = .None\n    w = .Some(l@ref)\n    return pair(v, w)\n", "UnsatisfiedOriginRelation_Kd: return pair(v, w)")]
     [InlineData("nc6-v", "func at() -> i32\n    var v: Option<ref/i32> = .None\n    var w: Option<ref/i32> = .None\n    return pair(v, w)\n", "")]
-    [InlineData("nc7-i", "func at(x: ref{origin k}/i32) -> Option<ref{static}/i32>\n    let l: i32 = 7\n    var v: Option<ref/i32> = .None\n    let s = st(v)\n    fill(v@uniq, l@ref)\n    return s\n", "UnsatisfiedOriginRelation_Kd: let s = st(v)")]
-    [InlineData("nc8-i", "func at(x: ref{origin k}/i32) -> Option<ref{static}/i32>\n    let l: i32 = 7\n    var v: Option<ref/i32> = .None\n    let g = func [v] () -> Option<ref{static}/i32> => st(v)\n    v = .Some(l@ref)\n    return g()\n", "UnprovenOriginRelation_Kd: let g = func [v] () -> Option<ref{static}/i32> => st(v)")]
-    [InlineData("nc9-v", "func at(x: ref{origin k}/i32) -> Option<ref{static}/i32>\n    var v: Option<ref/i32> = .Some(Fixed.ten@ref)\n    let g = func [v] () -> Option<ref{static}/i32> => st(v)\n    return g()\n", "")]
-    [InlineData("nc10-i", "func at(x: ref{origin k}/i32) -> Option<ref{static}/i32>\n    let l: i32 = 7\n    var v: Option<ref/i32> = .None\n    var w: Option<ref/i32> = .None\n    var s: Option<ref{static}/i32> = .None\n    var n: i32 = 0\n    while n < 3\n        s = st(v)\n        v = w\n        w = .Some(l@ref)\n        n = n + 1\n    return s\n", "UnsatisfiedOriginRelation_Kd: s = st(v)")]
-    [InlineData("nc11-i", "func at(x: ref{origin k}/i32) -> Option<ref{static}/i32>\n    var v: Option<ref/i32> = .None\n    let s = sc(Cs.init(), v)\n    v = .Some(x)\n    return s\n", "UnprovenOriginRelation_Kd: let s = sc(Cs.init(), v)")]
-    [InlineData("nc12-v", "func at(x: ref{origin k}/i32) -> Option<ref{static}/i32>\n    var v: Option<ref/i32> = .None\n    v = .Some(Fixed.ten@ref)\n    return sc(Cs.init(), v)\n", "")]
+    [InlineData("nc7-i", "func at(x: ref/i32) -> Option<ref{static}/i32>\n    let l: i32 = 7\n    var v: Option<ref/i32> = .None\n    let s = st(v)\n    fill(v@uniq, l@ref)\n    return s\n", "UnsatisfiedOriginRelation_Kd: let s = st(v)")]
+    [InlineData("nc8-i", "func at(x: ref/i32) -> Option<ref{static}/i32>\n    let l: i32 = 7\n    var v: Option<ref/i32> = .None\n    let g = func [v] () -> Option<ref{static}/i32> => st(v)\n    v = .Some(l@ref)\n    return g()\n", "UnprovenOriginRelation_Kd: let g = func [v] () -> Option<ref{static}/i32> => st(v)")]
+    [InlineData("nc9-v", "func at(x: ref/i32) -> Option<ref{static}/i32>\n    var v: Option<ref/i32> = .Some(Fixed.ten@ref)\n    let g = func [v] () -> Option<ref{static}/i32> => st(v)\n    return g()\n", "")]
+    [InlineData("nc10-i", "func at(x: ref/i32) -> Option<ref{static}/i32>\n    let l: i32 = 7\n    var v: Option<ref/i32> = .None\n    var w: Option<ref/i32> = .None\n    var s: Option<ref{static}/i32> = .None\n    var n: i32 = 0\n    while n < 3\n        s = st(v)\n        v = w\n        w = .Some(l@ref)\n        n = n + 1\n    return s\n", "UnsatisfiedOriginRelation_Kd: s = st(v)")]
+    [InlineData("nc11-i", "func at(x: ref/i32) -> Option<ref{static}/i32>\n    var v: Option<ref/i32> = .None\n    let s = sc(Cs.init(), v)\n    v = .Some(x)\n    return s\n", "UnprovenOriginRelation_Kd: let s = sc(Cs.init(), v)")]
+    [InlineData("nc12-v", "func at(x: ref/i32) -> Option<ref{static}/i32>\n    var v: Option<ref/i32> = .None\n    v = .Some(Fixed.ten@ref)\n    return sc(Cs.init(), v)\n", "")]
     public void EveryRelationOfARegionIsJudgedTogether(string form, string body, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [G3956]", Opts + body + "public func main() => ()\n", records);
 
     [Theory]
     // A meet that holds a region: every operand of the longer end outlives the whole shorter one.
-    [InlineData("i1-v", "func at(e: ref{origin e1}/i32, f: ref{origin f1}/i32) -> i32\n    let k: i32 = 5\n    let s = k@ref\n    var v = e\n    var w = f\n    w = e\n    let m: ref{s and v and w}/i32 = w\n    return one<One{s}>(One{s}.init()@ref, m)@follow\n", "")]
-    [InlineData("j1-v", "func at(e: ref{origin e1}/i32, f: ref{origin f1}/i32) -> i32\n    let k: i32 = 5\n    let s = k@ref\n    var v = e\n    var w = f\n    let m: ref{s and v}/i32 = v\n    return one<One{s and w}>(One{s and w}.init()@ref, m)@follow\n", "")]
-    [InlineData("h1-i", "func at(e: ref{origin e1}/i32, f: ref{origin f1}/i32) -> i32\n    var v = e\n    var w = f\n    let m: ref{v and w}/i32 = v\n    let r = one<One{v}>(One{v}.init()@ref, m)\n    let q = one<One{w}>(One{w}.init()@ref, m)\n    return r@follow + q@follow\n", "UnprovenOriginRelation_Kd: let r = one<One{v}>(One{v}.init()@ref, m) | UnprovenOriginRelation_Kd: let q = one<One{w}>(One{w}.init()@ref, m)")]
-    [InlineData("h2-i", "func at(e: ref{origin e1}/i32, f: ref{origin f1}/i32) -> i32\n    let k: i32 = 1\n    var v = e\n    var w = k@ref\n    let m: ref{v and w}/i32 = w\n    return one<One{v}>(One{v}.init()@ref, m)@follow\n", "UnsatisfiedOriginRelation_Kd: return one<One{v}>(One{v}.init()@ref, m)@follow")]
-    [InlineData("ov1-v", "func at(e: ref{origin e1}/i32, f: ref{origin f1}/i32) -> i32\n    let k: i32 = 5\n    let s = k@ref\n    var v = f\n    let m: ref{s and v}/i32 = v\n    return pick<One{s}>(One{s}.init()@ref, m)\n", "")]
-    [InlineData("or2m-v", "func at(e: ref{origin e1}/i32, f: ref{origin f1}/i32) -> i32\n    var v = f\n    let m: ref{e1 and v}/i32 = v\n    return or2<One{e1}>(One{e1}.init()@ref, m, e)\n", "")]
+    [InlineData("i1-v", "func at(e: ref/i32, f: ref/i32) -> i32\n    let k: i32 = 5\n    let s = k@ref\n    var v = e\n    var w = f\n    w = e\n    let m: ref{s and v and w}/i32 = w\n    return one<One{s}>(One{s}.init()@ref, m)@follow\n", "")]
+    [InlineData("j1-v", "func at(e: ref/i32, f: ref/i32) -> i32\n    let k: i32 = 5\n    let s = k@ref\n    var v = e\n    var w = f\n    let m: ref{s and v}/i32 = v\n    return one<One{s and w}>(One{s and w}.init()@ref, m)@follow\n", "")]
+    [InlineData("h1-i", "func at(e: ref/i32, f: ref/i32) -> i32\n    var v = e\n    var w = f\n    let m: ref{v and w}/i32 = v\n    let r = one<One{v}>(One{v}.init()@ref, m)\n    let q = one<One{w}>(One{w}.init()@ref, m)\n    return r@follow + q@follow\n", "UnprovenOriginRelation_Kd: let r = one<One{v}>(One{v}.init()@ref, m) | UnprovenOriginRelation_Kd: let q = one<One{w}>(One{w}.init()@ref, m)")]
+    [InlineData("h2-i", "func at(e: ref/i32, f: ref/i32) -> i32\n    let k: i32 = 1\n    var v = e\n    var w = k@ref\n    let m: ref{v and w}/i32 = w\n    return one<One{v}>(One{v}.init()@ref, m)@follow\n", "UnsatisfiedOriginRelation_Kd: return one<One{v}>(One{v}.init()@ref, m)@follow")]
+    [InlineData("ov1-v", "func at(e: ref/i32, f: ref/i32) -> i32\n    let k: i32 = 5\n    let s = k@ref\n    var v = f\n    let m: ref{s and v}/i32 = v\n    return pick<One{s}>(One{s}.init()@ref, m)\n", "")]
+    [InlineData("or2m-v", "func at(e: ref/i32, f: ref/i32) -> i32\n    var v = f\n    let m: ref{e and v}/i32 = v\n    return or2<One{e}>(One{e}.init()@ref, m, e)\n", "")]
     // Nothing is left to the body where the answer would choose: a negation. A conditional conformance is available where the Origins are equal once each region is read as its candidate (SPEC 8.2.3): v is e1, so the meet is `s`.
-    [InlineData("nt-pn-i", "func at(e: ref{origin e1}/i32, f: ref{origin f1}/i32) -> i32\n    let k: i32 = 5\n    let s = k@ref\n    var v = e\n    let m: ref{s and v}/i32 = v\n    return apart<One{s}, One{s}>(One{s}.init()@ref, One{s}.init()@ref, m)\n", "NoApplicableOverload_Kd: return apart<One{s}, One{s}>(One{s}.init()@ref, One{s}.init()@ref, m)")]
-    [InlineData("cc1-v", "func at(e: ref{origin e1}/i32, f: ref{origin f1}/i32) -> i32\n    let k: i32 = 5\n    let s = k@ref\n    var v = e\n    let h: Cw<ref{s and v}/i32>{s} = Cw.init()\n    return one<Cw<ref{s and v}/i32>{s}>(h@ref, s)@follow\n", "")]
+    [InlineData("nt-pn-i", "func at(e: ref/i32, f: ref/i32) -> i32\n    let k: i32 = 5\n    let s = k@ref\n    var v = e\n    let m: ref{s and v}/i32 = v\n    return apart<One{s}, One{s}>(One{s}.init()@ref, One{s}.init()@ref, m)\n", "NoApplicableOverload_Kd: return apart<One{s}, One{s}>(One{s}.init()@ref, One{s}.init()@ref, m)")]
+    [InlineData("cc1-v", "func at(e: ref/i32, f: ref/i32) -> i32\n    let k: i32 = 5\n    let s = k@ref\n    var v = e\n    let h: Cw<ref{s and v}/i32>{s} = Cw.init()\n    return one<Cw<ref{s and v}/i32>{s}>(h@ref, s)@follow\n", "")]
     public void AMeetWithARegionAgreesOperandByOperand(string form, string body, string records)
         => CompilationTestHelper.AssertRecordsAtLines($"{form} [G3956]", Meets + body + "public func main() => ()\n", records);
 
@@ -350,15 +326,15 @@ public partial class TypeIdentityTest
     // b outlives o. Fail-before: every -i was accepted, and a freed value read natively (O0 and O2), while the clauses held by relations that supplied nothing.
     private const string Carriers = "struct C {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public init(call: (ref{s}/i32) -> i32) => self.call = call@move\n" +
         "contract Has\n    associate Item\nstruct Opt {origin d}\n    Self is Has\n    associate Item is Option<ref{d}/i32>\n    public init() => ()\n" +
-        "func put<J>(h: ref/J, cell: uniq/J.(Has).Item, y: Option<ref{origin b}/i32>)\n    J is Has\n    J.(Has).Item is Option<ref{b}/i32>\n    cell@follow = y\n" +
+        "func put<J is Has> {origin b} (h: ref/J, cell: uniq/J.(Has).Item, y: Option<ref{b}/i32>)\n    J.(Has).Item is Option<ref{b}/i32>\n    cell@follow = y\n" +
         "contract Hold<E>\n    func put(self: uniq/Self, e: E)\nstruct Obox {origin c}\n    Self is Hold<Option<ref{c}/i32>>\n    public var v: Option<ref{c}/i32>\n    public init() => self.v = .None\n" +
-        "    public func put(self: uniq/Self, e: Option<ref{c}/i32>) => self.v = e\nfunc store<B, E>(b: uniq/B, e: E)\n    B is Hold<E>\n    b.put(e@move)\n" +
+        "    public func put(self: uniq/Self, e: Option<ref{c}/i32>) => self.v = e\nfunc store<B is Hold<E>, E>(b: uniq/B, e: E)\n    b.put(e@move)\n" +
         "contract Keep<E>\n    associate Out\n    func swap(self: uniq/Self, e: E) -> Self.(Keep<E>).Out\nstruct Kb {origin c}\n    Self is Keep<Option<ref{c}/i32>>\n    associate Out is Option<ref{c}/i32>\n" +
-        "    public init() => ()\n    public func swap(self: uniq/Self, e: Option<ref{c}/i32>) -> Option<ref{c}/i32> => e\nfunc swap<B, E>(b: uniq/B, e: E) -> B.(Keep<E>).Out\n    B is Keep<E>\n    return b.swap(e@move)\n" +
+        "    public init() => ()\n    public func swap(self: uniq/Self, e: Option<ref{c}/i32>) -> Option<ref{c}/i32> => e\nfunc swap<B is Keep<E>, E>(b: uniq/B, e: E) -> B.(Keep<E>).Out\n    return b.swap(e@move)\n" +
         "contract Go<A, Q>\n    func go(self: ref/Self, x: A, s: uniq/Q)\nstruct Im {origin p, origin q}\n    p outlives q\n    Self is Go<Option<ref{p}/i32>, Option<ref{q}/i32>>\n    public init() => ()\n" +
-        "    public func go(self: ref/Self, x: Option<ref{p}/i32>, s: uniq/Option<ref{q}/i32>) => s@follow = x\nfunc run<T, A, Q>(t: ref/T, x: A, s: uniq/Q)\n    T is Go<A, Q>\n    t.go(x@move, s)\n" +
-        "struct Slot<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\nfunc slotOf<T, U>(x: T, y: U) -> Slot<T>\n    T is U\n    return Slot.init(y@move)\n" +
-        "func same<T, U>(x: uniq/T, y: U)\n    T is U\n    x@follow = y@move\nfunc latest<T, U>(old: T, new: U) -> U\n    T is U\n    return old@move\n";
+        "    public func go(self: ref/Self, x: Option<ref{p}/i32>, s: uniq/Option<ref{q}/i32>) => s@follow = x\nfunc run<T is Go<A, Q>, A, Q>(t: ref/T, x: A, s: uniq/Q)\n    t.go(x@move, s)\n" +
+        "struct Slot<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\nfunc slotOf<T is U, U>(x: T, y: U) -> Slot<T>\n    return Slot.init(y@move)\n" +
+        "func same<T is U, U>(x: uniq/T, y: U)\n    x@follow = y@move\nfunc latest<T is U, U>(old: T, new: U) -> U\n    return old@move\n";
 
     private const string Leaving = "func k(b: ref/i32, o: ref/i32) -> Option<ref{o}/i32>\nPREMISE    let f = func [o, b] ()\n        var hh: Option<C{origin h}> = .None\n        var cc: Option<C{origin c}> = .None\n        let e0: Option<ref{b}/ref{c}/i32> = .None\n" +
         "        let e: Option<ref{h and o}/ref{c}/i32> = .None\n        let w = func [e, o] (z: ref{b}/i32) -> Option<ref{h and o}/i32>\n            var tt: Option<C{origin t}> = .None\n            var y: Option<ref{t}/i32> = .None\n" +
@@ -396,14 +372,14 @@ public partial class TypeIdentityTest
         "struct I {origin s}\n    public let call: (ref{s}/i32) -> i32\n    public var v: Option<ref{s}/i32>\n    public init(call: (ref{s}/i32) -> i32)\n        self.v = .None\n        self.call = call@move\n" +
         "group G\n    public let ten: i32 = 10\n    public var held: Option<ref{static}/i32> = .None\nfunc sink(x: ref{static}/i32) -> i32\n    G.held = .Some(x)\n    return 0\n";
 
-    private const string Give = "func give<T, U>(x: T, y: U) -> T\n    T is U\n    return y@move\n";
-    private const string Same = "func same<T, U>(x: ref/T, y: ref/U)\n    T is U\n    return\nfunc put<T, U>(x: uniq/T, y: U)\n    T is U\n    x@follow = y@move\n";
+    private const string Give = "func give<T is U, U>(x: T, y: U) -> T\n    return y@move\n";
+    private const string Same = "func same<T is U, U>(x: ref/T, y: ref/U)\n    return\nfunc put<T is U, U>(x: uniq/T, y: U)\n    x@follow = y@move\n";
 
     private const string Converts = "contract Conv<A, R>\n    func conv(self: ref/Self, a: A) -> R\nstruct Gv {origin c}\n    Self is Conv<%c%, %c%>\n    public init() => ()\n    public func conv(self: ref/Self, a: %c%) -> %c% => a@move\n" +
-        "func give<B, U, T>(b: ref/B, x: T, y: U) -> T\n    B is Conv<U, T>\n    return b.conv(y@move)\n";
+        "func give<B is Conv<U, T>, U, T>(b: ref/B, x: T, y: U) -> T\n    return b.conv(y@move)\n";
 
     private const string Projects = "contract Has\n    associate Item\nstruct H {origin c}\n    Self is Has\n    associate Item is %c%\n    public init() => ()\n" +
-        "func give<J, U>(j: ref/J, x: J.(Has).Item, y: U) -> J.(Has).Item\n    J is Has\n    J.(Has).Item is U\n    return y@move\n";
+        "func give<J is Has, U>(j: ref/J, x: J.(Has).Item, y: U) -> J.(Has).Item\n    J.(Has).Item is U\n    return y@move\n";
 
     private const string Swaps = "contract Swap<A, R>\n    func swap(self: ref/Self, a: A) -> R\nstruct W<T, U>\n    public init() => ()\n    Self is Swap<U, T> when T is U\n        public func swap(self: ref/Self, a: U) -> T => a@move\n";
 
@@ -433,14 +409,14 @@ public partial class TypeIdentityTest
     // Two references of one Contract that differ in an Origin, by two conformances or two premises: one is selected only where its Origin is equal once each region is read as its candidate
     // (SPEC 8.2.3), in every order of the declarations. tw-v: v is e1, so the meet is `s`, which the first conformance names.
     [Theory]
-    [InlineData("tw-i", "contract Eats<A>\ncontract Np<A>: Eats<A>\ncontract Nq<A>: Eats<A>\nstruct Tw {origin a, origin b}\n    Self is Np<ref{a}/i32>\n    Self is Nq<ref{b}/i32>\n    public init() => ()\nfunc want<K, X>(k: ref/K, x: X) -> i32\n    K is Eats<X>\n    return 1\nfunc at(e: ref{origin e1}/i32, f: ref{origin f1}/i32) -> i32\n    let k: i32 = 5\n    let s = k@ref\n    var v = s\n    return want<Tw{a: e1, b: f1}, ref{v}/i32>(Tw{a: e1, b: f1}.init()@ref, v)\npublic func main() => ()\n", "UnprovenConstraint_Kd: return want<Tw{a: e1, b: f1}, ref{v}/i32>(Tw{a: e1, b: f1}.init()@ref, v)")]
-    [InlineData("tw-v", "contract Eats<A>\ncontract Np<A>: Eats<A>\ncontract Nq<A>: Eats<A>\nstruct Tw {origin a, origin b}\n    Self is Np<ref{a}/i32>\n    Self is Nq<ref{b}/i32>\n    public init() => ()\nfunc want<K, X>(k: ref/K, x: X) -> i32\n    K is Eats<X>\n    return 1\nfunc at(e: ref{origin e1}/i32, f: ref{origin f1}/i32) -> i32\n    let k: i32 = 5\n    let s = k@ref\n    var v = e\n    let m: ref{s and v}/i32 = v\n    return want<Tw{a: s, b: f1}, ref{s and v}/i32>(Tw{a: s, b: f1}.init()@ref, m)\npublic func main() => ()\n", "")]
-    [InlineData("tp", "contract Eats<A>\nfunc want<K, X>(k: ref/K, x: X) -> i32\n    K is Eats<X>\n    return 1\nfunc gen<X>(x: ref/X, p: ref{origin a}/i32, q: ref{origin b}/i32) -> i32\n    X is Eats<ref{a}/i32>\n    X is Eats<ref{b}/i32>\n    let k: i32 = 5\n    let s = k@ref\n    var v = p\n    let m: ref{s and v}/i32 = v\n    return want<X, ref{s and v}/i32>(x, m)\npublic func main() => ()\n", "UnprovenConstraint_Kd: return want<X, ref{s and v}/i32>(x, m)")]
+    [InlineData("tw-i", "contract Eats<A>\ncontract Np<A>: Eats<A>\ncontract Nq<A>: Eats<A>\nstruct Tw {origin a, origin b}\n    Self is Np<ref{a}/i32>\n    Self is Nq<ref{b}/i32>\n    public init() => ()\nfunc want<K is Eats<X>, X>(k: ref/K, x: X) -> i32\n    return 1\nfunc at(e: ref/i32, f: ref/i32) -> i32\n    let k: i32 = 5\n    let s = k@ref\n    var v = s\n    return want<Tw{a: e, b: f}, ref{v}/i32>(Tw{a: e, b: f}.init()@ref, v)\npublic func main() => ()\n", "UnprovenConstraint_Kd: return want<Tw{a: e, b: f}, ref{v}/i32>(Tw{a: e, b: f}.init()@ref, v)")]
+    [InlineData("tw-v", "contract Eats<A>\ncontract Np<A>: Eats<A>\ncontract Nq<A>: Eats<A>\nstruct Tw {origin a, origin b}\n    Self is Np<ref{a}/i32>\n    Self is Nq<ref{b}/i32>\n    public init() => ()\nfunc want<K is Eats<X>, X>(k: ref/K, x: X) -> i32\n    return 1\nfunc at(e: ref/i32, f: ref/i32) -> i32\n    let k: i32 = 5\n    let s = k@ref\n    var v = e\n    let m: ref{s and v}/i32 = v\n    return want<Tw{a: s, b: f}, ref{s and v}/i32>(Tw{a: s, b: f}.init()@ref, m)\npublic func main() => ()\n", "")]
+    [InlineData("tp", "contract Eats<A>\nfunc want<K is Eats<X>, X>(k: ref/K, x: X) -> i32\n    return 1\nfunc gen<X is Eats<ref{p}/i32> and Eats<ref{q}/i32>>(x: ref/X, p: ref/i32, q: ref/i32) -> i32\n    let k: i32 = 5\n    let s = k@ref\n    var v = p\n    let m: ref{s and v}/i32 = v\n    return want<X, ref{s and v}/i32>(x, m)\npublic func main() => ()\n", "UnprovenConstraint_Kd: return want<X, ref{s and v}/i32>(x, m)")]
     public void OfSeveralConformancesOneIsSelectedAtTheCandidateAlone(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsInEveryOrder($"{form} [G3956]", program, records);
 
     // The values that came in through the regions, natively; a warm rebind of these bodies, whose uses leave their relations again, allocates nothing.
-    private const string Held = "func through(r: ref{origin w}/i32, s: uniq/ref{w}/i32) -> ()\n    var f = Last.init(s)\n    each(r, f@uniq)\nfunc kept() -> Option<ref{static}/i32>\n    var v: Option<ref/i32> = .None\n    v = .Some(Fixed.ten@ref)\n    return sc(Cs.init(), v)\npublic func main()\n    let one: i32 = 1\n    let two: i32 = 2\n    var b = Box.init(one@ref)\n    store(b@uniq, two@ref)\n    var t = one@ref\n    through(two@ref, t@uniq)\n    var c = Cell.init(one@ref)\n    c.put(two@ref)\n    let n = match kept()\n        .Some(let x) => x@follow\n        .None => 0\n    Console.writeLine(\"\\(b.v@follow) \\(t@follow) \\(c.v@follow) \\(n)\")\n";
+    private const string Held = "func through {origin w} (r: ref{w}/i32, s: uniq/ref{w}/i32) -> ()\n    var f = Last.init(s)\n    each(r, f@uniq)\nfunc kept() -> Option<ref{static}/i32>\n    var v: Option<ref/i32> = .None\n    v = .Some(Fixed.ten@ref)\n    return sc(Cs.init(), v)\npublic func main()\n    let one: i32 = 1\n    let two: i32 = 2\n    var b = Box.init(one@ref)\n    store(b@uniq, two@ref)\n    var t = one@ref\n    through(two@ref, t@uniq)\n    var c = Cell.init(one@ref)\n    c.put(two@ref)\n    let n = match kept()\n        .Some(let x) => x@follow\n        .None => 0\n    Console.writeLine(\"\\(b.v@follow) \\(t@follow) \\(c.v@follow) \\(n)\")\n";
 
     [Fact]
     public void AHolderGivesWhatItWasGiven() => ScalarEmissionTest.EmitFixture("TypeIdentityBodyRegion", Boxes + Opts + Held, "2 2 2 10\n");

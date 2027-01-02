@@ -45,7 +45,7 @@ public class FunctionDefaultTest
         { "Constructor", "struct Handler\n    public let action: (i32) -> i32\n    public init(action: (i32) -> i32 = func (x) => x + 1) => self.action = action@move\n    public func run(self, value: i32) -> i32 => self.action(value)\nlet h = Handler.init()\nrequire h.run(1) == 2 else => $abort(\"constructor\")" },
         { "Supplied", Steps + "func run(value: i32, action: (i32) -> i32 = inc) -> i32 => action(value)\nrequire run(1, dec) == 0 else => $abort(\"supplied\")" },
         { "Uncalled", Steps + "func run(value: i32, action: (i32) -> i32 = func [value] (x) => x + value) -> i32 => action(value)\nrequire inc(1) == 2 else => $abort(\"uncalled\")" },
-        { "GenericCallee", Steps + "func run<T>(v: T, action: (i32) -> i32 = inc) -> i32\n    T is Owned\n    return action(1)\nrequire run(true) == 2 and run(4) == 2 else => $abort(\"callee\")" },
+        { "GenericCallee", Steps + "func run<T is Owned>(v: T, action: (i32) -> i32 = inc) -> i32\n    return action(1)\nrequire run(true) == 2 and run(4) == 2 else => $abort(\"callee\")" },
         { "RepeatedOmission", "func run(offset: i32, value: i32, action: (i32) -> i32 = func [offset] (x) => x + offset) -> i32 => action(value)\nrequire run(10, 1) == 11 and run(20, 2) == 22 else => $abort(\"repeated\")\nlet o: i32 = 30\nrequire run(o, 3) == 33 else => $abort(\"local\")" },
         { "EarlierDefaultSlot", "func run(a: i32 = 5, g: (i32) -> i32 = func [a] (x) => x + a) -> i32 => g(1)\nrequire run() == 6 and run(7) == 8 else => $abort(\"earlier\")" },
         { "Recursive", "func countDown(n: i32, step: (i32) -> i32 = func [n] (x) => x + n) -> i32\n    if n == 0 => return step(0)\n    return countDown(n - 1) + step(0)\nrequire countDown(2) == 3 else => $abort(\"recursive\")" },
@@ -147,23 +147,23 @@ public class FunctionDefaultTest
     // The anchor is unique in the source; every row is one record without repair candidates, a Proof record for an unproven
     // Constraint and a Language record otherwise.
     [Theory]
-    [InlineData(Steps + "func run<F>(value: i32, action: F = inc) -> i32\n    F is Callable<(i32) -> i32>\n    return action(value)\npublic func main() => ()\n", "F = inc", "inc", nameof(DiagnosticCode.TypeMismatch_Kd), null)]
-    [InlineData("func run<F>(value: i32, action: F = func (x: i32) -> i32 => x + 1) -> i32\n    F is Callable<(i32) -> i32>\n    return action(value)\npublic func main() => ()\n", "F = func", "func (x: i32) -> i32 => x + 1", nameof(DiagnosticCode.TypeMismatch_Kd), null)]
-    [InlineData(Steps + "func run<F>(value: i32, action: F = inc) -> i32\n    F is Callable<(i64) -> i64>\n    return 0\npublic func main() => ()\n", "F = inc", "inc", nameof(DiagnosticCode.TypeMismatch_Kd), null)]
-    [InlineData(Steps + "func run<F>(value: i32, action: F = inc) -> i32\n    F is Callable<(i32) -> i32>\n    F is Callable<(i64) -> i64>\n    return 0\npublic func main() => ()\n", "F = inc", "inc", nameof(DiagnosticCode.TypeMismatch_Kd), null)]
-    [InlineData("func run<F>(value: i32, action: F = func (a, b) => a) -> i32\n    F is Callable<(i32) -> i32>\n    return 0\npublic func main() => ()\n", "F = func", "func (a, b) => a", nameof(DiagnosticCode.TypeMismatch_Kd), null)]
+    [InlineData(Steps + "func run<F is Callable<(i32) -> i32>>(value: i32, action: F = inc) -> i32\n    return action(value)\npublic func main() => ()\n", "F = inc", "inc", nameof(DiagnosticCode.TypeMismatch_Kd), null)]
+    [InlineData("func run<F is Callable<(i32) -> i32>>(value: i32, action: F = func (x: i32) -> i32 => x + 1) -> i32\n    return action(value)\npublic func main() => ()\n", "F = func", "func (x: i32) -> i32 => x + 1", nameof(DiagnosticCode.TypeMismatch_Kd), null)]
+    [InlineData(Steps + "func run<F is Callable<(i64) -> i64>>(value: i32, action: F = inc) -> i32\n    return 0\npublic func main() => ()\n", "F = inc", "inc", nameof(DiagnosticCode.TypeMismatch_Kd), null)]
+    [InlineData(Steps + "func run<F is Callable<(i32) -> i32> and Callable<(i64) -> i64>>(value: i32, action: F = inc) -> i32\n    return 0\npublic func main() => ()\n", "F = inc", "inc", nameof(DiagnosticCode.TypeMismatch_Kd), null)]
+    [InlineData("func run<F is Callable<(i32) -> i32>>(value: i32, action: F = func (a, b) => a) -> i32\n    return 0\npublic func main() => ()\n", "F = func", "func (a, b) => a", nameof(DiagnosticCode.TypeMismatch_Kd), null)]
     [InlineData("func g<T>(x: T, y: T = 0) -> () => ()\npublic func main() => ()\n", "T = 0", "0", nameof(DiagnosticCode.TypeMismatch_Kd), null)]
-    [InlineData("func g<T>(x: T, y: T = \"s\") -> ()\n    T is PrimitiveInteger\n    return ()\npublic func main() => ()\n", "T = \"s\"", "\"s\"", nameof(DiagnosticCode.TypeMismatch_Kd), null)]
+    [InlineData("func g<T is PrimitiveInteger>(x: T, y: T = \"s\") -> ()\n    return ()\npublic func main() => ()\n", "T = \"s\"", "\"s\"", nameof(DiagnosticCode.TypeMismatch_Kd), null)]
     [InlineData("func h<T>(x: T, y: (T, i32) = 5) -> () => ()\npublic func main() => ()\n", "= 5", "5", nameof(DiagnosticCode.TypeMismatch_Kd), null)]
     [InlineData("func q<T>(x: (i32, i32), y: (T, i32) = x) -> () => ()\npublic func main() => ()\n", "= x)", "x", nameof(DiagnosticCode.TypeMismatch_Kd), null)]
-    [InlineData("func q<T>(x: (bool, i32), y: (T, i32) = x) -> ()\n    T is PrimitiveInteger\n    return ()\npublic func main() => ()\n", "= x)", "x", nameof(DiagnosticCode.TypeMismatch_Kd), null)]
+    [InlineData("func q<T is PrimitiveInteger>(x: (bool, i32), y: (T, i32) = x) -> ()\n    return ()\npublic func main() => ()\n", "= x)", "x", nameof(DiagnosticCode.TypeMismatch_Kd), null)]
 
     // The rule decides an arm or a Tuple element as it decides the whole default, for the Type parameters of the declaration and
     // of its container under their Constraints.
-    [InlineData("struct Box<T>\n    T is PrimitiveInteger\n    public let v: T\n    public init(v: T) => self.v = v\n    public func set(self, w: T = \"s\") -> () => ()\npublic func main() => ()\n", "T = \"s\"", "\"s\"", nameof(DiagnosticCode.TypeMismatch_Kd), null)]
+    [InlineData("struct Box<T is PrimitiveInteger>\n    public let v: T\n    public init(v: T) => self.v = v\n    public func set(self, w: T = \"s\") -> () => ()\npublic func main() => ()\n", "T = \"s\"", "\"s\"", nameof(DiagnosticCode.TypeMismatch_Kd), null)]
     [InlineData("struct Box<T>\n    public let v: T\n    public init(v: T) => self.v = v@move\n    public func put(self, w: T = 0) -> () => ()\npublic func main() => ()\n", "T = 0", "0", nameof(DiagnosticCode.TypeMismatch_Kd), null)]
     [InlineData("func n<T>(x: T, y: T = x@ref) -> () => ()\npublic func main() => ()\n", "= x@ref", "x@ref", nameof(DiagnosticCode.TypeMismatch_Kd), null)]
-    [InlineData("func a<T>(b: bool, x: T, y: T = if b => x else => \"s\") -> ()\n    T is PrimitiveInteger\n    return ()\npublic func main() => ()\n", "= if b", "if b => x else => \"s\"", nameof(DiagnosticCode.TypeMismatch_Kd), null)]
+    [InlineData("func a<T is PrimitiveInteger>(b: bool, x: T, y: T = if b => x else => \"s\") -> ()\n    return ()\npublic func main() => ()\n", "= if b", "if b => x else => \"s\"", nameof(DiagnosticCode.TypeMismatch_Kd), null)]
     [InlineData("func c<T>(x: T, y: (T, i32) = (0, 1)) -> () => ()\npublic func main() => ()\n", "(0, 1)", "0", nameof(DiagnosticCode.TypeMismatch_Kd), null)]
     [InlineData("func m<T, U>(x: T, y: (T, U) = (1, true)) -> () => ()\npublic func main() => ()\n", "(1, true)", "1", nameof(DiagnosticCode.TypeMismatch_Kd), null)]
     [InlineData("func runT(text: string, action: () -> bool = func () => text == \"a\") -> bool => action()\npublic func main() -> ()\n    let a = runT(\"a\")\n", "= func () => text", "func () => text == \"a\"", nameof(DiagnosticCode.TransferRequired_Kd), "The omitted capture list captures text only by Copy; it never infers a Move, a borrow or a Reborrow, and a default can neither move a preceding argument nor keep a borrow of it (SPEC 7.2.3)")]
@@ -205,7 +205,7 @@ public class FunctionDefaultTest
     [Fact]
     public void GenericLiteralDefaultUnderItsConstraintIsNoMismatch()
     {
-        const string Source = "func g<T>(y: T = 0) -> T\n    T is PrimitiveInteger\n    return y\npublic func main() => ()\n";
+        const string Source = "func g<T is PrimitiveInteger>(y: T = 0) -> T\n    return y\npublic func main() => ()\n";
         Assert.Empty(DiagnosticCorpus.Check(Source).Diagnostics);
     }
 
@@ -253,8 +253,8 @@ public class FunctionDefaultTest
 
     // Generic defaults are checked in the declaration without requiring any concrete call.
     [Theory]
-    [InlineData("func identity<T>(value: T) -> T => value@move\nfunc run<T>(value: T, action: (T) -> T = identity) -> T\n    T is Owned\n    return action(value@move)\n", "identity")]
-    [InlineData("func run<T>(v: T, action: (i32) -> i32 = func (x) => x + 1) -> i32\n    T is Owned\n    return action(1)\n", "(x)")]
+    [InlineData("func identity<T>(value: T) -> T => value@move\nfunc run<T is Owned>(value: T, action: (T) -> T = identity) -> T\n    return action(value@move)\n", "identity")]
+    [InlineData("func run<T is Owned>(v: T, action: (i32) -> i32 = func (x) => x + 1) -> i32\n    return action(1)\n", "(x)")]
     public void GenericFunctionDefaultsAreCheckedWithoutAnInstance(string declaration, string text)
     {
         var source = declaration + "public func main() => ()\n";

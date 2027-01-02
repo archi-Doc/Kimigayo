@@ -92,9 +92,9 @@ public class InferenceSlotScalingTest
                 "call" => $"func put<{List("s{0}/W{0}")}>({List("m{0}: s{0}/W{0}")}, {List("b{0}: s{0}/Box")}) -> i32 => 0\n" +
                     $"func call<{List("t{0}/U{0}")}>({List("k{0}: t{0}/U{0}, v{0}: U{0}")}) -> i32\n{List("    t{0} is owner or ref\n", string.Empty)}" +
                     $"    let f = put<{List("U{0}")}>\n    return f({List("v{0}@move")}, {string.Concat(Enumerable.Repeat("stop(), ", n - 1))}Tag.init())\n",
-                "named" => string.Concat(new[] { "s{c}/Box", "Tag" }.Select(k => $"func put<s/W>(m: s/W, a: s{{origin c}}/Box, {List("b{0}: s{{c}}/Box")}, n: (s/Box) -> i32, k: {k}) -> i32 => 0\n")) +
+                "named" => string.Concat(new[] { "s{c}/Box", "Tag" }.Select(k => $"func put<s/W> {{origin c}} (m: s/W, a: s{{c}}/Box, {List("b{0}: s{{c}}/Box")}, n: (s/Box) -> i32, k: {k}) -> i32 => 0\n")) +
                     $"func call<t/U>(k: t/U, u: U) -> i32\n    t is owner or ref\n    return put<U>(u@move, stop(), {List("stop()")}, func (x) => true, Tag.init())\n",
-                _ => "func h<s/W>(m: s/W, n: s/ref{origin b}/i64, j: i32) -> i32\n    s is owner or ref\n    return 0\nfunc h<X>(m: X, n: i32, j: i32) -> i32 => 1\n" +
+                _ => "func h<s/W>(m: s/W, n: s/ref/i64, j: i32) -> i32\n    s is owner or ref\n    return 0\nfunc h<X>(m: X, n: i32, j: i32) -> i32 => 1\n" +
                     $"func call<t/U>(m: t/U, {List("w{0}: U")}) -> i32\n    t is owner or ref\n    return {List("h(w{0}@move, 6, ", string.Empty)}0{new string(')', n)}\n",
             };
             Assert.Equal(records, DiagnosticCorpus.RecordProfile(source));
@@ -305,7 +305,7 @@ public class InferenceSlotScalingTest
             }
 
             var c = CompilationTestHelper.BindSuccess("func dup<T>(x: T) -> (T, T) => $abort(\"no\")\nfunc pick2<T>(x: T, y: T) -> T => $abort(\"no\")\n" +
-                $"func u(p: ref{{origin a}}/i32, q: ref{{origin b}}/i32) -> i32\n    let d = {chain}\n    let x = (d, p)\n    let y = (d, q)\n    let r = {call}\n    return 0\n");
+                $"func u(p: ref/i32, q: ref/i32) -> i32\n    let d = {chain}\n    let x = (d, p)\n    let y = (d, q)\n    let r = {call}\n    return 0\n");
             return (c.Binding.SlotWalkWork, c.Binding.SlotVariableWork, c.Binding.RelationVisitWork);
         }
     }
@@ -325,7 +325,7 @@ public class InferenceSlotScalingTest
         {
             string Doubled(string leaf) => string.Concat(Enumerable.Repeat("dup(", depth)) + leaf + new string(')', depth);
             var c = CompilationTestHelper.BindSuccess("func dup<T>(x: T) -> (T, T) => $abort(\"no\")\nfunc twin<T>(x: Option<T>) -> (T, T) => $abort(\"no\")\nfunc taker<T>(x: T) -> (T) -> i32 => $abort(\"no\")\n" +
-                $"func u(p: ref{{origin a}}/i32, q: ref{{origin b}}/i32) -> i32\n    b outlives a\n    let e = {Doubled("q")}\n    let take = taker(dup({Doubled("p")}))\n    return take(twin(.Some(e)))\n");
+                $"func u(p: ref/i32, q: ref/i32) -> i32\n    q outlives p\n    let e = {Doubled("q")}\n    let take = taker(dup({Doubled("p")}))\n    return take(twin(.Some(e)))\n");
             return (c.Binding.SlotWalkWork, c.Binding.SlotVariableWork);
         }
     }
@@ -369,7 +369,7 @@ public class InferenceSlotScalingTest
         {
             string Doubled(string leaf) => string.Concat(Enumerable.Repeat("dup(", depth)) + leaf + "@move" + new string(')', depth);
             var c = CompilationTestHelper.BindSuccess($"struct E {{origin s}}\n{members}func dup<T>(x: T) -> (T, T) => $abort(\"no\")\nfunc whole<T>(t: T) -> T => t@move\n" +
-                "func f(a: E{origin p}, b: E{p}, x: ref/i32) -> i32\n    x outlives p\n    x outlives p\n" +
+                "func f {origin p} (a: E{p}, b: E{p}, x: ref/i32) -> i32\n    x outlives p\n    x outlives p\n" +
                 $"    let t = {Doubled("a")}\n    let u = {Doubled("b")}\n    let r = whole([t@move, u@move])\n    return 0\n");
             return (c.Binding.SlotWalkWork, c.Binding.SlotVariableWork);
         }
@@ -394,7 +394,7 @@ public class InferenceSlotScalingTest
         static (int Walks, int Variables, long Relation) Work(int n, string t)
         {
             string List(Func<int, string> item) => string.Join(", ", Enumerable.Range(0, n).Select(item));
-            var c = CompilationTestHelper.BindSuccess("func j1(x: ref{origin q}/i32, y: Option<ref{q}/i32>) -> ref{q}/i32 => x\nfunc both(a: ref/i32, b: ref/i32) -> ref{a and b}/i32 => b\n" +
+            var c = CompilationTestHelper.BindSuccess("func j1 {origin q} (x: ref{q}/i32, y: Option<ref{q}/i32>) -> ref{q}/i32 => x\nfunc both(a: ref/i32, b: ref/i32) -> ref{a and b}/i32 => b\n" +
                 $"func pick<T>({List(static i => $"x{i}: T")}) -> T => $abort(\"no\")\n" +
                 $"func f(p: ref/i32, {List(static i => $"q{i}: ref/i32")}) -> i32\n    let t = {t}\n    let k = pick({List(static i => $"both(t, q{i})")})\n    return 0\n");
             return (c.Binding.SlotWalkWork, c.Binding.SlotVariableWork, c.Binding.RelationVisitWork);
@@ -421,7 +421,7 @@ public class InferenceSlotScalingTest
             var parts = List(static i => $"a{i}@move");
             var c = CompilationTestHelper.BindSuccess("struct E {origin s}\n    public let call: Option<(ref{s}/i32) -> i32>\n    public init(call: Option<(ref{s}/i32) -> i32>) => self.call = call@move\n" +
                 $"func whole<T>(t: T) -> T => t@move\nfunc many<T>({List(static i => $"t{i}: T")}) -> T => t0@move\n" +
-                $"func f({List(static i => $"a{i}: E{{origin p{i}}}")}, x: ref/i32) -> i32\n{List(static i => $"    x outlives p{i}\n", string.Empty)}" +
+                $"func f({List(static i => $"a{i}: E")}, x: ref/i32) -> i32\n{List(static i => $"    x outlives a{i}.s\n", string.Empty)}" +
                 $"    let r = {(form == "place" ? $"whole([{parts}])" : $"many({parts})")}\n    return 0\n");
             return (c.Binding.SlotWalkWork, c.Binding.SlotVariableWork, c.Binding.RelationVisitWork);
         }
@@ -602,7 +602,7 @@ public class InferenceSlotScalingTest
     {
         var all = Enumerable.Range(0, count).ToArray();
         return "func stop() -> Never => $abort(\"stop\")\n" +
-            $"func w<s/T, {string.Join(", ", all.Select(i => $"X{i}"))}>({string.Join(", ", all.Select(i => $"x{i}: {(i == 0 ? "s{origin a}/ref{origin b}" : "s{a}/ref{b}")}/X{i}"))}, y: s/T) -> i32\n" +
+            $"func w<s/T, {string.Join(", ", all.Select(i => $"X{i}"))}> {{origin a, origin b}} ({string.Join(", ", all.Select(i => $"x{i}: s{{a}}/ref{{b}}/X{i}"))}, y: s/T) -> i32\n" +
             "    s is owner or ref\n    return stop()\n" +
             "func use(p: ref/i32, rr: ref/ref{p}/i32) -> i32\n" +
             $"    let q = w({string.Join(", ", all.Select(_ => "rr"))}, (1, 2))\n    return 0\n";
@@ -617,24 +617,24 @@ public class InferenceSlotScalingTest
         string List(IEnumerable<string> parts) => string.Join(", ", parts);
         var (slots, parameters, arguments, result, expected, pairs) = form switch
         {
-            "inner" => (List(["s0/T0", .. all.Select(k => $"X{k}")]), List([.. all.Select(k => $"a{k}: (s0{{{(k == 0 ? "origin " : string.Empty)}c}}/Option<X{k}>, i32)"), "z: s0/T0"]), List([.. all.Select(_ => "q"), "7@i64"]), "i32", "i32", 1),
+            "inner" => (List(["s0/T0", .. all.Select(k => $"X{k}")]), List([.. all.Select(k => $"a{k}: (s0{{c}}/Option<X{k}>, i32)"), "z: s0/T0"]), List([.. all.Select(_ => "q"), "7@i64"]), "i32", "i32", 1),
             "result" => (
                 List([.. all.Append(count).Select(k => $"s{k}/T{k}"), .. all.Select(k => $"q{k}/V{k}")]),
-                List([.. all.Select(k => $"a{k}: q{k}/Option<s{k}{{{(k == 0 ? "origin " : string.Empty)}c}}/T{k}>"), $"z: s{count}/T{count}"]),
+                List([.. all.Select(k => $"a{k}: q{k}/Option<s{k}{{c}}/T{k}>"), $"z: s{count}/T{count}"]),
                 List([.. all.Select(_ => "o"), "7@i64"]),
                 $"({List(all.Select(k => $"s{k + 1}/Option<q{k}/V{k}>"))})",
                 $"({List(all.Select(_ => "Option<i64>"))})",
                 count + 1),
             _ => (
                 List(all.Append(count).Select(k => $"s{k}/T{k}")),
-                List(Ordered([.. all.Select(k => $"a{k}: s{k + 1}/Option<s{k}{{{(k == 0 ? "origin " : string.Empty)}c}}/T{k}>"), $"z: s{count}/T{count}"])),
+                List(Ordered([.. all.Select(k => $"a{k}: s{k + 1}/Option<s{k}{{c}}/T{k}>"), $"z: s{count}/T{count}"])),
                 List(Ordered([.. all.Select(_ => "o"), "7@i64"])),
                 "i32",
                 "i32",
                 count + 1),
         };
         return "func stop() -> Never => $abort(\"stop\")\n" +
-            $"func f<{slots}>({parameters}) -> {result}\n" +
+            $"func f<{slots}> {{origin c}} ({parameters}) -> {result}\n" +
             string.Concat(Enumerable.Range(0, pairs).Select(k => $"    s{k} is owner\n")) +
             (form == "result" ? string.Concat(all.Select(k => $"    q{k} is owner\n")) : string.Empty) +
             $"    return stop()\nfunc use(o: Option<i64>, q: (Option<i64>, i32))\n    let r: {expected} = f({arguments})\n()";

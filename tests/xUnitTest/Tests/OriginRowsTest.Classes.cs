@@ -20,7 +20,7 @@ public sealed partial class OriginRowsTest
         "    drop\n        let whole = self@ref\n        let k = self.view@exchange(whole.buffer@ref)\n";
 
     // A guard candidate's Borrow stored into a fixed Origin (2a0-D's rv/guard-annot).
-    private const string Guard = "func keep(slot: uniq/ref{origin a}/i32, value: ref{a}/i32) -> bool\n    slot@follow = value\n    return true\n" +
+    private const string Guard = "func keep {origin a} (slot: uniq/ref{a}/i32, value: ref{a}/i32) -> bool\n    slot@follow = value\n    return true\n" +
         "func g(anchor: ref/i32, x: Option<i32>) -> i32\n    var t: ref{anchor}/i32 = anchor\n    match x\n" +
         "        .Some(let v) if keep(t@uniq, v@ref) => return 1\n        _ => return 0\n";
 
@@ -29,7 +29,7 @@ public sealed partial class OriginRowsTest
     private const string LocalOmission = "func f(x: ref/i32)\n    var local: ref/i32 = x\n";
 
     // A callee's meet of its own Origins, judged with its Parameter atoms (2a0-D's rv/meet-trans-ok).
-    private const string MeetTrans = "func put(slot: uniq/ref{a and b}/i32, v: ref{a and b}/i32, at: Option<(ref{origin a}/i32, ref{origin b}/i32)> = .None) -> ()\n    slot@follow = v\n" +
+    private const string MeetTrans = "func put {origin a, origin b} (slot: uniq/ref{a and b}/i32, v: ref{a and b}/i32, at: Option<(ref{a}/i32, ref{b}/i32)> = .None) -> ()\n    slot@follow = v\n" +
         "func mt(x: ref/i32, y: ref/i32) -> i32\n    var t = x\n    put(t@uniq, y)\n    return 0\n";
 
     // The Origin `x` that D's conformance clause declares stands at the shorter end of `f`'s row at `local@ref`. FailedLine relates it to
@@ -44,7 +44,7 @@ public sealed partial class OriginRowsTest
     // A `let` local's own slot region.
     private const string LetSlot = "struct Holder {origin a}\n    public let item: ref{a}/i32\n" +
         "    public init(item: ref{a}/i32) => self.item = item\n    public func peek(self: ref/Self) -> i32 => self.item@follow\n" +
-        "func run(h: ref/Holder{origin x}) -> i32\n    let k: ref/Holder{origin y} = h\n    return k.peek()\n";
+        "func run(h: ref/Holder) -> i32\n    let k: ref/Holder{origin y} = h\n    return k.peek()\n";
 
     // PLAN G216's h1 and h2: a Closure header omitting its parameter's inner Origin, not called and called; a Function Type annotation
     // omitting it, called; and a named function's Function Type parameter naming it, called with an argument whose own Type proves it.

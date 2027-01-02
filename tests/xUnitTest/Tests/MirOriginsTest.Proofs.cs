@@ -11,24 +11,24 @@ public sealed partial class MirOriginsTest
 {
     // X-5 N3's callers after Holder and Callback (line 7 on): a covariant `Option` value at a call, a contravariant value call (C's slot
     // is named only by a stored Function Type Field's parameter), an invariant `uniq` target at a call, the same three at a `return` fit
-    // and a callee with a clause.
-    private const string CovariantCall = "func put(slot: uniq/ref{origin t}/i32, value: Option<ref{t}/i32>) => ()\n" +
-        "func run(slot: uniq/ref{origin a}/i32, value: Option<ref{origin b}/i32>)\n";
+    // and a callee with a clause. `named` has the two Origins once more: a header declares none that stands at one place alone.
+    private const string CovariantCall = "func put {origin t} (slot: uniq/ref{t}/i32, value: Option<ref{t}/i32>) => ()\n" +
+        "func run {origin a, origin b} (slot: uniq/ref{a}/i32, value: Option<ref{b}/i32>, named: Option<(ref{a}/i32, ref{b}/i32)>)\n";
 
-    private const string ContravariantCall = "func run(value: C{origin b}, k: (C{a}) -> (), anchor: ref{origin a}/i32)\n";
+    private const string ContravariantCall = "func run {origin a} (value: C, k: (C{a}) -> (), anchor: ref{a}/i32)\n";
 
-    private const string InvariantCall = "func tie(slot: uniq/ref{origin t}/i32, other: uniq/Option<ref{t}/i32>) => ()\n" +
-        "func run(slot: uniq/ref{origin a}/i32, other: uniq/Option<ref{origin b}/i32>)\n";
+    private const string InvariantCall = "func tie {origin t} (slot: uniq/ref{t}/i32, other: uniq/Option<ref{t}/i32>) => ()\n" +
+        "func run {origin a, origin b} (slot: uniq/ref{a}/i32, other: uniq/Option<ref{b}/i32>, named: Option<(ref{a}/i32, ref{b}/i32)>)\n";
 
-    private const string CovariantFit = "func run(value: Option<ref{origin b}/i32>) -> Option<ref{origin a}/i32>\n";
+    private const string CovariantFit = "func run {origin a, origin b} (value: Option<ref{b}/i32>, named: Option<ref{b}/i32>) -> Option<ref{a}/i32>\n";
 
-    private const string ContravariantFit = "func run(value: C{origin b}) -> C{origin a}\n";
+    private const string ContravariantFit = "func run {origin a} (value: C) -> C{a}\n";
 
-    private const string InvariantFit = "func run(value: uniq{origin c}/ref{origin b}/i32) -> uniq{c}/ref{origin a}/i32\n";
+    private const string InvariantFit = "func run {origin a, origin b} (value: uniq/ref{b}/i32, named: Option<ref{b}/i32>) -> uniq{value}/ref{a}/i32\n";
 
-    private const string Link = "func link(x: uniq/ref{origin u}/i32, y: uniq/ref{origin w}/i32)\n";
+    private const string Link = "func link {origin u, origin w} (x: uniq/ref{u}/i32, y: uniq/ref{w}/i32)\n";
 
-    private const string LinkReturnAndCaller = "    return\nfunc run(p: uniq/ref{origin a}/i32, q: uniq/ref{origin b}/i32)\n";
+    private const string LinkReturnAndCaller = "    return\nfunc run {origin a, origin b} (p: uniq/ref{a}/i32, q: uniq/ref{b}/i32, named: Option<(ref{a}/i32, ref{b}/i32)>)\n";
 
     private const string PutMove = "    put(slot, value@move)\n";
 
@@ -63,10 +63,10 @@ public sealed partial class MirOriginsTest
     [InlineData(CovariantCall + "    b outlives a\n" + PutMove)]
     [InlineData(CovariantCall + PutMove, "value@move: b > a")]
     [InlineData(CovariantCall + "    a outlives b\n" + PutMove, "value@move: b > a")]
-    [InlineData(ContravariantCall + "    a outlives b\n    k(value@move)\n")]
-    [InlineData(ContravariantCall + "    k(value@move)\n", "value@move: a > b")]
-    [InlineData(ContravariantCall + "    b outlives a\n    k(value@move)\n", "value@move: a > b")]
-    [InlineData("func put<T>(slot: uniq/T, value: T) => ()\nfunc run(slot: uniq/C{origin a}, value: C{origin b})\n    b outlives a\n" + PutMove, "value@move: a > b")]
+    [InlineData(ContravariantCall + "    a outlives value.s\n    k(value@move)\n")]
+    [InlineData(ContravariantCall + "    k(value@move)\n", "value@move: a > in0")]
+    [InlineData(ContravariantCall + "    value.s outlives a\n    k(value@move)\n", "value@move: a > in0")]
+    [InlineData("func put<T>(slot: uniq/T, value: T) => ()\nfunc run(slot: uniq/C, value: C)\n    value.s outlives slot.s\n" + PutMove, "value@move: in0 > in1")]
     [InlineData(InvariantCall + "    a outlives b\n    b outlives a\n    tie(slot, other)\n")]
     [InlineData(InvariantCall + "    tie(slot, other)\n", "other: b == a")]
     [InlineData(InvariantCall + "    b outlives a\n    tie(slot, other)\n", "other: a > b")]
@@ -74,11 +74,11 @@ public sealed partial class MirOriginsTest
     [InlineData(CovariantFit + "    b outlives a\n" + ReturnMove)]
     [InlineData(CovariantFit + ReturnMove, "value@move: b > a")]
     [InlineData(CovariantFit + "    a outlives b\n" + ReturnMove, "value@move: b > a")]
-    [InlineData("func run(value: Option<ref{origin b}/i32>, anchor: ref{origin a}/i32) -> i32\n    let k: Option<ref{a}/i32> = value@move\n    return 0\n", "value@move: b > a")]
-    [InlineData(ContravariantFit + "    a outlives b\n" + ReturnMove)]
-    [InlineData(ContravariantFit + ReturnMove, "value@move: a > b")]
-    [InlineData(ContravariantFit + "    b outlives a\n" + ReturnMove, "value@move: a > b")]
-    [InlineData("func run(value: Option<C{origin b}>) -> Option<C{origin a}>\n" + ReturnMove, "value@move: a > b")]
+    [InlineData("func run(value: Option<ref/i32>, anchor: ref/i32) -> i32\n    let k: Option<ref{anchor}/i32> = value@move\n    return 0\n", "value@move: in0 > in1")]
+    [InlineData(ContravariantFit + "    a outlives value.s\n" + ReturnMove)]
+    [InlineData(ContravariantFit + ReturnMove, "value@move: a > in0")]
+    [InlineData(ContravariantFit + "    value.s outlives a\n" + ReturnMove, "value@move: a > in0")]
+    [InlineData("func run {origin a} (value: Option<C>) -> Option<C{a}>\n" + ReturnMove, "value@move: a > in0")]
     [InlineData(InvariantFit + "    a outlives b\n    b outlives a\n" + ReturnMove)]
     [InlineData(InvariantFit + ReturnMove, "value@move: b == a")]
     [InlineData(InvariantFit + "    b outlives a\n" + ReturnMove, "value@move: a > b")]
@@ -88,8 +88,8 @@ public sealed partial class MirOriginsTest
     [InlineData(Link + "    u outlives w\n" + LinkReturnAndCaller + "    b outlives a\n    link(p, q)\n", "p: a > b")]
     [InlineData(Link + "    u outlives w\n    w outlives u\n" + LinkReturnAndCaller + "    a outlives b\n    link(p, q)\n", "q: b > a", "p: b > a")]
     [InlineData(Link + "    w outlives u\n" + LinkReturnAndCaller + "    link(p, q)\n", "q: b > a")]
-    [InlineData("func run<m/T>(value: m{origin c}/ref{origin b}/i32) -> m{c}/ref{origin a}/i32\n    m is owner or uniq\n    a outlives b\n" + ReturnMove, "value@move: b > a")]
-    [InlineData("struct Box<E>\n    public let item: E\nfunc pick<m/T>(b: ref{origin c}/Box<m{origin a}/T>, x: ref{a}/i32) -> ref{c}/i32\n" +
+    [InlineData("func run<m/T> {origin c, origin b, origin a} (value: m{c}/ref{b}/i32) -> m{c}/ref{a}/i32\n    m is owner or uniq\n    a outlives b\n" + ReturnMove, "value@move: b > a")]
+    [InlineData("struct Box<E>\n    public let item: E\nfunc pick<m/T> {origin a} (b: ref/Box<m{a}/T>, x: ref{a}/i32) -> ref{b}/i32\n" +
         "    m is ref\n    return x\n")]
     public void AnOriginPositionRelatesByItsVariance(string source, params string[] expected)
     {

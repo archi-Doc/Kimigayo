@@ -98,7 +98,7 @@ public partial class LayoutAttributeBindingTest
     // The written forms of P<()> only: a Constraint names the Type without a use; a Tuple component and an Option payload are uses.
     private static readonly (string Name, string Body, string Records)[] WrittenOnly =
     [
-        ("w-constraint", "func g<T>() -> i32\n    T is X\n    return 0\n", string.Empty),
+        ("w-constraint", "func g<T is X>() -> i32\n    return 0\n", string.Empty),
         ("w-nested", "func f(p: (X, i32)) => ()\n", "InvalidCLayout_Kd func f(p: (X, i32)) => ()"),
         ("w-option", "let x: Option<X> = .None\n", "InvalidCLayout_Kd let x: Option<X> = .None|InvalidCLayout_Kd .None"),
     ];

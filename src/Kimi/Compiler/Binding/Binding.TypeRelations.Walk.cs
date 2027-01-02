@@ -223,8 +223,8 @@ public sealed partial class Binding
         // A recording root's walk: its facts follow `facts`' current end, which the root truncates back once it has read them. It keeps one
         // RelationPart per part outside every Callable comparison, appended to `parts`, and its positions, appended to `positions`, which its
         // reader truncates, so that a relation of shared parts is entered once and leaves its facts once; its query of enteredParts is the
-        // walk's (Intake). `part` is the reader's: Judged for the use-site fits (FitsTypeAt, CheckTypeUse), Everywhere for a selected call's
-        // fit (JudgeCallFit), whose positions are its rows.
+        // walk's (Intake). `part` is the reader's: FitOriginPart's for the use-site fits (FitsTypeAt, CheckTypeUse), Everywhere for a selected
+        // call's fit (JudgeCallFit), whose positions are its rows.
         internal RelationWalk(
             Binding owner, Binding binding, Koto use, List<ComparisonFailure> facts, List<RelationPart> parts, List<RelationPosition> positions, OriginPart part)
             : this(owner, binding, use, part)

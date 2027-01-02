@@ -20,8 +20,8 @@ public class GenericObjectFactoryTest(ITestOutputHelper output)
     [InlineData("Arc", "arc", true)]
     public void GenericFactoriesExecuteWithIndependentErrorsPreserved(string factory, string mode, bool independent)
     {
-        var source = $"func box<T>(value: T) -> {mode}/T\n    T is ObjectPayload\n    return value@move@{mode}\n" +
-            $"func forward<T>(value: T) -> {mode}/T\n    T is ObjectPayload\n    return box(value@move)\n" +
+        var source = $"func box<T is ObjectPayload>(value: T) -> {mode}/T\n    return value@move@{mode}\n" +
+            $"func forward<T is ObjectPayload>(value: T) -> {mode}/T\n    return box(value@move)\n" +
             "func read(value: ref/i32) -> i32 => value\nfunc readFlag(value: ref/bool) -> bool => value\n" +
             "let number = forward(7)\nlet flag = box(true)\nrequire read(number@follow@ref) == 7 and readFlag(flag@follow@ref) else => $abort(\"payload\")";
         if (independent)
@@ -119,7 +119,7 @@ public class GenericObjectFactoryTest(ITestOutputHelper output)
     [InlineData(true)]
     public void WarmGenericFactoryPlansAllocateNothing(bool atomic)
     {
-        const string Source = "func box<T>(value: T) -> rc/T\n    T is ObjectPayload\n    return value@move@rc\nlet first = box(7)\nlet second = box(true)";
+        const string Source = "func box<T is ObjectPayload>(value: T) -> rc/T\n    return value@move@rc\nlet first = box(7)\nlet second = box(true)";
         var c = MinimalEmissionTest.Analyze(atomic ? SharedObjectRuntimeTest.ArcSource(Source) : Source);
         Assert.True(c.Generate(TextWriter.Null), MinimalEmissionTest.Describe(c));
         var valid = true;
@@ -139,8 +139,7 @@ public class GenericObjectFactoryTest(ITestOutputHelper output)
             struct View {origin source}
                 public let value: ref{source}/i32
                 public init(value: ref{source}/i32) => self.value = value
-            func box<T>(value: T) -> rc/T
-                T is ObjectPayload
+            func box<T is ObjectPayload>(value: T) -> rc/T
                 return value@move@rc
             var first = 7
             let second = 9
@@ -170,8 +169,7 @@ public class GenericObjectFactoryTest(ITestOutputHelper output)
             struct View {origin source}
                 public let value: ref{source}/i32
                 public init(value: ref{source}/i32) => self.value = value
-            func duplicate<T>(value: ref/rc/T) -> rc/T
-                T is ObjectPayload
+            func duplicate<T is ObjectPayload>(value: ref/rc/T) -> rc/T
                 return value@clone
             let n = 7
             let copy = label result: do

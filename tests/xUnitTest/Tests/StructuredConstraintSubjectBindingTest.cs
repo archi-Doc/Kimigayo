@@ -144,5 +144,5 @@ public class StructuredConstraintSubjectBindingTest
     }
 
     private static string Source(string clause)
-        => "public struct Box<T>\n    T is Copy\n    Self is Copy\n    let value: T\npublic struct Target\n    " + clause;
+        => "public struct Box<T is Copy>\n    Self is Copy\n    let value: T\npublic struct Target\n    " + clause;
 }

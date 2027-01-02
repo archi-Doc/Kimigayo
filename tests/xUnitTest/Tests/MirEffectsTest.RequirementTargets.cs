@@ -18,8 +18,7 @@ public sealed partial class MirEffectsTest
             func put(self: uniq/Self, value: i32) -> Result<(), BufferFull>
                 effect confined
         group H
-            public func put<K>(table: uniq/Dictionary<(K, i32), i32>, key: ref/(K, i32))
-                K is Equatable
+            public func put<K is Equatable>(table: uniq/Dictionary<(K, i32), i32>, key: ref/(K, i32))
                 _ = table.remove(key)
         struct S
             Self is Sink
@@ -43,8 +42,7 @@ public sealed partial class MirEffectsTest
                 _ = State.value
                 return true
         group H
-            public func put<K>(table: uniq/Dictionary<(K, i32), i32>, key: ref/(K, i32))
-                K is Equatable
+            public func put<K is Equatable>(table: uniq/Dictionary<(K, i32), i32>, key: ref/(K, i32))
                 _ = table.remove(key)
         struct S
             Self is Sink
@@ -64,8 +62,7 @@ public sealed partial class MirEffectsTest
             Self is Equatable
             public func equals(self: ref/Self, other: ref/Self) -> bool => true
         group H
-            public func put<K>(table: uniq/Dictionary<(K, i32), i32>, key: ref/(K, i32))
-                K is Equatable
+            public func put<K is Equatable>(table: uniq/Dictionary<(K, i32), i32>, key: ref/(K, i32))
                 _ = table.remove(key)
         struct S
             Self is Sink
@@ -81,8 +78,7 @@ public sealed partial class MirEffectsTest
         contract Sink
             func put(self: uniq/Self, value: i32) -> Result<(), BufferFull>
                 effect confined
-        struct G<K>
-            K is Equatable
+        struct G<K is Equatable>
             Self is Sink
             var table: Dictionary<(K, i32), i32> = [:]
             var key: (K, i32)
@@ -99,8 +95,7 @@ public sealed partial class MirEffectsTest
                 effect confined
         contract Fixed: Equatable
             effect Equatable.equals confined
-        struct G<K>
-            K is Fixed
+        struct G<K is Fixed>
             Self is Sink
             var table: Dictionary<(K, i32), i32> = [:]
             var key: (K, i32)
@@ -116,11 +111,9 @@ public sealed partial class MirEffectsTest
             func put(self: uniq/Self, value: i32) -> Result<(), BufferFull>
                 effect confined
         group H
-            public func put<T>(table: uniq/Dictionary<T, i32>, key: ref/T)
-                T is Equatable
+            public func put<T is Equatable>(table: uniq/Dictionary<T, i32>, key: ref/T)
                 _ = table.remove(key)
-            public func wrap<K>(table: uniq/Dictionary<(K, i32), i32>, key: ref/(K, i32))
-                K is Equatable
+            public func wrap<K is Equatable>(table: uniq/Dictionary<(K, i32), i32>, key: ref/(K, i32))
                 H.put(table, key)
         struct S
             Self is Sink
@@ -144,11 +137,9 @@ public sealed partial class MirEffectsTest
                 _ = State.value
                 return true
         group H
-            public func put<T>(table: uniq/Dictionary<T, i32>, key: ref/T)
-                T is Equatable
+            public func put<T is Equatable>(table: uniq/Dictionary<T, i32>, key: ref/T)
                 _ = table.remove(key)
-            public func wrap<K>(table: uniq/Dictionary<(K, i32), i32>, key: ref/(K, i32))
-                K is Equatable
+            public func wrap<K is Equatable>(table: uniq/Dictionary<(K, i32), i32>, key: ref/(K, i32))
                 H.put(table, key)
         struct S
             Self is Sink
@@ -168,11 +159,9 @@ public sealed partial class MirEffectsTest
             Self is Equatable
             public func equals(self: ref/Self, other: ref/Self) -> bool => true
         group H
-            public func put<T>(table: uniq/Dictionary<T, i32>, key: ref/T)
-                T is Equatable
+            public func put<T is Equatable>(table: uniq/Dictionary<T, i32>, key: ref/T)
                 _ = table.remove(key)
-            public func wrap<K>(table: uniq/Dictionary<(K, i32), i32>, key: ref/(K, i32))
-                K is Equatable
+            public func wrap<K is Equatable>(table: uniq/Dictionary<(K, i32), i32>, key: ref/(K, i32))
                 H.put(table, key)
         struct S
             Self is Sink
@@ -189,11 +178,9 @@ public sealed partial class MirEffectsTest
             func put(self: uniq/Self, value: i32) -> Result<(), BufferFull>
                 effect confined
         group H
-            public func same<T>(a: ref/T, b: ref/T, marker: bool = a == b) -> bool
-                T is Equatable
+            public func same<T is Equatable>(a: ref/T, b: ref/T, marker: bool = a == b) -> bool
                 return marker
-            public func loose<A>(a: ref/A, b: ref/A) -> bool
-                A is Equatable
+            public func loose<A is Equatable>(a: ref/A, b: ref/A) -> bool
                 let x = (a, 1)
                 let y = (b, 1)
                 return H.same(x, y)
@@ -215,11 +202,9 @@ public sealed partial class MirEffectsTest
             Self is Fixed
             public func equals(self: ref/Self, other: ref/Self) -> bool => true
         group H
-            public func same<T>(a: ref/T, b: ref/T, marker: bool = a == b) -> bool
-                T is Equatable
+            public func same<T is Equatable>(a: ref/T, b: ref/T, marker: bool = a == b) -> bool
                 return marker
-            public func pure<A>(a: ref/A, b: ref/A) -> bool
-                A is Fixed
+            public func pure<A is Fixed>(a: ref/A, b: ref/A) -> bool
                 let x = (a, 1)
                 let y = (b, 1)
                 return H.same(x, y)
@@ -237,8 +222,7 @@ public sealed partial class MirEffectsTest
             func put(self: uniq/Self, value: i32) -> Result<(), BufferFull>
                 effect confined
         group H
-            public func same<T>(a: ref/T, b: ref/T, marker: bool = a == b) -> bool
-                T is Equatable
+            public func same<T is Equatable>(a: ref/T, b: ref/T, marker: bool = a == b) -> bool
                 return marker
         struct S
             Self is Sink
@@ -260,8 +244,7 @@ public sealed partial class MirEffectsTest
             func run(self: ref/Self) -> i32
                 effect confined
         group Helpers
-            public func evaluate<T>(sample: ref/T, marker: i32 = sample.size) -> i32
-                T is Sized
+            public func evaluate<T is Sized>(sample: ref/T, marker: i32 = sample.size) -> i32
                 return marker
         struct Worker
             Self is Runner
@@ -285,8 +268,7 @@ public sealed partial class MirEffectsTest
             func run(self: ref/Self) -> i32
                 effect confined
         group Helpers
-            public func evaluate<T>(sample: ref/T, marker: i32 = sample.item.n) -> i32
-                T is Viewable
+            public func evaluate<T is Viewable>(sample: ref/T, marker: i32 = sample.item.n) -> i32
                 return marker
         struct Worker
             Self is Runner
@@ -312,11 +294,10 @@ public sealed partial class MirEffectsTest
             func run(self: uniq/Self) -> i32
                 effect confined
         group Helpers
-            public func evaluate<T>(sample: uniq/T, marker: i32 = label result: do
+            public func evaluate<T is Replaceable>(sample: uniq/T, marker: i32 = label result: do
                 sample.item = Loud.init()
                 exit to result 1
             ) -> i32
-                T is Replaceable
                 return marker
         struct Worker
             Self is Runner
@@ -341,11 +322,10 @@ public sealed partial class MirEffectsTest
             func run(self: uniq/Self) -> i32
                 effect confined
         group Helpers
-            public func evaluate<T>(sample: uniq/T, marker: i32 = label result: do
+            public func evaluate<T is Replaceable>(sample: uniq/T, marker: i32 = label result: do
                 sample.item = Quiet.init()
                 exit to result 1
             ) -> i32
-                T is Replaceable
                 return marker
         struct Worker
             Self is Runner
@@ -370,8 +350,7 @@ public sealed partial class MirEffectsTest
             func run(self: uniq/Self) -> i32
                 effect confined
         group Helpers
-            public func evaluate<T>(sample: uniq/T) -> i32
-                T is Replaceable
+            public func evaluate<T is Replaceable>(sample: uniq/T) -> i32
                 sample.item = Quiet.init()
                 return 1
         struct Worker
@@ -407,8 +386,7 @@ public sealed partial class MirEffectsTest
             func run(self: ref/Self) -> i32
                 effect confined
         group Helpers
-            public func evaluate<T>(sample: T, marker: i32 = sample.consume()) -> i32
-                T is Consume
+            public func evaluate<T is Consume>(sample: T, marker: i32 = sample.consume()) -> i32
                 return marker
         struct Worker
             Self is Runner
@@ -430,8 +408,7 @@ public sealed partial class MirEffectsTest
             func run(self: ref/Self) -> i32
                 effect confined
         group Helpers
-            public func evaluate<T>(sample: ref/T, marker: i32 = sample.consume()) -> i32
-                T is Consume
+            public func evaluate<T is Consume>(sample: ref/T, marker: i32 = sample.consume()) -> i32
                 return marker
         struct Worker
             Self is Runner
@@ -454,8 +431,7 @@ public sealed partial class MirEffectsTest
             func run(self: ref/Self) -> i32
                 effect confined
         group Helpers
-            public func evaluate<T>(sample: objref/T, marker: i32 = sample.consume()) -> i32
-                T is Consume
+            public func evaluate<T is Consume>(sample: objref/T, marker: i32 = sample.consume()) -> i32
                 return marker
         struct Worker
             Self is Runner
@@ -468,8 +444,7 @@ public sealed partial class MirEffectsTest
     private const string PremiseContradicted = """
         struct S<A>
             public init() => ()
-        func f<I, A>(t: uniq/Dictionary<S<A>, i32>, k: ref/S<A>)
-            I is Iterator
+        func f<I is Iterator, A>(t: uniq/Dictionary<S<A>, i32>, k: ref/S<A>)
             I.Item is S<A>
             I.Item is Equatable
             _ = t.remove(k)
@@ -481,8 +456,7 @@ public sealed partial class MirEffectsTest
             Self is Equatable when A is Equatable
                 public func equals(self: ref/Self, other: ref/Self) -> bool => true
             public init() => ()
-        func f<I, A>(t: uniq/Dictionary<S<A>, i32>, k: ref/S<A>)
-            I is Iterator
+        func f<I is Iterator, A>(t: uniq/Dictionary<S<A>, i32>, k: ref/S<A>)
             I.Item is S<A>
             I.Item is Equatable
             _ = t.remove(k)
@@ -497,8 +471,7 @@ public sealed partial class MirEffectsTest
             Self is Equatable when A is Equatable
                 public func equals(self: ref/Self, other: ref/Self) -> bool => true
             public init() => ()
-        struct G<I, A>
-            I is Iterator
+        struct G<I is Iterator, A>
             I.Item is S<A>
             I.Item is Equatable
             Self is Sink
@@ -521,8 +494,7 @@ public sealed partial class MirEffectsTest
             Self is Fixed when A is Fixed
                 public func equals(self: ref/Self, other: ref/Self) -> bool => true
             public init() => ()
-        struct G<I, A>
-            I is Iterator
+        struct G<I is Iterator, A>
             I.Item is S<A>
             I.Item is Fixed
             Self is Sink
@@ -544,14 +516,11 @@ public sealed partial class MirEffectsTest
                 public func equals(self: ref/Self, other: ref/Self) -> bool => true
             public init() => ()
         group H
-            public func apply<F, K>(operation: ref/F, k: ref/K) -> bool
-                F is Callable<(ref/K, ref/K) -> bool>
+            public func apply<F is Callable<(ref/K, ref/K) -> bool>, K>(operation: ref/F, k: ref/K) -> bool
                 return operation(k, k)
-            public func check<T>(k: ref/T, same: bool = H.apply(T.equals, k)) -> bool
-                T is Equatable
+            public func check<T is Equatable>(k: ref/T, same: bool = H.apply(T.equals, k)) -> bool
                 return same
-            public func outer<A>(k: ref/S<A>)
-                A is Equatable
+            public func outer<A is Equatable>(k: ref/S<A>)
                 _ = H.check(k)
         struct Q
             Self is Sink
@@ -576,14 +545,11 @@ public sealed partial class MirEffectsTest
                     return true
             public init() => ()
         group H
-            public func apply<F, K>(operation: ref/F, k: ref/K) -> bool
-                F is Callable<(ref/K, ref/K) -> bool>
+            public func apply<F is Callable<(ref/K, ref/K) -> bool>, K>(operation: ref/F, k: ref/K) -> bool
                 return operation(k, k)
-            public func check<T>(k: ref/T, same: bool = H.apply(T.equals, k)) -> bool
-                T is Equatable
+            public func check<T is Equatable>(k: ref/T, same: bool = H.apply(T.equals, k)) -> bool
                 return same
-            public func outer<A>(k: ref/S<A>)
-                A is Equatable
+            public func outer<A is Equatable>(k: ref/S<A>)
                 _ = H.check(k)
         struct Q
             Self is Sink
@@ -606,14 +572,11 @@ public sealed partial class MirEffectsTest
                     return true
             public init() => ()
         group H
-            public func apply<F, K>(operation: ref/F, k: ref/K) -> bool
-                F is Callable<(ref/K, ref/K) -> bool>
+            public func apply<F is Callable<(ref/K, ref/K) -> bool>, K>(operation: ref/F, k: ref/K) -> bool
                 return operation(k, k)
-            public func check<T>(k: ref/T, same: bool = H.apply(T.equals, k)) -> bool
-                T is Equatable
+            public func check<T is Equatable>(k: ref/T, same: bool = H.apply(T.equals, k)) -> bool
                 return same
-            public func outer<A>(k: ref/S<A>)
-                A is Equatable
+            public func outer<A is Equatable>(k: ref/S<A>)
                 _ = H.check(k)
         struct Q
             Self is Sink
@@ -634,11 +597,9 @@ public sealed partial class MirEffectsTest
             public func equals(self: ref/Self, other: ref/Self) -> bool => true
             public init() => ()
         group H
-            public func apply<F, K>(operation: ref/F, k: ref/K) -> bool
-                F is Callable<(ref/K, ref/K) -> bool>
+            public func apply<F is Callable<(ref/K, ref/K) -> bool>, K>(operation: ref/F, k: ref/K) -> bool
                 return operation(k, k)
-            public func check<T>(k: ref/T, same: bool = H.apply(T.equals, k)) -> bool
-                T is Equatable
+            public func check<T is Equatable>(k: ref/T, same: bool = H.apply(T.equals, k)) -> bool
                 return same
         struct Q
             Self is Sink
@@ -661,11 +622,9 @@ public sealed partial class MirEffectsTest
                 return true
             public init() => ()
         group H
-            public func apply<F, K>(operation: ref/F, k: ref/K) -> bool
-                F is Callable<(ref/K, ref/K) -> bool>
+            public func apply<F is Callable<(ref/K, ref/K) -> bool>, K>(operation: ref/F, k: ref/K) -> bool
                 return operation(k, k)
-            public func check<T>(k: ref/T, same: bool = H.apply(T.equals, k)) -> bool
-                T is Equatable
+            public func check<T is Equatable>(k: ref/T, same: bool = H.apply(T.equals, k)) -> bool
                 return same
         struct Q
             Self is Sink
@@ -728,8 +687,7 @@ public sealed partial class MirEffectsTest
                 public func equals(self: ref/Self, other: ref/Self) -> bool => false
             public init() => ()
         group G
-            public func h<T>() -> bool
-                T is Eqv<Box<Box<Box<Box<Box<Box<Box<Box<T>>>>>>>>>
+            public func h<T is Eqv<Box<Box<Box<Box<Box<Box<Box<Box<T>>>>>>>>>>() -> bool
                 let w = W<T>.init()
                 return not (w == w)
             public func g2<T>() -> bool => G.h<Box<D11<D10<D9<D8<D7<D6<D5<D4<D3<D0<T>.Item>.Item>.Item>.Item>.Item>.Item>.Item>.Item>.Item>.Item>>()
@@ -752,12 +710,12 @@ public sealed partial class MirEffectsTest
     // only at the top: i32's and Key's equality are pure, Compared's reads a mutable static, and an unbounded K at the top is unknown.
     [Theory]
     [InlineData(RowTupleI32, "")]
-    [InlineData(RowTupleEnvironment, "IncompatibleContractImplementation_Kd@16:5")]
+    [InlineData(RowTupleEnvironment, "IncompatibleContractImplementation_Kd@15:5")]
     [InlineData(RowTuplePureWitness, "")]
-    [InlineData(RowTupleTopUnbounded, "IncompatibleContractImplementation_Kd@6:5")]
+    [InlineData(RowTupleTopUnbounded, "IncompatibleContractImplementation_Kd@5:5")]
     [InlineData(RowTupleTopBounded, "")]
     [InlineData(AtomTupleI32, "")]
-    [InlineData(AtomTupleEnvironment, "IncompatibleContractImplementation_Kd@19:5")]
+    [InlineData(AtomTupleEnvironment, "IncompatibleContractImplementation_Kd@17:5")]
     [InlineData(AtomTuplePureWitness, "")]
     public void ARowsRequirementOnATupleWithAnAbstractPartComposesAtTheCaller(string source, string expected)
         => Assert.Equal(expected, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(source + "\n"), source));
@@ -766,7 +724,7 @@ public sealed partial class MirEffectsTest
     // confined under `A is Fixed`; a closed Tuple's copy runs i32's equality (C5's control). A tuple operator's abstract leaf is
     // ACompositeComparisonRunsItsPartsWitnesses' `H.same` and `H.loose` rows.
     [Theory]
-    [InlineData(CallCopyUnbounded, "IncompatibleContractImplementation_Kd@14:5")]
+    [InlineData(CallCopyUnbounded, "IncompatibleContractImplementation_Kd@12:5")]
     [InlineData(CallCopyBounded, "")]
     [InlineData(CallCopyClosed, "")]
     public void ACallsAbstractLeafTakesThePremisesBound(string source, string expected)
@@ -779,9 +737,9 @@ public sealed partial class MirEffectsTest
     [Theory]
     [InlineData(PropertyCopy, "")]
     [InlineData(PropertyBorrow, "")]
-    [InlineData(PropertySetLoud, "DefaultArgumentAccess_Kd@17:9 | IncompatibleContractImplementation_Kd@23:5")]
+    [InlineData(PropertySetLoud, "DefaultArgumentAccess_Kd@17:9 | IncompatibleContractImplementation_Kd@22:5")]
     [InlineData(PropertySetQuiet, "DefaultArgumentAccess_Kd@16:9")]
-    [InlineData(PropertySetInBody, "IncompatibleContractImplementation_Kd@20:5")]
+    [InlineData(PropertySetInBody, "IncompatibleContractImplementation_Kd@19:5")]
     public void AStandardPropertyWitnessIsItsFieldOperation(string source, string expected)
         => Assert.Equal(expected, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(source + "\n"), source));
 
@@ -804,7 +762,7 @@ public sealed partial class MirEffectsTest
     [Theory]
     [InlineData(PremiseUnderCondition, "")]
     [InlineData(PremiseContradicted, "InvalidConstraint_Kd@3:6")]
-    [InlineData(PremiseUnboundedUnderConfined, "IncompatibleContractImplementation_Kd@12:5")]
+    [InlineData(PremiseUnboundedUnderConfined, "IncompatibleContractImplementation_Kd@11:5")]
     [InlineData(PremiseBoundedUnderConfined, "")]
     public void APremiseOnlyConformanceTakesThePremisesBound(string source, string expected)
         => Assert.Equal(expected, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(source + "\n"), source));
@@ -818,10 +776,10 @@ public sealed partial class MirEffectsTest
     // (`Item`), which no solve reads. Mutant: A4's Item arm removed rejects X4-V again.
     [Theory]
     [InlineData(ItemThroughDefaultCopy, "")]
-    [InlineData(ItemThroughDefaultCopyEnvironment, "IncompatibleContractImplementation_Kd@23:5")]
-    [InlineData(ItemThroughDefaultCopyConsole, "IncompatibleContractImplementation_Kd@21:5")]
+    [InlineData(ItemThroughDefaultCopyEnvironment, "IncompatibleContractImplementation_Kd@20:5")]
+    [InlineData(ItemThroughDefaultCopyConsole, "IncompatibleContractImplementation_Kd@18:5")]
     [InlineData(ClosedItemThroughDefaultCopy, "")]
-    [InlineData(ClosedItemThroughDefaultCopyConsole, "IncompatibleContractImplementation_Kd@18:5")]
+    [InlineData(ClosedItemThroughDefaultCopyConsole, "IncompatibleContractImplementation_Kd@16:5")]
     public void ARequirementItemOnASelfThatIsNotAbstractRunsItsWitness(string source, string expected)
         => Assert.Equal(expected, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(source + "\n"), source));
 
@@ -831,5 +789,5 @@ public sealed partial class MirEffectsTest
     // `EffectPremises(null)` fails it).
     [Fact]
     public void AFormationPastTheHeightIsTheCollectorsRecordAlone()
-        => Assert.Equal("TypeHeightLimit_Kd@54:21", TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(HeightFromStartup + "\n"), HeightFromStartup));
+        => Assert.Equal("TypeHeightLimit_Kd@53:21", TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(HeightFromStartup + "\n"), HeightFromStartup));
 }

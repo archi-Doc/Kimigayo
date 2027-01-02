@@ -21,7 +21,7 @@ public partial class OriginRelationDiagnosticTest
 
     private const string NestedInner = "    func inner(p: Option<ref{r}/ref{q}/i32>, x: ref{q}/i32) -> ref{r}/i32 => x\n";
 
-    private const string GenericLayer = "func f<E>(x: E, y: ref{origin c}/E, z: uniq/ref{c}/i32) -> () => ()\n";
+    private const string GenericLayer = "func f<E> {origin c} (x: E, y: ref{c}/E, z: uniq/ref{c}/i32) -> () => ()\n";
 
     private const string LayerBox = "struct Box<T>\n    public let item: T\n    public init(item: T) => self.item = item@move\n";
 
@@ -47,13 +47,13 @@ public partial class OriginRelationDiagnosticTest
     private const string TypedOwn = "func h(q: ref/i32, r: ref/i32, x: Option<ref{r}/ref{q}/i32>) -> ref{r}/i32\n    return q\n" +
         "func k(a: ref/i32, b: ref/i32) -> ref{b}/i32\n";
 
-    private const string ImpliedStore = "func put2(slot: uniq/ref{origin a}/i32, v: ref{origin b}/i32, w: Option<ref{a}/ref{b}/i32>)\n    slot@follow = v\n";
+    private const string ImpliedStore = "func put2 {origin a, origin b} (slot: uniq/ref{a}/i32, v: ref{b}/i32, w: Option<ref{a}/ref{b}/i32>)\n    slot@follow = v\n";
 
-    private const string ImpliedCheck = "func chk(w: Option<ref{origin a}/ref{origin b}/i32>, s: uniq/ref{a}/i32, v: ref{b}/i32) -> i32\n    return 0\n";
+    private const string ImpliedCheck = "func chk {origin a, origin b} (w: Option<ref{a}/ref{b}/i32>, s: uniq/ref{a}/i32, v: ref{b}/i32) -> i32\n    return 0\n";
 
-    private const string ShortBody = "func bad(p: uniq/ref{origin q}/i32) -> i32\n    let short = 2\n    let sr = short@ref\n";
+    private const string ShortBody = "func bad(p: uniq/ref/i32) -> i32\n    let short = 2\n    let sr = short@ref\n";
 
-    private const string LongBody = "func bad(p: uniq/ref{origin q}/i32, v: ref{q}/i32) -> i32\n";
+    private const string LongBody = "func bad {origin q} (p: uniq/ref{q}/i32, v: ref{q}/i32) -> i32\n";
 
     private const string ClauseStruct = "struct T {origin a}\n    a outlives static\n    public let x: ref{a}/i32\n    public init(x: ref{a}/i32) => self.x = x\n\n";
 
@@ -74,10 +74,10 @@ public partial class OriginRelationDiagnosticTest
     // neither assumes it nor owes it at the nested declaration. A generic layer (g1, g2, g4) errs at `q` as dev does. Each valid twin
     // states the relation; nn1x's moves the obligation to the caller, whose `short` then ends while `slot` borrows it.
     [Theory]
-    [InlineData("g1", GenericLayer + "func g(q: ref{origin t}/ref{origin s}/i32, w: uniq/ref{t}/i32) -> ()\n    let m: i32 = 5\n    f(m@ref, q, w)\n", "UnsatisfiedOriginRelation_Kd q", "requires the borrow m@ref outlives t, which is false")]
-    [InlineData("g2", LayerBox + "func f<E>(x: E, y: ref{origin c}/Box<E>, z: uniq/ref{c}/i32) -> () => ()\nfunc g(q: ref{origin t}/Box<ref{origin s}/i32>, w: uniq/ref{t}/i32) -> ()\n    let m: i32 = 5\n    f(m@ref, q, w)\n", "UnsatisfiedOriginRelation_Kd q", "requires the borrow m@ref outlives t, which is false")]
-    [InlineData("g4", GenericLayer + "func g(v: ref/i32, q: ref{origin t}/ref{origin s}/i32, w: uniq/ref{t}/i32) -> ()\n    f(v, q, w)\n", "UnprovenOriginRelation_Kd q", "requires v outlives t, which is not proven")]
-    [InlineData("g1ok", GenericLayer + "func g(v: ref{origin s}/i32, q: ref{origin t}/ref{s}/i32, w: uniq/ref{t}/i32) -> ()\n    f(v, q, w)\n", "", null)]
+    [InlineData("g1", GenericLayer + "func g {origin t} (q: ref{t}/ref/i32, w: uniq/ref{t}/i32) -> ()\n    let m: i32 = 5\n    f(m@ref, q, w)\n", "UnsatisfiedOriginRelation_Kd q", "requires the borrow m@ref outlives t, which is false")]
+    [InlineData("g2", LayerBox + "func f<E> {origin c} (x: E, y: ref{c}/Box<E>, z: uniq/ref{c}/i32) -> () => ()\nfunc g {origin t} (q: ref{t}/Box<ref/i32>, w: uniq/ref{t}/i32) -> ()\n    let m: i32 = 5\n    f(m@ref, q, w)\n", "UnsatisfiedOriginRelation_Kd q", "requires the borrow m@ref outlives t, which is false")]
+    [InlineData("g4", GenericLayer + "func g {origin t} (v: ref/i32, q: ref{t}/ref/i32, w: uniq/ref{t}/i32) -> ()\n    f(v, q, w)\n", "UnprovenOriginRelation_Kd q", "requires v outlives t, which is not proven")]
+    [InlineData("g1ok", GenericLayer + "func g {origin s, origin t} (v: ref{s}/i32, q: ref{t}/ref{s}/i32, w: uniq/ref{t}/i32) -> ()\n    f(v, q, w)\n", "", null)]
     [InlineData("nn1", NestedHead + NestedInner + "    return inner(Option.None, q)\n", "UnprovenOriginRelation_Kd Option.None", null)]
     [InlineData("nn1b", NestedHead + NestedInner + "    return inner(.None, q)\n", "UnprovenOriginRelation_Kd .None", null)]
     [InlineData("nn1ok", NestedHead + "    q outlives r\n" + NestedInner + "    return inner(Option.None, q)\n", "", null)]
@@ -172,13 +172,13 @@ public partial class OriginRelationDiagnosticTest
         => AssertRecords(form, body, records, null);
 
     // SPEC 15.3.7 "Compatibility", 15.4.4, 15.6.1: in a whole-contract comparison an Origin that the implementation quantifies is solved (t4-short, the text's example:
-    // p for each), and so is a local's own on the required side, which its annotation declares (t4-long; t4-two: two of them), never judged from premises. One
+    // p for each), and so is a region of the body on the required side (t4-long; t4-two: two of them), never judged from premises. One
     // that the required side quantifies is rigid (each-long, each-two), and fixed Origins are compared (t4-fixed: q outlives p is not proven).
     [Theory]
     [InlineData("guard", "t4-short", "func use(p: ref/i32) -> i32\n    let h = func [] (o: Option<ref/i32>) -> i32 => 0\n    let k: (Option<ref{p}/i32>) -> i32 = h@move\n    return 0\n", "")]
-    [InlineData("guard", "t4-long", "func use(p: ref/i32) -> i32\n    let f = func [] (o: Option<ref{p}/i32>) -> i32 => 0\n    let g: (Option<ref{origin k}/i32>) -> i32 = f@move\n    return 0\n", "")]
+    [InlineData("guard", "t4-long", "func use(p: ref/i32) -> i32\n    let f = func [] (o: Option<ref{p}/i32>) -> i32 => 0\n    var kSlot: Option<Ink{origin k}> = .None\n    let g: (Option<ref{k}/i32>) -> i32 = f@move\n    return 0\n" + LocalOriginClauseTest.InkType, "")]
     [InlineData("guard", "each-long", "func use(p: ref/i32) -> i32\n    let f = func [] (o: Option<ref{p}/i32>) -> i32 => 0\n    let g: (Option<ref/i32>) -> i32 = f@move\n    return 0\n", "UnprovenOriginContract_Kd: let g: (Option<ref/i32>) -> i32 = f@move")]
-    [InlineData("guard", "t4-two", "func use(p: ref/i32, q: ref/i32) -> i32\n    let f = func [] (o: Option<ref{p}/i32>, r: Option<ref{q}/i32>) -> i32 => 0\n    let g: (Option<ref{origin k}/i32>, Option<ref{origin j}/i32>) -> i32 = f@move\n    return 0\n", "")]
+    [InlineData("guard", "t4-two", "func use(p: ref/i32, q: ref/i32) -> i32\n    let f = func [] (o: Option<ref{p}/i32>, r: Option<ref{q}/i32>) -> i32 => 0\n    var kSlot: Option<Ink{origin k}> = .None\n    var jSlot: Option<Ink{origin j}> = .None\n    let g: (Option<ref{k}/i32>, Option<ref{j}/i32>) -> i32 = f@move\n    return 0\n" + LocalOriginClauseTest.InkType, "")]
     [InlineData("guard", "each-two", "func use(p: ref/i32, q: ref/i32) -> i32\n    let f = func [] (o: Option<ref{p}/i32>, r: Option<ref{q}/i32>) -> i32 => 0\n    let g: (Option<ref/i32>, Option<ref/i32>) -> i32 = f@move\n    return 0\n", "UnprovenOriginContract_Kd: let g: (Option<ref/i32>, Option<ref/i32>) -> i32 = f@move")]
     [InlineData("guard", "t4-fixed", "func use(p: ref/i32, q: ref/i32) -> i32\n    let s: (Option<ref{q}/i32>) -> i32 = func [] (o: Option<ref{p}/i32>) -> i32 => 0\n    return 0\n", "UnprovenOriginContract_Kd: let s: (Option<ref{q}/i32>) -> i32 = func [] (o: Option<ref{p}/i32>) -> i32 => 0")]
     public void AnOriginOfEitherSideIsSolvedInAContractComparison(string unit, string form, string program, string records)

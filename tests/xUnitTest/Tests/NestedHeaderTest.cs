@@ -30,9 +30,9 @@ public class NestedHeaderTest
     [InlineData("func f(p: ref/i32, g: (p: ref/i32, q: ref/i32) -> ref{p}/i32) => ()")]
     [InlineData("func f {origin a} (x: ref{a}/i32, y: ref{a}/i32, g: (a: ref/i32, q: ref/i32) -> ref{a}/i32) => ()")]
     [InlineData("alias Step = {origin a} (ref{a}/i32, ref{a}/i32) -> ref{a}/i32\nfunc f(g: Array<Step>, h: Option<(p: ref/i32, q: ref/i32) -> ref{q}/i32>, i: ref/({origin a} (ref{a}/i32, ref{a}/i32) -> i32)) => ()")]
-    [InlineData("func f<F>(g: F, n: ref/i32) -> ref{n}/i32\n    F is {origin a} (ref{a}/i32, ref{a}/i32) -> ref{a}/i32\n    return g(n, n)")]
+    [InlineData("func f<F is {origin a} (ref{a}/i32, ref{a}/i32) -> ref{a}/i32>(g: F, n: ref/i32) -> ref{n}/i32\n    return g(n, n)")]
     [InlineData("contract C\n    associate Fn\nstruct S\n    Self is C\n    associate C.Fn is {origin b} (ref{b}/i32, ref{b}/i32) -> ref{b}/i32\nstruct R\n    Self is C\n    associate C.Fn is (x: ref/i32, y: ref/i32) -> ref{y}/i32")]
-    [InlineData("func f<F>(g: ref/F, n: ref/i32, m: ref/i32) -> ref{n}/i32\n    F is Callable<(x: ref/i32, y: ref/i32) -> ref{x}/i32>\n    return g(n, m)")]
+    [InlineData("func f<F is Callable<(x: ref/i32, y: ref/i32) -> ref{x}/i32>>(g: ref/F, n: ref/i32, m: ref/i32) -> ref{n}/i32\n    return g(n, m)")]
     [InlineData("func f(n: ref/i32) -> i32\n    let g = func [] {origin a} (p: ref{a}/i32, q: ref{a}/i32) -> i32\n        let z: ref{a}/i32 = q\n        let w = func [] (u: ref{a}/i32) -> i32 => u@follow\n        return w(z)\n    return g(n, n)")]
     [InlineData("func f(n: ref/i32) -> i32\n    let g = func {origin a} (p: ref{a}/i32, q: ref{a}/i32) -> ref{a}/i32 => if n@follow > 0 => p else => q\n    return g(n, n)@follow")]
     public void AHeaderAndNamesStandWhereASignatureDoes(string source) => Assert.Equal(string.Empty, Records(source));
@@ -56,7 +56,7 @@ public class NestedHeaderTest
     [InlineData("func f(g: (p: i32, q: ref{p}/i32) -> ()) => ()", "InvalidOriginBinding_Kd 1:27 p")]
     [InlineData("func f(x: ref/i32)\n    let g = func [] {origin a} (p: ref{a}/i32, q: ref{a}/i32) -> i32\n        func h(z: ref{a}/i32) -> i32 => 0\n        return h(p)", "InvalidOriginBinding_Kd 3:23 a, ")]
     [InlineData("func f(a: i32, g: {origin a, origin b} () -> (Option<ref{a}/i32>, Option<ref{b}/i32>)) => ()\nfunc h(g: {origin c} () -> (Option<ref{c}/i32>, Option<ref{c}/i32>)) => f(1, g@move)", "DuplicateBinding_Kd 1:27 a" + Names)]
-    [InlineData("func mk() -> (Option<ref{origin s}/i32>, Option<ref{s}/i32>) => (.None, .None)\nfunc f(a: i32, k: ref/i32)\n    let g: () -> (Option<ref{k}/i32>, Option<ref{origin a}/i32>) = mk", "DuplicateBinding_Kd 3:57 a" + Names)]
+    [InlineData("func mk {origin s} () -> (Option<ref{s}/i32>, Option<ref{s}/i32>) => (.None, .None)\nfunc f(a: i32, k: ref/i32)\n    let g: {origin a} () -> (Option<ref{a}/i32>, Option<ref{a}/i32>) = mk", "DuplicateBinding_Kd 3:20 a" + Names)]
     [InlineData("func f(g: (x: i32, y: i32) -> i32) -> i32 => g(x: 1, y: 2)", "NoApplicableOverload_Kd 1:46 g(x: 1, y: 2)")]
     public void ANameIsOneAndEndsWithItsSignature(string source, string records) => Assert.Equal(records, Records(source));
 
@@ -76,7 +76,7 @@ public class NestedHeaderTest
     [InlineData(View + "func f(g: {origin a} (x: ref/View{a}) -> ref{a}/i32) => ()", "4:19 the Name x says this Origin: {x.s}", View + "func f(g: (x: ref/View) -> ref{x.s}/i32) => ()")]
     [InlineData("func f(g: {origin a} (ref/Array<ref{a}/i32>) -> i32) => ()", "1:19 an omitted Origin is new for each call too", "func f(g: (ref/Array<ref/i32>) -> i32) => ()")]
     [InlineData("func f(g: {origin a} (i32) -> i32) => ()", "1:19 a stands in no input and not in the result", null)]
-    [InlineData("func f<F>(g: F)\n    F is Callable<{origin a} (x: ref{a}/i32) -> ref{a}/i32>", "2:27 the Name x says this Origin: {x}", "func f<F>(g: F)\n    F is Callable<(x: ref/i32) -> ref{x}/i32>")]
+    [InlineData("func f<F is Callable<{origin a} (x: ref{a}/i32) -> ref{a}/i32>>(g: F) => ()", "1:30 the Name x says this Origin: {x}", "func f<F is Callable<(x: ref/i32) -> ref{x}/i32>>(g: F) => ()")]
     [InlineData("func f()\n    let g = func [] {origin a} (x: ref{a}/i32) -> ref{a}/i32 => x", "2:29 the Name x says this Origin: {x}", "func f()\n    let g = func [] (x: ref/i32) -> ref{x}/i32 => x")]
     [InlineData("func f()\n    let g = func [] {origin a} (x: ref/Array<ref{a}/i32>) -> isize => x.length", "2:29 an omitted Origin is new for each call too", "func f()\n    let g = func [] (x: ref/Array<ref/i32>) -> isize => x.length")]
     public void ANameThatTheSignatureDoesNotNeedIsAnError(string source, string record, string? text)
@@ -130,7 +130,7 @@ public class NestedHeaderTest
     [InlineData("func f()\n    let g: %S = %F")]
     [InlineData("func run(g: %S) => ()\nfunc f() => run(%F)")]
     [InlineData("func run(g: %S) => ()\nfunc run(g: (i32) -> i32) => ()\nfunc f() => run(%F)")]
-    [InlineData("func run<F>(g: F)\n    F is Callable<%S>\n    let h = g@move\nfunc f() => run(%F)")]
+    [InlineData("func run<F is Callable<%S>>(g: F)\n    let h = g@move\nfunc f() => run(%F)")]
     [InlineData("func run(g: %S = %F) => ()")]
     [InlineData("func run(g: (i32) -> (%S)) => ()\nfunc f() => run(func [] (i: i32) => %F)")]
     [InlineData("func f() -> (%S) => %F")]

@@ -65,7 +65,7 @@ public class BindingBenchmark
             }
             else if (this.Scenario == "Origins")
             {
-                source.Append("func function").Append(i).Append("(x: View<i32>{a: origin a, b: origin b}, y: ref{b}/ref{a}/i32)\n    a outlives b\n    ()\n");
+                source.Append("func function").Append(i).Append(" {origin a, origin b} (x: View<i32>{a: a, b: b}, y: ref{b}/ref{a}/i32)\n    a outlives b\n    ()\n");
             }
             else if (this.Scenario == "Capabilities")
             {

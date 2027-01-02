@@ -11,8 +11,7 @@ namespace XunitTest;
 public class FunctionTypeConstraintBindingTest
 {
     private const string NestedCalledTwice = """
-        struct Box<T>
-            T is Owned
+        struct Box<T is Owned>
             public init() => ()
         func outer() -> i32
             func inner(b: ref/Box<i32>) -> i32 => 1
@@ -29,11 +28,9 @@ public class FunctionTypeConstraintBindingTest
             Self is C
             public init() => ()
             public func m(self: ref/Self) -> i32 => 1
-        struct Box<T>
-            T is C
+        struct Box<T is C>
             public init() => ()
-        func outer<T>(t: ref/T) -> i32
-            T is C
+        func outer<T is C>(t: ref/T) -> i32
             func inner(b: ref/Box<S>) -> i32 => 1
             let b = Box<S>.init()
             return inner(b@ref) + inner(b@ref) + t.m()
@@ -62,7 +59,7 @@ public class FunctionTypeConstraintBindingTest
     [InlineData("[2 of (i32) -> bool]", "not Copy", true)]
     public void FunctionTypesRetainCapabilitiesAndIdentity(string type, string requirement, bool valid)
     {
-        var c = MinimalEmissionTest.Analyze("public struct Target<T>\n    T is " + requirement + "\nfunc use(value: Target<" + type + ">) => ()");
+        var c = MinimalEmissionTest.Analyze("public struct Target<T is " + requirement + ">\nfunc use(value: Target<" + type + ">) => ()");
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.Equal(valid, c.Binding.Result.IsComplete);
         Assert.Equal(BindingState.Resolved, c.Kotonoha.RootKoto.NestedContainers.Single().StateOf());
@@ -88,7 +85,7 @@ public class FunctionTypeConstraintBindingTest
     [InlineData("contract")]
     public void EveryTypeDeclarationRegionParsesFunctionRequirements(string kind)
     {
-        var c = MinimalEmissionTest.Analyze("public " + kind + " Target<T>\n    T is (i32) -> bool" + (kind == "enum" ? "\n    A" : string.Empty));
+        var c = MinimalEmissionTest.Analyze("public " + kind + " Target<T is (i32) -> bool>" + (kind == "enum" ? "\n    A" : string.Empty));
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
@@ -98,7 +95,7 @@ public class FunctionTypeConstraintBindingTest
     [InlineData("i32", false)]
     public void FunctionInputRequirementsAreDischargedAtCalls(string result, bool valid)
     {
-        var c = MinimalEmissionTest.Analyze("group Consumer\n    func take<T>()\n        T is (i32) -> bool\n        ()\n    func call() => take<(i32) -> " + result + ">()");
+        var c = MinimalEmissionTest.Analyze("group Consumer\n    func take<T is (i32) -> bool>()\n        ()\n    func call() => take<(i32) -> " + result + ">()");
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.Equal(valid, c.Binding.Result.IsComplete);
         var call = c.Kotonoha.RootKoto.NestedContainers.Single().Members.OfType<FunctionKoto>().Single(x => x.Name == "call");
@@ -111,7 +108,7 @@ public class FunctionTypeConstraintBindingTest
     [InlineData("(Hidden) -> i32 or Owned")]
     public void FunctionConditionTypesRetainNestedApiDomains(string requirement)
     {
-        var c = MinimalEmissionTest.Analyze("internal struct Hidden\npublic struct Target<T>\n    T is " + requirement);
+        var c = MinimalEmissionTest.Analyze("internal struct Hidden\npublic struct Target<T is " + requirement + ">");
         Assert.Empty(TestDiagnostics.Of(c, "Hello.kimi"));
         Assert.False(c.Binding.Result.IsComplete);
         Assert.Contains(c.Binding.Issues, x => x.Node.FailureOf() == BindingRequirement.Access);
@@ -121,7 +118,7 @@ public class FunctionTypeConstraintBindingTest
     [Fact]
     public void WarmFunctionConditionChecksAllocateNothing()
     {
-        var c = MinimalEmissionTest.Analyze("public struct Target<T>\n    T is (i32) -> bool and Owned\nfunc use(value: Target<(i32) -> bool>) => ()");
+        var c = MinimalEmissionTest.Analyze("public struct Target<T is (i32) -> bool and Owned>\nfunc use(value: Target<(i32) -> bool>) => ()");
         Assert.True(c.Bind().IsComplete);
         Assert.Equal(0, AllocationMeasurement.Measure(() =>
         {

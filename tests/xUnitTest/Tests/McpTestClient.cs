@@ -17,7 +17,7 @@ internal sealed class McpTestClient : IAsyncDisposable
     /// <summary>The <c>_meta</c> of a request of the newer revision.</summary>
     public const string Meta = "\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}";
 
-    private static readonly Dictionary<string, JsonSchema> Schemas = new() { ["try"] = new(Resource("output")), ["apply"] = new(Resource("output", "apply")) };
+    private static readonly Dictionary<string, JsonSchema> Schemas = new() { ["try"] = new(Resource("output")), ["look"] = new(TryTool.Schema("output", "look")), ["apply"] = new(Resource("output", "apply")) };
 
     private readonly Pipe input = new();
     private readonly Pipe output = new();
@@ -37,11 +37,12 @@ internal sealed class McpTestClient : IAsyncDisposable
     /// <summary>Initializes a new instance of the <see cref="McpTestClient"/> class with answers of the test's own.</summary>
     /// <param name="answer">Answers a request.</param>
     /// <param name="older">Whether its requests name no revision.</param>
-    public McpTestClient(Func<McpRequest, (string Json, Action? Sent)> answer, bool older = false)
+    /// <param name="beside">Gives the late answers.</param>
+    public McpTestClient(Func<McpRequest, (string Json, Action? Sent)> answer, bool older = false, Func<McpRequest, LateAnswer?>? beside = null)
     {
         this.older = older;
         this.lines = new(this.output.Reader.AsStream());
-        this.Server = new McpServer(this.output.Writer.AsStream(), Begin).Run(this.input.Reader.AsStream(), this.stop.Token);
+        this.Server = new McpServer(this.output.Writer.AsStream(), Begin, beside).Run(this.input.Reader.AsStream(), this.stop.Token);
 
         (string Json, Action? Sent) Begin(McpRequest request)
         {
@@ -130,6 +131,17 @@ internal sealed class McpTestClient : IAsyncDisposable
 
     public string Try(object? arguments = null) => this.Request("tools/call", $"\"name\":\"try\",\"arguments\":{JsonSerializer.Serialize(arguments ?? new { })}");
 
+    public string Look(object? arguments = null) => this.Request("tools/call", $"\"name\":\"look\",\"arguments\":{JsonSerializer.Serialize(arguments ?? new { })}");
+
+    /// <summary>Calls <c>look</c>.</summary>
+    /// <param name="arguments">The arguments.</param>
+    /// <returns>Both forms of the answer.</returns>
+    public async Task<(JsonElement Json, string Text)> LookAsync(object? arguments = null)
+    {
+        await this.SendAsync(this.Look(arguments));
+        return Read(await this.ReceiveAsync(), "look");
+    }
+
     public async Task<JsonElement> AskAsync(string method, string members = "")
     {
         await this.SendAsync(this.Request(method, members));
@@ -207,6 +219,19 @@ internal sealed class McpTestClient : IAsyncDisposable
 
                     break;
 
+                case JsonValueKind.Number when value.GetInt32() == 0 && name == "count" && json.TryGetProperty("checked", out _):
+                    Assert.Matches("\\b(no|none|empty)\\b", text);
+                    break;
+                case JsonValueKind.Number when value.GetInt32() == 0 && name is "declarations" or "unread":
+                    Contains(name == "unread" ? ": a syntax error" : ": no declarations");
+                    break;
+                case JsonValueKind.String when name is "comment" or "signature" or "clauses" or "attributes" or "items":
+                    Assert.All(value.GetString()!.Split('\n'), x => Contains(x.TrimEnd())); // Each line on one of its own.
+                    break;
+                case JsonValueKind.String when name == "quote":
+                    Contains("the lines of the quotation in ");
+                    break;
+
                 // What the text says in its form alone: a kind of value, the mark of an elision, whose text has "…", and columns, as carets.
                 case var _ when name is "kind" or "elided" or "start" or "length" or "from" or "first" or "what" or "known":
                     break;
@@ -237,6 +262,17 @@ internal sealed class McpTestClient : IAsyncDisposable
                         ("failure", "UnsupportedCapability") => "unsupported capability",
                         ("failure", var x) => x switch { "InvalidRequest" => "invalid request (", "NoLongerKept" => "no longer kept", "PlaceNotDecided" => "place not decided", "Conflict" => "conflict", "InvalidChangeSet" => "invalid edits", _ => "too large" },
                         ("severity", var x) => x.ToLowerInvariant(),
+                        ("checked", _) => "NOT CHECKED: ",
+                        ("sourcesNotKnown", var x) => x == "ProjectNotLoaded" ? "the project does not load in this state" : "the configuration of the project is refused in this state",
+                        ("excludedNotKnown", _) => "What #if and #switch exclude is not known for this target",
+                        ("detail", var x) => x switch { "minimal" => "Comments are not shown.", "full" when !json.TryGetProperty("name", out _) => "Every level is listed.", _ => string.Empty },
+                        ("forTests", _) => ", for tests alone",
+                        ("unusable", _) => "Only the code of its module can use it.",
+                        ("syntaxErrors", _) => " has syntax errors, so a declaration may be missing",
+                        ("unread", var x) => x == "NotUtf8" ? ": not read: it is no UTF-8 text" : ": not read: it could not be read",
+                        ("noInit", _) => ", without a written init: it may have an implicit one",
+                        ("guessed", _) => "; its header has a syntax error, so what is shown of it is a guess",
+                        ("inError", _) => "an error, which try shows",
                         (_, var x) => x.Replace("\r", "\\r", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal).Replace("\t", "\\t", StringComparison.Ordinal),
                     });
                     break;

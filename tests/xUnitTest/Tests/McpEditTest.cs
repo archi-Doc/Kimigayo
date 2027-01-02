@@ -172,9 +172,9 @@ public sealed partial class McpEditTest : IDisposable
     public void EachReasonHasItsKindAndItsSentence()
     {
         var failures = Array.ConvertAll(Enum.GetValues<EditReason>(), x => FailedEdit.Create(new(1, x, SourceIdentity.FromPath(this.At("App/main.kimi")), 2) { Name = "G.one", Search = new(1, []), Parts = [] }, SourceIdentity.FromPath(this.At("App/App.kimiproj")), "0123456789ab", null));
-        Assert.Equal(["NoPlace", "SeveralPlaces", "NoDeclaration", "SeveralDeclarations", "StartShared", "EndUnsure", "PartGuessed", "PartNotThere"], failures.Where(static x => x.Failure == TryFailureKind.PlaceNotDecided).Select(static x => x.Reason.ToString()));
+        Assert.Equal(["NoPlace", "SeveralPlaces", "NoDeclaration", "SeveralDeclarations", "GivenByTheLanguage", "ModuleNotRead", "StartShared", "EndUnsure", "PartGuessed", "PartNotThere"], failures.Where(static x => x.Failure == TryFailureKind.PlaceNotDecided).Select(static x => x.Reason.ToString()));
         Assert.Equal(["AlreadyThere", "NotThere", "AnotherState", "NotRead"], failures.Where(static x => x.Failure == TryFailureKind.Conflict).Select(static x => x.Reason.ToString()));
-        Assert.All(failures.Skip(12), static x => Assert.Equal(TryFailureKind.InvalidChangeSet, x.Failure));
+        Assert.All(failures.Skip(14), static x => Assert.Equal(TryFailureKind.InvalidChangeSet, x.Failure));
         Assert.Equal(failures.Length, failures.Select(static x => x.Message).Distinct().Count());
     }
 

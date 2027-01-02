@@ -16,16 +16,16 @@ public class ResultOnlyOriginTest
 {
     private const string Main = "public func main() => ()\n";
 
-    private const string None = "func none() -> Option<ref{origin s}/i32> => .None\n";
+    private const string None = "func none {origin s} () -> Option<ref{s}/i32> => .None\n";
 
     // v7/s4: the call was the fact-less UnprovenConstraint_Kd at the call.
     [Theory]
-    [InlineData("func constant() -> ref{origin s}/i32 => $abort(\"never\")\nfunc f() -> i32\n    let k = constant()\n    return k@follow\n")]
-    [InlineData("func constant() -> ref{origin s}/i32 => $abort(\"never\")\nfunc f() -> i32\n    let k = constant()\n    let x: i32 = 1\n    let j = constant()\n    return k@follow + j@follow + x\n")]
+    [InlineData("func constant {origin s} () -> ref{s}/i32 => $abort(\"never\")\nfunc f() -> i32\n    let k = constant()\n    return k@follow\n")]
+    [InlineData("func constant {origin s} () -> ref{s}/i32 => $abort(\"never\")\nfunc f() -> i32\n    let k = constant()\n    let x: i32 = 1\n    let j = constant()\n    return k@follow + j@follow + x\n")]
     [InlineData(None + "func f() -> i32\n    var k = none()\n    k = none()\n    return 1\n")]
-    [InlineData("func make<T>() -> Option<ref{origin s}/T> => .None\nfunc f() -> i32\n    let g = make<i32>()\n    return 1\n")]
-    [InlineData(None + "func keep(o: Option<ref{origin x}/i32>) -> Option<ref{x}/i32> => o@move\nfunc f() -> i32\n    let w = keep(none())\n    return 1\n")]
-    [InlineData(None + "group G\n    public func make() -> Option<ref{origin s}/i32> => .None\nfunc f() -> i32\n    let m = G.make()\n    return 1\n")]
+    [InlineData("func make<T> {origin s} () -> Option<ref{s}/T> => .None\nfunc f() -> i32\n    let g = make<i32>()\n    return 1\n")]
+    [InlineData(None + "func keep {origin x} (o: Option<ref{x}/i32>) -> Option<ref{x}/i32> => o@move\nfunc f() -> i32\n    let w = keep(none())\n    return 1\n")]
+    [InlineData(None + "group G\n    public func make {origin s} () -> Option<ref{s}/i32> => .None\nfunc f() -> i32\n    let m = G.make()\n    return 1\n")]
     public void AResultOnlyOriginIsALocalRegionOfTheCall(string body)
     {
         var check = DiagnosticCorpus.Check(body + Main);
@@ -52,11 +52,11 @@ public class ResultOnlyOriginTest
     [Fact]
     public void AnExpectedResultFixesTheResultOnlyOrigin()
     {
-        var program = None + "func keep(o: Option<ref{origin x}/i32>) -> Option<ref{x}/i32> => o@move\nfunc fixedResult(x: ref/i32) -> Option<ref{x}/i32> => none()\nfunc staticResult() -> Option<ref{static}/i32> => none()\n" +
+        var program = None + "func keep {origin x} (o: Option<ref{x}/i32>) -> Option<ref{x}/i32> => o@move\nfunc fixedResult(x: ref/i32) -> Option<ref{x}/i32> => none()\nfunc staticResult() -> Option<ref{static}/i32> => none()\n" +
             "var k = none()\nk = none()\nlet w = keep(none())\nlet a: i32 = 4\nlet f = fixedResult(a@ref)\nlet s = staticResult()\nmatch k\n    .Some(let v) => $abort(\"k\")\n    .None => ()\nmatch w\n    .Some(let v) => $abort(\"w\")\n    .None => ()\nmatch f\n    .Some(let v) => $abort(\"f\")\n    .None => ()\nmatch s\n    .Some(let v) => $abort(\"s\")\n    .None => ()";
         ScalarEmissionTest.EmitFixture("ResultOnlyOriginLocalRegion", program, string.Empty);
 
-        var source = "func bounded(a: ref/i32) -> ref{origin s}/i32\n    a outlives s\n    return a\nfunc caller(p: ref/i32) -> ref{static}/i32 => bounded(p)\nfunc local(p: ref/i32) -> i32\n    let k = bounded(p)\n    return k@follow\n" + Main;
+        var source = "func bounded {origin s} (a: ref/i32) -> ref{s}/i32\n    a outlives s\n    return a\nfunc caller(p: ref/i32) -> ref{static}/i32 => bounded(p)\nfunc local(p: ref/i32) -> i32\n    let k = bounded(p)\n    return k@follow\n" + Main;
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.UnprovenOriginRelation_Kd), "bounded(p)", "requires p outlives static, which is not proven"), (error.Code, Text(source, error.Span), error.Label));
         Assert.Equal("fit", error.Reason![3].Value);
@@ -74,7 +74,7 @@ public class ResultOnlyOriginTest
     [Fact]
     public void WarmResultOnlyCallsAllocateNothing()
     {
-        var c = MinimalEmissionTest.Analyze(None + "func keep(o: Option<ref{origin x}/i32>) -> Option<ref{x}/i32> => o@move\nvar k = none()\nk = none()\nlet w = keep(none())\nmatch w\n    .Some(let v) => $abort(\"w\")\n    .None => ()");
+        var c = MinimalEmissionTest.Analyze(None + "func keep {origin x} (o: Option<ref{x}/i32>) -> Option<ref{x}/i32> => o@move\nvar k = none()\nk = none()\nlet w = keep(none())\nmatch w\n    .Some(let v) => $abort(\"w\")\n    .None => ()");
         var valid = true;
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete));
         Assert.True(c.Binding.CheckStartup(OutputKind.Application).IsComplete);

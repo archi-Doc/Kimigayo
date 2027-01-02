@@ -14,7 +14,7 @@ public class CallableEffectBoundTest
 {
     // The generic programs of LaterCallsOfACallableValueReachByPaths and ReplacingTheCallableChangesNoVerdict's second calls (the same, a
     // replaced and another Callable value), which AbstractCallReachTest also instantiates (L1).
-    internal const string TwiceByReference = "func twice<S,F>(source: uniq/S, next: ref/F) -> (S.Item, S.Item)\n    S is Source\n    F is Callable<(uniq/S) -> S.Item>\n" +
+    internal const string TwiceByReference = "func twice<S is Source,F is Callable<(uniq/S) -> S.Item>>(source: uniq/S, next: ref/F) -> (S.Item, S.Item)\n" +
         "    let first = next(source)\n    let second = next(source)\n    return (first@move, second@move)\n";
 
     internal const string SameCallable = "    let second = f(source)\n";
@@ -72,9 +72,9 @@ public class CallableEffectBoundTest
 
     // SPEC 8.11.4: the Reason names the cause and the Note the rule; `confined` appears at most once in one Constraint.
     [Theory]
-    [InlineData("Copy", "F is Copy", "effect confined", "single Callable", "separate clauses")]
-    [InlineData("Grouped", "F is (Callable<() -> i32>)", "effect confined", "single Callable", "separate clauses")]
-    [InlineData("Combined", "F is Callable<() -> i32> and Copy", "effect confined", "single Callable", "separate clauses")]
+    [InlineData("Copy", "F is Copy", "effect confined", "single Callable", "a Type slot's on the slot")]
+    [InlineData("Grouped", "F is (Callable<() -> i32>)", "effect confined", "single Callable", "a Type slot's on the slot")]
+    [InlineData("Combined", "F is Callable<() -> i32> and Copy", "effect confined", "single Callable", "a Type slot's on the slot")]
     [InlineData("Duplicate", "F is Callable<() -> i32>", "effect confined\n        effect confined", "already declares confined", "declares confined at most once")]
     public void InvalidDeclarationsExplainTheirCause(string name, string constraint, string bounds, string cause, string note)
     {
@@ -106,8 +106,9 @@ public class CallableEffectBoundTest
     [InlineData(false)]
     public void ForwardingUsesOnlyDeclaredPremises(bool bounded)
     {
-        var source = Apply + "func forward<G>(g: ref/G) -> i32\n    G is Callable<() -> i32>\n" +
-            (bounded ? "        effect confined\n" : string.Empty) + "    return apply(g)\npublic func main() => ()\nfunc entry() -> i32\n    let f = func [] () -> i32 => 8\n    return forward(f@ref)\n";
+        var (slot, clause) = bounded ? ("G", "    G is Callable<() -> i32>\n        effect confined\n") : ("G is Callable<() -> i32>", string.Empty);
+        var source = Apply + $"func forward<{slot}>(g: ref/G) -> i32\n{clause}" +
+            "    return apply(g)\npublic func main() => ()\nfunc entry() -> i32\n    let f = func [] () -> i32 => 8\n    return forward(f@ref)\n";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.Equal(bounded, c.Analysis.IsVerified);
@@ -218,7 +219,7 @@ public class CallableEffectBoundTest
     public void OnlyAnEqualOrStrongerReceiverPremiseCoversTheBound(string premise, string required, bool valid)
     {
         var source = $"func need<F>() -> ()\n    F is Callable<{required}, () -> i32>\n        effect confined\n    return\n" +
-            $"func forward<G>() -> ()\n    G is Callable<{required}, () -> i32>\n    G is Callable<{premise}, () -> i32>\n        effect confined\n    need<G>()\npublic func main() => ()\n";
+            $"func forward<G is Callable<{required}, () -> i32>>() -> ()\n    G is Callable<{premise}, () -> i32>\n        effect confined\n    need<G>()\npublic func main() => ()\n";
         var c = MinimalEmissionTest.Analyze(source);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.Equal(valid, c.Analysis.IsVerified);
@@ -229,8 +230,8 @@ public class CallableEffectBoundTest
     [InlineData(true)]
     public void ImplementationsCannotAddAnUndeclaredCallableBound(bool premise)
     {
-        var source = "contract Runner\n    func run<F>(self: ref/Self, callback: ref/F) -> i32\n        F is Callable<() -> i32>\n" +
-            (premise ? "            effect confined\n" : string.Empty) +
+        var (slot, clause) = premise ? ("F", "        F is Callable<() -> i32>\n            effect confined\n") : ("F is Callable<() -> i32>", string.Empty);
+        var source = $"contract Runner\n    func run<{slot}>(self: ref/Self, callback: ref/F) -> i32\n{clause}" +
             "struct Worker\n    Self is Runner\n    public func run<F>(self: ref/Self, callback: ref/F) -> i32\n        F is Callable<() -> i32>\n            effect confined\n        return callback()\npublic func main() => ()\n";
         var records = DiagnosticCorpus.Check(source).Diagnostics;
         if (premise)
@@ -281,20 +282,20 @@ public class CallableEffectBoundTest
     }
 
     // SPEC 8.11.4 (Z3-B1): a requirement's premise at Self = W keeps its clause in the witness scope; one written at W and one at Self are one
-    // proposition there with the union of their bounds, in either order; a premise written twice is one Statement. The first, third and
+    // proposition there with the union of their bounds, whichever has the bound; a premise written twice is one Statement. The first, third and
     // fifth rows are rejected on dev 8a90275af.
     [Theory]
-    [InlineData("        F is Callable<(ref/Self) -> i32>\n            effect confined\n", "")]
-    [InlineData("        F is Callable<(ref/Self) -> i32>\n", "IncompatibleContractImplementation_Kd: Self is Work")]
-    [InlineData("        F is Callable<(ref/Self) -> i32>\n            effect confined\n        F is Callable<(ref/W) -> i32>\n", "")]
-    [InlineData("        F is Callable<(ref/Self) -> i32>\n        F is Callable<(ref/W) -> i32>\n            effect confined\n", "")]
-    [InlineData("        F is Callable<(ref/Self) -> i32>\n            effect confined\n        F is Callable<(ref/Self) -> i32>\n", "")]
-    public void ARequirementsPremiseAtSelfKeepsItsBound(string premises, string records)
+    [InlineData("F", "        F is Callable<(ref/Self) -> i32>\n            effect confined\n", "")]
+    [InlineData("F is Callable<(ref/Self) -> i32>", "", "IncompatibleContractImplementation_Kd: Self is Work")]
+    [InlineData("F is Callable<(ref/W) -> i32>", "        F is Callable<(ref/Self) -> i32>\n            effect confined\n", "")]
+    [InlineData("F is Callable<(ref/Self) -> i32>", "        F is Callable<(ref/W) -> i32>\n            effect confined\n", "")]
+    [InlineData("F is Callable<(ref/Self) -> i32>", "        F is Callable<(ref/Self) -> i32>\n            effect confined\n", "")]
+    public void ARequirementsPremiseAtSelfKeepsItsBound(string slot, string clause, string records)
     {
-        var program = "contract Work\n    func run<F>(self: ref/Self, f: ref/F) -> i32\n" + premises + "        effect confined\nstruct W\n    Self is Work\n" +
+        var program = $"contract Work\n    func run<{slot}>(self: ref/Self, f: ref/F) -> i32\n{clause}" + "        effect confined\nstruct W\n    Self is Work\n" +
             "    public func run<F>(self: ref/Self, f: ref/F) -> i32\n        F is Callable<(ref/Self) -> i32>\n            effect confined\n        return f(self)\n" +
             "public func main() => ()\n";
-        CompilationTestHelper.AssertRecordsAtLines(premises, program, records);
+        CompilationTestHelper.AssertRecordsAtLines($"{slot}\n{clause}", program, records);
     }
 
     // SPEC 8.11.4, 23.1.2 (R7-E2 E2-5b, M1): a refinement's conformance checks its parent's requirement on the ancestor path and its own on
@@ -305,12 +306,12 @@ public class CallableEffectBoundTest
     [InlineData(true, "step")]
     public void EachRequirementAnImplementationAddsABoundToIsItsOwnRecord(bool premise, string requirements)
     {
-        const string Bounded = "        F is Callable<() -> i32>\n";
-        const string Confined = "            effect confined\n";
-        var source = "contract Runner\n    func run<F>(self: ref/Self, callback: ref/F) -> i32\n" + Bounded + (premise ? Confined : string.Empty) +
-            "contract Stepper: Runner\n    func step<F>(self: ref/Self, callback: ref/F) -> i32\n" + Bounded +
-            "struct Worker\n    Self is Stepper\n    public func run<F>(self: ref/Self, callback: ref/F) -> i32\n" + Bounded + Confined + "        return callback()\n" +
-            "    public func step<F>(self: ref/Self, callback: ref/F) -> i32\n" + Bounded + Confined + "        return callback()\npublic func main() => ()\n";
+        const string Confined = "        F is Callable<() -> i32>\n            effect confined\n";
+        var (slot, clause) = premise ? ("F", Confined) : ("F is Callable<() -> i32>", string.Empty);
+        var source = $"contract Runner\n    func run<{slot}>(self: ref/Self, callback: ref/F) -> i32\n{clause}" +
+            "contract Stepper: Runner\n    func step<F is Callable<() -> i32>>(self: ref/Self, callback: ref/F) -> i32\n" +
+            "struct Worker\n    Self is Stepper\n    public func run<F>(self: ref/Self, callback: ref/F) -> i32\n" + Confined + "        return callback()\n" +
+            "    public func step<F>(self: ref/Self, callback: ref/F) -> i32\n" + Confined + "        return callback()\npublic func main() => ()\n";
         var records = DiagnosticCorpus.Check(source).Diagnostics;
         Assert.All(records, static x => Assert.Equal("IncompatibleContractImplementation_Kd", x.Code));
         Assert.Equal(requirements, string.Join(", ", records.Select(static x => System.Text.RegularExpressions.Regex.Match(x.Label!, @"requirement (\w+)").Groups[1].Value)));
@@ -322,18 +323,18 @@ public class CallableEffectBoundTest
     // does not refute it (SPEC 10.8, PLAN G2824); the lone candidate is selected with the clause Unknown, unproven at the call (10.1), and g,
     // with no premise at that signature and bound, fails the bound at g (8.11.4), as with no premise on G.
     [Theory]
-    [InlineData("<C, G>(c: uniq/C, g: ref/G) -> i32\n        C is Mapper<i32>\n        G is Callable<(i32) -> i32>\n            effect confined\n        return c.map(g)\n", "clean")]
-    [InlineData("<C, G>(c: uniq/C, g: ref/G) -> i32\n        C is Mapper<i32>\n        G is Callable<(i32) -> i32>\n        return c.map(g)\n", "UnsatisfiedEffectBound_Kd@g")]
+    [InlineData("<C is Mapper<i32>, G>(c: uniq/C, g: ref/G) -> i32\n        G is Callable<(i32) -> i32>\n            effect confined\n        return c.map(g)\n", "clean")]
+    [InlineData("<C is Mapper<i32>, G is Callable<(i32) -> i32>>(c: uniq/C, g: ref/G) -> i32\n        return c.map(g)\n", "UnsatisfiedEffectBound_Kd@g")]
     [InlineData(
-        "<C, D, G>(c: uniq/C, d: uniq/D, g: ref/G) -> i32\n        C is Mapper<i32>\n        D is Mapper<bool>\n        G is Callable<(i32) -> i32>\n            effect confined\n        return d.map(g)\n",
+        "<C is Mapper<i32>, D is Mapper<bool>, G>(c: uniq/C, d: uniq/D, g: ref/G) -> i32\n        G is Callable<(i32) -> i32>\n            effect confined\n        return d.map(g)\n",
         "UnprovenConstraint_Kd@d.map(g) | UnsatisfiedEffectBound_Kd@g")]
     // Two references in scope: `c.map(g)`'s effect site reads C's, so G's bound at `(i32) -> i32` decides; D's would read `(bool) -> i32` and
     // swap the two verdicts.
     [InlineData(
-        "<C, D, G>(c: uniq/C, d: uniq/D, g: ref/G) -> i32\n        C is Mapper<i32>\n        D is Mapper<bool>\n        G is Callable<(i32) -> i32>\n            effect confined\n        G is Callable<(bool) -> i32>\n        return c.map(g)\n",
+        "<C is Mapper<i32>, D is Mapper<bool>, G is Callable<(bool) -> i32>>(c: uniq/C, d: uniq/D, g: ref/G) -> i32\n        G is Callable<(i32) -> i32>\n            effect confined\n        return c.map(g)\n",
         "clean")]
     [InlineData(
-        "<C, D, G>(c: uniq/C, d: uniq/D, g: ref/G) -> i32\n        C is Mapper<i32>\n        D is Mapper<bool>\n        G is Callable<(i32) -> i32>\n        G is Callable<(bool) -> i32>\n            effect confined\n        return c.map(g)\n",
+        "<C is Mapper<i32>, D is Mapper<bool>, G is Callable<(i32) -> i32>>(c: uniq/C, d: uniq/D, g: ref/G) -> i32\n        G is Callable<(bool) -> i32>\n            effect confined\n        return c.map(g)\n",
         "UnsatisfiedEffectBound_Kd@g")]
     public void ARequirementsCallableClauseReadsItsContractReference(string run, string records)
     {
@@ -349,7 +350,7 @@ public class CallableEffectBoundTest
     [InlineData("T", "clean")]
     [InlineData("B", "1*UnprovenConstraint_Kd 1*UnsatisfiedEffectBound_Kd")]
     public void ARequirementsCallableClauseTakesItsReferenceOnce(string input, string records)
-        => Assert.Equal(records, DiagnosticCorpus.RecordProfile("struct B\nstruct G<T>\n    public contract K<U>\n        func r<F>(self: ref/Self, f: ref/F, x: ref/T) -> i32\n            F is Callable<ref, (U) -> i32>\n                effect confined\n    public func go<X, F>(k: ref/X, f: ref/F, b: ref/B) -> i32\n        X is G<B>.K<T>\n        F is Callable<ref, (" + input + ") -> i32>\n            effect confined\n        return k.r(f, b)\n"));
+        => Assert.Equal(records, DiagnosticCorpus.RecordProfile("struct B\nstruct G<T>\n    public contract K<U>\n        func r<F>(self: ref/Self, f: ref/F, x: ref/T) -> i32\n            F is Callable<ref, (U) -> i32>\n                effect confined\n    public func go<X is G<B>.K<T>, F>(k: ref/X, f: ref/F, b: ref/B) -> i32\n        F is Callable<ref, (" + input + ") -> i32>\n            effect confined\n        return k.r(f, b)\n"));
 
     [Theory]
     [InlineData("contract C<F>\n    F is Callable<() -> i32>\n        effect confined\n")]
@@ -367,9 +368,9 @@ public class CallableEffectBoundTest
     [InlineData(true, true)]
     public void AnInvalidImplementationBoundAddsNoCompatibilityObligation(bool invalid, bool independent)
     {
-        const string Header = "contract Runner\n    func run<F>(self: ref/Self, callback: F) -> i32\n        F is Callable<owner, () -> i32>\n" +
-            "struct Worker\n    Self is Runner\n    public func run<F>(self: ref/Self, callback: F) -> i32\n        F is Callable<owner, () -> i32>\n";
-        var source = Header + (invalid ? "            effect Runner.run confined\n" : string.Empty) +
+        var (slot, clause) = invalid ? ("F", "        F is Callable<owner, () -> i32>\n            effect Runner.run confined\n") : ("F is Callable<owner, () -> i32>", string.Empty);
+        var source = "contract Runner\n    func run<F is Callable<owner, () -> i32>>(self: ref/Self, callback: F) -> i32\n" +
+            $"struct Worker\n    Self is Runner\n    public func run<{slot}>(self: ref/Self, callback: F) -> i32\n{clause}" +
             "        return callback@move()\npublic func main() => ()\n" + (independent ? "func broken() -> i32 => true\n" : string.Empty);
         var records = DiagnosticCorpus.Check(source).Diagnostics;
         Assert.Equal((invalid ? 1 : 0) + (independent ? 1 : 0), records.Length);
@@ -393,9 +394,9 @@ public class CallableEffectBoundTest
     [InlineData("apply", false)]
     public void GenericReferencesDischargeBoundsEvenWhenNeverCalled(string reference, bool bounded)
     {
-        var source = Apply + "func reference<G>() -> ()\n    G is Callable<() -> i32>\n" +
-            (bounded ? "        effect confined\n" : string.Empty) +
-            $"    G is Owned\n    let f: (ref/G) -> i32 = {reference}\npublic func main() => ()\n";
+        var (slot, clause) = bounded ? ("G is Owned", "    G is Callable<() -> i32>\n        effect confined\n") : ("G is Callable<() -> i32> and Owned", string.Empty);
+        var source = Apply + $"func reference<{slot}>() -> ()\n{clause}" +
+            $"    let f: (ref/G) -> i32 = {reference}\npublic func main() => ()\n";
         if (bounded)
         {
             Assert.Empty(DiagnosticCorpus.Check(source).Diagnostics);
@@ -415,10 +416,11 @@ public class CallableEffectBoundTest
     [InlineData("enum", false)]
     public void TypeFormationsRequireTheEnclosingPremise(string kind, bool bounded)
     {
+        var (slot, clause) = bounded ? ("G", "    G is Callable<() -> i32>\n        effect confined\n") : ("G is Callable<() -> i32>", string.Empty);
         var source = $"{kind} Holder<F>\n    F is Callable<() -> i32>\n        effect confined\n" +
             (kind == "enum" ? "    None\n" : string.Empty) +
-            "func use<G>(value: ref/Holder<G>) -> ()\n    G is Callable<() -> i32>\n" +
-            (bounded ? "        effect confined\n" : string.Empty) + "    return\npublic func main() => ()\n";
+            $"func use<{slot}>(value: ref/Holder<G>) -> ()\n{clause}" +
+            "    return\npublic func main() => ()\n";
         var records = DiagnosticCorpus.Check(source).Diagnostics;
         if (bounded)
         {
@@ -437,7 +439,7 @@ public class CallableEffectBoundTest
     public void SummariesComposeCallbacksThroughActualArguments(string expression, bool valid)
     {
         var source = "contract Work\n    func run(self: ref/Self) -> i32\n        effect confined\n" +
-            "group Helpers\n    public func invoke<F>(f: ref/F) -> i32\n        F is Callable<() -> i32>\n        return f()\n" +
+            "group Helpers\n    public func invoke<F is Callable<() -> i32>>(f: ref/F) -> i32\n        return f()\n" +
             "    public func noisy() -> i32\n        Console.writeLine(\"noisy\")\n        return 0\n" +
             $"struct Worker\n    Self is Work\n    public func run(self: ref/Self) -> i32 => Helpers.invoke(func [] () -> i32 => {expression})\npublic func main() => ()\n";
         if (valid)
@@ -455,9 +457,9 @@ public class CallableEffectBoundTest
     [InlineData(true)]
     public void AConfinedImplementationCanUseABoundedCallback(bool bounded)
     {
-        var bound = bounded ? "            effect confined\n" : string.Empty;
-        var source = "contract Work\n    func run<F>(self: ref/Self, f: ref/F) -> i32\n        F is Callable<() -> i32>\n" + bound +
-            "        effect confined\nstruct Worker\n    Self is Work\n    public func run<F>(self: ref/Self, f: ref/F) -> i32\n        F is Callable<() -> i32>\n" + bound +
+        var (slot, clause) = bounded ? ("F", "        F is Callable<() -> i32>\n            effect confined\n") : ("F is Callable<() -> i32>", string.Empty);
+        var source = $"contract Work\n    func run<{slot}>(self: ref/Self, f: ref/F) -> i32\n{clause}" +
+            $"        effect confined\nstruct Worker\n    Self is Work\n    public func run<{slot}>(self: ref/Self, f: ref/F) -> i32\n{clause}" +
             "        return f()\npublic func main() => ()\n";
         if (bounded)
         {
@@ -474,7 +476,7 @@ public class CallableEffectBoundTest
     public void FailedSelectedBoundsNeverChooseTheMoreGeneralOverload()
     {
         const string Source = "alias One\nalias Two\ninternal group One\n    internal func choose<F>(f: ref/F, value: i32) -> i32\n        F is Callable<() -> i32>\n            effect confined\n        return f()\n" +
-            "internal group Two\n    internal func choose<F>(f: ref/F, value: i32, spare: i32 = 0) -> i32\n        F is Callable<() -> i32>\n        return 0\n" +
+            "internal group Two\n    internal func choose<F is Callable<() -> i32>>(f: ref/F, value: i32, spare: i32 = 0) -> i32\n        return 0\n" +
             "func noisy() -> i32\n    Console.writeLine(\"noisy\")\n    return 0\npublic func main() => _ = choose(noisy, 1)\n";
         AssertA4Record(Source, DiagnosticCode.UnsatisfiedEffectBound_Kd, MirTargetSide.At("choose(noisy, 1)", "noisy"));
     }
@@ -534,13 +536,13 @@ public class CallableEffectBoundTest
     {
         const string Program = Apply + "contract Holder[9]\n    associate Next is Holder\n    associate F\n    Self.(Holder).F is Callable<() -> i32>\n" +
             "    func deep(self: ref/Self) -> ref/Self.(Holder).Next.(Holder).F\n" +
-            "func probe<T>(t: ref/T) -> i32\n    T is Holder\n    let g = t.deep()\n    return apply(g)\npublic func main() => ()\n";
+            "func probe<T is Holder>(t: ref/T) -> i32\n    let g = t.deep()\n    return apply(g)\npublic func main() => ()\n";
         CompilationTestHelper.AssertRecordsAtLines("kdpc2", ContractChain.Expand(Program), "UnsatisfiedEffectBound_Kd: return apply(g)");
     }
 
     // A generic function that takes a first result through a Callable value, then makes a second call.
     internal static string Replacing(string second)
-        => "func twice<S,F>(source: uniq/S, one: F, two: F) -> (S.Item, S.Item)\n    S is Source\n    F is Callable<uniq, (uniq/S) -> S.Item>\n    var f = one@move\n    let first = f(source)\n" +
+        => "func twice<S is Source,F is Callable<uniq, (uniq/S) -> S.Item>>(source: uniq/S, one: F, two: F) -> (S.Item, S.Item)\n    var f = one@move\n    let first = f(source)\n" +
             second + "    return (first@move, second@move)\n";
 
     // R6-check H3b T41: since the MIR decides acceptance (H5, DECISIONS R5-M185), A4 judges a selected Callable's or an implementation's

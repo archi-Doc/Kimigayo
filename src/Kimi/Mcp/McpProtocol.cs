@@ -26,13 +26,15 @@ internal sealed class McpProtocol(string folder, Func<string, InputState, InputS
     private const string Meta = "io.modelcontextprotocol/";
 
     // What the server is and offers, for every client and as long as it runs.
-    private const string Offer = "\"capabilities\":{\"tools\":{}},\"instructions\":\"Call try after each change to .kimi or .kimiproj files. It names the project, or lists the projects that you can name. To try a change without writing it, send it as edits of a state that an answer showed. Apply writes such a candidate to the files, by the request that the answer on it hands out.\"";
+    private const string Offer = "\"capabilities\":{\"tools\":{}},\"instructions\":\"If you have not learned Kimigayo, call look with {\\\"want\\\":\\\"guide\\\"} first. Call look to see what a project, a file or a type declares, with the names by which your edits can point at it. Call try after each change to .kimi or .kimiproj files. It names the project, or lists the projects that you can name. To try a change without writing it, send it as edits of a state that an answer showed. Apply writes such a candidate to the files, by the request that the answer on it hands out.\"";
     private const string Lasting = "\"ttlMs\":300000,\"cacheScope\":\"public\"";
 
     private static readonly string Server = $$"""{"name":"kimi","version":{{Json(Workspace.Version)}}}""";
 
-    private readonly ClientStates client = new(folder);
     private bool initialized;
+
+    /// <summary>Gets what the client's tools remember.</summary>
+    internal ClientStates Client { get; } = new(folder);
 
     /// <summary>Writes a text as JSON.</summary>
     /// <param name="text">The text.</param>
@@ -79,7 +81,7 @@ internal sealed class McpProtocol(string folder, Func<string, InputState, InputS
         var (members, sent) = request.Method switch
         {
             "server/discover" when named => ($"\"supportedVersions\":[\"{Revision}\"],{Offer},{Lasting}", null),
-            "tools/list" => ($"\"tools\":[{TryTool.Description},{ApplyTool.Description}]{(named ? "," + Lasting : string.Empty)}", null),
+            "tools/list" => ($"\"tools\":[{LookTool.Description},{TryTool.Description},{ApplyTool.Description}]{(named ? "," + Lasting : string.Empty)}", null),
             "tools/call" => this.Call(request),
             var method => throw new McpException(-32601, "Method not found: " + DiagnosticText.Bound(method).Text),
         };
@@ -110,7 +112,7 @@ internal sealed class McpProtocol(string folder, Func<string, InputState, InputS
         request.Publication.Wait(request.Stop);
         try
         {
-            return new ApplyTool(this.client).Call(arguments, writer, request.Stop);
+            return new ApplyTool(this.Client).Call(arguments, writer, request.Stop);
         }
         finally
         {
@@ -126,9 +128,11 @@ internal sealed class McpProtocol(string folder, Func<string, InputState, InputS
             throw new McpException(-32602, "tools/call needs the name of a tool, a string, and its arguments, an object, if it has any.");
         }
 
+        this.Client.Settle();
         var (text, json, failed, sent) = name.GetString() switch
         {
-            TryTool.Name => new TryTool(this.client).Call(arguments, request.Stop),
+            LookTool.Name => new LookTool(this.Client).Call(arguments, request.Stop),
+            TryTool.Name => new TryTool(this.Client).Call(arguments, request.Stop),
             ApplyTool.Name => this.Apply(arguments, request),
             var called => throw new McpException(-32602, "Unknown tool: " + DiagnosticText.Bound(called!).Text),
         };

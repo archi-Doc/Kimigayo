@@ -8,16 +8,16 @@ namespace XunitTest;
 public partial class LocalRegionInferenceTest
 {
     private const string LentOnce = "struct E {origin s}\n    public let call: Option<(ref{s}/i32) -> i32>\n    public init(call: Option<(ref{s}/i32) -> i32>) => self.call = call@move\n" +
-        "func tell(e: E{origin m}, x: ref{m}/i32) -> i32 => 1\nfunc pick(a: E{origin m}) -> E{m} => a@move\nfunc out(a: E{origin m}) -> Option<ref{m}/i32> => .None\n" +
-        "func pass(v: Option<ref{origin g0}/i32>) -> Option<ref{g0}/i32>\n    return v\n";
+        "func tell {origin m} (e: E{m}, x: ref{m}/i32) -> i32 => 1\nfunc pick(a: E) -> E{a.s} => a@move\nfunc out(a: E) -> Option<ref{a.s}/i32> => .None\n" +
+        "func pass {origin g0} (v: Option<ref{g0}/i32>) -> Option<ref{g0}/i32>\n    return v\n";
 
-    private const string NamedByAType = "func h(v: ref{origin c}/i64) -> ref{c}/i64 => v\nfunc pick<s/V>(u: s{origin a}/V, w: ref{a}/i64) -> ref{a}/i64\n    s is owner or ref\n    return w\n" +
-        "func call(g: (ref{c}/i64) -> ref{c}/i64, v: ref{origin c}/i64) -> ref{c}/i64 => g(v)\nfunc turned(v: ref{origin c}/i64, g: (ref{c}/i64) -> ref{c}/i64) -> ref{c}/i64 => g(v)\n" +
-        "func both(g: (ref{c}/i64) -> ref{c}/i64, k: (ref{c}/i64) -> ref{c}/i64, v: ref{origin c}/i64) -> ref{c}/i64 => k(g(v))\n" +
+    private const string NamedByAType = "func h(v: ref/i64) -> ref{v}/i64 => v\nfunc pick<s/V> {origin a} (u: s{a}/V, w: ref{a}/i64) -> ref{a}/i64\n    s is owner or ref\n    return w\n" +
+        "func call {origin c} (g: (ref{c}/i64) -> ref{c}/i64, v: ref{c}/i64) -> ref{c}/i64 => g(v)\nfunc turned {origin c} (v: ref{c}/i64, g: (ref{c}/i64) -> ref{c}/i64) -> ref{c}/i64 => g(v)\n" +
+        "func both {origin c} (g: (ref{c}/i64) -> ref{c}/i64, k: (ref{c}/i64) -> ref{c}/i64, v: ref{c}/i64) -> ref{c}/i64 => k(g(v))\n" +
         "func generic<T>(g: (T) -> T, v: T) -> T => g(v@move)\n";
 
     // `«...»` marks each Type at the pair layer, which ALetSlotIsFixedInEachCaseFromThatCaseAlone writes at `owner`, at `ref` and as it stands.
-    private const string InCases = "func k<s/T>(f0: ref{origin f}/i32, g0: ref{origin g}/i32, h0: ref{origin h}/i32, n: ref/i32, q0: ref{origin q}/i32, m0: «s{h}/i32») -> i32\n    s is owner or ref\n";
+    private const string InCases = "func k<s/T>(f: ref/i32, g: ref/i32, h: ref/i32, n: ref/i32, q: ref/i32, m0: «s{h}/i32») -> i32\n    s is owner or ref\n";
 
     private const string SlotInCases = "    let cf: Option<C{f}> = .None\n    let ch: Option<(«s{h}/i32») -> i32> = .None\n    let x1: (Option<C{origin x}>, Option<(«s{x}/i32») -> i32>) = (cf@move, ch@move)\n";
 
@@ -33,12 +33,12 @@ public partial class LocalRegionInferenceTest
     [Theory]
     [InlineData("lat-v", "    p outlives w\n", "    let e0 = E.init(.None)\n    let r = pick(if c => a@move else => e0@move)\n    let k0: Option<ref{r.s}/i32> = .None\n    let m0: Option<ref{w}/i32> = k0\n    return 0\n", "")]
     [InlineData("lat-i", "", "    let e0 = E.init(.None)\n    let r = pick(if c => a@move else => e0@move)\n    let k0: Option<ref{r.s}/i32> = .None\n    let m0: Option<ref{w}/i32> = k0\n    return 0\n", "UnprovenOriginRelation_Kd: let m0: Option<ref{w}/i32> = k0")]
-    [InlineData("pass-v", "    p outlives q\n    p outlives w\n", "    let r = pass(out(if c => a@move else => b@move))\n    let m0: Option<ref{w}/i32> = r\n    return 0\n", "")]
-    [InlineData("pass-i", "    p outlives q\n", "    let r = pass(out(if c => a@move else => b@move))\n    let m0: Option<ref{w}/i32> = r\n    return 0\n", "UnprovenOriginRelation_Kd: let m0: Option<ref{w}/i32> = r")]
+    [InlineData("pass-v", "    p outlives b.s\n    p outlives w\n", "    let r = pass(out(if c => a@move else => b@move))\n    let m0: Option<ref{w}/i32> = r\n    return 0\n", "")]
+    [InlineData("pass-i", "    p outlives b.s\n", "    let r = pass(out(if c => a@move else => b@move))\n    let m0: Option<ref{w}/i32> = r\n    return 0\n", "UnprovenOriginRelation_Kd: let m0: Option<ref{w}/i32> = r")]
     [InlineData("cap-v", "", "    let e0 = E.init(.None)\n    let r = pick(if c => a@move else => e0@move)\n    let h = func [r@move] (z: ref{p}/i32) -> i32 => tell(r@move, z)\n    return h@move(v)\n", "")]
     [InlineData("cap-i", "", "    let e0 = E.init(.None)\n    let r = pick(if c => a@move else => e0@move)\n    let h = func [r@move] (z: ref{w}/i32) -> i32 => tell(r@move, z)\n    return h@move(w)\n", "UnprovenOriginRelation_Kd: let h = func [r@move] (z: ref{w}/i32) -> i32 => tell(r@move, z)")]
     public void ACallsRegionOfLowerBoundsAloneIsTheStrongest(string form, string premises, string body, string records)
-        => CompilationTestHelper.AssertRecordsAtLines(form, LentOnce + "func f(a: E{origin p}, b: E{origin q}, v: ref{p}/i32, w: ref/i32, c: bool) -> i32\n" + premises + body + "public func main() => ()\n", records);
+        => CompilationTestHelper.AssertRecordsAtLines(form, LentOnce + "func f {origin p} (a: E{p}, b: E, v: ref{p}/i32, w: ref/i32, c: bool) -> i32\n" + premises + body + "public func main() => ()\n", records);
 
     // SPEC 15.3.6 ("outside a contract comparison made there, a bound that is that region is instead its candidate"): x, y and p are one Origin to a call but in a comparison, so the call's
     // region is the slot that a Function Type names, whichever argument stands first (one-*, order-*), and p where two Types name two slots (two-*). A
@@ -65,21 +65,21 @@ public partial class LocalRegionInferenceTest
     [InlineData("arg-i", "", "q", "    let y = pick(v@move, q)\n    let x = y\n    let f: (ref{x}/i64) -> ref{x}/i64 = h\n    return call(f@move, y)\n", "UnprovenOriginRelation_Kd: return call(f@move, y)")]
     [InlineData("slot-v", "", "o and q", "    let y = pick(v@move, q)\n    let x = y\n    let f: (ref{x}/i64) -> ref{x}/i64 = h\n    return generic(f@move, y)\n", "")]
     public void ACallsRegionThatASlotFixesIsTheSlotsName(string form, string premise, string origin, string body, string records)
-        => CompilationTestHelper.AssertRecordsAtLines(form, NamedByAType + "func outer<s/V>(v: s{origin o}/V, p: ref/i64, q: ref/i64) -> ref{" + origin + "}/i64\n    s is owner or ref\n" + premise + body + "public func main() => ()\n", records);
+        => CompilationTestHelper.AssertRecordsAtLines(form, NamedByAType + "func outer<s/V> {origin o} (v: s{o}/V, p: ref/i64, q: ref/i64) -> ref{" + origin + "}/i64\n    s is owner or ref\n" + premise + body + "public func main() => ()\n", records);
 
     // SPEC 15.3.6, 15.6.5, 8.15.2: y is u where s is owner, and its bound `static`, of fs, stands where s is a borrow, so u, to which the bound is handed on,
     // has it in no case (HandBounds), and the body's relations, which v's lower bounds c and (u and r0) read, hand it to the premise graph
     // (GraphCases; before, a Debug build stopped there). v is c with the premise and without it, since u is a region without a candidate (the owner's O-1349).
     // Labels: `artifacts/units/region-solution/t1b/attack/labels4.tsv`, lowmeetpre (V 0.7, I 0.68), without what d does not read.
     [Theory]
-    [InlineData("lowmeetpre-v", "    c outlives r0\n")]
+    [InlineData("lowmeetpre-v", "    x outlives r0\n")]
     [InlineData("lowmeet-v", "")]
     public void ABoundHandedToAValueOfOtherCasesIsReadByTheBodysRelations(string form, string premise)
     {
-        var program = Callback + "func use(y: ref/i32) -> i32 => 0\nfunc k<s/T>(x: ref{origin c}/i32, r0: ref/i32, rp: raw/i32, fc: C, fs: (s{static}/i32) -> i32) -> i32\n    s is owner or ref\n    fc.s outlives c\n    c outlives fc.s\n" + premise +
+        var program = Callback + "func use(y: ref/i32) -> i32 => 0\nfunc k<s/T>(x: ref/i32, r0: ref/i32, rp: raw/i32, fc: C, fs: (s{static}/i32) -> i32) -> i32\n    s is owner or ref\n    fc.s outlives x\n    x outlives fc.s\n" + premise +
             "    unsafe\n        let u = (*rp)@uniq\n        let cb: C{u} = C.init(use)\n        let w0: (C{origin y}, (s{y}/i32) -> i32) = (cb@move, fs@move)\n" +
             "        var k0: Option<C{origin v}> = .Some(fc@move)\n        let e: Option<ref{u and r0}/ref{v}/i32> = .None\n" +
-            "        let d = func [k0@move] (w: ref{c}/i32) -> ref{v}/i32 => w\n    return 0\npublic func main() => ()\n";
+            "        let d = func [k0@move] (w: ref{x}/i32) -> ref{v}/i32 => w\n    return 0\npublic func main() => ()\n";
         CompilationTestHelper.AssertRecordsAtLines(form, program, string.Empty);
     }
 

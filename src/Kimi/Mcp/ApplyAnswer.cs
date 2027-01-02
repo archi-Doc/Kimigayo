@@ -96,7 +96,7 @@ internal sealed record ApplyAnswer
     public static ApplyAnswer Create(ApplyArguments asked, ApplyCall call, ApplySequel? after, ClientStates client)
     {
         var (project, done, folder) = (call.Candidate.Project, call.Done!, Path.GetDirectoryName(call.Candidate.Project.Input.Value)!);
-        var (held, number) = (after?.Held ?? client.Held, client.Answers + 1);
+        var held = after?.Held ?? client.Held;
         var (from, candidate) = (held.Number(project, call.From.Id), held.Number(project, call.Candidate.Id));
         var outcome = done.Documents.Any(static x => x.Written) ? done.Whole ? ApplyOutcome.Applied : ApplyOutcome.PartlyApplied :
             done.Documents.All(static x => x.Decision == ApplyDecision.Already) ? ApplyOutcome.AlreadyApplied :
@@ -120,19 +120,19 @@ internal sealed record ApplyAnswer
                 ApplyOutcome.NothingWritten => $"NOTHING WRITTEN: {string.Join("; ", documents.Where(static x => x.Outcome == DocumentOutcome.NotDone).Select(static x => $"{x.File} could not be {AnswerText.Done(x.Change)}: {x.Why}"))}.{(done.Standing is null ? " " + Folder() : string.Empty)}",
                 _ => $"{Partly()} {Folder()}",
             },
-            Answer = after is null ? null : number,
+            Answer = after?.Number,
             State = after?.Standing is { } now ? ClientStates.Describe(now, held, true, null) : null,
             Project = SourceIdentity.Spelling(project.Input.Value),
             Candidate = candidate,
             Released = after?.Released is { Length: > 0 } gone ? held.Names(gone) : null,
             Documents = AnswerList<DocumentItem>.Of(outcome is null ? conflicts : documents),
             Standing = stands is [] ? null : AnswerList<EditedItem>.Of(stands),
-            Changed = after?.Changed is { } changed ? AnswerList<ChangedItem>.Of(ChangedItem.Of(changed, folder)) : null,
+            Changed = after?.Changed is { } changed ? ChangedItem.Of(changed, folder) : null,
             Checked = after is null || outcome is null ? null : AnswerList<CheckedUnit>.Of(checks.SelectMany(static x => x.Units.Select(y => new CheckedUnit(x.Target, x.Debug == true, y))).Distinct()),
             NotChecked = after is null || outcome is null || checks.Length == 0 ? null : AnswerList<NotCheckedItem>.Of(checks.Select(static x => x.NotChecked!.Items!).Aggregate(static (x, y) => [.. x.Intersect(y)])),
             Candidates = after?.Next is { Length: > 0 } next ? AnswerList<CandidateItem>.Of(next.Select(x => (Number: held.Number(project, x.Candidate.Id), x.Ready)).Select(static x => (x.Number, Ready: x.Ready.For(x.Number))).Select(static x => new CandidateItem(x.Number, x.Ready.Request, x.Ready.None))) : null,
             Again = Array.TrueForAll(left, static x => x.Decision == ApplyDecision.Already) ? null : passes ? $"The same request, sent again, writes {(outcome == ApplyOutcome.PartlyApplied ? "what is left" : "them")}." :
-                Array.TrueForAll(left, static x => x.Standing is { } y && (y.SameDocument(x.Before) || y.SameDocument(x.After))) ? Invariant($"To write candidate {candidate} all the same, over what you were just told, the request needs \"answer\":{number}.") : null,
+                after is { Number: var number } && Array.TrueForAll(left, static x => x.Standing is { } y && (y.SameDocument(x.Before) || y.SameDocument(x.After))) ? Invariant($"To write candidate {candidate} all the same, over what you were just told, the request needs \"answer\":{number}.") : null,
             Try = standing is null || done.Standing!.Id == call.Candidate.Id || (outcome is null && passes) ? null : new(SourceIdentity.Spelling(project.Input.Value), Base: outcome is null ? standing : null),
         };
 

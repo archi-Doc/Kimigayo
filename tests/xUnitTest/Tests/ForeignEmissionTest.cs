@@ -48,11 +48,9 @@ public class ForeignEmissionTest
                 Self is Clock
                 #LibraryImport("kernel32", "GetLastError")
                 public func now() -> u32
-            func tick<C>() -> u32
-                C is Clock
+            func tick<C is Clock>() -> u32
                 return C.now()
-            func item<C>() -> u32
-                C is Clock
+            func item<C is Clock>() -> u32
                 let now = C.now
                 return now()
             public func main()

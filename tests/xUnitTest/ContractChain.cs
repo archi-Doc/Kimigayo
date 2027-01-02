@@ -63,8 +63,16 @@ internal static partial class ContractChain
         var chained = string.Concat(Parent().Matches(parents).Where(x => levels.ContainsKey(x.Groups["name"].Value)).Select(static x => $", {x.Value}"));
         for (var level = 1; level <= levels[name]; level++)
         {
-            text.Append(CultureInfo.InvariantCulture, $"{access}contract {name}_{level}{parameters}: {name}{parameters}{Name(chained, levels, level)}\n");
-            text.Append(string.Concat(steps.Where(x => x.Depth <= level).Select(x => Name(x.Member, levels, level - 1))));
+            var (slots, body) = (parameters, string.Empty);
+            foreach (var member in steps.Where(x => x.Depth <= level).Select(x => Name(x.Member, levels, level - 1)))
+            {
+                // A clause on a slot of the Contract stands on the slot, the first one of each slot.
+                var given = Regex.Match(member, @"^    (\w+) is ") is { Success: true } clause ? Regex.Replace(slots, $"(?<=[< ]){clause.Groups[1].Value}(?=[,>])", member.Trim()) : slots;
+                body += given == slots ? member : string.Empty;
+                slots = given;
+            }
+
+            text.Append(CultureInfo.InvariantCulture, $"{access}contract {name}_{level}{slots}: {name}{parameters}{Name(chained, levels, level)}\n{body}");
         }
     }
 

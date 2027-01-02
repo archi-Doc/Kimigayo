@@ -161,12 +161,12 @@ public sealed partial class Binding
     // SPEC 10.5.1, 10.5.4, 7.7.4, 15.6.4 step 2 (PLAN G494): whether a value call's prepared part waits for the call's solve, to be completed
     // at its instantiated parameter, as a named call completes its waiting parts and erasures after selection (CompleteAtSelectedParameters,
     // CompleteArguments): every part that CompleteValueCallPart binds at its parameter, erases there or lets take its position's Type
-    // there (TakesPosition; PLAN G2058). A Literal is no Type evidence (SPEC 10.5.1; `null` takes any Origin, SPEC 5.7, PLAN G584); the
+    // there (TakesPosition; PLAN G2058), and any at an associated Type, which is the part that the solve makes it (SPEC 15.3.6; PLAN G4268). A Literal is no Type evidence (SPEC 10.5.1; `null` takes any Origin, SPEC 5.7, PLAN G584); the
     // temporary's bound is AddTemporaryBound's. An aggregate or a join its call classifies is the solve's evidence only by its typed parts'
     // rows, read whether or not they wait (PLAN G504, G2058, SolveValueCallOrigins): the first pass is this predicate's one reader.
     private bool WaitsForValueCallSolve(Koto part, BoundType parameter) => this.KindOf(part) switch
     {
-        PartKind.Typed => HirTables.TypeOf(part) is not { } typed || this.TakesPosition(part, parameter) ||
+        PartKind.Typed => HirTables.TypeOf(part) is not { } typed || parameter.NamesAssociatedProjection || this.TakesPosition(part, parameter) ||
             (typed.Kind is BoundTypeKind.Closure or BoundTypeKind.FunctionItem && parameter.Kind == BoundTypeKind.Function),
         _ => true,
     };

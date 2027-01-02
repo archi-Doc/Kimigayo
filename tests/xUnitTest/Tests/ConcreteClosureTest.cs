@@ -41,7 +41,7 @@ public class ConcreteClosureTest
     [Fact]
     public void BindsExclusiveCallableContract()
     {
-        var c = MinimalEmissionTest.Analyze("func apply<F>(f: uniq/F) -> i32\n    F is Callable<uniq, () -> i32>\n    return f()\nlet n: i32 = 0\nvar f = func [var n] () -> i32\n    n += 1\n    return n\napply(f@uniq)");
+        var c = MinimalEmissionTest.Analyze("func apply<F is Callable<uniq, () -> i32>>(f: uniq/F) -> i32\n    return f()\nlet n: i32 = 0\nvar f = func [var n] () -> i32\n    n += 1\n    return n\napply(f@uniq)");
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
     }
 
@@ -133,14 +133,14 @@ public class ConcreteClosureTest
     [InlineData("p7", "func f(r: ref/i32) -> i32\n    let inner = func (y: ref{r}/i32) -> ref{r}/i32 => y\n    return need(inner)", "UnprovenConstraint_Kd: need(inner)")]
     [InlineData("p8", "func f(r: ref/i32) -> i32\n    let inner = func (y: ref{r}/i32) => ()\n    inner(r)\n    return 1", null)]
     [InlineData("p10", "func g<T>(v: T) -> i32\n    let c = func (x: T) => ()\n    return need(c)", "UnprovenConstraint_Kd: need(c)")]
-    [InlineData("p10b", "func g<T>(v: T) -> i32\n    T is Owned\n    let c = func (x: T) => ()\n    return need(c)", null)]
+    [InlineData("p10b", "func g<T is Owned>(v: T) -> i32\n    let c = func (x: T) => ()\n    return need(c)", null)]
     [InlineData("q1", "func f() -> i32\n    let c = func (y: ref/(ref/i32)) => ()\n    return need(c)", null)]
     [InlineData("q1s", "func f() -> i32\n    let c = func (y: ref/ref{static}/i32) => ()\n    return need(c)", null)]
     [InlineData("q2", "struct S {origin s}\n    public let data: ref{s}/i32\n\nfunc f() -> i32\n    let c = func (v: ref/S) => ()\n    return need(c)", null)]
     [InlineData("q2s", "struct S {origin s}\n    public let data: ref{s}/i32\n\nfunc f() -> i32\n    let c = func (v: ref/S{static}) => ()\n    return need(c)", null)]
-    [InlineData("v", "contract K\n    associate View{origin a}\n    func view(self: ref/Self) -> Self.(K).View{self}\n\nfunc g<T>(v: T) -> i32\n    T is K\n    T is Owned\n    T.(K).View{static} is Owned\n    let c = func (x: ref/T) => x.view()\n    return need(c)", null)]
-    [InlineData("vf", "contract K\n    associate View{origin a}\n    func view(self: ref/Self) -> Self.(K).View{self}\n\nfunc g<T>(x: ref{origin a}/T) -> i32\n    T is K\n    T is Owned\n    T.(K).View{static} is Owned\n    let c = func () -> Option<T.(K).View{a}> => .None\n    return need(c)", "UnprovenConstraint_Kd: need(c)")]
-    [InlineData("vn", "contract K\n    associate View{origin a}\n    func view(self: ref/Self) -> Self.(K).View{self}\n\nfunc g<T>(v: T) -> i32\n    T is K\n    T is Owned\n    let c = func (x: ref/T) => x.view()\n    return need(c)", null)]
+    [InlineData("v", "contract K\n    associate View{origin a}\n    func view(self: ref/Self) -> Self.(K).View{self}\n\nfunc g<T is K and Owned>(v: T) -> i32\n    T.(K).View{static} is Owned\n    let c = func (x: ref/T) => x.view()\n    return need(c)", null)]
+    [InlineData("vf", "contract K\n    associate View{origin a}\n    func view(self: ref/Self) -> Self.(K).View{self}\n\nfunc g<T is K and Owned>(x: ref/T) -> i32\n    T.(K).View{static} is Owned\n    let c = func () -> Option<T.(K).View{x}> => .None\n    return need(c)", "UnprovenConstraint_Kd: need(c)")]
+    [InlineData("vn", "contract K\n    associate View{origin a}\n    func view(self: ref/Self) -> Self.(K).View{self}\n\nfunc g<T is K and Owned>(v: T) -> i32\n    let c = func (x: ref/T) => x.view()\n    return need(c)", null)]
     public void AClosureIsOwnedWhenItsFixedSignatureOriginsAreStatic(string id, string declarations, string? record)
         => Assert.Equal(record is null ? [id] : [id, record], [id, .. RawPointerSyntaxTest.Records(NeedOwned + declarations)]);
 
@@ -175,5 +175,5 @@ public class ConcreteClosureTest
     }
 
     // A function requiring Owned of its argument (SPEC 15.2.3), the subject of the Owned rows here and in PropertyBindingTest.
-    internal const string NeedOwned = "func need<T>(value: T) -> i32\n    T is Owned\n    return 1\n\n";
+    internal const string NeedOwned = "func need<T is Owned>(value: T) -> i32\n    return 1\n\n";
 }

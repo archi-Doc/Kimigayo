@@ -23,7 +23,7 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
 
     // sib_call: inv_low's relations in a callee's header, whose result gives three slots their values. Its premise follows.
     private const string SibCall = Callback +
-        "struct N {origin s}\nfunc mk(p: ref/i32, q: C) -> (Option<N{origin w}>, Option<N{origin k}>, Option<N{origin l}>)\n    k outlives w\n    w outlives l\n" +
+        "struct N {origin s}\nfunc mk {origin w, origin k, origin l} (p: ref/i32, q: C) -> (Option<N{w}>, Option<N{k}>, Option<N{l}>)\n    k outlives w\n    w outlives l\n" +
         "    p outlives l\n    l outlives q.s\n    return $abort(\"no\")\nfunc f(p: ref/i32, q: C) -> i32\n";
 
     private const string SibCallBody = "    let t: (Option<N{origin w}>, Option<N{origin k}>, Option<N{origin l}>) = mk(p, q@move)\n    return 0\n";
@@ -70,8 +70,8 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
         "                    return old\n            _ => return 0\n";
 
     // The S3 demo (audit-origins 5): a local Function input bounded through a relation of the local's Type by another inferred slot.
-    private const string S3Demo = S3Signature + "    let pair: (View<T>{origin w}, (View<T>{origin k}) -> (), Option<Over{a: k, b: w}>) = (x@move, sink@move, .None)\n" +
-        "    return pair.0@move\npublic func main() => ()";
+    private const string S3Demo = S3Signature + "    var kSlot: Option<Ink{origin k}> = .None\n    let pair: (View<T>{origin w}, (View<T>{k}) -> (), Option<Over{a: k, b: w}>) = (x@move, sink@move, .None)\n" +
+        "    return pair.0@move\npublic func main() => ()\n" + LocalOriginClauseTest.InkType;
 
     // The S3 demo's View, with an init for the rows that build one, and its signature with its premise (R7-O2 A4-L's sibling rows).
     private const string S3View = OverType + "struct View<T> {origin source}\n    public let data: ref{source}/T\n";
@@ -79,13 +79,13 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
     private const string S3ViewInit = S3View + "    public init(data: ref{source}/T) => self.data = data\n";
 
     private const string S3Signature = S3View +
-        "func demo<T>(x: View<T>, anchor: ref{origin s}/i32, sink: (View<T>{s}) -> ()) -> View<T>{x.source}\n    x.source outlives s\n";
+        "func demo<T> {origin s} (x: View<T>, anchor: ref{s}/i32, sink: (View<T>{s}) -> ()) -> View<T>{x.source}\n    x.source outlives s\n";
 
     // s3_sib: the S3 demo with a third sibling m that bounds k, which w reads; the result's Origin follows.
-    private const string S3Sib = S3View + "func demo<T>(x: View<T>, y: View<T>, anchor: ref{origin s}/i32, sink: (View<T>{s}) -> ()) -> View<T>{";
+    private const string S3Sib = S3View + "func demo<T> {origin s} (x: View<T>, y: View<T>, anchor: ref{s}/i32, sink: (View<T>{s}) -> ()) -> View<T>{";
 
     private const string S3SibBody = "\n    x.source outlives s\n    y.source outlives s\n" +
-        "    let pair: (View<T>{origin w}, (View<T>{origin k}) -> (), View<T>{origin m}, Option<Over{a: k, b: w}>, Option<Over{a: m, b: k}>) = " +
+        "    let pair: (View<T>{origin w}, (View<T>{k}) -> (), View<T>{origin m}, Option<Over{a: origin k, b: w}>, Option<Over{a: m, b: k}>) = " +
         "(x@move, sink@move, y@move, .None, .None)\n    return pair.0@move\n";
 
     // sib_rev: a Type whose second slot outlives its first, so a local's xS reads its sibling xT; the result's Origin follows.
@@ -96,7 +96,7 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
 
     // rb_let: an annotated `let` in a Closure body, which Bind binds again once the generic call classifies the Closure; its premise
     // follows.
-    private const string RbLet = LocalOriginClauseTest.Holder + "func apply<F>(f: F) -> i32\n    F is Callable<() -> i32>\n    return f()\n" +
+    private const string RbLet = LocalOriginClauseTest.Holder + "func apply<F is Callable<() -> i32>>(f: F) -> i32\n    return f()\n" +
         "func g(a: ref/i32, b: ref/i32) -> i32\n";
 
     private const string RbLetBody = "    let n = apply(func [a, b] () -> i32\n        var r = a\n        let h: H{origin x} = H.init(r)\n" +
@@ -204,7 +204,7 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
     [InlineData("func f(p: ref/i32) -> ref{p}/i32\n    var local: i32 = 1\n    var r = local@uniq\n    let rr = r@uniq\n    return rr@follow@follow@ref\n", "rr@follow@follow@ref", "the borrow rr@follow@follow@ref outlives p", "rr@follow@follow@ref")]
     [InlineData("func f(x: ref/i32) -> ref{x}/i32\n    let values = [1, 2, 3]\n    let s = values[0..2]\n    var view = x\n    view = s[0]@ref\n    return view\n", "view", "the borrow s[0]@ref outlives x", "s[0]@ref")]
     [InlineData("func bad() -> ref{static}/i32\n    let n = 7\n    let values: [1 of ref/i32] = [n@ref]\n    let f = func [values] () => values[0]\n    return f()\n", "f()", "the borrow n outlives static", "f()")]
-    [InlineData("func h(w: ref{origin a}/i64, v: ref{origin c}/i64) -> ref{c}/i64\n    a outlives c\n    return w\nfunc outer(p: ref/i64) -> ref{p}/i64\n    let n: i64 = 1\n    let z = n@ref\n    var x = p\n    let f: (ref{z}/i64, ref{x}/i64) -> ref{x}/i64 = h\n    return f(z, x)\n", "f(z, x)", "the borrow n@ref outlives p", "n@ref")]
+    [InlineData("func h(w: ref/i64, v: ref/i64) -> ref{v}/i64\n    w outlives v\n    return w\nfunc outer(p: ref/i64) -> ref{p}/i64\n    let n: i64 = 1\n    let z = n@ref\n    var x = p\n    let f: (ref{z}/i64, ref{x}/i64) -> ref{x}/i64 = h\n    return f(z, x)\n", "f(z, x)", "the borrow n@ref outlives p", "n@ref")]
     public void ARecordShowsTheOperandsBorrowThroughALetRegion(string function, string at, string relation, string related)
     {
         var source = function + "public func main() => ()\n";
@@ -225,7 +225,7 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
     // stores no bound (OriginPremiseCatalogTest.StoredReadingRows' sib2 and chain rows pin that limit).
     [Theory]
     [InlineData("sib2v", null)]
-    [InlineData("chainv", "func idf(w: ref{origin a}/i64) -> ref{a}/i64 => w\nfunc outer(p: ref/i64) -> i32\n    let n: i64 = 1\n    var w = n@ref\n    var z = p\n    var x = p\n    let f1: (ref{w}/i64) -> ref{z}/i64 = idf\n    let f2: (ref{z}/i64) -> ref{x}/i64 = idf\n    return 0\n")]
+    [InlineData("chainv", "func idf(w: ref/i64) -> ref{w}/i64 => w\nfunc outer(p: ref/i64) -> i32\n    let n: i64 = 1\n    var w = n@ref\n    var z = p\n    var x = p\n    let f1: (ref{w}/i64) -> ref{z}/i64 = idf\n    let f2: (ref{z}/i64) -> ref{x}/i64 = idf\n    return 0\n")]
     public void AComparedRegionsSourcesReachThroughTheStoredSlot(string row, string? body)
     {
         var c = MirBuildTest.Compile((body ?? OriginPremiseCatalogTest.StoredReadingRows.Single(x => x.Data.Item1 == row).Data.Item2) + MainDeclaration);
@@ -277,7 +277,7 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
     [InlineData(
         "func see<T>(t: ref/T) => ()\nstruct K<T> {origin c}\n    public let p: Option<obj/K<T>{c}>\n    public let q: T\n    public let cell: uniq{c}/T\n" +
         "    public init(p: Option<obj/K<T>{c}>, q: T, cell: uniq{c}/T)\n        self.p = p@move\n        self.q = q@move\n        self.cell = cell@move\n" +
-        "func f(h: uniq/ref{origin c}/i32, z: ref{c}/i32, w: ref{origin d}/i32) -> ()\n    let k = K<ref/i32>.init(.None, w, h)\n    see(k@ref)\npublic func main() => ()\n",
+        "func f {origin c} (h: uniq/ref{c}/i32, z: ref{c}/i32, w: ref/i32) -> ()\n    let k = K<ref/i32>.init(.None, w, h)\n    see(k@ref)\npublic func main() => ()\n",
         "UnprovenOriginRelation_Kd")]
     public void OmittedOriginsThatBoundEachOtherAreSolvedAsOne(string source, string? code)
         => Assert.Equal(code is null ? [] : [code], DiagnosticCorpus.Check(source).Diagnostics.Select(static x => x.Code));
@@ -292,7 +292,7 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
     [InlineData("let arr = Array<ref/i32>.init(capacity: 0)", "keep(arr@uniq, local@ref)")]
     public void AStoreIntoARegionWithNoCandidateIsFollowed(string local, string store)
     {
-        var source = "func keep(slot: uniq/Array<ref{origin s}/i32>, v: ref{s}/i32) => slot@follow.append(v)\n" +
+        var source = "func keep {origin s} (slot: uniq/Array<ref{s}/i32>, v: ref{s}/i32) => slot@follow.append(v)\n" +
             Capture.Replace("LOCAL", local, StringComparison.Ordinal).Replace("STORE", store, StringComparison.Ordinal);
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal(nameof(DiagnosticCode.UnsatisfiedOriginRelation_Kd), error.Code);
@@ -308,7 +308,7 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
     [InlineData("let arr = Array<ref/i32>.init(capacity: 0)", "keep(w@uniq, local@ref)")]
     public void AStoreIntoAMovedRegionIsFollowedPastItsBlock(string local, string store)
     {
-        var source = "func keep(slot: uniq/Array<ref{origin s}/i32>, v: ref{s}/i32) => slot@follow.append(v)\n" +
+        var source = "func keep {origin s} (slot: uniq/Array<ref{s}/i32>, v: ref{s}/i32) => slot@follow.append(v)\n" +
             Moved.Replace("LOCAL", local, StringComparison.Ordinal).Replace("STORE", store, StringComparison.Ordinal);
         var error = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal(nameof(DiagnosticCode.ComparisonLoanConflict_Kd), error.Code);
@@ -393,7 +393,7 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
     // (FixDeclaredRegions; the owner's O-544 (b); D-1641). Each row's records by code, labelled from SPEC before any run.
     [Theory]
     // s3_swap: V, as the S3 demo with its components swapped; the slot order changes nothing (15.3.6).
-    [InlineData(S3Signature + "    let pair: ((View<T>{origin k}) -> (), View<T>{origin w}, Option<Over{a: k, b: w}>) = (sink@move, x@move, .None)\n    return pair.1@move\n", "clean")]
+    [InlineData(S3Signature + "    var kSlot: Option<Ink{origin k}> = .None\n    let pair: ((View<T>{k}) -> (), View<T>{origin w}, Option<Over{a: k, b: w}>) = (sink@move, x@move, .None)\n    return pair.1@move\n" + LocalOriginClauseTest.InkType, "clean")]
     // s3_sib: V, 15.3.6: w's upper bounds are x.source (the fit) and the Function input's k (the Type's relation), which stays that region; k
     // is bounded by m, whose candidate is y.source; x.source and y.source outlive s by both premises. s3_sib_bad: I, the result
     // `{x.source}` needs the chain y.source, m, k, w to reach x.source, which nothing proves (15.6.5 Unknown): one record at the
@@ -407,10 +407,10 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
     [InlineData(SibRev + "q}/i32" + SibRevBody, "1*UnprovenOriginRelation_Kd")]
     // C5's s3_ref: V, 15.3.6 with D-1641 under O-544 (b) and O-646 R2: as C4, k's candidate is s, unread in demo's body, and w is l@ref's
     // Borrow and k; no edge enters k, an inferred region (15.6.5), so no chain passes it to a fixed end: no record (o544 ruling 2).
-    [InlineData(S3ViewInit + "func demo(anchor: ref{origin s}/i32, sink: (View<i32>{s}) -> ()) -> i32\n    let l = 5\n    let pair: (View<i32>{origin w}, (View<i32>{origin k}) -> (), Option<Over{a: k, b: w}>) = (View<i32>.init(l@ref), sink@move, .None)\n    return pair.0.data@follow\n", "clean")]
+    [InlineData(S3ViewInit + "func demo {origin s} (anchor: ref{s}/i32, sink: (View<i32>{s}) -> ()) -> i32\n    let l = 5\n    let pair: (View<i32>{origin w}, (View<i32>{k}) -> (), Option<Over{a: origin k, b: w}>) = (View<i32>.init(l@ref), sink@move, .None)\n    return pair.0.data@follow\n", "clean")]
     // C5's cl_cut: I, 15.3.6 with 15.6.5 Refuted: the sibling relation replaced by one on another local's `var` region, k is at least s by
     // its fit and at most v's region, which holds l@ref.
-    [InlineData(S3ViewInit + "func demo(anchor: ref{origin s}/i32, sink: (View<i32>{s}) -> ()) -> i32\n    let l = 5\n    var v = View<i32>.init(l@ref)\n    let pair: (View<i32>{origin w}, (View<i32>{origin k}) -> (), Option<Over{a: v.source, b: k}>) = (View<i32>.init(anchor), sink@move, .None)\n    return pair.0.data@follow + v.data@follow\n", "1*UnsatisfiedOriginRelation_Kd")]
+    [InlineData(S3ViewInit + "func demo {origin s} (anchor: ref{s}/i32, sink: (View<i32>{s}) -> ()) -> i32\n    let l = 5\n    var v = View<i32>.init(l@ref)\n    var kSlot: Option<Ink{origin k}> = .None\n    let pair: (View<i32>{origin w}, (View<i32>{k}) -> (), Option<Over{a: v.source, b: k}>) = (View<i32>.init(anchor), sink@move, .None)\n    return pair.0.data@follow + v.data@follow\n" + LocalOriginClauseTest.InkType, "1*UnsatisfiedOriginRelation_Kd")]
     // F's B1: V, 15.3.6: a `var` region is an atom of a `let` region's bound, so s's invariant slot is r's region itself, never a value
     // naming s's own region.
     [InlineData("func f(x: i32) -> i32\n    var r = x@ref\n    let s: uniq/(ref/i32) = r@uniq\n    return s@follow@follow\n", "clean")]
@@ -435,35 +435,35 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
     // records by code, its concrete twin beside it. Dev gave UnprovenOriginRelation_Kd on the clean qb1, k01, k02, k03v and e2v rows, and
     // at k03's valid reassignment, whose true record is the parent's Loan conflict (SPEC 3.5.1).
     [Theory]
-    [InlineData("func f<s/T>(value: s/T, other: s{origin a}/T) -> ()\n    s is uniq\n    var local = value\n    local = other\n    _ = local\n", "clean")] // qb1-PU
-    [InlineData("func f<s/T>(value: s/T, other: s{origin a}/T) -> ()\n    s is ref or uniq\n    var local = value\n    local = other\n    _ = local\n", "clean")] // qb1-PRU
-    [InlineData("func f<s/T>(value: s/T, other: s{origin a}/T) -> ()\n    s is owner or uniq\n    T is Copy\n    var local = value\n    local = other\n    _ = local\n", "clean")] // qb1-POU
-    [InlineData("func f<s/T>(value: s/T, other: s{origin a}/T) -> ()\n    s is ref\n    var local = value\n    local = other\n    _ = local\n", "clean")] // qb1-PR
-    [InlineData("func f<s/T>(value: s/T, other: s{origin a}/T) -> ()\n    s is owner or ref\n    T is Copy\n    var local = value\n    local = other\n    _ = local\n", "clean")] // qb1-POR
-    [InlineData("func f<T>(value: uniq/T, other: uniq{origin a}/T) -> ()\n    var local = value\n    local = other\n    _ = local\n", "clean")] // qb1-cu
-    [InlineData("func f<s/T>(value: s{origin a}/T, h: uniq{origin c}/s{a}/T) -> ()\n    s is uniq\n    var local = value\n    local = h@follow\n    _ = local\n", "clean")] // qb3-PU
-    [InlineData("func f<s/T>(value: s{origin a}/T, g: uniq{origin d}/uniq{origin c}/s{a}/T) -> ()\n    s is ref or uniq\n    var local = value\n    local = g@follow@follow\n    _ = local\n", "clean")] // qb4-PRU
-    [InlineData("func f<s/T>(value: s/T, other: s{origin a}/T) -> ()\n    s is ref or uniq\n    var local: s/T = value\n    local = other\n    _ = local\n", "1*UnprovenOriginRelation_Kd")] // qb7-ann-PRU
-    [InlineData("func f<s/T>(value: s/T, other: s{origin a}/T) -> ()\n    s is ref or uniq\n    let local = value\n    _ = local\n    _ = other\n", "clean")] // qb8-let-PRU
-    [InlineData("func f<s/T>(value: s/T, other: s{origin a}/T) -> s{a}/T\n    s is uniq\n    var local = other\n    local = value\n    return local\n", "1*UnprovenOriginRelation_Kd")] // esc-PU
-    [InlineData("func f<T>(value: uniq/T, other: uniq{origin a}/T) -> uniq{a}/T\n    var local = other\n    local = value\n    return local\n", "1*UnprovenOriginRelation_Kd")] // esc-cu
-    [InlineData("func f<s/T>(value: s/T, other: s{origin a}/T, q: uniq/s{a}/T) -> ()\n    s is uniq\n    var local = other\n    local = value\n    q@follow = local\n", "1*UnprovenOriginRelation_Kd")] // esc2-PU
-    [InlineData("func f<s/T>(value: s/T, other: s{origin a}/T) -> s{a}/T\n    s is ref or uniq\n    var local = value\n    local = other\n    return local\n", "1*UnprovenOriginRelation_Kd")] // esc3-PRU
+    [InlineData("func f<s/T> {origin a} (value: s/T, other: s{a}/T) -> ()\n    s is uniq\n    var local = value\n    local = other\n    _ = local\n", "clean")] // qb1-PU
+    [InlineData("func f<s/T> {origin a} (value: s/T, other: s{a}/T) -> ()\n    s is ref or uniq\n    var local = value\n    local = other\n    _ = local\n", "clean")] // qb1-PRU
+    [InlineData("func f<s/T> {origin a} (value: s/T, other: s{a}/T) -> ()\n    s is owner or uniq\n    T is Copy\n    var local = value\n    local = other\n    _ = local\n", "clean")] // qb1-POU
+    [InlineData("func f<s/T> {origin a} (value: s/T, other: s{a}/T) -> ()\n    s is ref\n    var local = value\n    local = other\n    _ = local\n", "clean")] // qb1-PR
+    [InlineData("func f<s/T> {origin a} (value: s/T, other: s{a}/T) -> ()\n    s is owner or ref\n    T is Copy\n    var local = value\n    local = other\n    _ = local\n", "clean")] // qb1-POR
+    [InlineData("func f<T>(value: uniq/T, other: uniq/T) -> ()\n    var local = value\n    local = other\n    _ = local\n", "clean")] // qb1-cu
+    [InlineData("func f<s/T> {origin a} (value: s{a}/T, h: uniq/s{a}/T) -> ()\n    s is uniq\n    var local = value\n    local = h@follow\n    _ = local\n", "clean")] // qb3-PU
+    [InlineData("func f<s/T> {origin a} (value: s{a}/T, g: uniq/uniq/s{a}/T) -> ()\n    s is ref or uniq\n    var local = value\n    local = g@follow@follow\n    _ = local\n", "clean")] // qb4-PRU
+    [InlineData("func f<s/T> {origin a} (value: s/T, other: s{a}/T) -> ()\n    s is ref or uniq\n    var local: s/T = value\n    local = other\n    _ = local\n", "1*UnprovenOriginRelation_Kd")] // qb7-ann-PRU
+    [InlineData("func f<s/T> {origin a} (value: s/T, other: s{a}/T) -> ()\n    s is ref or uniq\n    let local = value\n    _ = local\n    _ = other\n", "clean")] // qb8-let-PRU
+    [InlineData("func f<s/T> {origin a} (value: s/T, other: s{a}/T) -> s{a}/T\n    s is uniq\n    var local = other\n    local = value\n    return local\n", "1*UnprovenOriginRelation_Kd")] // esc-PU
+    [InlineData("func f<T>(value: uniq/T, other: uniq/T) -> uniq{other}/T\n    var local = other\n    local = value\n    return local\n", "1*UnprovenOriginRelation_Kd")] // esc-cu
+    [InlineData("func f<s/T> {origin a} (value: s/T, other: s{a}/T, q: uniq/s{a}/T) -> ()\n    s is uniq\n    var local = other\n    local = value\n    q@follow = local\n", "1*UnprovenOriginRelation_Kd")] // esc2-PU
+    [InlineData("func f<s/T> {origin a} (value: s/T, other: s{a}/T) -> s{a}/T\n    s is ref or uniq\n    var local = value\n    local = other\n    return local\n", "1*UnprovenOriginRelation_Kd")] // esc3-PRU
     [InlineData("func f<s/T>(value: s/T, x: T) -> ()\n    s is uniq\n    T is Copy\n    var local = value\n    let c = local\n    local@follow = x\n    _ = c\n", "1*ComparisonLoanConflict_Kd")] // wb2-PU
     [InlineData("func f<s/T>(value: s/T, other: s/T, x: T) -> ()\n    s is uniq\n    T is Copy\n    var local = value\n    local = other\n    other@follow = x\n    _ = local\n", "1*ComparisonLoanConflict_Kd")] // wb3-PU
     [InlineData("func f<s/T>(value: s/T, other: s/T, x: T) -> ()\n    s is uniq\n    T is Copy\n    var local = value\n    local = other\n    _ = local\n    other@follow = x\n", "clean")] // wb3-ok-PU
-    [InlineData("func f<s/T>(value: s/T, other: s{origin a}/T) -> i32\n    s is owner or ref\n    T is Copy\n    var local = value\n    local = other\n    let k = local\n    return 0\n", "clean")] // k01-por-reassign-copy
-    [InlineData("func f<s/T>(value: s/T, other: s{origin a}/T) -> i32\n    s is ref\n    var local = value\n    var go = true\n    while go\n        local = other\n        go = false\n    _ = local\n    return 0\n", "clean")] // k02-pr-loop-reassign
-    [InlineData("func f<s/T>(value: s/T, other: s{origin a}/T) -> i32\n    s is uniq\n    var local = value\n    local = other\n    let k = other\n    _ = local\n    _ = k\n    return 0\n", "1*ComparisonLoanConflict_Kd")] // k03-pu-parent-use-live
-    [InlineData("func f<s/T>(value: s/T, other: s{origin a}/T) -> i32\n    s is uniq\n    var local = value\n    local = other\n    _ = local\n    let k = other\n    _ = k\n    return 0\n", "clean")] // k03v-pu-parent-use-after
+    [InlineData("func f<s/T> {origin a} (value: s/T, other: s{a}/T) -> i32\n    s is owner or ref\n    T is Copy\n    var local = value\n    local = other\n    let k = local\n    return 0\n", "clean")] // k01-por-reassign-copy
+    [InlineData("func f<s/T> {origin a} (value: s/T, other: s{a}/T) -> i32\n    s is ref\n    var local = value\n    var go = true\n    while go\n        local = other\n        go = false\n    _ = local\n    return 0\n", "clean")] // k02-pr-loop-reassign
+    [InlineData("func f<s/T> {origin a} (value: s/T, other: s{a}/T) -> i32\n    s is uniq\n    var local = value\n    local = other\n    let k = other\n    _ = local\n    _ = k\n    return 0\n", "1*ComparisonLoanConflict_Kd")] // k03-pu-parent-use-live
+    [InlineData("func f<s/T> {origin a} (value: s/T, other: s{a}/T) -> i32\n    s is uniq\n    var local = value\n    local = other\n    _ = local\n    let k = other\n    _ = k\n    return 0\n", "clean")] // k03v-pu-parent-use-after
     [InlineData("func f<s/T>(value: s/T) -> s/T\n    s is ref or uniq\n    var local = value\n    return local\n", "clean")] // k10-pru-var-return
-    [InlineData("func f(value: uniq{origin b}/i32) -> uniq{b}/i32\n    var local = value\n    return local\n", "clean")] // k10c-concrete-var-return
-    [InlineData("func f<s/T>(value: s/T, other: s{origin a}/T) -> s/T\n    s is ref or uniq\n    var local = value\n    local = other\n    return local\n", "1*UnprovenOriginRelation_Kd")] // k11-pru-reassign-return
-    [InlineData("func f<s/T>(value: s/T, other: s{origin a}/T) -> s/T\n    s is ref\n    var local = value\n    var g = func [local@uniq] (y: s{a}/T) => local@follow = y\n    g(other)\n    return local\n", "1*UnprovenOriginRelation_Kd")] // e1-closure-store-escape
-    [InlineData("func f(value: ref{origin b}/i32, other: ref{origin a}/i32) -> ref{b}/i32\n    var local = value\n    var g = func [local@uniq] (y: ref{a}/i32) => local@follow = y\n    g(other)\n    return local\n", "1*UnprovenOriginRelation_Kd")] // e1c-concrete
-    [InlineData("func f<s/T>(value: s/T, other: s{origin a}/T) -> s/T\n    s is ref\n    var local = value\n    let r = local@uniq\n    r@follow = other\n    return local\n", "1*UnprovenOriginRelation_Kd")] // e2-alias-write-escape
-    [InlineData("func f(value: ref{origin b}/i32, other: ref{origin a}/i32) -> ref{b}/i32\n    var local = value\n    let r = local@uniq\n    r@follow = other\n    return local\n", "1*UnprovenOriginRelation_Kd")] // e2c-concrete
-    [InlineData("func f<s/T>(value: s/T, other: s{origin a}/T) -> i32\n    s is ref\n    var local = value\n    let r = local@uniq\n    r@follow = other\n    _ = local\n    return 0\n", "clean")] // e2v-alias-write-local
+    [InlineData("func f(value: uniq/i32) -> uniq{value}/i32\n    var local = value\n    return local\n", "clean")] // k10c-concrete-var-return
+    [InlineData("func f<s/T> {origin a} (value: s/T, other: s{a}/T) -> s/T\n    s is ref or uniq\n    var local = value\n    local = other\n    return local\n", "1*UnprovenOriginRelation_Kd")] // k11-pru-reassign-return
+    [InlineData("func f<s/T> {origin a} (value: s/T, other: s{a}/T) -> s/T\n    s is ref\n    var local = value\n    var g = func [local@uniq] (y: s{a}/T) => local@follow = y\n    g(other)\n    return local\n", "1*UnprovenOriginRelation_Kd")] // e1-closure-store-escape
+    [InlineData("func f(value: ref/i32, other: ref/i32) -> ref{value}/i32\n    var local = value\n    var g = func [local@uniq] (y: ref{other}/i32) => local@follow = y\n    g(other)\n    return local\n", "1*UnprovenOriginRelation_Kd")] // e1c-concrete
+    [InlineData("func f<s/T> {origin a} (value: s/T, other: s{a}/T) -> s/T\n    s is ref\n    var local = value\n    let r = local@uniq\n    r@follow = other\n    return local\n", "1*UnprovenOriginRelation_Kd")] // e2-alias-write-escape
+    [InlineData("func f(value: ref/i32, other: ref/i32) -> ref{value}/i32\n    var local = value\n    let r = local@uniq\n    r@follow = other\n    return local\n", "1*UnprovenOriginRelation_Kd")] // e2c-concrete
+    [InlineData("func f<s/T> {origin a} (value: s/T, other: s{a}/T) -> i32\n    s is ref\n    var local = value\n    let r = local@uniq\n    r@follow = other\n    _ = local\n    return 0\n", "clean")] // e2v-alias-write-local
     public void AVarPairLocalsSlotIsALocalRegion(string source, string records)
         => Assert.Equal(records, DiagnosticCorpus.RecordProfile(source + "public func main() => ()\n", "Application"));
 
@@ -511,7 +511,7 @@ public partial class LocalRegionInferenceTest(ITestOutputHelper output)
     // SPEC 15.3.6 ("a bound that is another variable stays that variable, whose own candidate is read in turn"), 15.4.4: mk's p has h below it, so z is k. Where s is an owner, x0 has e, a copy of the `var`
     // b0 whose region has no bound, and hc: e gives nothing, and x0 is c, which best keeps. Labels, blind: .92 (1225-m-xw) / .78 (-rc).
     [Theory]
-    [InlineData("name-v", "struct Hook {origin input}\n    let call: (ref{input}/i32) -> i32\nfunc mk(b: Hook{origin h}) -> ref{origin p}/i32\n    p outlives h\n    return $abort(\"no\")\nfunc f(g: Hook{origin k}, o: ref/i32) -> ref{o}/i32\n    k outlives o\n    let z = mk(g@move)\n    return z\n", "", "")]
+    [InlineData("name-v", "struct Hook {origin input}\n    let call: (ref{input}/i32) -> i32\nfunc mk {origin p} (b: Hook) -> ref{p}/i32\n    p outlives b.input\n    return $abort(\"no\")\nfunc f(g: Hook, o: ref/i32) -> ref{o}/i32\n    g.input outlives o\n    let z = mk(g@move)\n    return z\n", "", "")]
     [InlineData("name-i", CallOriginRelationTest.PickNewest + "    var b0: Option<ref/i32> = .None\n    let e = b0\n    let t = pick(wa@move, e, hc@move)\n" + CallOriginRelationTest.ReadNewest, "", "UnprovenOriginRelation_Kd: let u: Option<ref{r}/i32> = .Some(best)")]
     public void ACallReadsALocalsRegionByItsName(string form, string program, string given, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program.Replace("#", given, StringComparison.Ordinal) + MainDeclaration, records);

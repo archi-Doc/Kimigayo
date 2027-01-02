@@ -13,15 +13,15 @@ namespace XunitTest;
 public class InlineLayoutTest
 {
     private const string Box = "struct Box<T>\n    let value: T\n    public init(value: T) => self.value = value\n";
-    private const string BindingCycle = "contract C\n    associate Item\nstruct Box<T>\n    T is C\n    public var next: T.(C).Item\nstruct S\n    Self is C\n";
-    private const string BorrowSlot = "contract C\n    associate Item\nstruct Box<T> {origin s}\n    T is C\n";
+    private const string BindingCycle = "contract C\n    associate Item\nstruct Box<T is C>\n    public var next: T.(C).Item\nstruct S\n    Self is C\n";
+    private const string BorrowSlot = "contract C\n    associate Item\nstruct Box<T is C> {origin s}\n";
     private const string M2Records = "UnsatisfiedConstraint_Kd B<Box<D>>";
     private const string T08Records = "UnprovenConstraint_Kd B<Box<D>>";
 
     private const string Heir = "contract C\n    associate Item\nopen struct B<X>\n    Self is C\n    associate C.Item is X\n" +
-        "struct Box<T>\n    T is C\n    public var next: T.(C).Item\n";
+        "struct Box<T is C>\n    public var next: T.(C).Item\n";
 
-    private const string TwoReferences = "contract C<U>\n    associate Item\nstruct Box<T>\n    T is C<i32>\n    public var next: Option<T.(C<i32>).Item>\nstruct S\n    Self is C<i32>\n    Self is C<i64>\n";
+    private const string TwoReferences = "contract C<U>\n    associate Item\nstruct Box<T is C<i32>>\n    public var next: Option<T.(C<i32>).Item>\nstruct S\n    Self is C<i32>\n    Self is C<i64>\n";
 
     [Theory]
     [InlineData("struct Node\n    let value: i32\n    let next: Node\n", "Node")]
@@ -66,7 +66,7 @@ public class InlineLayoutTest
     [InlineData("struct P\n    var a: i32 = 0\n    var next: P\n", "InvalidInlineLayout_Kd")]
     [InlineData("contract K<X>\n    func k(self: ref/Self) -> i32\nstruct R\n    Self is K<i32\n    var next: R\n    public func k(self: ref/Self) -> i32 => 0\npublic func main() => ()\n", "InvalidInlineLayout_Kd|MissingSyntax_Kd")]
     [InlineData("contract K<X>\n    func k(self: ref/Self) -> i32\nstruct R\n    Self is K<i32>\n    var next: R\n    public func k(self: ref/Self) -> i32 => 0\npublic func main() => ()\n", "InvalidInlineLayout_Kd")]
-    [InlineData("contract Named\n    associate Label\ncontract Carrier\n    associate Load\nstruct Box<T>\n    public let one: T\n    Self is Named when T is Named\n        associate Named.Label is T.(Named).Label\nstruct Hold<T, U>\n    T is Carrier\n    T.(Carrier).Load is Named\n    T.(Carrier).Load is Box<U>\n    public let head: Box<U>.(Named).Label\nstruct Me\n    Self is Named\n    associate Named.Label is Me\nstruct Car\n    Self is Carrier\n    associate Carrier.Load is Box<Loop>\nstruct Loop\n    Self is Named\n    associate Named.Label is Loop\n    public let h: Hold<Car, Loop>\npublic func main() => ()\n", "InvalidInlineLayout_Kd|InvalidInlineLayout_Kd")] // d8-inline-i (PLAN G4270): `Hold` stores `Box<U>.Label`, `U.Label` by the identity of `T.Load` alone, which is Loop itself
+    [InlineData("contract Named\n    associate Label\ncontract Carrier\n    associate Load\nstruct Box<T>\n    public let one: T\n    Self is Named when T is Named\n        associate Named.Label is T.(Named).Label\nstruct Hold<T is Carrier, U>\n    T.(Carrier).Load is Named\n    T.(Carrier).Load is Box<U>\n    public let head: Box<U>.(Named).Label\nstruct Me\n    Self is Named\n    associate Named.Label is Me\nstruct Car\n    Self is Carrier\n    associate Carrier.Load is Box<Loop>\nstruct Loop\n    Self is Named\n    associate Named.Label is Loop\n    public let h: Hold<Car, Loop>\npublic func main() => ()\n", "InvalidInlineLayout_Kd|InvalidInlineLayout_Kd")] // d8-inline-i (PLAN G4270): `Hold` stores `Box<U>.Label`, `U.Label` by the identity of `T.Load` alone, which is Loop itself
     public void ASplitStructsInlineCycleIsItsOwnRecord(string source, string records)
     {
         var c = MinimalEmissionTest.Analyze(source);
@@ -121,21 +121,21 @@ public class InlineLayoutTest
     [InlineData(BindingCycle + "    associate C.Item is Box<S>\n", "Library", "C.Item is Box<S>")]
     [InlineData(BindingCycle + "    associate C.Item is (i32, Option<Box<S>>)\n", "Library", "C.Item is (i32, Option<Box<S>>)")]
     [InlineData(BindingCycle + "    associate C.Item is Option<Box<S>>\nlet b: Option<Box<S>> = .None\nConsole.writeLine(\"x\")\n", "Application", "C.Item is Option<Box<S>>")]
-    [InlineData("contract C\n    associate Item\n    func get(self: ref/Self) -> Self.Item\nstruct Box<T>\n    T is C\n    public var next: (i32, T.(C).Item)\nstruct S\n    Self is C\n    public func get(self: ref/Self) -> Box<S> => $abort(\"x\")\n", "Library", "Self is C")]
-    [InlineData("contract K\ncontract C\n    associate Item\nstruct Box<T>\n    T is C\n    public var next: T.(C).Item\nstruct S\n    Self is C\n    associate C.Item is K\n    associate C.Item is Box<S>\n", "Library", "C.Item is Box<S>")]
-    [InlineData("contract C\n    associate A\n    associate B\nstruct Box<T>\n    T is C\n    public var next: T.(C).A\nstruct S\n    Self is C\n    associate C.A is Box<S>\n    associate C.B is Box<S>\n", "Library", "C.A is Box<S>")]
-    [InlineData("contract C\n    associate A\n    associate B\nstruct Box<T>\n    T is C\n    public var next: T.(C).B\nstruct S\n    Self is C\n    associate C.A is Box<S>\n    associate C.B is Option<S.(C).A>\n", "Library", "C.B is Option<S.(C).A>")]
-    [InlineData("contract C\n    associate Item\nstruct Box<T>\n    T is C\n    public var next: Option<T.(C).Item>\nstruct S\n    Self is C\n    associate C.Item is Box<R>\nstruct R\n    Self is C\n    associate C.Item is Box<S>\n", "Library", "C.Item is Box<R> | C.Item is Box<S>")]
-    [InlineData("contract C\n    associate Item\nstruct Wrap<U>\n    public var u: U\nstruct Box<T>\n    T is C\n    public var next: Wrap<T.(C).Item>\nstruct S\n    Self is C\n    associate C.Item is Box<S>\n", "Library", "C.Item is Box<S>")]
-    [InlineData("contract C\n    associate Item\nstruct Box<T>\n    T is C\n    public var next: [0 of T.(C).Item]\nstruct S\n    Self is C\n    associate C.Item is Box<S>\n", "Library", "C.Item is Box<S>")]
-    [InlineData("contract C\n    associate Item\nenum E<T>\n    T is C\n    Leaf\n    Node(T.(C).Item)\nstruct S\n    Self is C\n    associate C.Item is E<S>\n", "Library", "C.Item is E<S>")]
-    [InlineData("contract C\n    associate Item\nstruct Box<T>\n    T is C\n    public var next: Option<T.(C).Item>\nstruct G<X>\n    Self is C\n    associate C.Item is Box<G<X>>\n", "Library", "C.Item is Box<G<X>>")]
-    [InlineData("contract K\ncontract C\n    associate Item\nstruct Box<T>\n    T is C\n    public var next: Option<T.(C).Item>\nstruct H<X>\n    Self is C when X is K\n        associate C.Item is Box<H<X>>\n", "Library", "C.Item is Box<H<X>>")]
-    [InlineData("contract Has2\n    associate Out\nstruct W<X>\n    Self is Has2\n    associate Has2.Out is PH<W<(X, X)>>\nstruct PH<T>\n    T is Has2\n    let v: T.(Has2).Out\n", "Library", "Has2.Out is PH<W<(X, X)>>")]
-    [InlineData("contract C\n    associate Item\nstruct Box<T>\n    T is C\n    public var next: Option<T.(C).Item>\nstruct Wrap\n    public var b: Box<S>\nstruct S\n    Self is C\n    associate C.Item is Wrap\n", "Library", "struct | C.Item is Wrap")]
+    [InlineData("contract C\n    associate Item\n    func get(self: ref/Self) -> Self.Item\nstruct Box<T is C>\n    public var next: (i32, T.(C).Item)\nstruct S\n    Self is C\n    public func get(self: ref/Self) -> Box<S> => $abort(\"x\")\n", "Library", "Self is C")]
+    [InlineData("contract K\ncontract C\n    associate Item\nstruct Box<T is C>\n    public var next: T.(C).Item\nstruct S\n    Self is C\n    associate C.Item is K\n    associate C.Item is Box<S>\n", "Library", "C.Item is Box<S>")]
+    [InlineData("contract C\n    associate A\n    associate B\nstruct Box<T is C>\n    public var next: T.(C).A\nstruct S\n    Self is C\n    associate C.A is Box<S>\n    associate C.B is Box<S>\n", "Library", "C.A is Box<S>")]
+    [InlineData("contract C\n    associate A\n    associate B\nstruct Box<T is C>\n    public var next: T.(C).B\nstruct S\n    Self is C\n    associate C.A is Box<S>\n    associate C.B is Option<S.(C).A>\n", "Library", "C.B is Option<S.(C).A>")]
+    [InlineData("contract C\n    associate Item\nstruct Box<T is C>\n    public var next: Option<T.(C).Item>\nstruct S\n    Self is C\n    associate C.Item is Box<R>\nstruct R\n    Self is C\n    associate C.Item is Box<S>\n", "Library", "C.Item is Box<R> | C.Item is Box<S>")]
+    [InlineData("contract C\n    associate Item\nstruct Wrap<U>\n    public var u: U\nstruct Box<T is C>\n    public var next: Wrap<T.(C).Item>\nstruct S\n    Self is C\n    associate C.Item is Box<S>\n", "Library", "C.Item is Box<S>")]
+    [InlineData("contract C\n    associate Item\nstruct Box<T is C>\n    public var next: [0 of T.(C).Item]\nstruct S\n    Self is C\n    associate C.Item is Box<S>\n", "Library", "C.Item is Box<S>")]
+    [InlineData("contract C\n    associate Item\nenum E<T is C>\n    Leaf\n    Node(T.(C).Item)\nstruct S\n    Self is C\n    associate C.Item is E<S>\n", "Library", "C.Item is E<S>")]
+    [InlineData("contract C\n    associate Item\nstruct Box<T is C>\n    public var next: Option<T.(C).Item>\nstruct G<X>\n    Self is C\n    associate C.Item is Box<G<X>>\n", "Library", "C.Item is Box<G<X>>")]
+    [InlineData("contract K\ncontract C\n    associate Item\nstruct Box<T is C>\n    public var next: Option<T.(C).Item>\nstruct H<X>\n    Self is C when X is K\n        associate C.Item is Box<H<X>>\n", "Library", "C.Item is Box<H<X>>")]
+    [InlineData("contract Has2\n    associate Out\nstruct W<X>\n    Self is Has2\n    associate Has2.Out is PH<W<(X, X)>>\nstruct PH<T is Has2>\n    let v: T.(Has2).Out\n", "Library", "Has2.Out is PH<W<(X, X)>>")]
+    [InlineData("contract C\n    associate Item\nstruct Box<T is C>\n    public var next: Option<T.(C).Item>\nstruct Wrap\n    public var b: Box<S>\nstruct S\n    Self is C\n    associate C.Item is Wrap\n", "Library", "struct | C.Item is Wrap")]
     [InlineData("contract C\n    associate Item\nstruct W\n    let s: S.(C).Item\nstruct S\n    Self is C\n    associate C.Item is Option<W>\n", "Library", "struct")]
-    [InlineData("contract K\ncontract C\n    associate Item\nstruct Box<T>\n    T is C\n    public var next: Option<T.(C).Item>\nstruct H<X>\n    Self is C when X is K\n        associate C.Item is K\n        associate C.Item is Box<H<X>>\n", "Library", "C.Item is Box<H<X>>")]
-    [InlineData("contract C\n    associate Item\nstruct Box<T>\n    T is C\n    public var next: Option<T.(C).Item>\nstruct S\n    Self is C\n    associate C.Item is Box<S> and Copy\n", "Library", "C.Item is Box<S> and Copy")]
+    [InlineData("contract K\ncontract C\n    associate Item\nstruct Box<T is C>\n    public var next: Option<T.(C).Item>\nstruct H<X>\n    Self is C when X is K\n        associate C.Item is K\n        associate C.Item is Box<H<X>>\n", "Library", "C.Item is Box<H<X>>")]
+    [InlineData("contract C\n    associate Item\nstruct Box<T is C>\n    public var next: Option<T.(C).Item>\nstruct S\n    Self is C\n    associate C.Item is Box<S> and Copy\n", "Library", "C.Item is Box<S> and Copy")]
     [InlineData(TwoReferences + "    associate C<i64>.Item is Box<S>\n    associate C<i32>.Item is Box<S>\n", "Library", "C<i32>.Item is Box<S>")]
     [InlineData(TwoReferences + "    associate C<i32>.Item is Box<S>\n    associate C<i64>.Item is Box<S>\n", "Library", "C<i32>.Item is Box<S>")]
     [InlineData(BindingCycle + "    associate C.Item is Array<Box<S>>\n", "Library", "")]
@@ -165,7 +165,7 @@ public class InlineLayoutTest
     [Theory]
     [InlineData(Heir + "struct D : B<i32>\nstruct U\n    public var b: Box<D>\n", "")]
     [InlineData(Heir + "struct D : B<Box<D>>\n", T08Records)]
-    [InlineData("contract C\n    associate Item\nopen struct B<X>\n    Self is C\n    associate C.Item is X\nstruct Box<T>\n    T is C\n    public var next: Option<T.(C).Item>\nstruct D : B<Box<D>>\nfunc use(x: ref/D.(C).Item, y: ref/Box<D>) -> i32 => 1\n", T08Records)] // The use's Box<D> rests on D.
+    [InlineData("contract C\n    associate Item\nopen struct B<X>\n    Self is C\n    associate C.Item is X\nstruct Box<T is C>\n    public var next: Option<T.(C).Item>\nstruct D : B<Box<D>>\nfunc use(x: ref/D.(C).Item, y: ref/Box<D>) -> i32 => 1\n", T08Records)] // The use's Box<D> rests on D.
     [InlineData(Heir + "struct D : B<Option<(i32, Box<D>)>>\n", "UnprovenConstraint_Kd B<Option<(i32, Box<D>)>>")]
     [InlineData(Heir + "open struct M<Y> : B<Y>\nstruct D : M<Box<D>>\n", "UnprovenConstraint_Kd M<Box<D>>")]
     [InlineData(Heir + "struct E<Z> : B<Box<E<Z>>>\n", "UnprovenConstraint_Kd B<Box<E<Z>>>")]
@@ -174,12 +174,12 @@ public class InlineLayoutTest
     [InlineData(Heir + "open struct M<Y> : B<(i32, Y)>\nopen struct N<W> : M<Option<W>>\nstruct D : N<Box<D>>\n", "UnprovenConstraint_Kd N<Box<D>>")]
     [InlineData(Heir + "struct D1 : B<Box<D2>>\nstruct D2 : B<Box<D1>>\n", "UnprovenConstraint_Kd B<Box<D2>> | UnprovenConstraint_Kd B<Box<D1>>")] // Each Box rests on the other heir's failed base clause.
     [InlineData(Heir + "struct E<Z> : B<Box<E<Option<Z>>>>\n", "UnprovenConstraint_Kd B<Box<E<Option<Z>>>>")]
-    [InlineData("contract C\n    associate Item\nopen struct B<X>\n    Self is C\n    associate C.Item is X\nstruct Box<T>\n    T is C\n    public var next: [1 of T.(C).Item]\nstruct D : B<Box<D>>\n", T08Records)]
-    [InlineData("contract C\n    associate Item\ncontract C3: C\nopen struct B<X>\n    Self is C3\n    associate C.Item is X\nstruct Box<T>\n    T is C\n    public var next: T.(C).Item\nstruct D : B<Box<D>>\n", T08Records)]
+    [InlineData("contract C\n    associate Item\nopen struct B<X>\n    Self is C\n    associate C.Item is X\nstruct Box<T is C>\n    public var next: [1 of T.(C).Item]\nstruct D : B<Box<D>>\n", T08Records)]
+    [InlineData("contract C\n    associate Item\ncontract C3: C\nopen struct B<X>\n    Self is C3\n    associate C.Item is X\nstruct Box<T is C>\n    public var next: T.(C).Item\nstruct D : B<Box<D>>\n", T08Records)]
 
     // R7-C6 c (DECISIONS R7-M232; SPEC 8.6.2, 8.9.2): ih2, D's G<i32> path has two sources (C3<i32>'s G<T> and G<i32>), which agree on
     // Box<D>; the heir's node is the first source's under B<i32, Box<D>>, and its base clause keeps t08's records, as with one source.
-    [InlineData("contract G<T>\n    associate Item\ncontract C3<T>: G<T>, G<i32>\nopen struct B<X, Y>\n    Self is C3<X>\n    associate G<X>.Item is Y\n    associate G<i32>.Item is Y\nstruct Box<T>\n    T is G<i32>\n    public var next: T.(G<i32>).Item\nstruct D : B<i32, Box<D>>\n", "UnprovenConstraint_Kd B<i32, Box<D>>")]
+    [InlineData("contract G<T>\n    associate Item\ncontract C3<T>: G<T>, G<i32>\nopen struct B<X, Y>\n    Self is C3<X>\n    associate G<X>.Item is Y\n    associate G<i32>.Item is Y\nstruct Box<T is G<i32>>\n    public var next: T.(G<i32>).Item\nstruct D : B<i32, Box<D>>\n", "UnprovenConstraint_Kd B<i32, Box<D>>")]
 
     // R7-C2e2 e2-5b (design-e25b-p0.md R1.5, F's CC-44): hw is invalid by SPEC 6.2 and 8.6.2, since W stores D.(C).Item, which D inherits
     // from B<W> as W, so W stores itself; D is C holds through B<W> (forming it reads no storage of W), so the required record is the
@@ -189,10 +189,10 @@ public class InlineLayoutTest
     // Q13): `var s` reports its own InvalidConstraint_Kd, no longer a PrerequisiteUnavailable_Kd resting on itself (rule W, Rest).
     [InlineData(Heir + "struct W\n    public var s: D.(C).Item\nstruct D : B<W>\n", "InvalidInlineLayout_Kd struct")]
     [InlineData(Heir + "struct W\n    public var s: Array<D.(C).Item>\nstruct D : B<W>\n", "")]
-    [InlineData("contract C\n    associate Item\ncontract K2\nopen struct B<X>\n    X is K2\n    Self is C\n    associate C.Item is X\nstruct Box<T>\n    T is C\n    public var next: T.(C).Item\nstruct D : B<Box<D>>\n", M2Records)]
-    [InlineData("contract C\n    associate Item\ncontract K2\nopen struct B<X>\n    X is K2\n    Self is C\n    associate C.Item is X\nstruct Box<T>\n    T is C\n    public var next: Array<T.(C).Item>\nstruct D : B<Box<D>>\n", M2Records)]
-    [InlineData("contract C\n    associate Item\ncontract K\nopen struct B<X>\n    Self is C when X is K\n        associate C.Item is X\nstruct Box<T>\n    T is C\n    Self is K\n    public var next: T.(C).Item\nstruct D : B<Box<D>>\n", T08Records)]
-    [InlineData("contract C\n    associate Item\ncontract K\nopen struct B<X>\n    Self is C when X is K\n        associate C.Item is X\nstruct Box<T>\n    T is C\n    Self is K\n    public var next: Array<T.(C).Item>\nstruct D : B<Box<D>>\n", T08Records)]
+    [InlineData("contract C\n    associate Item\ncontract K2\nopen struct B<X is K2>\n    Self is C\n    associate C.Item is X\nstruct Box<T is C>\n    public var next: T.(C).Item\nstruct D : B<Box<D>>\n", M2Records)]
+    [InlineData("contract C\n    associate Item\ncontract K2\nopen struct B<X is K2>\n    Self is C\n    associate C.Item is X\nstruct Box<T is C>\n    public var next: Array<T.(C).Item>\nstruct D : B<Box<D>>\n", M2Records)]
+    [InlineData("contract C\n    associate Item\ncontract K\nopen struct B<X>\n    Self is C when X is K\n        associate C.Item is X\nstruct Box<T is C>\n    Self is K\n    public var next: T.(C).Item\nstruct D : B<Box<D>>\n", T08Records)]
+    [InlineData("contract C\n    associate Item\ncontract K\nopen struct B<X>\n    Self is C when X is K\n        associate C.Item is X\nstruct Box<T is C>\n    Self is K\n    public var next: Array<T.(C).Item>\nstruct D : B<Box<D>>\n", T08Records)]
     [InlineData("contract G<T>\n    associate Item\nopen struct B<X>\n    Self is G<X>\n    associate G<X>.Item is i32\nstruct E<Z> : B<Z>\n    Self is G<i32>\n    associate G<i32>.Item is bool\n", "IncompatibleContractImplementation_Kd B<Z> | InvalidConstraint_Kd Self is G<i32>")]
     public void AnInheritedBindingOnItsInlineCycleIsReportedAtTheHeirsBaseClause(string source, string records)
     {
@@ -291,7 +291,7 @@ public class InlineLayoutTest
 
     private const string Src = "contract Src\n    associate Item\n";
     private const string Src2 = "contract Src2\n    associate Val\n";
-    private const string StoresItem = "struct X<T>\n    T is Src\n    let b: T.Item\n";
+    private const string StoresItem = "struct X<T is Src>\n    let b: T.Item\n";
     private const string Conditional = "    Self is Src when J is Src2\n        associate Src.Item is J.Val\n";
     private const string ValIsD = "struct S2\n    Self is Src2\n    associate Src2.Val is D\n";
 

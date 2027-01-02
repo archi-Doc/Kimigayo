@@ -16,11 +16,11 @@ public sealed partial class FunctionCodegenTest
     // layer, a Tuple and a Tuple holding a user witness; ordering of string, which is a library body and no shim, u8, char and a Tuple;
     // addition of i32 and Wrapping<u8>; division of i32; negation of f64.
     private const string Shims =
-        "func equal<T>(left: ref/T, right: ref/T) -> bool\n    T is Equatable\n    return left == right\n" +
-        "func order<T>(left: ref/T, right: ref/T) -> i32\n    T is Comparable\n    return left.compare(right)\n" +
-        "func sum<T>(left: ref/T, right: ref/T) -> T\n    T is Addable<T>\n    T.(Addable<T>).Output is T\n    return left + right\n" +
-        "func quotient<T>(left: ref/T, right: ref/T) -> T\n    T is Dividable<T>\n    T.(Dividable<T>).Output is T\n    return left / right\n" +
-        "func negate<T>(value: ref/T) -> T\n    T is Negatable\n    T.(Negatable).Output is T\n    return -value\n" +
+        "func equal<T is Equatable>(left: ref/T, right: ref/T) -> bool\n    return left == right\n" +
+        "func order<T is Comparable>(left: ref/T, right: ref/T) -> i32\n    return left.compare(right)\n" +
+        "func sum<T is Addable<T>>(left: ref/T, right: ref/T) -> T\n    T.(Addable<T>).Output is T\n    return left + right\n" +
+        "func quotient<T is Dividable<T>>(left: ref/T, right: ref/T) -> T\n    T.(Dividable<T>).Output is T\n    return left / right\n" +
+        "func negate<T is Negatable>(value: ref/T) -> T\n    T.(Negatable).Output is T\n    return -value\n" +
         "struct Key\n    Self is Equatable\n    public let number: i32\n    public init(number: i32) => self.number = number\n" +
         "    public func equals(self: ref/Self, other: ref/Self) -> bool => self.number == other.number\n" +
         "func ints(a: ref/i32, b: ref/i32) -> bool => equal(a, b)\nfunc floats(a: ref/f64, b: ref/f64) -> bool => equal(a, b)\n" +
@@ -38,9 +38,9 @@ public sealed partial class FunctionCodegenTest
     // One i32 equality that a Requirement call, a requirement Item's Value call, its erased adapter and a Dictionary's key reach, and no
     // string leaf.
     private const string Served =
-        "func equal<T>(left: ref/T, right: ref/T) -> bool\n    T is Equatable\n    return left == right\n" +
-        "func viaItem<T>(left: ref/T, right: ref/T) -> bool\n    T is Equatable\n    let same = T.equals\n    return same(left, right)\n" +
-        "func erased<T>(left: ref/T, right: ref/T) -> bool\n    T is Equatable and Owned\n    let same: (ref/T, ref/T) -> bool = T.equals\n" +
+        "func equal<T is Equatable>(left: ref/T, right: ref/T) -> bool\n    return left == right\n" +
+        "func viaItem<T is Equatable>(left: ref/T, right: ref/T) -> bool\n    let same = T.equals\n    return same(left, right)\n" +
+        "func erased<T is Equatable and Owned>(left: ref/T, right: ref/T) -> bool\n    let same: (ref/T, ref/T) -> bool = T.equals\n" +
         "    return same(left, right)\nfunc calls(a: ref/i32, b: ref/i32) -> bool => equal(a, b) and viaItem(a, b) and erased(a, b)\n" +
         "func put(d: uniq/Dictionary<i32, i32>)\n    _ = d.tryInsert(1, 2)\n";
 
@@ -56,10 +56,10 @@ public sealed partial class FunctionCodegenTest
         "struct S\n    Self is Counted and Flagged and Paired and Named and Held and Empty\n    public var count: i32 = 1\n" +
         "    public var flag: bool = true\n    public var pair: (i64, bool) = (2, false)\n    public var name: string = \"s\"\n" +
         "    public var item: Resource\n    public var unit: () = ()\n    public init() => self.item = Resource.init(1)\n" +
-        "func bump<T>(x: uniq/T) -> i32\n    T is Counted\n    x.count += 1\n    return x.count\n" +
-        "func flag<T>(x: ref/T) -> bool\n    T is Flagged\n    return x.flag\nfunc pair<T>(x: ref/T) -> (i64, bool)\n    T is Paired\n    return x.pair\n" +
-        "func name<T>(x: ref{origin s}/T) -> ref{s}/string\n    T is Named\n    return x.name\n" +
-        "func hold<T>(x: uniq/T, value: Resource)\n    T is Held\n    x.item = value@move\nfunc clear<T>(x: uniq/T)\n    T is Empty\n    x.unit = ()\n" +
+        "func bump<T is Counted>(x: uniq/T) -> i32\n    x.count += 1\n    return x.count\n" +
+        "func flag<T is Flagged>(x: ref/T) -> bool\n    return x.flag\nfunc pair<T is Paired>(x: ref/T) -> (i64, bool)\n    return x.pair\n" +
+        "func name<T is Named>(x: ref/T) -> ref{x}/string\n    return x.name\n" +
+        "func hold<T is Held>(x: uniq/T, value: Resource)\n    x.item = value@move\nfunc clear<T is Empty>(x: uniq/T)\n    x.unit = ()\n" +
         "func use(s: uniq/S) -> i32\n    hold(s, Resource.init(2))\n    clear(s)\n    let p = pair(s)\n    let n = name(s)\n" +
         "    return if flag(s) => bump(s) else => 0\n";
 
@@ -72,8 +72,8 @@ public sealed partial class FunctionCodegenTest
         "public open struct Root<T>\n    public var item: T\n    public init(item: T) => self.item = item@move\n" +
         "public open struct Middle<V> : Root<V>\n    public init(item: V) : base(item@move) => ()\n" +
         "public struct Tip<U> : Middle<U>\n    Self is Holds\n    associate Holds.E is U\n    public init(item: U) : base(item@move) => ()\n" +
-        "func read<T>(x: ref/T) -> i32\n    T is Counted\n    return x.count\n" +
-        "func view<X>(x: ref{origin s}/X) -> ref{s}/X.E\n    X is Holds\n    return x.item\n" +
+        "func read<T is Counted>(x: ref/T) -> i32\n    return x.count\n" +
+        "func view<X is Holds>(x: ref/X) -> ref{x}/X.E\n    return x.item\n" +
         "func use(l: ref/Leaf, t: ref/Tip<string>) -> i32\n    let v = view(t)\n    return read(l)\n";
 
     // PD3, K package 4.3 (DECISIONS R5-M126): one function per Builtin item, keyed by its function and erased Self, under its requirement's
@@ -172,8 +172,7 @@ public sealed partial class FunctionCodegenTest
                 public func compare(self: ref/Self, other: ref/Self) -> i32 => self.mark - other.mark
             func same<length N>(a: ref/(Row<[N of i32]>, i32), b: ref/(Row<[N of i32]>, i32)) -> bool => a == b
             func before<length N>(a: ref/(Row<[N of i32]>, i32), b: ref/(Row<[N of i32]>, i32)) -> bool => a < b
-            func beside<T, length N>(a: ref/(Row<[N of i32]>, T), b: ref/(Row<[N of i32]>, T)) -> bool
-                T is Equatable
+            func beside<T is Equatable, length N>(a: ref/(Row<[N of i32]>, T), b: ref/(Row<[N of i32]>, T)) -> bool
                 return a == b
             let a = (Row<[1 of i32]>.init([1], 5), 1)
             let b = (Row<[1 of i32]>.init([1], 6), 1)
@@ -191,7 +190,7 @@ public sealed partial class FunctionCodegenTest
         Assert.Equal(4, LeavesOf(shims).Length); // equals, which same and beside share, and compare, each at two lengths.
     }
 
-    // SPEC 13.4, 3.2.1, 8.15.1 (PLAN G4305): a Closure that keeps nothing is another Type in each instance by its context alone, so is a Tuple over it. Fail-before: the second currency was
+    // SPEC 13.4, 3.2.1, 8.15.1 (PLAN G4305): a Closure that keeps nothing is another Type in each instance by its context alone, and a function item by its length, so is a Tuple over it. Fail-before: the second currency was
     // compared in the first one's unit (false false ..), and beside a Type parameter a valid program was InternalInvariant_Kd.
     [Fact]
     public void ATupleOverAClosureHasItsShimInEachInstance()
@@ -205,9 +204,7 @@ public sealed partial class FunctionCodegenTest
             struct Euro
                 Self is Currency
                 public func unit() -> i32 => 100
-            struct Price<F>
-                F is Callable<() -> i32>
-                F is Copy
+            struct Price<F is Callable<() -> i32> and Copy>
                 Self is Equatable
                 public let unit: F
                 public let amount: i32
@@ -215,23 +212,22 @@ public sealed partial class FunctionCodegenTest
                     self.unit = unit
                     self.amount = amount
                 public func equals(self: ref/Self, other: ref/Self) -> bool => self.amount / (self.unit)() == other.amount / (other.unit)()
-            func same<T>(x: i32, y: i32) -> bool
-                T is Currency
+            func same<T is Currency>(x: i32, y: i32) -> bool
                 let unit = func () -> i32 => T.unit()
                 return (Price.init(unit, x), 1) == (Price.init(unit, y), 1)
-            func beside<T, U>(x: i32, y: i32, tail: U) -> bool
-                T is Currency
-                U is Equatable
-                U is Copy
+            func beside<T is Currency, U is Equatable and Copy>(x: i32, y: i32, tail: U) -> bool
                 let unit = func () -> i32 => T.unit()
                 return (Price.init(unit, x), tail) == (Price.init(unit, y), tail)
+            func size<length N>() -> i32 => N@i32
+            func sized<length N>(x: i32, y: i32) -> bool => (Price.init(size<N>, x), 1) == (Price.init(size<N>, y), 1)
             Console.writeLine("\(same<Yen>(5, 6)) \(same<Euro>(5, 6)) \(same<Yen>(5, 5)) \(same<Euro>(5, 105))")
             Console.writeLine("\(beside<Yen, i32>(5, 6, 1)) \(beside<Euro, i32>(5, 6, 1)) \(beside<Yen, bool>(5, 5, true)) \(beside<Euro, bool>(5, 105, true))")
+            Console.writeLine("\(sized<1>(5, 6)) \(sized<10>(5, 6)) \(sized<1>(5, 5)) \(sized<10>(5, 15))")
             """;
-        var text = ScalarEmissionTest.EmitFixture("ComparisonContext", Source, "false true true false\nfalse true true false\n");
+        var text = ScalarEmissionTest.EmitFixture("ComparisonContext", Source, "false true true false\nfalse true true false\nfalse true true false\n");
         var shims = ShimsOf(GeneratedIr.Parse(text), text);
-        Assert.Equal(6, shims.Count(static x => CallCount(x) > 0)); // same at two currencies, beside at two currencies and two remarks.
-        Assert.Equal(6, LeavesOf(shims).Length);
+        Assert.Equal(8, shims.Count(static x => CallCount(x) > 0)); // same at two currencies, beside at two currencies and two remarks, sized at two lengths.
+        Assert.Equal(8, LeavesOf(shims).Length);
     }
 
     // SPEC 13.4, 8.1.1, 8.15.1 (PLAN G4305): an application over a closed Type, `s/i32`, is another Type in an instance that holds and in one that borrows, so
@@ -252,7 +248,7 @@ public sealed partial class FunctionCodegenTest
             func same<s/T>(key: s/T, a: ref/(Row<s/i32>, i32), b: ref/(Row<s/i32>, i32)) -> bool
                 s is owner or ref
                 return a == b
-            func run(k: ref{origin o}/i64, x: ref{o}/i32)
+            func run {origin o} (k: ref{o}/i64, x: ref{o}/i32)
                 let a = (Row<i32>.init(1, 5), 1)
                 let b = (Row<i32>.init(1, 5), 2)
                 let c = (Row<ref{o}/i32>.init(x, 5), 1)

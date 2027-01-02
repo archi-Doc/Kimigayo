@@ -18,7 +18,7 @@ public class BindingTest
     {
         var compilation = CompilationTestHelper.ParseSuccess(
             "contract C\n    func m(self: ref/Self) -> i32\nstruct S\n    Self is C\n    public init() => ()\n    public func m(self: ref/Self) -> i32 => 1\n" +
-            "struct Box<T>\n    T is C\n    public init() => ()\nfunc take(b: ref/Box<S>) -> i32 => 1\nfunc a(b: ref/Box<S>) -> i32 => take(b)\nfunc c(b: ref/Box<S>) -> i32 => take(b)");
+            "struct Box<T is C>\n    public init() => ()\nfunc take(b: ref/Box<S>) -> i32 => 1\nfunc a(b: ref/Box<S>) -> i32 => take(b)\nfunc c(b: ref/Box<S>) -> i32 => take(b)");
         Assert.True(compilation.Bind().IsComplete, Describe(compilation));
         Assert.Equal(0, AllocationMeasurement.Measure(() => compilation.Bind()));
     }
@@ -42,8 +42,8 @@ public class BindingTest
     [Trait("Purpose", "Allocation")]
     [Theory]
     [InlineData("contract C<T>\n    associate Item\nenum M\n    A\n    B(i32)\n    public func f(self) -> i32 => 1\nstruct S\n    Self is C<i32>\n    associate C<i32>.Item is M\nfunc g() -> i32 => S.(C<i32>).Item.A.f()\n")]
-    [InlineData("enum M\n    A\n    B(i32)\n    public func f(self) -> i32 => 1\n    public func make() -> i32 => 7\ncontract D\n    associate X\n    Self.(D).X is M\ncontract C\n    associate Item is D\nfunc g<T>() -> i32\n    T is C\n    return T.(C).Item.(D).X.A.f()\n")]
-    [InlineData("contract D\ncontract C\n    associate X\nstruct Box<A>\n    Self is C when A is D\n    associate C.X is A\nstruct S<U>\n    U is D\n    Box<U>.(C).X is D\n    var u: U\n")]
+    [InlineData("enum M\n    A\n    B(i32)\n    public func f(self) -> i32 => 1\n    public func make() -> i32 => 7\ncontract D\n    associate X\n    Self.(D).X is M\ncontract C\n    associate Item is D\nfunc g<T is C>() -> i32\n    return T.(C).Item.(D).X.A.f()\n")]
+    [InlineData("contract D\ncontract C\n    associate X\nstruct Box<A>\n    Self is C when A is D\n    associate C.X is A\nstruct S<U is D>\n    Box<U>.(C).X is D\n    var u: U\n")]
     public void WarmBindOfAProjectionLeftAllocatesNothing(string source)
     {
         var compilation = CompilationTestHelper.ParseSuccess(source);
@@ -402,8 +402,8 @@ public class BindingTest
     {
         var inputs = string.Concat(Enumerable.Range(1, 16).Select(static i => $", a{i}: i32"));
         var calls = string.Format(body, string.Concat(Enumerable.Repeat(", 0", 16)), string.Concat(Enumerable.Repeat(", i32", 16)));
-        var source = $"func pick(a0: ref{{origin source}}/i32{inputs}) -> i32 => a0@follow\n" +
-            $"func view(a0: ref{{origin source}}/i32{inputs}) -> ref{{source}}/i32 => a0\n" + calls + "public func main() => ()\n";
+        var source = $"func pick(a0: ref/i32{inputs}) -> i32 => a0@follow\n" +
+            $"func view(a0: ref/i32{inputs}) -> ref{{a0}}/i32 => a0\n" + calls + "public func main() => ()\n";
         string[] expected = code is null ? [] : [code];
         Assert.Equal(expected, DiagnosticCorpus.Check(source).Diagnostics.Select(static x => x.Code));
     }
@@ -537,7 +537,7 @@ public class BindingTest
         // Missing is an issue; the header resting on the parser's error in the length slot (SPEC 4.4) a derived one; no Callable
         // signature of both's is better than the other for action(1) (SPEC 8.10, 10.4: AmbiguousBinding_Kd, each candidate at its clause).
         const string source = "func f(x: Missing) -> i32 => 1\nstruct Cursor<length N>\n    public init() => ()\n" +
-            "func both<F>(action: ref/F) -> i32\n    F is Callable<(i32) -> i32>\n    F is Callable<(i64) -> i32>\n    return action(1)\n";
+            "func both<F is Callable<(i32) -> i32> and Callable<(i64) -> i32>>(action: ref/F) -> i32\n    return action(1)\n";
         var twin = CompilationTestHelper.Parse(source);
         twin.Bind();
         twin.Binding.ReportDiagnostics();

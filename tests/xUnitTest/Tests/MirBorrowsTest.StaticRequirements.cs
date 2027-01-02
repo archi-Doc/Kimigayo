@@ -89,9 +89,8 @@ public sealed partial class MirBorrowsTest
             public init() => ()
             public func view(self: ref/Self) -> ref{static}/i32 => $abort("no")
         group Helpers
-            public func evaluate<T>(sample: ref{origin s}/T, marker: ref{origin m}/i32 = sample.view()) -> ref{m}/i32
-                T is View
-                s outlives m
+            public func evaluate<T is View>(sample: ref/T, marker: ref/i32 = sample.view()) -> ref{marker}/i32
+                sample outlives marker
                 return marker
         public func main()
             var leaf = Leaf.init()
@@ -111,9 +110,8 @@ public sealed partial class MirBorrowsTest
             public init() => ()
             public func view(self: ref/Self) -> ref/i32 => self.own@ref
         group Helpers
-            public func evaluate<T>(sample: ref{origin s}/T, marker: ref{origin m}/i32 = sample.view()) -> ref{m}/i32
-                T is View
-                s outlives m
+            public func evaluate<T is View>(sample: ref/T, marker: ref/i32 = sample.view()) -> ref{marker}/i32
+                sample outlives marker
                 return marker
         public func main()
             var leaf = Leaf.init()
@@ -131,9 +129,8 @@ public sealed partial class MirBorrowsTest
             public init() => ()
             public func view(self: ref/Self) -> ref/i32 => self.own@ref
         group Helpers
-            public func evaluate<T>(sample: ref{origin s}/T, marker: ref{origin m}/i32 = sample.view()) -> i32
-                T is View
-                s outlives m
+            public func evaluate<T is View>(sample: ref/T, marker: ref/i32 = sample.view()) -> i32
+                sample outlives marker
                 return marker@follow
         public func main()
             var leaf = Leaf.init()
@@ -154,9 +151,8 @@ public sealed partial class MirBorrowsTest
             public var own: i32 = 0
             public init() : base() => ()
         group Helpers
-            public func evaluate<T>(sample: ref{origin s}/T, marker: ref{origin m}/i32 = sample.peek()) -> ref{m}/i32
-                T is Peek
-                s outlives m
+            public func evaluate<T is Peek>(sample: ref/T, marker: ref/i32 = sample.peek()) -> ref{marker}/i32
+                sample outlives marker
                 return marker
         public func main()
             var leaf = Leaf.init()
@@ -177,9 +173,8 @@ public sealed partial class MirBorrowsTest
             public var own: i32 = 0
             public init() : base() => ()
         group Helpers
-            public func evaluate<T>(sample: ref{origin s}/T, marker: ref{origin m}/i32 = sample.peek()) -> ref{m}/i32
-                T is Peek
-                s outlives m
+            public func evaluate<T is Peek>(sample: ref/T, marker: ref/i32 = sample.peek()) -> ref{marker}/i32
+                sample outlives marker
                 return marker
         public func main()
             var leaf = Leaf.init()
@@ -192,8 +187,7 @@ public sealed partial class MirBorrowsTest
         group State
             public var olog: Option<i32> = .Some(0)
         group H
-            public func put<K>(table: uniq/Dictionary<(K, i32), i32>, key: ref/(K, i32)) -> i32
-                K is Equatable
+            public func put<K is Equatable>(table: uniq/Dictionary<(K, i32), i32>, key: ref/(K, i32)) -> i32
                 _ = table.remove(key)
                 return 0
             public func use(table: uniq/Dictionary<(i32, i32), i32>, key: ref/(i32, i32)) -> i32
@@ -212,8 +206,7 @@ public sealed partial class MirBorrowsTest
                 State.olog = .None
                 return true
         group H
-            public func put<K>(table: uniq/Dictionary<(K, i32), i32>, key: ref/(K, i32)) -> i32
-                K is Equatable
+            public func put<K is Equatable>(table: uniq/Dictionary<(K, i32), i32>, key: ref/(K, i32)) -> i32
                 _ = table.remove(key)
                 return 0
             public func use(table: uniq/Dictionary<(Bump, i32), i32>, key: ref/(Bump, i32)) -> i32
@@ -233,8 +226,7 @@ public sealed partial class MirBorrowsTest
                 State.hits += 1
                 return true
         group H
-            public func put<K>(table: uniq/Dictionary<(K, i32), i32>, key: ref/(K, i32)) -> i32
-                K is Equatable
+            public func put<K is Equatable>(table: uniq/Dictionary<(K, i32), i32>, key: ref/(K, i32)) -> i32
                 _ = table.remove(key)
                 return 0
             public func use(table: uniq/Dictionary<(Tick, i32), i32>, key: ref/(Tick, i32)) -> i32
@@ -246,8 +238,7 @@ public sealed partial class MirBorrowsTest
 
     private const string DestroyStaticPure = """
         group H
-            public func put<K>(table: uniq/Dictionary<(K, i32), i32>, key: ref/(K, i32))
-                K is Equatable
+            public func put<K is Equatable>(table: uniq/Dictionary<(K, i32), i32>, key: ref/(K, i32))
                 _ = table.remove(key)
         struct Holder
             public var table: Dictionary<(i32, i32), i32> = [:]
@@ -263,8 +254,7 @@ public sealed partial class MirBorrowsTest
 
     private const string DestroyStaticWritesLoaned = """
         group H
-            public func put<K>(table: uniq/Dictionary<(K, i32), i32>, key: ref/(K, i32))
-                K is Equatable
+            public func put<K is Equatable>(table: uniq/Dictionary<(K, i32), i32>, key: ref/(K, i32))
                 _ = table.remove(key)
         struct Bump
             Self is Equatable
@@ -286,8 +276,7 @@ public sealed partial class MirBorrowsTest
 
     private const string DestroyStaticWritesAnother = """
         group H
-            public func put<K>(table: uniq/Dictionary<(K, i32), i32>, key: ref/(K, i32))
-                K is Equatable
+            public func put<K is Equatable>(table: uniq/Dictionary<(K, i32), i32>, key: ref/(K, i32))
                 _ = table.remove(key)
         struct Tick
             Self is Equatable
@@ -311,10 +300,10 @@ public sealed partial class MirBorrowsTest
     // write to the loaned olog or to Holder.n meets the Loan, and a write to another static (hits) meets none.
     [Theory]
     [InlineData(StaticLoanI32, "")]
-    [InlineData(StaticLoanWritesLoaned, "ComparisonLoanConflict_Kd@15:36 <- 2:12")]
+    [InlineData(StaticLoanWritesLoaned, "ComparisonLoanConflict_Kd@14:36 <- 2:12")]
     [InlineData(StaticLoanWritesAnother, "")]
     [InlineData(DestroyStaticPure, "")]
-    [InlineData(DestroyStaticWritesLoaned, "ComparisonLoanConflict_Kd@19:9 <- 17:12")]
+    [InlineData(DestroyStaticWritesLoaned, "ComparisonLoanConflict_Kd@18:9 <- 16:12")]
     [InlineData(DestroyStaticWritesAnother, "")]
     public void AStaticLoanMeetsWhatARequirementOnATupleRuns(string source, string expected)
         => Assert.Equal(expected, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(source + "\n"), source));
@@ -331,8 +320,8 @@ public sealed partial class MirBorrowsTest
     [InlineData(BaseReceiverOverlapping, "CallActivationConflict_Kd@13:16")]
     [InlineData(UnaryBaseReceiverDisjoint, "")]
     [InlineData(UnaryBaseReceiverOverlapping, "ComparisonLoanConflict_Kd@13:10")]
-    [InlineData(CopyBaseReceiverDisjoint, "ComparisonLoanConflict_Kd@19:5")]
-    [InlineData(CopyBaseReceiverOverlapping, "ComparisonLoanConflict_Kd@19:5")]
+    [InlineData(CopyBaseReceiverDisjoint, "ComparisonLoanConflict_Kd@18:5")]
+    [InlineData(CopyBaseReceiverOverlapping, "ComparisonLoanConflict_Kd@18:5")]
     public void AnInheritedWitnessReceiverBorrowsItsBase(string source, string expected)
         => Assert.Equal(expected, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(source + "\n"), source));
 
@@ -342,8 +331,8 @@ public sealed partial class MirBorrowsTest
     // neither (T5-V3: V). No fail-before: dev answers the same, since F3 has no public observation through a default copy (t5-label.md).
     // Labelled from SPEC before any run.
     [Theory]
-    [InlineData(CopyOfStaticWitness, "ComparisonLoanConflict_Kd@16:5")]
-    [InlineData(CopyWitnessRetainsReceiver, "ComparisonLoanConflict_Kd@18:5")]
+    [InlineData(CopyOfStaticWitness, "ComparisonLoanConflict_Kd@15:5")]
+    [InlineData(CopyWitnessRetainsReceiver, "ComparisonLoanConflict_Kd@17:5")]
     [InlineData(CopyLoanEndsWithTheCall, "")]
     public void ACallRetainsAnArgumentItsResultOutlives(string source, string expected)
         => Assert.Equal(expected, TestDiagnostics.ErrorSites(MinimalEmissionTest.Check(source + "\n"), source));

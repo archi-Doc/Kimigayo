@@ -52,14 +52,14 @@ public class DeclaredOriginSlotTest
         "struct Cb<S, T>\n    let f: (uniq/T, S) -> ()\n    let last: Option<S>\n" +
         "struct Cel<T>\n    let p: raw/T\nstruct Bare<T>\n    let p: raw/T\nstruct Outer<T>\n    let c: Option<Cel<T>>\n" +
         "contract Keeper\n    associate Kept\n    associate Cell{origin q}\nstruct Key {origin k}\n    Self is Keeper\n    associate Kept is ref{k}/i32\n    associate Cell{origin q} is ref{q}/i32\n    let r: ref{k}/i32\n" +
-        "struct Shelf<T>\n    T is Keeper\n    let key: T\n    let item: T.Kept\nstruct Lent<T> {origin w}\n    T is Keeper\n    let s: ref{w}/i32\n    let item: T.Cell{w}\n" +
+        "struct Shelf<T is Keeper>\n    let key: T\n    let item: T.Kept\nstruct Lent<T is Keeper> {origin w}\n    let s: ref{w}/i32\n    let item: T.Cell{w}\n" +
         "struct Out {origin w}\n    let r: ref{w}/i32\n    let b: Both{w}\nstruct Mid<X> {origin w}\n    let x: X\n    let r: ref{w}/Mut<X>{w}\nstruct Low<X> {origin w}\n    let m: Mid<X>{w}\n" +
         "struct Far<X> {origin w}\n    let p: raw/ref{w}/X\n" +
         "struct Cur {origin w}\n    let s: ref{w}/i32\n    let p: raw/ref{w}/i32\nstruct Tip {origin w}\n    let r: ref{w}/Cur{w}\nstruct Curs<X> {origin w}\n    let b: Bare<ref{w}/X>\n    let x: X\n" +
         "struct Tells<X> {origin w}\n    let r: ref{w}/Bare<X>\n    let f: (X) -> ()\nstruct Hull<X> {origin w}\n    let t: Tells<X>{w}\n" +
         "struct Cased<X>\n    let b: Bare<X>\nstruct Crate<X>\n    let c: Option<Cased<X>>\nstruct Heap<X> {origin w}\n    let m: Mid<X>{w}\n    let p: raw/X\n" +
         "struct Slot {origin w, origin a}\n    let r: ref{w}/i32\n    let n: ref{a}/i32\n    let p: raw/uniq{a}/ref{w}/i32\nstruct Past<X> {origin w}\n    let r: ref{w}/X\n    let c: ref{w}/Pen<X>{w}\n" +
-        "struct Rows<C> {origin w}\n    C is Keeper\n    let r: ref{w}/C\n    let p: raw/C.Kept\nstruct Twin<s/T> {origin w}\n    s is ref or uniq\n    let r: ref{w}/s/T\n    let p: raw/s/T\n" +
+        "struct Rows<C is Keeper> {origin w}\n    let r: ref{w}/C\n    let p: raw/C.Kept\nstruct Twin<s/T> {origin w}\n    s is ref or uniq\n    let r: ref{w}/s/T\n    let p: raw/s/T\n" +
         "struct Pr<s/T> {origin w}\n    s is ref or uniq\n    let p: Option<s{w}/T>\n" +
         "open struct Idle<X>\n    public init() => ()\nopen struct Heir {origin w, origin k} : Idle<ref{w}/ref{k}/i32>\n    public init() : base() => ()\n" +
         "struct Grand {origin w, origin k} : Heir{w: w, k: k}\n    public init() : base() => ()\nstruct Leaf {origin w, origin k}\n    let r: ref{w}/Bare<ref{k}/i32>\n";
@@ -124,7 +124,7 @@ public class DeclaredOriginSlotTest
     [Fact]
     public void AProjectionOfAnAbsentSlotIsReportedOncePerProjection()
     {
-        var source = "public struct Renamed<T> {origin buffer}\n    private let data: ref{buffer}/T\nfunc forward<T>(value: Renamed<T>, other: Renamed<T>) -> Renamed<T>{origin result}\n    other.source outlives value.source\n    return value\n" + Main;
+        var source = "public struct Renamed<T> {origin buffer}\n    private let data: ref{buffer}/T\nfunc forward<T> {origin result} (value: Renamed<T>, other: Renamed<T>) -> Renamed<T>{result}\n    other.source outlives value.source\n    return value\n" + Main;
         var records = DiagnosticCorpus.Check(source).Diagnostics;
         var errors = records.Where(static x => x.Code == nameof(DiagnosticCode.InvalidOriginBinding_Kd)).ToArray();
         Assert.Equal(
@@ -147,7 +147,7 @@ public class DeclaredOriginSlotTest
     [Fact]
     public void AnIndependentMismatchBesideAnAbsentSlotIsReported()
     {
-        var source = "public struct Renamed<T> {origin buffer}\n    private let data: ref{buffer}/T\nfunc wrong<T>(value: Renamed<T>) -> Renamed<T>{origin result}\n    result outlives value.sorce\n    return 1\n" + Main;
+        var source = "public struct Renamed<T> {origin buffer}\n    private let data: ref{buffer}/T\nfunc wrong<T> {origin result} (value: Renamed<T>) -> Renamed<T>{result}\n    result outlives value.sorce\n    return 1\n" + Main;
         var errors = DiagnosticCorpus.Check(source).Diagnostics;
         Assert.Equal([nameof(DiagnosticCode.InvalidOriginBinding_Kd), nameof(DiagnosticCode.TypeMismatch_Kd)], errors.Select(static x => x.Code).ToArray());
     }
@@ -168,9 +168,9 @@ public class DeclaredOriginSlotTest
             "    let put = func [] (slot: uniq/Array<ref{x}/i32>, v: ref/i32) => slot@follow.append(v)\n    return 0",
         "UnprovenOriginRelation_Kd: v")]
     [InlineData(SlotW + "func f(n: i32, w: ref/W, b: ref{n and w.zz}/i32) => ()", "InvalidOriginBinding_Kd: n", "InvalidOriginBinding_Kd: zz")]
-    [InlineData(Item + "func f(x: ref{origin source}/i32) -> S.Item{(missing)} => 42", "MissingOriginBinding_Kd: missing")]
+    [InlineData(Item + "func f(x: ref/i32) -> S.Item{(missing)} => 42", "MissingOriginBinding_Kd: missing")]
     [InlineData(SlotW + "func f(a: ref/i32, w: ref/W, b: ref{(a and w.s)}/i32) => ()")]
-    [InlineData(Item + "func f(x: ref{origin source}/i32) -> S.Item{(source)} => 42")]
+    [InlineData(Item + "func f(x: ref/i32) -> S.Item{(x)} => 42")]
     public void AWrittenOriginReportsEachCauseOnceAtItsOperand(string declarations, params string[] records)
         => Assert.Equal(records, RawPointerSyntaxTest.Records(declarations));
 
@@ -195,12 +195,12 @@ public class DeclaredOriginSlotTest
     [Theory]
     [InlineData("struct Keep2 {origin a}\n    let it: DictionaryOwningIterator<i32, uniq{a}/i32>\nfunc keep(x: Keep2{static}) => ()", "")]
     [InlineData(Whole + "struct User {origin r}\n    let h: Whole<uniq{r}/i32>\nfunc keep(x: User{static}) => ()", "")]
-    [InlineData(PairAnnotationBindingTest.HolderOwnerUniq + "func lent(h: Holder<uniq{origin r}/i32>{static}) => ()", "")]
+    [InlineData(PairAnnotationBindingTest.HolderOwnerUniq + "func lent(h: Holder<uniq/i32>{static}) => ()", "")]
     [InlineData(OptionCell + "func f(x: Cell{static})\n    ()", "")]
     [InlineData(OptionCell + "func f() -> Cell => Cell.init()\nfunc k()\n    var x = 1\n    var c = f()\n    c.v = .Some(x@uniq)\n    _ = c@move", "")]
-    [InlineData(OptionCell + "func f(x: uniq{origin b}/i32) -> Cell{static}\n    var c = Cell.init()\n    c.v = .Some(x@move)\n    return c@move", "UnprovenOriginRelation_Kd: c@move")]
+    [InlineData(OptionCell + "func f(x: uniq/i32) -> Cell{static}\n    var c = Cell.init()\n    c.v = .Some(x@move)\n    return c@move", "UnprovenOriginRelation_Kd: c@move")]
     [InlineData(
-        OptionCell + "func hold<T>(x: T) -> (() -> i32)\n    T is Owned\n    return func [x@move] () -> i32 => 0\nfunc f(x: uniq{origin b}/i32) -> (() -> i32)\n    var c = Cell.init()\n    c.v = .Some(x@move)\n    return hold(c@move)",
+        OptionCell + "func hold<T is Owned>(x: T) -> (() -> i32)\n    return func [x@move] () -> i32 => 0\nfunc f(x: uniq/i32) -> (() -> i32)\n    var c = Cell.init()\n    c.v = .Some(x@move)\n    return hold(c@move)",
         "UnprovenConstraint_Kd: hold(c@move)")]
     public void StaticBindsASlotWhateverItsTypeStores(string declarations, string records)
         => Assert.Equal(records, string.Join(" | ", RawPointerSyntaxTest.Records(declarations)));
@@ -209,14 +209,14 @@ public class DeclaredOriginSlotTest
     // `static` as any other, and an independent record beside it stays. Each row: the corpus twin's name (artifacts/units/g1466p2r), its
     // subject, the label from SPEC (V valid, I invalid) and its records as Code@line:col (empty when accepted).
     [Theory]
-    [InlineData("probes/s4-i", "15.3.5 SP case 1 (constructed, uniq)", "V", "", "struct Lent<I> {origin k}\n    I is LendingIterator\n    I is Owned\n    let item: Option<I.(LendingIterator).LentItem{k}>\n\nstruct Cu\n    Self is LendingIterator\n    associate LendingIterator.LentItem{origin step} is uniq{step}/i32\n    let value: i32\n    public func next(self: uniq{origin step}/Self) -> Option<Self.LentItem{step}> => .None\n\nfunc keep(x: Lent<Cu>{static}) => ()\n\npublic func main() => ()\n")]
-    [InlineData("c2c/q-v", "15.3.5 SP subject Origin, no other use", "V", "", "struct Keep<I>\n    I is Iterator\n    let item: Option<I.(Iterator).Item>\n\nstruct Cu {origin at}\n    Self is Iterator\n    associate Iterator.Item is ref{at}/i32\n    let value: uniq{at}/i32\n    public func next(self: uniq/Self) -> Option<ref{at}/i32> => .None\n\nstruct User {origin a}\n    let keep: Keep<Cu{a}>\n\nfunc hold(x: User{static}) => ()\n\npublic func main() => ()\n")]
-    [InlineData("c2c/hold", "15.3.5 SP subject Origin, case 1", "V", "", "struct Tag {origin at}\n    Self is Iterator\n    associate Iterator.Item is uniq{at}/i32\n    let value: i32\n    public func next(self: uniq/Self) -> Option<uniq{at}/i32> => .None\n\nstruct Keep<I>\n    I is Iterator\n    let item: Option<I.(Iterator).Item>\n\nstruct User {origin a}\n    let keep: Keep<Tag{a}>\n\nfunc hold(x: User{static}) => ()\n\npublic func main() => ()\n")]
+    [InlineData("probes/s4-i", "15.3.5 SP case 1 (constructed, uniq)", "V", "", "struct Lent<I is LendingIterator and Owned> {origin k}\n    let item: Option<I.(LendingIterator).LentItem{k}>\n\nstruct Cu\n    Self is LendingIterator\n    associate LendingIterator.LentItem{origin step} is uniq{step}/i32\n    let value: i32\n    public func next(self: uniq/Self) -> Option<Self.LentItem{self}> => .None\n\nfunc keep(x: Lent<Cu>{static}) => ()\n\npublic func main() => ()\n")]
+    [InlineData("c2c/q-v", "15.3.5 SP subject Origin, no other use", "V", "", "struct Keep<I is Iterator>\n    let item: Option<I.(Iterator).Item>\n\nstruct Cu {origin at}\n    Self is Iterator\n    associate Iterator.Item is ref{at}/i32\n    let value: uniq{at}/i32\n    public func next(self: uniq/Self) -> Option<ref{at}/i32> => .None\n\nstruct User {origin a}\n    let keep: Keep<Cu{a}>\n\nfunc hold(x: User{static}) => ()\n\npublic func main() => ()\n")]
+    [InlineData("c2c/hold", "15.3.5 SP subject Origin, case 1", "V", "", "struct Tag {origin at}\n    Self is Iterator\n    associate Iterator.Item is uniq{at}/i32\n    let value: i32\n    public func next(self: uniq/Self) -> Option<uniq{at}/i32> => .None\n\nstruct Keep<I is Iterator>\n    let item: Option<I.(Iterator).Item>\n\nstruct User {origin a}\n    let keep: Keep<Tag{a}>\n\nfunc hold(x: User{static}) => ()\n\npublic func main() => ()\n")]
     [InlineData("g1676/s2f-i", "15.3.5 SP G1676 parameter", "V", "", "contract Sel<T>\n    associate Item{origin step}\n\nstruct D\n    Self is Sel<i32>\n    Self is Sel<i64>\n    associate Sel<i32>.Item{origin step} is uniq{step}/i32\n    associate Sel<i64>.Item{_} is i32\n\nstruct User<U> {origin a}\n    D is Sel<U>\n    let p: Option<D.(Sel<U>).Item{a}>\n\nfunc hold(x: User<i32>{static}) => ()\n\nConsole.writeLine(\"ok\")\n")]
-    [InlineData("c2c/erroth-i", "23.1.2 independent of another premise error", "I", "InvalidConstraint_Kd@11:5", "struct Lent<I> {origin k}\n    I is LendingIterator\n    I is Owned\n    let item: Option<I.(LendingIterator).LentItem{k}>\n\nfunc g<J, K>(x: Lent<J>{static}, k: Option<K>)\n    J is LendingIterator\n    J is Owned\n    K is Iterator\n    K.(Iterator).Item is i32\n    K.(Iterator).Item is u8\n    return\n\npublic func main() => ()\n")]
-    [InlineData("c2c/errp-i", "23.1.2 a failed refinement", "I", "UnresolvedBinding_Kd@1:35", "contract BadPar: LendingIterator, Bogus\n\nstruct Lent<I> {origin k}\n    I is LendingIterator\n    I is Owned\n    let item: Option<I.(LendingIterator).LentItem{k}>\n\nfunc g<J>(x: Lent<J>{static})\n    J is BadPar\n    J is Owned\n    return\n\npublic func main() => ()\n")]
+    [InlineData("c2c/erroth-i", "23.1.2 independent of another premise error", "I", "InvalidConstraint_Kd@6:5", "struct Lent<I is LendingIterator and Owned> {origin k}\n    let item: Option<I.(LendingIterator).LentItem{k}>\n\nfunc g<J is LendingIterator and Owned, K is Iterator>(x: Lent<J>{static}, k: Option<K>)\n    K.(Iterator).Item is i32\n    K.(Iterator).Item is u8\n    return\n\npublic func main() => ()\n")]
+    [InlineData("c2c/errp-i", "23.1.2 a failed refinement", "I", "UnresolvedBinding_Kd@1:35", "contract BadPar: LendingIterator, Bogus\n\nstruct Lent<I is LendingIterator and Owned> {origin k}\n    let item: Option<I.(LendingIterator).LentItem{k}>\n\nfunc g<J is BadPar and Owned>(x: Lent<J>{static})\n    return\n\npublic func main() => ()\n")]
     [InlineData("c/c-fty-r", "15.2.3 reader: a Function Type Field's parameter (reach probe, no projection)", "V", "", "struct U {origin k}\n    let r: uniq{k}/i32\n\nstruct S\n    let f: (U{static}) -> i32\n\npublic func main() => ()\n")]
-    [InlineData("c/c-nmf-i", "15.3.5 SP (c) a premise with a formation Type", "I", "InvalidOriginBinding_Kd@12:25", "contract FF\n    associate P{origin a} for ref{a}/Self\n\nstruct HoldF<I> {origin k}\n    I is FF\n    I is Owned\n    let item: Option<I.(FF).P{k}>\n\nfunc f<J>(x: HoldF<J>{static})\n    J is FF\n    J is Owned\n    J.(FF).P{static} is uniq{static}/i32\n    return\n\npublic func main() => ()\n")]
+    [InlineData("c/c-nmf-i", "15.3.5 SP (c) a premise with a formation Type", "I", "InvalidOriginBinding_Kd@8:25", "contract FF\n    associate P{origin a} for ref{a}/Self\n\nstruct HoldF<I is FF and Owned> {origin k}\n    let item: Option<I.(FF).P{k}>\n\nfunc f<J is FF and Owned>(x: HoldF<J>{static})\n    J.(FF).P{static} is uniq{static}/i32\n    return\n\npublic func main() => ()\n")]
     public void StoredProjectionCoverageRowsKeepTheirCells(string row, string section, string label, string cell, string source)
     {
         Assert.True(row.Length > 0 && section.Length > 0 && label is "V" or "I");
@@ -228,8 +228,8 @@ public class DeclaredOriginSlotTest
     // binder": an unresolved projection's Origin argument is an invariant occurrence in every case and no stored use (PLAN G2270), and a
     // slot no position reaches has an occurrence in every case (DECISIONS R7-M280).
     [Theory]
-    [InlineData("c2c/g-i", "Lent", "Invariant False True -1", "struct Lent<I> {origin k}\n    I is LendingIterator\n    I is Owned\n    let item: Option<I.(LendingIterator).LentItem{k}>\n")]
-    [InlineData("c2c/hold", "User", "Invariant False True -1", "struct Tag {origin at}\n    Self is Iterator\n    associate Iterator.Item is uniq{at}/i32\n    let value: i32\n    public func next(self: uniq/Self) -> Option<uniq{at}/i32> => .None\n\nstruct Keep<I>\n    I is Iterator\n    let item: Option<I.(Iterator).Item>\n\nstruct User {origin a}\n    let keep: Keep<Tag{a}>\n")]
+    [InlineData("c2c/g-i", "Lent", "Invariant False True -1", "struct Lent<I is LendingIterator and Owned> {origin k}\n    let item: Option<I.(LendingIterator).LentItem{k}>\n")]
+    [InlineData("c2c/hold", "User", "Invariant False True -1", "struct Tag {origin at}\n    Self is Iterator\n    associate Iterator.Item is uniq{at}/i32\n    let value: i32\n    public func next(self: uniq/Self) -> Option<uniq{at}/i32> => .None\n\nstruct Keep<I is Iterator>\n    let item: Option<I.(Iterator).Item>\n\nstruct User {origin a}\n    let keep: Keep<Tag{a}>\n")]
     public void StoredProjectionSlotKeepsItsColumns(string row, string declaration, string cell, string source)
     {
         var c = CompilationTestHelper.BindSuccess(source);
@@ -249,102 +249,102 @@ public class DeclaredOriginSlotTest
     // where the signature gives a value at an Origin of the call (Give, Lend, Stock, Pick), and is no such place else (Reads, Cb, Bag, Raws, and Told,
     // whose callable inside the signature gives to the function called). What such signatures alone name, the value does not hold ("none": Handler, Wrap, Echo, Call, Give, Cb's T).
     [Theory]
-    [InlineData("v: ref{origin b}/ref{origin a}/i32", "shared shared")]
-    [InlineData("v: uniq{origin b}/ref{origin a}/i32", "uniq uniq!")]
-    [InlineData("v: ref{origin c}/uniq{origin b}/ref{origin a}/i32", "shared uniq uniq")]
-    [InlineData("v: uniq{origin b}/ref{origin d}/ref{origin a}/i32", "uniq uniq! uniq!")]
-    [InlineData("v: ref{origin c}/uniq{origin b}/ref{origin d}/ref{origin a}/i32", "shared uniq uniq uniq")]
-    [InlineData("v: uniq{origin b}/Holds<ref{origin d}/ref{origin a}/i32>", "uniq uniq! uniq!")]
-    [InlineData("v: Mut<ref{origin d}/ref{origin a}/i32>{origin b}", "uniq uniq! uniq!")]
-    [InlineData("v: ref{origin c}/Mut<ref{origin d}/ref{origin a}/i32>{origin b}", "shared uniq uniq uniq")]
-    [InlineData("v: ref{origin b}/Array<ref{origin a}/i32>", "shared shared")]
-    [InlineData("v: ref{origin b}/uniq{origin d}/Array<ref{origin a}/i32>", "shared uniq uniq")]
-    [InlineData("v: uniq{origin b}/ref{origin d}/Array<ref{origin a}/i32>", "uniq uniq! uniq!")]
-    [InlineData("v: uniq{origin b}/Option<ref{origin d}/Array<ref{origin a}/i32>>", "uniq uniq! uniq!")]
-    [InlineData("v: uniq{origin b}/Array<ref{origin d}/Array<ref{origin a}/i32>>", "uniq uniq! uniq!")]
-    [InlineData("v: UniqSlice<ref{origin d}/Array<ref{origin a}/i32>>{origin b}", "uniq uniq! uniq!")]
-    [InlineData("v: Two<ref{origin a}/i32>{origin b}", "uniq uniq!")]
-    [InlineData("v: View<uniq{origin d}/Array<ref{origin a}/i32>>{origin b}", "shared uniq uniq")]
-    [InlineData("v: uniq{origin c}/View<uniq{origin d}/Array<ref{origin a}/i32>>{origin b}", "uniq uniq! uniq! uniq!")]
-    [InlineData("v: Pane<uniq{origin d}/Array<ref{origin a}/i32>>{origin b}", "shared uniq uniq")]
-    [InlineData("v: Chain<uniq{origin d}/Array<ref{origin a}/i32>>{origin b}", "shared! uniq uniq")]
-    [InlineData("v: Reach<uniq{origin d}/Array<ref{origin a}/i32>>{origin b}", "shared uniq! uniq!")]
-    [InlineData("v: Pen<uniq{origin d}/Array<ref{origin a}/i32>>{origin b}", "shared uniq! uniq!")]
-    [InlineData("v: Past<uniq{origin d}/Array<ref{origin a}/i32>>{origin b}", "shared uniq uniq")]
-    [InlineData("v: Slot{w: origin b, a: origin a}", "uniq! uniq!")]
-    [InlineData("v: Mix<ref{origin a}/i32>{origin b}", "uniq uniq!")]
-    [InlineData("v: Strip<ref{origin d}/Array<ref{origin a}/i32>>{origin b}", "uniq uniq! uniq!")]
-    [InlineData("v: Array<ref{origin b}/Mut<ref{origin a}/i32>{origin d}>", "shared uniq uniq")]
-    [InlineData("v: Dictionary<i32, ref{origin b}/Mut<ref{origin a}/i32>{origin d}>", "shared uniq uniq")]
-    [InlineData("v: Keep<uniq{origin d}/Array<ref{origin a}/i32>>{origin b}", "shared uniq uniq!")]
-    [InlineData("v: Keep<ref{origin e}/Mut<ref{origin a}/i32>{origin d}>{origin b}", "shared shared uniq uniq")]
-    [InlineData("v: Pu<uniq{origin e}/i32, ref{origin a}/i32>{origin b}", "uniq uniq! uniq!")]
-    [InlineData("v: Ps<ref{origin e}/i32, uniq{origin d}/ref{origin a}/i32>{origin b}", "shared uniq! uniq uniq")]
-    [InlineData("v: rc/Mut<ref{origin a}/i32>{origin b}", "uniq uniq")]
-    [InlineData("v: arc/Mut<ref{origin a}/i32>{origin b}", "uniq uniq")]
-    [InlineData("v: uniq{origin c}/(rc/Mut<ref{origin a}/i32>{origin b})", "uniq uniq! uniq!")]
-    [InlineData("v: Counted<ref{origin a}/i32>{origin b}", "uniq uniq")]
-    [InlineData("v: Loan<uniq{origin b}/ref{origin d}/Array<ref{origin a}/i32>>", "uniq uniq! uniq!")]
-    [InlineData("v: Loan<ref{origin b}/ref{origin a}/i32>", "shared shared")]
-    [InlineData("v: ref{origin b}/obj/One", "shared shared")]
-    [InlineData("v: Slice<ref{origin a}/i32>{origin b}", "shared shared")]
-    [InlineData("v: UniqSlice<ref{origin a}/i32>{origin b}", "uniq uniq!")]
-    [InlineData("v: ref{origin c}/UniqSlice<ref{origin a}/i32>", "shared uniq uniq")]
-    [InlineData("v: One{origin a}", "shared")]
-    [InlineData("v: Both{origin a}", "uniq!")]
-    [InlineData("v: Node{origin a}", "uniq!")]
-    [InlineData("v: Reads{origin a}", "shared!")]
-    [InlineData("v: ref{origin b}/Reads{origin a}", "shared shared")]
-    [InlineData("v: ref{origin b}/uniq{origin c}/Reads{origin a}", "shared uniq uniq")]
-    [InlineData("v: ref{origin b}/Reader{origin a}", "shared shared")]
-    [InlineData("v: Handler<ref{origin a}/i32>", "none")]
-    [InlineData("v: Handler<uniq{origin d}/Array<ref{origin a}/i32>>", "none none!")]
-    [InlineData("v: uniq{origin b}/Handler<ref{origin d}/uniq{origin a}/i32>", "uniq none! none!")]
-    [InlineData("v: ref{origin b}/Wrap<ref{origin a}/i32>", "shared none")]
-    [InlineData("v: Echo<ref{origin a}/i32>", "none!")]
-    [InlineData("v: Bag<ref{origin a}/i32>", "shared!")]
-    [InlineData("v: ref{origin b}/Bag<ref{origin a}/i32>", "shared shared")]
-    [InlineData("v: ref{origin b}/Call<ref{origin a}/i32>", "shared none")]
-    [InlineData("v: ref{origin b}/Cb<ref{origin a}/i32, ref{origin d}/i32>", "shared shared none")]
-    [InlineData("v: Duo<ref{origin a}/i32>{origin b}", "uniq uniq!")]
-    [InlineData("v: ref{origin b}/Cord<ref{origin a}/i32>{origin d}", "shared uniq uniq")]
-    [InlineData("v: Cel<ref{origin a}/i32>", "uniq!")]
-    [InlineData("v: ref{origin b}/Cel<ref{origin a}/i32>", "shared shared")]
-    [InlineData("v: ref{origin b}/Outer<ref{origin a}/i32>", "shared shared")]
-    [InlineData("v: ref{origin b}/Marker<ref{origin a}/i32>", "shared uniq")]
-    [InlineData("v: ref{origin b}/Bare<ref{origin a}/i32>", "shared shared")]
-    [InlineData("v: ref{origin b}/Raws<ref{origin a}/i32>", "shared shared")]
-    [InlineData("v: Lean<ref{origin a}/i32>{origin b}", "shared shared")]
-    [InlineData("v: ref{origin b}/Slack<ref{origin a}/i32>{origin d}", "shared shared shared")]
+    [InlineData("v: ref/ref/i32", "shared shared")]
+    [InlineData("v: uniq/ref/i32", "uniq uniq!")]
+    [InlineData("v: ref/uniq/ref/i32", "shared uniq uniq")]
+    [InlineData("v: uniq/ref/ref/i32", "uniq uniq! uniq!")]
+    [InlineData("v: ref/uniq/ref/ref/i32", "shared uniq uniq uniq")]
+    [InlineData("v: uniq/Holds<ref/ref/i32>", "uniq uniq! uniq!")]
+    [InlineData("v: Mut<ref/ref/i32>", "uniq uniq! uniq!")]
+    [InlineData("v: ref/Mut<ref/ref/i32>", "shared uniq uniq uniq")]
+    [InlineData("v: ref/Array<ref/i32>", "shared shared")]
+    [InlineData("v: ref/uniq/Array<ref/i32>", "shared uniq uniq")]
+    [InlineData("v: uniq/ref/Array<ref/i32>", "uniq uniq! uniq!")]
+    [InlineData("v: uniq/Option<ref/Array<ref/i32>>", "uniq uniq! uniq!")]
+    [InlineData("v: uniq/Array<ref/Array<ref/i32>>", "uniq uniq! uniq!")]
+    [InlineData("v: UniqSlice<ref/Array<ref/i32>>", "uniq uniq! uniq!")]
+    [InlineData("v: Two<ref/i32>", "uniq uniq!")]
+    [InlineData("v: View<uniq/Array<ref/i32>>", "shared uniq uniq")]
+    [InlineData("v: uniq/View<uniq/Array<ref/i32>>", "uniq uniq! uniq! uniq!")]
+    [InlineData("v: Pane<uniq/Array<ref/i32>>", "shared uniq uniq")]
+    [InlineData("v: Chain<uniq/Array<ref/i32>>", "shared! uniq uniq")]
+    [InlineData("v: Reach<uniq/Array<ref/i32>>", "shared uniq! uniq!")]
+    [InlineData("v: Pen<uniq/Array<ref/i32>>", "shared uniq! uniq!")]
+    [InlineData("v: Past<uniq/Array<ref/i32>>", "shared uniq uniq")]
+    [InlineData("v: Slot", "uniq! uniq!")]
+    [InlineData("v: Mix<ref/i32>", "uniq uniq!")]
+    [InlineData("v: Strip<ref/Array<ref/i32>>", "uniq uniq! uniq!")]
+    [InlineData("v: Array<ref/Mut<ref/i32>>", "shared uniq uniq")]
+    [InlineData("v: Dictionary<i32, ref/Mut<ref/i32>>", "shared uniq uniq")]
+    [InlineData("v: Keep<uniq/Array<ref/i32>>", "shared uniq uniq!")]
+    [InlineData("v: Keep<ref/Mut<ref/i32>>", "shared shared uniq uniq")]
+    [InlineData("v: Pu<uniq/i32, ref/i32>", "uniq uniq! uniq!")]
+    [InlineData("v: Ps<ref/i32, uniq/ref/i32>", "shared uniq! uniq uniq")]
+    [InlineData("v: rc/Mut<ref/i32>", "uniq uniq")]
+    [InlineData("v: arc/Mut<ref/i32>", "uniq uniq")]
+    [InlineData("v: uniq/(rc/Mut<ref/i32>)", "uniq uniq! uniq!")]
+    [InlineData("v: Counted<ref/i32>", "uniq uniq")]
+    [InlineData("v: Loan<uniq/ref/Array<ref/i32>>", "uniq uniq! uniq!")]
+    [InlineData("v: Loan<ref/ref/i32>", "shared shared")]
+    [InlineData("v: ref/obj/One", "shared shared")]
+    [InlineData("v: Slice<ref/i32>", "shared shared")]
+    [InlineData("v: UniqSlice<ref/i32>", "uniq uniq!")]
+    [InlineData("v: ref/UniqSlice<ref/i32>", "shared uniq uniq")]
+    [InlineData("v: One", "shared")]
+    [InlineData("v: Both", "uniq!")]
+    [InlineData("v: Node", "uniq!")]
+    [InlineData("v: Reads", "shared!")]
+    [InlineData("v: ref/Reads", "shared shared")]
+    [InlineData("v: ref/uniq/Reads", "shared uniq uniq")]
+    [InlineData("v: ref/Reader", "shared shared")]
+    [InlineData("v: Handler<ref/i32>", "none")]
+    [InlineData("v: Handler<uniq/Array<ref/i32>>", "none none!")]
+    [InlineData("v: uniq/Handler<ref/uniq/i32>", "uniq none! none!")]
+    [InlineData("v: ref/Wrap<ref/i32>", "shared none")]
+    [InlineData("v: Echo<ref/i32>", "none!")]
+    [InlineData("v: Bag<ref/i32>", "shared!")]
+    [InlineData("v: ref/Bag<ref/i32>", "shared shared")]
+    [InlineData("v: ref/Call<ref/i32>", "shared none")]
+    [InlineData("v: ref/Cb<ref/i32, ref/i32>", "shared shared none")]
+    [InlineData("v: Duo<ref/i32>", "uniq uniq!")]
+    [InlineData("v: ref/Cord<ref/i32>", "shared uniq uniq")]
+    [InlineData("v: Cel<ref/i32>", "uniq!")]
+    [InlineData("v: ref/Cel<ref/i32>", "shared shared")]
+    [InlineData("v: ref/Outer<ref/i32>", "shared shared")]
+    [InlineData("v: ref/Marker<ref/i32>", "shared uniq")]
+    [InlineData("v: ref/Bare<ref/i32>", "shared shared")]
+    [InlineData("v: ref/Raws<ref/i32>", "shared shared")]
+    [InlineData("v: Lean<ref/i32>", "shared shared")]
+    [InlineData("v: ref/Slack<ref/i32>", "shared shared shared")]
     [InlineData("v: Heir", "uniq! uniq!")]
     [InlineData("v: Grand", "uniq! uniq!")]
     [InlineData("v: Leaf", "shared shared")]
-    [InlineData("v: ref{origin b}/Shelf<Key{origin a}>", "shared shared shared")]
-    [InlineData("v: ref{origin c}/Lent<Key{origin a}>{origin b}", "shared shared shared shared")]
-    [InlineData("v: ref{origin c}/Pr<ref{origin d}/ref{origin a}/i32>{origin b}", "shared uniq shared shared")]
+    [InlineData("v: ref/Shelf<Key>", "shared shared shared")]
+    [InlineData("v: ref/Lent<Key>", "shared shared shared shared")]
+    [InlineData("v: ref/Pr<ref/ref/i32>", "shared uniq shared shared")]
     [InlineData("v: s/U", "uniq uniq!")]
-    [InlineData("v: ref{origin b}/r/V", "shared shared uniq")]
+    [InlineData("v: ref/r/V", "shared shared uniq")]
     [InlineData("v: K", "uniq!")]
-    [InlineData("v: K.Cell{a}, w: ref{origin a}/i32", "uniq! uniq!")]
-    [InlineData("v: ref{origin b}/K.Cell{a}, w: ref{origin a}/i32", "shared uniq uniq")]
-    [InlineData("v: uniq{origin b}/K", "uniq uniq!")]
-    [InlineData("v: uniq{origin b}/ref{origin a}/K", "uniq uniq! uniq!")]
-    [InlineData("v: Option<ref{origin b}/K>", "shared uniq")]
-    [InlineData("v: ref{origin b}/Array<K>", "shared uniq")]
+    [InlineData("v: K.Cell{w}, w: ref/i32", "uniq! uniq!")]
+    [InlineData("v: ref/K.Cell{w}, w: ref/i32", "shared uniq uniq")]
+    [InlineData("v: uniq/K", "uniq uniq!")]
+    [InlineData("v: uniq/ref/K", "uniq uniq! uniq!")]
+    [InlineData("v: Option<ref/K>", "shared uniq")]
+    [InlineData("v: ref/Array<K>", "shared uniq")]
     [InlineData("v: rc/Holds<K>", "uniq")]
-    [InlineData("v: View<K>{origin b}", "shared uniq")]
-    [InlineData("v: ref{origin b}/Bare<K>", "shared uniq")]
-    [InlineData("v: ref{origin b}/Cel<K>", "shared uniq")]
-    [InlineData("v: ref{origin b}/Cb<K, i32>", "shared uniq")]
-    [InlineData("v: ref{origin b}/Cb<i32, K>", "shared none")]
-    [InlineData("v: ref{origin b}/Give<ref{origin a}/i32>", "shared none!")]
-    [InlineData("v: ref{origin b}/Lend<ref{origin a}/i32>", "shared shared!")]
-    [InlineData("v: ref{origin b}/Stock<ref{origin a}/i32>", "shared shared!")]
-    [InlineData("v: ref{origin b}/Pick<ref{origin e}/i32, ref{origin a}/i32>", "shared shared shared!")]
-    [InlineData("v: ref{origin b}/Told<ref{origin a}/i32>", "shared shared")]
+    [InlineData("v: View<K>", "shared uniq")]
+    [InlineData("v: ref/Bare<K>", "shared uniq")]
+    [InlineData("v: ref/Cel<K>", "shared uniq")]
+    [InlineData("v: ref/Cb<K, i32>", "shared uniq")]
+    [InlineData("v: ref/Cb<i32, K>", "shared none")]
+    [InlineData("v: ref/Give<ref/i32>", "shared none!")]
+    [InlineData("v: ref/Lend<ref/i32>", "shared shared!")]
+    [InlineData("v: ref/Stock<ref/i32>", "shared shared!")]
+    [InlineData("v: ref/Pick<ref/i32, ref/i32>", "shared shared shared!")]
+    [InlineData("v: ref/Told<ref/i32>", "shared shared")]
     public void ADeclarationSaysWhatStandsAtASlot(string parameter, string places)
     {
-        var c = CompilationTestHelper.BindSuccess($"{SlotDeclarations}func f<s/U, r/V, K>({parameter}) -> i32\n    s is ref or uniq\n    r is ref\n    K is Keeper\n    return 1\n{Main}");
+        var c = CompilationTestHelper.BindSuccess($"{SlotDeclarations}func f<s/U, r/V, K is Keeper>({parameter}) -> i32\n    s is ref or uniq\n    r is ref\n    return 1\n{Main}");
         var type = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f").Parameters[0].Type.TypeOf()!;
         Assert.Equal(places, string.Join(" ", c.Types.Positions(type).ToArray().Select(static x => (!x.Held ? "none" : x.Shared ? "shared" : "uniq") + (x.Takes ? "!" : string.Empty))));
     }
@@ -355,49 +355,49 @@ public class DeclaredOriginSlotTest
     // of its call writes itself (`Lend`). A raw layer of a Field is such a way as a `uniq` is, whatever stands beside it (`Cur`, `Slack`, `Pen`, `Slot`; a pair and a
     // projection behind it: `Twin`, `Rows`), but not past a shared layer (`Tip`, `Lean`, `Past`).
     [Theory]
-    [InlineData("v: Both{origin a}", "written")]
-    [InlineData("v: Out{origin a}", "written")]
-    [InlineData("v: Reads{origin a}", "taken")]
-    [InlineData("v: uniq{origin b}/Reads{origin a}", "- written")]
-    [InlineData("v: ref{origin b}/Both{origin a}", "- -")]
-    [InlineData("v: obj/One{origin a}", "taken")]
-    [InlineData("v: obj/Both{origin a}", "written")]
-    [InlineData("v: Mid<ref{origin a}/i32>{origin b}", "- taken")]
-    [InlineData("v: Mid<uniq{origin d}/ref{origin a}/i32>{origin b}", "- taken written")]
-    [InlineData("v: Low<ref{origin a}/i32>{origin b}", "- taken")]
-    [InlineData("v: Two<ref{origin a}/i32>{origin b}", "- written")]
-    [InlineData("v: Keep<K>{origin b}", "- written")]
-    [InlineData("v: Bag<ref{origin a}/i32>", "taken")]
-    [InlineData("v: Lend<ref{origin a}/i32>", "written")]
-    [InlineData("v: ref{origin b}/Lend<ref{origin a}/i32>", "- written")]
-    [InlineData("v: Far<ref{origin a}/i32>{origin b}", "written written")]
-    [InlineData("v: Mut<ref{origin d}/ref{origin a}/i32>{origin b}", "- written written")]
-    [InlineData("v: Cel<ref{origin a}/i32>", "written")]
-    [InlineData("v: Marker<ref{origin a}/i32>", "written")]
-    [InlineData("v: Cur{origin a}", "written")]
-    [InlineData("v: ref{origin b}/Cur{origin a}", "- -")]
-    [InlineData("v: Tip{origin a}", "taken")]
-    [InlineData("v: Bare<ref{origin a}/i32>", "written")]
-    [InlineData("v: Bare<ref{origin b}/ref{origin a}/i32>", "written written")]
-    [InlineData("v: Raws<ref{origin a}/i32>", "written")]
-    [InlineData("v: Pen<ref{origin a}/i32>{origin b}", "- written")]
-    [InlineData("v: Pen<ref{origin d}/uniq{origin e}/ref{origin a}/i32>{origin b}", "- written written written")]
-    [InlineData("v: ref{origin c}/Pen<uniq{origin d}/ref{origin a}/i32>{origin b}", "- - - -")]
-    [InlineData("v: Slot{w: origin b, a: origin a}", "written written")]
-    [InlineData("v: Twin<uniq{origin d}/ref{origin a}/i32>{origin b}", "- written written")]
-    [InlineData("v: Rows<Key{origin a}>{origin b}", "- written")]
-    [InlineData("v: Past<uniq{origin d}/ref{origin a}/i32>{origin b}", "- - -")]
-    [InlineData("v: Slack<ref{origin a}/i32>{origin b}", "- written")]
-    [InlineData("v: Lean<ref{origin a}/i32>{origin b}", "- -")]
-    [InlineData("v: Curs<ref{origin a}/i32>{origin b}", "written written")]
-    [InlineData("v: Hull<ref{origin a}/i32>{origin b}", "- -")]
-    [InlineData("v: Crate<ref{origin a}/i32>", "written")]
-    [InlineData("v: ref{origin b}/Crate<ref{origin a}/i32>", "- -")]
-    [InlineData("v: Heap<ref{origin a}/i32>{origin b}", "- written")]
-    [InlineData("v: Reader{origin a}", "taken")]
+    [InlineData("v: Both", "written")]
+    [InlineData("v: Out", "written")]
+    [InlineData("v: Reads", "taken")]
+    [InlineData("v: uniq/Reads", "- written")]
+    [InlineData("v: ref/Both", "- -")]
+    [InlineData("v: obj/One", "taken")]
+    [InlineData("v: obj/Both", "written")]
+    [InlineData("v: Mid<ref/i32>", "- taken")]
+    [InlineData("v: Mid<uniq/ref/i32>", "- taken written")]
+    [InlineData("v: Low<ref/i32>", "- taken")]
+    [InlineData("v: Two<ref/i32>", "- written")]
+    [InlineData("v: Keep<K>", "- written")]
+    [InlineData("v: Bag<ref/i32>", "taken")]
+    [InlineData("v: Lend<ref/i32>", "written")]
+    [InlineData("v: ref/Lend<ref/i32>", "- written")]
+    [InlineData("v: Far<ref/i32>", "written written")]
+    [InlineData("v: Mut<ref/ref/i32>", "- written written")]
+    [InlineData("v: Cel<ref/i32>", "written")]
+    [InlineData("v: Marker<ref/i32>", "written")]
+    [InlineData("v: Cur", "written")]
+    [InlineData("v: ref/Cur", "- -")]
+    [InlineData("v: Tip", "taken")]
+    [InlineData("v: Bare<ref/i32>", "written")]
+    [InlineData("v: Bare<ref/ref/i32>", "written written")]
+    [InlineData("v: Raws<ref/i32>", "written")]
+    [InlineData("v: Pen<ref/i32>", "- written")]
+    [InlineData("v: Pen<ref/uniq/ref/i32>", "- written written written")]
+    [InlineData("v: ref/Pen<uniq/ref/i32>", "- - - -")]
+    [InlineData("v: Slot", "written written")]
+    [InlineData("v: Twin<uniq/ref/i32>", "- written written")]
+    [InlineData("v: Rows<Key>", "- written")]
+    [InlineData("v: Past<uniq/ref/i32>", "- - -")]
+    [InlineData("v: Slack<ref/i32>", "- written")]
+    [InlineData("v: Lean<ref/i32>", "- -")]
+    [InlineData("v: Curs<ref/i32>", "written written")]
+    [InlineData("v: Hull<ref/i32>", "- -")]
+    [InlineData("v: Crate<ref/i32>", "written")]
+    [InlineData("v: ref/Crate<ref/i32>", "- -")]
+    [InlineData("v: Heap<ref/i32>", "- written")]
+    [InlineData("v: Reader", "taken")]
     public void OneWayIsWrittenThroughAndPastNoSharedLayer(string parameter, string places)
     {
-        var c = CompilationTestHelper.BindSuccess($"{SlotDeclarations}func f<K>({parameter}) -> i32\n    K is Keeper\n    return 1\n{Main}");
+        var c = CompilationTestHelper.BindSuccess($"{SlotDeclarations}func f<K is Keeper>({parameter}) -> i32\n    return 1\n{Main}");
         var type = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f").Parameters[0].Type.TypeOf()!;
         Assert.Equal(places, string.Join(" ", c.Types.Positions(type).ToArray().Select(static x => x.Written ? "written" : x.Takes ? "taken" : "-")));
     }
@@ -443,46 +443,39 @@ public class DeclaredOriginSlotTest
                 Self is Keeper
                 associate Keeper.Kept is Option<rc/Desk<Tree{w}>>
                 let r: ref{w}/i32
-            struct Desk<C>
-                C is Keeper
+            struct Desk<C is Keeper>
                 let kind: C
                 let item: C.Kept
-            struct Alone<C>
-                C is Keeper
+            struct Alone<C is Keeper>
                 let item: C.Kept
-            struct Hall<C>
-                C is Keeper
+            struct Hall<C is Keeper>
                 let desk: Desk<C>
             open struct Page<X>
                 let item: X
-            open struct Sheet<C> : Page<C.Kept>
-                C is Keeper
-            struct Heir<C> : Sheet<C>
-                C is Keeper
+            open struct Sheet<C is Keeper> : Page<C.Kept>
+            struct Heir<C is Keeper> : Sheet<C>
                 let kind: C
-            struct Maybe<C>
-                C is Keeper
+            struct Maybe<C is Keeper>
                 let kind: C
                 let item: Option<C.Kept>
-            struct Lens<C> {origin b}
-                C is Keeper
+            struct Lens<C is Keeper> {origin b}
                 let kind: C
                 let item: ref{b}/C.Kept
-            struct Raws<C>
-                C is Keeper
+            struct Raws<C is Keeper>
                 let kind: C
                 let item: raw/C.Kept
             struct Twin<C, I>
                 let kind: C
                 let item: I
-            struct Pair<A, B>
-                A is Keeper
-                B is Keeper
+            struct Pair<A is Keeper, B is Keeper>
                 let left: Desk<A>
                 let right: Desk<B>
 
             """;
-        var c = CompilationTestHelper.BindSuccess($"{declarations}func f<K>(x: ref{{origin a}}/i32, y: ref{{origin w}}/i32, z: ref{{origin b}}/i32, v: {type}) -> i32\n    K is Keeper\n    return 1\n{Main}");
+        string[] named = [.. new[] { "a", "w", "b" }.Where(x => type.Contains(x + "}", StringComparison.Ordinal) || type.Contains(x + ",", StringComparison.Ordinal))];
+        string In(string origin) => named.Contains(origin) ? $"ref{{{origin}}}/i32" : "ref/i32";
+        var header = named.Length == 0 ? string.Empty : $" {{{string.Join(", ", named.Select(static x => "origin " + x))}}} ";
+        var c = CompilationTestHelper.BindSuccess($"{declarations}func f<K is Keeper>{header}(x: {In("a")}, y: {In("w")}, z: {In("b")}, v: {type}) -> i32\n    return 1\n{Main}");
         var whole = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f").Parameters[3].Type.TypeOf()!;
         Assert.Equal(places, string.Join(" ", c.Types.Positions(whole).ToArray().Select(static x => $"{x.Origin?.Name ?? x.Hidden!.ToString()}{(!x.Held ? "-" : x.Written ? "*" : x.Takes ? "!" : string.Empty)}")));
     }
@@ -496,7 +489,7 @@ public class DeclaredOriginSlotTest
         string[] declarations = [$"struct A {{origin w}}\n    let r: ref{{w}}/i32\n    let f: {field}\n", "struct B {origin w}\n    let a: A{w}\n"];
         foreach (var source in new[] { declarations[0] + declarations[1], declarations[1] + declarations[0] })
         {
-            var c = CompilationTestHelper.BindSuccess($"{source}func f(v: ref{{origin b}}/A{{origin a}}, w: ref{{b}}/B{{a}}) -> i32 => 1\n{Main}");
+            var c = CompilationTestHelper.BindSuccess($"{source}func f {{origin b, origin a}} (v: ref{{b}}/A{{a}}, w: ref{{b}}/B{{a}}) -> i32 => 1\n{Main}");
             var f = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "f");
             Assert.All(f.Parameters, x => Assert.Equal(places, string.Join(" ", c.Types.Positions(x.Type.TypeOf()!).ToArray().Select(static x => (x.Shared ? "shared" : "uniq") + (x.Takes ? "!" : string.Empty)))));
         }
@@ -518,7 +511,7 @@ public class DeclaredOriginSlotTest
     [Fact]
     public void AVirtualsConstraintsRebindWithoutAllocating()
     {
-        var c = CompilationTestHelper.BindSuccess(VirtualSlots(reverse: false) + "func f(h: objref/Mid<(ref/i32) -> ref{static}/i32>, x: ref{origin w}/i32) -> objref{h and w}/Mid<(ref/i32) -> ref{w}/i32> => h\n" + Main);
+        var c = CompilationTestHelper.BindSuccess(VirtualSlots(reverse: false) + "func f(h: objref/Mid<(ref/i32) -> ref{static}/i32>, x: ref/i32) -> objref{h and x}/Mid<(ref/i32) -> ref{x}/i32> => h\n" + Main);
         var valid = true;
         Assert.Equal(0, AllocationMeasurement.Measure(() => valid &= c.Bind().IsComplete));
         Assert.True(valid);
@@ -552,7 +545,7 @@ public class DeclaredOriginSlotTest
         [
             "contract Has<G>\n",
             "open struct Base<T, U, X>\n    public let t: Option<T>\n    public let u: Option<U>\n    public let x: Option<X>\n    public init()\n        self.t = .None\n        self.u = .None\n        self.x = .None\n" +
-            "    public virtual func keep(self: objref/Self) -> i32\n        T is Owned\n        return 0\n    public virtual func fix(self: objref/Self, x: ref{origin e}/i32) -> i32\n        U is Has<ref{e}/i32>\n        return 0\n",
+            "    public virtual func keep(self: objref/Self) -> i32\n        T is Owned\n        return 0\n    public virtual func fix(self: objref/Self, x: ref/i32) -> i32\n        U is Has<ref{x}/i32>\n        return 0\n",
             "open struct Mid<A>: Base<A, i32, i32>\n    public init() => ()\n",
             "struct Hold<A, B, C> {origin h}\n    public let b: objref{h}/Base<A, B, C>\n",
             "struct Far<A, B> {origin h}\n    public let b: Hold<Option<A>, i32, B>{h}\n",

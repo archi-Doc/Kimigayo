@@ -119,7 +119,7 @@ public class DefaultBindingTest
     [Fact]
     public void DefaultsUseTheWinningCandidateAndKeepPerCallTypeSubstitutions()
     {
-        var c = MinimalEmissionTest.Analyze("func f<T>(x: T, y: T = x)\n    T is Copy\n    ()\nfunc f(x: string, y: string = x@move) => ()\nf<i32>(1)\nf<i64>(2)");
+        var c = MinimalEmissionTest.Analyze("func f<T is Copy>(x: T, y: T = x)\n    ()\nfunc f(x: string, y: string = x@move) => ()\nf<i32>(1)\nf<i64>(2)");
         Assert.True(c.Binding.Result.IsComplete);
         var calls = Calls(c).ToArray();
         Assert.Equal(2, calls.Length);
@@ -136,7 +136,7 @@ public class DefaultBindingTest
     [Fact]
     public void DefaultParameterOriginsAreSubstitutedFromExplicitInputs()
     {
-        var c = MinimalEmissionTest.Analyze("func f(x: ref{origin a}/i32, y: ref{a}/i32 = x) => ()\nfunc use(x: ref{origin b}/i32) => f(x)");
+        var c = MinimalEmissionTest.Analyze("func f {origin a} (x: ref{a}/i32, y: ref{a}/i32 = x) => ()\nfunc use(x: ref/i32) => f(x)");
         Assert.True(c.Binding.Result.IsComplete);
         var plan = Assert.Single(Calls(c)).CallOf()!;
         var omitted = Assert.Single(plan.DefaultArguments.ToArray());
@@ -147,7 +147,7 @@ public class DefaultBindingTest
     [Fact]
     public void InheritedTypeFunctionDefaultsKeepTheirDeclaringTypeSubstitution()
     {
-        var c = MinimalEmissionTest.Analyze("open struct Base<T>\n    T is Copy\n    public func f(x: T, y: T = x) => ()\nstruct D: Base<i32>\nD.f(1)");
+        var c = MinimalEmissionTest.Analyze("open struct Base<T is Copy>\n    public func f(x: T, y: T = x) => ()\nstruct D: Base<i32>\nD.f(1)");
         Assert.True(c.Binding.Result.IsComplete);
         var plan = Assert.Single(Calls(c)).CallOf()!;
         Assert.Equal("Base", plan.DeclaringType!.Symbol!.Name);
@@ -223,7 +223,7 @@ public class DefaultBindingTest
     [InlineData("func f(x: i32, y: i32 = x + 1) => ()")]
     [InlineData("func f(! label as x: i32, y: i32 = x) => ()")]
     [InlineData("func f(x: i32, y: i32 = x + 1, z: i32 = y + x) => ()")]
-    [InlineData("func f<T>(x: T, y: T = x)\n    T is Copy\n    ()")]
+    [InlineData("func f<T is Copy>(x: T, y: T = x)\n    ()")]
     [InlineData("func f(x: i32, y: i32 = x) => ()\nf(1, 2)")]
     [InlineData("func f(x: i32, y: i32 = x) => ()\nf(1)")]
     public void DefaultsBindPrecedingParametersInDeclarationScope(string source)
@@ -232,7 +232,7 @@ public class DefaultBindingTest
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         // This theory checks declaration Binding. Scalar defaults now execute;
         // generic signatures remain outside the executable subset.
-        if (source.Contains("<T>", StringComparison.Ordinal))
+        if (source.Contains("<T is Copy>", StringComparison.Ordinal))
         {
             Assert.False(c.Generate(TextWriter.Null));
         }
@@ -300,14 +300,14 @@ public class DefaultBindingTest
     [InlineData("self_prec", "func f(a: ref/i32, k: i32 = label w: do\n    func g(x: ref{a}/i32) -> i32 => 0\n    exit to w 0\n) -> i32 => k", null, null)]
     [InlineData("signature", "func f(a: ref{z}/i32, z: ref/i32) -> i32 => 0", null, null)]
     [InlineData("body", "func f(a: ref/i32, z: ref/i32) -> i32\n    func g(x: ref{z}/i32) -> i32 => 0\n    return 0", null, null)]
-    [InlineData("do_set", "func f(a: ref/i32, k: i32 = label w: do\n    func g(x: ref{q}/i32) -> i32 => 0\n    exit to w 0\n, z: ref{origin q}/i32) -> i32 => k", null, null)]
-    [InlineData("set_sig", "struct Cursor {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\n\nfunc f(a: ref/i32, k: i32 = label w: do\n    func g(x: ref{s}/i32) -> i32 => 0\n    exit to w 0\n, z: Cursor{origin s}) -> i32 => k", null, null)]
+    [InlineData("do_set", "func f {origin q} (a: ref/i32, k: i32 = label w: do\n    func g(x: ref{q}/i32) -> i32 => 0\n    exit to w 0\n, z: ref{q}/i32, like: ref{q}/i32) -> i32 => k", null, null)]
+    [InlineData("set_sig", "struct Cursor {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\n\nfunc f {origin s} (a: ref/i32, k: i32 = label w: do\n    func g(x: ref{s}/i32) -> i32 => 0\n    exit to w 0\n, z: Cursor{s}, like: ref{s}/i32) -> i32 => k", null, null)]
     [InlineData("set_free", "struct Cursor {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\n\nfunc f(a: ref/i32, k: i32 = label w: do\n    let c: Cursor{origin s} = Cursor.init(a)\n    exit to w 0\n, z: ref/i32) -> i32 => k", null, null)]
     [InlineData("shadow_val", "group G\n    let y: i32 = 7\n    func f(x: i32 = y, y: i32 = 1) -> i32 => x", null, null)]
     [InlineData("shadow_origin", "func h(z: ref/i32) -> i32\n    func f(a: ref/i32, k: i32 = label w: do\n        func g(x: ref{z}/i32) -> i32 => 0\n        exit to w 0\n    , z: ref/i32) -> i32 => k\n    return 0", null, null)]
     [InlineData("shadow_proj_inv", "struct Cursor {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\n\nfunc h(z: ref/i32) -> i32\n    func f(a: ref/i32, k: i32 = label w: do\n        func g(x: ref{z.at}/i32) -> i32 => 0\n        exit to w 0\n    , z: Cursor) -> i32 => k\n    return 0", nameof(DiagnosticCode.InvalidOriginBinding_Kd), "z.at")]
     [InlineData("shadow_proj_valid", "struct Cursor {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\n\nfunc h(z: Cursor) -> i32\n    func f(a: ref/i32, k: i32 = label w: do\n        func g(x: ref{z.at}/i32) -> i32 => 0\n        exit to w 0\n    , z: ref/i32) -> i32 => k\n    return 0", null, null)]
-    [InlineData("shadow_set", "struct Cursor {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\n\nfunc h(c: Cursor{origin z}) -> i32\n    func f(a: ref/i32, k: i32 = label w: do\n        func g(x: ref{z}/i32) -> i32 => 0\n        exit to w 0\n    , z: ref/i32) -> i32 => k\n    return 0", null, null)]
+    [InlineData("shadow_set", "struct Cursor {origin at}\n    public let item: ref{at}/i32\n    public init(item: ref{at}/i32) => self.item = item\n\nfunc h {origin z} (c: Cursor{z}, like: ref{z}/i32) -> i32\n    func f(a: ref/i32, k: i32 = label w: do\n        func g(x: ref{z}/i32) -> i32 => 0\n        exit to w 0\n    , z: ref/i32) -> i32 => k\n    return 0", null, null)]
     [InlineData("skip2_origin", "func f(z: ref/i32, k: i32 = label w: do\n    func g(b: i32 = label v: do\n        func h(x: ref{z}/i32) -> i32 => 0\n        exit to v 0\n    , z: ref/i32) -> i32 => b\n    exit to w 0\n) -> i32 => k", null, null)]
     [InlineData("nestval_later", "func f(a: i32, k: i32 = label w: do\n    func g() -> i32 => z\n    exit to w 0\n, z: i32) -> i32 => k", nameof(DiagnosticCode.UnresolvedBinding_Kd), "z")]
     [InlineData("nestval_prec", "func f(a: i32, k: i32 = label w: do\n    func g() -> i32 => a\n    exit to w 0\n, z: i32) -> i32 => k", nameof(DiagnosticCode.InvalidCaptureBinding_Kd), "a")]

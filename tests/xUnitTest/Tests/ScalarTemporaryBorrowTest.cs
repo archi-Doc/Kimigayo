@@ -8,15 +8,15 @@ public class ScalarTemporaryBorrowTest
 {
     private const string Read = "func read(n: ref/i32) -> bool\n    Console.writeLine(\"called\")\n    return true\nfunc one() -> i32 => 41\n";
 
-    private const string Both = "func both(p: (ref{origin a}/i32, ref{a}/i32)) -> bool\n    Console.writeLine(\"called\")\n    return p.0@follow + p.1@follow == 3\nlet x: i32 = 2\n";
+    private const string Both = "func both {origin a} (p: (ref{a}/i32, ref{a}/i32)) -> bool\n    Console.writeLine(\"called\")\n    return p.0@follow + p.1@follow == 3\nlet x: i32 = 2\n";
 
-    private const string Invariant = "func fe(p: (ref{origin a}/i32, i32), q: uniq/ref{a}/i32) -> i32 => 0\nfunc fi(p: (ref{origin a}/(ref{a}/i32, i32), i32), q: uniq/ref{a}/i32) -> i32 => 0\nfunc t(c: bool, n: ref{origin b}/i32, w: uniq/ref{b}/i32, v: i32) -> i32\n";
+    private const string Invariant = "func fe {origin a} (p: (ref{a}/i32, i32), q: uniq/ref{a}/i32) -> i32 => 0\nfunc fi {origin a} (p: (ref{a}/(ref{a}/i32, i32), i32), q: uniq/ref{a}/i32) -> i32 => 0\nfunc t {origin b} (c: bool, n: ref{b}/i32, w: uniq/ref{b}/i32, v: i32) -> i32\n";
 
     private const string Literals = "func kf(x: ref/[2 of i64]) -> i32 => 0\nfunc kg(x: ref/[2 of i32]) -> i32 => 0\nfunc km(x: ref/Range<i64, i32>) -> i32 => 0\nfunc kn(x: ref/Range<i64, i64>) -> i32 => 0\nfunc t(c: bool, s: string, b: u8, v: i32, w: i64) -> i32\n";
 
     private const string Composites = "func kfe(x: ref/Range<i32, FromEnd<i32>>) -> i32 => 0\nfunc kcf(x: ref/ClosedRange<i32, FromEnd<i32>>) -> i32 => 0\nfunc kfs(x: ref/Range<FromEnd<i32>, i32>) -> i32 => 0\nfunc kft(x: ref/[2 of (i64, i64)]) -> i32 => 0\nfunc kfu(x: ref/[2 of (i32, i32)]) -> i32 => 0\nfunc kff(x: ref/[2 of [2 of i64]]) -> i32 => 0\n";
 
-    private const string Values = "func kv(p: ref{origin a}/[2 of i32], q: ref{a}/i32) -> ref{a}/i32 => q\nfunc kr(p: ref{origin a}/Range<i32, i32>, q: ref{a}/i32) -> ref{a}/i32 => q\nfunc kt(p: ref{origin a}/(i32, i32), q: ref{a}/i32) -> ref{a}/i32 => q\nfunc ke(p: (ref{origin a}/[2 of i32], i32), q: ref{a}/i32) -> ref{a}/i32 => q\nfunc t(n: ref/i32, v: i32) -> i32\n";
+    private const string Values = "func kv {origin a} (p: ref{a}/[2 of i32], q: ref{a}/i32) -> ref{a}/i32 => q\nfunc kr {origin a} (p: ref{a}/Range<i32, i32>, q: ref{a}/i32) -> ref{a}/i32 => q\nfunc kt {origin a} (p: ref{a}/(i32, i32), q: ref{a}/i32) -> ref{a}/i32 => q\nfunc ke {origin a} (p: (ref{a}/[2 of i32], i32), q: ref{a}/i32) -> ref{a}/i32 => q\nfunc t(n: ref/i32, v: i32) -> i32\n";
 
     private const string FillCallees = "func kf(x: ref/[2 of i64]) -> i32 => 0\nfunc kf32(x: ref/[2 of i32]) -> i32 => 0\nfunc kft(x: ref/[2 of (i64, i64)]) -> i32 => 0\nfunc kft32(x: ref/[2 of (i32, i32)]) -> i32 => 0\n" +
         "func kn(x: ref/[2 of [2 of i64]]) -> i32 => 0\nfunc kp(x: ref/(i64, [2 of i64])) -> i32 => 0\nfunc kg<V>(x: ref/[2 of V]) -> i32 => 0\nfunc idf<T>(value: T) -> T => value@move\n" +
@@ -40,7 +40,7 @@ public class ScalarTemporaryBorrowTest
         "func pick(x: i32) -> obj/Box => make(1)\nfunc pick(x: i64) -> i32 => 1\nfunc view(k: i32, x: objref/Box) -> objref/Box => x\nfunc view(k: i64, x: objref/Box) -> i32 => 1\n" +
         "func read(x: objref/Box) -> i32 => 1\nfunc readUnit(x: ref/()) -> i32 => 1\nfunc say() -> () => ()\nfunc t(c: bool) -> i32\n    let q = make(3)\n    let u = ()\n";
 
-    private const string Shared = "func see(x: objref/Cell<i64>) -> i32 => 1\nfunc seeAny<T>(x: objref/Cell<T>) -> i32 => 1\nfunc seePart(x: (objref{origin a}/Cell<i64>, i32)) -> i32 => 1\n" +
+    private const string Shared = "func see(x: objref/Cell<i64>) -> i32 => 1\nfunc seeAny<T>(x: objref/Cell<T>) -> i32 => 1\nfunc seePart(x: (objref/Cell<i64>, i32)) -> i32 => 1\n" +
         "func either(x: objref/Cell<i32>) -> i32 => 1\nfunc either(x: objref/Cell<i64>) -> () => ()\nfunc both(x: objref/Cell<i64>) -> i32 => 1\nfunc both(x: ref/(obj/Cell<i64>)) -> i32 => 1\n" +
         "func keep(x: objref/Cell<i64>) -> objref{x}/Cell<i64> => x\nfunc none<T>(v: Option<T>) -> obj/Cell<T> => $abort(\"n\")\nfunc count(x: i32) -> rc/Cell<i64> => Cell<i64>.init(5)@rc\nfunc count(x: i64) -> obj/Cell<i64> => cell(x)\n" +
         "func pair(x: ref/(obj/Cell<i64>), y: ref/i64) -> i32 => 1\nfunc pair(x: objref/Cell<i64>, y: i32) -> () => ()\nfunc made<T>(v: T) -> (T) -> T => $abort(\"n\")\nfunc same64(v: i64) -> i64 => v\n" +
@@ -54,15 +54,15 @@ public class ScalarTemporaryBorrowTest
 
     private const string Assigns = Boxes + "func t(c: bool, n: i32, u: uniq/Box, q: ref/Box) -> i32\n    let d = Box.init(2)\n    let e = Box.init(3)\n";
 
-    private const string FillElements = "func kq(x: (i64, ref{origin a}/[2 of i64])) -> i32 => 0\nfunc kq32(x: (i64, ref{origin a}/[2 of i32])) -> i32 => 0\n" +
-        "func ka(x: [2 of ref{origin a}/[2 of i64]]) -> i32 => 0\nfunc ka32(x: [2 of ref{origin a}/[2 of i32]]) -> i32 => 0\n" +
+    private const string FillElements = "func kq(x: (i64, ref/[2 of i64])) -> i32 => 0\nfunc kq32(x: (i64, ref/[2 of i32])) -> i32 => 0\n" +
+        "func ka(x: [2 of ref/[2 of i64]]) -> i32 => 0\nfunc ka32(x: [2 of ref/[2 of i32]]) -> i32 => 0\n" +
         "enum E {origin s}\n    P(ref{s}/[2 of i64])\n    P32(ref{s}/[2 of i32])\n" + Fills;
 
     private const string Inspect = "func inspect<T>(value: ref/T) -> () => ()\nfunc makeValue() -> i64 => 1\n";
 
     private const string Groups = "func rr(v: ref/i64) -> i64 => 1\nfunc t<s/T>(a: bool, rq: ref/i64, p: s/i64, x: s/T, v: i64) -> i32\n    s is owner or uniq\n";
 
-    private const string SourceCallees = "func rr(v: ref/i64) -> i64 => v\nfunc kf(v: ref{origin x}/i64) -> ref{x}/i64 => v\nfunc mk() -> i64 => 5\nfunc us(v: i64) -> () => ()\n";
+    private const string SourceCallees = "func rr(v: ref/i64) -> i64 => v\nfunc kf(v: ref/i64) -> ref{v}/i64 => v\nfunc mk() -> i64 => 5\nfunc us(v: i64) -> () => ()\n";
 
     private const string SourceBody = "func t(a: bool, m: i64, sr: ref/i64) -> i32\n    var n: i64 = 1\n";
 
@@ -72,19 +72,19 @@ public class ScalarTemporaryBorrowTest
 
     private const string OwnedHandles = "struct Box\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc same<T>(value: T) -> T => value@move\nfunc any<T>(x: ref/T) -> i32 => 0\nfunc use(x: ref/Box) -> i32 => 0\nfunc make() -> obj/Box => Box.init(1)@obj\nfunc hold(x: ref/(obj/Box)) -> i32 => 0\nfunc holdArc(x: ref/(arc/Box)) -> i32 => 0\nfunc own(x: obj/Box) -> i32 => 0\nfunc own(x: ref/(obj/Box)) -> i32 => 1\nfunc change(x: uniq/(obj/Box)) -> i32 => 0\nfunc pick(x: objref/Box) -> i32 => 0\nfunc pick(x: ref/(obj/Box)) -> i32 => 1\nfunc t(c: bool) -> i32\n    let h = make()\n";
 
-    private const string OwnedPlaces = "struct Box\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc same<T>(value: T) -> T => value@move\nfunc any<T>(x: ref/T) -> i32 => 0\nfunc use(x: ref/Box) -> i32 => 0\nfunc write(x: uniq/Box) -> i32 => 0\nfunc keep(x: ref{origin a}/Box) -> ref{a}/Box => x\nfunc one(x: ref/Box) -> i32 => 0\nfunc one<T>(x: ref/T) -> i32 => 1\nfunc t(c: bool) -> i32\n    var a = Box.init(1)\n    let b = Box.init(2)\n    let u = a@uniq\n    let w = b@ref\n";
+    private const string OwnedPlaces = "struct Box\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc same<T>(value: T) -> T => value@move\nfunc any<T>(x: ref/T) -> i32 => 0\nfunc use(x: ref/Box) -> i32 => 0\nfunc write(x: uniq/Box) -> i32 => 0\nfunc keep(x: ref/Box) -> ref{x}/Box => x\nfunc one(x: ref/Box) -> i32 => 0\nfunc one<T>(x: ref/T) -> i32 => 1\nfunc t(c: bool) -> i32\n    var a = Box.init(1)\n    let b = Box.init(2)\n    let u = a@uniq\n    let w = b@ref\n";
 
     // Each function stands twice: for every Type at `ref/T`, and for Box.
     private const string Twice = "func pick<T>(x: ref/T, k: i32) -> i32 => 1\nfunc pick(x: ref/Box, k: i64) -> i32 => 2\nfunc width<T, V>(x: ref/T, k: V) -> i64 => 100\nfunc width(x: ref/Box, k: i32) -> i32 => x.v * k\n" +
         "func area<T>(x: ref/T) -> i32 => 1\nfunc area(x: ref/Box) -> i32 => x.v\nfunc tell<V>(k: V) => ()\nfunc tell(k: i32) => ()\n" +
-        "func visit<T, F>(x: ref/T, f: F) -> i32\n    F is Callable<(i32) -> i32>\n    return f(1)\nfunc visit(x: ref/Box, f: (i32) -> i32) -> i32 => f(x.v)\n" +
-        "func tag<T, V>(x: ref{origin a}/T, k: V) -> ref{a}/T => x\nfunc tag(x: ref/Box, k: i32) -> i32 => x.v + k\nfunc eat(x: Box) => ()\n" +
-        "func size<T>(x: ref/T) -> i64 => 1\nfunc size(x: ref/Box) -> i64 => x.v@i64\nfunc larger<T>(x: T, y: T) -> T\n    T is PrimitiveInteger\n    return if x > y => x else => y\n" +
+        "func visit<T, F is Callable<(i32) -> i32>>(x: ref/T, f: F) -> i32\n    return f(1)\nfunc visit(x: ref/Box, f: (i32) -> i32) -> i32 => f(x.v)\n" +
+        "func tag<T, V>(x: ref/T, k: V) -> ref{x}/T => x\nfunc tag(x: ref/Box, k: i32) -> i32 => x.v + k\nfunc eat(x: Box) => ()\n" +
+        "func size<T>(x: ref/T) -> i64 => 1\nfunc size(x: ref/Box) -> i64 => x.v@i64\nfunc larger<T is PrimitiveInteger>(x: T, y: T) -> T\n    return if x > y => x else => y\n" +
         OwnedPlaces + "    let m = w.v@ref\n";
 
     private const string LentParts = "struct Box\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc eat(x: «own») => ()\nfunc read(x: «ref»/Box) -> i32 => x.v\n" +
-        "func keep<T>(x: «ref»{origin a}/T) -> «ref»{a}/T«gives»x\nfunc first<T>(x: Array<«ref»{origin a}/T>) -> «ref»{a}/T«gives»x[0]\nfunc front<T>(x: («ref»{origin a}/T, «ref»{a}/T)) -> «ref»{a}/T«gives»x.0\n" +
-        "func values<T>(x: Dictionary<string, «ref»{origin a}/T>) -> Dictionary<string, «ref»{a}/T>«gives»x@move\n";
+        "func keep<«slot»>(x: «ref»/T) -> «ref»{x}/T => x\nfunc first<«slot»> {origin a} (x: Array<«ref»{a}/T>) -> «ref»{a}/T => x[0]\nfunc front<«slot»> {origin a} (x: («ref»{a}/T, «ref»{a}/T)) -> «ref»{a}/T => x.0\n" +
+        "func values<«slot»> {origin a} (x: Dictionary<string, «ref»{a}/T>) -> Dictionary<string, «ref»{a}/T> => x@move\n";
 
     private const string Lent = LentParts + "func t(c: bool) -> i32\n    var h = «new»\n    let b = «new»\n    let v = b@«ref»\n";
 
@@ -93,14 +93,14 @@ public class ScalarTemporaryBorrowTest
         "func use(x: ref/Res) -> i32\n    Console.writeLine(\"use\")\n    return 1\nfunc plus(x: i32, y: i32) -> i32\n    Console.writeLine(\"plus\")\n    return x + y\nfunc t(c: bool)\n";
 
     private const string LentPartsProgram = "contract Sized\n    func size(self: ref/Self) -> i32\nstruct Shape\n    Self is Sized\n    public let n: i32\n    public init(n: i32) => self.n = n\n    public func size(self: ref/Self) -> i32 => self.n\n    drop => Console.writeLine(\"drop \\(self.n)\")\n" +
-        "func one<T>(x: ref/T) -> i32\n    T is Sized\n    return x.size()\nfunc list<T>(x: Array<ref/T>) -> i32\n    T is Sized\n    return x[0].size() * 10 + x[1].size()\nfunc table<T>(x: Dictionary<string, ref/T>) -> i32\n    T is Sized\n    var sum = 0\n    for (_, e) in x@move => sum += e.size()\n    return sum\n" +
-        "func two<T>(x: (ref/T, ref/T)) -> i32\n    T is Sized\n    return x.0.size() * 10 + x.1.size()\nfunc larger(given: ref/Shape) -> i32\n    let plain = Shape.init(5)\n    return one(if given.size() > plain.size() => given else => plain)\n" +
+        "func one<T is Sized>(x: ref/T) -> i32\n    return x.size()\nfunc list<T is Sized>(x: Array<ref/T>) -> i32\n    return x[0].size() * 10 + x[1].size()\nfunc table<T is Sized>(x: Dictionary<string, ref/T>) -> i32\n    var sum = 0\n    for (_, e) in x@move => sum += e.size()\n    return sum\n" +
+        "func two<T is Sized>(x: (ref/T, ref/T)) -> i32\n    return x.0.size() * 10 + x.1.size()\nfunc larger(given: ref/Shape) -> i32\n    let plain = Shape.init(5)\n    return one(if given.size() > plain.size() => given else => plain)\n" +
         "func t(n: i32)\n    let own = Shape.init(n)\n    let other = Shape.init(1)\n    let lent = other@ref\n    Console.writeLine(\"\\(larger(own@ref)) \\(list([own, lent])) \\(table([\"a\": lent, \"b\": own])) \\(two(if n > 5 => (own, lent) else => (lent, own)))\")\nt(8)\nt(2)";
 
     private const string LentOverloadProgram = "struct Box\n    public var v: i32\n    public init(v: i32) => self.v = v\nfunc pick<T, V>(x: ref/T, k: V) => Console.writeLine(\"any\")\nfunc pick(x: ref/Box, k: i32) => Console.writeLine(\"number\")\n" +
         "struct Log\n    public init() => ()\n    public func put<T, V>(self: ref/Self, x: ref/T, k: V) => Console.writeLine(\"put any\")\n    public func put(self: ref/Self, x: ref/Box, k: i32) => Console.writeLine(\"put number\")\n" +
         "func list<T, V>(x: Array<ref/T>, k: V) => Console.writeLine(\"list any\")\nfunc list(x: Array<ref/Box>, k: i32) => Console.writeLine(\"list number\")\n" +
-        "func area<T>(x: ref/T) -> i32 => 1\nfunc area(x: ref/Box) -> i64 => x.v@i64 * 100\nfunc larger<T>(x: T, y: T) -> T\n    T is PrimitiveInteger\n    return if x > y => x else => y\n" +
+        "func area<T>(x: ref/T) -> i32 => 1\nfunc area(x: ref/Box) -> i64 => x.v@i64 * 100\nfunc larger<T is PrimitiveInteger>(x: T, y: T) -> T\n    return if x > y => x else => y\n" +
         "func t(c: bool)\n    let a = Box.init(1)\n    let b = Box.init(2)\n    let w = b@ref\n    let n = 5\n    let m = n@ref\n    let log = Log.init()\n" +
         "    pick(if c => a else => w, m)\n    pick(a, m)\n    pick(if c => a else => w, n)\n    log.put(if c => a else => w, m)\n    log.put(a, m)\n    log.put(if c => a else => w, n)\n    list([a, w], m)\n    list([a, b], m)\n    list([a, w], n)\n" +
         "    Console.writeLine(\"\\(larger(area(if c => a else => w), 3)) \\(larger(area(a), 3))\")\nt(true)\nt(false)";
@@ -134,9 +134,9 @@ public class ScalarTemporaryBorrowTest
     // Origins: a scalar, a Tuple and an array element, and through a function value.
     [InlineData("Element", Both + "require both((x@ref, 1)) else => $abort(\"element\")", "called\n")]
     [InlineData("ValueElement", Both + "let f = both\nrequire f((x@ref, 1)) else => $abort(\"value\")", "called\n")]
-    [InlineData("NestedElement", "func nested(p: (ref{origin a}/(i32, i32), i32)) -> bool\n    let inner: (i32, i32) = p.0@follow\n    return inner.0 + inner.1 + p.1 == 6\nrequire nested(((1, 2), 3)) else => $abort(\"nested\")", "")]
-    [InlineData("ArrayElement", "func sum(p: (ref{origin a}/[2 of i32], i32)) -> bool\n    let items: [2 of i32] = p.0@follow\n    return items[0] + items[1] + p.1 == 6\nrequire sum(([1, 2], 3)) else => $abort(\"array\")", "")]
-    [InlineData("StringElement", "func show(p: (ref{origin a}/(string, i32), i32)) -> bool\n    Console.writeLine(p.0.0)\n    return p.1 == 2\nlet s = \"text\"\nrequire show(((s@move, 1), 2)) else => $abort(\"string\")", "text\n")]
+    [InlineData("NestedElement", "func nested(p: (ref/(i32, i32), i32)) -> bool\n    let inner: (i32, i32) = p.0@follow\n    return inner.0 + inner.1 + p.1 == 6\nrequire nested(((1, 2), 3)) else => $abort(\"nested\")", "")]
+    [InlineData("ArrayElement", "func sum(p: (ref/[2 of i32], i32)) -> bool\n    let items: [2 of i32] = p.0@follow\n    return items[0] + items[1] + p.1 == 6\nrequire sum(([1, 2], 3)) else => $abort(\"array\")", "")]
+    [InlineData("StringElement", "func show(p: (ref/(string, i32), i32)) -> bool\n    Console.writeLine(p.0.0)\n    return p.1 == 2\nlet s = \"text\"\nrequire show(((s@move, 1), 2)) else => $abort(\"string\")", "text\n")]
     [InlineData("LetJoin", "let c = true\nlet v: i32 = 2\nlet x: ref/i32 = if c => v@ref else => 1\nlet y: ref/i32 = if c => 1 else => 2\nConsole.writeLine(\"done\")", "done\n")]
 
     // SPEC 3.6, 10.2, 14.9.2, 16.2 (the plan Expected Types, 4.1): a join of owner values at a `ref/T` is one temporary of the call: only the
@@ -175,9 +175,9 @@ public class ScalarTemporaryBorrowTest
     [Theory]
     [InlineData("func keep(n: ref/i32) -> ref{n}/i32 => n\nfunc one() -> i32 => 1\nlet r = keep(one())\nlet s = r")]
     [InlineData("func keep(n: ref/i32) -> ref{n}/i32 => n\nlet r = keep(1)\nlet s = r")]
-    [InlineData("func keep(p: (ref{origin a}/i32, ref{a}/i32)) -> ref{a}/i32 => p.0\nlet x: i32 = 2\nlet r = keep((x@ref, 1))\nlet s = r")]
-    [InlineData("func keep(p: (ref{origin a}/(ref{a}/i32, i32), i32)) -> ref{a}/i32 => p.0.0\nlet x: i32 = 2\nlet r = keep(((x@ref, 1), 2))\nlet s = r")]
-    [InlineData("func keep(p: (ref{origin a}/i32, ref{a}/i32)) -> ref{a}/i32 => p.0\nlet x: i32 = 2\nlet f = keep\nlet r = f((x@ref, 1))\nlet s = r")]
+    [InlineData("func keep {origin a} (p: (ref{a}/i32, ref{a}/i32)) -> ref{a}/i32 => p.0\nlet x: i32 = 2\nlet r = keep((x@ref, 1))\nlet s = r")]
+    [InlineData("func keep {origin a} (p: (ref{a}/(ref{a}/i32, i32), i32)) -> ref{a}/i32 => p.0.0\nlet x: i32 = 2\nlet r = keep(((x@ref, 1), 2))\nlet s = r")]
+    [InlineData("func keep {origin a} (p: (ref{a}/i32, ref{a}/i32)) -> ref{a}/i32 => p.0\nlet x: i32 = 2\nlet f = keep\nlet r = f((x@ref, 1))\nlet s = r")]
     [InlineData("let a: ref/i32 = 1\nlet s = a")]
     [InlineData("let v: i32 = 2\nvar x: ref/i32 = v@ref\nx = 1\nlet s = x")]
     [InlineData("let c = true\nlet v: i32 = 2\nlet x: ref/i32 = if c => v@ref else => 1\nlet s = x")]
@@ -369,7 +369,7 @@ public class ScalarTemporaryBorrowTest
     [InlineData("payload-type", OwnedHandles + "    let r = use(make())\n", "NoApplicableOverload_Kd: let r = use(make())")]
     [InlineData("beside-view", OwnedHandles + "    let r = pick(make())\n", "AmbiguousBinding_Kd: let r = pick(make())")]
     [InlineData("beside-view-join", "struct Cell<T>\n    public var v: T\n    public init(v: T) => self.v = v@move\nfunc cell<T>(v: T) -> obj/Cell<T> => Cell.init(v@move)@obj\nfunc see(x: objref/Cell<i32>) -> i32 => 0\nfunc see(x: ref/(obj/Cell<i32>)) -> i32 => 1\n" + OwnedHandles + "    let r = see(if c => cell(5) else => cell(6))\n", "AmbiguousBinding_Kd: let r = see(if c => cell(5) else => cell(6))")]
-    [InlineData("beside-view-refuted", "func show<T>(x: ref/T) -> i32\n    T is Utf8Format\n    return 1\nfunc show(x: objref/Box) -> i32 => 2\n" + OwnedHandles + "    let r = show(make()) + show(5)\n", "")]
+    [InlineData("beside-view-refuted", "func show<T is Utf8Format>(x: ref/T) -> i32\n    return 1\nfunc show(x: objref/Box) -> i32 => 2\n" + OwnedHandles + "    let r = show(make()) + show(5)\n", "")]
     [InlineData("beside-view-place", OwnedHandles + "    let r = pick(h)\n", "")]
     public void AHandleTemporaryIsBorrowedAsAnyOwnerTemporary(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "    return 0\n()", records);
@@ -440,18 +440,18 @@ public class ScalarTemporaryBorrowTest
     [InlineData("written", Lent + "    let k = keep(if c => h else => v)\n    h.v = 7\n    let r = read(k)\n", "ComparisonLoanConflict_Kd: h.v = 7")]
     [InlineData("dropped-block", Lent + "    var k = v\n    if c\n        let g = «new»\n        k = keep(if c => g else => v)\n    let r = read(k)\n", "ComparisonLoanConflict_Kd: let g = «new»")]
     [InlineData("dropped-temporary", Lent + "    let k = first([«new», v])\n    let r = read(k)\n", "ComparisonLoanConflict_Kd: let k = first([«new», v])")]
-    [InlineData("dropped-return", LentParts + "func pass(c: bool, v: «ref»{origin a}/Box) -> «ref»{a}/Box\n    let h = «new»\n    return keep(if c => h else => v)\nfunc t() -> i32\n", "ComparisonLoanConflict_Kd: let h = «new» | UnsatisfiedOriginRelation_Kd: return keep(if c => h else => v)")]
+    [InlineData("dropped-return", LentParts + "func pass(c: bool, v: «ref»/Box) -> «ref»{v}/Box\n    let h = «new»\n    return keep(if c => h else => v)\nfunc t() -> i32\n", "ComparisonLoanConflict_Kd: let h = «new» | UnsatisfiedOriginRelation_Kd: return keep(if c => h else => v)")]
     public void TheOwnedAndTheLentPartsOfOnePositionMeetAsBorrows(string form, string program, string records)
     {
-        Check("ref", "uniq", "Box", "Box.init(3)", " => ");
-        Check("objref", "objuniq", "obj/Box", "Box.init(3)@obj", "\n    T is ObjectPayload\n    return ");
+        Check("ref", "uniq", "Box", "Box.init(3)", "T");
+        Check("objref", "objuniq", "obj/Box", "Box.init(3)@obj", "T is ObjectPayload");
 
-        void Check(string shared, string exclusive, string owned, string made, string body)
+        void Check(string shared, string exclusive, string owned, string made, string slot)
         {
             CompilationTestHelper.AssertRecordsAtLines($"{form}, {shared}", Fill(program) + "    return 0\n()", Fill(records));
 
             string Fill(string text) => text.Replace("«ref»", shared, StringComparison.Ordinal).Replace("«uniq»", exclusive, StringComparison.Ordinal)
-                .Replace("«own»", owned, StringComparison.Ordinal).Replace("«new»", made, StringComparison.Ordinal).Replace("«gives»", body, StringComparison.Ordinal);
+                .Replace("«own»", owned, StringComparison.Ordinal).Replace("«new»", made, StringComparison.Ordinal).Replace("«slot»", slot, StringComparison.Ordinal);
         }
     }
 
@@ -575,9 +575,9 @@ public class ScalarTemporaryBorrowTest
     // SPEC 14.9.2 steps 3 and 4, 3.8, 23.1.2 (PLAN G3555): a source that is a Place of the body, at a result `ref/U` of a declared region, has
     // its two independent records, the Loan that its borrow leaves at the Place's end and the relation of its Origin, and no Type mismatch.
     [Theory]
-    [InlineData("place", Boxes + "func rg(c: bool, x: ref{origin a}/Box) -> ref{a}/Box\n    let b = Box.init(1)\n    return if c => x else => b\n", "ComparisonLoanConflict_Kd: let b = Box.init(1) | UnsatisfiedOriginRelation_Kd: return if c => x else => b")]
-    [InlineData("nested", Boxes + "func rg(c: bool, x: ref{origin a}/Box) -> ref{a}/Box\n    let b = Box.init(1)\n    return if c => x else => (do => b)\n", "ComparisonLoanConflict_Kd: let b = Box.init(1) | UnsatisfiedOriginRelation_Kd: return if c => x else => (do => b)")]
-    [InlineData("parameter", Boxes + "func rg(c: bool, p: Box, x: ref{origin a}/Box) -> ref{a}/Box => if c => p else => x\n", "ComparisonLoanConflict_Kd: func rg(c: bool, p: Box, x: ref{origin a}/Box) -> ref{a}/Box => if c => p else => x | UnsatisfiedOriginRelation_Kd: func rg(c: bool, p: Box, x: ref{origin a}/Box) -> ref{a}/Box => if c => p else => x")]
+    [InlineData("place", Boxes + "func rg(c: bool, x: ref/Box) -> ref{x}/Box\n    let b = Box.init(1)\n    return if c => x else => b\n", "ComparisonLoanConflict_Kd: let b = Box.init(1) | UnsatisfiedOriginRelation_Kd: return if c => x else => b")]
+    [InlineData("nested", Boxes + "func rg(c: bool, x: ref/Box) -> ref{x}/Box\n    let b = Box.init(1)\n    return if c => x else => (do => b)\n", "ComparisonLoanConflict_Kd: let b = Box.init(1) | UnsatisfiedOriginRelation_Kd: return if c => x else => (do => b)")]
+    [InlineData("parameter", Boxes + "func rg(c: bool, p: Box, x: ref/Box) -> ref{x}/Box => if c => p else => x\n", "ComparisonLoanConflict_Kd: func rg(c: bool, p: Box, x: ref/Box) -> ref{x}/Box => if c => p else => x | UnsatisfiedOriginRelation_Kd: func rg(c: bool, p: Box, x: ref/Box) -> ref{x}/Box => if c => p else => x")]
     public void RecordsALocalPlaceInAReturnedJoinByItsOrigin(string form, string program, string records)
     {
         CompilationTestHelper.AssertRecordsAtLines(form, program + "()", records);
@@ -619,13 +619,13 @@ public class ScalarTemporaryBorrowTest
     [InlineData("kept-write", Sources + "    let k = kf(if a => n else => m)\n    n = 4\n    us(k)\n", "ComparisonLoanConflict_Kd: n = 4")]
     [InlineData("nested", Sources + "    us(rr(if a => (if a => n else => m) else => sr))\n", "")]
     [InlineData("kept-escape", SourceCallees + "func e(a: bool, sr: ref/i64) -> ref{sr}/i64\n    var n: i64 = 1\n    return kf(if a => n else => sr)\n" + SourceBody, "UnsatisfiedOriginRelation_Kd: return kf(if a => n else => sr)")]
-    [InlineData("pu-ref", "func pk(p: ref{origin a}/i32) -> i32 => 0\nfunc k(c: bool, n: ref/i32, u: uniq/i32) -> i32\n    return pk(if c => n else => u)\n" + Sources, "")]
-    [InlineData("pu-ref2", "func pk2(p: ref{origin a}/i32, q: ref{origin b}/i32) -> i32 => 0\nfunc k(c: bool, n: ref/i32, u: uniq/i32) -> i32\n    return pk2(if c => n else => u, u)\n" + Sources, "")]
-    [InlineData("pu-uu", "func pk(p: ref{origin a}/i32) -> i32 => 0\nfunc k(c: bool, u: uniq/i32, w: uniq/i32) -> i32\n    return pk(if c => u else => w)\n" + Sources, "")]
-    [InlineData("pu-uu-paren", "func pk(p: ref{origin a}/i32) -> i32 => 0\nfunc k(c: bool, u: uniq/i32, w: uniq/i32) -> i32\n    return pk(if c => (u) else => w)\n" + Sources, "")]
-    [InlineData("pu-uu-paren2", "func pk(p: ref{origin a}/i32) -> i32 => 0\nfunc k(c: bool, u: uniq/i32, w: uniq/i32) -> i32\n    return pk(if c => ((u)) else => w)\n" + Sources, "")]
-    [InlineData("pu-uu-fail-paren", "func fail() -> Never => $abort(\"x\")\nfunc pk(p: ref{origin a}/i32) -> i32 => 0\nfunc k(d: i32, u: uniq/i32, w: uniq/i32) -> i32\n    return pk(match d\n        0 => (u)\n        1 => w\n        _ => fail()\n    )\n" + Sources, "")]
-    [InlineData("value-pu-uu-paren", "func pk(p: ref{origin a}/i32) -> i32 => 0\nfunc k(c: bool, u: uniq/i32, w: uniq/i32) -> i32\n    let g = pk\n    return g(if c => (u) else => w)\n" + Sources, "")]
+    [InlineData("pu-ref", "func pk(p: ref/i32) -> i32 => 0\nfunc k(c: bool, n: ref/i32, u: uniq/i32) -> i32\n    return pk(if c => n else => u)\n" + Sources, "")]
+    [InlineData("pu-ref2", "func pk2(p: ref/i32, q: ref/i32) -> i32 => 0\nfunc k(c: bool, n: ref/i32, u: uniq/i32) -> i32\n    return pk2(if c => n else => u, u)\n" + Sources, "")]
+    [InlineData("pu-uu", "func pk(p: ref/i32) -> i32 => 0\nfunc k(c: bool, u: uniq/i32, w: uniq/i32) -> i32\n    return pk(if c => u else => w)\n" + Sources, "")]
+    [InlineData("pu-uu-paren", "func pk(p: ref/i32) -> i32 => 0\nfunc k(c: bool, u: uniq/i32, w: uniq/i32) -> i32\n    return pk(if c => (u) else => w)\n" + Sources, "")]
+    [InlineData("pu-uu-paren2", "func pk(p: ref/i32) -> i32 => 0\nfunc k(c: bool, u: uniq/i32, w: uniq/i32) -> i32\n    return pk(if c => ((u)) else => w)\n" + Sources, "")]
+    [InlineData("pu-uu-fail-paren", "func fail() -> Never => $abort(\"x\")\nfunc pk(p: ref/i32) -> i32 => 0\nfunc k(d: i32, u: uniq/i32, w: uniq/i32) -> i32\n    return pk(match d\n        0 => (u)\n        1 => w\n        _ => fail()\n    )\n" + Sources, "")]
+    [InlineData("value-pu-uu-paren", "func pk(p: ref/i32) -> i32 => 0\nfunc k(c: bool, u: uniq/i32, w: uniq/i32) -> i32\n    let g = pk\n    return g(if c => (u) else => w)\n" + Sources, "")]
     [InlineData("value-loop", Sources + "    let gr = func (x: ref/i64) -> i64 => x\n    us(gr(loop\n        defer => n += 10\n        if a => exit n\n        exit m\n    ))\n", "PlacementActivationConflict_Kd: defer => n += 10")]
     [InlineData("value-fn", Sources + "    let gg: (ref/i64) -> i64 = rr\n    us(gg(loop\n        defer => n += 10\n        if a => exit n\n        exit m\n    ))\n", "PlacementActivationConflict_Kd: defer => n += 10")]
     [InlineData("value-two", Sources + "    let gt = func (x: i64, y: ref/i64) -> i64 => y\n    us(gt(1, loop\n        defer => n += 10\n        if a => exit n\n        exit m\n    ))\n", "PlacementActivationConflict_Kd: defer => n += 10")]
@@ -633,11 +633,11 @@ public class ScalarTemporaryBorrowTest
     [InlineData("value-read", Sources + "    let gr = func (x: ref/i64) -> i64 => x\n    us(gr(loop\n        defer => us(n)\n        if a => exit n\n        exit m\n    ))\n", "")]
     [InlineData("value-kept", Sources + "    let kc = func (x: ref/i64) -> ref/i64 => x\n    let k = kc(if a => n else => m)\n    us(k)\n", "")]
     [InlineData("value-kept-write", Sources + "    let kc = func (x: ref/i64) -> ref/i64 => x\n    let k = kc(if a => n else => m)\n    n = 4\n    us(k)\n", "ComparisonLoanConflict_Kd: n = 4")]
-    [InlineData("value-meet", "func kc2(v: ref{origin x}/i64, w: ref{x}/i64) -> i64 => 0\n" + Sources + "    let g2 = kc2\n    us(g2(if a => n else => m, sr))\n", "")]
-    [InlineData("value-arr", "func ka(v: [2 of ref{origin x}/i64]) -> i64 => 0\n" + Sources + "    let g = ka\n    us(g([(if a => n else => m), sr]))\n", "")]
-    [InlineData("value-arr-tup", "func kq(v: [2 of (ref{origin x}/i64, ref{x}/i64)]) -> i64 => 0\n" + Sources + "    let g = kq\n    us(g([((if a => n else => m), sr), (sr, sr)]))\n", "")]
-    [InlineData("value-arr-kept-write", "func kr(v: [2 of ref{origin x}/i64], w: ref{x}/i64) -> ref{x}/i64 => w\n" + Sources + "    let g = kr\n    let k = g([(if a => n else => m), sr], sr)\n    n = 4\n    us(k)\n", "ComparisonLoanConflict_Kd: n = 4")]
-    [InlineData("value-tup", "func kt(v: (ref{origin x}/i64, ref{x}/i64)) -> i64 => 0\n" + Sources + "    let h = kt\n    us(h(((if a => n else => m), sr)))\n", "")]
+    [InlineData("value-meet", "func kc2 {origin x} (v: ref{x}/i64, w: ref{x}/i64) -> i64 => 0\n" + Sources + "    let g2 = kc2\n    us(g2(if a => n else => m, sr))\n", "")]
+    [InlineData("value-arr", "func ka(v: [2 of ref/i64]) -> i64 => 0\n" + Sources + "    let g = ka\n    us(g([(if a => n else => m), sr]))\n", "")]
+    [InlineData("value-arr-tup", "func kq {origin x} (v: [2 of (ref{x}/i64, ref{x}/i64)]) -> i64 => 0\n" + Sources + "    let g = kq\n    us(g([((if a => n else => m), sr), (sr, sr)]))\n", "")]
+    [InlineData("value-arr-kept-write", "func kr {origin x} (v: [2 of ref{x}/i64], w: ref{x}/i64) -> ref{x}/i64 => w\n" + Sources + "    let g = kr\n    let k = g([(if a => n else => m), sr], sr)\n    n = 4\n    us(k)\n", "ComparisonLoanConflict_Kd: n = 4")]
+    [InlineData("value-tup", "func kt {origin x} (v: (ref{x}/i64, ref{x}/i64)) -> i64 => 0\n" + Sources + "    let h = kt\n    us(h(((if a => n else => m), sr)))\n", "")]
     public void AJoinOfPlacesIsBorrowedSourceBySource(string form, string program, string records)
         => CompilationTestHelper.AssertRecordsAtLines(form, program + "    return 0\n()", records);
 

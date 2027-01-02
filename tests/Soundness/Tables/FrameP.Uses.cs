@@ -204,7 +204,7 @@ internal static partial class FrameP
                         $(+rrel)
                 struct M$(gen)
                     $(+tcons)
-                    Self is K$(gen)
+                    Self is K$(own)
                     public init() => ()
                     public func pick($(par))$(res)
                         $(+rel)
@@ -237,8 +237,7 @@ internal static partial class FrameP
                     public computed value: ($(cw), ref{e}/i32)
                         get()
                             return ($(lit), self.x)
-                func readValue<T>(t: ref/T) -> T.(K).Item
-                    T is K
+                func readValue<T is K>(t: ref/T) -> T.(K).Item
                     return t.value
                 """,
             Before: """

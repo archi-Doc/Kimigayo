@@ -13,24 +13,24 @@ public partial class ResultPremiseTest
         "contract Kx<A>\n    associate Item\n" +
         "struct Win {origin a, origin b}\n    a outlives b\n    Self is Src\n    associate Src.Item is i32\n    public let w: Option<ref{a}/i32>\n    public init() => self.w = .None\n" +
         "struct Px<T>\n    Self is Src\n    associate Src.Item is i32\n    Self is Kx<T>\n    associate Kx<T>.Item is i32\n    public init() => ()\n" +
-        "struct Need<T>\n    T is Copy\n    public init() => ()\n";
+        "struct Need<T is Copy>\n    public init() => ()\n";
 
     // Each body gives a borrow of `p` for one of `q`, which the written Win{a: p, b: q} alone relates; so the use that takes it proves `s outlives t`.
     [Theory]
-    [InlineData("a subject", "func h(x: ref{origin p}/i32, y: ref{origin q}/i32, w: Option<Win{a: p, b: q}.(Src).Item>) -> Option<ref{q}/i32> => .Some(x)\n", "h(x, y, .None)")]
-    [InlineData("a subject's argument", "func h(x: ref{origin p}/i32, y: ref{origin q}/i32, w: Option<Px<Option<Win{a: p, b: q}>>.(Src).Item>) -> Option<ref{q}/i32> => .Some(x)\n", "h(x, y, .None)")]
-    [InlineData("a Contract reference", "func h(x: ref{origin p}/i32, y: ref{origin q}/i32, w: Option<Px<Option<Win{a: p, b: q}>>.(Kx<Option<Win{a: p, b: q}>>).Item>) -> Option<ref{q}/i32> => .Some(x)\n", "h(x, y, .None)")]
-    [InlineData("a result", "func h(x: ref{origin p}/i32, y: ref{origin q}/i32) -> (Option<ref{q}/i32>, Option<Win{a: p, b: q}.(Src).Item>) => (.Some(x), .None)\n", "h(x, y).0")]
+    [InlineData("a subject", "func h {origin p, origin q} (x: ref{p}/i32, y: ref{q}/i32, w: Option<Win{a: p, b: q}.(Src).Item>) -> Option<ref{q}/i32> => .Some(x)\n", "h(x, y, .None)")]
+    [InlineData("a subject's argument", "func h {origin p, origin q} (x: ref{p}/i32, y: ref{q}/i32, w: Option<Px<Option<Win{a: p, b: q}>>.(Src).Item>) -> Option<ref{q}/i32> => .Some(x)\n", "h(x, y, .None)")]
+    [InlineData("a Contract reference", "func h {origin p, origin q} (x: ref{p}/i32, y: ref{q}/i32, w: Option<Px<Option<Win{a: p, b: q}>>.(Kx<Option<Win{a: p, b: q}>>).Item>) -> Option<ref{q}/i32> => .Some(x)\n", "h(x, y, .None)")]
+    [InlineData("a result", "func h(x: ref/i32, y: ref/i32) -> (Option<ref{y}/i32>, Option<Win{a: x, b: y}.(Src).Item>) => (.Some(x), .None)\n", "h(x, y).0")]
     [InlineData("a method", "", "k.take(.None)", "k", "    public func take(self: uniq/Self, w: Option<Win{a: p, b: q}.(Src).Item>) -> Option<ref{q}/i32> => self.x\n")]
     [InlineData("a computed Property", "", "k.got.1", null, "    public computed got: (Option<Win{a: p, b: q}.(Src).Item>, Option<ref{q}/i32>)\n        get() => (.None, self.x)\n")]
     [InlineData("a layer in a computed Property", "", "k.got.1", null, "    public computed got: (Option<Slice<ref{p}/i32>{q}.(Indexable<isize>).Element>, Option<ref{q}/i32>)\n        get() => (.None, self.x)\n")]
-    [InlineData("a requirement", "contract Op\n    func h(self: ref/Self, x: ref{origin p}/i32, y: ref{origin q}/i32, w: Option<Win{a: p, b: q}.(Src).Item>) -> Option<ref{q}/i32>\nstruct Pl\n    Self is Op\n    public init() => ()\n    public func h(self: ref/Self, x: ref{origin p}/i32, y: ref{origin q}/i32, w: Option<Win{a: p, b: q}.(Src).Item>) -> Option<ref{q}/i32> => .Some(x)\n", "Pl.init().h(x, y, .None)")]
+    [InlineData("a requirement", "contract Op\n    func h {origin p, origin q} (self: ref/Self, x: ref{p}/i32, y: ref{q}/i32, w: Option<Win{a: p, b: q}.(Src).Item>) -> Option<ref{q}/i32>\nstruct Pl\n    Self is Op\n    public init() => ()\n    public func h {origin p, origin q} (self: ref/Self, x: ref{p}/i32, y: ref{q}/i32, w: Option<Win{a: p, b: q}.(Src).Item>) -> Option<ref{q}/i32> => .Some(x)\n", "Pl.init().h(x, y, .None)")]
     public void AWrittenProjectionIsAPremiseOfItsSignature(string form, string declared, string use, string? at = null, string member = "")
     {
         foreach (var given in new[] { "    s outlives t\n", string.Empty })
         {
             var source = Projections + "struct Hold {origin p, origin q}\n    public let x: Option<ref{p}/i32>\n    public let y: Option<ref{q}/i32>\n    public init()\n        self.x = .None\n        self.y = .None\n" + member + declared +
-                $"func c(k: uniq/Hold{{p: s, q: t}}, x: ref{{origin s}}/i32, y: ref{{origin t}}/i32) -> Option<ref{{t}}/i32>\n{given}    return {use}\n";
+                $"func c {{origin s, origin t}} (k: uniq/Hold{{p: s, q: t}}, x: ref{{s}}/i32, y: ref{{t}}/i32) -> Option<ref{{t}}/i32>\n{given}    return {use}\n";
             OriginRelationDiagnosticTest.AssertRecords($"{form} {given}", source, given.Length != 0 ? string.Empty : $"UnprovenOriginRelation_Kd {at ?? use}", null);
         }
     }
@@ -66,7 +66,7 @@ public partial class ResultPremiseTest
             var records = given.Length != 0 ? string.Empty : "UnprovenOriginRelation_Kd " + at;
             foreach (var (form, inputs, result, body) in new[] { ("an input", $", f: () -> {written}", "i32", "0"), ("a result", string.Empty, $"Option<() -> {written}>", ".None"), ("an input's input", $", f: (() -> {written}) -> i32", "i32", "0") })
             {
-                OriginRelationDiagnosticTest.AssertRecords($"{form} {given}", $"{Projections}func h(x: ref{{origin p}}/i32, y: ref{{origin q}}/i32{inputs}) -> {result}\n{given}    return {body}\n", records, null);
+                OriginRelationDiagnosticTest.AssertRecords($"{form} {given}", $"{Projections}func h(p: ref/i32, q: ref/i32{inputs}) -> {result}\n{given}    return {body}\n", records, null);
             }
 
             foreach (var member in new[] { $"func h(self: ref/Self, f: () -> {written}) -> i32 => 0\n", $"computed h: Option<() -> {written}>\n        get() => .None\n", $"computed h: i32\n        get() => 0\n        set(value: () -> {written})\n            ()\n" })
@@ -84,22 +84,22 @@ public partial class ResultPremiseTest
     [InlineData("a Contract reference", "Px<Option<Win{a: p, b: q}>>.(Kx<Option<Win{a: p, b: q}>>).Item", "Px<Option<Win{a: p, b: q}>>")]
     public void AHeaderThatRestatesItsOriginalProvesItsProjection(string form, string written, string at)
     {
-        const string Inputs = "x: uniq/ref{origin p}/i32, y: uniq/ref{origin q}/i32, w: Option<i32>) -> i32\n";
+        const string Inputs = "x: uniq/ref{p}/i32, y: uniq/ref{q}/i32, named: (ref{p}/i32, ref{q}/i32), w: Option<i32>) -> i32\n";
         foreach (var given in new[] { "p outlives q\n", string.Empty })
         {
             var records = given.Length != 0 ? string.Empty : "UnprovenOriginRelation_Kd " + at;
-            var restated = $"x: uniq/ref{{p}}/i32, y: uniq/ref{{q}}/i32, w: Option<{written}>) -> i32 => 0\n";
-            OriginRelationDiagnosticTest.AssertRecords($"specialization, {form} {given}", $"{Projections}func go<T>(t: ref/T, {Inputs}{(given.Length != 0 ? "    " + given : given)}    return 0\nspecialize func go<i32>(t: ref/i32, {restated}", records, null);
-            OriginRelationDiagnosticTest.AssertRecords($"override, {form} {given}", $"{Projections}open struct Ba\n    public init() => ()\n    public virtual func go(self: objref/Self, {Inputs}{(given.Length != 0 ? "        " + given : given)}        return 0\nstruct Le : Ba\n    public init() : base() => ()\n    override func go(self: objref/Self, {restated}", records, null);
+            var restated = $"x: uniq/ref{{p}}/i32, y: uniq/ref{{q}}/i32, named: (ref{{p}}/i32, ref{{q}}/i32), w: Option<{written}>) -> i32 => 0\n";
+            OriginRelationDiagnosticTest.AssertRecords($"specialization, {form} {given}", $"{Projections}func go<T> {{origin p, origin q}} (t: ref/T, {Inputs}{(given.Length != 0 ? "    " + given : given)}    return 0\nspecialize func go<i32>(t: ref/i32, {restated}", records, null);
+            OriginRelationDiagnosticTest.AssertRecords($"override, {form} {given}", $"{Projections}open struct Ba\n    public init() => ()\n    public virtual func go {{origin p, origin q}} (self: objref/Self, {Inputs}{(given.Length != 0 ? "        " + given : given)}        return 0\nstruct Le : Ba\n    public init() : base() => ()\n    override func go(self: objref/Self, {restated}", records, null);
         }
     }
 
     // SPEC 10.8, 15.6.1: what only a conformance or a projection's subject asks shortens no Origin that a written Type or an input fixes: each program lent past its
     // storage where the relation was taken as given, or as a bound of the call's own choice.
     [Theory]
-    [InlineData("inputs under uniq", "func again(k: uniq/ref{origin a}/i32, m: uniq/ref{origin b}/i32) -> Win{a: a, b: b}.(Src).Item => 1\nfunc use(x: uniq/ref{origin p}/i32, y: uniq/ref{origin q}/i32) -> i32\n    return again(x@follow@uniq, y@follow@uniq)\n", "UnprovenOriginRelation_Kd x@follow@uniq")]
-    [InlineData("a local's Loan", "func h(x: ref{origin p}/i32, w: Option<Win{a: p, b: static}.(Src).Item>) -> i32 => x@follow\nfunc c(d: i32) -> i32\n    let n: i32 = d\n    return h(n@ref, .None)\n", "UnsatisfiedOriginRelation_Kd n@ref")]
-    [InlineData("a relation nobody states", "struct Lax {origin a, origin b}\n    Self is Src\n    associate Src.Item is i32\n    public init() => ()\nfunc h(x: ref{origin p}/i32, y: ref{origin q}/i32, w: Option<Lax{a: p, b: q}.(Src).Item>) -> ref{q}/i32 => x\n", "UnprovenOriginRelation_Kd x")]
+    [InlineData("inputs under uniq", "func again {origin a, origin b} (k: uniq/ref{a}/i32, m: uniq/ref{b}/i32) -> Win{a: a, b: b}.(Src).Item => 1\nfunc use(x: uniq/ref/i32, y: uniq/ref/i32) -> i32\n    return again(x@follow@uniq, y@follow@uniq)\n", "UnprovenOriginRelation_Kd x@follow@uniq")]
+    [InlineData("a local's Loan", "func h {origin p} (x: ref{p}/i32, w: Option<Win{a: p, b: static}.(Src).Item>) -> i32 => x@follow\nfunc c(d: i32) -> i32\n    let n: i32 = d\n    return h(n@ref, .None)\n", "UnsatisfiedOriginRelation_Kd n@ref")]
+    [InlineData("a relation nobody states", "struct Lax {origin a, origin b}\n    Self is Src\n    associate Src.Item is i32\n    public init() => ()\nfunc h {origin p, origin q} (x: ref{p}/i32, y: ref{q}/i32, w: Option<Lax{a: p, b: q}.(Src).Item>) -> ref{q}/i32 => x\n", "UnprovenOriginRelation_Kd x")]
     [InlineData("a conformance's Type, given", Taken + "func keep(k: ref/i32, y: ref/i32, t: ref/Tk{a: k, b: y}) -> ref{k}/i32\n    return th(k, y, t)\n", "UnprovenOriginRelation_Kd th(k, y, t)")]
     [InlineData("a conformance's Type, given and stated", Taken + "func keep(k: ref/i32, y: ref/i32, t: ref/Tk{a: k, b: y}) -> ref{k}/i32\n    y outlives k\n    return th(k, y, t)\n", "")]
     [InlineData("a conformance's Type, made", Taken + "func keep(k: ref/i32, y: ref/i32) -> ref{k}/i32\n    let t = Tk{a: k, b: y}.init()\n    return th(k, y, t@ref)\n", "UnprovenOriginRelation_Kd th(k, y, t@ref)")]
@@ -123,5 +123,5 @@ public partial class ResultPremiseTest
     private const string Taken = "contract Take<X>\n    func take(self: ref/Self, t: X) -> i32\n" +
         "struct R {origin a, origin b}\n    b outlives a\n    let z: Option<ref{a}/ref{b}/i32>\n    public init() => self.z = .None\n" +
         "struct Tk {origin a, origin b}\n    Self is Take<Option<R{a: a, b: b}>>\n    let y: Option<ref{a}/i32>\n    let z: Option<ref{b}/i32>\n    public init()\n        self.y = .None\n        self.z = .None\n    public func take(self: ref/Self, t: Option<R{a: a, b: b}>) -> i32 => 0\n" +
-        "func th<T>(x: ref{origin p}/i32, y: ref{origin q}/i32, t: ref/T) -> ref{p}/i32\n    T is Take<Option<R{a: p, b: q}>>\n    return y\n";
+        "func th<T is Take<Option<R{a: x, b: y}>>>(x: ref/i32, y: ref/i32, t: ref/T) -> ref{x}/i32\n    return y\n";
 }
