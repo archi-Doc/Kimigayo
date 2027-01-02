@@ -11,11 +11,6 @@ namespace XunitTest;
 /// Contract reference and that nothing names. Where each level doubles the references themselves, the walk ends at a bound.</summary>
 public partial class TypeDagScalingTest
 {
-    // A node that stores a part of each of two families, whose conformance makes each part a node of two larger ones, and a holder that keeps the part unresolved.
-    private const string GrowingPlace =
-        "contract Grp<T>\n    associate Place{origin o}\nstruct Node<T, U, F is Grp<T>, G is Grp<U>> {origin o}\n    public let next: Array<F.(Grp<T>).Place{o}>\n    public let also: Array<G.(Grp<U>).Place{o}>\n" +
-        "struct Fam<T>\n    Self is Grp<T>\n    associate Grp<T>.Place{origin o} is Node<Array<T>, Option<T>, Fam<Array<T>>, Fam<Option<T>>>{o}\n    let one: i32\nstruct Held<T, F is Grp<T>> {origin o}\n    public let next: Array<F.(Grp<T>).Place{o}>\n";
-
     // The size stays under the premise limit (SPEC 8.3.3, DECISIONS Q104): 12 levels supply 8,191 premises, 16 are past it.
     [Theory]
     [InlineData("contract Vs<Z>\n    func see(self: ref/Self, v: ref/i32)\n        Z is @U\n", "S is Vs<E>, ", "s: ref/S, ", "s.see(e)")]
@@ -158,25 +153,32 @@ public partial class TypeDagScalingTest
     [Fact]
     public Task AStoredPartWhoseFormGrowsIsNotRead()
         => Ends(
-            GrowingPlace +
+            "contract Grp<T>\n    associate Place{origin o}\nstruct Node<T, U, F is Grp<T>, G is Grp<U>> {origin o}\n" +
+            "    public let next: Array<F.(Grp<T>).Place{o}>\n    public let also: Array<G.(Grp<U>).Place{o}>\n" +
+            "struct Fam<T>\n    Self is Grp<T>\n    associate Grp<T>.Place{origin o} is Node<Array<T>, Option<T>, Fam<Array<T>>, Fam<Option<T>>>{o}\n    let one: i32\n" +
             "func look<T, U, F is Grp<T>, G is Grp<U>> {origin a} (n: ref/Node<T, U, F, G>, w: uniq/ref{a}/i32, q: ref{a}/i32) -> ()\n    w@follow = q\n" +
             "func pass {origin b, origin a} (n: ref/Node<ref{b}/i32, ref{b}/i32, Fam<ref{b}/i32>, Fam<ref{b}/i32>>, w: uniq/ref{a}/i32, q: ref{a}/i32) -> ()\n    look(n, w, q)\npublic func main() => ()\n",
             "OwnershipDepthLimit_Kd look(n, w, q)");
 
-    // SPEC 8.2.3, 15.3.5 (PLAN G4267): the same form, stated by a premise of the reader of a holder that keeps the part unresolved. The call ends and is accepted: whether a Loan can stand in
-    // the part is asked of its summary. The walk of the handed callables names the form, which is past the storage's limits, and reads it never (TyCtxt.HandedFunctions).
+    // SPEC 8.2.3, 15.3.5 (PLAN G4267): a form that grows, stated by a premise of the reader of a holder that keeps the part unresolved. The call ends and is accepted: whether a Loan can stand in
+    // the part is asked of its summary. The walk of the handed callables names the stated form itself, which is past the storage's limits, and reads none of its parts (TyCtxt.HandedFunctions).
     [Fact]
     public async Task AFormThatGrowsIsNotReadWhereAPremiseGivesIt()
     {
-        const string Premise = "    F.(Grp<ref{b}/i32>).Place{b} is Node<Array<ref{b}/i32>, Option<ref{b}/i32>, Fam<Array<ref{b}/i32>>, Fam<Option<ref{b}/i32>>>{b}\n";
-        const string Source = GrowingPlace + "func look<T, F is Grp<T>> {origin a} (n: ref/Held<T, F>, w: uniq/ref{a}/i32, q: ref{a}/i32) -> ()\n    w@follow = q\n" +
-            "func pass<F is Grp<ref{b}/i32>> {origin b, origin a} (n: ref/Held<ref{b}/i32, F>{b}, w: uniq/ref{a}/i32, q: ref{a}/i32) -> ()\n" + Premise + "    look(n, w, q)\npublic func main() => ()\n";
+        const string Source =
+            "contract Grp<T>\n    associate Place{origin o}\nstruct Node<T, F is Grp<T>> {origin o}\n    public let next: Array<F.(Grp<T>).Place{o}>\n" +
+            "struct Fam<T>\n    Self is Grp<T>\n    associate Grp<T>.Place{origin o} is Node<Array<T>, Fam<Array<T>>>{o}\n    let one: i32\n" +
+            "struct Held<T, F is Grp<T>> {origin o}\n    public let next: Array<F.(Grp<T>).Place{o}>\n" +
+            "func look<T, F is Grp<T>> {origin a} (n: ref/Held<T, F>, w: uniq/ref{a}/i32, q: ref{a}/i32) -> ()\n    w@follow = q\n" +
+            "func pass<F is Grp<ref{b}/i32>> {origin b, origin a} (n: ref/Held<ref{b}/i32, F>{b}, w: uniq/ref{a}/i32, q: ref{a}/i32) -> ()\n" +
+            "    F.(Grp<ref{b}/i32>).Place{b} is Node<Array<ref{b}/i32>, Fam<Array<ref{b}/i32>>>{b}\n    look(n, w, q)\npublic func main() => ()\n";
         await Ends(Source, string.Empty);
         var c = MirBuildTest.Compile(Source);
         var function = KotoTree.Walk(c.Kotonoha.RootKoto).OfType<FunctionKoto>().Single(static x => x.Name == "pass");
         var subjects = new List<(BoundType? Type, PairCase[] Cases)>();
         Assert.Equal(0, c.Types.HandedFunctions(function.Parameters[0].Type.TypeOf()!, subjects, new(c.Binding.ConstraintScope(function), [])).Length);
-        Assert.Equal("Node", Assert.Single(subjects).Type?.Symbol?.Name);
+        var form = Assert.Single(subjects).Type!;
+        Assert.Equal(("Node", BoundTypeKind.Array, BoundTypeKind.Semantics), (form.Symbol?.Name, form.Components[0].Kind, form.Components[0].Components[0].Kind));
     }
 
     private static async Task Ends(string source, string records)
