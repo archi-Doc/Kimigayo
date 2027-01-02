@@ -262,7 +262,7 @@ internal static partial class AnswerText
     /// <returns>The words.</returns>
     public static string Besides(EditorView? editor)
         => editor is null ? string.Empty : !editor.Found ? " No editor was found." : !HasMore(editor) ? " An editor has nothing otherwise." :
-            (editor.Otherwise is not { } other ? string.Empty : $"\nNOT SEEN ({Invariant($"{other.Count}")}): what an editor has otherwise than the disk, unsaved or not read again yet: {Names([.. other.Items!.Select(Of)], other.Count)}. This answer is of the disk's text; once it is saved there, try sees it.") +
+            (editor.Otherwise is not { } other ? string.Empty : $"\nNOT SEEN ({Invariant($"{other.Count}")}): what an editor has otherwise than the disk, unsaved or not read again yet: {Names([.. other.Items!.Select(Of)], other.Count)}. This answer is of the disk's text; once it is saved, closed or read again there, try sees it.") +
             (editor.NotKnown is not { } why ? string.Empty : $"\nNOT SEEN: {why}. This answer is of the disk's text.");
 
     /// <summary>Names the first ones of several documents and counts the others.</summary>

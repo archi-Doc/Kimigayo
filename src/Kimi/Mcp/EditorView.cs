@@ -39,8 +39,17 @@ internal sealed record EditorView(bool Found, AnswerList<NotSeenItem>? Otherwise
         NotSeenItem[] items = [.. Differing(said, state).ExceptBy(written, static x => x.File)
             .Select(x => new NotSeenItem(TryAnswer.Name(x.File.Value, folder), x.State.Absent ? NotSeenReason.NoFile : x.Digest is null ? NotSeenReason.TextNotKnown : null))
             .OrderBy(static x => Path.IsPathFullyQualified(x.File)).ThenBy(static x => x.File, StringComparer.Ordinal)];
-        return new(said.Found, items is [] ? null : new(items.Length, [.. items.Take(MaximumNames)]), said.NotKnown);
+        return new(said.Found, items is [] ? null : new(items.Length, [.. items.Take(MaximumNames)]), said.NotKnown ?? Unread());
+
+        // A project that does not load has no sources in the state, so an open one cannot be held against it.
+        string? Unread() => ProjectsOf(state)
+            .Where(x => InputKey.Listing(Path.GetDirectoryName(x.Value)!, InputKey.SourcePattern) is var own && !state.States.ContainsKey(own) && said.Texts.Any(y => InputKey.TryGetListing(y.File, out var shown) && shown == own))
+            .Select(x => (x == state.Input ? "the project" : TryAnswer.Name(x.Value, folder)) + " does not load, so what an editor has of its sources otherwise is not known").FirstOrDefault();
     }
+
+    // The project files that a state names: its own, and those of its dependencies.
+    internal static IEnumerable<SourceIdentity> ProjectsOf(Snapshot state)
+        => state.States.Keys.Where(static x => x.Kind == InputKind.File && x.Identity.Value.EndsWith(Constants.KimiProjectExtension, StringComparison.OrdinalIgnoreCase)).Select(static x => x.Identity);
 
     // The open documents that an editor has otherwise than a state that speaks of them, each once, with its state and the digest that the editor has, null where it knows none.
     internal static IEnumerable<(SourceIdentity File, InputState State, string? Digest)> Differing(EditorTexts said, Snapshot state)

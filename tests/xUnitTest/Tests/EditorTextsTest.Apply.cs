@@ -15,7 +15,7 @@ namespace XunitTest;
 public sealed partial class EditorTextsTest
 {
     // Refused, with nothing changed on the disk and nothing remembered: once the user has undone it the same request writes, and once he has saved it it meets the conflict that
-    // shows his text.
+    // shows his text. Neither that nor the same request once more waits, since the editor has what the disk has.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -29,14 +29,14 @@ public sealed partial class EditorTextsTest
         var files = this.Files();
         var (json, text) = await ai.ApplyAsync(request);
         Assert.Equal(
-            "FAILED, held by an editor: of the 2 documents of candidate # an editor has Order.kimi otherwise than the disk, unsaved or not read again yet. Save or undo it there, or read it again from the disk; then send the same request.\nNothing was written.\n",
+            "FAILED, held by an editor: of the 2 documents of candidate # an editor has Order.kimi otherwise than the disk, unsaved or not read again yet. Save, undo or close it there, or read it again from the disk; then send the same request.\nNothing was written.\n",
             Regex.Replace(text, "\\b[0-9a-f]{12}\\b", "#"));
         Assert.Equal("HeldByEditor", json.GetProperty("failure").GetString());
         Assert.Equal(files, this.Files());
 
         if (saves)
         {
-            this.Write("Shop/Order.kimi", Order + "// mine\n");
+            this.WriteNow("Shop/Order.kimi", Order + "// mine\n");
             (json, text) = await ai.ApplyAsync(request);
             Assert.StartsWith("CONFLICT, nothing was written: Order.kimi ", text, StringComparison.Ordinal);
             Assert.Contains("\n+ // mine\n", text, StringComparison.Ordinal);
@@ -48,7 +48,12 @@ public sealed partial class EditorTextsTest
         (json, text) = await ai.ApplyAsync(request);
         Assert.StartsWith("APPLIED: 2 documents written.", text, StringComparison.Ordinal);
         Assert.Equal("""{"found":true}""", Editor(json)); // What was written just now is not told, though the editor has not read it again.
-        Assert.Equal(Order.Replace("* 3", "* 4", StringComparison.Ordinal), File.ReadAllText(this.Path("Shop/Order.kimi")));
+        var written = Order.Replace("* 3", "* 4", StringComparison.Ordinal);
+        Assert.Equal(written, File.ReadAllText(this.Path("Shop/Order.kimi")));
+
+        this.WriteNow("Shop/Order.kimi", written);
+        await Type(editor, this.Path("Shop/Order.kimi"), 4, written);
+        Assert.StartsWith("ALREADY APPLIED", (await ai.ApplyAsync(request)).Text, StringComparison.Ordinal);
     }
 
     // What the editor has otherwise and the candidate leaves as it is keeps nothing from being written, and is told.
@@ -137,7 +142,7 @@ public sealed partial class EditorTextsTest
         var first = await RequestAsync(ai, null, Change("Order.kimi", "* 3", "* 4"));
         Assert.StartsWith("APPLIED: ", (await ai.ApplyAsync(first)).Text, StringComparison.Ordinal);
         var second = await RequestAsync(ai, first.GetProperty("candidate").GetString(), Change("Order.kimi", "* 4", "* 5"));
-        File.SetLastWriteTimeUtc(this.Path("Shop/Order.kimi"), this.time.GetUtcNow().UtcDateTime);
+        this.WriteNow("Shop/Order.kimi", File.ReadAllText(this.Path("Shop/Order.kimi")));
         var answer = ai.ApplyAsync(second);
         await this.time.Pass(ClientStates.Pause);
         await this.time.Awaited(ClientStates.Pause);

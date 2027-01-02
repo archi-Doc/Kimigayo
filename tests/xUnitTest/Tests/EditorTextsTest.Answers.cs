@@ -20,7 +20,7 @@ public sealed partial class EditorTextsTest
     private const string Accepted = "ACCEPTED as far as it was checked, Product: 0 errors, 0 warnings. What NOT CHECKED lists was not looked at.";
     private const string AcceptedBut = "ACCEPTED as far as it was checked, Product: 0 errors, 0 warnings. What NOT CHECKED lists was not looked at, nor what NOT SEEN tells.";
     private const string NotSeen = ": what an editor has otherwise than the disk, unsaved or not read again yet: ";
-    private const string OfTheDisk = ". This answer is of the disk's text; once it is saved there, try sees it.";
+    private const string OfTheDisk = ". This answer is of the disk's text; once it is saved, closed or read again there, try sees it.";
 
     private SourceIdentity ShopFile => this.In("Shop/Shop.kimiproj");
 
@@ -64,14 +64,9 @@ public sealed partial class EditorTextsTest
     [Fact]
     public async Task EachKindOfDocumentIsTold()
     {
-        this.WriteShop();
-        this.Write("Shop/Shop.kimiproj", $"OutputKind=\"Library\" Targets={{\"{Target}\"}} Dependencies={{Lib={{PackageId=\"lib\" PackageVersion=\"1\" Project=\"../Lib/Lib.kimiproj\"}}}}");
-        this.Write("Lib/Lib.kimiproj", $"PackageId=\"lib\" PackageVersion=\"1\" OutputKind=\"Library\" Targets={{\"{Target}\"}}");
-        this.Write("Lib/Lib.kimi", "public group Shelf\n    public func one() -> i32 => 1\n");
+        var project = this.WriteShopWithLib();
         this.Write("Other/Other.kimiproj", $"OutputKind=\"Library\" Targets={{\"{Target}\"}}");
         this.Write("Other/other.kimi", "func o()\n    return\n");
-        var project = this.Path("Shop/Shop.kimiproj");
-        Kimi.DependencyLock.Update(Kimi.DependencyLock.PathForProject(project), Kimi.DependencyResolver.Resolve(project, TestInputs.Disk(), Target, Kimi.Compiler.Compilation.CurrentLanguageVersion, Token), Token);
         await using var ai = this.Client();
         await using var editor = await this.EditorAsync(("Shop/Order.kimi", Order), ("Shop/Old.kimi", "func old()\n    return\n"), ("Shop/Shop.kimiproj", File.ReadAllText(project) + "\n"), ("Lib/Lib.kimi", "// mine\n"), ("Other/other.kimi", "// mine\n"));
         await editor.ChangeAsync(this.Path("Shop/Order.kimi"), 2, LspTestClient.Range(90, 0, 90, 1, "x"));
@@ -90,6 +85,40 @@ public sealed partial class EditorTextsTest
         (json, text) = await ai.TryAsync();
         Assert.Equal((13, 10), (json.GetProperty("state").GetProperty("editor").GetProperty("otherwise").GetProperty("count").GetInt32(), json.GetProperty("state").GetProperty("editor").GetProperty("otherwise").GetProperty("items").GetArrayLength()));
         Assert.Contains("n6.kimi (no such file on the disk), and 3 more. This answer", text, StringComparison.Ordinal);
+    }
+
+    // A project that does not load has no sources in the state, so nothing can be said of an open one: that is told, and of a dependency's too.
+    [Theory]
+    [InlineData("Shop")]
+    [InlineData("Lib")]
+    public async Task WhereAProjectDoesNotLoadItsSourcesAreNotKnown(string broken)
+    {
+        this.WriteShopWithLib();
+        await using var ai = this.Client();
+        await using var editor = await this.EditorAsync(("Shop/Order.kimi", Order + "// mine\n"), ("Lib/Lib.kimi", "// mine\n"));
+        this.Write($"{broken}/{broken}.kimiproj", "OutputKind=\"Libr");
+        var why = (broken == "Shop" ? "the project" : this.Spelled("Lib/Lib.kimiproj")) + " does not load, so what an editor has of its sources otherwise is not known";
+        foreach (var (json, text) in new[] { await ai.TryAsync(), await ai.LookAsync(new { place = new { document = "Order.kimi" } }) })
+        {
+            Assert.Contains($"\nNOT SEEN: {why}. This answer is of the disk's text.\n", text, StringComparison.Ordinal);
+            Assert.Equal(why, json.GetProperty("state").GetProperty("editor").GetProperty("notKnown").GetString());
+        }
+    }
+
+    // A failure behind the reading of the files tells it, too: what is missed may stand in the editor alone.
+    [Fact]
+    public async Task AFailureOnTheFilesTellsItToo()
+    {
+        const string other = "x86_64-unknown-linux-musl";
+        this.WriteShop();
+        await using var ai = this.Client();
+        await using var editor = await this.EditorAsync(("Shop/Order.kimi", Order), ("Shop/Shop.kimiproj", $"OutputKind=\"Library\" Targets={{\"{Target}\", \"{other}\"}}"));
+        foreach (var (json, text) in new[] { await ai.TryAsync(new { target = other }), await ai.LookAsync(new { target = other }) })
+        {
+            Assert.Equal("UnknownTarget", json.GetProperty("reason").GetString());
+            Assert.Contains("\nNOT SEEN (1)" + NotSeen + "Shop.kimiproj" + OfTheDisk + "\n", text, StringComparison.Ordinal);
+            Assert.Equal("""{"found":true,"otherwise":{"count":1,"items":[{"file":"Shop.kimiproj"}]}}""", json.GetProperty("editor").GetRawText());
+        }
     }
 
     // An editor spells the drive's letter small, a terminal writes it large: the two meet all the same, and the document is the state's.
@@ -123,7 +152,7 @@ public sealed partial class EditorTextsTest
         await using var editor = await this.EditorAsync(("Shop/Order.kimi", "// before\n"));
         Assert.Equal("NOT SEEN (1)" + NotSeen + "Order.kimi" + OfTheDisk, Head((await ai.TryAsync()).Text, 3)[2]);
 
-        File.SetLastWriteTimeUtc(this.Path("Shop/Order.kimi"), this.time.GetUtcNow().UtcDateTime);
+        this.WriteNow("Shop/Order.kimi", Order);
         var answer = ai.TryAsync();
         for (var i = 1; i < pauses; i++)
         {
@@ -139,6 +168,25 @@ public sealed partial class EditorTextsTest
 
         await this.time.Pass(ClientStates.Pause);
         Assert.Equal(pauses == 5 ? "Answer 2. State #: the files on the disk now. An editor has nothing otherwise." : "Answer 2. State #: the files on the disk now.", Head((await answer).Text, 2)[1]);
+    }
+
+    // The user saves an error and mends it while the question waits: the answer is of what stands then, and what stood between is told nowhere.
+    [Fact]
+    public async Task AnAnswerIsOfWhatStandsWhenTheWaitingEnds()
+    {
+        this.WriteShop();
+        await using var ai = this.Client();
+        await using var editor = await this.EditorAsync(("Shop/Order.kimi", Order));
+        var before = (await ai.TryAsync()).Json.GetProperty("state").GetProperty("number").GetString();
+        this.WriteNow("Shop/Order.kimi", Order.Replace("* 3", "* two", StringComparison.Ordinal));
+        var answer = ai.TryAsync();
+        await this.time.Awaited(ClientStates.Pause);
+        this.WriteNow("Shop/Order.kimi", Order);
+        await this.time.Pass(ClientStates.Pause);
+        var (json, text) = await answer;
+        Assert.Equal([Accepted, "Answer 2. State #: the files on the disk now. An editor has nothing otherwise."], Head(text, 2));
+        Assert.Equal(before, json.GetProperty("state").GetProperty("number").GetString());
+        Assert.DoesNotContain("Order.kimi", text, StringComparison.Ordinal);
     }
 
     // Who is there and does not say what it has, now or ever, is told, and the files are checked all the same.
@@ -186,6 +234,18 @@ public sealed partial class EditorTextsTest
         this.Write("Shop/Shop.kimiproj", $"OutputKind=\"Library\" Targets={{\"{Target}\"}}");
         this.Write("Shop/Cart.kimi", Cart);
         this.Write("Shop/Order.kimi", Order);
+    }
+
+    // The shop with a dependency; gives its project file.
+    private string WriteShopWithLib()
+    {
+        this.WriteShop();
+        this.Write("Shop/Shop.kimiproj", $"OutputKind=\"Library\" Targets={{\"{Target}\"}} Dependencies={{Lib={{PackageId=\"lib\" PackageVersion=\"1\" Project=\"../Lib/Lib.kimiproj\"}}}}");
+        this.Write("Lib/Lib.kimiproj", $"PackageId=\"lib\" PackageVersion=\"1\" OutputKind=\"Library\" Targets={{\"{Target}\"}}");
+        this.Write("Lib/Lib.kimi", "public group Shelf\n    public func one() -> i32 => 1\n");
+        var project = this.Path("Shop/Shop.kimiproj");
+        Kimi.DependencyLock.Update(Kimi.DependencyLock.PathForProject(project), Kimi.DependencyResolver.Resolve(project, TestInputs.Disk(), Target, Kimi.Compiler.Compilation.CurrentLanguageVersion, Token), Token);
+        return project;
     }
 
     // An editor that has some documents of the shop open, once its server is found.

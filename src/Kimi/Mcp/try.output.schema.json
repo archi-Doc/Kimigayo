@@ -273,6 +273,7 @@
         "reason": { "enum": ["UnknownArgument", "BadArgument", "NoProject", "SeveralProjects", "UnknownTarget", "TargetNeeded", "AmbiguousBase", "StartWithoutBase", "StartPastTheEnd", "EditsWithoutBase", "EditsWithStart", "RepairOfAnotherCheck", "NoSuchRepair"] },
         "argument": { "type": "string" },
         "message": { "type": "string" },
+        "editor": { "$ref": "#/$defs/editor", "description": "Present where the files were read: what is missed may stand in an editor." },
         "targets": { "type": "array", "items": { "type": "string" } },
         "states": { "$ref": "#/$defs/states", "description": "Kept states that may be meant, the one last asked for first." },
         "projects": {

@@ -159,15 +159,38 @@ internal sealed class ClientStates(string folder, TimeProvider? clock = null)
         }
     }
 
-    /// <summary>Reads a project's files as they are now, for an answer, and asks the open editors what they have otherwise.</summary>
+    /// <summary>Reads a project's files as they are now, for an answer, and asks the open editors what they have otherwise (<see cref="Take"/>).</summary>
     /// <param name="project">The project.</param>
     /// <param name="stop">Cancels the question.</param>
     /// <returns>The disk's state, and what the answer has to tell beside it.</returns>
     public (HeldState State, EditorView? Editor) Read(OpenedProject project, CancellationToken stop)
     {
+        var (state, said) = this.Take(project, Patience, stop);
+        return (this.StateOf(state, project), EditorView.Of(said, state, []));
+    }
+
+    /// <summary>Takes a project's files and asks the open editors what texts they have; both again as long as an editor has a file otherwise that was written just now, by an apply, by
+    /// the client itself or by the user: one of the two is about to follow the other. Nothing is remembered of a taking but the last, so an answer speaks of no state that is gone.</summary>
+    /// <param name="project">The project.</param>
+    /// <param name="limit">How long an editor is waited for that says nothing.</param>
+    /// <param name="stop">Cancels the question.</param>
+    /// <returns>The disk's state, and what the editors said beside it.</returns>
+    public (Snapshot State, EditorTexts Said) Take(OpenedProject project, TimeSpan limit, CancellationToken stop)
+    {
         this.Outdate();
-        var state = project.Session.Take();
-        return (this.StateOf(state, project), EditorView.Of(this.AskSettled(state, Patience, stop), state, []));
+        for (var waited = TimeSpan.Zero; ; waited += Pause)
+        {
+            var state = project.Session.Take();
+            var said = this.Ask(state, limit, stop);
+            if (waited >= Patience || said.Late || !EditorView.Differing(said, state).Any(x => x.Digest is not null && IsFresh(x.File)))
+            {
+                return (state, said);
+            }
+
+            Task.Delay(Pause, this.time, stop).GetAwaiter().GetResult();
+        }
+
+        bool IsFresh(SourceIdentity file) => (this.time.GetUtcNow().Ticks - DiskReader.Stat(file.Value).Stamp) is var age && Math.Abs(age) < Patience.Ticks;
     }
 
     /// <summary>Asks the open editors, found by the project files that a state names, what texts they have. It blocks.</summary>
@@ -176,30 +199,7 @@ internal sealed class ClientStates(string folder, TimeProvider? clock = null)
     /// <param name="stop">Cancels the question.</param>
     /// <returns>What they said.</returns>
     public EditorTexts Ask(Snapshot state, TimeSpan limit, CancellationToken stop)
-    {
-        var projects = state.States.Keys.Where(static x => x.Kind == InputKind.File && x.Identity.Value.EndsWith(".kimiproj", StringComparison.OrdinalIgnoreCase)).Select(static x => x.Identity);
-        return EditorTexts.Ask(projects.Prepend(state.Input), limit, this.time, stop).GetAwaiter().GetResult();
-    }
-
-    /// <summary>Asks as <see cref="Ask"/> does, and again as long as an editor has a file otherwise that was written just now, by an apply or by the client itself: it is about to
-    /// read that again, if it has no unsaved text of it.</summary>
-    /// <param name="state">The state.</param>
-    /// <param name="limit">How long the first answer is waited for.</param>
-    /// <param name="stop">Cancels the question.</param>
-    /// <returns>What they said last.</returns>
-    public EditorTexts AskSettled(Snapshot state, TimeSpan limit, CancellationToken stop)
-    {
-        var said = this.Ask(state, limit, stop);
-        for (var waited = TimeSpan.Zero; waited < Patience && !said.Late && EditorView.Differing(said, state).Any(x => x.Digest is not null && IsFresh(x.File)); waited += Pause)
-        {
-            Task.Delay(Pause, this.time, stop).GetAwaiter().GetResult();
-            said = this.Ask(state, Patience, stop);
-        }
-
-        return said;
-
-        bool IsFresh(SourceIdentity file) => (this.time.GetUtcNow().Ticks - DiskReader.Stat(file.Value).Stamp) is var age && Math.Abs(age) < Patience.Ticks;
-    }
+        => EditorTexts.Ask(EditorView.ProjectsOf(state).Prepend(state.Input), limit, this.time, stop).GetAwaiter().GetResult();
 
     /// <summary>Puts the states first whose runs have ended, before a request is looked at. They count among the others again, so the request lets go what is then too many, and
     /// names it.</summary>

@@ -74,4 +74,11 @@ public sealed partial class EditorTextsTest
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(this.Path(name))!);
         File.WriteAllText(this.Path(name), text);
     }
+
+    // Writes it just now, by the test's clock: an editor may not have read it again yet.
+    private void WriteNow(string name, string text)
+    {
+        this.Write(name, text);
+        File.SetLastWriteTimeUtc(this.Path(name), this.time.GetUtcNow().UtcDateTime);
+    }
 }

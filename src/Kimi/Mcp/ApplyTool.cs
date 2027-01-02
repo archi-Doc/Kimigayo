@@ -117,10 +117,10 @@ internal sealed class ApplyTool(ClientStates client)
         }
 
         // Who is about to read a file again is waited for here, while none is held: behind that nobody can.
-        var editors = Answered(client.AskSettled(from.Snapshot, Longest, stop));
+        var (state, editors) = client.Take(project, Longest, stop);
+        _ = Answered(editors);
 
         // The request was formed without what a later answer told: of such a document it knows nothing.
-        client.Outdate();
         var done = project.Session.Apply(from.Snapshot, candidate.Snapshot, x => client.Known.StateOf(x, asked.Answer), writer, stop, Last);
         var number = default(int?);
         foreach (var document in done.Documents.Where(static x => x.Result?.Outcome == WriteOutcome.Written))
@@ -139,12 +139,12 @@ internal sealed class ApplyTool(ClientStates client)
         // comes back though its old tab stands open.
         void Last(AppliedDocument[] plan)
         {
-            editors = Answered(client.Ask(from.Snapshot, ClientStates.Patience, stop));
+            editors = Answered(client.Ask(state, ClientStates.Patience, stop));
             SourceIdentity[] held = [.. plan.Where(x => x.Decision == ApplyDecision.Write && editors.Texts.Any(y => y.File == x.File && (y.Digest is null || (y.Digest != EditorView.DigestOf(x.Before!) && y.Digest != EditorView.DigestOf(x.After!))))).Select(static x => x.File)];
             if (held.Length != 0)
             {
                 var (names, them) = (AnswerText.Names([.. held.Take(EditorView.MaximumNames).Select(x => TryAnswer.Name(x.Value, folder))], held.Length), held.Length == 1 ? "it" : "them");
-                throw Held($"of the {AnswerText.Number(plan.Length, "document")} of candidate {client.Held.Number(project, candidate.Id)} an editor has {names} otherwise than the disk, unsaved or not read again yet. Save or undo {them} there, or read {them} again from the disk; then send the same request.");
+                throw Held($"of the {AnswerText.Number(plan.Length, "document")} of candidate {client.Held.Number(project, candidate.Id)} an editor has {names} otherwise than the disk, unsaved or not read again yet. Save, undo or close {them} there, or read {them} again from the disk; then send the same request.");
             }
         }
 

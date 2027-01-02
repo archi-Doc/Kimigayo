@@ -8,7 +8,7 @@ internal sealed class TestTime : TimeProvider
     private readonly Lock gate = new();
     private readonly List<Alarm> alarms = [];
     private readonly List<(TimeSpan Due, TaskCompletionSource Set)> awaited = [];
-    private DateTimeOffset now = new(2027, 1, 2, 12, 0, 0, TimeSpan.Zero);
+    private DateTimeOffset now = new(2000, 1, 1, 12, 0, 0, TimeSpan.Zero); // No file that a test writes is of this time by itself.
 
     /// <inheritdoc/>
     public override DateTimeOffset GetUtcNow()

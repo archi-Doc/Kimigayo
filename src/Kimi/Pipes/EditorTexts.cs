@@ -88,7 +88,7 @@ internal sealed record EditorTexts(bool Found, (SourceIdentity File, string? Dig
                 await Write(pipe, new(PipeLine.Known, PipeLine.OpenTexts), both.Token).ConfigureAwait(false);
                 var said = await Read(lines, both.Token).ConfigureAwait(false);
                 said = said is { Form: PipeLine.Known } ? await Read(lines, both.Token).ConfigureAwait(false) : said;
-                if (said is null or { Digest: PipeLine.Sha256, Texts: not null })
+                if (said is null || (said is { Digest: PipeLine.Sha256, Texts: { } open } && Array.TrueForAll(open, static x => x is not null)))
                 {
                     return said;
                 }

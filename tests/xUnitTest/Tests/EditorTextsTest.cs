@@ -122,6 +122,7 @@ public sealed partial class EditorTextsTest : IAsyncDisposable
     [InlineData(1, true, "different forms", "{\"form\":1}\n{\"digest\":\"md5\",\"texts\":[]}\n")]
     [InlineData(1, true, "different forms", "{\"form\":1}\n{\"digest\":\"sha256-utf8-lf\"}\n")]
     [InlineData(1, true, "different forms", "{\"form\":1}\n{\"digest\":\"sha256-utf8-lf\",\"texts\":[{\"file\":\"A.kimi\"}]}\n")]
+    [InlineData(1, true, "different forms", "{\"form\":1}\n{\"digest\":\"sha256-utf8-lf\",\"texts\":[null]}\n")]
     [InlineData(2, false, null, "")]
     [InlineData(2, false, null, "{\"form\":1}\n")]
     [InlineData(2, false, null, "{\"form\":1}\n{\"digest\":\"sha256-utf8-lf\",\"texts\":[]}")]
