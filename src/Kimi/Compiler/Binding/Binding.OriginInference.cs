@@ -133,7 +133,7 @@ public sealed partial class Binding
 
     // SPEC 10.8, 15.6.4 step 3 (the owner's O-831 (B)): whether a conformance's Origin condition, `longer outlives shorter`, bounds none of a
     // solve's Origins: one over a Type argument's Origins is checked against the solution that ordinary inference determines and never
-    // shortens it. Its readers: the bounds of a solve (CollectDeclaredRelations, BoundingEvidence, an enum's construction).
+    // shortens it. Its readers: the bounds of a solve (CollectDeclaredRelations, BoundingEvidence).
     private static bool BoundsNone(BoundOrigin longer, BoundOrigin shorter) => HoldsOwnedAtom(longer) || HoldsOwnedAtom(shorter);
 
     // SPEC 15.3.6 ("What a bound gives"; the owner's O-948 (2); PLAN G2513): whether a relation of a callee's contract, over its ends as declared (null for an
@@ -738,7 +738,7 @@ public sealed partial class Binding
             }
         }
 
-        if (inference.Positions.Count != 0 && (solution.Binder is FunctionKoto function ? this.ResultPattern(function) : this.SelfType(HirTables.Symbol(solution.Binder)!)) is { } result)
+        if (inference.Positions.Count != 0 && this.ResultPattern(solution.Binder) is { } result)
         {
             this.PlacePositions(inference, solution.FrameType(result) ?? result, result: true);
         }
