@@ -119,7 +119,8 @@ internal sealed class MirFlows(TyCtxt types, MirCases cases)
 
     /// <summary>Gets the Type a callee declares for an input, or its result's (SPEC 7.3): a function's parameters under its Subst, the
     /// receiver first; a default template's (plan 5.6.2) are the parameters before its own, in slot order, each given as a shared reference
-    /// to it, and its result its own parameter's; a Value callee's as `declared`, a Function Type or a declared signature, states them.</summary>
+    /// to it, and its result its own parameter's; a Value callee's as `declared`, a Function Type or a declared signature, states them, at the
+    /// Origins that the call solved where these give them their form (<see cref="MirCallee.Solved"/>).</summary>
     /// <param name="types">The Type context.</param>
     /// <param name="callee">The callee.</param>
     /// <param name="declared">A Value callee's signature.</param>
@@ -130,6 +131,7 @@ internal sealed class MirFlows(TyCtxt types, MirCases cases)
     {
         if (callee.Symbol is not { } function)
         {
+            declared = callee.Solved ?? declared;
             count = declared!.Components[0].Components.Count;
             return input < 0 ? declared.Components[1] : declared.Components[0].Components[input];
         }
