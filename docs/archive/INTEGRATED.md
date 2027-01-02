@@ -2631,3 +2631,9 @@ An agent that worked on neither plan checked both on dev 770ac5423 (`artifacts/u
 - `Changes/2026-10-21 Introduction-Site Requirements and Implementation Plan.md`: 取り込み済み (closed 2027-01-02), moved from `proposals/` with its status line changed; the whole file is now frozen. Ordered by DECISIONS Q133; the last of the eight plans of Q82. Its units: landing 1 Q-1960 (W-782; R7-M920), the short names of a list Q-1925 (W-784), the clauses of the tests Q-1978 (W-789), landing 2 Q-2003 (W-792; R7-M947), Q-2010 (W-793).
 - Otherwise than the plans: the 19 items name their decisions in the check (Q133 with the owner's answers O-1390 to O-1394, Q152, Q163, Q188, Q191, Q192, R7-M920, R7-M926, R7-M947, BU-316).
 - Beside them: a header in a condition, `{_}` and `{origin x}`, comes by DECISIONS Q192 and Q197 (Q-2011).
+
+## 2027-01-02 — Function Types That Keep a Borrow closed to Obsolete
+
+The owner's instruction (the dialog of the session Lifetime, 2027-01-02, verbatim): 「「借用つき型消去」は見送りにしましょう。今回の検討を文書にして、docs\archive\Obsolete に保存してください。」
+
+- `Obsolete/2027-01-02 Function Types That Keep a Borrow.md`: 保留, written for this entry. The study of an Origin for the environment of a common Function Type, `(() -> i32){x}`: where it helps, the ways that do the work today, each run, the cost and when to take it up again. It was never a proposal in `docs/proposals`, a PLAN row or a unit, and nothing of it was taken into SPEC, IMPL or the compiler.
