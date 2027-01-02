@@ -125,6 +125,17 @@ public sealed class McpRunRequestTest : IAsyncLifetime
         Assert.Equal(way.EndsWith("shown", StringComparison.Ordinal) ? 0 : 1, changed.GetProperty("count").GetInt32());
     }
 
+    // The files as they were last read speak of no source where their project file does not load: what stands on the disk as the candidate has it is not named for that.
+    [Fact]
+    public async Task BehindAProjectFileThatDoesNotLoadOnlyWhatIsOtherwiseIsNamed()
+    {
+        Assert.SkipUnless(TargetProfile.Host == TargetProfile.Windows, NotHere);
+        var s0 = await this.State();
+        this.Write("App.kimiproj", Settings + " Alias={\"\"}");
+        await this.State();
+        Assert.Equal(["App.kimiproj", "B.kimi"], Documents((await this.Edit(s0, [Change("B.kimi", 1)])).Json));
+    }
+
     // The same request stays right behind an apply of the candidate and the user's edit of another file; what a later step undoes is no more otherwise.
     [Fact]
     public async Task AChainNamesWhatItHasOtherwiseThanItsBeginning()

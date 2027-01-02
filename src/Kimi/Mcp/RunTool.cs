@@ -67,7 +67,7 @@ internal sealed class RunTool(ClientStates client, Executions executions, Func<T
         }
         catch (TryException ex)
         {
-            return new(null, Task.CompletedTask, () => Failed(ex.Failure));
+            return new(null, Task.CompletedTask, () => Failed(ex.Failure, null));
         }
 
         // A failure tells of no file that changed.
@@ -86,13 +86,14 @@ internal sealed class RunTool(ClientStates client, Executions executions, Func<T
             }
             catch (TryException ex)
             {
-                return (Failed(ex.Failure with { Released = answer.Head?.Released is { Length: > 0 } gone ? gone : null }), null);
+                return (Failed(ex.Failure with { Released = answer.Head?.Released is { Length: > 0 } gone ? gone : null }, answer.Run), null);
             }
         }
 
-        string Failed(TryFailure failure)
+        // A run that was refused never ran, whoever asks for it by its number.
+        string Failed(TryFailure failure, RunExecution? run)
         {
-            var about = failure.Failure != TryFailureKind.OutcomeUnknown && arguments.ValueKind == JsonValueKind.Object && arguments.TryGetProperty("execution", out _);
+            var about = failure.Failure != TryFailureKind.OutcomeUnknown && run is not { End: { IsCompleted: true, Result.Fault: TryException } } && arguments.ValueKind == JsonValueKind.Object && arguments.TryGetProperty("execution", out _);
             var (text, json) = AnswerPage.Cut(failure, about || failure.Failure == TryFailureKind.TooLarge ? NotShown : Refused);
             return envelope(text, json, true);
         }
