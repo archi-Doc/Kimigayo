@@ -41,9 +41,9 @@ internal sealed record EditorView(bool Found, AnswerList<NotSeenItem>? Otherwise
             .OrderBy(static x => Path.IsPathFullyQualified(x.File)).ThenBy(static x => x.File, StringComparer.Ordinal)];
         return new(said.Found, items is [] ? null : new(items.Length, [.. items.Take(MaximumNames)]), said.NotKnown ?? Unread());
 
-        // A project that does not load has no sources in the state, so an open one cannot be held against it.
-        string? Unread() => ProjectsOf(state)
-            .Where(x => InputKey.Listing(Path.GetDirectoryName(x.Value)!, InputKey.SourcePattern) is var own && !state.States.ContainsKey(own) && said.Texts.Any(y => InputKey.TryGetListing(y.File, out var shown) && shown == own))
+        // A project that does not load has no sources in the state, so an open document of which the state does not speak may be one.
+        string? Unread() => said.Texts.All(x => state.StateOf(x.File) is not null) ? null : ProjectsOf(state)
+            .Where(x => !state.States.ContainsKey(InputKey.Listing(Path.GetDirectoryName(x.Value)!, InputKey.SourcePattern)))
             .Select(x => (x == state.Input ? "the project" : TryAnswer.Name(x.Value, folder)) + " does not load, so what an editor has of its sources otherwise is not known").FirstOrDefault();
     }
 

@@ -119,13 +119,16 @@ public sealed partial class EditorTextsTest
 
     // A project that does not load has no sources in the state, so nothing can be said of an open one: that is told, and of a dependency's too.
     [Theory]
-    [InlineData("Shop")]
-    [InlineData("Lib")]
-    public async Task WhereAProjectDoesNotLoadItsSourcesAreNotKnown(string broken)
+    [InlineData("Shop", false)]
+    [InlineData("Shop", true)] // A test's source, which stands elsewhere.
+    [InlineData("Lib", false)]
+    public async Task WhereAProjectDoesNotLoadItsSourcesAreNotKnown(string broken, bool test)
     {
-        this.WriteShopWithLib();
+        var project = this.WriteShopWithLib();
+        this.Write("Shop/Shop.kimiproj", "TestSources={\"tests/T.kimi\"} " + File.ReadAllText(project));
+        this.Write("Shop/tests/T.kimi", "#Test\nfunc t() => $expect(true)\n");
         await using var ai = this.Client();
-        await using var editor = await this.EditorAsync(("Shop/Order.kimi", Order + "// mine\n"), ("Lib/Lib.kimi", "// mine\n"));
+        await using var editor = await this.EditorAsync(test ? [("Shop/tests/T.kimi", "// mine\n")] : [("Shop/Order.kimi", Order + "// mine\n"), ("Lib/Lib.kimi", "// mine\n")]);
         this.Write($"{broken}/{broken}.kimiproj", "OutputKind=\"Libr");
         var why = (broken == "Shop" ? "the project" : this.Spelled("Lib/Lib.kimiproj")) + " does not load, so what an editor has of its sources otherwise is not known";
         foreach (var (json, text) in new[] { await ai.TryAsync(), await ai.LookAsync(new { place = new { document = "Order.kimi" } }) })
