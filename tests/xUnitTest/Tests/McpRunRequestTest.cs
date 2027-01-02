@@ -55,6 +55,22 @@ public sealed class McpRunRequestTest : IAsyncLifetime
         Assert.False((await this.Edit(s0, [new { document = "main.kimi", content = string.Empty }])).Json.TryGetProperty("run", out _)); // No tests.
     }
 
+    // Without tests the program is handed out, where the project has one that this machine runs; with tests these are.
+    [Fact]
+    public async Task ACandidateWithoutTestsHandsItsProgramOut()
+    {
+        Assert.SkipUnless(TargetProfile.Host == TargetProfile.Windows, NotHere);
+        this.Write("App.kimiproj", Settings.Replace("Library", "Application", StringComparison.Ordinal));
+        this.Write("main.kimi", "Console.writeLine(\"here\")\n");
+        var s0 = await this.State();
+        var (json, text) = await this.Edit(s0, [Change("B.kimi", 1)]);
+        var request = $$"""{"project":"{{this.directory.Replace('\\', '/')}}/App.kimiproj","kind":"program","target":"x86_64-pc-windows-msvc","at":"{{Number(json)}}","documents":["B.kimi"]}""";
+        Assert.Equal(request, json.GetProperty("run").GetRawText());
+        Assert.Contains($"\n\nTo run its program call run with {request}\n\nTo write this candidate to the files call apply with {{", text, StringComparison.Ordinal);
+        Assert.False((await this.Edit(s0, [Change("B.kimi", 1)], "x86_64-unknown-linux-musl")).Json.TryGetProperty("run", out _));
+        Assert.Equal("test", (await this.Edit(s0, [new { document = "B.kimi", content = Works }])).Json.GetProperty("run").GetProperty("kind").GetString());
+    }
+
     // A candidate that is made once more in another way keeps what it had and gets what is otherwise now: behind an apply, which the user took back, both documents are otherwise, and both are named.
     [Fact]
     public async Task ACandidateThatIsMadeAgainNamesAllThatIsOtherwise()

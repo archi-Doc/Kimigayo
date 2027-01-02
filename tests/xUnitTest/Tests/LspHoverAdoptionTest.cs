@@ -267,7 +267,7 @@ public sealed class LspHoverAdoptionTest
         {
             this.text = text;
             this.workspace.Tick(0);
-            this.Process(new CommitRequest([(InputKey.File(this.source), new() { Content = SourceContent.FromText(text, false), Overlay = true })], new()));
+            this.Process(new CommitRequest([(InputKey.File(this.source), new() { Content = SourceContent.FromText(text, false), Overlay = true })], [], new()));
         }
 
         internal void Derive(int count, bool testOnly = false)
@@ -292,6 +292,7 @@ public sealed class LspHoverAdoptionTest
             var result = new UnitResult
             {
                 Key = this.keys[index],
+                Debug = false,
                 Output = new(outcome, true, TestPresence.No, DiagnosticResult.Empty) { Hover = missing ? null : Facts(this.source, this.text, span, copy) },
                 Inputs = [new(InputKey.File(this.source), this.workspace.Store.Find(InputKey.File(this.source))!.Revision, null)],
                 Snapshot = Snapshot.Close(Kimigayo.CreateSilent(), this.owner, DiskReader.Read),

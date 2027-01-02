@@ -152,10 +152,20 @@ internal sealed class Workspace : IDisposable
     public void SourceChanged(SourceIdentity identity, long now)
         => this.OpenCloseEvent(now, true, identity);
 
-    /// <summary>Takes every open document with its text: one version of all.</summary>
-    /// <returns>The documents; the text is null where it is not known (<see cref="OpenDocument.Desynchronized"/>).</returns>
-    public (SourceIdentity File, string? Text)[] Texts()
-        => [.. this.documents.Values.Select(static x => (x.Identity, x.Desynchronized ? null : x.Text.ToString()))];
+    /// <summary>Takes every open document as it is now: one version of all.</summary>
+    /// <returns>The documents.</returns>
+    public OpenDocumentView[] OpenDocuments()
+        => [.. from document in this.documents.Values
+            let entry = this.store.Get(InputKey.File(document.Identity))
+            let text = document.Desynchronized ? null : document.Text.ToString()
+            select new OpenDocumentView(document.Identity, document.Role, entry.LastEvent, text, entry.Agree(text))]; // The editor may have read again what a run found in the file.
+
+    /// <summary>Gives what a taking of a project beside the editor needs, behind all that the client sent before. It copies references and asks no disk.</summary>
+    /// <param name="project">The project, in any spelling.</param>
+    /// <returns>The state; null once the server has stopped, so that nobody takes the disk for the editor.</returns>
+    public EditorState? Give(SourceIdentity project)
+        => this.Stopped ? null : new(
+            this.Owners.Where(x => x == project).FirstOrDefault(project), this.OpenDocuments(), [.. this.units.Values.Where(x => x.Key.Owner == project).Select(static x => x.Result).OfType<UnitResult>()]);
 
     /// <summary>Lists the units that describe a source, and tells whether they are decided; no input is read and nothing is checked.</summary>
     /// <param name="document">The open source.</param>
@@ -238,20 +248,6 @@ internal sealed class Workspace : IDisposable
 
         this.eligibleAt = null;
         this.checkBase = this.store.Begin();
-        var baseTexts = new Dictionary<SourceIdentity, string?>();
-        var views = new OpenDocumentView[this.documents.Count];
-        var index = 0;
-        foreach (var document in this.documents.Values)
-        {
-            var entry = this.store.Find(InputKey.File(document.Identity));
-            if (entry is { Marked: true })
-            {
-                baseTexts.Add(document.Identity, document.Desynchronized ? null : document.Text.ToString());
-            }
-
-            views[index++] = new(document.Identity, document.Role, entry?.LastEvent ?? 0);
-        }
-
         var results = new Dictionary<UnitKey, UnitResult?>(this.units.Count);
         foreach (var (key, unit) in this.units)
         {
@@ -263,8 +259,7 @@ internal sealed class Workspace : IDisposable
         {
             Base = this.checkBase,
             Targets = this.store.RevalidationTargets(),
-            BaseTexts = baseTexts,
-            Documents = views,
+            Documents = this.OpenDocuments(),
             SelectedProjects = this.selectedProjects,
             Choose = this.choose,
             Place = this.place,
@@ -273,6 +268,7 @@ internal sealed class Workspace : IDisposable
             ChangedAfterBase = () => this.store.ChangedAfterBase,
             Post = this.post,
             Kimigayo = this.kimigayo,
+            Debug = this.debug,
             Runner = runner,
             CancellationToken = this.shutdown.Token,
         }));
@@ -347,6 +343,12 @@ internal sealed class Workspace : IDisposable
         foreach (var (key, state) in commit.Comparisons)
         {
             this.store.Commit(key, state, this.checkBase, released, invalidated);
+            if (commit.Files.TryGetValue(key, out var file))
+            {
+                var entry = this.store.Get(key);
+                entry.File = file;
+                _ = entry.Agree(state.Content?.Text);
+            }
         }
 
         if (invalidated.Exists(static item => item is LoadedProject or DiscoveryRecord))

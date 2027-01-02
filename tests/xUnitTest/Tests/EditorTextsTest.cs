@@ -30,10 +30,7 @@ public sealed partial class EditorTextsTest : IAsyncDisposable
         await this.end.CancelAsync();
         await Task.WhenAll(this.holders).WaitAsync(LspTestClient.Patience);
         this.end.Dispose();
-        if (Directory.Exists(this.directory))
-        {
-            Directory.Delete(this.directory, true);
-        }
+        TestFolder.DeleteOnceLeft(this.directory);
     }
 
     // An editor keeps neither the byte order mark nor the kind of line ends apart, so the two sides compare without them. Nothing else is left out.

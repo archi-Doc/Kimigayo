@@ -576,16 +576,16 @@ public sealed partial class Binding
     // An unqualified value Name completed (SPEC 9.5 in the Value namespace): judged (Supported) as Lookup reads it.
     private ResolvedPath ResolveValue(string name, BindingScope scope, Koto use) => this.Supported(this.ResolveName(name, scope, use, LookupRole.Value, 0));
 
-    // The evaluation alone of a spelling the program does not contain (a repair's check that a qualifier names its Container alone): what
+    // The evaluation alone of a spelling the program does not contain (a repair's check that a qualifier names its Container alone, a required declaration's Names): what
     // lookup selects, unjudged, since no use is written (SPEC 22.1 judges uses).
-    private BindingSymbol? ProbePath(string name, BindingScope scope, Koto use, LookupRole role) => this.EvaluateName(name, scope, use, role).Symbol;
+    private BindingSymbol? ProbePath(string name, BindingScope scope, Koto use, LookupRole role, int arity) => this.EvaluateName(name, scope, use, role, arity).Symbol;
 
     // A Name's lookup evaluated alone (SPEC 9.5), publishing nothing: a repair's probe, and a member access's left before the access
     // selects its reading (Member: the value reading's stage, stop or ambiguity).
-    private ResolvedPath EvaluateName(string name, BindingScope scope, Koto use, LookupRole role)
+    private ResolvedPath EvaluateName(string name, BindingScope scope, Koto use, LookupRole role, int arity)
     {
         var mark = this.nameSteps.Count;
-        var path = this.ResolveName(name, scope, use, role, 0);
+        var path = this.ResolveName(name, scope, use, role, arity);
         this.nameSteps.RemoveRange(mark, this.nameSteps.Count - mark);
         return path;
     }
@@ -873,7 +873,7 @@ public sealed partial class Binding
             return node is TypeKoto or SyntaxFormKoto { Akind: KotoKind.RootName } ? LeftValueKind.None : LeftValueKind.Possible;
         }
 
-        headPath = this.EvaluateName(name.IdentifierName, scope, node, LookupRole.Value);
+        headPath = this.EvaluateName(name.IdentifierName, scope, node, LookupRole.Value, 0);
         if (headPath.End != PathEnd.Selected)
         {
             return headPath.End is PathEnd.Unresolved or PathEnd.Refused ? LeftValueKind.None : LeftValueKind.StageFailure;

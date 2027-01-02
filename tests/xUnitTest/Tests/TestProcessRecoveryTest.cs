@@ -1,12 +1,13 @@
 // Copyright (c) All contributors. All rights reserved. Licensed under the MIT license.
 
-using System.Collections;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Text;
 using Kimi;
 using Kimi.Build;
+using Kimi.Execution;
 using Kimi.Testing;
 using Microsoft.Win32.SafeHandles;
 using Xunit;
@@ -15,6 +16,8 @@ namespace XunitTest;
 
 public class TestProcessRecoveryTest
 {
+    private static string Executable => Path.ChangeExtension(typeof(TestProcessRecoveryTest).Assembly.Location, ".exe");
+
     [Theory]
     [InlineData("exit", 0, "normal", 3)]
     [InlineData("exit", 3000, "normal", 3)]
@@ -54,6 +57,116 @@ public class TestProcessRecoveryTest
                     Assert.True(child is null || child.HasExited);
                 }
             }
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    // IMPL 20.6.3: a case that Aborts is told as aborted, also where its process ends with 0 before the record is read, as when another of its threads ends it (PLAN G4359). The budget's
+    // lock holds the reader at the failure before the Abort's record until the worker has ended the job, and the descendant with it, which it does behind its look at the exit.
+    // Fail-before: `normal`, without a completion record.
+    [Fact]
+    public async Task AnAbortsRecordGoesBeforeAnExitWithZero()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows job management test.");
+        var root = Path.Combine(Path.GetTempPath(), "kimi-recovery-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var outcome = TestProtocolTest.Create();
+            using var frames = new MemoryStream();
+            TestProtocolTest.Frame(frames, 0, payload: outcome.Catalog.ArtifactId);
+            TestProtocolTest.Frame(frames, 1, payload: outcome.Test.CaseId);
+            TestProtocolTest.Frame(frames, 2, 1, 0, 1);
+            TestProtocolTest.Frame(frames, 5, count: 1, payload: "Shop.kimi:6:16");
+            var settings = new TestSettings { Timeout = "10m", RecoveryGrace = "30s", Environment = { ["KIMI_TEST_PROCESS_FRAMES"] = Convert.ToHexString(frames.ToArray()) } };
+            using var ready = Probe(root, "abort", out _);
+            var budget = new TestBudget(new());
+            Task run;
+            lock (budget)
+            {
+                run = Task.Run(() => RunProbe("abort", 0, root, outcome, settings, budget), TestContext.Current.CancellationToken);
+                Assert.True(ready.WaitOne(TimeSpan.FromSeconds(30)), "The child did not become ready.");
+                Assert.True(TryIdentify(File.ReadAllText(Path.Combine(root, "descendant")), out var descendant));
+                using (descendant)
+                {
+                    Assert.True(descendant is null || descendant.WaitForExit(TimeSpan.FromSeconds(30)), "The job was not ended.");
+                }
+            }
+
+            await run;
+            Assert.Equal(("abort", 0U, 1), (outcome.Termination, outcome.NativeExitCode, outcome.ExitCode));
+            Assert.Equal(("Shop.kimi", 6, 16), outcome.TerminationLocation);
+            Assert.Empty(outcome.Errors);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    // The runner's own failures around a case's process (IMPL 20.6.3): a program or a folder that is not there starts nothing, an output that no file takes ends the case, and one that is stopped
+    // before it starts has its process all the same and says that it was stopped. Nothing of the case's temporary directory stays.
+    [Theory]
+    [InlineData("no program", "notStarted", 3, "Cannot start absent.exe: CreateProcessW failed: ")]
+    [InlineData("no folder", "notStarted", 3, "Cannot start xUnitTest.exe: CreateProcessW failed: ")]
+    [InlineData("no file", "runnerError", 3, "The file '", "The child did not establish its assigned test identity.")]
+    [InlineData("stopped", "cancelled", 130)]
+    public async Task TheRunnersFailuresAroundACaseAreTold(string what, string termination, int exitCode, params string[] errors)
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows job management test.");
+        var root = Directory.CreateTempSubdirectory("kimi-recovery-").FullName;
+        try
+        {
+            var outcome = TestProtocolTest.Create();
+            using var ready = Probe(root, "sleep", out var environment);
+            var directory = what == "no folder" ? Path.Combine(root, "absent") : root;
+            if (what == "no file")
+            {
+                File.WriteAllText(Path.Combine(root, outcome.Test.CaseId + ".stdout"), string.Empty);
+            }
+
+            await TestWorker.Run(what == "no program" ? Path.Combine(root, "absent.exe") : Executable, directory, root, root, 0, new() { Timeout = "10m", RecoveryGrace = "30s" }, environment, outcome, new(new()), new(canceled: what == "stopped"));
+            Assert.Equal((termination, exitCode, termination != "notStarted", (uint?)null), (outcome.Termination, outcome.ExitCode, outcome.Started, outcome.NativeExitCode));
+            Assert.Equal(errors.Length, outcome.Errors.Count);
+            Assert.All(errors.Zip(outcome.Errors), static x => Assert.StartsWith(x.First, x.Second, StringComparison.Ordinal));
+            Assert.Empty(Directory.GetDirectories(root));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    // ChildRun says what happened, whoever runs the child and with no other reader, too: the exit, how much the files do not have, of which a receiver has all, and with the longest limit
+    // that a setting can have; the limit, from where the child's time began, which goes before a read that fails; a stop; and a reader that fails, which ends the child.
+    [Theory]
+    [InlineData("exit", "Exited")]
+    [InlineData("limit", "Limit")]
+    [InlineData("stop", "Cancelled")]
+    [InlineData("reader", "ReadFailed")]
+    public async Task AChildsRunSaysWhatHappened(string what, string end)
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows job management test.");
+        var root = Directory.CreateTempSubdirectory("kimi-recovery-").FullName;
+        try
+        {
+            using var ready = Probe(root, what == "exit" ? "exit" : "sleep", out var environment);
+            environment["TEMP"] = root;
+            var (minute, output, failure) = (TimeSpan.FromMinutes(1), Path.Combine(root, "output"), new InvalidDataException("No record."));
+            Func<CancellationToken, Task>[] readers = what is "limit" or "reader" ? [_ => Task.FromException(failure)] : [];
+            using var child = TestProcess.Start(Executable, root, environment);
+            var began = Stopwatch.GetTimestamp() - (what == "limit" ? 60 * Stopwatch.Frequency : 0);
+            var (tail, limit) = (new StreamTail(output), what switch { "limit" => minute, "exit" => TestSettings.Duration("1440m"), _ => 10 * minute });
+            var run = await ChildRun.Run(child, new(output, tail.Take), new(Path.Combine(root, "error")), 2, new(new()), began, limit, minute, new(canceled: what == "stop"), readers);
+            Assert.Equal((end, what == "exit" ? 0U : (uint?)null, true), (run.End.ToString(), run.ExitCode, run.Recovered));
+            Assert.Equal(what == "exit" ? root + Environment.NewLine : string.Empty, Encoding.UTF8.GetString(tail.Read().End));
+            Assert.InRange(run.Ran, what == "limit" ? minute : TimeSpan.Zero, Stopwatch.GetElapsedTime(began));
+            Assert.Equal(what == "exit" ? (root[..2], root.Length + Environment.NewLine.Length - 2L, 0L) : (string.Empty, 0L, 0L), (File.ReadAllText(output), run.OmittedOutput, run.OmittedError));
+            Assert.Same(readers.Length == 0 ? null : failure, run.Failure);
+            Assert.InRange(run.GraceLeft, TimeSpan.FromTicks(1), minute - TimeSpan.FromTicks(1)); // What the end took is taken from it.
         }
         finally
         {
@@ -183,7 +296,7 @@ public class TestProcessRecoveryTest
         {
             RunProgram();
         }
-        else if (mode is not ("exit" or "sleep" or "cancel" or "descendant" or "escape" or "frame" or "leave"))
+        else if (mode is not ("exit" or "sleep" or "cancel" or "descendant" or "escape" or "frame" or "leave" or "abort"))
         {
             return;
         }
@@ -209,12 +322,19 @@ public class TestProcessRecoveryTest
             using var intermediate = StartDescendant("descendant");
             intermediate.WaitForExit();
         }
-        else if (mode == "frame")
+        else if (mode is "frame" or "abort")
         {
-            // A frame whose length is below its header's on the result channel (TestProcess): the runner's failure, then no exit.
+            if (mode == "abort")
+            {
+                // It ends with the job alone, behind this process; the row finds it by the file.
+                using var descendant = StartDescendant("sleep");
+                File.WriteAllText("descendant", Identity(descendant));
+            }
+
+            // The row's records on the result channel (TestProcess), else one whose length is below its header's: the runner's failure, then no exit.
             var handle = (nint)ulong.Parse(Environment.GetEnvironmentVariable("KIMI_TEST_PIPE")!, System.Globalization.CultureInfo.InvariantCulture);
             using var channel = new FileStream(new SafeFileHandle(handle, ownsHandle: false), FileAccess.Write);
-            channel.Write([1, 0, 0, 0]);
+            channel.Write(Convert.FromHexString(Environment.GetEnvironmentVariable("KIMI_TEST_PROCESS_FRAMES") ?? "01000000"));
         }
         else if (mode == "leave")
         {
@@ -239,7 +359,7 @@ public class TestProcessRecoveryTest
             ready.Set();
         }
 
-        if (mode is "exit" or "descendant" or "leave")
+        if (mode is "exit" or "descendant" or "leave" or "abort")
         {
             Environment.Exit(0);
         }
@@ -248,23 +368,13 @@ public class TestProcessRecoveryTest
     }
 
     // Runs the probe in the mode as TestWorker runs a case, in root, which is also its run directory and its temporary root.
-    private static async Task RunProbe(string mode, int delayMilliseconds, string root, TestOutcome outcome, TestSettings settings)
+    private static async Task RunProbe(string mode, int delayMilliseconds, string root, TestOutcome outcome, TestSettings settings, TestBudget? budget = null)
     {
-        var environment = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (DictionaryEntry item in Environment.GetEnvironmentVariables())
-        {
-            environment[(string)item.Key] = (string)item.Value!;
-        }
-
-        var readyName = "kimi-recovery-ready-" + Guid.NewGuid().ToString("N");
-        using var ready = new EventWaitHandle(initialState: false, EventResetMode.ManualReset, readyName);
-        environment["KIMI_TEST_PROCESS_PROBE"] = mode;
+        using var ready = Probe(root, mode, out var environment);
         environment["KIMI_TEST_PROCESS_DELAY"] = delayMilliseconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        environment["KIMI_TEST_PROCESS_READY"] = readyName;
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        var executable = Path.ChangeExtension(typeof(TestProcessRecoveryTest).Assembly.Location, ".exe");
         var worker = TestWorker.Run(
-            executable, root, root, root, 0, settings, environment, outcome, new(new TestLimits()), cancellation.Token);
+            Executable, root, root, root, 0, settings, environment, outcome, budget ?? new(new TestLimits()), cancellation.Token);
         try
         {
             if (mode == "cancel")
@@ -281,6 +391,16 @@ public class TestProcessRecoveryTest
             cancellation.Cancel();
             await worker;
         }
+    }
+
+    // The environment that makes this apphost the probe in the mode, and the event that it sets when it is ready: one for each folder.
+    private static EventWaitHandle Probe(string root, string mode, out SortedDictionary<string, string> environment)
+    {
+        var name = "kimi-recovery-ready-" + Path.GetFileName(root);
+        environment = TestProcess.Inherited();
+        environment["KIMI_TEST_PROCESS_PROBE"] = mode;
+        environment["KIMI_TEST_PROCESS_READY"] = name;
+        return new(initialState: false, EventResetMode.ManualReset, name);
     }
 
     // A process's line for TryIdentify: its id and start time.

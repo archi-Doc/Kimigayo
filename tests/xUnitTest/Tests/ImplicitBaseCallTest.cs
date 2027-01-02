@@ -89,7 +89,7 @@ public partial class ImplicitBaseCallTest
 
     [Theory]
     [InlineData("protected init(value: i32) => ()", "NoApplicableOverload_Kd")]
-    [InlineData("private init() => ()", "NoApplicableOverload_Kd")]
+    [InlineData("private init() => ()", "InaccessibleBinding_Kd")] // SPEC 6.3.2, 9.4.3: one of its accessible constructors (PLAN G4444).
     public void OmissionPreservesBaseSelectionFailures(string declaration, string code)
     {
         var source = "open struct Base\n    " + declaration + "\nstruct Leaf: Base\n    public init() => ()\n()";
@@ -98,7 +98,7 @@ public partial class ImplicitBaseCallTest
         Assert.Equal(code, record.Code);
         Assert.Equal("init()", source.Substring(record.Span!.Value.Start, record.Span.Value.Length));
         Assert.NotEmpty(record.Related!);
-        Assert.NotNull(record.Reason);
+        Assert.Equal(code == "NoApplicableOverload_Kd", record.Reason is not null); // An access relates its declaration, which is its whole evidence.
         var explicitRecord = Assert.Single(DiagnosticCorpus.Check(source.Replace("public init() =>", "public init(): base() =>", StringComparison.Ordinal)).Diagnostics);
         Assert.Equal((record.Code, record.Label, record.Message), (explicitRecord.Code, explicitRecord.Label, explicitRecord.Message));
         var console = new DiagnosticContractTest.DiagnosticConsole();
@@ -144,7 +144,7 @@ public partial class ImplicitBaseCallTest
     [InlineData("struct NoEq\n    public var v: i32 = 0\nopen struct Base<T>\n    protected init()\n        T is Equatable\n        ()\nstruct Leaf: Base<NoEq>\nlet leaf = Leaf.init()", "UnresolvedBinding_Kd", "Leaf.init", "Leaf has no constructor: its omitted base clause selects none, since no constructor of Base<NoEq> applies without arguments")]
     [InlineData("open struct Base<T>\n    protected init()\n        T is Equatable\n        ()\nstruct Leaf<U>: Base<U>\nlet leaf = Leaf<i32>.init()", "UnprovenConstraint_Kd", "Leaf<i32>.init", "Leaf<i32> has a synthesized constructor only when the omitted base clause of Leaf<U> selects a constructor of Base<U>")]
     [InlineData("open struct Base<T>\n    protected init()\n        T is Equatable\n        ()\nopen struct GLeaf<U>: Base<U>\nstruct Leaf: GLeaf<i32>\n    public init() => ()\nlet leaf = Leaf.init()", "UnprovenConstraint_Kd", "init()", "GLeaf<i32> has a synthesized constructor only when the omitted base clause of GLeaf<U> selects a constructor of Base<U>")]
-    [InlineData("open struct Base\n    public init() => ()\nstruct Leaf: Base\n    private init() => ()\nlet leaf = Leaf.init()", "NoApplicableOverload_Kd", "Leaf.init()", null)]
+    [InlineData("open struct Base\n    public init() => ()\nstruct Leaf: Base\n    private init() => ()\nlet leaf = Leaf.init()", "InaccessibleBinding_Kd", "Leaf.init", null)]
     [InlineData("open struct Base\n    private init() => ()\nstruct Leaf: Base\n()", null, null, null)]
     [InlineData("open struct Base\n    protected init(a: i32) => ()\nstruct Leaf: Base\n()", null, null, null)]
     [InlineData("open struct Base\n    public var count: i32\nstruct Leaf: Base\n()", null, null, null)]
@@ -343,6 +343,7 @@ public partial class ImplicitBaseCallTest
         var query = c.Binding.SelectOmittedBaseConstructor(constructor);
         (OmittedBaseOutcome Outcome, FunctionKoto? Winner) bound = call.CallOf() is { } selected ? (OmittedBaseOutcome.Selected, (FunctionKoto?)selected.Target.Declaration)
             : call.Method!.FailureOf() == BindingRequirement.MissingName ? (OmittedBaseOutcome.NoBaseConstructor, null)
+            : call.Method!.FailureOf() == BindingRequirement.Access ? (OmittedBaseOutcome.NoneApplicable, null) // SPEC 9.4.3: none that the call may use.
             : (call.FailureOf() switch
             {
                 BindingRequirement.NoApplicableCandidate => OmittedBaseOutcome.NoneApplicable,

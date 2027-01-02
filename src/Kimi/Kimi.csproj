@@ -7,6 +7,11 @@
     <IsAotCompatible>true</IsAotCompatible>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
 
+    <!-- Kimi's own speed (DECISIONS Q210): without the concurrent collector the youngest generation is larger, so a check collects less
+         often; NativeAOT alone reads the preference, so it holds for the published kimi.exe. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <OptimizationPreference>Speed</OptimizationPreference>
+
     <PackageId>Kimigayo</PackageId>
     <Authors>archi-Doc</Authors>
     <Product>Kimigayo</Product>

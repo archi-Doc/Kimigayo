@@ -829,7 +829,7 @@ public sealed partial class Binding
         UnaryKoto { Akind: KotoKind.PrefixPlus or KotoKind.PrefixMinus } unary => this.MayBeConstant(unary.Operand, scope),
         BinaryKoto { Akind: KotoKind.Plus or KotoKind.Minus or KotoKind.Asterisk or KotoKind.Slash or KotoKind.Percent } binary =>
             this.MayBeConstant(binary.Left, scope) && this.MayBeConstant(binary.Right, scope),
-        IdentifierNameKoto name => this.NamesInteger(this.ProbePath(name.IdentifierName, scope, name, LookupRole.Value)),
+        IdentifierNameKoto name => this.NamesInteger(this.ProbePath(name.IdentifierName, scope, name, LookupRole.Value, 0)),
         MemberAccessKoto { Right: IdentifierNameKoto right } member => this.MemberMayBeConstant(member.Left, right.IdentifierName, scope),
         _ => IsRecovery(initializer, out _),
     };

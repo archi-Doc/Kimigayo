@@ -28,6 +28,9 @@ public enum DiagnosticValueKind : byte
 
     /// <summary>An Origin display (SPEC 23.1): its bounded string, with its display kind in <see cref="DiagnosticValue.Origin"/>.</summary>
     Origin,
+
+    /// <summary>The declaration that a failed requirement asks for, as source text without its body; never elided, and of one or more lines.</summary>
+    Declaration,
 }
 
 /// <summary>An Origin as a Reason names it (SPEC 23.1): a display kind and a bounded string.</summary>

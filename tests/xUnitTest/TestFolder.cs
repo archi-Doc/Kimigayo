@@ -7,20 +7,21 @@ using System.Security.Principal;
 
 namespace XunitTest;
 
-/// <summary>A test folder's operating-system state: its one removal when it may hold executables the test started (directly, or through
+/// <summary>A test folder's operating-system state: its removal when it may hold executables the test started (directly, or through
 /// a run of Kimi's), and the one access rule a test denies itself on it. A test whose folder holds an executable it started removes the
-/// folder with <see cref="Delete"/>, every other test with <c>Directory.Delete</c>. An image of a just-run executable can stay mapped by
-/// another process after the test awaited its exit, and <c>Directory.Delete</c> then fails with <c>UnauthorizedAccessException</c> (W-321;
+/// folder with <see cref="Delete"/>, one whose folder is read by a check that an ended server left running, or was the folder of a process
+/// that has just exited, with <see cref="DeleteOnceLeft"/>, every other test with <c>Directory.Delete</c>. An image of a just-run
+/// executable can stay mapped by another process after the test awaited its exit, and <c>Directory.Delete</c> then fails with <c>UnauthorizedAccessException</c> (W-321;
 /// RunImage design §3). A rule set with <see cref="Deny"/> is removed by the action it returns before the folder's removal, since either
 /// removal lists the folder and a denied listing or deletion fails it.
 /// <para>Input: the folder, and for <see cref="Deny"/> the rights. Output: the folder removed, or the first failure; the rule set, and the
 /// action that removes exactly it. Invariants: it never swallows a failure, deletes nothing outside the folder, and with no executable in
 /// the folder <see cref="Delete"/> is exactly <c>Directory.Delete(path, true)</c>; the rule is the current user's, on the folder alone (its
 /// files and subfolders do not inherit it). Prohibitions: it does not decide when a test's processes end (the test awaits them) and waits
-/// for nothing but each executable's exclusive open.</para></summary>
+/// for nothing but each executable's exclusive open and, in <see cref="DeleteOnceLeft"/>, a file's or folder's last reader.</para></summary>
 internal static class TestFolder
 {
-    /// <summary>Gets how long one removal waits for its executables, from its start, for the whole folder. A hold this long after a test's
+    /// <summary>Gets how long one removal waits for who holds something of it, from its start, for the whole folder. A hold this long after a test's
     /// end is a leak worth a failure, not a wait.</summary>
     internal static readonly TimeSpan Bound = TimeSpan.FromSeconds(10);
 
@@ -42,6 +43,25 @@ internal static class TestFolder
         }
 
         Directory.Delete(path, true);
+    }
+
+    /// <summary>Removes a test's folder, if it is there, once what reads it or stands in it has left: an ended server does not wait for its running check, and a process's own folder
+    /// is held a moment behind its exit.</summary>
+    /// <param name="path">The test's folder.</param>
+    /// <exception cref="IOException">It was still held past <see cref="Bound"/>.</exception>
+    internal static void DeleteOnceLeft(string path)
+    {
+        for (var start = Stopwatch.GetTimestamp(); Directory.Exists(path);)
+        {
+            try
+            {
+                Directory.Delete(path, true);
+            }
+            catch (IOException) when (Stopwatch.GetElapsedTime(start) < Bound)
+            {
+                Thread.Sleep(10);
+            }
+        }
     }
 
     /// <summary>Denies the current user <paramref name="rights"/> on the folder, by a rule its files and subfolders do not inherit.</summary>

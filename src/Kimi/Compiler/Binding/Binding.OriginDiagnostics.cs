@@ -48,7 +48,8 @@ public sealed partial class Binding
 
     // SPEC 15.3.4: the Name that says an Origin of a signature: its header's, or that of the input whose own Origin it is; null for one that no Name says.
     private static string? NameOf(BoundOrigin origin)
-        => origin is not { Kind: OriginKind.Input, Binder: { } binder } ? null
+        => origin is { Kind: OriginKind.Parameter, Binder: FunctionKoto or PropertyAccessorKoto, Occurrence: null } ? origin.Name
+            : origin is not { Kind: OriginKind.Input, Binder: { } binder } ? null
             : origin.InputIndex < 0 ? (origin.Occurrence as IdentifierNameKoto)?.IdentifierName
             : origin.Occurrence is null && origin.InputIndex < InputCount(binder) && InputName(binder, origin.InputIndex) is { Length: > 0 } name ? name : null;
 
