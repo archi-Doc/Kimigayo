@@ -14,8 +14,10 @@ namespace Kimi.Compiler;
 // Prohibitions: what an Origin Name denotes, and whether a relation holds, belong to Binding and the ownership analyses.
 public static partial class Parser
 {
-    // What a place admits in braces (SPEC 15.3.1, 8.5.4, Admits): a Type name and a layer; an associated Type's declaration; its specification.
+    // What a place admits in braces (SPEC 15.3.1, 8.5.4, Admits): a Type name and a layer; a name on a Constraint's subject, whose application of a family may
+    // stand for every Origin; an associated Type's declaration; its specification.
     private const OriginEntryKind InType = OriginEntryKind.Reference | OriginEntryKind.Declaration;
+    private const OriginEntryKind InSubject = InType | OriginEntryKind.Unused;
     private const OriginEntryKind InDeclaration = OriginEntryKind.Declaration; // OriginHeader (F.8), of a struct, an enum, an associated Type or a callable's signature.
     private const OriginEntryKind InSpecification = OriginEntryKind.Declaration | OriginEntryKind.Unused;
 
@@ -219,7 +221,7 @@ public static partial class Parser
 
     // SPEC F.5 TypeSegment := TypeName TypeArguments? OriginBraces?, F.9.1 PostfixSuffix := OriginBraces "." ..: the braces after a Type that is no
     // layer or after an expression's path; a name alone takes them, and what it denotes is Binding's.
-    private static Koto ParseTypeOrigin(ref TokenReader reader, Koto type)
+    private static Koto ParseTypeOrigin(ref TokenReader reader, Koto type, OriginEntryKind admitted = InType)
     {
         if (reader.CurrentTokenKind != TokenKind.OpenBrace)
         {
@@ -228,7 +230,7 @@ public static partial class Parser
 
         var origins = ParseTypeBraces(ref reader, out var cause);
         var end = type is MemberAccessKoto { Right: ErrorKoto name } ? name : type; // A path whose last Name failed names nothing.
-        cause ??= RejectEntry(ref reader, origins, InType) ?? (end is ErrorKoto error ? error.Cause : reader.CodeContext.RecoveryCause(type));
+        cause ??= RejectEntry(ref reader, origins, admitted) ?? (end is ErrorKoto error ? error.Cause : reader.CodeContext.RecoveryCause(type));
         var annotated = type as TypeSemanticsKoto ?? new TypeSemanticsKoto(ref reader, type.Span, type);
         RecoverItem(ref reader, annotated, cause);
         if (!IsRecoveredType(ref reader, end) && !EndsInName(type))

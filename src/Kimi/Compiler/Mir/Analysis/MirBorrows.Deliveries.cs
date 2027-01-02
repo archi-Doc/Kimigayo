@@ -66,7 +66,7 @@ internal sealed partial class MirBorrows
                 if (operand.Kind != MirOperandKind.Const && effects.Below(symbol, call.Callee.Subst, slot, out var layer) is not null)
                 {
                     var whole = types.Numbered(cases.TypeOf(operand.Place));
-                    this.Destroys(layer == HirPlaceKind.Value ? whole : whole.Components[0], whole, operand.Place, site);
+                    this.Destroys(layer == HirPlaceKind.Value ? whole : whole.Components[0], operand.Place, site);
                 }
             }
         }
@@ -89,7 +89,7 @@ internal sealed partial class MirBorrows
         var group = this.program.Drops.Group(this.body.Ordinal, block, this.view);
         if (group < 0)
         {
-            deep = this.Destroys(whole, whole, place, site);
+            deep = this.Destroys(whole, place, site);
         }
         else
         {
@@ -99,7 +99,7 @@ internal sealed partial class MirBorrows
             {
                 if (step.Kind is MirDropStepKind.Whole or MirDropStepKind.Run && !ReferenceEquals(step.Type, last))
                 {
-                    deep |= this.Destroys(last = step.Type, whole, place, site);
+                    deep |= this.Destroys(last = step.Type, place, site);
                 }
             }
 
@@ -109,14 +109,14 @@ internal sealed partial class MirBorrows
         this.deliveries[location] = new(graph, this.graphEnds.Count - 1 - graph, spots, spots, spots, this.placeSpots.Count, deep);
     }
 
-    // The graph of each `drop` that the destruction of a part of a Place runs, both Types numbered; whether a part lies past the walk's bound, so that
+    // The graph of each `drop` that the destruction of a part of a Place runs, the part numbered with its Type; whether a part lies past the walk's bound, so that
     // one of its own is not among them.
-    private bool Destroys(BoundType part, BoundType whole, MirPlace place, SourceRef site)
+    private bool Destroys(BoundType part, MirPlace place, SourceRef site)
     {
         var ((start, count), deep, _) = this.DropBodies(part);
         for (var i = start; i < start + count; i++)
         {
-            var flow = this.Flow(this.FormFlow(this.dropBodies[i].Drop, this.dropBodies[i].Part, whole, site));
+            var flow = this.Flow(this.FormFlow(this.dropBodies[i].Drop, this.dropBodies[i].Part, cases.TypeOf(place), site));
             this.Stand(flow, 0, MirOperand.Copy(place));
         }
 

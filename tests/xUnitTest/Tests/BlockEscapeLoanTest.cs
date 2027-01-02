@@ -107,9 +107,6 @@ public class BlockEscapeLoanTest(ITestOutputHelper output)
 
     private const string Root = "let n = 5";
 
-    // The loop over an abstract Iterable of GenericRequirement, AbstractHolder and their valid twins.
-    private const string IterableLoop = "for a in values\n        count += 1";
-
     private const string BorrowLabel = "borrow that created the loan";
 
     private const string LoanLabel = "later use of the value retaining the conflicting loan";
@@ -172,19 +169,13 @@ public class BlockEscapeLoanTest(ITestOutputHelper output)
         { "TemporaryExclusiveReferenceSlot", SlotInt + "\npublic func main() -> ()\n    var xs: Array<i32> = [1]\n    let r = slot(xs@uniq)@uniq\n    r@follow@follow = 2\n", "let r = slot(xs@uniq)@uniq", "slot(xs@uniq)", "slot(xs@uniq)@uniq", "slot(xs@uniq)@uniq", "r@follow@follow = 2" },
     };
 
-    // A source with the abstract Iterable loop (GenericRequirement, AbstractHolder) also has A5's two records at that valid `for` since
-    // G264 (S) S2 (ledger 6d990a95ee72, aa63161bf69c; class 4: both reject, the MIR adds them), S2's (e)-family records that PLAN G416
-    // removes (H5's (e) list, row "S2's self-row family", the owner's O-9), as TheMirLoanIsUsedAtTheLabelBlock pins.
+    // The escape is the one record, also beside a valid `for` over an abstract Iterable (GenericRequirement, AbstractHolder), which had two
+    // false ones until Q-1982 (DECISIONS Q197).
     [Theory]
     [MemberData(nameof(Escapes))]
     public void AnEscapedBorrowIsOneRecordAtTheDestruction(string name, string source, string statement, string at, string context, string borrow, string value)
     {
-        var records = DiagnosticCorpus.Check(source).Diagnostics;
-        var loop = source.Contains(IterableLoop, StringComparison.Ordinal) ? Locate(source, IterableLoop, IterableLoop) : default;
-        Assert.Equal(
-            Enumerable.Repeat((nameof(DiagnosticCode.ComparisonLoanConflict_Kd), loop), loop == default ? 0 : 2),
-            records.Where(x => Located(source, x.Span) == loop).Select(x => (x.Code, Located(source, x.Span))));
-        var record = Assert.Single(records, x => Located(source, x.Span) != loop);
+        var record = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
         Assert.Equal((nameof(DiagnosticCode.ComparisonLoanConflict_Kd), DiagnosticSeverity.Error), (record.Code, record.Severity));
         Assert.Equal(Locate(source, statement, at), Located(source, record.Span));
         Assert.Null(record.Note);
@@ -214,25 +205,20 @@ public class BlockEscapeLoanTest(ITestOutputHelper output)
     // SPEC 16.2.2, 15.6.6 on MIR (DECISIONS R5-M50, DIAGNOSTICS A6 `Use`): the delivery after the Scope Exit is the target's, whichever
     // exit builds it first, so the value keeping the Loan is used at the label block, never at an exit delivering another source; the
     // Anchor is the escaping exit's Borrow (the later one where both escape).
-    // Over an abstract Iterable (GenericRequirement, AbstractHolder) A5 also errs twice at the valid `for` loop until PLAN G416: the lent
-    // item's composed erased destruction stores next()'s Loan into the iterator, a self-row (G264 (S) S2 lands without GXS, the owner's
-    // O-9); those two are H5's (e) rows, pinned here so the test fails when G416 removes them.
+    // That is the one record also beside a valid `for` over an abstract Iterable (GenericRequirement, AbstractHolder; two false ones there
+    // until Q-1982, DECISIONS Q197).
     [Theory]
-    [InlineData(OtherFirst, 0)]
-    [InlineData(BothExits, 0)]
-    [InlineData(GenericRequirement, 2)]
-    [InlineData(GenericReborrow, 0)]
-    [InlineData(AbstractHolder, 2)]
-    public void TheMirLoanIsUsedAtTheLabelBlock(string source, int g416Rows)
+    [InlineData(OtherFirst)]
+    [InlineData(BothExits)]
+    [InlineData(GenericRequirement)]
+    [InlineData(GenericReborrow)]
+    [InlineData(AbstractHolder)]
+    public void TheMirLoanIsUsedAtTheLabelBlock(string source)
     {
         var c = MirBuildTest.Compile(source);
         var program = c.BuildMir();
         Assert.Empty(program.Findings);
-        var conflicts = Enumerable.Range(0, program.Problems.All.Length).Where(x => program.Problems.All[x].Code == DiagnosticCode.ComparisonLoanConflict_Kd).ToArray();
-        var lines = conflicts.Select(x => source.AsSpan(0, c.SyntaxOf(program.Problems.All[x].Subject).Span.Start).Count('\n')).ToArray();
-        var loop = Array.FindIndex(source.Split('\n'), static x => x.StartsWith("    for ", StringComparison.Ordinal));
-        Assert.Equal(g416Rows, lines.Count(x => x == loop));
-        var index = conflicts[Assert.Single(Enumerable.Range(0, lines.Length), x => lines[x] != loop)];
+        var index = Assert.Single(Enumerable.Range(0, program.Problems.All.Length), x => program.Problems.All[x].Code == DiagnosticCode.ComparisonLoanConflict_Kd);
         Assert.Equal(
             [("Anchor", source.LastIndexOf("n@ref", StringComparison.Ordinal)), ("Use", source.IndexOf("do\n", StringComparison.Ordinal))],
             program.Problems.Facts(index).ToArray().Select(x => ($"{x.Kind}", c.SyntaxOf(x.Site).Span.Start)));
@@ -275,19 +261,14 @@ public class BlockEscapeLoanTest(ITestOutputHelper output)
         }
     }
 
-    // SPEC 3.6, 8.15.1: an abstract receiver temporary ends with its statement as well, so the iterator it lends cannot outlive it. Since
-    // G264 (S) S2 A5 also errs at `var it = make().iterate()`, the abstract iterator's composed end: the old analysis's own record, which
-    // the MIR now publishes too (s2-alone.md's Gain, ledger b4fcbfb1691b, old to both; class 4: both reject, the MIR adds the record). It
-    // is not an (e)-family record, and PLAN G416 is not expected to remove it.
+    // SPEC 3.6, 8.15.1: an abstract receiver temporary ends with its statement as well, so the iterator it lends cannot outlive it. That is
+    // the one record: the false one at `var it = make().iterate()`, the abstract iterator's end, went with Q-1982 (DECISIONS Q197).
     [Fact]
     public void AnAbstractReceiverTemporaryEndsWithItsStatement()
     {
         const string source = "func keep<C is Iterable>(make: () -> C) -> ()\n    var it = make().iterate()\n    _ = it.next()\n\npublic func main() -> ()\n    Console.writeLine(\"x\")\n";
-        var records = DiagnosticCorpus.Check(source).Diagnostics;
-        Assert.Equal(
-            [(nameof(DiagnosticCode.ComparisonLoanConflict_Kd), Locate(source, "var it = make().iterate()", "var it = make().iterate()")), (nameof(DiagnosticCode.ComparisonLoanConflict_Kd), Locate(source, "make()", "make()"))],
-            records.Select(x => (x.Code, Located(source, x.Span))));
-        var record = records[1];
+        var record = Assert.Single(DiagnosticCorpus.Check(source).Diagnostics);
+        Assert.Equal((nameof(DiagnosticCode.ComparisonLoanConflict_Kd), Locate(source, "make()", "make()")), (record.Code, Located(source, record.Span)));
         Assert.Equal(Locate(source, "it.next()", "it"), Located(source, Assert.Single(record.Related!, static x => x.Role == "loan").Span));
         Assert.Null(record.Note);
     }
@@ -312,23 +293,13 @@ public class BlockEscapeLoanTest(ITestOutputHelper output)
     public void BorrowsWithinTheirRootsScopeRun(string name, string source, string stdout)
         => ScalarEmissionTest.EmitFixture("BlockEscapeLoan" + name, source, stdout);
 
-    // SPEC 15.6.2, 16.2.2, 15.6.4 (R4-M170): GenericBothExits and AbstractBothExits are valid, but since G264 (S) S2 A5 errs twice at their
-    // `for` over an abstract Iterable (the lent item's composed erased destruction stores next()'s Loan into the iterator, a self-row;
-    // ledger e5aa44c0e03d, 39072356123f), and generation refuses them; the old analysis accepted and ran them to "1 1\n" and "1\n". H5's
-    // (e) list, row "S2's self-row family" (the owner's O-9, 「(a) 加えて着地」): PLAN G416 restores the acceptance and moves the rows
-    // back to BorrowsWithinTheirRootsScopeRun.
+    // SPEC 15.6.2, 16.2.2, 15.6.4: the same beside a `for` over an abstract Iterable. Refused until Q-1982 (DECISIONS Q197): the destruction
+    // of the lent item stored next()'s Loan into the iterator.
     [Theory]
-    [InlineData("GenericBothExits", "func show<C is Iterable>(values: ref/C, c: bool) -> ()\n    var count: i32 = 0\n    for a in values\n        count += 1\n    let z = 1\n    let r = label block: do\n        let n = 5\n        if c\n            exit to block z@ref\n        exit to block z@ref\n    Console.writeLine(\"\\(r@follow) \\(count)\")\nlet xs: Array<i32> = [1]\nshow(xs@ref, true)")]
-    [InlineData("AbstractBothExits", "func show<C is Iterable, T is Copy>(values: ref/C, other: ref/T, c: bool) -> ()\n    var count: i32 = 0\n    for a in values\n        count += 1\n    let r = label block: do\n        let n: T = other@follow\n        if c\n            exit to block other\n        exit to block other\n    let k: T = r@follow\n    Console.writeLine(\"\\(count)\")\nlet xs: Array<i32> = [1]\nlet v = 3\nshow(xs@ref, v@ref, true)")]
-    public void BorrowsOverAnAbstractIterableAreRefusedPendingG416(string name, string source)
-    {
-        var c = MinimalEmissionTest.Analyze(source);
-        Assert.True(c.Binding.Result.IsComplete, $"{name}: {MinimalEmissionTest.Describe(c)}");
-        Assert.False(c.Accepts);
-        var loop = new SyntaxLocation(IterableLoop);
-        MirTargetSide.Check(c, (DiagnosticCode.ComparisonLoanConflict_Kd, loop), (DiagnosticCode.ComparisonLoanConflict_Kd, loop));
-        Assert.False(c.Generate(TextWriter.Null));
-    }
+    [InlineData("GenericBothExits", "func show<C is Iterable>(values: ref/C, c: bool) -> ()\n    var count: i32 = 0\n    for a in values\n        count += 1\n    let z = 1\n    let r = label block: do\n        let n = 5\n        if c\n            exit to block z@ref\n        exit to block z@ref\n    Console.writeLine(\"\\(r@follow) \\(count)\")\nlet xs: Array<i32> = [1]\nshow(xs@ref, true)", "1 1\n")]
+    [InlineData("AbstractBothExits", "func show<C is Iterable, T is Copy>(values: ref/C, other: ref/T, c: bool) -> ()\n    var count: i32 = 0\n    for a in values\n        count += 1\n    let r = label block: do\n        let n: T = other@follow\n        if c\n            exit to block other\n        exit to block other\n    let k: T = r@follow\n    Console.writeLine(\"\\(count)\")\nlet xs: Array<i32> = [1]\nlet v = 3\nshow(xs@ref, v@ref, true)", "1\n")]
+    public void BorrowsBesideALoopOverAnAbstractIterableRun(string name, string source, string stdout)
+        => ScalarEmissionTest.EmitFixture("BlockEscapeLoan" + name, source, stdout);
 
     // SPEC 23.3: the console shows both related locations, the language server sends them in both placements, and the JSON form
     // keeps the borrow role, for a conversion and for a closure's capture. The MIR's record has no Note (H5).
@@ -364,26 +335,22 @@ public class BlockEscapeLoanTest(ITestOutputHelper output)
 
     // Warm ownership analysis allocates nothing, for valid bodies whose block values keep body-local Loans and for escapes,
     // whose destruction check, carrying-definition walk, Borrow search through definitions, constructions and calls, and record
-    // reuse retained storage. FollowedWorkload's show also has A5's two records at its valid `for` over an abstract Iterable since G264
-    // (S) S2 (class 4, as GenericRequirement's in AnEscapedBorrowIsOneRecordAtTheDestruction), S2's (e)-family records that PLAN G416
-    // removes (H5's (e) list, row "S2's self-row family", the owner's O-9).
+    // reuse retained storage. FollowedWorkload's valid `for` over an abstract Iterable adds no record (two until Q-1982, DECISIONS Q197).
     [Trait("Purpose", "Allocation")]
     [Theory]
-    [InlineData(ValidWorkload, 0, 0)]
-    [InlineData(EscapingWorkload, 2, 0)]
-    [InlineData(FollowedWorkload, 4, 2)]
-    public void WarmEscapeChecksAllocateNothing(string workload, int escapes, int g416)
+    [InlineData(ValidWorkload, 0)]
+    [InlineData(EscapingWorkload, 2)]
+    [InlineData(FollowedWorkload, 4)]
+    public void WarmEscapeChecksAllocateNothing(string workload, int escapes)
     {
         var c = MinimalEmissionTest.Analyze(workload);
         Assert.True(c.Binding.Result.IsComplete, MinimalEmissionTest.Describe(c));
         Assert.Equal(escapes == 0, c.Analysis.IsVerified);
-        var loop = workload.IndexOf(IterableLoop, StringComparison.Ordinal);
-        Assert.Equal(g416, c.Problems.Count(x => x.Code.IsLoanConflict() && (c.SyntaxOf(x.Subject).Span.Start, c.SyntaxOf(x.Subject).Span.Length) == (loop, IterableLoop.Length)));
-        Assert.Equal(escapes + g416, c.Problems.Count(static x => x.Code.IsLoanConflict()));
+        Assert.Equal(escapes, c.Problems.Count(static x => x.Code.IsLoanConflict()));
         var verified = escapes == 0;
         Assert.Equal(0, AllocationMeasurement.Measure(() => verified = c.Analyze().IsVerified));
         Assert.Equal(escapes == 0, verified);
-        Assert.Equal(escapes + g416, c.Problems.Count(static x => x.Code.IsLoanConflict()));
+        Assert.Equal(escapes, c.Problems.Count(static x => x.Code.IsLoanConflict()));
     }
 
     private static string Text(string source, SourceSpan? span) => span is { } value ? source.Substring(value.Start, value.Length) : string.Empty;

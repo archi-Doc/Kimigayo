@@ -277,7 +277,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
         {
             if (contract.Nodes(input)[own] is >= 0 and var node && types.PlaceOrigin(there[at]) is { } origin && graph.Node(origin, holder) is >= 0 and var here)
             {
-                places.Add(new(here, node, Given: input >= 0 || this.Exclusive(graph, there[at]), Taken: contract.Exit(input, own)) { Naming = types.Positions(contract.Type(input))[own].Naming });
+                places.Add(new(here, node, Given: input >= 0 || this.Exclusive(graph, there[at]), Taken: contract.Exit(input, own)));
             }
         }
     }
@@ -482,7 +482,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
 
             for (var i = places.Count - 1; i >= 0; i--)
             {
-                var (node, own, given, taken, _) = places[i];
+                var (node, own, given, taken) = places[i];
                 if (stands[own] is not { } there)
                 {
                     continue;
@@ -568,6 +568,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
                 return -1;
             }
 
+            origin = origin.Content;
             holder = this.Stays(origin, null) && holder != Here ? holder : this.here;
             if (this.index.TryGetValue((origin, holder), out var node))
             {
@@ -683,7 +684,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
                     operands.Add((this.Atom(operand), meet));
                     if (this.atoms.Count > origins.Count)
                     {
-                        origins.Add(operand);
+                        origins.Add(operand.Content);
                     }
                 }
             }
@@ -730,6 +731,7 @@ internal sealed class MirFormed(TyCtxt types, MirCases cases)
 
         private int Atom(BoundOrigin origin)
         {
+            origin = origin.Content;
             if (!this.atoms.TryGetValue(origin, out var atom))
             {
                 this.atoms.Add(origin, atom = this.atoms.Count);

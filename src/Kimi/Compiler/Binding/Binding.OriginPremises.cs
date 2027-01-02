@@ -194,13 +194,13 @@ public sealed partial class Binding
         => node is PropertyKoto { DeclarationKind: PropertyDeclarationKind.Computed or PropertyDeclarationKind.Requirement, TypeKoto: { } header } property &&
             ReferenceEquals(header, previous) && HirTables.Symbol(property)?.Property is not null ? property.GetAccessor(PropertyAccessorKind.Get) : null;
 
-    // Whether ExtractOriginPremises reads `node`, reached from its child `previous`: an associated requirement or application (R4), a
+    // Whether ExtractOriginPremises reads `node`, reached from its child `previous`: an associated requirement or application (R4), one for every Origin too, a
     // conformance or an associated specification (AddConformancePremises), a signature (R2, R3; a computed or requirement Property's header
     // reads its getter's) or a declaration whose clauses it reads (R1). A walk that starts at a specialization's Type argument starts outside the signature that this one writes (JudgedAt).
     private static bool PremiseFrame(Koto node, Koto? previous)
         => node is FunctionKoto or PropertyAccessorKoto or DeclarationContainerKoto || AssociatedHead(node) is OriginApplicationKoto ||
             (node is FunctionTypeKoto && (previous is not null || !ReferenceEquals(SpecializationArgument(node), node))) ||
-            (node is IsKoto clause && ConformingDeclaration(clause) is not null) || HeaderGetter(node, previous) is not null;
+            (node is IsKoto clause && (ConformingDeclaration(clause) is not null || SubjectHas(clause, OriginEntryKind.Declaration | OriginEntryKind.Unused))) || HeaderGetter(node, previous) is not null;
 
     // The signature whose premises a request at `node` has: the innermost function (an anonymous one included), Function Type or
     // accessor at or above it; null at the top level.
@@ -919,7 +919,9 @@ public sealed partial class Binding
             if (types is not null && reference is not null && this.Instantiated(subject, types) is { CarriesOrigin: true } self)
             {
                 var view = self.HasAbstractPart ? this.retentionViews.Instantiated.Premises! : this.EffectPremises(null);
-                this.AddDeclarationPremises(environment, CollectionsMarshal.AsSpan(this.GivenEvidence(self, reference, view, environment.Use, environment.Comparison)));
+                var given = this.GivenEvidence(self, reference, view, environment.Use, environment.Comparison) ?? [];
+                this.AddDeclarationPremises(environment, CollectionsMarshal.AsSpan(given.FindAll(static x => !x.Assumed)));
+                this.retentionAssumed.AddRange(given.FindAll(static x => x.Assumed).Select(static x => (x.Longer, x.Shorter)));
             }
 
             var bounds = shape.AssociatedTypes.Count != 0 && HasArguments(contract);
@@ -1620,30 +1622,42 @@ public sealed partial class Binding
     }
 
     // SPEC 8.5.4: an associated application's inherited formation and its requirement's clauses, substituted with its
-    // arguments; the requirement's own declaration is not a premise of itself.
+    // arguments; the requirement's own declaration is not a premise of itself. So are those of each application for every Origin on a Constraint's subject.
     private void AddAssociatedRequirementPremises(OriginPremiseEnvironment environment, Koto node)
     {
+        for (var link = node is IsKoto { IsAssociatedConstraint: false } clause ? HirTables.TypeOf(clause.Left) : null; link is { Kind: BoundTypeKind.AssociatedProjection }; link = link.Components[0])
+        {
+            if (this.IsFamily(link))
+            {
+                this.AddFamilyPremises(environment, link.Symbol!.Declaration, this.AppliedFormation(link, this.ConstraintScope(node)), (BoundOrigin[])link.OriginArguments);
+            }
+        }
+
         if (AssociatedHead(node) is not OriginApplicationKoto || HirTables.Symbol(node) is not { Kind: BindingSymbolKind.AssociatedType } associated ||
             ReferenceEquals(associated.Declaration, node))
         {
             return;
         }
 
-        if (this.InheritedAssociatedFormation(node) is { } formation)
+        this.AddFamilyPremises(environment, associated.Declaration, this.InheritedAssociatedFormation(node), this.AssociatedParameters(node));
+    }
+
+    private void AddFamilyPremises(OriginPremiseEnvironment environment, Koto family, BoundType? formation, ReadOnlySpan<BoundOrigin> arguments)
+    {
+        if (formation is not null)
         {
             this.AddTypePremises(environment, formation, OriginPremiseRule.Associated);
         }
 
-        if (!this.originDeclarations.TryGetValue(associated.Declaration, out var requirement) || !requirement.Completed)
+        if (!this.originDeclarations.TryGetValue(family, out var requirement) || !requirement.Completed)
         {
             return;
         }
 
-        var arguments = this.AssociatedParameters(node);
         foreach (var relation in requirement.Relations)
         {
-            var a = this.SubstituteStoredOrigin(relation.Longer, associated.Declaration, arguments);
-            var b = this.SubstituteStoredOrigin(relation.Shorter, associated.Declaration, arguments);
+            var a = this.SubstituteStoredOrigin(relation.Longer, family, arguments);
+            var b = this.SubstituteStoredOrigin(relation.Shorter, family, arguments);
             this.AddPremise(environment, a, b, relation.Equality, OriginPremiseRule.Associated, RegionCases.Every);
         }
     }

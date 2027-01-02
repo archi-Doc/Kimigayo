@@ -1511,21 +1511,22 @@ public sealed partial class MirBorrowsTest
     }
 
     // SPEC 15.6.4: what such a body hands on by a guard is the line that it is given there, not its own borrow of the cell: nothing unseen names that Origin, so whatever the body calls was written for every choice of it. So a closure that holds
-    // the cell may be called again, and the lines may change where it only prints them. `@B(x)` puts `x` into the guard `g` or prints it.
+    // the cell may be called again, and the lines may change where it only prints them. `@B(x)` puts `x` into the guard `g` or prints it. Where the line goes to a callable beside an `M.G{m}`, the
+    // change is refused also after a print since Q-1982 (`printed`): M and m are given together in that Type, M and h in `run`'s premise (SPEC 15.6.4; DECISIONS Q197, a known price).
     [Theory]
     [InlineData("Lock", "do|        let k = m@follow@uniq|        var f = func [line, k@move] () -> ()|            var g = k.lock()|            @B(line)|        f()")]
     [InlineData("Lock", "do|        let k = m@follow@uniq|        var f = func [k@move] (y: ref{h}/i32) -> ()|            var g = k.lock()|            @B(y)|        f(line)")]
     [InlineData("Lock", "do|        var job = Job.init(m, line)|        var f = func [job@move] () -> ()|            var g = job.m.lock()|            @B(job.line)|        f()")]
-    [InlineData("Lock", "let f = func [] (m: uniq/M, y: ref{h}/i32) -> ()|        func open(m: uniq/M, y: ref{h}/i32) -> M.G{m}|            var g = m.lock()|            @B(y)|            return g@move|        let g = open(m, y)|    f(m, line)")]
+    [InlineData("Lock", "let f = func [] (m: uniq/M, y: ref{h}/i32) -> ()|        func open(m: uniq/M, y: ref{h}/i32) -> M.G{m}|            var g = m.lock()|            @B(y)|            return g@move|        let g = open(m, y)|    f(m, line)", "ComparisonLoanConflict_Kd h@follow = []")]
     [InlineData("Room", "let f = func [line] (m: uniq/M) -> ()|        let d = m.enter()|        var g = d@move.open()|        @B(line)|    f(m)")]
-    [InlineData("Lock", "func f<F is Callable<(uniq/M.G{m}, ref{h}/i32) -> ()>>(m: uniq/M, y: ref{h}/i32, w: F) -> ()|        var g = m.lock()|        w(g@uniq, y)|    f(m, line, func [] (g, y) => @B(y))")]
+    [InlineData("Lock", "func f<F is Callable<(uniq/M.G{m}, ref{h}/i32) -> ()>>(m: uniq/M, y: ref{h}/i32, w: F) -> ()|        var g = m.lock()|        w(g@uniq, y)|    f(m, line, func [] (g, y) => @B(y))", "ComparisonLoanConflict_Kd h@follow = []")]
     [InlineData("Lock", "func open<F is Callable<(uniq/M.G{m}) -> ()>>(m: uniq/M, w: F) -> ()|        var g = m.lock()|        w(g@uniq)|    let f = func [line] (m: uniq/M) -> () => open(m, func [line] (g) => @B(line))|    f(m)")]
-    public void ANestedBodyHandsOnTheLineAndNotTheBorrowOfWhatItLocks(string contract, string use)
+    public void ANestedBodyHandsOnTheLineAndNotTheBorrowOfWhatItLocks(string contract, string use, string printed = "")
     {
         const string Write = "    h@follow = []|";
         Assert.Equal("ComparisonLoanConflict_Kd h@follow = []", Of("g.put(", ")", Write));
         Assert.Equal(string.Empty, Of("g.put(", ")", string.Empty));
-        Assert.Equal(string.Empty, Of("Console.writeLine(\"\\(", "@follow)\")", Write));
+        Assert.Equal(printed, Of("Console.writeLine(\"\\(", "@follow)\")", Write));
 
         string Of(string before, string after, string end)
             => Records(Locking(contract, Regex.Replace(use, @"@B\((.*?)\)", $"{before}$1{after}"), end));

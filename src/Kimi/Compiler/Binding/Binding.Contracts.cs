@@ -735,18 +735,6 @@ public sealed partial class Binding
             this.JudgeConformancePath(this.impls.InPass.Paths[i], mode);
         }
 
-        for (var i = 0; mode == BindingMode.Final && i < this.impls.InPass.Paths.Count; i++)
-        {
-            var path = this.impls.InPass.Paths[i];
-            for (var w = 0; path.InheritedFrom is null && (path.IsVerified || path.Invalid) && w < path.WitnessStorage.Count; w++)
-            {
-                if (path.WitnessStorage[w].Requirement.Declaration is FunctionKoto requirement && this.HidesLoans(requirement))
-                {
-                    this.OweLoans(path, path.WitnessStorage[w]); // Their contracts' graphs ask the other paths' verdicts.
-                }
-            }
-        }
-
         this.InvalidateAssociatedEvidence();
         this.VerifyAgreements(mode); // ContractAgreement (SPEC 8.9.2).
         for (var i = 0; i < this.projectionUses.Count; i++)
