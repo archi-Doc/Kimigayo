@@ -187,6 +187,7 @@ internal sealed partial class MirOrigins
                 if (types.HeldAtom(this.key, TyCtxt.HeldOperand(held, i), site) is var operand && operand != node)
                 {
                     this.Link(ref this.meetAt, operand, node);
+                    this.Link(ref this.formedAt, node, operand); // As the shorter end: also where a walk meets it, not at its start alone (PLAN G4436).
                     this.meetOperands[node]++;
                 }
             }
