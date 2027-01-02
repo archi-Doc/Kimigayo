@@ -717,6 +717,7 @@ public sealed class BoundType : IEquatable<BoundType?>
     private readonly bool variesByInstance;
     private readonly ConstraintDependence namedInputs;
     private readonly bool namesAssociatedProjection;
+    private readonly bool layersProjection;
     private readonly int height;
 
     internal BoundType(int id, string name, BoundTypeKind kind, BindingSymbol? symbol = null, SemanticsKind semantics = SemanticsKind.Owner, BoundType[]? components = null, long length = 0, BoundOrigin? origin = null, BoundOrigin[]? originArguments = null, BoundLength? lengthExpression = null, BoundLength?[]? lengthArguments = null, Subst? instanceContext = null, Koto? binder = null, BoundType? frame = null, Koto? rest = null)
@@ -762,6 +763,7 @@ public sealed class BoundType : IEquatable<BoundType?>
         var nested = kind == BoundTypeKind.Closure || (kind == BoundTypeKind.FunctionItem && symbol is { Scope.Owner: not DeclarationContainerKoto });
         var openSlot = kind == BoundTypeKind.OpenSlot || lengthExpression is { ContainsOpenSlot: true };
         var rested = kind == BoundTypeKind.RestedProjection;
+        var layered = symbol?.Selected is { namesAssociatedProjection: true };
         var pointer = this.IsPointer;
         var holds = kind is BoundTypeKind.Tuple or BoundTypeKind.FixedArray || symbol?.LibraryDeclaration == KimiDeclarationId.Option;
         var height = Math.Max(instanceContext?.Height + 1 ?? 0, symbol?.Selected?.height + 1 ?? 0);
@@ -790,6 +792,7 @@ public sealed class BoundType : IEquatable<BoundType?>
             abstractPart |= components[i].hasAbstractPart;
             root ??= subjectOnly && i > 0 ? null : components[i].atomRoot;
             instance |= components[i].variesByInstance;
+            layered |= components[i].layersProjection;
             height = Math.Max(height, components[i].height + 1);
         }
 
@@ -863,6 +866,7 @@ public sealed class BoundType : IEquatable<BoundType?>
         this.variesByInstance = instance || abstractPart;
         this.namedInputs = inputs;
         this.namesAssociatedProjection = projection;
+        this.layersProjection = layered;
         this.height = height;
         this.ProjectionDepth = subjectOnly ? this.Components[0].ProjectionDepth + (kind == BoundTypeKind.AssociatedProjection ? 1 : 0) : 0;
         this.HoldsPerCall = perCall;
@@ -1161,6 +1165,10 @@ public sealed class BoundType : IEquatable<BoundType?>
     /// <summary>Gets a value indicating whether this Type or a part Binding.PartsOf reads, its held row's included, is an associated
     /// projection, or a layer over one (Stands): the input Binding.DependentType counts while that projection is unresolved.</summary>
     internal bool NamesAssociatedProjection => this.namesAssociatedProjection;
+
+    /// <summary>Gets a value indicating whether this Type or a component of it at any depth is a layer or a target of a made selector (<see cref="Stands"/>) that
+    /// stands for a Type which names a projection: a substitution reads what that one resolves to (Binding.SelectorBinding; SPEC 8.1.2).</summary>
+    internal bool LayersProjection => this.layersProjection;
 
     /// <summary>Gets the static mode of an obj, rc or arc handle; null for any other Type.</summary>
     internal ObjectHandleMode? HandleMode => this is { Kind: BoundTypeKind.Semantics, Semantics: SemanticsKind.Obj or SemanticsKind.Rc or SemanticsKind.Arc, Components.Count: 1 } ? new(this.Semantics) : null;

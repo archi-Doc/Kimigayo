@@ -207,11 +207,7 @@ internal sealed partial class MirBorrows
         }
 
         this.Work += this.givers.Count;
-        for (var own = Escaped; own <= this.carried; own++)
-        {
-            this.AddSpot(-1, SpotKind.Slot | SpotKind.Flow); // E, then what each marked input had behind its exclusive positions (MirBorrows.Inputs).
-        }
-
+        this.AddSpot(-1, SpotKind.Slot | SpotKind.Flow); // E.
         this.webCount = locals.Length;
         for (var i = 0; i < locals.Length; i++)
         {

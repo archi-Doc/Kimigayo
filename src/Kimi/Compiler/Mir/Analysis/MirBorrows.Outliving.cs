@@ -11,7 +11,7 @@ namespace Kimi.Compiler.Mir;
 // Input: the Types of the locals whose positions a slot stands for; the body's relations, with what its nested bodies form (MirOrigins.Reaches).
 // Output: a set without the Loans whose own Origin outlives none of a slot's.
 // Invariants: a Loan stands at an Origin that its own outlives, so one that is left out is on no path there. The Origins of the storage that the caller sees
-// (E) are Fixed; a marked input's slot takes every Loan.
+// (E) are Fixed.
 // Must not: be asked before the view has its slots, leave out a marker, or decide alone: some Loans come over a call without a relation of the body, which
 // the run before, without names, keeps. That run is temporary (PLAN G3360): it goes when the origin judge has these relations of 15.6.4, of a callable that
 // is handed on with what it captures, of the identity that a `when` clause gives, and of a projection that is read with an Origin (`P{a}`).
@@ -28,7 +28,7 @@ internal sealed partial class MirBorrows
     // What of a set may stand at a slot.
     private int Outliving(int slot, int set)
     {
-        if (!this.naming || this.namingAt is not { } site || set == 0 || (slot > Escaped && slot <= this.carried))
+        if (!this.naming || this.namingAt is not { } site || set == 0)
         {
             return set;
         }

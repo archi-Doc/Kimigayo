@@ -1802,12 +1802,11 @@ public class ConformanceConditionTest
         OriginRelationDiagnosticTest.AssertRecords($"{alternatives}: {premise}", source, records, null);
     }
 
-    // SPEC 8.9.2, 8.13.2, 15.6.1 (PLAN G3160; `g3471/ow/rv2/p/{rp-clos,mn-cb-or,da-spec-or,rp-spec,sm-imp}-*`): what a Type or a Constraint gives by an `or` is what each operand gives that is not
+    // SPEC 8.9.2, 15.6.1 (PLAN G3160; `g3471/ow/rv2/p/{rp-clos,mn-cb-or,sm-imp}-*`): what a Type or a Constraint gives by an `or` is what each operand gives that is not
     // Refuted there. Nt is Refuted at Wm<S{a: a, b: b}>, so it is Mark's `a outlives b`; at Wn<T8, S{a: a, b: b}> Nt needs nothing, so it is nothing, and what asks for Mark alone is refused.
     [Theory]
     [InlineData("a Function Type", "func use(x: ref/i32, y: ref/i32) -> i32\n    let c: (Option<Fo<#xy>>, ref/#xy) -> i32 = func [] (h, w) -> i32 => Nd.need(w)\n    return 0\n", "UnprovenOriginRelation_Kd Nd.need(w)")]
     [InlineData("a callback in a Field", "struct Vis {origin a, origin b}\n    public let on: (Option<Fo<#ab>>, ref/#ab) -> i32\n    public let x: Option<ref{a}/i32>\n    public let y: Option<ref{b}/i32>\n    public init()\n        self.x = .None\n        self.y = .None\n        self.on = func [] (h, w) -> i32 => Nd.need(w)\n", "UnprovenOriginRelation_Kd Nd.need(w)")]
-    [InlineData("a specialization", "func g<X is Mark or Nt>(x: ref/X) -> i32\n    return 0\nspecialize func g<#>(x: ref/#) -> i32\n    return Nd.need(x)\n", "UnprovenOriginRelation_Kd Nd.need(x)")]
     [InlineData("an implementation", "contract Cz\n    associate E\n    func take(self: ref/Self, h: ref/Fo<Self.E>, w: ref/Self.E) -> i32\n        Self.E is Mark or Nt\nstruct Bo {origin a, origin b}\n    Self is Cz\n    associate Cz.E is #ab\n    public let x: Option<ref{a}/i32>\n    public let y: Option<ref{b}/i32>\n    public func take(self: ref/Self, h: ref/Fo<#ab>, w: ref/#ab) -> i32\n        return Nd.need(w)\n", "UnprovenOriginRelation_Kd Nd.need(w)")]
     public void AnAlternativeGivesWhatEachThatMayHoldGives(string reader, string declarations, string records)
     {
@@ -2394,19 +2393,86 @@ public class ConformanceConditionTest
         }
     }
 
-    // SPEC 8.13.2, 8.6.1 (`joint3/attack3/p/sp-*`): a specialization's body assumes the conditions of the Constraints that it inherits, at its arguments;
-    // each call owes the original's. The valid ones were refused before, at the body.
+    // SPEC 8.13.2, 8.6.1 (DECISIONS Q135; `q1617/dr/p`, `q1617/rv/own`, `q1617/b/p`): the header of a specialization uses that S is K, by a Constraint of its original or by one of its Type arguments, so it proves there what that needs
+    // from what the declarations state, whatever its body does; the body then has what any body has. `mv` stores x over y: the caller that knows S only by the Constraint sees no relation, and where such a body was accepted the
+    // read of y read freed storage natively.
     [Theory]
-    [InlineData("us(t)")]
-    [InlineData("t.mk()")]
-    public void ASpecializationAssumesTheConditionsOfTheConstraintsItInherits(string result)
+    [InlineData("func f<X is K>(d: uniq/X) -> ()\n    ()\nspecialize func f<S>(d: uniq/S) -> () => ()\n", "UnprovenOriginRelation_Kd S")]
+    [InlineData("func f<X is K>(d: uniq/X) -> ()\n    ()\nspecialize func f<S>(d: uniq/S) -> () => d.y = d.x\n", "UnprovenOriginRelation_Kd S; UnprovenOriginRelation_Kd d.x")]
+    [InlineData("func f<X is K or No>(d: uniq/X) -> ()\n    ()\nspecialize func f<S>(d: uniq/S) -> () => ()\n", "UnprovenOriginRelation_Kd S")] // No is Refuted at S,
+    [InlineData("func f<X is K or Fr>(d: uniq/X) -> ()\n    ()\nspecialize func f<S>(d: uniq/S) -> () => ()\n", "")] // and Fr needs nothing there.
+    [InlineData("func f<X is Fr and K>(d: uniq/X) -> ()\n    ()\nspecialize func f<S>(d: uniq/S) -> () => ()\n", "UnprovenOriginRelation_Kd S")]
+    [InlineData("func f<T, X is K>(t: T, d: uniq/X) -> ()\n    ()\nspecialize func f<i32, S>(t: i32, d: uniq/S) -> () => ()\n", "UnprovenOriginRelation_Kd S")]
+    [InlineData("func f<T is K>() -> i32\n    return 0\nspecialize func f<S>() -> i32 => 1\n", "UnprovenOriginRelation_Kd S")] // No input shows S.
+    [InlineData("func f<X is K>(d: uniq/Bx<X>) -> i32\n    return 0\nspecialize func f<S>(d: uniq/Bx<S>) -> i32 => d.size()\n", "UnprovenOriginRelation_Kd S")] // Nor does Bx<S> prove itself.
+    [InlineData("func f<T>(d: ref/T) -> i32 => 0\nspecialize func f<Bx<S>>(d: ref/Bx<S>) -> i32 => 1\n", "UnprovenOriginRelation_Kd Bx<S>")]
+    [InlineData("func f<X is K>(d: uniq/X) -> Option<X.(K).Item>\n    return .None\nspecialize func f<S>(d: uniq/S) -> Option<S.(K).Item> => .None\n", "UnprovenOriginRelation_Kd S")] // Nor the item.
+    [InlineData("func f<X>(d: uniq/X) -> () => ()\nspecialize func f<S>(d: uniq/S) -> () => need(d)\n", "UnprovenOriginRelation_Kd need(d)")] // The original asks nothing.
+    [InlineData("func f<T>(d: uniq/Bx<S>, t: T) -> () => ()\nspecialize func f<i32>(d: uniq/Bx<S>, t: i32) -> () => mv(d)\n", "")] // The signature of the original needs it, and each caller sees that.
+    [InlineData("func f<X is K>(d: uniq/X) -> ()\n    ()\nspecialize func f<S>(d: uniq/S) -> () => fire(d, .On(up))\n", "UnprovenOriginRelation_Kd S; UnprovenOriginRelation_Kd fire(d, .On(up))")]
+    [InlineData("func f<F, X is K>(g: F, d: uniq/X) -> () => ()\nspecialize func f<((i32) -> i32, i32), S>(g: ((i32) -> i32, i32), d: uniq/S) -> () => ()\n", "UnprovenOriginRelation_Kd S")] // Nor what stands beside a Function Type,
+    [InlineData("func f<F, X is K>(g: F, d: uniq/Bx<X>) -> () => ()\nspecialize func f<(i32) -> ((i32) -> i32), S>(g: (i32) -> ((i32) -> i32), d: uniq/Bx<S>) -> () => d.w.y = d.w.x\n", "UnprovenOriginRelation_Kd S")] // the first argument itself or in one.
+    public void ASpecializationProvesWhatItsConstraintsNeed(string functions, string records)
     {
-        foreach (var given in new[] { string.Empty, "    x outlives static\n" })
+        foreach (var stated in new[] { string.Empty, "    a outlives b\n" })
         {
-            var source = KzAtStatic + "func us<T is Kz>(t: ref/T) -> ref{static}/i32\n    return t.mk()\nfunc uz<T is Kz>(t: ref/T) -> ref{static}/i32\n    return t.mk()\n" +
-                $"specialize func uz<S>(t: ref/S) -> ref{{static}}/i32 => {result}\nfunc go(x: ref/i32) -> ref{{static}}/i32\n{given}    let s = S.init(x)\n    return uz(s@ref)\n";
-            OriginRelationDiagnosticTest.AssertRecords(given + result, source, given.Length == 0 ? "UnprovenOriginRelation_Kd uz(s@ref)" : string.Empty, null);
+            var source = "contract K\n    associate Item\ncontract No\ncontract Fr\nstruct S {origin a, origin b}\n" + stated + "    Self is K\n    associate K.Item is Option<ref{b}/ref{a}/i32>\n    Self is Fr\n    public var x: ref{a}/i32\n    public var y: ref{b}/i32\n" +
+                "struct Bx<W is K>\n    public var w: W\n    public func size(self: ref/Self) -> i32 => 1\nfunc need<X is K>(d: uniq/X) -> ()\n    ()\nenum Ev<W is K>\n    On((uniq/W, Option<W.(K).Item>) -> ())\n" +
+                "func fire<W is K>(d: uniq/W, e: Ev<W>) -> ()\n    ()\nfunc up(d: uniq/S, i: Option<Option<ref{d.b}/ref{d.a}/i32>>) -> () => d.y = d.x\nfunc mv(d: uniq/Bx<S>) -> () => d.w.y = d.w.x\n" + functions;
+            OriginRelationDiagnosticTest.AssertRecords(stated + functions, source, stated.Length == 0 ? records : string.Empty, null);
         }
+    }
+
+    // SPEC 23.1 (DECISIONS Q135): the record stands at the Type argument whose two slots it names, which are the line that is missing in that Type. A Constraint that no relation would prove is unproven itself (PLAN G863), no limit.
+    [Theory]
+    [InlineData("i32, S", "t: i32, d: uniq/S", "X is K", "UnprovenOriginRelation_Kd S", "requires S.a outlives S.b, which is not proven")]
+    [InlineData("ref/i32, S", "t: ref/i32, d: uniq/S", "X is K", "UnprovenOriginRelation_Kd S", "requires S.a outlives S.b, which is not proven")]
+    [InlineData("i32, uniq/S", "t: i32, d: uniq/uniq/S", "X is Owned", "UnprovenConstraint_Kd f<i32, uniq/S>(t: i32, d: uniq/uniq/S) -> () => ()", null)]
+    public void AHeaderNamesWhatItsTypeDoesNotState(string argument, string input, string clause, string records, string? label)
+    {
+        var source = "contract K\n    associate Item\nstruct S {origin a, origin b}\n    Self is K\n    associate K.Item is Option<ref{b}/ref{a}/i32>\n" +
+            $"func f<T, {clause}>(t: T, d: uniq/X) -> ()\n    ()\nspecialize func f<{argument}>({input}) -> () => ()\n";
+        OriginRelationDiagnosticTest.AssertRecords(argument, source, records, label);
+    }
+
+    // What proves it there: a layer of the original's signature, and what S publishes of itself, here by a Field that keeps an item (`q1617/b/p/lend-*`, `q1617/dr/p/pub-v`).
+    [Theory]
+    [InlineData("a: b, b: step", "")]
+    [InlineData("a: step, b: b", "UnprovenOriginRelation_Kd Cell")]
+    public void ALayerOfTheOriginalsSignatureProvesIt(string item, string records)
+    {
+        var source = "contract K\n    associate Item\nstruct S {origin a, origin b}\n    Self is K\n    associate K.Item is Option<ref{b}/ref{a}/i32>\ncontract Lender\n    associate E{origin step}\nstruct Cell {origin b}\n    Self is Lender\n" +
+            $"    associate Lender.E{{origin step}} is S{{{item}}}\n    public let y: ref{{b}}/i32\nfunc peek<D is Lender>(d: ref/D) -> i32\n    D.(Lender).E{{d}} is K\n    return 0\nspecialize func peek<Cell>(d: ref/Cell) -> i32 => d.y@follow\n";
+        OriginRelationDiagnosticTest.AssertRecords(item, source, records, null);
+    }
+
+    // SPEC 8.13.2, 15.6.1: so do the Types that the definition of the original assumes well formed: one that its Constraint alone names, and a result beside a projection, which stays unresolved
+    // there. What a projection resolves to is no premise, below a layer that takes its Semantics from it neither: its item shows `a outlives b` (`q1617/j753/p/{wt-day-v,lr-fld-*}`, `kc/rs-same-v`).
+    [Theory]
+    [InlineData("func width<T is Table>(t: ref/T, page: ref/i32) -> i32\n    T.(Table).Row{page} is Shown<ref{page}/T>\n    return 1\nspecialize func width<Names>(t: ref/Names, page: ref/i32) -> i32 => 2\n", "")]
+    [InlineData("func width<T is Table and Source>(t: ref/T, page: ref/i32) -> Option<ref{page}/(T, T.(Source).Item)>\n    T.(Table).Row{page} is Tall\n    return .None\nspecialize func width<Names>(t: ref/Names, page: ref/i32) -> Option<ref{page}/(Names, i32)> => .None\n", "")]
+    [InlineData("func width<T is Table and Source>(t: ref/T, page: ref/i32) -> Option<(T, T.(Source).Item)>\n    T.(Table).Row{page} is Tall\n    return .None\nspecialize func width<Names>(t: ref/Names, page: ref/i32) -> Option<(Names, i32)> => .None\n", "UnprovenOriginRelation_Kd Names")]
+    [InlineData("func f<D is Source>(d: uniq/D, z: Wrap<D.(Source).Item>.(Lay).Under) -> ()\n    ()\nspecialize func f<Two>(d: uniq/Two, z: Bx<ref{d.b}/ref{d.a}/i32>) -> () => ()\n", "UnprovenOriginRelation_Kd Two")]
+    [InlineData("func f<D is Source>(d: uniq/D, z: ref/Wrap<D.(Source).Item>.(Lay).Under) -> ()\n    ()\nspecialize func f<Two>(d: uniq/Two, z: ref/Bx<ref{d.b}/ref{d.a}/i32>) -> () => ()\n", "UnprovenOriginRelation_Kd Two")]
+    public void WhatTheOriginalAssumesOfItsTypesProvesIt(string functions, string records)
+    {
+        var source = "contract Shown<A>\ncontract Tall\n    associate Top\ncontract Table\n    associate Row{origin step}\ncontract Source\n    associate Item\n" +
+            "struct Names {origin b}\n    Self is Table\n    associate Table.Row{origin step} is Name{s: step, b: b}\n    Self is Source\n    associate Source.Item is i32\n    public let first: ref{b}/i32\n" +
+            "struct Name {origin s, origin b}\n    Self is Shown<ref{s}/Names{b}>\n    Self is Tall\n    associate Tall.Top is ref{s}/ref{b}/i32\n" +
+            "contract Lay\n    associate Under\nstruct Bx<X>\nstruct Wrap<s/T>\n    Self is Lay\n    associate Lay.Under is Bx<T>\n" +
+            "struct Two {origin a, origin b}\n    Self is Source\n    associate Source.Item is ref{b}/ref{b}/ref{a}/i32\n    public var x: ref{a}/i32\n    public var y: ref{b}/i32\n" + functions;
+        OriginRelationDiagnosticTest.AssertRecords(functions, source, "UnprovenConstraint_Kd T" + (records.Length == 0 ? string.Empty : "; " + records), null);
+    }
+
+    [Theory]
+    [InlineData("    public let kept: Option<Rd<S2{a: a, b: b}>>\n", "")]
+    [InlineData("", "UnprovenOriginRelation_Kd S")]
+    public void WhatAKeyPublishesOfItselfProvesIt(string field, string records)
+    {
+        var source = "contract K2\n    associate Item\nstruct S2 {origin a, origin b}\n    Self is K2\n    associate K2.Item is Option<ref{b}/ref{a}/i32>\nstruct Rd<W is K2>\n    public let w: Option<W>\ncontract K\n    associate Item\n" +
+            "struct S {origin a, origin b}\n    Self is K\n    associate K.Item is Rd<S2{a: a, b: b}>\n    public var x: ref{a}/i32\n    public var y: ref{b}/i32\n" + field +
+            "func f<X is K>(d: uniq/X) -> Option<X.(K).Item>\n    return .None\nspecialize func f<S>(d: uniq/S) -> Option<S.(K).Item>\n    d.y = d.x\n    return .None\n";
+        OriginRelationDiagnosticTest.AssertRecords(field, source, records, null);
     }
 
     // SPEC 8.4.3, 8.9.2, 15.6.1 (PLAN G3186; `rp-g3186/p/dy-*`): Table<I, K> is Lister<i32> by its rank's clause, which owes `a outlives static` for a Name, and at `I = i32` by its

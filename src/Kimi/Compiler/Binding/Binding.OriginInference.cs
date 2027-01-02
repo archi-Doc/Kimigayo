@@ -849,7 +849,7 @@ public sealed partial class Binding
             }
 
             var longer = this.AtCall(relation.Longer, declaringType);
-            var shorter = this.AtCall(relation.Shorter, declaringType);
+            var shorter = this.AtCall(relation.Shorter, declaringType, shorter: true);
             inference.Discover(longer, 0);
             inference.Discover(shorter, 0);
             AddStaticClause(inference.StaticClauses, longer, shorter, relation.Equality, relation.Syntax);
@@ -872,7 +872,7 @@ public sealed partial class Binding
         // `pairs` selects (BoundingCase); one on a Type argument's bounds none.
         foreach (var relation in declaration.FormationEvidence)
         {
-            var (longer, shorter) = (this.AtCall(relation.Longer, declaringType), this.AtCall(relation.Shorter, declaringType));
+            var (longer, shorter) = (this.AtCall(relation.Longer, declaringType), this.AtCall(relation.Shorter, declaringType, shorter: true));
             if (!BoundsNone(longer, shorter) && this.BoundingCase(relation, pairs, inference.Use, inference.Comparison) is { } cases)
             {
                 inference.Source = (0, relation.Syntax, relation.Equality);
