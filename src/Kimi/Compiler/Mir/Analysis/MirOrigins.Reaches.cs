@@ -8,7 +8,7 @@ namespace Kimi.Compiler.Mir;
 // Input: the body Judge last judged, whose class edges, atoms and kinds answer; what its nested bodies form (MirContracts.AddFormed) and what it knows of the names that it is given (TyCtxt.AddGiven).
 // Output: the pairs of a group's members of which a Loan at the one may come to the other.
 // Invariants: a Loan comes along the class's edges and the formed and given ones. All Fixed Origins of a nested body count as one, for the bodies around it may know them as one; the atom of a
-// projection is one with the content of what it is rooted at.
+// projection, which stands at an Origin, is as the meet of the names of its Type (SPEC 15.6.4) at which a Loan may stand here; what its Contract reference names is bounded by its content (15.2.3).
 // A meet, or an atom with a value in the class, is as the longer end every operand and as the shorter end one of them, as Related reads it
 // (MirOrigins.Flows.cs): it leads where each of its operands does, and where its own edges do, and a giver's choice of several Origins is their meet. A group takes
 // one walk for each taker, up from it. What a recorded failure leaves open is yes.
@@ -184,12 +184,7 @@ internal sealed partial class MirOrigins
             this.meetOperands[node] = 0;
             for (var i = 0; this.HeldBy(node, read.Value) is { } held && i < TyCtxt.HeldOperands(held); i++)
             {
-                if (types.HeldAtom(this.key, TyCtxt.HeldOperand(held, i), site) is var operand && operand != node)
-                {
-                    this.Link(ref this.meetAt, operand, node);
-                    this.Link(ref this.formedAt, node, operand); // As the shorter end: also where a walk meets it, not at its start alone (PLAN G4436).
-                    this.meetOperands[node]++;
-                }
+                this.LinkOperand(node, types.HeldAtom(this.key, TyCtxt.HeldOperand(held, i), site));
             }
 
             if (read.Kind == OriginAtomKind.Fixed && this.body!.Key.Decl is { } definition && types.IsNested(definition))
@@ -200,8 +195,32 @@ internal sealed partial class MirOrigins
 
             if (this.slice.Atoms[node].Atom is { OwnedType: { } hidden } own && !ReferenceEquals(own, own.Content) && types.Carries(hidden, this.body!.Key.Decl))
             {
-                this.LinkBoth(this.NodeIn(own.Content, site), node);
+                this.LinkName(node, own.Content, site);
+                foreach (var name in types.NamedOrigins(hidden))
+                {
+                    this.LinkName(node, name, site);
+                }
             }
+        }
+    }
+
+    // What is Owned here holds no Loan, and what another callable chooses is no name; the operands of a meet are names themselves.
+    private void LinkName(int atom, BoundOrigin name, SourceRef site)
+    {
+        if (name.Kind is not (OriginKind.Static or OriginKind.Intersection) && !types.IsCalleeOrigin(name, null, this.key) && (name.OwnedType is not { } hidden || types.Carries(hidden, this.body!.Key.Decl)))
+        {
+            this.LinkOperand(atom, this.NodeIn(name, site));
+        }
+    }
+
+    // An operand leads to its meet also where a walk meets the meet, not at its start alone (PLAN G4436).
+    private void LinkOperand(int meet, int operand)
+    {
+        if (operand != meet)
+        {
+            this.Link(ref this.meetAt, operand, meet);
+            this.Link(ref this.formedAt, meet, operand);
+            this.meetOperands[meet]++;
         }
     }
 
